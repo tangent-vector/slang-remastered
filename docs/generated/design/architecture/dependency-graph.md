@@ -39,7 +39,6 @@ flowchart TB
     glslModule[slang-glsl-module]
     standardModules["standard-modules<br/>(no observed link edge)"]
     slangLib[slang]
-    slangRecordReplay["slang-record-replay<br/>(folded into slang sources)"]
     slangc[slangc]
     slangDispatcher[slang-dispatcher]
     slangRt[slang-rt]
@@ -58,7 +57,6 @@ flowchart TB
     slangLib --> prelude
     slangLib --> compilerCore
     slangLib --> coreModule
-    slangLib -.->|source include| slangRecordReplay
 
     slangc --> coreLib
     slangc --> slangLib
@@ -85,7 +83,7 @@ and are consumed by `slang` and `slang-wasm`. They also explain the
 links `slang-capability-defs` and `slang-fiddle-output`, so it depends
 on generated artefacts owned by `source/slang/` without linking `slang`.
 
-Four subsystems present in [module-map.md](module-map.md) appear
+Three subsystems present in [module-map.md](module-map.md) appear
 above without ordinary `LINK_WITH_*` edges to the compiler:
 
 - **`source/standard-modules/`** — its
@@ -94,23 +92,11 @@ above without ordinary `LINK_WITH_*` edges to the compiler:
   `neural`, `experimental`, `numerics`, `functional` and `raytracing`
   modules; it does not declare a link target of its own. The module
   products ship as standalone `.slang-module` files.
-- **`source/slang-record-replay/`** — has no `CMakeLists.txt` of
-  its own; the sources are pulled directly into `slang` (and into
-  `slang-common-objects`) through `EXTRA_SOURCE_DIRS
-  ${SLANG_RECORD_REPLAY_SYSTEM}`, set up in
-  [source/slang/CMakeLists.txt lines
-  198-213](../../../../source/slang/CMakeLists.txt) (dashed edge
-  above). The inclusion is conditional on the `SLANG_ENABLE_RECORD_REPLAY`
-  option (default `ON`, declared in the root
-  [CMakeLists.txt](../../../../CMakeLists.txt) lines 249-253): when it
-  is `OFF` the sources are omitted. `slang` also receives a
-  `SLANG_ENABLE_RECORD_REPLAY=<0|1>` private compile definition
-  (line 306).
 - **`source/slang-llvm/`** — has no `CMakeLists.txt` of its own.
   `slang-llvm` is produced out-of-tree (or downloaded as a prebuilt
   binary controlled by `SLANG_SLANG_LLVM_FLAVOR` in the root
-  [CMakeLists.txt](../../../../CMakeLists.txt), declared at line 486 and
-  handled from line 502); no
+  [CMakeLists.txt](../../../../CMakeLists.txt), declared at line 469 and
+  handled from line 485); no
   in-source target links against it directly.
 - **`source/slang-unattended-error-reporting/`** — an `OBJECT` target
   ([CMakeLists.txt](../../../../source/slang-unattended-error-reporting/CMakeLists.txt))
@@ -135,12 +121,6 @@ Each solid edge in the diagram comes from a `LINK_WITH_PUBLIC` or
 | `monolithic-standard-module-library → core` | [source/slang-monolithic-standard-module-library/CMakeLists.txt](../../../../source/slang-monolithic-standard-module-library/CMakeLists.txt) | `LINK_WITH_PRIVATE core` on the `slang-standard-modules` `MODULE` target, built only with `SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY`; `slang` loads it at run time instead of linking it |
 | `slang-dispatcher → core` | [source/slang-dispatcher/CMakeLists.txt](../../../../source/slang-dispatcher/CMakeLists.txt) | `LINK_WITH_PRIVATE core` |
 | `slang-wasm → {slang, core, compiler-core}`, plus the generated targets in `source/slang/` | [source/slang-wasm/CMakeLists.txt](../../../../source/slang-wasm/CMakeLists.txt) | `LINK_WITH_PRIVATE miniz lz4_static slang core compiler-core slang-capability-defs slang-capability-lookup slang-fiddle-output slang-lookup-tables` on the wasm target |
-
-The dashed edge `slang -.-> slang-record-replay` is justified by the
-source-list inclusion at
-[source/slang/CMakeLists.txt lines
-198-213](../../../../source/slang/CMakeLists.txt), not by a
-`LINK_WITH_*` clause.
 
 The dashed edge `slangc -.-> slang-glsl-module` is a `REQUIRES
 slang-glsl-module` build-order dependency, present only when
@@ -178,7 +158,7 @@ not shown in the diagram):
 - `slang-glslang`: `glslang`, `SPIRV`, `SPIRV-Tools-opt`,
   `SPIRV-Tools-link`, and, only when `SLANG_GLSLANG_USES_MIMALLOC` is
   set (computed in the root
-  [CMakeLists.txt](../../../../CMakeLists.txt) at lines 740-753, ON only on
+  [CMakeLists.txt](../../../../CMakeLists.txt) at lines 723-736, ON only on
   Windows when `SPIRV-Tools-opt` links `mimalloc-static`), `mimalloc-static`
   with a `SLANG_GLSLANG_USES_MIMALLOC=1` definition. It also adds
   `${slang_SOURCE_DIR}/source` to its private include directories and
@@ -253,7 +233,7 @@ specific build file.
   private headers from [source/](../../../../source).** The build
   exposes `${slang_SOURCE_DIR}/include` as the public include directory
   ([source/slang/CMakeLists.txt](../../../../source/slang/CMakeLists.txt)
-  line 329), which is the observed public include boundary; the build
+  line 309), which is the observed public include boundary; the build
   does not enforce the no-private-includes rule itself.
 
 ## Cycles and known irregularities

@@ -72,9 +72,3 @@ slang-type-layout.h:772
 #   #10828 LEAK: _maybeBeginMacroInvocation -- fixed by this PR: the
 #     wrong-arg-count macro invocation error paths now free the
 #     MacroInvocation.
-#   #11936 LEAK: SlangRecord::tryWrap / SlangRecord::callWithDefaults /
-#     _replayContext -- fixed: createSession now releases the file-system
-#     wrapper reference it creates; the ReplayContext releases proxies the
-#     playback dispatcher orphaned into discarded outputs at teardown; and
-#     the replay-playback unit tests attach their test proxies instead of
-#     double-counting them.

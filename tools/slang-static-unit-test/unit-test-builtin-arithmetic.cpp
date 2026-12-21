@@ -4,8 +4,8 @@
 // direct members lazy. A fresh session ensures cached results from other tests
 // cannot hide eager deserialization.
 
+#include "slang/slang-compiler-api.h"
 #include "slang/slang-global-session.h"
-#include "slang/slang-internal.h"
 #include "slang/slang-module.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -18,13 +18,12 @@ SLANG_UNIT_TEST(builtinArithmeticInterfaceLookup, NoRenderApi)
         SLANG_IGNORE_TEST;
     }
 
-    // The public API can return a recording proxy. We need the underlying Session.
+    // The checks below read the core module's AST, which `slang::IGlobalSession` does not expose,
+    // so we convert the global session to the `Session` that implements it.
     SlangGlobalSessionDesc desc = {};
-    GlobalSessionInternalDesc internalDesc = {};
     ComPtr<slang::IGlobalSession> global;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(slang_createGlobalSessionImpl(&desc, &internalDesc, global.writeRef())));
-    auto session = static_cast<Session*>(global.get());
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang_createGlobalSession2(&desc, global.writeRef())));
+    ComPtr<Session> session = asInternal(global.get());
     auto core = session->getBuiltinModule(slang::BuiltinModuleName::Core);
     SLANG_CHECK_ABORT(core);
     auto moduleDecl = core->getModuleDecl();

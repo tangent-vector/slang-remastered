@@ -38,7 +38,6 @@ documents:
       - source/slang-glslang/slang-glslang.cpp
       - source/slang-dispatcher/main.cpp
       - source/slang-wasm/slang-wasm-bindings.cpp
-      - source/slang-record-replay/replay-context.cpp
       - source/slang-rt/CMakeLists.txt
       - include/slang.h
       - CLAUDE.md
@@ -51,7 +50,7 @@ documents:
     # source/, so it watches each subproject's CMakeLists plus its top-level
     # *.h / *.cpp sources. source/*/*.{h,cpp} covers the sibling subprojects
     # (slangc, slang-llvm, slang-glslang, slang-dispatcher, slang-rt,
-    # slang-record-replay, slang-wasm, ...) whose representative files the
+    # slang-wasm, ...) whose representative files the
     # table cites, and subsumes the narrower source/{slang,compiler-core,
     # core}/slang-* globs it replaces.
     watched_paths:

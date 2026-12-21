@@ -414,17 +414,17 @@ SLANG_UNIT_TEST(slangTestReporterUnitTestKeyIsTheExpectedFailureKey, NoRenderApi
 {
     const String key = makeUnitTestKey(
         UnownedStringSlice("slang-unit-test-tool"),
-        UnownedStringSlice("replayRecord_triangle"));
-    SLANG_CHECK(key == String("slang-unit-test-tool/replayRecord_triangle.internal"));
+        UnownedStringSlice("probeExpectedFailureKey"));
+    SLANG_CHECK(key == String("slang-unit-test-tool/probeExpectedFailureKey.internal"));
 
-    // An expected-failure file holds exactly that string, so the key matches and the bare name
-    // does not.
+    // An expected-failure file holds a key of exactly that form, so the key matches and the bare
+    // name does not.
     TestReporter reporter;
     reporter.m_suppressConsoleOutput = true;
     reporter.m_expectedFailureList.add(key);
 
     SLANG_CHECK(reporter.isExpectedFailure(key));
-    SLANG_CHECK(!reporter.isExpectedFailure(String("replayRecord_triangle")));
+    SLANG_CHECK(!reporter.isExpectedFailure(String("probeExpectedFailureKey")));
 }
 
 // The topology the real thing runs in: with -server-count > 1 the first pass and the retry pass get

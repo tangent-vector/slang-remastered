@@ -382,12 +382,6 @@ output can be compiled by the downstream toolchain.
 | --- | --- | --- |
 | Runtime | `slang-rt.cpp`, `slang-rt.h` | Runtime library linked for host-style CPU outputs, including PyTorch C++ bindings; not used by CUDA output |
 
-## source/slang-record-replay/ — public-API record/replay
-
-| Logical unit | Files | Responsibility |
-| --- | --- | --- |
-| Recorder/replayer | [replay-context.cpp](../../../../source/slang-record-replay/replay-context.cpp), `replay-context-record.cpp`, `replay-handlers.cpp`, `replay-stream.cpp`, `replay-stream-decoder.cpp` | Public-API call recorder/replayer; sources are folded into `slang` (see [dependency-graph.md](dependency-graph.md)) |
-
 ## source/slang-wasm/ — WebAssembly bindings
 
 | Logical unit | Files | Responsibility |

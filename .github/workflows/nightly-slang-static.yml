@@ -127,7 +127,7 @@ jobs:
           # The build needs SLANG_ENABLE_TESTS and SLANG_ENABLE_SLANG_RHI, because
           # CMake defines slang-static-unit-test only when both are ON. The other
           # options below turn off what this job does not build or does not need:
-          # the examples, the replayer, the installed user skills, the debug info of
+          # the examples, the installed user skills, the debug info of
           # release builds, and the separate debug-info files of the executables.
           cmake --preset default --fresh \
             -DSLANG_LIB_TYPE=STATIC \
@@ -135,7 +135,6 @@ jobs:
             -DSLANG_ENABLE_DXIL=OFF \
             -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
             -DSLANG_ENABLE_EXAMPLES=OFF \
-            -DSLANG_ENABLE_REPLAYER=OFF \
             -DSLANG_INSTALL_USER_SKILLS=OFF \
             -DSLANG_ENABLE_RELEASE_DEBUG_INFO=OFF \
             -DSLANG_ENABLE_SPLIT_DEBUG_INFO=OFF \

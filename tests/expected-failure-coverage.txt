@@ -9,7 +9,6 @@
 #
 # Crash-mode skips therefore live elsewhere: as workflow-level filters in
 # `.github/workflows/nightly-slang-coverage-test.yml`. As of writing:
-#   - slang-unit-test-tool/RecordReplayApiTypeOperations  (Windows / OCC)
 #   - tests/autodiff/global-param-hoisting                (Windows / OCC,
 #                                                          intermittent crash)
 #   - generated synthetic LLVM runtime variants           (macOS / LLVM

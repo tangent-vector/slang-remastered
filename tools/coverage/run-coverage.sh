@@ -93,26 +93,6 @@ else
   cd "$REPO_ROOT"
   "$SLANG_TEST" "${TEST_ARGS[@]}"
 
-  # Run record-replay API tests with recording enabled to capture record-replay coverage
-  # This runs only the focused RecordReplayApi* tests with SLANG_RECORD_LAYER=1 to
-  # exercise the record-replay code paths. The profraw files accumulate with the main run.
-  echo
-  echo "Running record-replay API tests with recording enabled..."
-  RECORD_DIR="$COVERAGE_DIR/slang-record"
-  mkdir -p "$RECORD_DIR"
-
-  export SLANG_RECORD_LAYER=1
-  export SLANG_RECORD_DIRECTORY="$RECORD_DIR"
-
-  # Run only the RecordReplayApi tests (fast, focused coverage)
-  "$SLANG_TEST" slang-unit-test-tool/RecordReplayApi || true
-
-  unset SLANG_RECORD_LAYER
-  unset SLANG_RECORD_DIRECTORY
-
-  # Clean up recording files (only need coverage data)
-  rm -rf "$RECORD_DIR"
-
   # Optional: run synthesized compile-target tests for backend emit coverage.
   # These exercise code generation paths (HLSL, SPIRV, Metal, etc.) without a GPU.
   # Failures are tolerated since some targets have known gaps.
@@ -227,15 +207,9 @@ else
     # Scope the agentic pass to docs/generated/tests only: exclude the
     # built-in unit tests. slang-test always appends the
     # `slang-unit-test-tool/*` unit tests even when `-test-dir` is
-    # given, and some of them (e.g. the record-replay `replayContext*`
-    # cases) throw C++ exceptions that are contained under the
-    # subprocess test-server but become an uncaught `terminate`/SIGABRT
-    # when this pass runs them in-process (`-server-count 1`). That
-    # abort kills slang-test before it flushes its .profraw, losing the
-    # coverage for the whole agentic pass. The unit tests are not part
-    # of the doc-anchored suite and their coverage is already collected
-    # by the main pass above (plus the focused `slang-unit-test-tool/
-    # RecordReplayApi` run), so skipping them here is non-lossy.
+    # given. The unit tests are not part of the doc-anchored suite and
+    # their coverage is already collected by the main pass above, so
+    # skipping them here is non-lossy.
     AGENTIC_TEST_ARGS+=("-exclude-prefix" "slang-unit-test-tool")
 
     # Read coverage-only exclude list from

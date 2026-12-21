@@ -167,10 +167,12 @@ private:
     return CharEncodeType::UTF8;
 }
 
-// We initialize the encodings at compile time, because code that runs during static initialization
-// converts strings: the record/replay handler registration reads an environment variable, and
-// that read goes through `String::toWString` on Windows. A dynamic initializer in this file can
-// run after such code, which would then call through an object that has no vtable yet.
+// We initialize the encodings at compile time, as a precaution: the dynamic initializer of a
+// variable in another translation unit may convert a string, and the order in which the
+// variables of different translation units are initialized is unspecified. Functions such as
+// `String::toWString` and `String::fromWString` call `encode` or `decode` through these objects.
+// If the encodings had dynamic initializers of their own, such a call could come before those
+// initializers had run, through an object whose vtable pointer is not yet set.
 static constinit Utf8CharEncoding _utf8Encoding;
 static constinit Utf16CharEncoding _utf16Encoding(false);
 static constinit Utf16CharEncoding _utf16EncodingReversed(true);

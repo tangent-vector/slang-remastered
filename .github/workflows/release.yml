@@ -186,7 +186,6 @@ jobs:
             -DSLANG_GENERATORS_PATH=build-platform-generators/bin \
             -DSLANG_ENABLE_EXAMPLES=OFF \
             -DSLANG_ENABLE_TESTS=OFF \
-            -DSLANG_ENABLE_REPLAYER=OFF \
             -DSLANG_ENABLE_SLANG_RHI=OFF \
             -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
             -DSLANG_INSTALL_USER_SKILLS=ON \

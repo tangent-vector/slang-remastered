@@ -47,7 +47,7 @@ each peer subdirectory under [source/](../../../../source) has its own
 `CMakeLists.txt`. Paths there are written relative to `slang_BINARY_DIR`
 rather than `CMAKE_BINARY_DIR`: the `copy_slang_headers` target stages
 [include/](../../../../include) plus the generated `slang-tag-version.h`
-into `${slang_BINARY_DIR}/$<CONFIG>/include` (lines 270-283), so a parent
+into `${slang_BINARY_DIR}/$<CONFIG>/include` (lines 253-266), so a parent
 project embedding Slang with `add_subdirectory` collects the headers
 under Slang's own build directory.
 
@@ -161,13 +161,6 @@ implements the pattern on `LLVMDownstreamCompiler`.
   ([CMakeLists.txt](../../../../source/slang-rt/CMakeLists.txt)) —
   runtime library linked into host-style CPU outputs, including the
   PyTorch binding output; CUDA source does not take this dependency.
-- [source/slang-record-replay/](../../../../source/slang-record-replay)
-  — recorder/replayer for the public Slang API
-  ([replay-context.cpp](../../../../source/slang-record-replay/replay-context.cpp)).
-  When the CMake option `SLANG_ENABLE_RECORD_REPLAY` (default `ON`) is
-  `OFF`, the record-replay sources are left out of the `slang` library
-  and `slang_loadReplay` / `slang_loadLatestReplay` return
-  `SLANG_E_NOT_AVAILABLE`.
 - [source/slang-wasm/](../../../../source/slang-wasm) — WebAssembly
   bindings
   ([slang-wasm-bindings.cpp](../../../../source/slang-wasm/slang-wasm-bindings.cpp)).

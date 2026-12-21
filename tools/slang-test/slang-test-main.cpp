@@ -8245,7 +8245,6 @@ public:
 
             try
             {
-                slang_replayMarker(test.testName.getBuffer());
                 test.testFunc(&m_unitTestContext);
 
                 // Check for VVL errors after test completion

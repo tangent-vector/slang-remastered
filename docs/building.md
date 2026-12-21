@@ -208,7 +208,7 @@ Other build presets are also provided for both architectures:
 - `android-x86_64-debug`
 - `android-x86_64-releaseWithDebugInfo`
 
-> Note: Android presets disable some features to reduce dependencies, including GFX, tests, slangd, replayer, LLVM, examples, xlib, CUDA, OptiX, NVAPI, and Aftermath.
+> Note: Android presets disable some features to reduce dependencies, including GFX, tests, slangd, LLVM, examples, xlib, CUDA, OptiX, NVAPI, and Aftermath.
 
 ## Installing
 
@@ -317,8 +317,6 @@ works for any given binary.
 | `SLANG_ENABLE_SLANG_PROXY`                       | `TRUE`                        | Build the legacy `slang.dll` proxy and `libslang` symlink backward-compatibility outputs for `slang-compiler`                                                                                                                      |
 | `SLANG_ENABLE_TESTS`                             | `TRUE`                        | Enable test targets, requires `SLANG_ENABLE_SLANG_RHI`; some tests require other CMake options                                                                                                                                     |
 | `SLANG_ENABLE_EXAMPLES`                          | `TRUE`                        | Enable example targets, requires SLANG_ENABLE_SLANG_RHI                                                                                                                                                                            |
-| `SLANG_ENABLE_REPLAYER`                          | `TRUE`                        | Enable slang-replay tool                                                                                                                                                                                                           |
-| `SLANG_ENABLE_RECORD_REPLAY`                     | `TRUE`                        | Build the API record-replay layer; when `FALSE`, exclude its sources and stub out its C API (forces `SLANG_ENABLE_REPLAYER` off)                                                                                                   |
 | `SLANG_ENABLE_PCH`                               | `TRUE`                        | Enable precompiled headers for faster builds (auto-disabled when using sccache)                                                                                                                                                    |
 | `SLANG_STANDARD_MODULE_DEVELOP_BUILD`            | `TRUE`                        | Enable development build for standard modules (enables `UNIT_TEST` macro); disable for release builds                                                                                                                              |
 | `SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY` | `OFF`                         | Build and install all standard modules in one shared library separate from the compiler, instead of loose module files                                                                                                             |

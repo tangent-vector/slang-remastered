@@ -158,7 +158,7 @@ no data at all.
 | `ConstExprModifier` | `Modifier` | (no additional state) | [storage class](../syntax-reference/grammar.md#modifiers) | `constexpr`. |
 | `ExternModifier` | `Modifier` | (no additional state) | [storage class](../syntax-reference/grammar.md#modifiers) | `extern` (link-time declaration). |
 | `DynModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | Marks a dynamic-dispatch context. |
-| `ExternCppModifier` | `Modifier` | (no additional state) | (none) | Marks `extern "C++"` mapping for record/replay. |
+| `ExternCppModifier` | `Modifier` | (no additional state) | (none) | `__extern_cpp`: the declared name is not mangled. |
 | `PublicModifier` | `VisibilityModifier` | (no additional state) | [visibility](../syntax-reference/grammar.md#modifiers) | `public`. |
 | `PrivateModifier` | `VisibilityModifier` | (no additional state) | [visibility](../syntax-reference/grammar.md#modifiers) | `private`. |
 | `InternalModifier` | `VisibilityModifier` | (no additional state) | [visibility](../syntax-reference/grammar.md#modifiers) | `internal` visibility keyword. |

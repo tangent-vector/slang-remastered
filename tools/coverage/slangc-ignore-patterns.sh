@@ -4,7 +4,6 @@
 #   - Generated code (prelude, capability defs, FIDDLE, lookup tables, core module meta)
 #   - External/third-party code, public API headers
 #   - Core module embedding, GLSLANG bridge
-#   - Record-replay instrumentation
 #   - Language server, documentation generator, unmaintained debug features
 #
 # Shared by run-coverage.sh and nightly-slang-coverage-test.yml to keep the filter
@@ -18,7 +17,6 @@ SLANGC_IGNORE_ARGS=(
   -ignore-filename-regex='include/'
   -ignore-filename-regex='source/slang-core-module/'
   -ignore-filename-regex='source/slang-glslang/'
-  -ignore-filename-regex='source/slang-record-replay/'
   -ignore-filename-regex='tools/'
   -ignore-filename-regex='source/slang/(slang-(doc-markdown-writer|doc-ast|repro)|language-server/slang-(language-server|workspace-version)|ast/slang-ast-dump)[.\-]'
 

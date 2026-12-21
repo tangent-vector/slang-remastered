@@ -81,7 +81,6 @@ jobs:
           cmake --preset default --fresh \
             -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
             -DSLANG_ENABLE_EXAMPLES=OFF \
-            -DSLANG_ENABLE_REPLAYER=OFF \
             -DSLANG_ENABLE_SLANGD=OFF \
             -DSLANG_ENABLE_SLANGRT=OFF \
             -DSLANG_ENABLE_SLANG_GLSLANG=ON \

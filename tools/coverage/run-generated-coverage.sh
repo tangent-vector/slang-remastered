@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Measure compiler coverage of the *generated* test suite ONLY
-# (docs/generated/tests/), excluding the hand-written tests/ suite and
-# the record-replay pass. Designed for a BEFORE/AFTER snapshot around a
+# (docs/generated/tests/), excluding the hand-written tests/ suite.
+# Designed for a BEFORE/AFTER snapshot around a
 # regeneration pass:
 #
 #   tools/coverage/run-generated-coverage.sh --label baseline

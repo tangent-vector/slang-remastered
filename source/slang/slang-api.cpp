@@ -1,12 +1,5 @@
 // slang-api.cpp
 
-// SLANG_ENABLE_RECORD_REPLAY is normally provided by the build system (see the top-level
-// CMakeLists.txt). Default it to enabled so a build that does not define it still compiles the
-// record-replay layer, matching the option's default.
-#ifndef SLANG_ENABLE_RECORD_REPLAY
-#define SLANG_ENABLE_RECORD_REPLAY 1
-#endif
-
 #include "compiler-core/slang-artifact-associated-impl.h"
 #include "core/slang-builtin-module-cache.h"
 #include "core/slang-performance-profiler.h"
@@ -17,11 +10,6 @@
 #include "slang-capability.h"
 #include "slang-compiler.h"
 #include "slang-internal.h"
-#if SLANG_ENABLE_RECORD_REPLAY
-#include "slang-record-replay/proxy/proxy-base.h"
-#include "slang-record-replay/proxy/proxy-macros.h"
-#include "slang-record-replay/replay-context.h"
-#endif
 #include "slang-repro.h"
 #include "slang-tag-version.h"
 
@@ -267,28 +255,8 @@ SLANG_API SlangResult slang_createGlobalSession2(
     const SlangGlobalSessionDesc* desc,
     slang::IGlobalSession** outGlobalSession)
 {
-#if SLANG_ENABLE_RECORD_REPLAY
-    using namespace SlangRecord;
-    RECORD_STATIC_CALL();
-    RECORD_INPUT(*desc);
-
-    // Main internal call (regardless of replay state)
-    Slang::GlobalSessionInternalDesc internalDesc = {};
-    SlangResult result = slang_createGlobalSessionImpl(desc, &internalDesc, outGlobalSession);
-
-    // If replay system active, wrap output and record it
-    auto* wrapped = wrapObject(*outGlobalSession);
-    *outGlobalSession = static_cast<slang::IGlobalSession*>(wrapped);
-    _ctx.record(RecordFlag::Output, *outGlobalSession);
-    _ctx.record(RecordFlag::ReturnValue, result);
-
-    return result;
-#else
-    // Record-replay compiled out: there is no proxy to wrap the session in, so return the raw
-    // internal session directly.
     Slang::GlobalSessionInternalDesc internalDesc = {};
     return slang_createGlobalSessionImpl(desc, &internalDesc, outGlobalSession);
-#endif
 }
 
 SLANG_API void slang_shutdown()
@@ -297,96 +265,7 @@ SLANG_API void slang_shutdown()
     Slang::SPIRVCoreGrammarInfo::freeEmbeddedGrammerInfo();
     Slang::RttiInfo::deallocateAll();
     Slang::freeCapabilityDefs();
-#if SLANG_ENABLE_RECORD_REPLAY
-    SlangRecord::ReplayContext::destroySingleton();
-#endif
 }
-
-#if SLANG_ENABLE_RECORD_REPLAY
-
-SLANG_API void slang_enableRecordLayer(bool enable)
-{
-    if (enable)
-        SlangRecord::ReplayContext::get().setMode(SlangRecord::Mode::Record);
-    else
-        SlangRecord::ReplayContext::get().disable();
-}
-
-SLANG_API bool slang_isRecordLayerEnabled()
-{
-    return SlangRecord::ReplayContext::get().isActive();
-}
-
-SLANG_API void slang_setReplayDirectory(const char* path)
-{
-    SlangRecord::ReplayContext::get().setReplayDirectory(path);
-}
-
-SLANG_API const char* slang_getReplayDirectory()
-{
-    return SlangRecord::ReplayContext::get().getReplayDirectory();
-}
-
-SLANG_API const char* slang_getCurrentReplayPath()
-{
-    return SlangRecord::ReplayContext::get().getCurrentReplayPath();
-}
-
-SLANG_API SlangResult slang_loadReplay(const char* folderPath)
-{
-    return SlangRecord::ReplayContext::get().loadReplay(folderPath);
-}
-
-SLANG_API SlangResult slang_loadLatestReplay()
-{
-    return SlangRecord::ReplayContext::get().loadLatestReplay();
-}
-
-SLANG_API void slang_replayMarker(const char* label)
-{
-    SlangRecord::ReplayContext::get().marker(label);
-}
-
-#else
-
-// Record-replay is compiled out (SLANG_ENABLE_RECORD_REPLAY=0). We keep these eight public C API
-// entry points exported as disabled stubs so their ABI is unchanged — existing callers still
-// resolve the symbols and get well-defined inert behavior.
-SLANG_API void slang_enableRecordLayer(bool /*enable*/) {}
-
-SLANG_API bool slang_isRecordLayerEnabled()
-{
-    return false;
-}
-
-SLANG_API void slang_setReplayDirectory(const char* /*path*/) {}
-
-SLANG_API const char* slang_getReplayDirectory()
-{
-    // The enabled build never returns null here (ReplayContext defaults to ".slang-replays"), so
-    // the disabled stub returns the same default — a caller that dereferences the result must not
-    // crash.
-    return ".slang-replays";
-}
-
-SLANG_API const char* slang_getCurrentReplayPath()
-{
-    return nullptr;
-}
-
-SLANG_API SlangResult slang_loadReplay(const char* /*folderPath*/)
-{
-    return SLANG_E_NOT_AVAILABLE;
-}
-
-SLANG_API SlangResult slang_loadLatestReplay()
-{
-    return SLANG_E_NOT_AVAILABLE;
-}
-
-SLANG_API void slang_replayMarker(const char* /*label*/) {}
-
-#endif
 
 SLANG_API SlangResult slang_createGlobalSessionWithoutCoreModule(
     SlangInt apiVersion,
@@ -420,8 +299,6 @@ SLANG_API void spDestroySession(SlangSession* inSession)
 #ifdef _DEBUG
     // It is assumed there is only a single reference on the session (the one placed
     // with spCreateSession) if this function is called.
-    // NOTE: When a replay is active Slang::asInternal skips the proxy, so this
-    // line checks the ref count on the internal object only.
     Slang::Session* internalSession = Slang::asInternal(inSession);
     SLANG_ASSERT(internalSession->debugGetReferenceCount() == 1);
 #endif

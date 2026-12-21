@@ -45,7 +45,6 @@ SLANGC_EXCLUDE_PATTERNS: Tuple[str, ...] = (
     r"^include/",
     r"^source/slang-core-module/",
     r"^source/slang-glslang/",
-    r"^source/slang-record-replay/",
     r"^tools/",
     r"^source/slang/(slang-(doc-markdown-writer|doc-ast|repro)|language-server/slang-(language-server|workspace-version)|ast/slang-ast-dump)[.\-]",
     # Language-server / doc-only files that live in compiler-core

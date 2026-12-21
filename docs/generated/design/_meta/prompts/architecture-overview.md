@@ -37,7 +37,6 @@ tree before.
      `source/standard-modules/`, `prelude/` — the standard libraries
      and language preludes.
    - `source/slang-rt/` — runtime support library.
-   - `source/slang-record-replay/` — API call recorder/replayer.
    - `source/slang-wasm/` — WebAssembly bindings.
    - `source/slangc/` — the command-line driver.
    - `source/slang-llvm/`, `source/slang-glslang/`,

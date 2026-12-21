@@ -485,9 +485,6 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         EXTRA_COMPILE_DEFINITIONS_PRIVATE
             SLANG_SHARED_LIBRARY_TOOL
             SLANG_NO_DEPRECATION
-            # The record-replay unit tests call into the record-replay subsystem, which is compiled
-            # out when SLANG_ENABLE_RECORD_REPLAY is OFF; the tests guard their bodies on this macro.
-            SLANG_ENABLE_RECORD_REPLAY=$<BOOL:${SLANG_ENABLE_RECORD_REPLAY}>
             # The library-unload test needs to know whether slang-glslang links mimalloc (whether
             # slang-compiler does comes from core's SLANG_ENABLE_MIMALLOC).
             $<$<BOOL:${SLANG_GLSLANG_USES_MIMALLOC}>:SLANG_GLSLANG_USES_MIMALLOC=1>
@@ -560,23 +557,6 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         EXECUTABLE
         EXCLUDE_FROM_ALL
         LINK_WITH_PRIVATE core slang
-        FOLDER test
-    )
-endif()
-
-#
-# slang-replay tool for replaying the record files
-#
-if(SLANG_ENABLE_REPLAYER)
-    slang_add_target(
-        slang-replay
-        EXECUTABLE
-        # Note: replay-context sources are already compiled into the slang library,
-        # so we only add include directories here, not EXTRA_SOURCE_DIRS
-        LINK_WITH_PRIVATE core compiler-core slang
-        INCLUDE_DIRECTORIES_PUBLIC
-            ${slang_SOURCE_DIR}/source/slang-record-replay
-        PRECOMPILE_HEADERS ${SLANG_TOOLS_PCH}
         FOLDER test
     )
 endif()

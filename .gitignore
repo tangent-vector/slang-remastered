@@ -154,9 +154,8 @@ perf.data.*
 .github/test-events/
 __pycache__/
 
-.slang-replays*
+# Log files that the example programs write on Windows
 log*.txt
-replay-capture
 
 # Pre-staged AI-review artifacts (REVIEW.md Step 1)
 /tmp/

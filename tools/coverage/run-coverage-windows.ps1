@@ -4,9 +4,9 @@
 
 .DESCRIPTION
   Windows counterpart to tools/coverage/run-coverage.sh. Wraps slang-test with
-  OpenCppCoverage, accumulates coverage across the main test pass, record-replay
-  pass, and optional synthesis pass, then exports LCOV + HTML reports (full
-  library and slangc compiler-only variants).
+  OpenCppCoverage, accumulates coverage across the main test pass and the
+  optional synthesis pass, then exports LCOV + HTML reports (full library and
+  slangc compiler-only variants).
 
   OpenCppCoverage is required. Recommended local install (no admin):
     1. Download OpenCppCoverage-x64-*.zip from
@@ -122,7 +122,6 @@ $SlangcExcludePatterns = @(
     '\external\'
     '\include\'
     '\source\slang-glslang\'
-    '\source\slang-record-replay\'
     '\tools\'
     '\source\slang\language-server\slang-language-server'
     '\source\slang\slang-doc-markdown-writer'
@@ -214,7 +213,7 @@ if (-not $ReportOnly) {
     Get-ChildItem $CoverageDir -Filter '*.cov' -ErrorAction SilentlyContinue | Remove-Item -Force
 
     $mainCov = Join-Path $CoverageDir 'main.cov'
-    Write-Host "`nPass 1/3: main test run"
+    Write-Host "`nPass 1/2: main test run"
     Push-Location $RepoRoot
     try {
         Run-WithCoverage -OutputCov $mainCov -ChildArgs $TestArgs
@@ -222,60 +221,17 @@ if (-not $ReportOnly) {
         Pop-Location
     }
 
-    $recordCov = Join-Path $CoverageDir 'record-replay.cov'
-    Write-Host "`nPass 2/3: record-replay API tests (SLANG_RECORD_LAYER=1)"
-    $recordDir = Join-Path $CoverageDir 'slang-record'
-    $null = New-Item -ItemType Directory -Force -Path $recordDir | Out-Null
-    $prevLayer = $env:SLANG_RECORD_LAYER
-    $prevDir = $env:SLANG_RECORD_DIRECTORY
-    $env:SLANG_RECORD_LAYER = '1'
-    $env:SLANG_RECORD_DIRECTORY = $recordDir
-    try {
-        Push-Location $RepoRoot
-        try {
-            # Tolerate failures -- the main goal is coverage accumulation.
-            # Forward -exclude-prefix / -exclude entries from the caller's
-            # TestArgs so CI-level exclusions (e.g. tests that crash under
-            # OCC instrumentation) apply here too. Other TestArgs are
-            # dropped to keep the record-replay pass scoped to the
-            # RecordReplayApi prefix.
-            $recordArgs = @('slang-unit-test-tool/RecordReplayApi')
-            for ($i = 0; $i -lt $TestArgs.Count; $i++) {
-                if ($TestArgs[$i] -in @('-exclude', '-exclude-prefix')) {
-                    $recordArgs += $TestArgs[$i]
-                    if ($i + 1 -lt $TestArgs.Count) {
-                        $recordArgs += $TestArgs[$i + 1]
-                        $i++
-                    }
-                }
-            }
-            try {
-                Run-WithCoverage -OutputCov $recordCov -InputCov $mainCov `
-                    -ChildArgs $recordArgs
-            } catch {
-                Write-Warning "Record-replay pass failed: $_  (coverage from main pass retained)"
-                Copy-Item -Force $mainCov $recordCov
-            }
-        } finally {
-            Pop-Location
-        }
-    } finally {
-        if ($null -ne $prevLayer) { $env:SLANG_RECORD_LAYER = $prevLayer } else { Remove-Item Env:SLANG_RECORD_LAYER -ErrorAction SilentlyContinue }
-        if ($null -ne $prevDir)   { $env:SLANG_RECORD_DIRECTORY = $prevDir } else { Remove-Item Env:SLANG_RECORD_DIRECTORY -ErrorAction SilentlyContinue }
-        Remove-Item -Recurse -Force $recordDir -ErrorAction SilentlyContinue
-    }
-
     if ($WithSynthesis) {
         $synthCov = Join-Path $CoverageDir 'synthesis.cov'
-        Write-Host "`nPass 3/3: synthesized compile-target tests"
+        Write-Host "`nPass 2/2: synthesized compile-target tests"
         Push-Location $RepoRoot
         try {
             try {
-                Run-WithCoverage -OutputCov $synthCov -InputCov $recordCov `
+                Run-WithCoverage -OutputCov $synthCov -InputCov $mainCov `
                     -ChildArgs (@($TestArgs) + @('-only-synthesized'))
             } catch {
-                Write-Warning "Synthesis pass failed: $_  (coverage from earlier passes retained)"
-                Copy-Item -Force $recordCov $synthCov
+                Write-Warning "Synthesis pass failed: $_  (coverage from the main pass retained)"
+                Copy-Item -Force $mainCov $synthCov
             }
         } finally {
             Pop-Location
@@ -283,7 +239,7 @@ if (-not $ReportOnly) {
         Copy-Item -Force $synthCov $MergedCov
     } else {
         Write-Host "`nSkipping synthesis pass (--WithSynthesis not specified)"
-        Copy-Item -Force $recordCov $MergedCov
+        Copy-Item -Force $mainCov $MergedCov
     }
 
     Write-Host "`nMerged coverage data: $MergedCov"

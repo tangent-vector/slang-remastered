@@ -506,7 +506,7 @@ EOF
 
             <h2 style="color: #2c3e50; margin: 30px 0 10px 0; text-align: center;">Compiler Pipeline Coverage</h2>
             <p style="color: #6c757d; text-align: center; margin-bottom: 20px; font-size: 0.9em;">
-                Hand-written compiler code only. Excludes generated code, language server, documentation generator, and record-replay instrumentation.
+                Hand-written compiler code only. Excludes generated code, language server, and documentation generator.
             </p>
 
             <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">

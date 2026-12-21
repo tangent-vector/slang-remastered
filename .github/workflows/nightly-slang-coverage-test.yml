@@ -52,7 +52,7 @@ jobs:
     continue-on-error: ${{ matrix.os == 'windows' }}
     runs-on: ${{ matrix.runs-on }}
     # Windows coverage is the long pole: OpenCppCoverage ~2x overhead and
-    # /Ob0 build another ~1.2x make the main + record-replay passes ~90
+    # /Ob0 build another ~1.2x make the main pass ~90
     # minutes. Synthesis is skipped on Windows CI for Phase 1 (measured
     # ~2h on windows-latest with OCC + /Ob0, which would blow this job's
     # 240-min timeout below; see the "Run Tests with Coverage (Windows)"
@@ -342,16 +342,8 @@ jobs:
             '-skip-reference-image-generation'
             '-show-adapter-info'
             '-enable-debug-layers', 'true'
-            # RecordReplayApiTypeOperations.internal crashes with
-            # EXCEPTION_ILLEGAL_INSTRUCTION on windows-latest runners
-            # under OpenCppCoverage instrumentation. The crash leaves a
-            # dead child process that slang-test / OCC wait on, hanging
-            # the whole job until the GHA 6-hour limit kills it. Skip
-            # the test entirely until we understand the root cause
-            # (tracked in issue #10810).
-            '-exclude-prefix', 'slang-unit-test-tool/RecordReplayApiTypeOperations'
             # tests/autodiff/global-param-hoisting.slang.* intermittently
-            # crashes slang-test with the same EXCEPTION_ILLEGAL_INSTRUCTION
+            # crashes slang-test with EXCEPTION_ILLEGAL_INSTRUCTION
             # on windows-latest, ~50% of master nightlies, always after
             # `global-param-hoisting.slang.1 (vk)` at exactly 610 test
             # results in. With server-count=1 there is no test-server
@@ -375,7 +367,7 @@ jobs:
           # on the issue.
           #
           # Synthesis pass (-WithSynthesis) is intentionally omitted on
-          # Windows CI for Phase 1. Measured: Pass 3 (-only-synthesized)
+          # Windows CI for Phase 1. Measured: Pass 2 (-only-synthesized)
           # takes ~2h on windows-latest with OCC + /Ob0, pushing the total
           # past this job's 240-min timeout. Phase 2 (self-hosted
           # Windows runner with GPU drivers) would exercise the backend

@@ -388,7 +388,6 @@ working on repro handling. Inputs are validated before use.
 - `source/slangc/`: Command-line compiler tool
 - `source/slang-core-module/`, `source/slang-glsl-module/`, `source/standard-modules/`: Standard library modules
 - `source/slang-wasm/`: WebAssembly bindings
-- `source/slang-record-replay/`: API call record/replay
 - `source/slang-rt/`: Runtime library
 - `tools/`: Development and testing tools
 - `include/`: Public API headers (`slang.h`)
