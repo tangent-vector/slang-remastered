@@ -3,7 +3,7 @@
 // For `-target cpp`, `lowerComInterfaces` rewrites a `[COM]` interface in a signature to
 // `NativeRef<ICounter>`, a raw `ICounter*`, because the target does not count references. A
 // `[DllExport]` signature accepts that form as a parameter and a result, and a struct may hold
-// one as a field, as `SlangDesc` in `gfx.slang` does, defaulting to a null pointer through
+// one as a field, defaulting to a null pointer through
 // `__default`. `dll-signature-managed-types.slang` checks the rejected forms, including an
 // ordinary interface and a struct holding a reference-counted `[COM]` value.
 

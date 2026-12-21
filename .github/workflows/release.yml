@@ -237,7 +237,6 @@ jobs:
             "${lib_dir}/libslang-rt.0.${version}.dylib"
             "${lib_dir}/libslang-glslang-${version}.dylib"
             "${lib_dir}/libslang-glsl-module-${version}.dylib"
-            "${lib_dir}/libgfx.0.${version}.dylib"
             "${bin_dir}/slangd"
             "${bin_dir}/slangc"
           )

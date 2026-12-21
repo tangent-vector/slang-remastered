@@ -170,109 +170,6 @@ if(SLANG_ENABLE_SLANGI)
     )
 endif()
 
-if(SLANG_ENABLE_GFX)
-    #
-    # GFX
-    #
-    # `gfx` is kept here for legacy reasons. It's not used by any slang tests but some external
-    # projects use it. We should remove it in the future.
-    slang_add_target(
-        gfx
-        ${SLANG_LIB_TYPE}
-        USE_FEWER_WARNINGS
-        LINK_WITH_PRIVATE
-            core
-            slang
-            Vulkan-Headers
-            metal-cpp
-            stb
-            $<$<BOOL:${SLANG_ENABLE_XLIB}>:X11::X11>
-            $<$<BOOL:${SLANG_ENABLE_CUDA}>:CUDA::cuda_driver>
-            $<$<BOOL:${SLANG_ENABLE_NVAPI}>:${NVAPI_LIBRARIES}>
-        LINK_WITH_FRAMEWORK Foundation Cocoa QuartzCore Metal
-        EXTRA_COMPILE_DEFINITIONS_PRIVATE
-            $<$<BOOL:${SLANG_ENABLE_CUDA}>:GFX_ENABLE_CUDA>
-            $<$<BOOL:${SLANG_ENABLE_OPTIX}>:GFX_OPTIX>
-            $<$<BOOL:${SLANG_ENABLE_NVAPI}>:GFX_NVAPI>
-            $<$<BOOL:${SLANG_ENABLE_XLIB}>:SLANG_ENABLE_XLIB>
-        # This is a shared library, so we need to set a preprocessor macro to mark
-        # exported symbols
-        EXPORT_MACRO_PREFIX SLANG_GFX
-        # slang-gfx is in this directory, anything which depends on gfx should include
-        # this
-        INCLUDE_DIRECTORIES_PUBLIC
-            ${slang_SOURCE_DIR}
-            ${slang_SOURCE_DIR}/tools
-            ${slang_SOURCE_DIR}/include
-            if
-            (not ${SLANG_OVERRIDE_SPIRV_TOOLS_PATH})
-        INCLUDE_DIRECTORIES_PUBLIC ${slang_SOURCE_DIR}/external else ()
-        INCLUDE_DIRECTORIES_PUBLIC
-            ${SLANG_OVERRIDE_SPIRV_TOOLS_PATH}
-            endif
-            ()
-            if
-            (not ${SLANG_OVERRIDE_GLM_PATH})
-        INCLUDE_DIRECTORIES_PUBLIC ${slang_SOURCE_DIR}/external else ()
-        INCLUDE_DIRECTORIES_PUBLIC
-            ${SLANG_OVERRIDE_GLM_PATH}
-            endif
-            ()
-            if
-            (not ${SLANG_OVERRIDE_IMGUI_PATH})
-        INCLUDE_DIRECTORIES_PUBLIC ${slang_SOURCE_DIR}/external else ()
-        INCLUDE_DIRECTORIES_PUBLIC
-            ${SLANG_OVERRIDE_IMGUI_PATH}
-            endif
-            ()
-            if
-            (not ${SLANG_OVERRIDE_TINYOBJLOADER_PATH})
-        INCLUDE_DIRECTORIES_PUBLIC ${slang_SOURCE_DIR}/external else ()
-        INCLUDE_DIRECTORIES_PUBLIC ${SLANG_OVERRIDE_TINYOBJLOADER_PATH} endif ()
-        INCLUDE_DIRECTORIES_PRIVATE
-            ${NVAPI_INCLUDE_DIRS}
-            ${CMAKE_CURRENT_BINARY_DIR}/../source/slang/slang-version-header
-        INSTALL
-        EXPORT_SET_NAME SlangTargets
-        FOLDER gfx
-    )
-
-    set_target_properties(
-        gfx
-        PROPERTIES
-            VERSION 0.${SLANG_VERSION_NUMERIC}
-            SOVERSION 0.${SLANG_VERSION_NUMERIC}
-            MACHO_COMPATIBILITY_VERSION 0.0.0
-            MACHO_CURRENT_VERSION ${SLANG_VERSION_NUMERIC}
-    )
-
-    # Since slang-test does not depend on gfx, we just copy the gfx modules to the slangc
-    # directory. So even if slang-test is not built, the gfx modules are still available.
-    set(modules_dest_dir $<TARGET_FILE_DIR:slangc>)
-    add_custom_target(
-        copy-gfx-slang-modules
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${modules_dest_dir}
-        COMMAND
-            ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_LIST_DIR}/gfx/gfx.slang
-            ${modules_dest_dir}/gfx.slang
-        COMMAND
-            ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_LIST_DIR}/gfx/slang.slang
-            ${modules_dest_dir}/slang.slang
-        WORKING_DIRECTORY ${slang_SOURCE_DIR}
-        VERBATIM
-    )
-    set_target_properties(copy-gfx-slang-modules PROPERTIES FOLDER generators)
-    # We install the modules from the source directory rather than from
-    # modules_dest_dir, because copy-gfx-slang-modules is built only as a
-    # dependency of slang-test. A build without tests (for example, the release
-    # package) never runs that copy, so the copied files would not exist.
-    install(
-        FILES
-            ${CMAKE_CURRENT_LIST_DIR}/gfx/gfx.slang
-            ${CMAKE_CURRENT_LIST_DIR}/gfx/slang.slang
-        DESTINATION ${runtime_subdir}
-    )
-endif()
 if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     # ---- spvdb integration for SPVDB_DEBUGGER tests -------------------------
     # spvdb (vendored at tools/spvdb) is a SPIR-V interpreter and source-level
@@ -371,10 +268,6 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         DIRECTORY ${slang_SOURCE_DIR}
         PROPERTY VS_STARTUP_PROJECT slang-test
     )
-
-    if(SLANG_ENABLE_GFX)
-        add_dependencies(slang-test copy-gfx-slang-modules)
-    endif()
 
     include(CTest)
     add_test(

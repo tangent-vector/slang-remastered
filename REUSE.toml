@@ -27,8 +27,6 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
   "external/spirv/spirv.h",
-  "external/glext.h",
-  "external/wglext.h",
   "external/spirv-tools-generated/OpenCLDebugInfo100.h",
   "external/spirv-tools-generated/DebugInfo.h",
   "external/spirv-tools-generated/NonSemanticShaderDebugInfo100.h",

@@ -24,7 +24,7 @@ kinds of content, and it helps to know which is which:
   `WindowsToolchain`.
 - **Vendored headers (checked in, not submodules)** — small header sets copied
   directly into the tree: `dxc/` (`dxcapi.h`, `WinAdapter.h`), `stb/`, `spirv/`
-  (`spirv.h`), `slang-tint-headers/`, `glext.h`, `wglext.h`, `renderdoc_app.h`.
+  (`spirv.h`), `slang-tint-headers/`, `renderdoc_app.h`.
 - **Pre-generated and committed** — `glslang-generated/` and
   `spirv-tools-generated/`. These are checked in, but they are _not_ produced by
   the Slang build; they are generated out-of-band by the maintainer scripts
@@ -49,10 +49,10 @@ kinds of content, and it helps to know which is which:
 | `spirv-tools`                                      | SPIR-V validator / optimizer / linker. Built as part of the glslang path.                                                                                                   | Built when `SLANG_ENABLE_SLANG_GLSLANG` is ON; `SLANG_USE_SYSTEM_SPIRV_TOOLS` (OFF); `SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC` (platform default)                               |
 | `spirv-headers`                                    | SPIR-V specification headers and grammar JSON used by the compiler core and code generation.                                                                                | `SLANG_USE_SYSTEM_SPIRV_HEADERS` (OFF)                                                                                                                                    |
 | `vulkan` (Vulkan-Headers)                          | Vulkan API headers. Also reused by `slang-rhi`'s own FetchContent request.                                                                                                  | `SLANG_USE_SYSTEM_VULKAN_HEADERS` (OFF)                                                                                                                                   |
-| `slang-rhi`                                        | Render-hardware-interface layer used by `gfx`, tests, and examples.                                                                                                         | `SLANG_ENABLE_SLANG_RHI` (ON)                                                                                                                                             |
+| `slang-rhi`                                        | Render-hardware-interface layer used by tests and examples.                                                                                                                 | `SLANG_ENABLE_SLANG_RHI` (ON)                                                                                                                                             |
 | `glm`                                              | Math library for tools and examples.                                                                                                                                        | Consumed by `tools/`; `SLANG_OVERRIDE_GLM_PATH` (OFF)                                                                                                                     |
-| `imgui`                                            | Immediate-mode GUI for the graphics examples.                                                                                                                               | Built when `SLANG_ENABLE_GFX`, or `SLANG_ENABLE_SLANG_RHI` together with `SLANG_ENABLE_TESTS`/`SLANG_ENABLE_EXAMPLES`; `SLANG_OVERRIDE_IMGUI_PATH` (OFF)                  |
-| `tinyobjloader`                                    | Wavefront `.obj` loader for examples.                                                                                                                                       | Consumed by `tools/`; `SLANG_OVERRIDE_TINYOBJLOADER_PATH` (OFF)                                                                                                           |
+| `imgui`                                            | Immediate-mode GUI for the graphics examples.                                                                                                                               | Built when `SLANG_ENABLE_SLANG_RHI` together with `SLANG_ENABLE_TESTS`/`SLANG_ENABLE_EXAMPLES`; `SLANG_OVERRIDE_IMGUI_PATH` (OFF)                                         |
+| `tinyobjloader`                                    | Wavefront `.obj` loader for examples.                                                                                                                                       | — (no option; consumed by `tools/`)                                                                                                                                       |
 | `lua`                                              | Scripting language embedded by the `slang-fiddle` code generator (build tooling).                                                                                           | `SLANG_USE_SYSTEM_LUA` (OFF); `SLANG_OVERRIDE_LUA_PATH` (OFF); mutually exclusive                                                                                         |
 | `metal-cpp`                                        | Metal C++ bindings for the Metal backend (macOS). Header-only `INTERFACE` target, always available.                                                                         | — (no option; header-only)                                                                                                                                                |
 | `miniz`                                            | zlib-compatible (de)compression used by the core and runtime.                                                                                                               | `SLANG_USE_SYSTEM_MINIZ` (OFF)                                                                                                                                            |
@@ -69,8 +69,8 @@ kinds of content, and it helps to know which is which:
 
 Vendored headers not in the table above are used directly by their consumers
 and have no dedicated option: `stb/` (image I/O for examples), `spirv/`
-(`spirv.h`), `slang-tint-headers/`, `glext.h` / `wglext.h` (OpenGL extension
-headers), and `renderdoc_app.h` (the RenderDoc in-application API).
+(`spirv.h`), `slang-tint-headers/`, and `renderdoc_app.h` (the RenderDoc
+in-application API).
 
 ## Licenses
 

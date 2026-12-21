@@ -68,7 +68,7 @@ jobs:
         uses: ./.github/actions/setup-msvc
 
       # Build Slang from checked-out source
-      # Note: We only need slangc.exe, so skip the packaging step to avoid CPack errors
+      # Note: We only need slangc.exe, so skip the packaging step
       - name: Build Slang
         run: |
           echo "Building Slang..."
@@ -86,7 +86,7 @@ jobs:
             -DSLANG_ENABLE_SLANG_GLSLANG=ON \
             -DSLANG_ENABLE_TESTS=OFF
 
-          # Build only (skip packaging to avoid gfx.slang install error)
+          # Build only (skip packaging)
           cmake --build --preset release
 
           endTime=$(date +%s)

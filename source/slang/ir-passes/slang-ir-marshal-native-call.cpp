@@ -70,8 +70,7 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedA
     case kIROp_NativeStringType:
         return true;
     case kIROp_NativePtrType:
-        // `NativeRef<I>` is a raw `I*` that holds no reference, such as
-        // `SlangDesc::slangGlobalSession` in `gfx.slang`. `lowerComInterfaces` also rewrites a
+        // `NativeRef<I>` is a raw `I*` that holds no reference. `lowerComInterfaces` rewrites a
         // `[COM]` interface to it for targets that do not count references, such as
         // `-target cpp`.
         return isComInterfaceType(type);

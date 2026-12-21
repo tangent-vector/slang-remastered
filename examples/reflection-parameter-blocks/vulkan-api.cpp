@@ -33,7 +33,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugMessageCallback(
     return 1;
 }
 
-gfx::Result VulkanAPI::initGlobalProcs()
+SlangResult VulkanAPI::initGlobalProcs()
 {
     // Load vulkan library.
     const char* dynamicLibraryName = "Unknown";
@@ -60,7 +60,7 @@ gfx::Result VulkanAPI::initGlobalProcs()
     return 0;
 }
 
-gfx::Result initializeVulkanDevice(VulkanAPI& api)
+int initializeVulkanDevice(VulkanAPI& api)
 {
     if (api.initGlobalProcs() != 0)
         return -1;
@@ -202,7 +202,7 @@ gfx::Result initializeVulkanDevice(VulkanAPI& api)
     return 0;
 }
 
-gfx::Result VulkanAPI::initInstanceProcs()
+SlangResult VulkanAPI::initInstanceProcs()
 {
     assert(instance && vkGetInstanceProcAddr != nullptr);
 
@@ -231,7 +231,7 @@ int VulkanAPI::initPhysicalDevice(VkPhysicalDevice inPhysicalDevice)
 }
 #endif
 
-gfx::Result VulkanAPI::initDeviceProcs()
+SlangResult VulkanAPI::initDeviceProcs()
 {
     assert(instance && device && vkGetDeviceProcAddr != nullptr);
 

@@ -5,7 +5,7 @@
 // resource shape caused a `break` that only exited the switch, not
 // the enclosing for(;;) loop.
 //
-// The original bug was in tools/gfx (renderer-shared.h). slang-test's
+// The original bug was in the Slang project's tools/gfx (renderer-shared.h). slang-test's
 // render path, however, goes through slang-rhi, whose twin of
 // _unwrapParameterGroups returns correctly here. This test therefore
 // guards slang-rhi's copy against ever being changed back to the

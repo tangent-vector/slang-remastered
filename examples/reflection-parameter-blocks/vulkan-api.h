@@ -1,6 +1,6 @@
 #pragma once
 
-#include "slang-gfx.h"
+#include "slang.h"
 
 #define VK_NO_PROTOTYPES
 #include "vulkan/vulkan.h"
@@ -94,21 +94,19 @@
 
 struct VulkanAPI
 {
-    gfx::Result initFromGFX(gfx::IDevice* gfxDevice);
-
     VkInstance instance = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
 
     VK_API_ALL_PROCS(VK_API_DECLARE_PROC)
 
-    gfx::Result initGlobalProcs();
+    SlangResult initGlobalProcs();
 
     /// Initialize the instance functions
-    gfx::Result initInstanceProcs();
+    SlangResult initInstanceProcs();
 
     /// Initialize the device functions
-    gfx::Result initDeviceProcs();
+    SlangResult initDeviceProcs();
 
     /// Clean up
     ~VulkanAPI();

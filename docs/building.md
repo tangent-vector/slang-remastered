@@ -152,7 +152,7 @@ Other build presets are also provided for both architectures:
 - `android-x86_64-debug`
 - `android-x86_64-releaseWithDebugInfo`
 
-> Note: Android presets disable some features to reduce dependencies, including GFX, tests, slangd, LLVM, examples, xlib, CUDA, OptiX, NVAPI, and Aftermath.
+> Note: Android presets disable some features to reduce dependencies, including tests, slangd, LLVM, examples, xlib, CUDA, OptiX, NVAPI, and Aftermath.
 
 ## Installing
 
@@ -252,7 +252,6 @@ works for any given binary.
 | `SLANG_ENABLE_VALIDATION_VM_BYTECODE`            | `TRUE`                        | Enable VM bytecode validation in the bytecode interpreter. Disabling skips runtime safety checks for malformed bytecode.                                                                                                           |
 | `SLANG_ENABLE_VALIDATION_FOSSIL`                 | `FALSE`                       | Enable validation when deserializing fossil-format data. Disabling skips bounds and type checks on serialized module contents.                                                                                                     |
 | `SLANG_ENABLE_IR_BREAK_ALLOC`                    | `OFF` (Release), `ON` (Debug) | Enable IR BreakAlloc functionality for debugging.                                                                                                                                                                                  |
-| `SLANG_ENABLE_GFX`                               | `TRUE`                        | Enable gfx targets (**deprecated**)                                                                                                                                                                                                |
 | `SLANG_ENABLE_SLANGD`                            | `TRUE`                        | Enable language server target                                                                                                                                                                                                      |
 | `SLANG_ENABLE_SLANGC`                            | `TRUE`                        | Enable standalone compiler target                                                                                                                                                                                                  |
 | `SLANG_ENABLE_SLANGI`                            | `TRUE`                        | Enable Slang interpreter target                                                                                                                                                                                                    |
@@ -332,8 +331,8 @@ error if they can't be found.
 | `SLANG_ENABLE_CUDA`      | `CUDAToolkit_ROOT` `CUDA_PATH` | Enable running tests with the CUDA backend, doesn't affect the targets Slang itself supports |
 | `SLANG_ENABLE_OPTIX`     | `Optix_ROOT_DIR`               | Requires CUDA                                                                                |
 | `SLANG_ENABLE_NVAPI`     | `NVAPI_ROOT_DIR`               | Only available for builds targeting Windows                                                  |
-| `SLANG_ENABLE_AFTERMATH` | `Aftermath_ROOT_DIR`           | Enable Aftermath in GFX, and add aftermath crash example to project                          |
-| `SLANG_ENABLE_XLIB`      |                                | Build gfx and platform with Xlib to support windowed apps on Linux                           |
+| `SLANG_ENABLE_AFTERMATH` | `Aftermath_ROOT_DIR`           | Add aftermath crash example to project                                                       |
+| `SLANG_ENABLE_XLIB`      |                                | Build the `tools/platform` library with Xlib to support windowed apps on Linux               |
 
 ### Advanced options
 

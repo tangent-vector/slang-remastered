@@ -117,7 +117,7 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          for benign in test-process gfx-smoke; do
+          for benign in test-process; do
             rm -f "/var/cores/core.$benign".*
           done
           cores=(/var/cores/core.*)

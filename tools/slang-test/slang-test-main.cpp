@@ -2901,16 +2901,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
     SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
     ExecuteResult exeRes;
-
-    // TODO(Yong) HACK:
-    // Just use shared library now, TestServer spawn mode seems to cause slangc to fail to find its
-    // own executable path, and thus failed to find the `gfx.slang` file sitting along side
-    // `slangc.exe`. We need to figure out what happened to `Path::getExecutablePath()` inside
-    // test-server.
-    SpawnType slangcSpawnType = input.spawnType;
-    if (slangcSpawnType == SpawnType::UseTestServer)
-        slangcSpawnType = SpawnType::UseExe;
-    TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, slangcSpawnType, cmdLine, exeRes));
+    TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
 
     String actualOutput;
 

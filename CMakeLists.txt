@@ -118,7 +118,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
     auto_option(
         SLANG_ENABLE_XLIB
         X11
-        "Build gfx and platform with Xlib to support windowed apps on Linux"
+        "Build the tools/platform library with Xlib to support windowed apps on Linux"
     )
 else()
     set(SLANG_ENABLE_XLIB OFF)
@@ -126,7 +126,7 @@ endif()
 auto_option(
     SLANG_ENABLE_AFTERMATH
     Aftermath
-    "Enable Aftermath in GFX, and add aftermath crash example to project"
+    "Add aftermath crash example to project"
 )
 advanced_option(
     SLANG_ENABLE_DX_ON_VK
@@ -215,7 +215,6 @@ set(SLANG_DISABLE_NOTE_IDS
     "Comma-separated note IDs disabled by runtime sessions and module builds"
 )
 
-option(SLANG_ENABLE_GFX "Enable gfx targets" ON)
 option(
     SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY
     "Build and install all standard modules in one shared library separate from the compiler, instead of loose module files"
@@ -347,11 +346,6 @@ advanced_option(
 advanced_option(
     SLANG_OVERRIDE_SLANG_RHI_PATH
     "Build using user defined path for slang-rhi"
-    OFF
-)
-advanced_option(
-    SLANG_OVERRIDE_TINYOBJLOADER_PATH
-    "Build using user defined path for tinyobjloader"
     OFF
 )
 advanced_option(
