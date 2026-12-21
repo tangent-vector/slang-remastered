@@ -9,6 +9,7 @@
 #include "core/slang-signal.h"
 #include "slang-capability.h"
 #include "slang-compiler.h"
+#include "slang-front-end.h"
 #include "slang-internal.h"
 #include "slang-repro.h"
 #include "slang-tag-version.h"
@@ -310,6 +311,11 @@ SLANG_API void spDestroySession(SlangSession* inSession)
 SLANG_API const char* spGetBuildTagString()
 {
     return Slang::getBuildTagString();
+}
+
+SLANG_API const char* slang_getFrontEndName()
+{
+    return Slang::getFrontEndDesc().name;
 }
 
 SLANG_API void spAddBuiltins(

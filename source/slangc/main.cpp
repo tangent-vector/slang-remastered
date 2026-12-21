@@ -139,6 +139,32 @@ static bool shouldEmbedPrelude(const char* const* argv, int argc)
     return false;
 }
 
+/// Print the name of the front end of the compiler library that this `slangc` links, if
+/// the command line asks for it.
+///
+/// The command line asks for the name with the `-print-front-end` option, which can stand
+/// anywhere among the arguments. The function then prints to standard output, on a line of
+/// its own, the name that `slang_getFrontEndName()` returns, and returns true. Otherwise
+/// the function prints nothing and returns false.
+///
+static bool printFrontEndNameIfRequested(const char* const* argv, int argc)
+{
+    // We look for the option ourselves, and not through the compiler library's table of
+    // options, because an entry of that table needs a value of `CompilerOptionName`, which
+    // is part of the public API, and this option only identifies the library. The output of
+    // `-help` therefore does not list the option.
+    //
+    for (int i = 1; i < argc; i++)
+    {
+        if (UnownedStringSlice(argv[i]) != "-print-front-end")
+            continue;
+
+        StdWriters::getOut().print("%s\n", slang_getFrontEndName());
+        return true;
+    }
+    return false;
+}
+
 SLANG_TEST_TOOL_API SlangResult innerMain(
     StdWriters* stdWriters,
     slang::IGlobalSession* sharedSession,
@@ -146,6 +172,12 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
     const char* const* argv)
 {
     StdWriters::setSingleton(stdWriters);
+
+    // We answer a request for the name of the front end before we create a session, so that
+    // the answer depends on nothing but the library. Such a request compiles nothing.
+    //
+    if (printFrontEndNameIfRequested(argv, argc))
+        return SLANG_OK;
 
     // Assume we will used the shared session
     ComPtr<slang::IGlobalSession> session(sharedSession);

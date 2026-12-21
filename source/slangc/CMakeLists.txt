@@ -27,4 +27,25 @@ if(SLANG_ENABLE_SLANGC)
         INSTALL
         EXPORT_SET_NAME SlangTargets
     )
+
+    # This test checks that the `slangc` target above reports the legacy front end, which
+    # shows that it loads the legacy library.
+    #
+    # The test runs under CTest, because `slang-test` runs `slangc` through a driver of its
+    # own, which does not implement the `-print-front-end` option. The command
+    # `ctest --test-dir build/source/slangc -C <config>` runs the test.
+    #
+    # The top-level `CMakeLists.txt` does not enable testing for the whole build, so this
+    # directory enables it for its own test.
+    if(SLANG_ENABLE_TESTS)
+        enable_testing()
+        add_test(
+            NAME slangc-reports-legacy-front-end
+            COMMAND
+                ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0
+                -DEXPECTED_OUTPUT_REGEX=^legacy$ -P
+                ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+                $<TARGET_FILE:slangc> -print-front-end
+        )
+    endif()
 endif()

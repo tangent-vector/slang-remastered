@@ -18,4 +18,14 @@ SLANG_API SlangResult slang_createGlobalSessionImpl(
 
 SLANG_API void spSetCommandLineCompilerMode(SlangCompileRequest* request);
 
+/// Get the name of the front end that this library holds.
+///
+/// Libraries that hold different front ends, in the sense that `slang-front-end.h` defines,
+/// can have the same file name. A tool can call this function to find out which of them it
+/// has loaded.
+///
+/// Returns the `name` of the library's `Slang::FrontEndDesc`, such as `legacy`.
+///
+SLANG_API const char* slang_getFrontEndName();
+
 #endif

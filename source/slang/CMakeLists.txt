@@ -327,7 +327,7 @@ set(slang_public_lib_args
 # sets are these:
 #
 # - `slang-legacy-front-end-objects` contains the legacy front-end objects: the legacy
-#   front end, and the language server.
+#   front end, the language server, and the description of the legacy front end.
 #
 # - `slang-common-objects` contains the common objects: every other part of the compiler.
 #
@@ -342,6 +342,7 @@ set(slang_public_lib_args
 
 set(slang_legacy_front_end_object_dirs
     language-server
+    legacy-front-end-description
     lower-to-ir
     parser
     preprocessor
