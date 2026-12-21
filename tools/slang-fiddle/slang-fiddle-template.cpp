@@ -1,12 +1,32 @@
 // slang-fiddle-template.cpp
 #include "slang-fiddle-template.h"
 
+#include "slang-fiddle-scrape.h"
 #include "slang-fiddle-script.h"
 
 #include <cstdio>
 
 namespace fiddle
 {
+
+//
+// # Text Templates
+//
+// This file implements the text templates of Fiddle:
+//
+// - `TextTemplateFileParser` finds the text templates in a file by their
+//   marker lines, and `TextTemplateParser` parses the body of each one.
+// - `TextTemplateScriptCodeEmitter` turns the templates of a file into Lua
+//   code, which `generateTextTemplateOutputs()` evaluates.
+// - `generateModifiedInputFileForTextTemplates()` produces the text with
+//   which Fiddle overwrites the input file.
+//
+// The file also holds `diagnoseFiddleMacroNameOutsideTemplateMarker()`,
+// which looks for the name of the `FIDDLE()` macro in a file that is to
+// have text templates and nothing for Fiddle to scrape. The last section
+// of the file explains why that function is here.
+//
+
 struct TextTemplateParserBase
 {
 protected:
@@ -58,6 +78,21 @@ protected:
         return UnownedStringSlice(lineBegin, _end);
     }
 };
+
+/// Can `c` be the first character of an identifier: a letter of the ASCII alphabet, or an
+/// underscore?
+///
+static bool isIdentifierStartChar(int c)
+{
+    return (('a' <= c) && (c <= 'z')) || (('A' <= c) && (c <= 'Z')) || (c == '_');
+}
+
+/// Is `c` an identifier character: a letter of the ASCII alphabet, a digit, or an underscore?
+///
+static bool isIdentifierChar(int c)
+{
+    return isIdentifierStartChar(c) || (('0' <= c) && (c <= '9'));
+}
 
 struct TextTemplateParser : TextTemplateParserBase
 {
@@ -118,13 +153,6 @@ public:
         stmt->scriptExprSource = UnownedStringSlice(sourceBegin, sourceEnd);
         stmts.add(stmt);
     }
-
-    bool isIdentifierStartChar(int c)
-    {
-        return (('a' <= c) && (c <= 'z')) || (('A' <= c) && (c <= 'Z')) || (c == '_');
-    }
-
-    bool isIdentifierChar(int c) { return isIdentifierStartChar(c) || (('0' <= c) && (c <= '9')); }
 
     RefPtr<TextTemplateStmt> parseTextTemplateBody()
     {
@@ -239,6 +267,12 @@ public:
 private:
 };
 
+
+//
+// The three *template markers* are the texts that mark the lines
+// where a text template starts, where its output starts, and where
+// it ends.
+//
 
 char const* templateStartMarker = "FIDDLE TEMPLATE";
 char const* outputStartMarker = "FIDDLE OUTPUT";
@@ -554,6 +588,163 @@ String generateModifiedInputFileForTextTemplates(
     builder.append(UnownedStringSlice(originalFileRawSpanStart, file->originalFileContent.end()));
 
     return builder.produceString();
+}
+
+//
+// ## The Name `FIDDLE` Outside of a Template Marker
+//
+// A run of Fiddle that does not scrape its input files diagnoses each
+// appearance of the name of the `FIDDLE()` macro in them, outside of a
+// template marker. The name *appears* wherever a word, as
+// `extractFirstWord()` defines one, consists of exactly the characters
+// `FIDDLE`. An appearance is *outside of a template marker* unless one of
+// the three template markers starts at that word.
+//
+// The search for the name is part of this file for two reasons. The
+// template markers, which this file defines, are the only places where
+// such an input file may hold the name. And the search reads an input file
+// as plain text, as the template parser does.
+//
+// The scraper finds the name among the tokens that the lexer produces. We
+// search the text instead, because the lexer can misread a file and lose
+// the name. The lexer is written for Slang: it reads only a subset of C++,
+// and it knows nothing of the Lua code in the body of a template. Consider
+// this template:
+//
+//     #if 0 // FIDDLE TEMPLATE:
+//     %local commentStart = [[ /* ]]
+//     #else // FIDDLE OUTPUT:
+//     #endif // FIDDLE END
+//
+// The lexer takes the `/*` in the Lua string for the start of a block
+// comment, and produces no token for anything that follows it in the file.
+// A search of the text cannot lose the name in that way. Its price is that
+// it also finds the name where a C++ compiler would pass over it, as in a
+// comment or a string literal.
+//
+
+/// Remove the first word from the front of `ioRemainingText`, and return it.
+///
+/// A *word* is a sequence of identifier characters that has no identifier
+/// character directly before it or directly after it, and
+/// `isIdentifierChar()` defines an identifier character. This function also
+/// removes the characters that precede the word. When `ioRemainingText`
+/// holds no word, this function returns an empty slice, and leaves
+/// `ioRemainingText` empty.
+///
+/// `ioRemainingText` must not start in the middle of a word. The whole of a
+/// text does not, and neither does what an earlier call of this function
+/// left of a text.
+///
+static UnownedStringSlice extractFirstWord(UnownedStringSlice& ioRemainingText)
+{
+    char const* textEnd = ioRemainingText.end();
+
+    // The word begins at the first identifier character. Every character
+    // that we pass over on the way is not an identifier character, and
+    // `ioRemainingText` does not start in the middle of a word, so no
+    // identifier character directly precedes the word.
+    //
+    char const* wordBegin = ioRemainingText.begin();
+    while (wordBegin != textEnd)
+    {
+        if (isIdentifierChar(*wordBegin))
+            break;
+        wordBegin++;
+    }
+
+    // The word ends at the first character after its beginning that is not
+    // an identifier character, or at the end of the text, so no identifier
+    // character directly follows the word.
+    //
+    char const* wordEnd = wordBegin;
+    while (wordEnd != textEnd)
+    {
+        if (!isIdentifierChar(*wordEnd))
+            break;
+        wordEnd++;
+    }
+
+    ioRemainingText = UnownedStringSlice(wordEnd, textEnd);
+    return UnownedStringSlice(wordBegin, wordEnd);
+}
+
+/// Does `text` start with one of the three template markers: `templateStartMarker`,
+/// `outputStartMarker`, or `endMarker`?
+///
+static bool startsWithTemplateMarker(UnownedStringSlice text)
+{
+    if (text.startsWith(templateStartMarker))
+        return true;
+    if (text.startsWith(outputStartMarker))
+        return true;
+    if (text.startsWith(endMarker))
+        return true;
+    return false;
+}
+
+/// Find each appearance of the name `FIDDLE` outside of a template marker in `text`.
+///
+/// The comment at the head of this section defines an appearance of the
+/// name, and what it means for an appearance to be outside of a template
+/// marker.
+///
+/// Returns the offset in `text` of each such appearance, in increasing order.
+///
+static List<Index> findFiddleMacroNameOffsetsOutsideTemplateMarker(UnownedStringSlice text)
+{
+    List<Index> nameOffsets;
+
+    // We take the words of the text one at a time, from its start to its
+    // end, and keep the offset of each word that is an appearance of the
+    // name outside of a template marker.
+    //
+    UnownedStringSlice remainingText = text;
+    for (;;)
+    {
+        UnownedStringSlice word = extractFirstWord(remainingText);
+        if (word.getLength() == 0)
+            break;
+
+        // The name appears only where a word consists of exactly its
+        // characters. A longer word that contains them is a different
+        // identifier, such as the `FIDDLE_GENERATED_OUTPUT_ID` that we
+        // write into every input file that has a template.
+        //
+        if (word != kFiddleMacroName)
+            continue;
+
+        // Each of the template markers begins with the name, and a file
+        // cannot have a template without them, so an appearance at which
+        // a marker starts is not one to diagnose.
+        //
+        UnownedStringSlice textStartingAtWord = UnownedStringSlice(word.begin(), text.end());
+        if (startsWithTemplateMarker(textStartingAtWord))
+            continue;
+
+        nameOffsets.add(word.begin() - text.begin());
+    }
+
+    return nameOffsets;
+}
+
+void diagnoseFiddleMacroNameOutsideTemplateMarker(SourceView* inputSourceView, DiagnosticSink* sink)
+{
+    // We find the appearances of the name as offsets in the text of the
+    // file, and diagnose each one at the source location of its offset.
+    // The diagnostic names the three template markers.
+    //
+    const SourceRange& fileRange = inputSourceView->getRange();
+    for (Index nameOffset :
+         findFiddleMacroNameOffsetsOutsideTemplateMarker(inputSourceView->getContent()))
+    {
+        sink->diagnose(
+            fileRange.getSourceLocFromOffset(uint32_t(nameOffset)),
+            fiddle::Diagnostics::fiddleMacroNameOutsideTemplateMarker,
+            templateStartMarker,
+            outputStartMarker,
+            endMarker);
+    }
 }
 
 } // namespace fiddle

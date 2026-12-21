@@ -50,6 +50,10 @@ public:
             {
                 outputPathPrefix = expectArg(argCursor, argEnd);
             }
+            else if (arg == UnownedTerminatedStringSlice("--templates-only"))
+            {
+                shouldEvaluateTemplatesOnly = true;
+            }
             else
             {
                 sink.diagnose(SourceLoc(), Diagnostics::unknownOption, arg);
@@ -60,6 +64,17 @@ public:
     String appName = "slang-fiddle";
     String inputPathPrefix = "";
     String outputPathPrefix = "";
+
+    /// Whether Fiddle should evaluate text templates without scraping its input files.
+    ///
+    /// `parse()` sets this field when the command line holds the
+    /// `--templates-only` option. With that option, a run does not scrape
+    /// its input files, and each appearance of the name `FIDDLE` outside of
+    /// a template marker in an input file is an error. The `README.md` of
+    /// the tool defines those terms.
+    ///
+    bool shouldEvaluateTemplatesOnly = false;
+
     List<String> inputPaths;
 };
 } // namespace fiddle

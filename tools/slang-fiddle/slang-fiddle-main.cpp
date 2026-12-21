@@ -35,7 +35,12 @@ class InputFile : public RefObject
 public:
     String inputFileName;
 
-    RefPtr<SourceUnit> scrapedSourceUnit;
+    /// The source unit that holds the declarations that Fiddle scraped from the file.
+    ///
+    /// This pointer is not null once the file has been read. The source unit
+    /// has no members when Fiddle did not scrape the file.
+    ///
+    RefPtr<SourceUnit> sourceUnit;
     RefPtr<TextTemplateFile> textTemplateFile;
 };
 
@@ -112,12 +117,45 @@ public:
         // - We will also read the file as plain text, in order to find
         //   ranges that represent templates to be processed with our
         //   ad hoc Lua-based template engine.
-
-        // We'll do the token-based parsing step first, and allow it
-        // to return a `SourceUnit` that we can use to keep track
-        // of the file.
         //
-        auto sourceUnit = parseSourceUnit(inputSourceView, getOutputFileName(inputFileName));
+        // When the `--templates-only` option was specified, the run is
+        // to scrape nothing, so we do not process the file in the first
+        // way. We search the text of the file for the name `FIDDLE`
+        // instead, and diagnose each appearance of that name outside
+        // of a template marker.
+        //
+
+        RefPtr<SourceUnit> sourceUnit;
+        if (options.shouldEvaluateTemplatesOnly)
+        {
+            // We do not scrape the file, so our output defines no macro
+            // for an invocation of `FIDDLE()` in the file to expand to,
+            // and we diagnose each appearance of the macro's name
+            // ourselves. The C++ compiler would flag such an invocation
+            // obscurely, or not at all. The file can include a header
+            // that another run of Fiddle scraped, and the output of that
+            // run for the header defines `FIDDLE` and a macro for each
+            // line on which the header invokes it. An invocation on a
+            // line of this file with the same number would expand to
+            // that macro.
+            //
+            diagnoseFiddleMacroNameOutsideTemplateMarker(inputSourceView, &sink);
+
+            // Every input file gets a source unit. We scraped nothing
+            // from this file, so its source unit has no members, and
+            // `generateAndEmitFilesForInputFile()` finds no invocations
+            // of `FIDDLE()` in it to emit macros for.
+            //
+            sourceUnit = createSourceUnit(logicalModule);
+        }
+        else
+        {
+            // We'll do the token-based parsing step first, and allow it
+            // to return a `SourceUnit` that we can use to keep track
+            // of the file.
+            //
+            sourceUnit = parseSourceUnit(inputSourceView, getOutputFileName(inputFileName));
+        }
 
         // Then we'll read the same file again looking for template
         // lines, and collect that information onto the same
@@ -126,7 +164,7 @@ public:
         //
         auto textTemplateFile = parseTextTemplate(inputSourceView);
 
-        inputFile->scrapedSourceUnit = sourceUnit;
+        inputFile->sourceUnit = sourceUnit;
         inputFile->textTemplateFile = textTemplateFile;
 
         inputFiles.add(inputFile);
@@ -235,7 +273,7 @@ public:
         // The first kind of output is the content for
         // any `FIDDLE(...)` macro invocations.
         //
-        if (hasAnyFiddleInvocations(inputFile->scrapedSourceUnit))
+        if (hasAnyFiddleInvocations(inputFile->sourceUnit))
         {
 
             builder.append("\n// BEGIN FIDDLE SCRAPER OUTPUT\n");
@@ -255,7 +293,7 @@ public:
             builder.append("#define FIDDLE FIDDLEX(__LINE__)\n");
 
             emitSourceUnitMacros(
-                inputFile->scrapedSourceUnit,
+                inputFile->sourceUnit,
                 builder,
                 &sink,
                 &sourceManager,
@@ -355,6 +393,14 @@ public:
         // are to be scraped, and also reads the any
         // template spans.
         //
+        // With the `--templates-only` option, this step
+        // scrapes nothing, and diagnoses each appearance of
+        // the name `FIDDLE` outside of a template marker
+        // instead. The logical module then has no members,
+        // so the two steps after this one, which check the
+        // module and register its members with the scripts,
+        // do nothing.
+        //
         for (auto inputPath : options.inputPaths)
         {
             processInputFile(inputPath);
@@ -444,5 +490,14 @@ int main(int argc, char const* const* argv)
         sink.diagnose(SourceLoc(), fiddle::Diagnostics::internalError);
         return 1;
     }
+
+    // A program that runs Fiddle, such as a build system, learns whether
+    // Fiddle succeeded from the exit status of the process. We report
+    // failure whenever we diagnosed an error, because `App::execute()`
+    // stops after the first step that diagnoses one, and so can leave
+    // generated files unwritten or out of date.
+    //
+    if (sink.getErrorCount() != 0)
+        return 1;
     return 0;
 }

@@ -19,6 +19,10 @@ The `-i` option gives a prefix (here `source/`) that gets prepended on each of t
 
 In addition to generating an output file corresponding to each input, Fiddle may *also* overwrite the input file, in order to inject a little bit of code (more on that later).
 
+When Fiddle reports an error, it exits with a nonzero status, so that a build step that runs it fails.
+
+The `--templates-only` option restricts a run of Fiddle to text templates; the section "Evaluating Templates Without Scraping" describes it.
+
 For the most part, you shouldn't have to think about how Fiddle gets invoked, because the build system should be doing it for you.
 
 Overview of Steps
@@ -41,6 +45,9 @@ Fiddle does its work across a few different steps:
   * For each text template, the template is evaluated (using Lua) to generate the desired code.
 
 * Fourth, each input file that contained any text templates is carefully overwritten so that the template definition site will `#include` the corresponding generated code from the output file.
+
+With the `--templates-only` option, Fiddle does not scrape, and performs only the parts of these steps that concern text templates.
+The section "Evaluating Templates Without Scraping" says what else is different in a run with the option.
 
 The remaining sections here will go into more detail about the two kinds of constructs.
 
@@ -125,7 +132,9 @@ Every text template must follow this sequence:
 
 * A line containing `FIDDLE END`
 
+The texts `FIDDLE TEMPLATE`, `FIDDLE OUTPUT`, and `FIDDLE END` are the three *template markers*.
 Fiddle doesn't care what else is on the three marker lines it uses, so you can construct your code to conveniently place the markers and the template in comments or other code that the C++ compiler won't see.
+A run with the `--templates-only` option makes one exception to that, which the section "Evaluating Templates Without Scraping" describes.
 An idiomatic approach would be something like:
 
 ```
@@ -158,7 +167,7 @@ For example, given the input above, the generated output for the template might 
 #if 0 // FIDDLE TEMPLATE:
 ...
 #else // FIDDLE OUTPUT:
-#define FIDDLE_TEMPLATE_OUTPUT_ID 0
+#define FIDDLE_GENERATED_OUTPUT_ID 0
 #include "my-class-forward-decls.h.fiddle"
 #endif // FIDDLE END
 ```
@@ -176,3 +185,36 @@ A more lightweight alternative to templates is to call
 table returned by that lua file. Inside such splices a `fiddle` global table is
 available, containing a `current_decl` member if available, pointing to the
 namespace or class/struct containing this splice.
+
+Evaluating Templates Without Scraping
+-------------------------------------
+
+Scraping builds Fiddle's model of a program from hand-written C++ declarations, and text templates generate code from that model.
+The authors of some code may decide to give its text templates the same kind of information as data instead, for example as a Lua table that the templates load.
+Code of that kind holds no invocations of `FIDDLE()`, and its authors may want the build to fail when somebody adds one.
+The `--templates-only` option is for the build step that runs Fiddle on such code:
+
+```sh
+slang-fiddle --templates-only -i source/ -o generated/ a.cpp b.h
+```
+
+The option applies to every input file that the command line names.
+A run with the option differs from a run without it in two ways:
+
+* Fiddle does not perform the scraping step.
+  The Lua code in a template therefore has no scraped declarations to refer to.
+
+* Fiddle reports an error for each appearance of the name `FIDDLE` outside of a template marker in an input file.
+  The name appears wherever the characters `FIDDLE` have no ASCII letter, digit, or underscore directly before them or directly after them, so an identifier such as `FIDDLE_GENERATED_OUTPUT_ID` is not an appearance of the name.
+  An appearance is outside of a template marker unless one of the three template markers starts at it.
+  The error gives the file and the line.
+  When Fiddle reports such an error, it writes no output file and leaves every input file as it was.
+
+In every other respect the two kinds of run are the same: Fiddle evaluates text templates, and overwrites the input files that contain them, exactly as it does without the option.
+
+An invocation of `FIDDLE()` is an appearance of the name outside of a template marker when the six characters of the name stand together in the text, and a run with the option fails on it.
+
+Fiddle finds the name by searching the text of an input file, without regard to the syntax of C++.
+It therefore also reports the name in a comment, in a string literal, and in the body of a text template.
+A comment in such an input file can still refer to the tool by its name, Fiddle.
+For the same reason, Fiddle does not find a name that a backslash at the end of a line splits in two, although a C++ compiler, and a run without the option, read such a name as `FIDDLE`.

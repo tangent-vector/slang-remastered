@@ -355,6 +355,23 @@ T* findDecl(ContainerDecl* outerDecl, UnownedStringSlice const& name)
 }
 
 
+/// The name of the macro that marks a C++ declaration for scraping.
+///
+static const char* const kFiddleMacroName = "FIDDLE";
+
+/// Create a source unit that has no members.
+///
+/// A source unit holds the declarations that the scraper finds in one input
+/// file. Every source unit of a run has the logical module of the run as its
+/// `logicalVersion`, and the scraper relies on that when it adds a
+/// declaration to a source unit. `logicalModule` is that module.
+///
+/// This function does not change `logicalModule`. The new source unit does
+/// not keep the module alive, so the caller must keep the module alive for
+/// as long as it uses the source unit.
+///
+RefPtr<SourceUnit> createSourceUnit(LogicalModule* logicalModule);
+
 /// Parse declarations from `inputSourceView` into `logicalModule`.
 ///
 /// The result borrows lexical data from `logicalModule`. The caller keeps the module

@@ -424,7 +424,7 @@ public:
 
     bool peekFiddleEllipsisInvocation()
     {
-        if (!advanceIf("FIDDLE"))
+        if (!advanceIf(kFiddleMacroName))
             return false;
 
         if (!advanceIf(TokenType::LParent))
@@ -761,7 +761,7 @@ public:
 
     void parseFiddleNode()
     {
-        auto fiddleToken = expect("FIDDLE");
+        auto fiddleToken = expect(kFiddleMacroName);
 
         // We will capture the token at this invocation site,
         // because later on we will generate a macro that
@@ -953,7 +953,7 @@ public:
             //
             //
             auto name = peek().getContent();
-            if (name == "FIDDLE")
+            if (name == kFiddleMacroName)
             {
                 // If the `FIDDLE` is the first token we are seeing, then we will
                 // start parsing a construct in fiddle-mode:
@@ -973,8 +973,7 @@ public:
 
     RefPtr<SourceUnit> parseSourceUnit()
     {
-        RefPtr<SourceUnit> sourceUnit = new SourceUnit();
-        sourceUnit->logicalVersion = _module;
+        RefPtr<SourceUnit> sourceUnit = createSourceUnit(_module);
 
         WithParentDecl withSourceUnit(this, sourceUnit);
         while (_cursor != _end)
@@ -1552,6 +1551,13 @@ bool findOutputFileIncludeDirective(List<TokenWithTrivia> tokens, String outputF
             return true;
     }
     return false;
+}
+
+RefPtr<SourceUnit> createSourceUnit(LogicalModule* logicalModule)
+{
+    RefPtr<SourceUnit> sourceUnit = new SourceUnit();
+    sourceUnit->logicalVersion = logicalModule;
+    return sourceUnit;
 }
 
 RefPtr<SourceUnit> parseSourceUnit(

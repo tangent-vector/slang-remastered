@@ -72,6 +72,16 @@ DIAGNOSTIC(
 
 DIAGNOSTIC(600001, Error, undefinedIdentifier, "undefined identifier '$0'")
 
+// Input Files That Are Not Scraped
+
+DIAGNOSTIC(
+    700001,
+    Error,
+    fiddleMacroNameOutsideTemplateMarker,
+    "with '--templates-only', the name 'FIDDLE' may appear in an input file only at the start of "
+    "'$0', '$1', or '$2', even in a comment or a string literal, because Fiddle does not scrape "
+    "the file")
+
 
 DIAGNOSTIC(999999, Fatal, internalError, "internal error in 'fiddle' tool")
 
