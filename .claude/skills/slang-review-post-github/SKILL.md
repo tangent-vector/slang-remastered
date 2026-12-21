@@ -18,7 +18,7 @@ Use the bundled script:
 
 ```bash
 python .claude/skills/slang-review-post-github/scripts/post_github_review.py \
-  --repo shader-slang/slang \
+  --repo tangent-vector/slang-remastered \
   --pr <number> \
   --candidates tmp/review-candidates/pr-<number>-clarity-workflow.md
 ```

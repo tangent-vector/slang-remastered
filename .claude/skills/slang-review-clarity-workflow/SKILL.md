@@ -43,9 +43,9 @@ candidate entries.
 
    ```bash
    mkdir -p tmp/review-candidates
-   gh.exe pr diff <number> -R shader-slang/slang > tmp/pr-diff.patch
-   gh.exe pr view <number> -R shader-slang/slang --json files -q '.files[].path' > tmp/pr-files.txt
-   gh.exe pr view <number> -R shader-slang/slang --json title,body,files,additions,deletions > tmp/pr-view.json
+   gh.exe pr diff <number> -R tangent-vector/slang-remastered > tmp/pr-diff.patch
+   gh.exe pr view <number> -R tangent-vector/slang-remastered --json files -q '.files[].path' > tmp/pr-files.txt
+   gh.exe pr view <number> -R tangent-vector/slang-remastered --json title,body,files,additions,deletions > tmp/pr-view.json
    ```
 
 2. Create a short PR summary. Compare what the PR title/description says with what the diff

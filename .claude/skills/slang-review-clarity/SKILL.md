@@ -35,8 +35,8 @@ Prefer reviewing from a saved diff:
 
 ```bash
 mkdir -p tmp/review-candidates
-gh.exe pr diff <number> -R shader-slang/slang > tmp/pr-diff.patch
-gh.exe pr view <number> -R shader-slang/slang --json files -q '.files[].path' > tmp/pr-files.txt
+gh.exe pr diff <number> -R tangent-vector/slang-remastered > tmp/pr-diff.patch
+gh.exe pr view <number> -R tangent-vector/slang-remastered --json files -q '.files[].path' > tmp/pr-files.txt
 ```
 
 If the user provides a local branch or patch instead, save the equivalent diff and file list

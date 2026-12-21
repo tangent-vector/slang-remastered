@@ -712,7 +712,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """Parse command-line arguments."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", required=True, help="GitHub repository, e.g. shader-slang/slang")
+    parser.add_argument(
+        "--repo",
+        required=True,
+        help="GitHub repository, e.g. tangent-vector/slang-remastered",
+    )
     parser.add_argument("--pr", required=True, type=int, help="Pull request number")
     parser.add_argument("--candidates", required=True, type=Path, help="Candidate markdown file")
     parser.add_argument("--gh", help="Path to gh or gh.exe; defaults to GH_CLI or platform default")

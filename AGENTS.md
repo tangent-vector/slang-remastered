@@ -9,10 +9,10 @@ SPDX-License-Identifier: CC-BY-4.0
 
 This repository is Slang Remastered, an experimental fork of Slang.
 [`docs/remastered/README.md`](docs/remastered/README.md) describes the fork and states the rules for work on its compiler.
-Read that document before making a change.
+Read that document before making a change or reviewing one: a change follows the rules that the document states, and a review holds a change to them.
 
 This file is guidance that the fork inherited from the Slang project, apart from this section and from the notes that the next paragraph describes.
-The repository holds other inherited guidance as well, in files such as `CONTRIBUTING.md` and `.github/copilot-instructions.md`, and those files carry no notice of the fork.
+The repository holds other inherited guidance as well, in files such as `CONTRIBUTING.md` and `.github/copilot-instructions.md`.
 Inherited guidance applies to work in the fork, and it gives way wherever it conflicts with this section or with `docs/remastered/README.md`.
 If this section and that document ever disagree, the document prevails.
 
@@ -40,7 +40,16 @@ This section does not say whether GitHub runs workflows for the fork's repositor
 An inherited passage that relies on one of them may not hold in the fork, and whether it holds is a question for the maintainer of the fork.
 
 `CLAUDE.md` and `AGENTS.md` both carry this section, because different agent harnesses read one or the other, and a change that edits one copy makes the same edit to the other copy.
-`.github/copilot-instructions.md`, which a harness can also read on its own, does not carry the section.
+A contributor or a harness can also begin from one of the following files of guidance, without having read `CLAUDE.md` or `AGENTS.md`:
+
+- `.github/copilot-instructions.md`
+- `CONTRIBUTING.md`
+- `REVIEW.md`
+
+Those files do not carry the section, so that it has two copies to keep alike and not five.
+A paragraph at the head of each of those files tells its reader to read `docs/remastered/README.md` and this section, and says that the file gives way to both.
+The three paragraphs differ only in the paths of their links.
+A change that edits one of them makes the same edit to the other two, and a change that renames this section corrects the title in all three.
 
 ## Project Structure & Module Organization
 
@@ -80,7 +89,7 @@ Review-related skills:
   analysis before posting.
 - `slang-review-post-github`: post filtered candidates as one proper GitHub PR review.
 
-In this fork, four of these skills name `shader-slang/slang` as the repository: `slang-review-clarity-workflow`, `slang-review-clarity`, and `slang-review-fine-grained-clarity` where they fetch a pull request, and `slang-review-post-github` where it posts a review. Use those four skills on a pull request of the fork only with `tangent-vector/slang-remastered` in place of that name, and never post to `shader-slang/slang`; see [Working in This Fork](#working-in-this-fork).
+In this fork, four of these skills name `tangent-vector/slang-remastered` as the repository: `slang-review-clarity-workflow`, `slang-review-clarity`, and `slang-review-fine-grained-clarity` where they fetch a pull request, and `slang-review-post-github` where it posts a review. In every other respect those four skills are inherited guidance, as the other skills are; see [Working in This Fork](#working-in-this-fork).
 
 ## WSL and Windows Tooling
 

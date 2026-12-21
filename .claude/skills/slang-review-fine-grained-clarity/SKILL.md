@@ -40,8 +40,8 @@ Prefer reviewing from files:
 
 ```bash
 mkdir -p tmp/review-candidates
-gh.exe pr diff <number> -R shader-slang/slang > tmp/pr-diff.patch
-gh.exe pr view <number> -R shader-slang/slang --json files -q '.files[].path' > tmp/pr-files.txt
+gh.exe pr diff <number> -R tangent-vector/slang-remastered > tmp/pr-diff.patch
+gh.exe pr view <number> -R tangent-vector/slang-remastered --json files -q '.files[].path' > tmp/pr-files.txt
 ```
 
 Read `CLAUDE.md`, `AGENTS.md`, `tmp/pr-files.txt`, `tmp/pr-diff.patch`, and the PR-version

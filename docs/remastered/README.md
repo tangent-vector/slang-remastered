@@ -531,3 +531,4 @@ The import also brought the Slang project's feature proposals, in `spec/proposal
 
 Every other file of documentation or guidance in the repository, such as `CONTRIBUTING.md`, `.github/copilot-instructions.md`, and the files under `docs/` outside `docs/remastered/`, is text that the fork inherited.
 That text describes the Slang project's language, compiler, and process, except where a change to the fork has revised it.
+Three of those files, `.github/copilot-instructions.md`, `CONTRIBUTING.md`, and `REVIEW.md`, have at their head a paragraph that the fork wrote, which sends a reader to this document and to the section on working in the fork in `CLAUDE.md`.

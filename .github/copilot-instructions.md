@@ -1,3 +1,7 @@
+In this fork, Slang Remastered, read two texts before following this file: [`docs/remastered/README.md`](../docs/remastered/README.md), and the section "Working in This Fork" of [`CLAUDE.md`](../CLAUDE.md#working-in-this-fork), which [`AGENTS.md`](../AGENTS.md#working-in-this-fork) carries as well.
+The document describes the fork and states its rules, and the section says how the fork's process for changes departs from the Slang project's.
+The fork inherited this file from the Slang project, for which the file was written, so the file gives way wherever it conflicts with either text.
+
 ## Configure CMake and Build
 
 Slang is already built in debug configuration, so you should be able to run targets
