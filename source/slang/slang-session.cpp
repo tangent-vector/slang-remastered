@@ -2464,34 +2464,17 @@ void Linkage::setFileSystem(ISlangFileSystem* inFileSystem)
     }
     else
     {
-        if (auto cacheFileSystem = as<CacheFileSystem>(inFileSystem))
-        {
-            m_fileSystemExt = cacheFileSystem;
-        }
-        else
-        {
-            if (m_requireCacheFileSystem)
-            {
-                m_fileSystemExt = new Slang::CacheFileSystem(inFileSystem);
-            }
-            else
-            {
-                // See if we have the full ISlangFileSystemExt interface, if we do just use it
-                inFileSystem->queryInterface(SLANG_IID_PPV_ARGS(m_fileSystemExt.writeRef()));
+        // See if we have the full ISlangFileSystemExt interface, if we do just use it
+        inFileSystem->queryInterface(SLANG_IID_PPV_ARGS(m_fileSystemExt.writeRef()));
 
-                // If not wrap with CacheFileSystem that emulates ISlangFileSystemExt from the
-                // ISlangFileSystem interface
-                if (!m_fileSystemExt)
-                {
-                    // Construct a wrapper to emulate the extended interface behavior
-                    m_fileSystemExt = new Slang::CacheFileSystem(m_fileSystem);
-                }
-            }
+        // If not wrap with CacheFileSystem that emulates ISlangFileSystemExt from the
+        // ISlangFileSystem interface
+        if (!m_fileSystemExt)
+        {
+            // Construct a wrapper to emulate the extended interface behavior
+            m_fileSystemExt = new Slang::CacheFileSystem(m_fileSystem);
         }
     }
-
-    // If requires a cache file system, check that it does have one
-    SLANG_ASSERT(m_requireCacheFileSystem == false || as<CacheFileSystem>(m_fileSystemExt));
 
     // Set the file system used on the source manager
     getSourceManager()->setFileSystemExt(m_fileSystemExt);
@@ -2658,19 +2641,6 @@ SlangResult Linkage::loadSerializedModuleContents(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
     return SLANG_OK;
-}
-
-void Linkage::setRequireCacheFileSystem(bool requireCacheFileSystem)
-{
-    if (requireCacheFileSystem == m_requireCacheFileSystem)
-    {
-        return;
-    }
-
-    ComPtr<ISlangFileSystem> scopeFileSystem(m_fileSystem);
-    m_requireCacheFileSystem = requireCacheFileSystem;
-
-    setFileSystem(scopeFileSystem);
 }
 
 RefPtr<Module> findOrImportModule(

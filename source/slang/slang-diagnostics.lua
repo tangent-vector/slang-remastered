@@ -551,8 +551,6 @@ err("duplicate-output-paths-for-target", 81, "multiple output paths have been sp
 
 err("duplicate-dependency-output-paths", 82, "the -dep argument can only be specified once")
 
-err("unable-to-write-repro-file", 83, "unable to write repro file '~path'")
-
 err("unable-to-create-module-container", 86, "unable to create module container")
 
 err(
@@ -567,22 +565,6 @@ standalone_note(
     "the Slang module file format is not yet finalized and is not versioned across compiler releases; a compiled Slang module can only be loaded by the exact same Slang compiler version that produced it"
 )
 
-err("expecting-slang-riff-container", 89, "expecting a slang riff container")
-
-err(
-    "incompatible-riff-semantic-version",
-    90,
-    "incompatible riff semantic version ~actualVersion expecting ~expectedVersion"
-)
-
-err("riff-hash-mismatch", 91, "riff hash mismatch - incompatible riff")
-
-err("unable-to-create-directory", 92, "unable to create directory '~path'")
-
-err("unable-to-extract-repro-to-directory", 93, "unable to extract repro to directory '~path'")
-
-err("unable-to-read-riff", 94, "unable to read as 'riff'/not a 'riff' file")
-
 err("unknown-library-kind", 95, "unknown library kind '~kind'")
 
 err("kind-not-linkable", 96, "not a known linkable kind '~kind'")
@@ -590,12 +572,6 @@ err("kind-not-linkable", 96, "not a known linkable kind '~kind'")
 err("library-does-not-exist", 97, "library '~path' does not exist")
 
 err("cannot-access-as-blob", 98, "cannot access as a blob")
-
-err(
-    "invalid-repro-state",
-    99,
-    "repro file contains malformed offsets, missing required fields, or out-of-range indices and cannot be loaded"
-)
 
 err("failed-to-load-downstream-compiler", 100, "failed to load downstream compiler '~compiler'")
 

@@ -332,7 +332,6 @@ struct CompilerOptionSet
 
     CodeGenTarget getTarget() { return getEnumOption<CodeGenTarget>(CompilerOptionName::Target); }
 
-    SlangTargetFlags getTargetFlags();
     void setTargetFlags(SlangTargetFlags flags);
     void addTargetFlags(SlangTargetFlags flags);
 

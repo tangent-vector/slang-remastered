@@ -351,62 +351,11 @@ extern "C"
     /*! @see slang::ICompileRequest::getContainerCode */
     SLANG_API SlangResult spGetContainerCode(SlangCompileRequest* request, ISlangBlob** outBlob);
 
-    /*! @see slang::ICompileRequest::loadRepro */
-    SLANG_API SlangResult spLoadRepro(
-        SlangCompileRequest* request,
-        ISlangFileSystem* fileSystem,
-        const void* data,
-        size_t size);
-
-    /*! @see slang::ICompileRequest::saveRepro */
-    SLANG_API SlangResult spSaveRepro(SlangCompileRequest* request, ISlangBlob** outBlob);
-
-    /*! @see slang::ICompileRequest::enableReproCapture */
-    SLANG_API SlangResult spEnableReproCapture(SlangCompileRequest* request);
-
     /*! @see slang::ICompileRequest::getCompileTimeProfile */
     SLANG_API SlangResult spGetCompileTimeProfile(
         SlangCompileRequest* request,
         ISlangProfiler** compileTimeProfile,
         bool shouldClear);
-
-
-    /** Extract contents of a repro.
-
-    Writes the contained files and manifest with their 'unique' names into fileSystem. For more
-    details read the docs/repro.md documentation.
-
-    @param session          The slang session
-    @param reproData        Holds the repro data
-    @param reproDataSize    The size of the repro data
-    @param fileSystem       File system that the contents of the repro will be written to
-    @returns                A `SlangResult` to indicate success or failure.
-    */
-    SLANG_API SlangResult spExtractRepro(
-        SlangSession* session,
-        const void* reproData,
-        size_t reproDataSize,
-        ISlangMutableFileSystem* fileSystem);
-
-    /* Turns a repro into a file system.
-
-    Makes the contents of the repro available as a file system - that is able to access the files
-    with the same paths as were used on the original repro file system.
-
-    @param session          The slang session
-    @param reproData        The repro data
-    @param reproDataSize    The size of the repro data
-    @param replaceFileSystem  Will attempt to load by unique names from this file system before
-    using contents of the repro. Optional.
-    @param outFileSystem    The file system that can be used to access contents
-    @returns                A `SlangResult` to indicate success or failure.
-    */
-    SLANG_API SlangResult spLoadReproAsFileSystem(
-        SlangSession* session,
-        const void* reproData,
-        size_t reproDataSize,
-        ISlangFileSystem* replaceFileSystem,
-        ISlangFileSystemExt** outFileSystem);
 
     /*! @see slang::ICompileRequest::overrideDiagnosticSeverity */
     SLANG_API void spOverrideDiagnosticSeverity(
@@ -1565,41 +1514,6 @@ struct ICompileRequest : public ISlangUnknown
     @returns                A `SlangResult` to indicate success or failure.
     */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL getContainerCode(ISlangBlob** outBlob) = 0;
-
-    /** Load repro from memory specified.
-
-    Should only be performed on a newly created request.
-
-    NOTE! When using the fileSystem, files will be loaded via their `unique names` as if they are
-    part of the flat file system. This mechanism is described more fully in docs/repro.md.
-
-    @param fileSystem       An (optional) filesystem. Pass nullptr to just use contents of repro
-    held in data.
-    @param data             The data to load from.
-    @param size             The size of the data to load from.
-    @returns                A `SlangResult` to indicate success or failure.
-    */
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL
-    loadRepro(ISlangFileSystem* fileSystem, const void* data, size_t size) = 0;
-
-    /** Save repro state. Should *typically* be performed after spCompile, so that everything
-    that is needed for a compilation is available.
-
-    @param outBlob          Blob that will hold the serialized state
-    @returns                A `SlangResult` to indicate success or failure.
-    */
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL saveRepro(ISlangBlob** outBlob) = 0;
-
-    /** Enable repro capture.
-
-    Should be set after any ISlangFileSystem has been set, but before any compilation. It ensures
-    that everything that the ISlangFileSystem accesses will be correctly recorded. Note that if a
-    ISlangFileSystem/ISlangFileSystemExt isn't explicitly set (ie the default is used), then the
-    request will automatically be set up to record everything appropriate.
-
-    @returns                A `SlangResult` to indicate success or failure.
-    */
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL enableReproCapture() = 0;
 
     /** Get the (linked) program for a compile request.
 

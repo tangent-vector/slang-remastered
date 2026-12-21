@@ -916,60 +916,43 @@ Print the minimum and maximum module versions this compiler supports
 <a id="repro"></a>
 ## Repro
 
-Slang repro system related 
+Options of the removed repro feature (each is reported as an unknown command-line option) 
 
 <a id="dump-repro-on-error"></a>
 ### -dump-repro-on-error
-Dump `.slang-repro` file on any compilation error. 
+\[REMOVED\] Dump `.slang-repro` file on any compilation error. 
 
 
 <a id="extract-repro"></a>
 ### -extract-repro
-
-**-extract-repro &lt;name&gt;**
-
-Extract the repro files into a folder. 
+\[REMOVED\] Extract the repro files into a folder. 
 
 
 <a id="load-repro-directory"></a>
 ### -load-repro-directory
-
-**-load-repro-directory &lt;path&gt;**
-
-Use repro along specified path 
+\[REMOVED\] Use repro along specified path 
 
 
 <a id="load-repro"></a>
 ### -load-repro
-
-**-load-repro &lt;name&gt;**
-
-Load repro 
+\[REMOVED\] Load repro 
 
 
 <a id="repro-file-system"></a>
 ### -repro-file-system
-
-**-repro-file-system &lt;name&gt;**
-
-Use a repro as a file system 
+\[REMOVED\] Use a repro as a file system 
 
 
 <a id="dump-repro"></a>
 ### -dump-repro
-Dump a `.slang-repro` file that can be used to reproduce a compilation on another machine. 
+\[REMOVED\] Dump a `.slang-repro` file that can be used to reproduce a compilation on another machine. 
 
 
 
 
-<a id="repro-fallback-directory <path>"></a>
-### -repro-fallback-directory <path>
-
-**Specify a directory to use if a file isn't found in a repro. Should be specified *before* any repro usage such as `load-repro`. 
-There are two *special* directories: 
-
- * 'none:' indicates no fallback, so if the file isn't found in the repro compliation will fail
- * 'default:' is the default (which is the OS file system)**
+<a id="repro-fallback-directory"></a>
+### -repro-fallback-directory
+\[REMOVED\] Specify a directory to use if a file isn't found in a repro. 
 
 
 
@@ -1962,7 +1945,7 @@ Available help categories for the [-h](#h) option
 * `Target` : Target code generation options 
 * `Downstream` : Downstream compiler options 
 * `Debugging` : Compiler debugging/instrumentation options 
-* `Repro` : Slang repro system related 
+* `Repro` : Options of the removed repro feature (each is reported as an unknown command-line option) 
 * `Experimental` : Experimental options (use at your own risk) 
 * `Internal` : Internal-use options (use at your own risk) 
 * `Deprecated` : Deprecated options (allowed but ignored; may be removed in future) 

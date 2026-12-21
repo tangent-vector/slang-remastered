@@ -41,7 +41,6 @@ CMakeUserPresets.json
 *.expected.png
 *.actual.png
 *.actual.txt
-*.slang-repro
 *.slang-ast
 
 tests/**/*.exp

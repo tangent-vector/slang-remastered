@@ -18,7 +18,7 @@ SLANGC_IGNORE_ARGS=(
   -ignore-filename-regex='source/slang-core-module/'
   -ignore-filename-regex='source/slang-glslang/'
   -ignore-filename-regex='tools/'
-  -ignore-filename-regex='source/slang/(slang-(doc-markdown-writer|doc-ast|repro)|language-server/slang-(language-server|workspace-version)|ast/slang-ast-dump)[.\-]'
+  -ignore-filename-regex='source/slang/(slang-(doc-markdown-writer|doc-ast)|language-server/slang-(language-server|workspace-version)|ast/slang-ast-dump)[.\-]'
 
   # Language-server / doc-only files that live in compiler-core
   # (LSP protocol structs, JSON-RPC framing, doc-comment extraction).

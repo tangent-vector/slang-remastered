@@ -206,10 +206,6 @@ public:
     getCompileRequestResultAsFileSystem() SLANG_OVERRIDE;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL getContainerCode(ISlangBlob** outBlob)
         SLANG_OVERRIDE;
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL
-    loadRepro(ISlangFileSystem* fileSystem, const void* data, size_t size) SLANG_OVERRIDE;
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL saveRepro(ISlangBlob** outBlob) SLANG_OVERRIDE;
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL enableReproCapture() SLANG_OVERRIDE;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL getProgram(slang::IComponentType** outProgram)
         SLANG_OVERRIDE;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
@@ -269,11 +265,6 @@ public:
     ComPtr<IArtifact> m_containerArtifact;
     /// Holds the container as a file system
     ComPtr<ISlangMutableFileSystem> m_containerFileSystem;
-
-    /// File system used by repro system if a file couldn't be found within the repro (or associated
-    /// directory)
-    ComPtr<ISlangFileSystem> m_reproFallbackFileSystem =
-        ComPtr<ISlangFileSystem>(OSFileSystem::getExtSingleton());
 
     // Path to output container to
     String m_containerOutputPath;

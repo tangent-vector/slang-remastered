@@ -156,9 +156,6 @@ public:
         String m_canonicalPath;
     };
 
-    Dictionary<String, PathInfo*>& getPathMap() { return m_pathMap; }
-    Dictionary<String, PathInfo*>& getUniqueMap() { return m_uniqueIdentityMap; }
-
     // ISlangUnknown
     SLANG_COM_BASE_IUNKNOWN_ALL
 
@@ -191,11 +188,6 @@ public:
     {
         return m_osPathKind;
     }
-
-    /// Get the unique identity mode
-    UniqueIdentityMode getUniqueIdentityMode() const { return m_uniqueIdentityMode; }
-    /// Get the path style
-    PathStyle getPathStyle() const { return m_pathStyle; }
 
     /// Set the inner file system
     void setInnerFileSystem(
@@ -310,12 +302,7 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL remove(const char* path) SLANG_OVERRIDE;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL createDirectory(const char* path) SLANG_OVERRIDE;
 
-    /// stripPath will remove any path for an access, making an access always just
-    /// access the *filename* from the input path, in the contained filesystem at the relative path
-    RelativeFileSystem(
-        ISlangFileSystem* fileSystem,
-        const String& relativePath,
-        bool stripPath = false);
+    RelativeFileSystem(ISlangFileSystem* fileSystem, const String& relativePath);
 
 protected:
     ISlangFileSystemExt* _getExt()
@@ -344,9 +331,6 @@ protected:
 
     ISlangUnknown* getInterface(const Guid& guid);
     void* getObject(const Guid& guid);
-
-    bool m_stripPath; ///< If set any path prior to an item will be stripped (making the directory
-                      ///< in effect flat)
 
     FileSystemStyle m_style;
     ComPtr<ISlangFileSystem> m_fileSystem; ///< NOTE! Has to match what's in style, such style can

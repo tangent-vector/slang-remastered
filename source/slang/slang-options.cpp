@@ -28,7 +28,6 @@
 #include "slang-hlsl-to-vulkan-layout-options.h"
 #include "slang-markdown.h"
 #include "slang-profile.h"
-#include "slang-repro.h"
 #include "slang-rich-diagnostics.h"
 #include "slang.h"
 #include "slang/serialization/slang-serialize-ir.h"
@@ -203,7 +202,11 @@ void initCommandOptions(CommandOptions& options)
         CategoryKind::Option,
         "Debugging",
         "Compiler debugging/instrumentation options");
-    options.addCategory(CategoryKind::Option, "Repro", "Slang repro system related");
+    options.addCategory(
+        CategoryKind::Option,
+        "Repro",
+        "Options of the removed repro feature (each is reported as an unknown command-line "
+        "option)");
     options.addCategory(
         CategoryKind::Option,
         "Experimental",
@@ -1141,37 +1144,40 @@ void initCommandOptions(CommandOptions& options)
 
     options.setCategory("Repro");
 
+    // The compiler no longer has the repro feature, which saved the state of a compile
+    // request, and the files that the request read, into a `.slang-repro` file from which the
+    // compilation could be run again. `slang::CompilerOptionName` keeps an enumerator for each
+    // option of the feature, as its policy comment requires. This file calls such an enumerator
+    // an option kind (`OptionKind`). We keep an `Option` for each of those option kinds, because
+    // the assertion on `LookupKind::Option` at the end of this function requires an `Option`
+    // for every option kind whose value is less than `CountOfParsableOptions`.
     const Option reproOpts[] = {
-        {OptionKind::DumpReproOnError,
+        {OptionKind::REMOVED_DumpReproOnError,
          "-dump-repro-on-error",
          nullptr,
-         "Dump `.slang-repro` file on any compilation error."},
-        {OptionKind::ExtractRepro,
+         "[REMOVED] Dump `.slang-repro` file on any compilation error."},
+        {OptionKind::REMOVED_ExtractRepro,
          "-extract-repro",
-         "-extract-repro <name>",
-         "Extract the repro files into a folder."},
-        {OptionKind::LoadReproDirectory,
+         nullptr,
+         "[REMOVED] Extract the repro files into a folder."},
+        {OptionKind::REMOVED_LoadReproDirectory,
          "-load-repro-directory",
-         "-load-repro-directory <path>",
-         "Use repro along specified path"},
-        {OptionKind::LoadRepro, "-load-repro", "-load-repro <name>", "Load repro"},
-        {OptionKind::ReproFileSystem,
+         nullptr,
+         "[REMOVED] Use repro along specified path"},
+        {OptionKind::REMOVED_LoadRepro, "-load-repro", nullptr, "[REMOVED] Load repro"},
+        {OptionKind::REMOVED_ReproFileSystem,
          "-repro-file-system",
-         "-repro-file-system <name>",
-         "Use a repro as a file system"},
-        {OptionKind::DumpRepro,
+         nullptr,
+         "[REMOVED] Use a repro as a file system"},
+        {OptionKind::REMOVED_DumpRepro,
          "-dump-repro",
          nullptr,
-         "Dump a `.slang-repro` file that can be used to reproduce "
+         "[REMOVED] Dump a `.slang-repro` file that can be used to reproduce "
          "a compilation on another machine.\n"},
-        {OptionKind::ReproFallbackDirectory,
-         "-repro-fallback-directory <path>",
-         "Specify a directory to use if a file isn't found in a repro. Should be specified "
-         "*before* any repro usage such as `load-repro`. \n"
-         "There are two *special* directories: \n\n"
-         " * 'none:' indicates no fallback, so if the file isn't found in the repro compliation "
-         "will fail\n"
-         " * 'default:' is the default (which is the OS file system)"}};
+        {OptionKind::REMOVED_ReproFallbackDirectory,
+         "-repro-fallback-directory",
+         nullptr,
+         "[REMOVED] Specify a directory to use if a file isn't found in a repro."}};
 
     _addOptions(makeConstArrayView(reproOpts), options);
 
@@ -1424,21 +1430,6 @@ SlangResult _addLibraryReference(
     IArtifact* artifact,
     bool includeEntryPoint);
 
-class ReproPathVisitor : public Slang::Path::Visitor
-{
-public:
-    virtual void accept(Slang::Path::Type type, const Slang::UnownedStringSlice& filename)
-        SLANG_OVERRIDE
-    {
-        if (type == Path::Type::File && Path::getPathExt(filename) == "slang-repro")
-        {
-            m_filenames.add(filename);
-        }
-    }
-
-    Slang::List<String> m_filenames;
-};
-
 struct OptionsParser
 {
     // A "translation unit" represents one or more source files
@@ -1596,11 +1587,6 @@ struct OptionsParser
 
     static bool _passThroughRequiresStage(PassThroughMode passThrough);
 
-    SlangResult _compileReproDirectory(
-        SlangSession* session,
-        EndToEndCompileRequest* originalRequest,
-        const String& dir);
-
     // Pass Severity::Disabled to allow any original severity
     SlangResult _overrideDiagnostics(
         const UnownedStringSlice& identifierList,
@@ -1662,8 +1648,6 @@ struct OptionsParser
 
     SlangResult addReferencedModule(String path, SourceLoc loc, bool includeEntryPoint);
     SlangResult _parseReferenceModule(const CommandLineArg& arg);
-    SlangResult _parseReproFileSystem(const CommandLineArg& arg);
-    SlangResult _parseLoadRepro(const CommandLineArg& arg);
     SlangResult _parseDebugInformation(const CommandLineArg& arg);
     SlangResult _parseProfile(const CommandLineArg& arg);
     SlangResult _parseHelp(const CommandLineArg& arg);
@@ -1704,7 +1688,6 @@ struct OptionsParser
     int m_currentTranslationUnitIndex = -1;
 
     bool m_stdinConsumed = false;
-    bool m_hasLoadedRepro = false;
     bool m_compileCoreModule = false;
     slang::CompileCoreModuleFlags m_compileCoreModuleFlags = 0;
     List<PendingBuiltinModuleSave> m_pendingBuiltinModuleSaves;
@@ -2261,135 +2244,6 @@ void OptionsParser::setFloatingPointMode(RawTarget* rawTarget, FloatingPointMode
     }
 }
 
-static SlangResult _loadReproBlobFromFile(
-    const String& path,
-    DiagnosticSink* sink,
-    ISlangBlob** outBlob)
-{
-    RefPtr<FileStream> stream = new FileStream;
-    SLANG_RETURN_ON_FAIL(
-        stream->init(path, FileMode::Open, FileAccess::Read, FileShare::ReadWrite));
-
-    List<Byte> streamData;
-    auto readResult = StreamUtil::readAll(stream, streamData);
-    if (SLANG_FAILED(readResult))
-    {
-        sink->diagnose(Diagnostics::UnableToReadRiff{});
-        return readResult;
-    }
-
-    return ReproUtil::loadState(
-        reinterpret_cast<const uint8_t*>(streamData.getBuffer()),
-        streamData.getCount(),
-        sink,
-        outBlob);
-}
-
-static SlangResult _loadRepro(
-    const String& path,
-    DiagnosticSink* sink,
-    EndToEndCompileRequest* request)
-{
-    ComPtr<ISlangBlob> reproBlob;
-    SLANG_RETURN_ON_FAIL(_loadReproBlobFromFile(path, sink, reproBlob.writeRef()));
-
-    auto requestState = const_cast<ReproUtil::RequestState*>(
-        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
-    MemoryOffsetBase base;
-    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
-
-    // If we can find a directory, that exists, we will set up a file system to load from that
-    // directory
-    ComPtr<ISlangFileSystem> optionalFileSystem;
-    String dirPath;
-    if (SLANG_SUCCEEDED(ReproUtil::calcDirectoryPathFromFilename(path, dirPath)))
-    {
-        SlangPathType pathType;
-        if (SLANG_SUCCEEDED(Path::getPathType(dirPath, &pathType)) &&
-            pathType == SLANG_PATH_TYPE_DIRECTORY)
-        {
-            optionalFileSystem = new RelativeFileSystem(OSFileSystem::getExtSingleton(), dirPath);
-        }
-    }
-
-    SLANG_RETURN_ON_FAIL(ReproUtil::load(base, requestState, optionalFileSystem, request));
-
-    return SLANG_OK;
-}
-
-SlangResult OptionsParser::_compileReproDirectory(
-    SlangSession* session,
-    EndToEndCompileRequest* originalRequest,
-    const String& dir)
-{
-    auto stdOut = originalRequest->getWriter(WriterChannel::StdOutput);
-
-    ReproPathVisitor visitor;
-    Path::find(dir, nullptr, &visitor);
-
-    for (auto filename : visitor.m_filenames)
-    {
-        // Create a fresh request
-        ComPtr<slang::ICompileRequest> request;
-        SLANG_ALLOW_DEPRECATED_BEGIN
-        SLANG_RETURN_ON_FAIL(session->createCompileRequest(request.writeRef()));
-        SLANG_ALLOW_DEPRECATED_END
-
-        auto requestImpl = asInternal(request);
-
-        // Copy over the fallback file system
-        requestImpl->m_reproFallbackFileSystem = originalRequest->m_reproFallbackFileSystem;
-
-        // Load the repro into it
-        auto path = Path::combine(dir, filename);
-
-        if (SLANG_FAILED(_loadRepro(path, m_sink, requestImpl)))
-        {
-            if (stdOut)
-            {
-                StringBuilder buf;
-                buf << filename << " - Failed to load!\n";
-            }
-            continue;
-        }
-
-        if (stdOut)
-        {
-            StringBuilder buf;
-            buf << filename << "\n";
-            stdOut->write(buf.getBuffer(), buf.getLength());
-        }
-
-        StringBuilder bufs[Index(WriterChannel::CountOf)];
-        ComPtr<ISlangWriter> writers[Index(WriterChannel::CountOf)];
-        for (Index i = 0; i < Index(WriterChannel::CountOf); ++i)
-        {
-            writers[i] = new StringWriter(&bufs[0], 0);
-            requestImpl->setWriter(WriterChannel(i), writers[i]);
-        }
-
-        if (SLANG_FAILED(requestImpl->compile()))
-        {
-            const char failed[] = "FAILED!\n";
-            stdOut->write(failed, SLANG_COUNT_OF(failed) - 1);
-
-            const auto& diagnostics = bufs[Index(WriterChannel::Diagnostic)];
-
-            stdOut->write(diagnostics.getBuffer(), diagnostics.getLength());
-
-            return SLANG_FAIL;
-        }
-    }
-
-    if (stdOut)
-    {
-        const char end[] = "(END)\n";
-        stdOut->write(end, SLANG_COUNT_OF(end) - 1);
-    }
-
-    return SLANG_OK;
-}
-
 SlangResult OptionsParser::_dumpDiagnostics(Severity originalSeverity)
 {
     // Get the diagnostics and dump them
@@ -2693,60 +2547,6 @@ SlangResult OptionsParser::_parseReferenceModule(const CommandLineArg& arg)
     return SLANG_OK;
 }
 
-SlangResult OptionsParser::_parseReproFileSystem(const CommandLineArg& arg)
-{
-    SLANG_UNUSED(arg);
-
-    CommandLineArg reproName;
-    SLANG_RETURN_ON_FAIL(m_reader.expectArg(reproName));
-
-    ComPtr<ISlangBlob> reproBlob;
-    {
-        const Result res = _loadReproBlobFromFile(reproName.value, m_sink, reproBlob.writeRef());
-        if (SLANG_FAILED(res))
-        {
-            m_sink->diagnose(
-                Diagnostics::UnableToReadFile{.path = reproName.value, .location = reproName.loc});
-            return res;
-        }
-    }
-
-    auto requestState = const_cast<ReproUtil::RequestState*>(
-        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
-    MemoryOffsetBase base;
-    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
-
-    // If we can find a directory, that exists, we will set up a file system to load from that
-    // directory
-    ComPtr<ISlangFileSystem> dirFileSystem;
-    String dirPath;
-    if (SLANG_SUCCEEDED(ReproUtil::calcDirectoryPathFromFilename(reproName.value, dirPath)))
-    {
-        SlangPathType pathType;
-        if (SLANG_SUCCEEDED(Path::getPathType(dirPath, &pathType)) &&
-            pathType == SLANG_PATH_TYPE_DIRECTORY)
-        {
-            dirFileSystem = new RelativeFileSystem(OSFileSystem::getExtSingleton(), dirPath, true);
-        }
-    }
-
-    ComPtr<ISlangFileSystemExt> fileSystem;
-    SLANG_RETURN_ON_FAIL(ReproUtil::loadFileSystem(base, requestState, dirFileSystem, fileSystem));
-
-    auto cacheFileSystem = as<CacheFileSystem>(fileSystem);
-    SLANG_ASSERT(cacheFileSystem);
-
-    // I might want to make the dir file system the fallback file system...
-    cacheFileSystem->setInnerFileSystem(
-        dirFileSystem,
-        cacheFileSystem->getUniqueIdentityMode(),
-        cacheFileSystem->getPathStyle());
-
-    // Set as the file system
-    m_compileRequest->setFileSystem(fileSystem);
-    return SLANG_OK;
-}
-
 SlangResult OptionsParser::_parseHelp(const CommandLineArg& arg)
 {
     SLANG_UNUSED(arg);
@@ -2819,24 +2619,6 @@ SlangResult OptionsParser::_parseHelp(const CommandLineArg& arg)
     FileWriter stdoutWriter(stdout, WriterFlag::IsUnowned);
     stdoutWriter.write(buf.getBuffer(), buf.getLength());
 
-    return SLANG_OK;
-}
-
-SlangResult OptionsParser::_parseLoadRepro(const CommandLineArg& arg)
-{
-    SLANG_UNUSED(arg);
-
-    CommandLineArg reproName;
-    SLANG_RETURN_ON_FAIL(m_reader.expectArg(reproName));
-
-    if (SLANG_FAILED(_loadRepro(reproName.value, m_sink, m_requestImpl)))
-    {
-        m_sink->diagnose(
-            Diagnostics::UnableToReadFile{.path = reproName.value, .location = reproName.loc});
-        return SLANG_FAIL;
-    }
-
-    m_hasLoadedRepro = true;
     return SLANG_OK;
 }
 
@@ -3471,7 +3253,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::EnableExperimentalDynamicDispatch:
         case OptionKind::EmitIr:
         case OptionKind::DumpIntermediates:
-        case OptionKind::DumpReproOnError:
         case OptionKind::ReportDownstreamTime:
         case OptionKind::ReportPerfBenchmark:
         case OptionKind::ReportCheckpointIntermediates:
@@ -3653,30 +3434,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(CompilerOptionName::Doc, true);
                 break;
             }
-        case OptionKind::DumpRepro:
-            {
-                CommandLineArg dumpRepro;
-                SLANG_RETURN_ON_FAIL(m_reader.expectArg(dumpRepro));
-                linkage->m_optionSet.set(OptionKind::DumpRepro, dumpRepro.value);
-                m_compileRequest->enableReproCapture();
-                break;
-            }
-        case OptionKind::ExtractRepro:
-            {
-                CommandLineArg reproName;
-                SLANG_RETURN_ON_FAIL(m_reader.expectArg(reproName));
-
-                {
-                    const Result res = ReproUtil::extractFilesToDirectory(reproName.value, m_sink);
-                    if (SLANG_FAILED(res))
-                    {
-                        m_sink->diagnose(
-                            Diagnostics::UnableToExtractReproToDirectory{.path = reproName.value});
-                        return res;
-                    }
-                }
-                break;
-            }
         case OptionKind::ModuleName:
             {
                 CommandLineArg moduleName;
@@ -3701,55 +3458,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.add(CompilerOptionName::DumpIRAfter, passNames.value);
                 break;
             }
-        case OptionKind::LoadRepro:
-            SLANG_RETURN_ON_FAIL(_parseLoadRepro(arg));
-            break;
-        case OptionKind::LoadReproDirectory:
-            {
-                CommandLineArg reproDirectory;
-                SLANG_RETURN_ON_FAIL(m_reader.expectArg(reproDirectory));
-
-                SLANG_RETURN_ON_FAIL(
-                    _compileReproDirectory(m_session, m_requestImpl, reproDirectory.value));
-                break;
-            }
-        case OptionKind::ReproFallbackDirectory:
-            {
-                CommandLineArg reproDirectory;
-                SLANG_RETURN_ON_FAIL(m_reader.expectArg(reproDirectory));
-
-                if (reproDirectory.value == toSlice("default:"))
-                {
-                    // The default is to use the OS file system
-                    m_requestImpl->m_reproFallbackFileSystem = OSFileSystem::getExtSingleton();
-                }
-                else if (reproDirectory.value == toSlice("none:"))
-                {
-                    // None, means that there isn't a fallback
-                    m_requestImpl->m_reproFallbackFileSystem.setNull();
-                }
-                else
-                {
-                    auto osFileSystem = OSFileSystem::getExtSingleton();
-
-                    SlangPathType pathType;
-                    if (SLANG_FAILED(osFileSystem->getPathType(
-                            reproDirectory.value.getBuffer(),
-                            &pathType)) ||
-                        pathType != SLANG_PATH_TYPE_DIRECTORY)
-                    {
-                        return SLANG_FAIL;
-                    }
-                    // Make the fallback directory use a relative file system, to the specified
-                    // directory
-                    m_requestImpl->m_reproFallbackFileSystem =
-                        new RelativeFileSystem(osFileSystem, reproDirectory.value);
-                }
-                break;
-            }
-        case OptionKind::ReproFileSystem:
-            SLANG_RETURN_ON_FAIL(_parseReproFileSystem(arg));
-            break;
         case OptionKind::VerbosePaths:
             m_requestImpl->getSink()->setFlag(DiagnosticSink::Flag::VerbosePath);
             break;
@@ -4818,6 +4526,25 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(CompilerOptionName::LLVMFeatures, features.value);
                 break;
             }
+        // Each option kind below is named `REMOVED_<Name>`, because the compiler no longer has
+        // its option. `initCommandOptions` still adds an `Option` for the kind, which its
+        // assertion on `LookupKind::Option` requires, so `findOptionByName` finds an `Option`
+        // for the argument. We report the argument as an unknown command-line option.
+        case OptionKind::REMOVED_DumpRepro:
+        case OptionKind::REMOVED_DumpReproOnError:
+        case OptionKind::REMOVED_ExtractRepro:
+        case OptionKind::REMOVED_LoadRepro:
+        case OptionKind::REMOVED_LoadReproDirectory:
+        case OptionKind::REMOVED_ReproFallbackDirectory:
+        case OptionKind::REMOVED_ReproFileSystem:
+        case OptionKind::REMOVED_SerialIR:
+            {
+                m_sink->diagnose(
+                    Diagnostics::UnknownCommandLineOption{.option = argValue, .location = arg.loc});
+
+                _outputMinimalUsage();
+                return SLANG_FAIL;
+            }
         default:
             {
                 // Hmmm, we looked up and produced a valid enum, but it wasn't handled in the
@@ -4852,380 +4579,371 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
     }
     SLANG_RETURN_ON_FAIL(writePendingBuiltinModuleSaves());
 
-    // TODO(JS): This is a restriction because of how setting of state works for load repro
-    // If a repro has been loaded, then many of the following options will overwrite
-    // what was set up. So for now they are ignored, and only parameters set as part
-    // of the loop work if they are after -load-repro
-    if (!m_hasLoadedRepro)
+    if (parsesForCompilation(m_purpose))
+        SLANG_RETURN_ON_FAIL(_resolveEntryPoints());
+
+    // We are going to build a mapping from target formats to the
+    // target that handles that format.
+    Dictionary<CodeGenTarget, int> mapFormatToTargetIndex;
+
+    // If there was no explicit `-target` specified, then we will look
+    // at the `-o` options to see what we can infer.
+    //
+    if (m_rawTargets.getCount() == 0)
     {
-        if (parsesForCompilation(m_purpose))
-            SLANG_RETURN_ON_FAIL(_resolveEntryPoints());
-
-        // We are going to build a mapping from target formats to the
-        // target that handles that format.
-        Dictionary<CodeGenTarget, int> mapFormatToTargetIndex;
-
-        // If there was no explicit `-target` specified, then we will look
-        // at the `-o` options to see what we can infer.
-        //
-        if (m_rawTargets.getCount() == 0)
+        // If there are no targets and no outputs
+        if (m_rawOutputs.getCount() == 0)
         {
-            // If there are no targets and no outputs
-            if (m_rawOutputs.getCount() == 0)
+            m_requestImpl->m_emitIr = true;
+        }
+        else
+        {
+            for (auto& rawOutput : m_rawOutputs)
             {
-                m_requestImpl->m_emitIr = true;
+                // Some outputs don't imply a target format, and we shouldn't use those for
+                // inference.
+                auto impliedFormat = rawOutput.impliedFormat;
+                if (impliedFormat == CodeGenTarget::Unknown)
+                    continue;
+
+                int targetIndex = 0;
+                if (!mapFormatToTargetIndex.tryGetValue(impliedFormat, targetIndex))
+                {
+                    targetIndex = (int)m_rawTargets.getCount();
+
+                    RawTarget rawTarget;
+                    rawTarget.format = impliedFormat;
+                    m_rawTargets.add(rawTarget);
+
+                    mapFormatToTargetIndex[impliedFormat] = targetIndex;
+                }
+
+                rawOutput.targetIndex = targetIndex;
+            }
+        }
+    }
+    else
+    {
+        // If there were explicit targets, then we will use those, but still
+        // build up our mapping. We should object if the same target format
+        // is specified more than once (just because of the ambiguities
+        // it will create).
+        //
+        int targetCount = (int)m_rawTargets.getCount();
+        for (int targetIndex = 0; targetIndex < targetCount; ++targetIndex)
+        {
+            auto format = m_rawTargets[targetIndex].format;
+
+            if (mapFormatToTargetIndex.containsKey(format))
+            {
+                m_sink->diagnose(Diagnostics::DuplicateTargets{
+                    .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(format))});
             }
             else
             {
-                for (auto& rawOutput : m_rawOutputs)
-                {
-                    // Some outputs don't imply a target format, and we shouldn't use those for
-                    // inference.
-                    auto impliedFormat = rawOutput.impliedFormat;
-                    if (impliedFormat == CodeGenTarget::Unknown)
-                        continue;
-
-                    int targetIndex = 0;
-                    if (!mapFormatToTargetIndex.tryGetValue(impliedFormat, targetIndex))
-                    {
-                        targetIndex = (int)m_rawTargets.getCount();
-
-                        RawTarget rawTarget;
-                        rawTarget.format = impliedFormat;
-                        m_rawTargets.add(rawTarget);
-
-                        mapFormatToTargetIndex[impliedFormat] = targetIndex;
-                    }
-
-                    rawOutput.targetIndex = targetIndex;
-                }
+                mapFormatToTargetIndex[format] = targetIndex;
             }
         }
-        else
-        {
-            // If there were explicit targets, then we will use those, but still
-            // build up our mapping. We should object if the same target format
-            // is specified more than once (just because of the ambiguities
-            // it will create).
-            //
-            int targetCount = (int)m_rawTargets.getCount();
-            for (int targetIndex = 0; targetIndex < targetCount; ++targetIndex)
-            {
-                auto format = m_rawTargets[targetIndex].format;
+    }
 
-                if (mapFormatToTargetIndex.containsKey(format))
-                {
-                    m_sink->diagnose(Diagnostics::DuplicateTargets{
-                        .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(format))});
-                }
-                else
-                {
-                    mapFormatToTargetIndex[format] = targetIndex;
-                }
-            }
-        }
-
-        // If we weren't able to infer any targets from output paths (perhaps
-        // because there were no output paths), but there was a profile specified,
-        // then we can try to infer a target from the profile.
+    // If we weren't able to infer any targets from output paths (perhaps
+    // because there were no output paths), but there was a profile specified,
+    // then we can try to infer a target from the profile.
+    //
+    if (m_rawTargets.getCount() == 0 &&
+        m_defaultTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown &&
+        !m_defaultTarget.conflictingProfilesSet)
+    {
+        // Let's see if the chosen profile allows us to infer
+        // the code gen target format that the user probably meant.
         //
-        if (m_rawTargets.getCount() == 0 &&
-            m_defaultTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown &&
-            !m_defaultTarget.conflictingProfilesSet)
+        CodeGenTarget inferredFormat = CodeGenTarget::Unknown;
+        auto profileVersion = m_defaultTarget.optionSet.getProfileVersion();
+        switch (Profile(profileVersion).getFamily())
         {
-            // Let's see if the chosen profile allows us to infer
-            // the code gen target format that the user probably meant.
+        default:
+            break;
+
+            // For GLSL profile versions, we will assume SPIR-V
+            // is the output format the user intended.
+        case ProfileFamily::GLSL:
+            inferredFormat = CodeGenTarget::SPIRV;
+            break;
+
+            // For DX profile versions, we will assume that the
+            // user wants DXIL for Shader Model 6.0 and up,
+            // and DXBC for all earlier versions.
             //
-            CodeGenTarget inferredFormat = CodeGenTarget::Unknown;
-            auto profileVersion = m_defaultTarget.optionSet.getProfileVersion();
-            switch (Profile(profileVersion).getFamily())
-            {
-            default:
-                break;
-
-                // For GLSL profile versions, we will assume SPIR-V
-                // is the output format the user intended.
-            case ProfileFamily::GLSL:
-                inferredFormat = CodeGenTarget::SPIRV;
-                break;
-
-                // For DX profile versions, we will assume that the
-                // user wants DXIL for Shader Model 6.0 and up,
-                // and DXBC for all earlier versions.
-                //
-                // Note: There is overlap where both DXBC and DXIL
-                // nominally support SM 5.1, but in general we
-                // expect users to prefer to make a clean break
-                // at SM 6.0. Anybody who cares about the overlap
-                // cases should manually specify `-target dxil`.
-                //
-            case ProfileFamily::DX:
-                if (profileVersion >= ProfileVersion::DX_6_0)
-                {
-                    inferredFormat = CodeGenTarget::DXIL;
-                }
-                else
-                {
-                    inferredFormat = CodeGenTarget::DXBytecode;
-                }
-                break;
-            }
-
-            if (inferredFormat != CodeGenTarget::Unknown)
-            {
-                RawTarget rawTarget;
-                rawTarget.format = inferredFormat;
-                m_rawTargets.add(rawTarget);
-            }
-        }
-
-        // Similar to the case for entry points, if there is a single target,
-        // then we allow some of its options to come from the "default"
-        // target state.
-        auto defaultTargetFloatingPointMode = m_defaultTarget.optionSet.getFloatingPointMode();
-
-        if (m_rawTargets.getCount() == 1)
-        {
-            m_rawTargets[0].optionSet.overrideWith(m_defaultTarget.optionSet);
-        }
-        else
-        {
-            // With zero or several targets, state given for the "default" target may apply to
-            // no target. Whether we report it depends on the option and the parse purpose:
+            // Note: There is overlap where both DXBC and DXIL
+            // nominally support SM 5.1, but in general we
+            // expect users to prefer to make a clean break
+            // at SM 6.0. Anybody who cares about the overlap
+            // cases should manually specify `-target dxil`.
             //
-            // - A profile is reported for every purpose: E00042 with no target, and E00043
-            //   before several targets. With no `-target`, a session description cannot keep
-            //   it, because `Linkage::addTarget` sets each target's profile from its
-            //   `TargetDesc`.
-            // - A floating-point mode is reported before several targets for every purpose
-            //   (E00045). With no target, it is reported (E00044) only when no target can be
-            //   added after the parse.
-            // - Any other target option is reported before several targets only for a session
-            //   description (E00045). With no target, it is not reported: a compile request
-            //   and a session description keep it for the targets added later, and a complete
-            //   command line drops it, for compatibility with existing slangc command lines.
-            //
-            if (m_defaultTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown)
+        case ProfileFamily::DX:
+            if (profileVersion >= ProfileVersion::DX_6_0)
             {
-                if (m_rawTargets.getCount() == 0)
-                {
-                    // This should only happen if there were multiple `-profile` options,
-                    // so we didn't try to infer a target, or if the `-profile` option
-                    // somehow didn't imply a target.
-                    //
-                    m_sink->diagnose(Diagnostics::ProfileSpecificationIgnoredBecauseNoTargets{});
-                }
-                else
-                {
-                    m_sink->diagnose(
-                        Diagnostics::ProfileSpecificationIgnoredBecauseBeforeAllTargets{});
-                }
+                inferredFormat = CodeGenTarget::DXIL;
             }
-
-            if (m_rawTargets.getCount() > 1)
+            else
             {
-                // A compile reports only the floating-point mode here, for compatibility with
-                // existing slangc command lines that give other target options before several
-                // targets. A session description rejects any such option, as
-                // `parseCommandLineArguments` documents.
-                const bool reportsAnyTargetOption = !parsesForCompilation(m_purpose);
-                if (defaultTargetFloatingPointMode != FloatingPointMode::Default ||
-                    (reportsAnyTargetOption &&
-                     hasTargetOptionOtherThanProfile(m_defaultTarget.optionSet)))
-                    m_sink->diagnose(Diagnostics::TargetFlagsIgnoredBecauseBeforeAllTargets{});
+                inferredFormat = CodeGenTarget::DXBytecode;
             }
-            else if (
-                !canAddTargetsAfterParse(m_purpose) &&
-                defaultTargetFloatingPointMode != FloatingPointMode::Default)
-            {
-                // A floating-point mode with no `-target` is ignored only when no target can be
-                // added after parsing. Otherwise targets keep it: targets already on the linkage
-                // inherit it below, targets added later inherit it from
-                // `m_optionSetForDefaultTarget`, and `parseCommandLineArguments` returns it as a
-                // session option.
-                m_sink->diagnose(Diagnostics::TargetFlagsIgnoredBecauseNoTargets{});
-            }
+            break;
         }
-        for (auto& rawTarget : m_rawTargets)
+
+        if (inferredFormat != CodeGenTarget::Unknown)
         {
-            if (rawTarget.conflictingProfilesSet)
-            {
-                m_sink->diagnose(Diagnostics::ConflictingProfilesSpecifiedForTarget{
-                    .target =
-                        TypeTextUtil::getCompileTargetName(SlangCompileTarget(rawTarget.format))});
-            }
-            else if (rawTarget.redundantProfileSet)
-            {
-                m_sink->diagnose(Diagnostics::SameProfileSpecifiedMoreThanOnce{
-                    .profile = Profile(rawTarget.optionSet.getProfileVersion()).getName(),
-                    .target =
-                        TypeTextUtil::getCompileTargetName(SlangCompileTarget(rawTarget.format))});
-            }
-
-            // Reject a `-capability` that raises the emitted version above what an explicit
-            // `-profile` pins. Only run when the profile's family matches the target's version
-            // family: a cross-family profile (e.g. `glsl_450` on a SPIR-V target) contributes
-            // version atoms that would misread as a pin, wrongly flagging `-profile
-            // glsl_450+spirv_1_4`.
-            Profile profile = rawTarget.optionSet.getProfile();
-            CapabilityAtom targetVersionFamily = CapabilityAtom::Invalid;
-            switch (profile.getFamily())
-            {
-            case ProfileFamily::SPIRV:
-                // `isSPIRV`, not `isKhronosTarget`: the GLSL text target emits no SPIR-V version.
-                if (isSPIRV(rawTarget.format))
-                    targetVersionFamily = CapabilityAtom::_spirv_1_0;
-                break;
-            case ProfileFamily::METAL:
-                if (isMetalTarget(rawTarget.format))
-                    targetVersionFamily = CapabilityAtom::metallib_2_3;
-                break;
-            case ProfileFamily::DX:
-                if (isD3DTarget(rawTarget.format))
-                    targetVersionFamily = CapabilityAtom::_sm_4_0;
-                break;
-            case ProfileFamily::GLSL:
-                if (rawTarget.format == CodeGenTarget::GLSL)
-                    targetVersionFamily = CapabilityAtom::_GLSL_130;
-                break;
-            default:
-                break;
-            }
-            if (!rawTarget.conflictingProfilesSet && targetVersionFamily != CapabilityAtom::Invalid)
-            {
-                // Collect the explicit `-capability` atoms, then ask once whether — folded in the
-                // way `getTargetCaps()` folds them — they raise the emitted target version above
-                // what the profile pins.
-                List<CapabilityName> requestedCapabilities;
-                for (auto atomVal : rawTarget.optionSet.getArray(CompilerOptionName::Capability))
-                {
-                    CapabilityName capabilityName = CapabilityName::Invalid;
-                    switch (atomVal.kind)
-                    {
-                    case CompilerOptionValueKind::Int:
-                        capabilityName = CapabilityName(atomVal.intValue);
-                        break;
-                    case CompilerOptionValueKind::String:
-                        capabilityName = findCapabilityName(atomVal.stringValue.getUnownedSlice());
-                        break;
-                    }
-                    if (capabilityName != CapabilityName::Invalid)
-                        requestedCapabilities.add(capabilityName);
-                }
-
-                if (doRequestedCapabilitiesRaiseTargetVersionAboveProfile(
-                        profile.getCapabilityName(),
-                        requestedCapabilities,
-                        targetVersionFamily))
-                {
-                    m_sink->diagnose(Diagnostics::ConflictingExplicitCapabilityAndProfile{
-                        .profile = profile.getName()});
-                }
-            }
+            RawTarget rawTarget;
+            rawTarget.format = inferredFormat;
+            m_rawTargets.add(rawTarget);
         }
+    }
 
-        // `-spirv-unified-descriptor-heap-stride` and an explicit non-zero
-        // `-spirv-resource-heap-stride` express contradictory strides for the same resource heap,
-        // so reject the combination here, as soon as the options are parsed, rather than waiting
-        // until SPIR-V emission. An explicit stride of 0 selects the default `OpConstantSizeOfEXT`
-        // path that the unified option modifies and is therefore not a conflict.
-        if (linkage->m_optionSet.getBoolOption(
-                CompilerOptionName::SPIRVUnifiedDescriptorHeapStride) &&
-            linkage->m_optionSet.getIntOption(CompilerOptionName::SPIRVResourceHeapStride) != 0)
-        {
-            m_sink->diagnose(Diagnostics::SpirvConflictingDescriptorHeapStrideOptions{});
-        }
+    // Similar to the case for entry points, if there is a single target,
+    // then we allow some of its options to come from the "default"
+    // target state.
+    auto defaultTargetFloatingPointMode = m_defaultTarget.optionSet.getFloatingPointMode();
 
-        // `-debug-info-include-source` embeds the source into debug information, so it needs
-        // debug information to exist. At `DebugInfoLevel::None` there is no debug scaffolding to
-        // attach the source to, so reject the combination here rather than silently ignoring it.
-        // Note `getDebugInfoLevel()` cannot distinguish an explicit `-g0` from the default (no
-        // `-g`), which also resolves to `None`; both cases are a conflict for this flag.
-        if (linkage->m_optionSet.shouldIncludeSourceInDebugInfo() &&
-            linkage->m_optionSet.getDebugInfoLevel() == DebugInfoLevel::None)
-        {
-            m_sink->diagnose(Diagnostics::DebugInfoIncludeSourceRequiresDebugInfo{});
-        }
-
-        // TODO: do we need to require that a target must have a profile specified,
-        // or will we continue to allow the profile to be inferred from the target?
-
-        // We now have enough information to go ahead and declare the targets
-        // through the Slang API:
+    if (m_rawTargets.getCount() == 1)
+    {
+        m_rawTargets[0].optionSet.overrideWith(m_defaultTarget.optionSet);
+    }
+    else
+    {
+        // With zero or several targets, state given for the "default" target may apply to
+        // no target. Whether we report it depends on the option and the parse purpose:
         //
-        for (auto& rawTarget : m_rawTargets)
+        // - A profile is reported for every purpose: E00042 with no target, and E00043
+        //   before several targets. With no `-target`, a session description cannot keep
+        //   it, because `Linkage::addTarget` sets each target's profile from its
+        //   `TargetDesc`.
+        // - A floating-point mode is reported before several targets for every purpose
+        //   (E00045). With no target, it is reported (E00044) only when no target can be
+        //   added after the parse.
+        // - Any other target option is reported before several targets only for a session
+        //   description (E00045). With no target, it is not reported: a compile request
+        //   and a session description keep it for the targets added later, and a complete
+        //   command line drops it, for compatibility with existing slangc command lines.
+        //
+        if (m_defaultTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown)
         {
-            int targetID = m_compileRequest->addCodeGenTarget(SlangCompileTarget(rawTarget.format));
-            rawTarget.targetID = targetID;
+            if (m_rawTargets.getCount() == 0)
+            {
+                // This should only happen if there were multiple `-profile` options,
+                // so we didn't try to infer a target, or if the `-profile` option
+                // somehow didn't imply a target.
+                //
+                m_sink->diagnose(Diagnostics::ProfileSpecificationIgnoredBecauseNoTargets{});
+            }
+            else
+            {
+                m_sink->diagnose(Diagnostics::ProfileSpecificationIgnoredBecauseBeforeAllTargets{});
+            }
+        }
 
+        if (m_rawTargets.getCount() > 1)
+        {
+            // A compile reports only the floating-point mode here, for compatibility with
+            // existing slangc command lines that give other target options before several
+            // targets. A session description rejects any such option, as
+            // `parseCommandLineArguments` documents.
+            const bool reportsAnyTargetOption = !parsesForCompilation(m_purpose);
+            if (defaultTargetFloatingPointMode != FloatingPointMode::Default ||
+                (reportsAnyTargetOption &&
+                 hasTargetOptionOtherThanProfile(m_defaultTarget.optionSet)))
+                m_sink->diagnose(Diagnostics::TargetFlagsIgnoredBecauseBeforeAllTargets{});
+        }
+        else if (
+            !canAddTargetsAfterParse(m_purpose) &&
+            defaultTargetFloatingPointMode != FloatingPointMode::Default)
+        {
+            // A floating-point mode with no `-target` is ignored only when no target can be
+            // added after parsing. Otherwise targets keep it: targets already on the linkage
+            // inherit it below, targets added later inherit it from
+            // `m_optionSetForDefaultTarget`, and `parseCommandLineArguments` returns it as a
+            // session option.
+            m_sink->diagnose(Diagnostics::TargetFlagsIgnoredBecauseNoTargets{});
+        }
+    }
+    for (auto& rawTarget : m_rawTargets)
+    {
+        if (rawTarget.conflictingProfilesSet)
+        {
+            m_sink->diagnose(Diagnostics::ConflictingProfilesSpecifiedForTarget{
+                .target =
+                    TypeTextUtil::getCompileTargetName(SlangCompileTarget(rawTarget.format))});
+        }
+        else if (rawTarget.redundantProfileSet)
+        {
+            m_sink->diagnose(Diagnostics::SameProfileSpecifiedMoreThanOnce{
+                .profile = Profile(rawTarget.optionSet.getProfileVersion()).getName(),
+                .target =
+                    TypeTextUtil::getCompileTargetName(SlangCompileTarget(rawTarget.format))});
+        }
+
+        // Reject a `-capability` that raises the emitted version above what an explicit
+        // `-profile` pins. Only run when the profile's family matches the target's version
+        // family: a cross-family profile (e.g. `glsl_450` on a SPIR-V target) contributes
+        // version atoms that would misread as a pin, wrongly flagging `-profile
+        // glsl_450+spirv_1_4`.
+        Profile profile = rawTarget.optionSet.getProfile();
+        CapabilityAtom targetVersionFamily = CapabilityAtom::Invalid;
+        switch (profile.getFamily())
+        {
+        case ProfileFamily::SPIRV:
+            // `isSPIRV`, not `isKhronosTarget`: the GLSL text target emits no SPIR-V version.
+            if (isSPIRV(rawTarget.format))
+                targetVersionFamily = CapabilityAtom::_spirv_1_0;
+            break;
+        case ProfileFamily::METAL:
+            if (isMetalTarget(rawTarget.format))
+                targetVersionFamily = CapabilityAtom::metallib_2_3;
+            break;
+        case ProfileFamily::DX:
+            if (isD3DTarget(rawTarget.format))
+                targetVersionFamily = CapabilityAtom::_sm_4_0;
+            break;
+        case ProfileFamily::GLSL:
+            if (rawTarget.format == CodeGenTarget::GLSL)
+                targetVersionFamily = CapabilityAtom::_GLSL_130;
+            break;
+        default:
+            break;
+        }
+        if (!rawTarget.conflictingProfilesSet && targetVersionFamily != CapabilityAtom::Invalid)
+        {
+            // Collect the explicit `-capability` atoms, then ask once whether — folded in the
+            // way `getTargetCaps()` folds them — they raise the emitted target version above
+            // what the profile pins.
+            List<CapabilityName> requestedCapabilities;
+            for (auto atomVal : rawTarget.optionSet.getArray(CompilerOptionName::Capability))
+            {
+                CapabilityName capabilityName = CapabilityName::Invalid;
+                switch (atomVal.kind)
+                {
+                case CompilerOptionValueKind::Int:
+                    capabilityName = CapabilityName(atomVal.intValue);
+                    break;
+                case CompilerOptionValueKind::String:
+                    capabilityName = findCapabilityName(atomVal.stringValue.getUnownedSlice());
+                    break;
+                }
+                if (capabilityName != CapabilityName::Invalid)
+                    requestedCapabilities.add(capabilityName);
+            }
+
+            if (doRequestedCapabilitiesRaiseTargetVersionAboveProfile(
+                    profile.getCapabilityName(),
+                    requestedCapabilities,
+                    targetVersionFamily))
+            {
+                m_sink->diagnose(Diagnostics::ConflictingExplicitCapabilityAndProfile{
+                    .profile = profile.getName()});
+            }
+        }
+    }
+
+    // `-spirv-unified-descriptor-heap-stride` and an explicit non-zero
+    // `-spirv-resource-heap-stride` express contradictory strides for the same resource heap,
+    // so reject the combination here, as soon as the options are parsed, rather than waiting
+    // until SPIR-V emission. An explicit stride of 0 selects the default `OpConstantSizeOfEXT`
+    // path that the unified option modifies and is therefore not a conflict.
+    if (linkage->m_optionSet.getBoolOption(CompilerOptionName::SPIRVUnifiedDescriptorHeapStride) &&
+        linkage->m_optionSet.getIntOption(CompilerOptionName::SPIRVResourceHeapStride) != 0)
+    {
+        m_sink->diagnose(Diagnostics::SpirvConflictingDescriptorHeapStrideOptions{});
+    }
+
+    // `-debug-info-include-source` embeds the source into debug information, so it needs
+    // debug information to exist. At `DebugInfoLevel::None` there is no debug scaffolding to
+    // attach the source to, so reject the combination here rather than silently ignoring it.
+    // Note `getDebugInfoLevel()` cannot distinguish an explicit `-g0` from the default (no
+    // `-g`), which also resolves to `None`; both cases are a conflict for this flag.
+    if (linkage->m_optionSet.shouldIncludeSourceInDebugInfo() &&
+        linkage->m_optionSet.getDebugInfoLevel() == DebugInfoLevel::None)
+    {
+        m_sink->diagnose(Diagnostics::DebugInfoIncludeSourceRequiresDebugInfo{});
+    }
+
+    // TODO: do we need to require that a target must have a profile specified,
+    // or will we continue to allow the profile to be inferred from the target?
+
+    // We now have enough information to go ahead and declare the targets
+    // through the Slang API:
+    //
+    for (auto& rawTarget : m_rawTargets)
+    {
+        int targetID = m_compileRequest->addCodeGenTarget(SlangCompileTarget(rawTarget.format));
+        rawTarget.targetID = targetID;
+
+        if (rawTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown)
+        {
+            m_compileRequest->setTargetProfile(
+                targetID,
+                SlangProfileID(Profile(rawTarget.optionSet.getProfileVersion()).raw));
+        }
+        for (auto atom : rawTarget.optionSet.getArray(CompilerOptionName::Capability))
+        {
+            m_requestImpl->addTargetCapability(targetID, SlangCapabilityID(atom.intValue));
+        }
+
+        auto floatingPointMode = rawTarget.optionSet.getFloatingPointMode();
+        if (floatingPointMode != FloatingPointMode::Default)
+        {
+            m_compileRequest->setTargetFloatingPointMode(
+                targetID,
+                SlangFloatingPointMode(floatingPointMode));
+        }
+
+        if (rawTarget.optionSet.shouldUseScalarLayout())
+        {
+            m_compileRequest->setTargetForceGLSLScalarBufferLayout(targetID, true);
+        }
+
+        if (rawTarget.optionSet.shouldUseDXLayout())
+        {
+            m_compileRequest->setTargetForceDXLayout(targetID, true);
+        }
+
+        if (rawTarget.optionSet.shouldUseCLayout())
+        {
+            m_compileRequest->setTargetForceCLayout(targetID, true);
+        }
+
+        if (rawTarget.optionSet.getBoolOption(CompilerOptionName::GenerateWholeProgram))
+        {
+            m_compileRequest->setTargetGenerateWholeProgram(targetID, true);
+        }
+
+        if (rawTarget.optionSet.getBoolOption(CompilerOptionName::EmbedDownstreamIR))
+        {
+            m_compileRequest->setTargetEmbedDownstreamIR(targetID, true);
+        }
+
+        // A compile gives a target its full option set only when it binds an output to the
+        // target (see `_bindOutputsToTargets`), for compatibility with existing slangc
+        // command lines. A compile target with no output gets only what the setters above
+        // apply: the profile's version, capabilities, floating-point mode, layout options,
+        // whole-program and embedded downstream IR. Its entry points supply their stages.
+        // A session description binds no outputs, so its targets take every option given
+        // after their `-target` here, except that the profile also keeps only its version:
+        // the caller's entry points supply their stages, and a stage in the target profile
+        // would restrict every module the session loads to that stage.
+        if (!parsesForCompilation(m_purpose))
+        {
+            auto& targetOptionSet = linkage->targets[targetID]->getOptionSet();
+            targetOptionSet.overrideWith(rawTarget.optionSet);
             if (rawTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown)
-            {
-                m_compileRequest->setTargetProfile(
-                    targetID,
-                    SlangProfileID(Profile(rawTarget.optionSet.getProfileVersion()).raw));
-            }
-            for (auto atom : rawTarget.optionSet.getArray(CompilerOptionName::Capability))
-            {
-                m_requestImpl->addTargetCapability(targetID, SlangCapabilityID(atom.intValue));
-            }
-
-            auto floatingPointMode = rawTarget.optionSet.getFloatingPointMode();
-            if (floatingPointMode != FloatingPointMode::Default)
-            {
-                m_compileRequest->setTargetFloatingPointMode(
-                    targetID,
-                    SlangFloatingPointMode(floatingPointMode));
-            }
-
-            if (rawTarget.optionSet.shouldUseScalarLayout())
-            {
-                m_compileRequest->setTargetForceGLSLScalarBufferLayout(targetID, true);
-            }
-
-            if (rawTarget.optionSet.shouldUseDXLayout())
-            {
-                m_compileRequest->setTargetForceDXLayout(targetID, true);
-            }
-
-            if (rawTarget.optionSet.shouldUseCLayout())
-            {
-                m_compileRequest->setTargetForceCLayout(targetID, true);
-            }
-
-            if (rawTarget.optionSet.getBoolOption(CompilerOptionName::GenerateWholeProgram))
-            {
-                m_compileRequest->setTargetGenerateWholeProgram(targetID, true);
-            }
-
-            if (rawTarget.optionSet.getBoolOption(CompilerOptionName::EmbedDownstreamIR))
-            {
-                m_compileRequest->setTargetEmbedDownstreamIR(targetID, true);
-            }
-
-            // A compile gives a target its full option set only when it binds an output to the
-            // target (see `_bindOutputsToTargets`), for compatibility with existing slangc
-            // command lines. A compile target with no output gets only what the setters above
-            // apply: the profile's version, capabilities, floating-point mode, layout options,
-            // whole-program and embedded downstream IR. Its entry points supply their stages.
-            // A session description binds no outputs, so its targets take every option given
-            // after their `-target` here, except that the profile also keeps only its version:
-            // the caller's entry points supply their stages, and a stage in the target profile
-            // would restrict every module the session loads to that stage.
-            if (!parsesForCompilation(m_purpose))
-            {
-                auto& targetOptionSet = linkage->targets[targetID]->getOptionSet();
-                targetOptionSet.overrideWith(rawTarget.optionSet);
-                if (rawTarget.optionSet.getProfileVersion() != ProfileVersion::Unknown)
-                    targetOptionSet.setProfile(Profile(rawTarget.optionSet.getProfileVersion()));
-            }
+                targetOptionSet.setProfile(Profile(rawTarget.optionSet.getProfileVersion()));
         }
-
-        if (parsesForCompilation(m_purpose))
-            _resolveOutputPaths(mapFormatToTargetIndex);
     }
 
     if (parsesForCompilation(m_purpose))
+    {
+        _resolveOutputPaths(mapFormatToTargetIndex);
         _bindOutputsToTargets();
+    }
 
 
     // Copy all settings from linkage to targets.

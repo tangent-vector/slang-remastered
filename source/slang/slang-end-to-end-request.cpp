@@ -9,7 +9,6 @@
 #include "slang-module-library.h"
 #include "slang-options.h"
 #include "slang-reflection-json.h"
-#include "slang-repro.h"
 #include "slang-rich-diagnostics.h"
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/serialization/slang-serialize-container.h"
@@ -2037,38 +2036,6 @@ SlangResult EndToEndCompileRequest::compile()
             Diagnostics::PerformanceBenchmarkResult{.benchmarkOutput = perfResult.produceString()});
     }
 
-    // Repro dump handling
-    {
-        auto dumpRepro = getOptionSet().getStringOption(CompilerOptionName::DumpRepro);
-        auto dumpReproOnError = getOptionSet().getBoolOption(CompilerOptionName::DumpReproOnError);
-
-        if (dumpRepro.getLength())
-        {
-            SlangResult saveRes = ReproUtil::saveState(this, dumpRepro);
-            if (SLANG_FAILED(saveRes))
-            {
-                getSink()->diagnose(Diagnostics::UnableToWriteReproFile{.path = dumpRepro});
-                return saveRes;
-            }
-        }
-        else if (dumpReproOnError && SLANG_FAILED(res))
-        {
-            String reproFileName;
-            SlangResult saveRes = SLANG_FAIL;
-
-            RefPtr<Stream> stream;
-            if (SLANG_SUCCEEDED(ReproUtil::findUniqueReproDumpStream(this, reproFileName, stream)))
-            {
-                saveRes = ReproUtil::saveState(this, stream);
-            }
-
-            if (SLANG_FAILED(saveRes))
-            {
-                getSink()->diagnose(Diagnostics::UnableToWriteReproFile{.path = reproFileName});
-            }
-        }
-    }
-
     auto reflectionPath = getOptionSet().getStringOption(CompilerOptionName::EmitReflectionJSON);
     if (reflectionPath.getLength() != 0 && SLANG_SUCCEEDED(res))
     {
@@ -2360,46 +2327,6 @@ SlangResult EndToEndCompileRequest::getContainerCode(ISlangBlob** outBlob)
         }
     }
     return SLANG_FAIL;
-}
-
-SlangResult EndToEndCompileRequest::loadRepro(
-    ISlangFileSystem* fileSystem,
-    const void* data,
-    size_t size)
-{
-    ComPtr<ISlangBlob> reproBlob;
-    SLANG_RETURN_ON_FAIL(
-        ReproUtil::loadState((const uint8_t*)data, size, getSink(), reproBlob.writeRef()));
-
-    MemoryOffsetBase base;
-    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
-
-    ReproUtil::RequestState* requestState = const_cast<ReproUtil::RequestState*>(
-        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
-
-    SLANG_RETURN_ON_FAIL(ReproUtil::load(base, requestState, fileSystem, this));
-    return SLANG_OK;
-}
-
-SlangResult EndToEndCompileRequest::saveRepro(ISlangBlob** outBlob)
-{
-    OwnedMemoryStream stream(FileAccess::Write);
-
-    SLANG_RETURN_ON_FAIL(ReproUtil::saveState(this, &stream));
-
-    // Put the content of the stream in the blob
-
-    List<uint8_t> data;
-    stream.swapContents(data);
-
-    *outBlob = ListBlob::moveCreate(data).detach();
-    return SLANG_OK;
-}
-
-SlangResult EndToEndCompileRequest::enableReproCapture()
-{
-    getLinkage()->setRequireCacheFileSystem(true);
-    return SLANG_OK;
 }
 
 SlangResult EndToEndCompileRequest::processCommandLineArguments(

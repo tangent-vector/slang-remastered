@@ -28,4 +28,4 @@ The `slang-serialize*` files provide serialization operations, compiler-specific
 Generated AST serialization support remains associated with the AST definitions and the serializer implementation that uses it.
 
 The directory groups the existing formats and mechanisms without consolidating them or changing their encodings.
-Repro capture, reflection JSON, and module-loading policy remain in the compiler directory; they use or accompany serialization but do not become part of this concern solely because they read or write data.
+Reflection JSON and module-loading policy remain in the compiler directory; they use or accompany serialization but do not become part of this concern solely because they read or write data.

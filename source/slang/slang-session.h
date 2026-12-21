@@ -417,8 +417,6 @@ public:
     ///
     void setSourceManager(SourceManager* sourceManager) { m_sourceManager = sourceManager; }
 
-    void setRequireCacheFileSystem(bool requireCacheFileSystem);
-
     void setFileSystem(ISlangFileSystem* fileSystem);
 
     DeclRef<Decl> specializeGeneric(
@@ -434,8 +432,6 @@ public:
     bool isSpecialized(DeclRef<Decl> declRef);
 
     DiagnosticSink::Flags diagnosticSinkFlags = 0;
-
-    bool m_requireCacheFileSystem = false;
 
     // Modules that have been read in with the -r option
     List<ComPtr<IArtifact>> m_libModules;

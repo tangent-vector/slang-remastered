@@ -386,15 +386,9 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         OUTPUT_NAME slang-unit-test-tool
         FOLDER test/tools
     )
-    # slang-repro-validator.cpp is part of the slang DLL's normal source set, but
-    # isReproStateValid() is a free function in namespace Slang with no SLANG_API
-    # export annotation, so it is not visible from outside the DLL. The unit tests
-    # call it directly, so compile the .cpp again into this module without
-    # publishing an internal validator as part of the stable public ABI.
     target_sources(
         slang-unit-test
         PRIVATE
-            ${slang_SOURCE_DIR}/source/slang/slang-repro-validator.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/options.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-context.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-keyword-util.cpp
@@ -422,7 +416,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         slang-unit-test
         PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
     )
-    # The unit tests include internal slang headers (e.g. slang-repro.h) that
+    # The unit tests include internal slang headers that
     # transitively pull in FIDDLE / capability generated headers. The `slang`
     # target consumes these as PRIVATE link dependencies so their include
     # directories do not propagate; expose them here so the unit test compiles.

@@ -373,8 +373,6 @@ private:
         String moduleName,
         Module*& outModule);
 
-    SlangResult _loadRequest(EndToEndCompileRequest* request, const void* data, size_t size);
-
     /// Linkage used for all built-in (core module) code.
     RefPtr<Linkage> m_builtinLinkage;
 

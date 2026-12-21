@@ -11,7 +11,6 @@
 #include "slang-compiler.h"
 #include "slang-front-end.h"
 #include "slang-internal.h"
-#include "slang-repro.h"
 #include "slang-tag-version.h"
 
 // implementation of C interface
@@ -883,28 +882,6 @@ SLANG_API SlangResult spGetContainerCode(slang::ICompileRequest* request, ISlang
     return request->getContainerCode(outBlob);
 }
 
-SLANG_API SlangResult spLoadRepro(
-    slang::ICompileRequest* request,
-    ISlangFileSystem* fileSystem,
-    const void* data,
-    size_t size)
-{
-    SLANG_ASSERT(request);
-    return request->loadRepro(fileSystem, data, size);
-}
-
-SLANG_API SlangResult spSaveRepro(slang::ICompileRequest* request, ISlangBlob** outBlob)
-{
-    SLANG_ASSERT(request);
-    return request->saveRepro(outBlob);
-}
-
-SLANG_API SlangResult spEnableReproCapture(slang::ICompileRequest* request)
-{
-    SLANG_ASSERT(request);
-    return request->enableReproCapture();
-}
-
 SLANG_API SlangResult
 spCompileRequest_getProgram(slang::ICompileRequest* request, slang::IComponentType** outProgram)
 {
@@ -981,68 +958,7 @@ SLANG_API SlangReflection* spGetReflection(slang::ICompileRequest* request)
 
 // ... rest of reflection API implementation is in `Reflection.cpp`
 
-/* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! Session !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
-
-SLANG_API SlangResult spExtractRepro(
-    SlangSession* session,
-    const void* reproData,
-    size_t reproDataSize,
-    ISlangMutableFileSystem* fileSystem)
-{
-    using namespace Slang;
-    SLANG_UNUSED(session);
-
-    DiagnosticSink sink;
-    sink.init(nullptr, nullptr);
-
-    ComPtr<ISlangBlob> reproBlob;
-    SLANG_RETURN_ON_FAIL(ReproUtil::loadState(
-        static_cast<const uint8_t*>(reproData),
-        reproDataSize,
-        &sink,
-        reproBlob.writeRef()));
-
-    MemoryOffsetBase base;
-    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
-
-    ReproUtil::RequestState* requestState = const_cast<ReproUtil::RequestState*>(
-        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
-    return ReproUtil::extractFiles(base, requestState, fileSystem);
-}
-
-SLANG_API SlangResult spLoadReproAsFileSystem(
-    SlangSession* session,
-    const void* reproData,
-    size_t reproDataSize,
-    ISlangFileSystem* replaceFileSystem,
-    ISlangFileSystemExt** outFileSystem)
-{
-    using namespace Slang;
-
-    SLANG_UNUSED(session);
-
-    DiagnosticSink sink;
-    sink.init(nullptr, nullptr);
-
-    ComPtr<ISlangBlob> reproBlob;
-    SLANG_RETURN_ON_FAIL(ReproUtil::loadState(
-        static_cast<const uint8_t*>(reproData),
-        reproDataSize,
-        &sink,
-        reproBlob.writeRef()));
-
-    auto requestState = const_cast<ReproUtil::RequestState*>(
-        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
-    MemoryOffsetBase base;
-    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
-
-    ComPtr<ISlangFileSystemExt> fileSystem;
-    SLANG_RETURN_ON_FAIL(
-        ReproUtil::loadFileSystem(base, requestState, replaceFileSystem, fileSystem));
-
-    *outFileSystem = fileSystem.detach();
-    return SLANG_OK;
-}
+/* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! Diagnostics !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
 SLANG_API void spOverrideDiagnosticSeverity(
     slang::ICompileRequest* request,

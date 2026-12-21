@@ -27,7 +27,6 @@
 #include "slang-module-library.h"
 #include "slang-options.h"
 #include "slang-reflection-json.h"
-#include "slang-repro.h"
 #include "slang-tag-version.h"
 #include "slang/ast/slang-ast-dump.h"
 #include "slang/ir/slang-ir.h"

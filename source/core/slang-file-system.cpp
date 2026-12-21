@@ -897,11 +897,8 @@ SlangResult CacheFileSystem::_getCanonicalPath(const char* path, ISlangBlob** ou
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!  RelativeFileSystem  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
-RelativeFileSystem::RelativeFileSystem(
-    ISlangFileSystem* fileSystem,
-    const String& relativePath,
-    bool stripPath)
-    : m_relativePath(relativePath), m_stripPath(stripPath)
+RelativeFileSystem::RelativeFileSystem(ISlangFileSystem* fileSystem, const String& relativePath)
+    : m_relativePath(relativePath)
 {
     m_style = _getFileSystemStyle(fileSystem, m_fileSystem);
 
@@ -959,36 +956,27 @@ SlangResult RelativeFileSystem::_calcCombinedPathInner(
 
 SlangResult RelativeFileSystem::_getCanonicalPath(const char* path, String& outPath)
 {
-    if (m_stripPath)
-    {
-        // We are just using the filename. There is no path that could go outside of the the
-        // relative path so we can use as is
-        outPath = Path::getFileName(path);
-    }
-    else
-    {
-        // NOTE that we don't want the canonical path to be absolute with a leading "/"
-        // because paths specified which aren't absolute, would produce a different path.
-        //
-        // Ie we want (and get with these options)
-        // "a" -> "a"
-        // "/a" -> "a".
-        //
-        // If we allowed the root to be included then...
-        // "a" -> "a"
-        // "/a" -> "/a"
-        //
-        // Two identical paths would match to different paths, which wouldn't be canonical.
-        //
-        // This could be fixed by making all paths absolute with '/' too, but it's easier to just
-        // make all not have "/"
+    // NOTE that we don't want the canonical path to be absolute with a leading "/"
+    // because paths specified which aren't absolute, would produce a different path.
+    //
+    // Ie we want (and get with these options)
+    // "a" -> "a"
+    // "/a" -> "a".
+    //
+    // If we allowed the root to be included then...
+    // "a" -> "a"
+    // "/a" -> "/a"
+    //
+    // Two identical paths would match to different paths, which wouldn't be canonical.
+    //
+    // This could be fixed by making all paths absolute with '/' too, but it's easier to just
+    // make all not have "/"
 
-        StringBuilder canonicalPath;
-        // We want the input path to be local to this file system
-        SLANG_RETURN_ON_FAIL(
-            Path::simplify(path, Path::SimplifyStyle::AbsoluteOnlyAndNoRoot, canonicalPath));
-        outPath = canonicalPath;
-    }
+    StringBuilder canonicalPath;
+    // We want the input path to be local to this file system
+    SLANG_RETURN_ON_FAIL(
+        Path::simplify(path, Path::SimplifyStyle::AbsoluteOnlyAndNoRoot, canonicalPath));
+    outPath = canonicalPath;
     return SLANG_OK;
 }
 

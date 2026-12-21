@@ -147,42 +147,6 @@ SLANG_UNIT_TEST(sourceLanguageAllowGLSLDoesNotApplyToImportedModules, NoRenderAp
     SLANG_CHECK(diagnostics.indexOf(UnownedStringSlice("E00120")) < 0);
 }
 
-SLANG_UNIT_TEST(sourceLanguageReproPreservesRequestAllowGLSLBeforeCompile, NoRenderApi)
-{
-    ComPtr<slang::ICompileRequest> request;
-    SLANG_ALLOW_DEPRECATED_BEGIN
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-        unitTestContext->slangGlobalSession->createCompileRequest(request.writeRef())));
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(request->enableReproCapture()));
-
-    int translationUnit =
-        request->addTranslationUnit(SLANG_SOURCE_LANGUAGE_SLANG, "uncompiledAllowGLSLRepro");
-    request->addTranslationUnitSourceString(
-        translationUnit,
-        "uncompiled-allow-glsl-repro.slang",
-        "layout(local_size_x = 1) in;\nvoid main() {}\n");
-    request->setAllowGLSLInput(true);
-
-    // Saving before compilation exercises the request-local state directly: no normalization has
-    // yet copied GLSL into the translation unit, so replay can succeed only if the repro stores the
-    // compatibility bit itself.
-    ComPtr<ISlangBlob> repro;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(request->saveRepro(repro.writeRef())));
-
-    ComPtr<slang::ICompileRequest> replayRequest;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-        unitTestContext->slangGlobalSession->createCompileRequest(replayRequest.writeRef())));
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-        replayRequest->loadRepro(nullptr, repro->getBufferPointer(), repro->getBufferSize())));
-    replayRequest->setCompileFlags(SLANG_COMPILE_FLAG_NO_CODEGEN);
-    SlangResult result = replayRequest->compile();
-    SLANG_ALLOW_DEPRECATED_END
-
-    SLANG_CHECK(SLANG_SUCCEEDED(result));
-    UnownedStringSlice diagnostics(replayRequest->getDiagnosticOutput());
-    SLANG_CHECK(diagnostics.indexOf(UnownedStringSlice("warning[E00117]")) >= 0);
-}
-
 SLANG_UNIT_TEST(sourceLanguageVersionAppliesToEveryPrimaryFile, NoRenderApi)
 {
     ComPtr<slang::ICompileRequest> request;

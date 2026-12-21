@@ -127,7 +127,6 @@ $SlangcExcludePatterns = @(
     '\source\slang\slang-doc-markdown-writer'
     '\source\slang\slang-doc-ast'
     '\source\slang\ast\slang-ast-dump'
-    '\source\slang\slang-repro'
     '\source\slang\language-server\slang-workspace-version'
     # Language-server / doc-only files that live in compiler-core.
     '\source\compiler-core\slang-language-server-protocol'

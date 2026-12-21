@@ -31,12 +31,6 @@
 #   cmake/sanitizer-ignorelist.txt     -- suppresses UBSan checks at compile level
 #   This file                          -- accepts real findings as known issues
 
-# #11938: Repro load leaks CacheFileSystem::PathInfo entries that have no
-# unique identity: the post-load hand-off to the CacheFileSystem's owning
-# unique-identity map skips them (see the TODO in slang-repro.cpp), so
-# nobody owns them. Surfaced by the repro-validator unit tests.
-LEAK: getPathInfoFromFile
-
 # tests/cpu-program/runtime-array-object-pointer.slang leaks two
 # RuntimeArrayObject<int> objects on purpose. The test pins them and never
 # unpins them, to check that a pin alone keeps an array object alive. Both

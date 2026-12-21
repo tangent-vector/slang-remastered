@@ -56,9 +56,6 @@ static SlangResult _compileProgramImpl(
     for (const auto& arg : options.downstreamArgs.getArgsByName("slang"))
     {
         args.add(arg.value.getBuffer());
-        // The -load-repro feature is not maintained, and not supported by the new compile API.
-        // TODO: Remove this when the feature has been deprecated.
-        SLANG_ASSERT(arg.value != "-load-repro");
     }
 
     // Forward every other downstream bucket (e.g. "dxc", "glslang") on to Slang. render-test

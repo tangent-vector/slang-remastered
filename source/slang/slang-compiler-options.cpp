@@ -527,20 +527,6 @@ CompilerOptionValue Slang::CompilerOptionSet::getDefault(CompilerOptionName name
     }
 }
 
-SlangTargetFlags CompilerOptionSet::getTargetFlags()
-{
-    SlangTargetFlags result = 0;
-    if (shouldDumpIR())
-        result |= SLANG_TARGET_FLAG_DUMP_IR;
-    if (getBoolOption(CompilerOptionName::GenerateWholeProgram))
-        result |= SLANG_TARGET_FLAG_GENERATE_WHOLE_PROGRAM;
-    if (getBoolOption(CompilerOptionName::ParameterBlocksUseRegisterSpaces))
-        result |= SLANG_TARGET_FLAG_PARAMETER_BLOCKS_USE_REGISTER_SPACES;
-    if (shouldEmitSPIRVDirectly())
-        result |= SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY;
-    return result;
-}
-
 void CompilerOptionSet::setTargetFlags(SlangTargetFlags flags)
 {
     set(CompilerOptionName::DumpIr, (flags & SLANG_TARGET_FLAG_DUMP_IR) != 0);

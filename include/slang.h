@@ -1129,12 +1129,12 @@ typedef uint32_t SlangSizeT;
         PassThrough = 64,
 
         // Repro
-        DumpRepro = 65,
-        DumpReproOnError = 66,
-        ExtractRepro = 67,
-        LoadRepro = 68,
-        LoadReproDirectory = 69,
-        ReproFallbackDirectory = 70,
+        REMOVED_DumpRepro = 65,
+        REMOVED_DumpReproOnError = 66,
+        REMOVED_ExtractRepro = 67,
+        REMOVED_LoadRepro = 68,
+        REMOVED_LoadReproDirectory = 69,
+        REMOVED_ReproFallbackDirectory = 70,
 
         // Debugging
         DumpAst = 71,
@@ -1144,7 +1144,7 @@ typedef uint32_t SlangSizeT;
         DumpIrIds = 75,
         PreprocessorOutput = 76,
         OutputIncludes = 77,
-        ReproFileSystem = 78,
+        REMOVED_ReproFileSystem = 78,
         REMOVED_SerialIR = 79, // deprecated and removed; value must never be reused
         SkipCodeGen = 80,      // bool
         ValidateIr = 81,       // bool
