@@ -1,0 +1,876 @@
+Declarations [decl]
+============
+
+A **declaration** is a unit of syntax that typically affects what names are visibile in a scope, and how those names are interpreted.
+In the abstract syntax, a *source unit* comprises a sequence of declarations.
+
+```.syntax
+SourceUnit
+    ( ModuleDeclaration | ImplementingDeclaration ) ?
+    IncludeDeclaration*
+    ImportDeclaration*
+    ( Declaration )*
+```
+
+A declaration may be preceded by zero or more modifiers.
+
+```.syntax
+Declaration
+    Modifier Declaration
+    | VariableDeclaration
+    | FunctionDeclaration
+    | TypeDeclaration
+```
+
+A **binding** is an association of an identifier with a specific entity, such as a declaration.
+A **scope** is a set of bindings.
+
+Note: A *scope* can include more than one binding for the same identifier.
+
+An **environment** is either the unique **empty environment**, or it comprises a scope that is the **local scope** of that environment, and a **parent environment**.
+
+Note: No Slang code is ever parsed or checked in the *empty environment*.
+Many checking rules are expected to introduce new *local scopes*, which will use the current environment as the *parent environment*.
+
+For each production in the abtract syntax, there is a **input environment** in effect at the start of that production, and an **output environment** in effect after that production.
+Each production determines the *input environment* used by its sub-terms.
+When the description of a production does not say otherwise:
+
+
+* The input environment of a production's first sub-term is the input environment of that production.
+* The input environment of each sub-term other than the first is the output environment of the preceding sub-term.
+* The *output environment* of the entire production is the output environment of its last sub-term.
+
+
+The output environment of a token is its input environment.
+The output environment of an empty production is its input *environment*.
+
+When we say that a declaration **introduces** a binding, we mean that its output environment is the output environment of its last sub-term extended with that binding.
+
+Shared Concepts [decl.shared]
+---------------
+
+Issue: We need to define concepts that are used by traditional-style declarations, including **type specifiers**.
+
+### Bodies [decl.body]
+
+#### Statement Bodies [decl.body.statement]
+
+To check a *statement body* _b_:
+
+* With a *local scope*:
+
+  * Check the statement of _b_
+
+#### Declaration Bodies [decl.body.decl]
+
+To check a *declaration body* _b_:
+
+* For each *declaration* _d_ in _b_:
+
+  * Validate: _d_ is allowed to appear in the current context
+
+  * Check _d_
+
+  * For each *declaration* _e_ in _b_, other than _d_:
+
+    * If the name of _e_ is the same as the name of _d_:
+
+      * Validate: _d_ and _e_ do not conflict
+
+#### Accessor Bodies [decl.body.accessor]
+
+To check an *accessor body* _b_:
+
+* ...
+
+### Bases [decl.base]
+
+```.syntax
+BasesClause
+    => `:` (Base `,`)+
+
+Base
+    => TypeExpression
+```
+
+### Parameters [decl.param]
+
+```.syntax
+    ParametersClause
+        `(` (ParameterDeclaration `,`)* `)`
+
+    ParameterDeclaration
+        Identifier `:` Direction? TypeExpression DefaultValueClause?
+
+    DefaultValueClause
+        `=` Expression
+```
+
+A *parameter declaration* must include a type expression; the type of the parameter is the result of evaluating that type expression.
+
+A parameter declaration may include a default-value clause; it it does, the default value for that parameter is the result of evaluating the expression in that clause with an expected type that is the type of the parameter.
+
+#### Directions [dir]
+
+Every parameter has a **direction**, which determines how an argument provided at a call site is connected to that parameter.
+
+```.syntax
+    Direction
+        `in`
+        | `out`
+        | `take`
+        | `borrow`
+        | `inout` | `in` `out`
+        | `ref`
+```
+
+If a parameter declaration includes a *direction*, then that determines the direction of the parameter; otherwise the direction of the parameter is `in`.
+
+##### `in` [dir.in]
+
+The `in` direction indicates typical pass-by-value (copy-in) semantics.
+The parameter in the callee binds to a copy of the argument value passed by the caller.
+
+##### `out` [out]
+
+The `out` direction indicates copy-out semantics.
+The parameter in the callee binds to a fresh storage location that is uninitialized on entry.
+When the callee returns, the value in that location is moved to the storage location referenced by the argument.
+
+##### `take` [take]
+
+The `take` direction indicates move-in semantics.
+The argument provided by the caller is moved into the parameter of the callee, ending the lifetime of the argument.
+
+##### `borrow` [borrow]
+
+The `borrow` direction indicates immutable borrow semantics.
+
+If the parameter has a noncopyable type, then the parameter in the callee binds to the storage location referenced by the argument.
+
+If the parameter has a copyable type, then the parameter in the callee may, at the discretion of the implementation, bind to either the storage location referenced by the argument, or a copy of the argument value.
+
+##### `inout` [inout]
+
+The `inout` direction indicates exclusive mutable borrow semantics.
+The syntax `in` `out` is equivalent to `inout`
+
+If the parameter has a noncopyable type, then the parameter in the callee binds to the storage location referenced by the argument.
+
+If the parameter has a copyable type, then the parameter in the callee may, at the discretion of the implementation, bind to either:
+
+
+* the storage location referenced by the argument
+* a fresh storage location, in which case that location is initialized with a copy of the argument value on entry, and the value at that location is written to the argument on return from the function.
+
+
+##### `ref` [ref]
+
+The `ref` direction indicates pass-by-reference semantics.
+The parameter in the callee binds to the storage location referenced by the argument.
+
+
+
+### Accessors [decl.accessor]
+
+
+### Invocable Declarations [decl.invocable]
+
+A declaration that is **invocable** can be invoked by a strand during execution.
+
+Patterns [pattern]
+--------
+
+```.syntax
+
+Pattern :=
+    BindingPattern
+    | TuplePattern
+    | ExpressionPattern
+
+TuplePattern := `(` (Pattern `,`)* `)`
+
+ExpressionPattern := Expression
+
+BindingPattern := `let` BindingPatternInner
+
+BindingPatternInner :=
+    Identifier
+    | TuplePatternInner
+
+TuplePatternInner := `(` (BindingPatternInner `,`)* `)`
+
+```
+
+TODO: patterns belong in the statements section, really...
+
+Generics [decl.generic]
+--------
+
+```.syntax
+GenericParametersClause
+    => `<` GenericParameter+ `>`
+
+GenericParameter
+    => Identifier
+    => Identifier `:` TypeExpression
+```
+
+```.syntax
+WhereClause
+    => `where` WhereConstraint+
+
+WhereConstraint
+    => TypeExpression `:` TypeExpression
+```
+
+A category of declaration is **potentially generic** if its syntax allows for a *generic parameters clause* and/or a *`where` clause*.
+
+It is an error for a *potentially generic* *declaration* to have a *`where` clause* but no *generic parameters clause*.
+
+A declaration is a **generic declaration** if it has a *generic parameters clause* or it has any *implicit generic parameters*.
+
+### Implicit Generic Parameters
+
+TODO: Need to specify the rules for how to determine if a declaration has implicit generic parameters. This basically amounts to scanning its signature (parameters, result type, etc.) for any `some` type expressions.
+
+### Static Semantics
+
+To check a *generic declaration* _d_:
+
+* With a *generic declaration scope* for _d_
+
+  * Check the generic parameters of _d_
+
+  * Check the generic constraints of _d_
+
+  * // accumulate and check implied constraints?
+
+  * Check _d_ as a non-generic declaration
+
+TODO: The phrasing here needs to get precise, so that its clear that this logic wraps the other checking logic.
+
+Type Declarations [decl.type]
+-----------------
+
+A **type declaration** *introduces* a binding to a type.
+
+```.syntax
+TypeDeclaration =
+    AggregateTypeDeclaration
+    | EnumDeclaration
+    | TypeAliasDeclaration
+```
+
+### Aggregate Types [decl.agg]
+
+```.syntax
+    AggregateTypeDeclaration
+        (`struct` | `class` | `interface`) Identifier
+        GenericParametersClause?
+        BasesClause?
+        WhereClause?
+        DeclarationBodyClause `;`?
+
+    DeclarationBodyClause
+        `{` Declaration* `}` 
+```
+
+An **aggregate type declaration** is either a `struct` declaration, a `class` declaration, or an **interface declaration**.
+
+The declarations in the body clause of an *aggregate type declaration* are referred the **direct members** of that declaration.
+
+Note: We need rules to define what the members that aren't *direct members* are.
+
+#### Instance and Static Members [decl.agg.member.static]
+
+Members of an aggregate type may me marked with a `static` modifier, in which case they are **static members** of the type.
+Members not marked with `static` are **instance members** of the type.
+
+*Static members* are referenced through the type itself.
+*Instance members* are referened through values that are instances of the type.
+
+#### Fields [field]
+
+Variable declarations that are instance members of an aggregate type declaration are also referred to as the **fields** of the aggregate type declaration.
+
+#### Methods [method]
+
+*Function declarations* that are instance members of an aggregate type declaration are also referred to as **methods**.
+
+By default, the implicit `this` parameter of a method acts has a direction of `in`.
+A method of a `struct` type declaration may be modified with the `[mutating]` attribute, in which case the implicit `this` parameter has a direction of `inout`.
+
+### Bases [decl.agg.bases]
+
+
+An aggregate type declaration has zero or more **bases**.
+If an aggregate type declaration has no bases clause, then it has zero *bases*;
+otherwise, the bases of the aggregate type declaration are the types identified by eachBase in that clause.
+
+The list of bases of a `struct` declaration must consist of:
+
+
+* at most one `struct` type
+* zero or more interface types
+
+
+
+The list of bases of a `class` declaration must consist of:
+
+
+* at most one `class` type
+* zero or more interface types
+
+
+The list of bases of an *interface declaration* must consist of:
+
+
+* zero or more interface types
+
+
+#### Traditional Syntax [decl.agg.syntax]
+
+##### Trailing Semicolon [decl.agg.syntax.trailing-semicolon]
+
+For compatibility, the body clause of an aggregate type declaration may end with a semicolon (`;`).
+The body clause of an aggregate type declaration must end with a semicolon if there are any tokens between the closing `}` token and the next line break that follows it.
+
+Note: Put more simply: a closing `;` can be left off of an aggregate type declaration so long as there is nothing but trivia after it on the same line.
+
+##### Aggregate Type Specifiers [decl.agg.type-specifier]
+
+An aggregate type declaration may be used as a type specififer in declarations using traditional syntax.
+
+When an aggregate type declaration is used as a type specififer, the closing `}` of its body must be followed by another token on the same line.
+
+### `enum` Declarations [decl.enum]
+
+```.syntax
+    EnumDeclaration
+        `enum` Identifier
+        GenericParametersClause?
+        BasesClause?
+        GenericWhereClause?
+        EnumBody `;`?
+
+    EnumBody
+        TraditionalEnumBody
+        | DeclarationBody
+```
+
+An **`enum` declaration** introduces a binding for a type whose instances value into one or more cases.
+
+An *enum declaration* that has a declaration body is a modern `enum` declaration.
+A *enum declaration* that has a traditional `enum` body is a traditional `enum` declaration.
+
+An *enum declaration* may have a bases clause, in which case the list of bases must consist of:
+
+
+* at most one proper type; if present, this determines an **underlying type** for the `enum` declaration.
+* zero or more interface types
+
+
+A traditional *enum declaration* always has an *underlying type*.
+If an underlying type is not specified in the bases list of a traditional `enum` declaration, then the underlying type of that declaration is `Int`.
+The underlying type of a traditional *enum declaration* must be a built-in integer type.
+
+A modern *enum declaration* must not specify an underlying type.
+
+#### Cases [case]
+
+```.syntax
+    CaseDeclaration :
+        `case` Identifier InitialValueClause?
+        
+    TraditionalEnumBody :
+        `{` (TraditionalCaseDeclaration `,`)* `}`
+
+    TraditionalCaseDeclaration :
+        Identifier InitialValueClause?
+```
+
+The possible values of an `enum` type are determined by the **case declarations** in its body.
+An `enum` type has one case for each case declaration in its body.
+
+The *case declarations* in a modern *enum declaration* are declared using the `case` keyword.
+The case declarations in a traditional `enum` body are traditional case declarations.
+
+Each case of a traditional *enum declaration* has an **underlying value**, that is a value of the *underlying type* of that `enum` declaration.
+When a traditional case declaration includes an initial-value expression, its *underlying value* is the result of evaluating that expression, with the underlying type of the *enum declaration* as the expected type.
+The underlying value of a traditional case declaration must be an compile-time-constant integer value.
+If a traditional case declaration does not have an initial-value expression, then its underlying value is one greater than the underlying value of the preceding case declaration, or zero if there is no preceding case declaration.
+
+Case declarations are implicitly static.
+
+<!-->
+%
+%### Conversions [decl.enum.conv]
+%
+%A value of an enumeration type can be implicitly converted to a value of its tag %type:
+%
+%```hlsl
+%int r = Color.Red;
+%```
+%
+%Values of the tag type can be explicitly converted to the enumeration type:
+%
+%```hlsl
+%Color red = Color(r);
+%```
+</-->
+
+### Type Aliases [decl.type.alias]
+
+A **type alias declaration** introduces a binding that resolves to some other type.
+
+```.syntax
+TypeAliasDeclaration :
+    `typealias` Identifier
+    GenericParametersClause?
+    GenericWhereClause?
+    `=` TypeExpression `;`
+```
+
+#### Static Semantics
+
+To check a *type alias declaration* _d_:
+
+* With a *declaration scope* for _d_:
+
+  * Check the type expression of _d_ as a type    
+
+#### Traditional Syntax [decl.type.alias.syntax.traditional]
+
+A type alias may also be declared using a **traditional type alias declaration**.
+
+```.syntax
+TraditionalTypeAliasDeclaration :
+    `typedef` TypeSpecifier Declarator `;`
+```
+
+TODO: *traditional type alias declaration*
+
+To desguar a *traditional type alias declaration* `typedef` _ts_ _d_ `;`, where _ts_ is a type specifier and _d_ is a declarator:
+
+* Unwrap _d_ for _ts_ to yield type expression _t_ and optional name declarator _nd_
+* If _nd_ is not present then:
+    * diagnose an error
+* Otherwise:
+    * Let _n_ be the name of _nd_
+    * Return the modern type alias declaration `typealias` _n_ `=` _t_ `;`
+
+### Associated Types [decl.type.associated]
+
+An **associated type declaration** introduces a type requirement to an *interface declaration*.
+
+```.syntax
+    AssociatedTypeDeclaration
+        `associatedtype` Identifier
+        GenericParametersClause?
+        BasesClause?
+        GenericWhereClause? `;`
+```
+
+An *associated type declaration* may only appear as a member declaration of an *interface declaration*.
+
+An associated type is an interface requirement, and different implementations of an interface may provide different types that satisfy the same associated type interface requirement.
+
+Traditional Declarations [decl.traditional]
+------------------------
+
+```.syntax
+Declarator :
+    NameDeclarator
+    | ParenthesizedDeclarator
+    | ArrayDeclarator
+    | PointerDeclarator
+
+NameDeclarator : Identifier
+
+ParenthesizedDeclarator: `(` Declarator `)`
+
+ArrayDeclarator: Declarator `[` (Expression `,`)* `]`
+
+PointerDeclarator: `*` PointerQualifier* Declarator
+```
+
+Unwrapping a declarator for some type expression yields a type expression and an optional name declarator.
+
+The unwrapping of a name declarator _nd_ for a type expression _t_ is (_t_, _nd_).
+
+The unwrapping of a parenthesized declarator `(` _d_ `)` for a type expression _t_ is the unwrapping of _d_ for _t_.
+
+The unwrapping of an array declarator _d_ `[` _args_ `]` for a type expression _t_ is the unwrapping of _d_ for `Array<`_t_, _args_`>`.
+
+The unwrapping of a pointer declarator `*` _q_ _d_ for a type expression _t_ is the unwrapping of _d_ for `Ptr<(`_q_ _t_`)>`
+
+
+Variables [decl.var]
+---------
+
+```.syntax
+VariableDeclaration :
+    (`let` | `var`) Identifier
+        TypeAscriptionClause?
+        InitialValueClause? `;`
+
+TypeAscriptionClause :
+    `:` TypeExpression
+
+InitialValueClause :
+    `=` Expression
+```
+
+A **variable** is an *abstract storage location* that can hold a value.
+Every *variable* has a type, and it can only hold values of that type.
+Every variable is either immutable or mutable.
+
+A **variable declaration** introduces a binding for the given Identifier, to a variable.
+A *variable declaration* using the `let` keyword binds an immutable variable.
+A *variable declaration* using the `var` keyword binds a mutable variable.
+
+Every variable declaration has a type, and the variable it *binds* is of the same type.
+
+A variable declaration must have either a TypeAscriptionClause or an InitialValueClause; a variable declaration may have both.
+
+If a variable declaration has a type ascription, then let _T_ be the type that results from evaluating the type expression of that type ascription in the input environment of the declaration.
+
+If a variable declaration has a TypeAscriptionClause and no InitialValueClause, then the type of that variable declaration is _T_.
+
+If a variable declaration has both a TypeAscriptionClause and an InitialValueClause, then let _E_ be the value that results from evaluating the expression of the initial value clause against the expected type _T_ in the input environment of the declaration.
+The type of the variable declaration is the type of _E_, and its initial value is _E_.
+
+If a variable declaration has an InitialValueClause but no TypeAscriptionClause, then let _E_ be the value that results from evaluating the expression of the initial value clause in the input environment of the declaration.
+The type of the variable declaration is the type of _E_, and its initial value is _E_.
+
+### Traditional Variable Declarations [decl.var.traditional]
+
+Variable declaration may also be declared using traditional syntax, which is similar to C:
+
+```.syntax
+VariableDeclaration :
+    LegacyVariableDeclaration
+
+LegacyVariableDeclaration :
+    TypeSpecifier InitDeclarator * `;`
+
+InitDeclarator :
+    Declarator InitialValueClause ?
+```
+
+To desugar a traditional variable declaration _typeSpecifier_ _initDeclarators_ `;`:
+
+* Let variable _result_ be an empty sequence of declarations
+* Let _ts_ be a fresh name
+* Append `typealias` _ts_ `=` _typeSpecifier_ `;` to _result_
+* For each _i_ in _initDeclarators_:
+    * Let _d_ be the declarator of _i_
+    * Unwrap _d_ for _ts_ to yield _n_ and _t_
+    * Let _iv_ be the initial value clause of _i_
+    * Let _v_ be `var` _n_ `:` _t_ _iv_ `;`
+    * Append _v_ to _result_
+* Return _result_
+
+> Issue:
+>
+> The above desugaring logic is ignoring modifiers.
+> It also isn't making sure to use a `let` declaration where possible (because _t_ ends up being `const`).
+
+A legacy variable declaration introduces a binding for each InitDeclarator.
+Let _S_ be the type that results from evaluating the TypeSpecifier in the input environment.
+The type _T_ corresponding to each declarator is determined by evaluating the declarator in the input environment, against input type _S_.
+
+Note: Slang does not support the equivalent of the `auto` type specifier in C++.
+Variables declared using `let` and `var` can be used to fill a similar role.
+
+The variables introduced by a legacy variable declaration are immutable if the declaration has a `const` modifier; otherwise it is mutable.
+
+### Variables at Global Scope [decl.var.global]
+
+A variable declaration at global scope may be either a global constant, a static global variable, or a global shader parameter.
+
+Variables declared at global scope may be either a global constant, a static global variables, or a global shader parameters.
+
+#### Global Constants [decl.var.global.const]
+
+A variable declared at global scope and marked with `static` and `const` is a **global constant**.
+
+A *global constant* must have an initial-value clause, and the initial-value expression must be a compile-time constant expression.
+
+Issue: Need a section to define what a "compile-time constant expression" is.
+
+#### Static Global Variables [decl.var.global.static]
+
+A variable declared at global scope and marked with `static` but not with `const` is a **static global variable**.
+
+A *static global variable* provides storage for each strand executing an entry point.
+Writes to a static global variable from one strand do not affect the value seen by other strands.
+
+Note: The semantics of static global variable are similar to a "thread-local" variable in other programming models.
+
+A static global variable may include an initial-value expression; if an initial-value expression is included it is guaranteed to be evaluated and assigned to the variable before any other expression that references the variable is *evaluated*.
+If a thread attempts to read from a static global variable during the evaluation of the initial-value expression for that variable, a runtime error is raised.
+
+There is no guarantee that the initial-value expression for a static global variable is evaluated before entry point execution begins, or even that the initial-value expression is evaluated at all (in cases where the variable might not be referenced at runtime).
+
+Note: The above rules mean that an implementation can perform dead code elimination on static global variables, and can choose between eager and lazy initialization of those variables at its discretion.
+
+#### Global Shader Parameters [global.param]
+
+A variable declared at global scope and not marked with `static` is a **global shader parameter**.
+
+*Global shader parameters* are used to pass arguments from application code into strands executing an entry point.
+The mechanisms for parameter passing are specific to each target platform.
+
+A global shader parameter may include an initial-value expression, but such an expression does not affect the semantics of the compiled program.
+
+Note: An implementation can choose to provide ways to query the initial-value expression of a global shader parameter, or to evaluate it to a value.
+*Host* applications can use such capabilities to establish a default value for global shader parameters.
+
+TODO: We need to define **uniform shader parameters** somewhere.
+
+### Variables at Function Scope [decl.var.func]
+
+Variables declared at **function scope** (in the body of a function, initializer, subscript acessor, etc.) may be either a function-scope constant, function-scope static variable, or a local variable.
+
+#### Function-Scope Constants [const]
+
+A variable declared at *function scope* and marked with both `static` and `const` is a **function-scope constant**.
+Semantically, a *function-scope constant* behaves like a global constant except that its name is only bound in the local scope.
+
+#### Function-Scope Static Variables [static]
+
+A variable declared at function scope and marked with `static` (but not `const`) is a **function-scope static variable**.
+Semantically, a *function-scope static variable* behaves like a global static variable except that its name is only visible in the local scope.
+
+The initial-value expression for a function-scope static variable may refer to non-static variables in the body of the function.
+In these cases initialization of the variable is guaranteed not to occur until at least the first time the function body is evaluated for a given invocation.
+
+#### Local Variables [local]
+
+A variable declared at function scope and not marked with `static` (even if marked with `const`) is a **local variable**.
+A *local variable* has unique storage for each activation of a function.
+
+Note: When a function is called recursively, each call produces a distinct activation with its own copies of local variables.
+
+Functions [decl.func]
+---------
+
+A **function declaration** introduces a binding to a function.
+
+```.syntax
+FunctionDeclaration :
+    `func` Identifier
+    GenericParametersClause?
+    ParametersClause
+    GenericWhereClause?
+    ResultTypeClause?
+    FunctionBodyClause
+```
+
+A function declaration is invocable.
+
+
+### Result Type [decl.func.result]
+
+```.syntax
+ResultTypeClause :
+    `->` TypeExpression
+```
+
+If a function declaration has a result type clause, then the *result type* of the function is the type that results from evaluating the type expression in that clause.
+If a function declaration does not have a result type clause, then the result type of the function is the unit type.
+
+### Body [decl.func.body]
+
+```.syntax
+FunctionBodyClause :
+    BlockStatement
+    | `;`
+```
+
+A function declaration may have a **body**.
+A function declaration with a *body* is a **function definition**.
+
+If the function body clause is a block statement, then that statement is the body of the *function definition*.
+If the function body clause is `;`, then that function declaration has no body.
+
+### Traditional Function Declarations [decl.func.traditional]
+
+A **traditional function declaration** is a function declaration that uses traditional C-like syntax.
+
+```.syntax
+TraditionalFunctionDeclaration :
+    TypeSpecifier Declarator
+    GenericParametersClause?
+    TraditionalParametersClause
+    GenericWhereClause?
+    FunctionBodyClause
+
+TraditionalParametersClause :
+    `(` (TraditionalParameterDeclaration `,`) * `)`
+
+TraditionalParameterDeclaration :
+    Direction TypeSpecifier Declarator DefaultValueClause?
+```
+
+TODO: *traditional function declaration*
+
+### Entry Points [decl.func.entry]
+
+An **entry point declaration** is a function declaration that can be used as the starting point of execution for a thread.
+
+TODO: reference *entry point declaration*.
+
+Constructors [decl.init]
+------------
+
+A **constructor declaration** introduces logic for initializing an instance of the enclosing *type declaration*.
+A *constructor declaration* is implicitly static.
+
+```.syntax
+ConstructorDeclaration :
+    `init`
+    GenericParametersClause?
+    ParametersClause
+    WhereClause?
+    StatementBodyClause
+```
+
+A constructor declaration is invocable.
+A constructor declaratin has an implicit `this` parameter, with a direction of `out`.
+
+Note: Slang does not provide any equivalent to C++ destructors, which run automatically when an instance goes out of scope.
+
+Properties [decl.prop]
+----------
+
+A **property declaration** introduces a binding that can have its behavior for read and write operations customized.
+
+```.syntax
+PropertyDeclaration
+    => `property` Identifier GenericParametersClause? TypeAscriptionClause WhereClause? PropertyBody
+
+PropertyBody
+    => `{` AccessorDecl* `}`
+```
+
+### Static Semantics
+
+To check a *property declaration* _d_:
+
+* With a *declaration scope* for _d_:
+
+  * Check the type expression of _d_
+
+  * Check the body of _d_
+
+### Accessors [decl.accessor]
+
+```.syntax
+    AccessorDecl
+        GetAccessorDecl
+        SetAccessorDecl
+
+    GetAccessorDecl
+        `get` FunctionBodyClause
+
+    SetAccessorDecl
+        `set` ParametersClause? FunctionBodyClause
+```
+
+An accessor declaration is invocable.
+
+Subscripts [decl.subscript]
+----------
+
+A **subscript declaration** introduces a way for the enclosing type to be used as the base expression of a subscript expression.
+
+```.syntax
+SubscriptDeclaration :
+    `subscript`
+    GenericParametersClause?
+    ParametersClause
+    ResultTypeClause
+    GenericWhereClause?
+    PropertyBody
+```
+
+A subscript declaration is invocable.
+
+Note: Unlike a function declaration, a *subscript declaration* cannot elide the result type clause.
+
+### Static Semantics
+
+To check a *subscript declaration* _d_ in *context* _C_:
+
+* Validate: _d_ must have at least one parameter
+
+* With a *declaration scope* for _d_:
+
+  * Check the parameters of _d_
+
+  * Let _resultType_ be the result type of _d_
+
+  * Check _resultType_ as a type
+
+  * With an *expected storage type* of _resultType_:
+
+    * Check the body of _d_
+
+Extensions [decl.extension]
+----------
+
+```.syntax
+ExtensionDecl
+    => `extension` GenericParametersClause? TypeExpression BasesClause? WhereClause? DeclarationBody
+```
+
+<div algorithm>
+In order to avoid problems with conflicting conformances, when a module _M_ introduces a conformance of type _T_ to interface _I_, one of the following should be true:
+
+* The type _T_ is declared in module _M_
+* The interface _I_ is declared in module _M_
+
+Any conformance that does not follow these rules (that is, where both _T_ and _I_ are imported into module _M_) is called a **retroactive conformance**, and there is no way to guarantee that another module _N_ will not introduce the same conformance.
+The runtime behavior of programs that include overlapping *retroactive conformances* is currently undefined.
+</div>
+
+Currently, extension declarations can only apply to structure types.
+
+### Static Semantics
+
+To check an *`extension` declaration* _d_:
+
+* Let _typeExpr_ be the type expression of _d_
+
+* With a *type declaration scope* for _d_:
+
+  * Check _typeExpr_ as a type expression
+
+  * Check the bases of _d_ // TODO: details
+
+  * Check the body of _d_
+
+  * // check declared conformances
+
+Traditional Buffer Declarations [decl.buffer]
+-------------------------------
+
+A **traditional buffer declaration** is a shorthand for declaring a global-scope shader parameter.
+
+```.syntax
+TraditionalBufferDeclaration :
+    (`cbuffer` | `tbuffer`) Identifier DeclarationBody `;`?
+```
+
+Given a *traditional buffer declaration*, an implementation shall behave as if the declaration were desugared into:
+
+
+* A `struct` declaration with some unique name _S_, and with the declaration body of the buffer declaration.
+* A global shader parameter declaration with some unique name _P_, where the type of the parameter is `ConstantBuffer<`_S_`>` in the case of a `cbuffer` declaration, or `TextureBuffer<`_S_`>` in the case of a `tbuffer` declaration.
+
+
+For each member declared in _S_, a traditional buffer declaration introduces a binding that refers to that member accessed through _P_.
