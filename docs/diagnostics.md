@@ -4,6 +4,16 @@
 
 Slang diagnostics are defined in `source/slang/slang-diagnostics.lua`. This file is processed at build time to generate C++ structs in `slang-rich-diagnostics.h` and `slang-rich-diagnostics.cpp`.
 
+The build also generates a `DiagnosticInfo` object for each diagnostic. The object holds the following about the diagnostic:
+
+- The code
+- The severity
+- The name, in lowerCamelCase
+- The message format, which is the message with each interpolation still in place
+- The warning level
+
+`slang-diagnostic-infos.h` declares the objects for code that has to refer to a diagnostic without including a header of the AST, which `slang-rich-diagnostics.h` does include.
+
 ## Defining Diagnostics
 
 ### Basic Syntax

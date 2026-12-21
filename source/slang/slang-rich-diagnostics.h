@@ -32,6 +32,13 @@ Index getRichDiagnosticsInfoCount();
 // Generate parameter structures for all diagnostics
 #if 0 // FIDDLE TEMPLATE:
 % local lua_module = require("source/slang/slang-rich-diagnostics.h.lua")
+% -- `toGenericDiagnostic()` computes the location of an AST node or of an IR
+% -- instruction, and the text that a message shows for it, when it runs, so
+% -- a struct has to hold the node or the instruction itself. This template
+% -- therefore uses `pointer_value_representation`, in which such a value is
+% -- a pointer to the node or to the instruction.
+% -- `slang-rich-diagnostics.h.lua` defines what a value representation is.
+% local value_representation = lua_module.pointer_value_representation
 % local diagnostics = lua_module.getDiagnostics()
 % for _, diagnostic in ipairs(diagnostics) do
 %     local class_name = lua_module.toPascalCase(diagnostic.name)
@@ -40,7 +47,7 @@ struct $(class_name)
 {
 %     -- Direct parameters (non-variadic or shared)
 %     for _, param in ipairs(diagnostic.params) do
-%         local type = lua_module.getCppType(param.type)
+%         local type = lua_module.getCppType(value_representation, param.type)
 %         local initializer = (type:sub(-1) == "*") and "nullptr" or type .. "{}"
     $(type) $(param.name) = $(initializer);
 %     end
@@ -48,7 +55,7 @@ struct $(class_name)
 %     -- Direct locations (non-variadic or shared)
 %     for _, loc in ipairs(diagnostic.locations) do
 %         if loc.type then
-%             local loc_cpp_type = lua_module.getCppType(loc.type)
+%             local loc_cpp_type = lua_module.getCppType(value_representation, loc.type)
 %             local loc_initializer = (loc_cpp_type:sub(-1) == "*") and "nullptr" or loc_cpp_type .. "{}"
     $(loc_cpp_type) $(loc.name) = $(loc_initializer);
 %         else
@@ -63,7 +70,7 @@ struct $(class_name)
     {
 %             for _, loc in ipairs(vs.locations) do
 %                 if loc.type then
-%                     local loc_cpp_type = lua_module.getCppType(loc.type)
+%                     local loc_cpp_type = lua_module.getCppType(value_representation, loc.type)
 %                     local loc_initializer = (loc_cpp_type:sub(-1) == "*") and "nullptr" or loc_cpp_type .. "{}"
         $(loc_cpp_type) $(loc.name) = $(loc_initializer);
 %                 else
@@ -71,7 +78,7 @@ struct $(class_name)
 %                 end
 %             end
 %             for _, param in ipairs(vs.params) do
-%                 local type = lua_module.getCppType(param.type)
+%                 local type = lua_module.getCppType(value_representation, param.type)
 %                 local initializer = (type:sub(-1) == "*") and "nullptr" or type .. "{}"
         $(type) $(param.name) = $(initializer);
 %             end

@@ -1,5 +1,6 @@
 -- Lua helper functions for rich diagnostic data processing
--- This file provides helper functions for FIDDLE templates in slang-rich-diagnostics.h
+-- This file provides helper functions for FIDDLE templates that generate C++ code
+-- from the diagnostic definitions in `slang-diagnostics.lua`.
 
 -- Load shared helpers for edit distance functions
 local helpers = dofile("source/slang/slang-diagnostics-helpers.lua")
@@ -42,8 +43,99 @@ function M.toSnakeCase(name)
 	return name:gsub("-", "_"):lower()
 end
 
--- Helper function to convert Lua type names to C++ types
-local cpp_type_map = {
+-- Get the name of the C++ `DiagnosticInfo` object for the diagnostic with the
+-- given kebab-case name.
+--
+function M.getInfoObjectName(name)
+	return M.toLowerCamelCase(name) .. "Info"
+end
+
+-- Does the message of a diagnostic have interpolations?
+--
+-- `diagnostic` is a processed diagnostic definition. The message is the
+-- message of the diagnostic itself, and not the message of one of its spans
+-- or of one of its notes.
+--
+function M.doesMessageHaveInterpolations(diagnostic)
+	for _, part in ipairs(diagnostic.message_parts) do
+		if part.type == "interpolation" then
+			return true
+		end
+	end
+	return false
+end
+
+--
+-- A diagnostic definition may give a type to a parameter or to a location.
+-- The type follows a `:`, as in `~returnType:Type` or `loc = "function:Decl"`,
+-- and `slang-diagnostics-helpers.lua` converts it to lower case. We call the
+-- lower-case form a *parameter type*; `type` and `decl` are the parameter
+-- types of those two examples. A parameter has the parameter type `string`
+-- when no use of the parameter in the definition gives it a type. Where the
+-- code below says "location type", it means the parameter type of a location.
+--
+-- A *value representation* is a table that gives, for a parameter type, the
+-- C++ type of its values, and the C++ expressions that read a location or a
+-- member from one of those values. A value representation has the following
+-- fields:
+--
+-- - `cpp_type_map` maps a parameter type to the C++ type of its values. Its
+--   keys are the parameter types that a diagnostic definition can use with
+--   the value representation: `getCppType` raises an error for any other
+--   parameter type.
+--
+-- - `location_extractors` maps a parameter type to a Lua function. The
+--   function takes a C++ expression for a value of the parameter type, and
+--   returns a C++ expression for the `SourceLoc` of that value. The type of a
+--   location must be a parameter type that has an entry in
+--   `location_extractors`.
+--
+-- - `member_access_map` maps a parameter type to a table of the members that
+--   a message can access on a value of the parameter type. The entry for a
+--   member has two fields. `expr` is a Lua function that takes a C++
+--   expression for the value and returns a C++ expression for the member.
+--   `type` is the type of the member: either a parameter type, or `sourceloc`
+--   for a member that is a `SourceLoc`.
+--
+-- The functions `getCppType`, `getLocationExpr`, and `resolveMemberAccess`
+-- each have a value representation as their first parameter, and they read
+-- no other mapping from parameter types. The template that calls them
+-- therefore chooses the C++ types of the code that it generates, and this
+-- module does not. A template whose generated code must not include the C++
+-- headers of the AST, which are the headers in `source/slang/ast`, can pass a
+-- value representation of its own in place of `pointer_value_representation`,
+-- which is the only value representation that this module defines.
+--
+-- A value representation holds only what these three functions need. Two
+-- kinds of choice that depend on the C++ type of a value lie outside it:
+--
+-- - A template that passes a value representation makes every choice of its
+--   own that depends on the C++ type of a value, such as the choice of the
+--   initializer of a field.
+--
+-- - `slang-diagnostics-helpers.lua` selects the values that the generated
+--   code tests for null, and it does not consult a value representation. It
+--   selects among the locations that have a type, and among the values of the
+--   parameter types `decl`, `expr`, `stmt`, and `val`. A value representation
+--   therefore has to give those four parameter types, and every parameter
+--   type that has an entry in its `location_extractors`, a C++ type that
+--   converts to `bool`.
+--
+
+-- `pointer_value_representation` is the value representation in which a
+-- value that denotes an AST node or an IR instruction is a pointer to that
+-- node or instruction. For example, a value of the parameter type `decl` is a
+-- `Decl*`.
+--
+-- The location extractors and the member accessors of this value
+-- representation read members of those nodes and instructions, and some of
+-- its C++ types, such as `QualType`, are types that the headers of the AST
+-- define. C++ code that is generated with this value representation
+-- therefore needs the C++ headers of the AST and of the IR.
+--
+M.pointer_value_representation = {}
+
+M.pointer_value_representation.cpp_type_map = {
 	string = "String",
 	type = "Type*",
 	qualtype = "QualType",
@@ -61,19 +153,78 @@ local cpp_type_map = {
 	codegentarget = "CodeGenTarget",
 	declvisibility = "DeclVisibility",
 }
-function M.getCppType(lua_type)
-	local mapped = cpp_type_map[lua_type]
+
+-- Get the C++ expression for the `loc` field of the object that the C++
+-- expression `pointer_expr` points to.
+--
+local function getLocFieldExpr(pointer_expr)
+	return pointer_expr .. "->loc"
+end
+
+M.pointer_value_representation.location_extractors = {
+	-- A diagnostic about a declaration points at the name of the declaration
+	-- when that name has a valid location, and `getDiagnosticPos` implements
+	-- that choice for a `Decl*`.
+	decl = function(decl_expr) return "getDiagnosticPos(" .. decl_expr .. ")" end,
+	expr = getLocFieldExpr,
+	stmt = getLocFieldExpr,
+	type = getLocFieldExpr,
+	val = getLocFieldExpr,
+	name = getLocFieldExpr,
+	modifier = getLocFieldExpr,
+	irinst = function(inst_expr) return inst_expr .. "->sourceLoc" end,
+}
+
+M.pointer_value_representation.member_access_map = {
+	expr = {
+		type = { expr = function(base) return base .. "->type" end, type = "type" },
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	decl = {
+		name = { expr = function(base) return base .. "->getName()" end, type = "name" },
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	type = {
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	stmt = {
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	val = {
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	name = {
+		text = { expr = function(base) return base .. "->text" end, type = "string" },
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	modifier = {
+		loc = { expr = getLocFieldExpr, type = "sourceloc" },
+	},
+	irinst = {
+		sourceLoc = { expr = function(base) return base .. "->sourceLoc" end, type = "sourceloc" },
+	},
+}
+
+-- Get the C++ type that `value_representation` gives to the values of the
+-- parameter type `param_type`.
+--
+-- Raises an error when `value_representation` has no C++ type for
+-- `param_type`. The error lists the parameter types for which
+-- `value_representation` has one.
+--
+function M.getCppType(value_representation, param_type)
+	local mapped = value_representation.cpp_type_map[param_type]
 	if not mapped then
 		local supported = {}
-		for key in pairs(cpp_type_map) do
+		for key in pairs(value_representation.cpp_type_map) do
 			supported[#supported + 1] = key
 		end
 		table.sort(supported)
 
 		-- Find similar types using edit distance
-		local similar = find_similar(lua_type, supported, 3)
+		local similar = find_similar(param_type, supported, 3)
 
-		local msg = "Unknown type '" .. lua_type .. "' in diagnostic parameter."
+		local msg = "Unknown type '" .. param_type .. "' in diagnostic parameter."
 
 		if #similar > 0 then
 			msg = msg .. "\n  Did you mean: "
@@ -93,30 +244,34 @@ function M.getCppType(lua_type)
 	return mapped
 end
 
--- Helper function to get the location extraction expression for a typed location
-function M.getLocationExpr(location_name, location_type)
+-- Get the C++ expression for the `SourceLoc` of a location.
+--
+-- The parameters after `value_representation` are as follows:
+--
+-- - `location_name` is the name that the diagnostic definition gives to the
+--   location. The function uses it only to name the location in an error.
+-- - `location_type` is the parameter type of the location, or nil for a
+--   location that has no type.
+-- - `location_value_expr` is a C++ expression for the value of the location.
+--
+-- The value of a location that has no type is a `SourceLoc` already, so the
+-- result for such a location is `location_value_expr` itself.
+--
+-- Raises an error when `value_representation` has no location extractor for
+-- `location_type`. The error names the location, and lists the parameter
+-- types for which `value_representation` has a location extractor.
+--
+function M.getLocationExpr(value_representation, location_name, location_type, location_value_expr)
 	if not location_type then
 		-- Plain SourceLoc
-		return location_name
+		return location_value_expr
 	end
 
-	-- Map types to their location extraction methods
-	local location_extractors = {
-		decl = "getDiagnosticPos(" .. location_name .. ")",
-		expr = location_name .. "->loc",
-		stmt = location_name .. "->loc",
-		type = location_name .. "->loc",
-		val = location_name .. "->loc",
-		name = location_name .. "->loc",
-		modifier = location_name .. "->loc",
-		irinst = location_name .. "->sourceLoc",
-	}
-
-	local extractor = location_extractors[location_type]
+	local extractor = value_representation.location_extractors[location_type]
 	if not extractor then
 		-- Build a list of valid types for suggestion
 		local valid_types = {}
-		for k in pairs(location_extractors) do
+		for k in pairs(value_representation.location_extractors) do
 			table.insert(valid_types, k)
 		end
 
@@ -151,45 +306,27 @@ function M.getLocationExpr(location_name, location_type)
 		error(msg)
 	end
 
-	return extractor
+	return extractor(location_value_expr)
 end
 
--- Member access mapping: type + member -> {cpp_expr, result_type}
--- cpp_expr can be a function that takes the base expression and returns the C++ code
-local member_access_map = {
-	expr = {
-		type = { expr = function(base) return base .. "->type" end, type = "type" },
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	decl = {
-		name = { expr = function(base) return base .. "->getName()" end, type = "name" },
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	type = {
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	stmt = {
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	val = {
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	name = {
-		text = { expr = function(base) return base .. "->text" end, type = "string" },
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	modifier = {
-		loc = { expr = function(base) return base .. "->loc" end, type = "sourceloc" },
-	},
-	irinst = {
-		sourceLoc = { expr = function(base) return base .. "->sourceLoc" end, type = "sourceloc" },
-	},
-}
-
--- Helper function to resolve member access (single level only, no chaining)
--- Returns {cpp_expr, result_type} or raises an error
-function M.resolveMemberAccess(base_type, member_name, base_expr)
-	local type_members = member_access_map[base_type]
+-- Resolve an access to a member of a value into the C++ expression for the
+-- member and the type of the member.
+--
+-- The parameters after `value_representation` are as follows:
+--
+-- - `base_type` is the parameter type of the value.
+-- - `member_name` is the name of the member. It names a member of the value
+--   itself, and not a member of a member.
+-- - `base_expr` is a C++ expression for the value.
+--
+-- Returns two values: the C++ expression for the member, and the type that
+-- the `member_access_map` of `value_representation` gives for the member.
+--
+-- Raises an error when `value_representation` has no members for
+-- `base_type`, or no member named `member_name` among them.
+--
+function M.resolveMemberAccess(value_representation, base_type, member_name, base_expr)
+	local type_members = value_representation.member_access_map[base_type]
 	if not type_members then
 		error("Type '" .. base_type .. "' has no known members (accessing ." .. member_name .. ")")
 	end

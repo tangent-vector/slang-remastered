@@ -1,6 +1,7 @@
 #include "slang-rich-diagnostics.h"
 
 #include "compiler-core/slang-rich-diagnostics-render.h"
+#include "slang-diagnostic-infos.h"
 #include "slang-target.h"
 #include "slang/ast/slang-ast-modifier.h"
 #include "slang/ast/slang-ast-type.h"
@@ -14,26 +15,25 @@ namespace Slang
 namespace Diagnostics
 {
 
-// Generate DiagnosticInfo entries for all rich diagnostics.
-// These are needed for the warning suppression system (-Wno-xxx flags).
-// The 'name' field uses lowerCamelCase which matches the convention expected
-// by DiagnosticsLookup::findDiagnosticByName (which converts from kebab-case).
+// The following template generates the `getInfo()` function of each diagnostic
+// struct, and the array `kRichDiagnostics`.
+// The `getInfo()` function of a struct returns a pointer to the
+// `DiagnosticInfo` object that `slang-diagnostic-infos.h` declares for the
+// diagnostic of that struct.
+// `kRichDiagnostics` holds a pointer to the `DiagnosticInfo` object of each
+// diagnostic that `slang-diagnostics.lua` defines, and
+// `getRichDiagnosticsInfo()` returns `kRichDiagnostics`.
 #if 0 // FIDDLE TEMPLATE:
 % local lua_module = require("source/slang/slang-rich-diagnostics.h.lua")
 % local diagnostics = lua_module.getDiagnostics()
 % for _, diagnostic in ipairs(diagnostics) do
-%     local camel_name = lua_module.toLowerCamelCase(diagnostic.name)
 %     local class_name = lua_module.toPascalCase(diagnostic.name)
-%     -- Escape quotes and backslashes in the message
-%     local escaped_message = diagnostic.message:gsub('\\', '\\\\'):gsub('"', '\\"')
-const DiagnosticInfo $(camel_name)Info = {$(diagnostic.code), $(lua_module.getSeverityEnum(diagnostic.severity)), "$(camel_name)", "$(escaped_message)", $(lua_module.getWarningLevelEnum(diagnostic.level))};
-const DiagnosticInfo* $(class_name)::getInfo() { return &$(camel_name)Info; }
+const DiagnosticInfo* $(class_name)::getInfo() { return &$(lua_module.getInfoObjectName(diagnostic.name)); }
 % end
 
 static const DiagnosticInfo* const kRichDiagnostics[] = {
 % for _, diagnostic in ipairs(diagnostics) do
-%     local camel_name = lua_module.toLowerCamelCase(diagnostic.name)
-    &$(camel_name)Info,
+    &$(lua_module.getInfoObjectName(diagnostic.name)),
 % end
 };
 
@@ -187,6 +187,41 @@ String declVisibilityToPrintableString(DeclVisibility visibility)
 //
 #if 0 // FIDDLE TEMPLATE:
 % local lua_module = require("source/slang/slang-rich-diagnostics.h.lua")
+% -- This template defines member functions of the structs that
+% -- `slang-rich-diagnostics.h` declares, so it uses the value representation
+% -- that the template in that file uses. With any other value
+% -- representation, the member functions would not match the fields of the
+% -- structs, and the C++ compiler would reject them.
+% -- `slang-rich-diagnostics.h.lua` defines what a value representation is.
+% local value_representation = lua_module.pointer_value_representation
+%
+% -- Get the C++ expression for a field of the diagnostic struct or of a
+% -- variadic struct.
+% --
+% -- `var_mapping` is nil, or it maps the name of each field of a variadic
+% -- struct to the C++ expression that reads the field from an element of the
+% -- list of those structs. A field that `var_mapping` has no entry for is a
+% -- field of the diagnostic struct. The generated code is the body of a
+% -- member function of that struct, so the name of such a field is also a
+% -- C++ expression for its value.
+% --
+% local getFieldExpr = function(field_name, var_mapping)
+%   var_mapping = var_mapping or {}
+%   return var_mapping[field_name] or field_name
+% end
+%
+% -- Get the C++ expression for the `SourceLoc` of the location of a span or of
+% -- a note.
+% --
+% -- `span_or_note` is a span or a note of a processed diagnostic definition,
+% -- and `var_mapping` is as for `getFieldExpr`.
+% --
+% local getLocationExprOfSpanOrNote = function(span_or_note, var_mapping)
+%   local location_name = span_or_note.location_name
+%   local location_value_expr = getFieldExpr(location_name, var_mapping)
+%   return lua_module.getLocationExpr(value_representation, location_name, span_or_note.location_type, location_value_expr)
+% end
+%
 % local diagnostics = lua_module.getDiagnostics()
 % for _, diagnostic in ipairs(diagnostics) do
 %     local class_name = lua_module.toPascalCase(diagnostic.name)
@@ -237,7 +272,7 @@ String declVisibilityToPrintableString(DeclVisibility visibility)
 %     end
 %     local checks = {}
 %     for _, param_name in ipairs(required_params) do
-%       local var_expr = var_mapping[param_name] or param_name
+%       local var_expr = getFieldExpr(param_name, var_mapping)
 %       table.insert(checks, var_expr)
 %     end
 %     return table.concat(checks, " && ")
@@ -249,11 +284,22 @@ String declVisibilityToPrintableString(DeclVisibility visibility)
 %       if part.type == "text" then
           "$(part.content:gsub('"', '\\"'))"
 %       elseif part.type == "interpolation" then
+%         -- Each of the two branches below ends in a chain of conditions
+%         -- that chooses the C++ function that converts a value to the text
+%         -- of a message. The first chain chooses by the type of a member,
+%         -- and the second by the parameter type of a parameter. The
+%         -- functions take the C++ types of `pointer_value_representation`,
+%         -- so the chains are correct only for that value representation. A
+%         -- value needs a conversion when `StringBuilder` cannot write a
+%         -- value of its C++ type as it is. A change that gives
+%         -- `pointer_value_representation` a member or a parameter type
+%         -- whose values need a conversion also has to add a condition to
+%         -- the chain that chooses for it.
 %         if part.member_name then
 %           -- Member access: ~param.member or ~param:Type.member
 %           local ptype = getParamType(part.param_name, variadic_struct)
-%           local base_expr = var_mapping[part.param_name] or part.param_name
-%           local cpp_expr, result_type = lua_module.resolveMemberAccess(ptype, part.member_name, base_expr)
+%           local base_expr = getFieldExpr(part.param_name, var_mapping)
+%           local cpp_expr, result_type = lua_module.resolveMemberAccess(value_representation, ptype, part.member_name, base_expr)
 %           if result_type == "name" then
           nameToPrintableString($(cpp_expr))
 %           elseif result_type == "type" then
@@ -264,7 +310,7 @@ String declVisibilityToPrintableString(DeclVisibility visibility)
 %         else
 %           -- Direct parameter reference
 %           local ptype = getParamType(part.param_name, variadic_struct)
-%           local base_expr = var_mapping[part.param_name] or part.param_name
+%           local base_expr = getFieldExpr(part.param_name, var_mapping)
 %           if ptype == "name" then
           nameToPrintableString($(base_expr))
 %           elseif ptype == "type" then
@@ -330,7 +376,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
 
 %     if diagnostic.primary_span then
     // Set primary span
-    result.primarySpan.range = SourceRange{$(lua_module.getLocationExpr(diagnostic.primary_span.location_name, diagnostic.primary_span.location_type))};
+    result.primarySpan.range = SourceRange{$(getLocationExprOfSpanOrNote(diagnostic.primary_span))};
     result.primarySpan.message = $(buildMessage(diagnostic.primary_span.message_parts));
 %     else
     // No primary span (locationless diagnostic)
@@ -361,7 +407,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
         {
 %                 end
             DiagnosticSpan span;
-            span.range = SourceRange{$(lua_module.getLocationExpr(var_map[span.location_name], span.location_type))};
+            span.range = SourceRange{$(getLocationExprOfSpanOrNote(span, var_map))};
             span.message = $(buildMessage(span.message_parts, var_map, vs));
             result.secondarySpans.add(span);
 %                 if null_check then
@@ -375,7 +421,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
 %                 end
     {
         DiagnosticSpan span;
-        span.range = SourceRange{$(lua_module.getLocationExpr(span.location_name, span.location_type))};
+        span.range = SourceRange{$(getLocationExprOfSpanOrNote(span))};
         span.message = $(buildMessage(span.message_parts));
         result.secondarySpans.add(span);
     }
@@ -406,7 +452,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
         {
 %                 end
             DiagnosticNote note;
-            note.span.range = SourceRange{$(lua_module.getLocationExpr(var_map[note.location_name], note.location_type))};
+            note.span.range = SourceRange{$(getLocationExprOfSpanOrNote(note, var_map))};
 %                 if note.primary_span_message_parts then
             note.span.message = $(buildMessage(note.primary_span_message_parts, var_map, vs));
 %                 end
@@ -420,7 +466,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
 %                         end
             {
                 DiagnosticSpan span;
-                span.range = SourceRange{$(lua_module.getLocationExpr(span.location_name, span.location_type))};
+                span.range = SourceRange{$(getLocationExprOfSpanOrNote(span))};
                 span.message = $(buildMessage(span.message_parts));
                 note.secondarySpans.add(span);
             }
@@ -452,7 +498,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
 %                 end
     {
         DiagnosticNote note;
-        note.span.range = SourceRange{$(lua_module.getLocationExpr(note.location_name, note.location_type))};
+        note.span.range = SourceRange{$(getLocationExprOfSpanOrNote(note))};
 %                 if note.primary_span_message_parts then
         note.span.message = $(buildMessage(note.primary_span_message_parts));
 %                 end
@@ -466,7 +512,7 @@ GenericDiagnostic $(class_name)::toGenericDiagnostic() const
 %                         end
         {
             DiagnosticSpan span;
-            span.range = SourceRange{$(lua_module.getLocationExpr(span.location_name, span.location_type))};
+            span.range = SourceRange{$(getLocationExprOfSpanOrNote(span))};
             span.message = $(buildMessage(span.message_parts));
             note.secondarySpans.add(span);
         }

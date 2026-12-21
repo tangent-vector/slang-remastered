@@ -520,6 +520,26 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             ${slang_SOURCE_DIR}/tools/slang-test/test-reporter.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-target-util.cpp
     )
+    # `slang-diagnostic-infos.cpp` defines the `DiagnosticInfo` object of each
+    # diagnostic. A shared slang library does not export those objects, and
+    # `unit-test-diagnostic-infos.cpp` refers to them, so we compile
+    # `slang-diagnostic-infos.cpp` into this module as well. The comment at the
+    # top of `slang-diagnostic-infos.h` says what follows from the module
+    # having its own copy of each object. A static slang library holds the
+    # definitions as well, and the linker does not report them twice: it takes
+    # a member of the library only to resolve a symbol that is still
+    # undefined, and this module's own compilation of the file has already
+    # defined these symbols.
+    # `slang-diagnostic-infos.cpp` refers to no code outside `compiler-core`,
+    # which this module already links. `slang-diagnostic-infos.cpp` includes
+    # FIDDLE output. It finds that output in the include directory of
+    # `slang-fiddle-output` that the `target_include_directories` call below
+    # adds, and the build generates the output before it compiles this module
+    # because this module links `slang`, which links `slang-fiddle-output`.
+    target_sources(
+        slang-unit-test
+        PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
+    )
     # The unit tests include internal slang headers (e.g. slang-repro.h) that
     # transitively pull in FIDDLE / capability generated headers. The `slang`
     # target consumes these as PRIVATE link dependencies so their include

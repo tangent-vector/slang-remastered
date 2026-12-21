@@ -11,9 +11,6 @@
 namespace Slang
 {
 
-// All diagnostics are now defined in slang-diagnostics.lua and generated
-// via slang-rich-diagnostics.h. The old slang-diagnostic-defs.h has been removed.
-
 static DiagnosticsLookup* _newDiagnosticsLookup()
 {
     // Use rich diagnostics defined in slang-diagnostics.lua

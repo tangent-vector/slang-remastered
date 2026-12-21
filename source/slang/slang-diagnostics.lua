@@ -15,6 +15,8 @@
 --      - Member accesses generate appropriate C++ (expr->type, decl->getName())
 --      - Builds message string by interpolating parameters
 --      - Sets primary span, secondary spans, and notes with their messages
+--   6. FIDDLE templates in `slang-diagnostic-infos.h` and `slang-diagnostic-infos.cpp`
+--      generate the `DiagnosticInfo` object of each diagnostic
 --
 -- Example usage:
 --

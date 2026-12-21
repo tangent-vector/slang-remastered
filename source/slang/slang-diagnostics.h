@@ -1,6 +1,14 @@
 #ifndef SLANG_DIAGNOSTICS_H
 #define SLANG_DIAGNOSTICS_H
 
+//
+// The diagnostics of the compiler, apart from those of `compiler-core`, are
+// defined in `slang-diagnostics.lua`. From those definitions the build
+// generates a struct for each diagnostic, which `slang-rich-diagnostics.h`
+// declares, and a `DiagnosticInfo` object for each diagnostic, which
+// `slang-diagnostic-infos.h` declares.
+//
+
 #include "compiler-core/slang-diagnostic-sink.h"
 #include "compiler-core/slang-source-loc.h"
 #include "compiler-core/slang-token.h"
@@ -24,9 +32,6 @@ SlangResult overrideDiagnostics(
     const UnownedStringSlice& identifierList,
     Severity originalSeverity,
     Severity overrideSeverity);
-
-// All diagnostics are now defined in slang-diagnostics.lua and generated
-// via slang-rich-diagnostics.h. The old slang-diagnostic-defs.h has been removed.
 } // namespace Slang
 
 // NOTE: The SLANG_INTERNAL_ERROR, SLANG_UNIMPLEMENTED, and SLANG_DIAGNOSE_UNEXPECTED macros
