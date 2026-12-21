@@ -24,7 +24,7 @@ Language version | Aliases         | Development status  | Remarks
 2018             | default, legacy | Stable              | Current default, breaking changes avoided
 2025             | 202a            | Stable              | Breaking changes avoided
 2026             | 202b, latest    | Stable              | Breaking changes avoided
-202c             | next            | In development      | Development version, expect breaking changes
+202c             | next, remastered | In development      | Development version, expect breaking changes
 
 If no `#language` line exists and no version is specified via compiler options, the default setting is `legacy`.
 
