@@ -401,6 +401,8 @@ err(
     "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
 )
 
+err("front-end-cannot-compile-source", 137, "the '~frontEnd' front end cannot compile source code")
+
 err(
     "unknown-source-language",
     19,

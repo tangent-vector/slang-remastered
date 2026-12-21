@@ -142,6 +142,39 @@ public:
     UInt getEntryPointReqCount() { return m_entryPointReqs.getCount(); }
     FrontEndEntryPointRequest* getEntryPointReq(UInt index) { return m_entryPointReqs[index]; }
 
+    /// Preprocess and parse the source code of a translation unit.
+    ///
+    /// The function carries out these steps in order:
+    ///
+    /// 1. It applies the legacy `AllowGLSL` option, when the option set of this request has
+    ///    it, to every translation unit of the request.
+    ///
+    /// 2. It resolves the source language of `translationUnit` from the extensions of its
+    ///    source files, and gives the module of `translationUnit` a module declaration.
+    ///
+    /// 3. It preprocesses each source file, applies the source-language directives of the
+    ///    files to `translationUnit`, and sets the language version of the module
+    ///    declaration.
+    ///
+    /// 4. It parses the declarations of each source file into the module declaration, and
+    ///    writes the output that the `OutputIncludes` and `DumpAst` options ask for.
+    ///
+    /// The function stops early in three cases:
+    ///
+    /// - `translationUnit` was constructed from a `Module`, which is already checked. The
+    ///   function stops after step 1, and leaves that module as it is.
+    ///
+    /// - The front end that this library holds cannot compile source code. The function
+    ///   stops after step 2, and reports the `front-end-cannot-compile-source` diagnostic.
+    ///   The module declaration has no members.
+    ///
+    /// - The `PreprocessorOutput` option is set. The function stops after step 3, and
+    ///   writes the preprocessed tokens to the standard-output writer of this request, when
+    ///   the request has one. The module declaration has no members.
+    ///
+    /// The function reports each failure to the sink of this request and returns no result.
+    /// A caller can detect a failure by a change in the error count of the sink.
+    ///
     void parseTranslationUnit(TranslationUnitRequest* translationUnit);
 
     /// Apply the legacy `AllowGLSL` option to all of this request's input translation units.

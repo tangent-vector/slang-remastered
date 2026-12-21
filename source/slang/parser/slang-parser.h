@@ -37,8 +37,6 @@ Stmt* parseUnparsedStmt(
     Scope* currentScope,
     Scope* outerScope);
 
-ModuleDecl* populateBaseLanguageModule(ASTBuilder* astBuilder, Scope* scope);
-
 /// Information used to set up SyntaxDecl. Such decls
 /// when correctly setup define a callback. For some of the callbacks it's necessary
 /// for the `parseUserData` to be set the the associated classInfo

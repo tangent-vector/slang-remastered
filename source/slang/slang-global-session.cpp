@@ -9,9 +9,9 @@
 #include "slang-compiler.h"
 #include "slang-doc-ast.h"
 #include "slang-doc-markdown-writer.h"
+#include "slang-front-end.h"
 #include "slang-options.h"
 #include "slang-rich-diagnostics.h"
-#include "slang/parser/slang-parser.h"
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/serialization/slang-serialize-ast.h"
 #include "slang/serialization/slang-serialize-container.h"
@@ -96,7 +96,7 @@ void Session::init()
 
     // Will stay in scope as long as ASTBuilder
     baseModuleDecl =
-        populateBaseLanguageModule(m_builtinLinkage->getASTBuilder(), baseLanguageScope);
+        createBaseLanguageModuleInScope(m_builtinLinkage->getASTBuilder(), baseLanguageScope);
 
     coreLanguageScope = rootASTBuilder->create<Scope>();
     coreLanguageScope->nextSibling = baseLanguageScope;

@@ -21,7 +21,14 @@
 namespace Slang
 {
 
+class ASTBuilder;
+class ModuleDecl;
+class Scope;
+
 /// A description of the front end that a library holds.
+///
+/// The description gives the name of the front end, and says what the common objects can
+/// ask of it.
 ///
 struct FrontEndDesc
 {
@@ -31,6 +38,28 @@ struct FrontEndDesc
     /// Different front ends have different names.
     ///
     const char* name;
+
+    /// Whether the common objects can have the front end compile a module from source code.
+    ///
+    /// When this is false, the compiler rejects each request to compile a module from source
+    /// code with the `front-end-cannot-compile-source` diagnostic.
+    ///
+    /// A library sets this to true only when it provides the service of every function that
+    /// the common objects call in order to compile a module from source code: the functions
+    /// that preprocess, parse, and check a translation unit, and that lower it to IR.
+    ///
+    bool canCompileSource = false;
+
+    /// Whether the front end has builtin modules, such as the core module.
+    ///
+    /// When this is false, the compiler loads no builtin module into a global session that
+    /// it creates.
+    ///
+    /// A library sets this to true only when `canCompileSource` is true as well, because
+    /// the compiler compiles a builtin module from its source code when it finds no compiled
+    /// copy of the module.
+    ///
+    bool hasBuiltinModules = false;
 };
 
 /// Get the description of the front end that this library holds.
@@ -39,5 +68,23 @@ struct FrontEndDesc
 /// library is loaded.
 ///
 const FrontEndDesc& getFrontEndDesc();
+
+/// Create the base-language module of a global session, and make it the container
+/// declaration of a scope.
+///
+/// The base-language module contains the declarations that a front end makes visible in
+/// every module without an `import`, and that no source code declares. A front end that has
+/// no such declarations gives the module no members.
+///
+/// `astBuilder` is an AST builder of the global session, and the function can get the
+/// global session from it. `scope` is the scope through which the lookups of that global
+/// session reach the module.
+///
+/// Creates the module with `astBuilder`, gives it the front end's declarations, and makes it
+/// the container declaration of `scope`, in place of any container declaration that `scope`
+/// had, so that a lookup that searches `scope` finds the members of the module. Returns the
+/// module.
+///
+ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope);
 
 } // namespace Slang

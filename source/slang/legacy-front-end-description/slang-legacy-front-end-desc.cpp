@@ -16,7 +16,11 @@ namespace Slang
 
 const FrontEndDesc& getFrontEndDesc()
 {
-    static const FrontEndDesc kLegacyFrontEndDesc = {.name = "legacy"};
+    static const FrontEndDesc kLegacyFrontEndDesc = {
+        .name = "legacy",
+        .canCompileSource = true,
+        .hasBuiltinModules = true,
+    };
     return kLegacyFrontEndDesc;
 }
 

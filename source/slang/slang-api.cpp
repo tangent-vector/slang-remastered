@@ -159,21 +159,43 @@ slang_createGlobalSession(SlangInt apiVersion, slang::IGlobalSession** outGlobal
     return slang_createGlobalSession2(&desc, outGlobalSession);
 }
 
-SLANG_API SlangResult slang_createGlobalSessionImpl(
+/// Load or compile the builtin modules of a global session.
+///
+/// The builtin modules are those of the front end that this library holds. The function
+/// gives `globalSession` the core module, and then the GLSL module when `desc->enableGLSL`
+/// is set.
+///
+/// The core module comes from the copy that is embedded in the library, when the library
+/// has one. Otherwise the function tries the cache file beside the library, and compiles
+/// the module's embedded source code when it cannot use that file.
+///
+/// For the GLSL module, the function tries the `slang-glsl-module` library first, and then
+/// the cache file beside this library, and compiles the module's embedded source code when
+/// it can use neither.
+///
+/// After the function compiles a module, it tries to write the module to the module's cache
+/// file, and ignores a failure to do so. When `internalDesc->isBootstrap` is set, the
+/// function neither reads nor writes a cache file, and does not try the `slang-glsl-module`
+/// library.
+///
+/// Requires the front end that this library holds to have builtin modules.
+///
+/// Returns a failure when none of the ways that the function tries for a module gives
+/// `globalSession` that module. `globalSession` can then contain the core module without the
+/// GLSL module.
+///
+static SlangResult loadOrCompileBuiltinModules(
+    slang::IGlobalSession* globalSession,
     const SlangGlobalSessionDesc* desc,
-    const Slang::GlobalSessionInternalDesc* internalDesc,
-    slang::IGlobalSession** outGlobalSession)
+    const Slang::GlobalSessionInternalDesc* internalDesc)
 {
-    Slang::ComPtr<slang::IGlobalSession> globalSession;
-
-#ifdef SLANG_ENABLE_IR_BREAK_ALLOC
-    // Set inst debug alloc counter to 0 so IRInsts for core module always starts from a large
-    // value.
-    Slang::_debugGetIRAllocCounter() = 0x80000000;
-#endif
-
-    SLANG_RETURN_ON_FAIL(
-        slang_createGlobalSessionWithoutCoreModule(desc->apiVersion, globalSession.writeRef()));
+    // We compile a builtin module from its source code below when we find no compiled copy
+    // of the module, so the front end has to be able to compile source code, which
+    // `FrontEndDesc` requires of every front end that has builtin modules.
+    //
+    auto& frontEndDesc = Slang::getFrontEndDesc();
+    SLANG_RELEASE_ASSERT(frontEndDesc.hasBuiltinModules);
+    SLANG_RELEASE_ASSERT(frontEndDesc.canCompileSource);
 
     // If we have the embedded core module, load from that, else compile it
     ISlangBlob* coreModuleBlob = slang_getEmbeddedCoreModule();
@@ -240,6 +262,34 @@ SLANG_API SlangResult slang_createGlobalSessionImpl(
                 cacheFilename,
                 dllTimestamp);
         }
+    }
+
+    return SLANG_OK;
+}
+
+SLANG_API SlangResult slang_createGlobalSessionImpl(
+    const SlangGlobalSessionDesc* desc,
+    const Slang::GlobalSessionInternalDesc* internalDesc,
+    slang::IGlobalSession** outGlobalSession)
+{
+    Slang::ComPtr<slang::IGlobalSession> globalSession;
+
+#ifdef SLANG_ENABLE_IR_BREAK_ALLOC
+    // Set inst debug alloc counter to 0 so IRInsts for core module always starts from a large
+    // value.
+    Slang::_debugGetIRAllocCounter() = 0x80000000;
+#endif
+
+    SLANG_RETURN_ON_FAIL(
+        slang_createGlobalSessionWithoutCoreModule(desc->apiVersion, globalSession.writeRef()));
+
+    // A library gives a session the builtin modules of the front end that it holds. When
+    // that front end has none, the session stays without builtin modules, as
+    // `slang_createGlobalSessionWithoutCoreModule()` created it.
+    //
+    if (Slang::getFrontEndDesc().hasBuiltinModules)
+    {
+        SLANG_RETURN_ON_FAIL(loadOrCompileBuiltinModules(globalSession, desc, internalDesc));
     }
 
     *outGlobalSession = globalSession.detach();

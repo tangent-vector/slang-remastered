@@ -6,6 +6,7 @@
 #include "core/slang-performance-profiler.h"
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
+#include "slang-front-end.h"
 #include "slang-markdown.h"
 #include "slang-options.h"
 #include "slang-rich-diagnostics.h"
@@ -478,6 +479,20 @@ void FrontEndCompileRequest::parseTranslationUnit(TranslationUnitRequest* transl
     if (m_isCoreModuleCode)
     {
         translationUnitSyntax->modifiers.first = astBuilder->create<FromCoreModuleModifier>();
+    }
+
+    // Everything below this point preprocesses and parses the source code, with functions
+    // of the front end that this library holds. We reject the translation unit here when
+    // that front end cannot compile source code. The module declaration that we created
+    // above then stays without members, as it does for the `PreprocessorOutput` option
+    // below.
+    //
+    auto& frontEndDesc = getFrontEndDesc();
+    if (!frontEndDesc.canCompileSource)
+    {
+        getSink()->diagnose(
+            Diagnostics::FrontEndCannotCompileSource{.frontEnd = frontEndDesc.name});
+        return;
     }
 
     // We use a custom handler for preprocessor callbacks, to

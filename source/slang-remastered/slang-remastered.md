@@ -1,0 +1,119 @@
+# The Remastered Library
+
+Slang Remastered is this repository: a fork of the Slang compiler whose contributors are replacing the compiler's front end.
+While they write the replacement, the build produces two compiler libraries that share most of their code: the [legacy library](../slang/compiler.md#concepts), which [holds](../slang/compiler.md#concepts) the [legacy front end](../slang/compiler.md#concepts), and the _remastered library_, which holds the _remastered front end_ in its place.
+This directory contains the code that only the remastered library links, and the description of how to build that library and its `slangc`.
+
+## Concepts
+
+- The _remastered front end_ is the front end that the contributors to Slang Remastered are writing.
+  It will turn the source code of a module into IR without any part of the legacy front end.
+- The common objects and the legacy front-end objects are the two sets of object files that [the compiler's description](../slang/compiler.md#concepts) defines.
+  Both libraries link the common objects, and only the legacy library links the legacy front-end objects.
+- The shim connects the common objects to the remastered front end, and a stub is a definition in the shim that only raises an internal error.
+  [The shim's description](shim/shim.md#concepts) defines both terms.
+
+## The Two Libraries
+
+|                                     | Legacy library                      | Remastered library           |
+| ----------------------------------- | ----------------------------------- | ---------------------------- |
+| CMake target                        | `slang`                             | `slang-remastered`           |
+| Output name                         | `slang-compiler`                    | `slang-compiler`             |
+| Directory under the build directory | `<config>/`                         | `remastered/<config>/`       |
+| Target of the front end             | `slang-legacy-front-end-objects`    | `slang-remastered-front-end` |
+| Connection to the common objects    | Direct calls                        | `slang-remastered-shim`      |
+| Rest of the compiler                | `slang-common-objects`              | `slang-common-objects`       |
+| Builtin modules                     | The core module and the GLSL module | None                         |
+| Language server                     | Yes                                 | No                           |
+| Name of the front end               | `legacy`                            | `remastered`                 |
+| `slangc` target                     | `slangc`                            | `slangc-remastered`          |
+
+When the core module is embedded in the legacy library, the build also links `slang-without-embedded-core-module`, a variant of the legacy library with which it compiles the core module.
+
+The two libraries have the same output name, and so the same file name on every platform, and both export every function that `slang.h` declares.
+A tool loads the library of that name from its own output directory, so a tool does not choose a front end when it runs.
+A user, or a test runner, chooses a front end by choosing which copy of a tool to run.
+Each library reports the name of the front end that it holds, and `slangc -print-front-end` prints that name and exits.
+
+## Why Two Libraries
+
+The front end is chosen when a library is linked, and not by a setting of the running compiler, for two reasons:
+
+- The build checks that the common objects need nothing from the legacy front-end objects beyond the functions that the shim defines.
+  The linker links the remastered library and its `slangc` without the legacy front-end objects, so it reports each function of those objects that the common objects depend on and that the shim does not define.
+- Removing the legacy front end, once the remastered front end has replaced it, removes one library and one set of objects from the build, and leaves the rest of the build as it is.
+
+The libraries have the same API so that a program that links the compiler, such as a test tool or an example, can be built against either library without a change to its source code.
+They have the same file name so that such a program also needs no change to the way in which it finds the library: it loads the library of that name from its own output directory, whichever library that is.
+The price of the shared file name is that nothing about a program shows which library it has loaded.
+Each library reports the name of its front end so that a user, or a test, can find out.
+
+The arrangement can change.
+The remastered front end is written as a component with [a boundary of its own](front-end/front-end.md#the-boundary-around-the-front-end), so that it could also be linked into one library together with the legacy front end.
+
+## What the Remastered Library Does
+
+The remastered front end [does not read source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
+
+- It creates a global session, and sessions from it.
+  The global session has no builtin modules, because none has been written for the remastered front end.
+- It rejects source code with the diagnostic `front-end-cannot-compile-source`, error 137.
+  It reports the diagnostic for each translation unit of a compile request, and for each module that a function of the API loads into a session from source code.
+- It ends an attempt to compile a builtin module, such as `slangc -compile-core-module`, with error 137 followed by an internal error, because a global session treats a builtin module that does not compile as a defect of the compiler.
+- It ends every other use that needs the legacy front-end objects in a stub, which raises an internal error.
+  A compile request that names no source code is such a use, because a compile request assembles its program with functions of the legacy front end even when it has compiled nothing.
+- It offers no language server, because the language server is part of the legacy front-end objects.
+
+## Dependencies
+
+- [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
+- `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
+- `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
+- `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
+
+## Decomposition
+
+| Directory                           | Target                       | Services                                                              |
+| ----------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end` | Name the front end. Intended: compile a module from source code.      |
+| [Shim](shim/shim.md)                | `slang-remastered-shim`      | Define the functions that the common objects expect from a front end. |
+| `tests/`                            |                              | Provide the input files of the tests that `CMakeLists.txt` registers. |
+
+## Tests
+
+`CMakeLists.txt` in this directory registers two tests with CTest:
+
+- `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
+- `slangc-remastered-rejects-source` checks that `slangc` rejects a source file with error 137 as its whole output, and that it exits with the code for a compilation that failed with diagnostics.
+  A call to a stub ends in an internal error, for which `slangc` exits with a different code.
+  The test holds for as long as the remastered front end cannot compile source code.
+
+The matching test for the legacy library is `slangc-reports-legacy-front-end`, which `source/slangc/CMakeLists.txt` registers.
+The two tests of the reported name guard against a `slangc` that loads the library of the other directory, which nothing else about the `slangc` would show.
+
+Nothing runs the three tests automatically.
+The top-level `CMakeLists.txt` does not enable testing for the whole build, so each of the two directories enables it for its own tests, and `ctest` finds them only in the build directory of each.
+A contributor runs the tests after a build, with these commands:
+
+```bash
+ctest --test-dir build/source/slang-remastered -C <config>
+ctest --test-dir build/source/slangc -C <config>
+```
+
+The project's tests of `slangc` are files under `tests/`, which `slang-test` runs.
+These three tests run under CTest for two reasons:
+
+- `slang-test` runs most tests of `slangc` through its own copy of the `slangc` driver, in `tools/slang-test/slangc-tool.cpp`, inside processes that link the legacy library.
+  Such a test reaches neither the remastered library nor the `-print-front-end` option, which only `source/slangc/main.cpp` implements.
+- `slang-test` runs every test under `tests/` against the tools of one directory, and each of these tests holds for one of the two libraries only.
+
+The tests can move under `tests/` when a test runner starts the `slangc` executable of the directory that it is given, and knows which library each test is for.
+
+## Ownership Notes
+
+- The build does not install the remastered library or its `slangc`.
+  An installation has one directory for libraries and one for tools, where they would replace the legacy library and its `slangc`.
+- `slangc` is the only tool that is built against the remastered library.
+  The other tools, the `slang` proxy library, and the libraries that the compiler loads at run time, such as `slang-llvm`, exist only in the legacy library's directory.
+- The build does not support the CMake variables that ask for every output of one kind in a single directory, such as `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, and `cmake/SlangTarget.cmake` stops the configuration when one of them is defined.
+  In a single directory, the two libraries, or the two copies of `slangc`, would overwrite each other.

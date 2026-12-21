@@ -8,6 +8,7 @@
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/semantic-checking/slang-lookup.h"
 #include "slang/slang-compiler.h"
+#include "slang/slang-front-end.h"
 #include "slang/slang-rich-diagnostics.h"
 
 #include <climits>
@@ -12047,7 +12048,7 @@ ConstArrayView<SyntaxParseInfo> getSyntaxParseInfos()
     return makeConstArrayView(g_parseSyntaxEntries, SLANG_COUNT_OF(g_parseSyntaxEntries));
 }
 
-ModuleDecl* populateBaseLanguageModule(ASTBuilder* astBuilder, Scope* scope)
+ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope)
 {
     Session* session = astBuilder->getGlobalSession();
 

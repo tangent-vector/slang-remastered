@@ -319,6 +319,35 @@ set(slang_public_lib_args
     SlangTargets
 )
 
+# The version properties of the legacy library, which the `slang` target builds. A library
+# with the same output name takes the same properties, so that its file also has the same
+# name on a platform that puts the version of a shared library into the file name.
+set(slang_library_version_properties
+    VERSION
+    0.${SLANG_VERSION_NUMERIC}
+    SOVERSION
+    0.${SLANG_VERSION_NUMERIC}
+    MACHO_COMPATIBILITY_VERSION
+    0.0.0
+    MACHO_CURRENT_VERSION
+    ${SLANG_VERSION_NUMERIC}
+)
+
+# We make the following lists visible to the directories that the top-level
+# `CMakeLists.txt` adds after this one. With them, such a directory can compile code with
+# the same arguments as the compiler's own objects, and can link a library from those
+# objects with the same arguments and the same version properties as the legacy library.
+# `slang_public_lib_args` stays local to this directory, because it belongs to the legacy
+# library alone: it names that library's public headers, the core-module objects that it
+# links, and how it is installed.
+set(slang_build_args ${slang_build_args} PARENT_SCOPE)
+set(slang_link_args ${slang_link_args} PARENT_SCOPE)
+set(slang_interface_args ${slang_interface_args} PARENT_SCOPE)
+set(slang_library_version_properties
+    ${slang_library_version_properties}
+    PARENT_SCOPE
+)
+
 #
 # The compiler's objects
 #
@@ -444,14 +473,7 @@ else()
     )
 endif()
 
-set_target_properties(
-    slang
-    PROPERTIES
-        VERSION 0.${SLANG_VERSION_NUMERIC}
-        SOVERSION 0.${SLANG_VERSION_NUMERIC}
-        MACHO_COMPATIBILITY_VERSION 0.0.0
-        MACHO_CURRENT_VERSION ${SLANG_VERSION_NUMERIC}
-)
+set_target_properties(slang PROPERTIES ${slang_library_version_properties})
 
 # A non-embedded shared library normally creates this cache on the first global-session request.
 # Generate it from the build's core archive after the shared library is linked so the first slangc

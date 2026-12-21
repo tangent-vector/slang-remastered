@@ -42,6 +42,53 @@ function(slang_add_windows_manifest target)
 endfunction()
 
 #
+# `slang_add_target` gives each target its output directories, and the build has targets
+# whose outputs have the same file name and are kept apart only by those directories.
+#
+# CMake has variables with which a user asks for every output of one kind in a single
+# directory: `CMAKE_<kind>_OUTPUT_DIRECTORY`, and `CMAKE_<kind>_OUTPUT_DIRECTORY_<config>`
+# for the outputs of one configuration. The build cannot grant such a request for the four
+# kinds whose directories `slang_add_target` sets, which are `ARCHIVE`, `LIBRARY`,
+# `RUNTIME`, and `PDB`, because the outputs with the same file name would overwrite each
+# other in a single directory. Without a check, the two forms of variable would have
+# different effects:
+#
+# - `slang_add_target` sets the target property that a variable without a configuration
+#   initializes, so the build would ignore such a variable.
+#
+# - `slang_add_target` does not set the target properties for single configurations, so a
+#   variable for one configuration would move the outputs of that configuration.
+#
+# We stop the configuration for a variable of either form, so that the build refuses the
+# request, and neither ignores it nor carries it out.
+#
+# The check runs once, when the top-level `CMakeLists.txt` includes this file, and it sees
+# the definitions that exist at that time: those of the command line, of a preset, of the
+# cache, and of a project that includes this build. It does not see a definition that a
+# directory of this build makes later.
+#
+# A definition can be an ordinary variable or a cache entry, such as one that a `-D`
+# argument creates. CMake documents the `VARIABLES` property as the names of the variables
+# that are defined, and the `CACHE_VARIABLES` property as the names of the cache entries.
+# We look through both, because the documentation of `VARIABLES` does not say whether it
+# includes the cache entries.
+#
+get_cmake_property(defined_variables VARIABLES)
+get_cmake_property(defined_cache_variables CACHE_VARIABLES)
+foreach(defined_variable ${defined_variables} ${defined_cache_variables})
+    if(
+        defined_variable
+            MATCHES
+            "^CMAKE_(ARCHIVE|LIBRARY|RUNTIME|PDB)_OUTPUT_DIRECTORY(_.+)?$"
+    )
+        message(
+            FATAL_ERROR
+            "${defined_variable} is defined. A variable of that name asks CMake to write every output of one kind into a single directory, which this build does not support: it has outputs with the same file name, and keeps them apart by directory. Remove the definition of ${defined_variable} from the configuration of this build."
+        )
+    endif()
+endforeach()
+
+#
 # A function to make target specification a little more declarative
 #
 # See the comments on the options below for usage
@@ -237,6 +284,11 @@ function(slang_add_target dir type)
     # We don't want the output directory to be sensitive to where
     # slang_add_target is called from, so set it explicitly here.
     #
+    # The outputs whose directories we set below all go under that directory, unless a
+    # `CMAKE_<kind>_OUTPUT_DIRECTORY_<config>` variable is defined when the target is
+    # created. The check above this function rejects such a variable when it is defined
+    # before this file is included.
+    #
     if(DEFINED ARG_OUTPUT_DIR)
         set(output_dir "${slang_BINARY_DIR}/${ARG_OUTPUT_DIR}/$<CONFIG>")
     else()
@@ -252,88 +304,14 @@ function(slang_add_target dir type)
         set(library_subdir ${module_subdir})
     endif()
 
-    # Respect user-defined CMAKE_*_OUTPUT_DIRECTORY variables if they are set
-    if(DEFINED CMAKE_ARCHIVE_OUTPUT_DIRECTORY)
-        set(archive_output_dir "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}")
-    else()
-        set(archive_output_dir "${output_dir}/${archive_subdir}")
-    endif()
-
-    if(DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY)
-        set(library_output_dir "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
-    else()
-        set(library_output_dir "${output_dir}/${library_subdir}")
-    endif()
-
-    if(DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-        set(runtime_output_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        set(pdb_output_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-    else()
-        set(runtime_output_dir "${output_dir}/${runtime_subdir}")
-        set(pdb_output_dir "${output_dir}/${runtime_subdir}")
-    endif()
-
     set_target_properties(
         ${target}
         PROPERTIES
-            ARCHIVE_OUTPUT_DIRECTORY "${archive_output_dir}"
-            LIBRARY_OUTPUT_DIRECTORY "${library_output_dir}"
-            RUNTIME_OUTPUT_DIRECTORY "${runtime_output_dir}"
-            PDB_OUTPUT_DIRECTORY "${pdb_output_dir}"
+            ARCHIVE_OUTPUT_DIRECTORY "${output_dir}/${archive_subdir}"
+            LIBRARY_OUTPUT_DIRECTORY "${output_dir}/${library_subdir}"
+            RUNTIME_OUTPUT_DIRECTORY "${output_dir}/${runtime_subdir}"
+            PDB_OUTPUT_DIRECTORY "${output_dir}/${runtime_subdir}"
     )
-
-    # For Multi-Config generators we also need to set per-config output directories
-    # if user-defined paths are provided
-    if(DEFINED CMAKE_ARCHIVE_OUTPUT_DIRECTORY)
-        set_target_properties(
-            ${target}
-            PROPERTIES
-                ARCHIVE_OUTPUT_DIRECTORY_DEBUG
-                    "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
-                ARCHIVE_OUTPUT_DIRECTORY_RELEASE
-                    "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
-                ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO
-                    "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
-                ARCHIVE_OUTPUT_DIRECTORY_MINSIZEREL
-                    "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
-        )
-    endif()
-
-    if(DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY)
-        set_target_properties(
-            ${target}
-            PROPERTIES
-                LIBRARY_OUTPUT_DIRECTORY_DEBUG
-                    "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-                LIBRARY_OUTPUT_DIRECTORY_RELEASE
-                    "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-                LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO
-                    "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-                LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL
-                    "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-        )
-    endif()
-
-    if(DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-        set_target_properties(
-            ${target}
-            PROPERTIES
-                RUNTIME_OUTPUT_DIRECTORY_DEBUG
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                RUNTIME_OUTPUT_DIRECTORY_RELEASE
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                PDB_OUTPUT_DIRECTORY_DEBUG "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                PDB_OUTPUT_DIRECTORY_RELEASE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                PDB_OUTPUT_DIRECTORY_RELWITHDEBINFO
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                PDB_OUTPUT_DIRECTORY_MINSIZEREL
-                    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-        )
-    endif()
 
     set(debug_configs "Debug,RelWithDebInfo")
     if(SLANG_ENABLE_RELEASE_DEBUG_INFO)

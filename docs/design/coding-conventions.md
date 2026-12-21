@@ -147,6 +147,7 @@ Small programs may not need any.
 
 All standard module code that a Slang user might link against should go in the `Slang` namespace for now, to avoid any possibility of clashes in a static linking scenario.
 The public C API is obviously an exception to this.
+The remastered front end is another exception: its code goes in the `SlangRemastered` namespace, for the reason that [its description](../../source/slang-remastered/front-end/front-end.md#the-boundary-around-the-front-end) gives.
 
 
 Code Formatting

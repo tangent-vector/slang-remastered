@@ -433,6 +433,7 @@ working on repro handling. Inputs are validated before use.
 - `source/core/`: Core utilities (strings, containers, file system, platform abstractions)
 - `source/compiler-core/`: Compiler infrastructure (diagnostics, downstream compilers)
 - `source/slang/`: Main compiler implementation (frontend, IR, backend)
+- `source/slang-remastered/`: The remastered front end and the remastered library that holds it, built into `build/remastered/` (`source/slang-remastered/slang-remastered.md` defines the terms)
 - `source/slangc/`: Command-line compiler tool
 - `source/slang-core-module/`, `source/slang-glsl-module/`, `source/standard-modules/`: Standard library modules
 - `source/slang-wasm/`: WebAssembly bindings
