@@ -138,17 +138,6 @@ generator(
     Threads::Threads
 )
 
-slang_add_target(
-    slang-cpp-parser
-    STATIC
-    EXPORT_MACRO_PREFIX SLANG
-    USE_FEWER_WARNINGS
-    LINK_WITH_PRIVATE core compiler-core
-    INCLUDE_DIRECTORIES_PUBLIC .
-    PRECOMPILE_HEADERS ${SLANG_TOOLS_PCH}
-    FOLDER generators
-)
-
 #
 # Language Server
 #
