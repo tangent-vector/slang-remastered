@@ -2,6 +2,12 @@
 
 Slang Test (`slang-test`) is a command-line tool that coordinates and runs the Slang test suite. It acts as a test runner hub, executing various types of tests and collecting their results.
 
+## The Second Test Runner
+
+The directory `tools/run-tests` holds a second test runner, `run-tests`: a Python program that runs `slangc` as a separate process for each test. It reads the same test files as `slang-test`, and it follows the rules of `slang-test` for the test types that it implements. [`tools/run-tests/README.md`](../run-tests/README.md) lists those test types, which it calls test commands, and the cases in which the two programs treat a test differently.
+
+A change to how `slang-test` reads a test file, or to how it runs or judges a test of one of those test types, needs the same change in `tools/run-tests`.
+
 ## Basic Usage
 
 ```bash

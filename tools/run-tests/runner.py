@@ -1,0 +1,761 @@
+"""The program `run-tests`: finding the tests of the test suite, running them,
+and reporting which of them pass.
+
+`main` is the whole program. `README.md` in this directory is the guide for a
+person who runs it.
+"""
+
+import argparse
+import collections
+import concurrent.futures
+import math
+import os
+import re
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+import slangc
+from command import Outcome, RunSettings, TestCommandFunction, TestResult
+from directives import (
+    DIAG_OPTION,
+    FILECHECK_OPTION,
+    ID_OPTION,
+    WAIT_OPTION,
+    Directive,
+    DirectiveError,
+    parse_directives,
+)
+from manifest import (
+    DISPOSITIONS_OF_FILES_LEFT_OUT,
+    ManifestError,
+    is_left_out,
+    read_manifest,
+)
+from textfiles import read_text_file, split_like_slang_test, strip_spaces_and_tabs
+from tooloutput import describe_command_line, has_both_check_options
+
+#
+# # How a Run Is Organized
+#
+# A run has four steps:
+#
+# - Find the test files (`find_test_files`), without those that the run leaves
+#   out because of the manifest (the `manifest` module).
+# - Parse the directives of each file (the `directives` module). Each directive
+#   is one test.
+# - Run each test (`run_tests_of_file`), by handing its directive to the
+#   function for its command. The `command` module defines what such a function
+#   is, the `slangc` module holds the functions of the commands that run
+#   `slangc`, and the `tooloutput` module holds what commands share: running a
+#   tool and checking its output, for which it uses the `annotations` module.
+# - Report the outcome of each test, and the totals (`Report`).
+#
+# The whole run has the root of the repository as its working directory. The
+# paths of the test files are relative to it, the tools that a test starts
+# inherit it, and the arguments of a directive name files relative to it.
+#
+# The unit of parallel work is the test file. The tests of one file run one
+# after another, because a test can read a file that an earlier test of the same
+# file writes. The tests of different files run at the same time. That is only
+# correct when no test reads or writes a file that a test of another test file
+# writes. Nothing checks that property; it is a rule for the people who write
+# tests, and `slang-test` depends on the same rule.
+#
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+"""The root of the repository that this program is part of."""
+
+TEST_DIRECTORY = "tests"
+"""The directory of the test suite, relative to the root of the repository."""
+
+TEST_FILE_SUFFIXES = (
+    ".slang.md",
+    ".slang",
+    ".hlsl",
+    ".fx",
+    ".glsl",
+    ".vert",
+    ".frag",
+    ".geom",
+    ".tesc",
+    ".tese",
+    ".comp",
+    ".internal",
+    ".ahit",
+    ".chit",
+    ".miss",
+    ".rgen",
+    ".c",
+    ".cpp",
+    ".cu",
+)
+"""The ends of the names of test files: a file under `TEST_DIRECTORY` is a test
+file when its name ends with one of them. A test file without a directive has
+no tests.
+
+The list is the one of `endsWithAllowedExtension` in
+`tools/slang-test/slang-test-main.cpp`, so that both test runners read the same
+files. A change to one list needs the same change to the other."""
+
+DEFAULT_BIN_DIRECTORY = "build/Release/bin"
+"""The directory of the executables that a run tests when its command line does
+not name one, relative to the root of the repository."""
+
+DEFAULT_MANIFEST_PATH = f"{TEST_DIRECTORY}/manifest.tsv"
+"""The manifest that a run uses when its command line does not name one, if the
+file exists."""
+
+COMMAND_FUNCTIONS: dict[str, TestCommandFunction] = {**slangc.COMMAND_FUNCTIONS}
+"""The test commands that `run-tests` implements: the function for each
+command, by the name of the command. To add the commands of another module, add
+its `COMMAND_FUNCTIONS` to this dictionary."""
+
+#
+# The exit codes of `run-tests`.
+#
+
+_NO_TEST_FAILED_EXIT_CODE = 0
+_TEST_FAILED_EXIT_CODE = 1
+_RUN_NOT_COMPLETED_EXIT_CODE = 2
+
+
+def main(arguments: list[str]) -> int:
+    """Run the tests that a command line selects, and print the report.
+
+    `arguments` are the arguments of the command line, without the name of the
+    program. Returns the exit code of the program: 0 when no test failed, 1 when
+    a test failed, and 2 when the run could not start or could not finish.
+
+    The function makes the root of the repository the working directory, so a
+    relative path in `arguments` is relative to that root. It also changes
+    `sys.stdout` for the rest of the process, so that a character that the
+    encoding of the stream cannot represent is printed as a question mark;
+    `sys.stdout` must be a stream that has the method `reconfigure`.
+
+    Raises `SystemExit` with the code 2 for a command line that it cannot use.
+    """
+    command_line_options = _parse_command_line(arguments)
+    os.chdir(REPOSITORY_ROOT)
+
+    # The details of a failed test can have any character in them, and the
+    # encoding of the standard output cannot always represent it. A character
+    # that it cannot represent is printed as a question mark.
+    #
+    sys.stdout.reconfigure(errors="replace")
+
+    # An exception that reaches this point is not the result of a test. It is
+    # an error of the machine, such as a test file that cannot be read or a
+    # tool that cannot be started, or a defect of this program. We end the run
+    # with an exit code of its own, so that a caller can tell a run that did
+    # not finish from a run in which tests failed.
+    #
+    try:
+        return _run_selected_tests(command_line_options)
+    except Exception:
+        traceback.print_exc()
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+
+def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
+    """Run the tests that the options of a command line select, and print the
+    report.
+
+    Returns the exit code of the program. The working directory must be the
+    root of the repository.
+
+    Raises an exception for an error that is not the result of a test, such as
+    an `OSError` for a test file that cannot be read.
+    """
+    # A run without a compiler cannot test anything, so we stop before the first
+    # test instead of failing every test.
+    #
+    slangc_path = Path(command_line_options.bin_dir) / get_executable_name("slangc")
+    if not slangc_path.is_file():
+        print(
+            f"error: there is no file '{slangc_path}'. Build the compiler, or "
+            "name the directory of its executables with --bin-dir.",
+            file=sys.stderr,
+        )
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+    # A run without `FileCheck` can still test something. A path to `FileCheck`
+    # that names no file is a mistake of the person who started the run, though,
+    # and we report it instead of reporting the tests that need `FileCheck` as
+    # not checked.
+    #
+    filecheck_path = command_line_options.filecheck
+    if filecheck_path is not None and not filecheck_path.is_file():
+        print(
+            f"error: there is no FileCheck executable at '{filecheck_path}'.",
+            file=sys.stderr,
+        )
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+    settings = RunSettings(
+        slangc_path=slangc_path,
+        filecheck_path=filecheck_path,
+        timeout_in_seconds=command_line_options.timeout,
+    )
+
+    # A manifest that cannot be read, or that is malformed, would make us test
+    # the wrong set of files, so the run does not start with one.
+    #
+    try:
+        dispositions = _read_dispositions(command_line_options.manifest)
+    except (OSError, ManifestError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+    selected_files = find_test_files(command_line_options.prefixes)
+    tested_files = [
+        file_path
+        for file_path in selected_files
+        if not is_left_out(dispositions, file_path)
+    ]
+
+    # We hand the files to a pool of threads. A thread spends its time waiting
+    # for the tools that it starts, so threads are enough to keep every processor
+    # busy. `map` gives the results in the order of the files, which keeps the
+    # report in the same order from one run to the next.
+    #
+    report = Report(is_verbose=command_line_options.verbose)
+    with concurrent.futures.ThreadPoolExecutor(command_line_options.jobs) as pool:
+        results_of_files = pool.map(
+            lambda file_path: run_tests_of_file(file_path, settings), tested_files
+        )
+        try:
+            for results in results_of_files:
+                for test_name, result in results:
+                    report.count_and_print_result(test_name, result)
+
+        # When the run cannot finish, the pool would still start the tests of
+        # every file that is left before it lets the exception pass. We tell it
+        # not to start them.
+        #
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+    report.print_totals(left_out_file_count=len(selected_files) - len(tested_files))
+    if report.has_failures():
+        return _TEST_FAILED_EXIT_CODE
+    return _NO_TEST_FAILED_EXIT_CODE
+
+
+def get_executable_name(tool_name: str) -> str:
+    """Get the file name of the executable of a tool on this platform."""
+    if os.name == "nt":
+        return f"{tool_name}.exe"
+    return tool_name
+
+
+def _parse_command_line(arguments: list[str]) -> argparse.Namespace:
+    """Parse the arguments of the command line of `run-tests` into its options.
+
+    Raises `SystemExit` with the code 2, after printing a message, for
+    arguments that are not a valid command line.
+    """
+    parser = argparse.ArgumentParser(
+        prog="python tools/run-tests/run-tests.py",
+        description="Run the tests of the test suite and report which of them pass.",
+        epilog="A relative path is relative to the root of the repository.",
+    )
+    parser.add_argument(
+        "prefixes",
+        metavar="prefix",
+        nargs="*",
+        help="run only the test files whose paths start with one of the prefixes, "
+        "for example tests/diagnostics/",
+    )
+    parser.add_argument(
+        "--bin-dir",
+        metavar="DIR",
+        default=DEFAULT_BIN_DIRECTORY,
+        help="the directory of the executables to test (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--filecheck",
+        metavar="PATH",
+        type=Path,
+        help="the FileCheck executable of LLVM. Without it, the tests that need "
+        "FileCheck are not checked.",
+    )
+    parser.add_argument(
+        "--manifest",
+        metavar="PATH",
+        help="the test manifest, which says which test files are left out "
+        f"(default: {DEFAULT_MANIFEST_PATH}, if that file exists)",
+    )
+    parser.add_argument(
+        "--jobs",
+        metavar="N",
+        type=_parse_positive_integer,
+        default=os.cpu_count(),
+        help="the number of test files to work on at the same time "
+        "(default: the number of processors)",
+    )
+    parser.add_argument(
+        "--timeout",
+        metavar="SECONDS",
+        type=_parse_positive_number,
+        default=300,
+        help="how long one run of a tool may take (default: %(default)s)",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="report every test, and not only the tests that fail",
+    )
+    return parser.parse_args(arguments)
+
+
+def _parse_positive_integer(text: str) -> int:
+    """Parse the value of a command-line option that must be a whole number
+    greater than zero.
+
+    Raises `argparse.ArgumentTypeError` for any other text.
+    """
+    error = argparse.ArgumentTypeError(
+        f"'{text}' is not a whole number greater than zero"
+    )
+
+    # Only a text of the digits 0 to 9 is a whole number that is not negative.
+    #
+    if _DIGITS.fullmatch(text) is None:
+        raise error
+
+    # Of those numbers, only zero is not greater than zero.
+    #
+    value = int(text)
+    if value == 0:
+        raise error
+    return value
+
+
+# A text that has one or more of the digits 0 to 9, and nothing else.
+#
+_DIGITS = re.compile(r"[0-9]+")
+
+
+def _parse_positive_number(text: str) -> float:
+    """Parse the value of a command-line option that must be a finite number
+    greater than zero.
+
+    Raises `argparse.ArgumentTypeError` for any other text.
+    """
+    error = argparse.ArgumentTypeError(f"'{text}' is not a number greater than zero")
+    try:
+        value = float(text)
+    except ValueError:
+        raise error from None
+
+    # `float` also accepts the texts `nan` and `inf`, whose values are not
+    # finite numbers.
+    #
+    if not math.isfinite(value):
+        raise error
+    if value <= 0:
+        raise error
+    return value
+
+
+def _read_dispositions(manifest_path: str | None) -> dict[str, str]:
+    """Read the dispositions of the manifest that a run uses.
+
+    `manifest_path` is the value of the option `--manifest`, or `None` when the
+    command line does not have the option. Returns an empty dictionary when the
+    run uses no manifest.
+
+    Raises `OSError` when the manifest cannot be read, and `ManifestError` when
+    it is malformed.
+    """
+    # A manifest that the command line names must exist, and reading it fails
+    # when it does not. The default manifest is only used when it is there, so
+    # that a run also works in a checkout that has none.
+    #
+    if manifest_path is not None:
+        return read_manifest(Path(manifest_path))
+    if os.path.isfile(DEFAULT_MANIFEST_PATH):
+        return read_manifest(Path(DEFAULT_MANIFEST_PATH))
+    return {}
+
+
+def find_test_files(prefixes: list[str]) -> list[str]:
+    """Find the test files under `TEST_DIRECTORY`.
+
+    Returns their paths, sorted as strings. The paths are relative to the root
+    of the repository, which must be the working directory, and have forward
+    slashes. When `prefixes` is not empty, the result only has the paths that
+    start with one of the prefixes. A prefix can have backslashes in the place
+    of forward slashes.
+    """
+    prefixes = [prefix.replace("\\", "/") for prefix in prefixes]
+
+    files = []
+    for directory, _, names in os.walk(TEST_DIRECTORY):
+        for name in names:
+            # On Windows, the directories that `os.walk` gives have backslashes.
+            #
+            file_path = f"{directory}/{name}".replace("\\", "/")
+
+            # A test file has one of the suffixes, and the run is about it when
+            # there are no prefixes or its path starts with one of them.
+            #
+            if not file_path.endswith(TEST_FILE_SUFFIXES):
+                continue
+            if prefixes and not file_path.startswith(tuple(prefixes)):
+                continue
+            files.append(file_path)
+    return sorted(files)
+
+
+def run_tests_of_file(
+    file_path: str, settings: RunSettings
+) -> list[tuple[str, TestResult]]:
+    """Run each test of a test file, unless the test cannot run.
+
+    Returns the name and the result of each test of the file, in the order of
+    the directives of the file. For a file whose directives cannot be parsed,
+    the result is one failed test with the name of the file.
+
+    Raises `OSError` when the file cannot be read. An exception that the
+    function of a command raises also leaves this function, unless it is a
+    `subprocess.TimeoutExpired`, which fails the test.
+    """
+    try:
+        directives = parse_directives(file_path, read_text_file(Path(file_path)))
+    except DirectiveError as error:
+        return [(file_path, TestResult(Outcome.FAILED, str(error)))]
+
+    # A directive with the option `id=` marks a test that makes something for
+    # other tests of its file, such as a compiled module, and the tests that
+    # need it name the id in the option `wait=`. We run the tests with an id
+    # before the others, in the order of the file, so that a test that waits
+    # runs after every test that it waits for, wherever in the file its
+    # directive is.
+    #
+    # A test that waits runs whatever became of the tests that it waits for,
+    # including a test that failed, that was not run, or that is disabled.
+    # `slang-test` does the same.
+    #
+    directives_with_id = [d for d in directives if _get_id(d) is not None]
+    other_directives = [d for d in directives if _get_id(d) is None]
+    results_by_index = {}
+    for directive in directives_with_id + other_directives:
+        result = find_result_without_running(directive, directives)
+        if result is None:
+            result = run_test(directive, settings)
+        results_by_index[directive.index] = result
+
+    return [(d.test_name, results_by_index[d.index]) for d in directives]
+
+
+def find_result_without_running(
+    directive: Directive, directives_of_file: list[Directive]
+) -> TestResult | None:
+    """Find the result of a test that does not run.
+
+    `directives_of_file` are all the directives of the test file, which some
+    rules about a single directive depend on.
+
+    Returns `None` for a test that can run. Otherwise the function returns a
+    result with one of three outcomes:
+
+    - `DISABLED` for a directive that is disabled
+    - `FAILED` for a directive with a problem that `find_directive_problem`
+      finds
+    - `NOT_RUN` for a directive whose command `run-tests` does not implement
+    """
+    if not directive.is_enabled:
+        return TestResult(Outcome.DISABLED)
+
+    # We look for a problem of the directive before we look at its command,
+    # because `slang-test` looks for such a problem without regard to the
+    # command of the directive.
+    #
+    problem = find_directive_problem(directive, directives_of_file)
+    if problem is not None:
+        return TestResult(Outcome.FAILED, problem)
+
+    # A command that we do not implement is not an error of the test. We report
+    # the test as not run, so that the report shows what the run did not cover.
+    #
+    if directive.command not in COMMAND_FUNCTIONS:
+        return TestResult(
+            Outcome.NOT_RUN,
+            not_run_reason=(
+                f"run-tests does not implement the command {directive.command}"
+            ),
+        )
+
+    return None
+
+
+def run_test(directive: Directive, settings: RunSettings) -> TestResult:
+    """Run the test of a directive, and get its result.
+
+    The directive must be one for which `find_result_without_running` returns
+    `None`. A test whose tool takes longer than the settings allow fails.
+    """
+    command_function = COMMAND_FUNCTIONS[directive.command]
+    try:
+        return command_function(directive, settings)
+    except subprocess.TimeoutExpired as error:
+        return TestResult(
+            Outcome.FAILED,
+            f"{describe_command_line(error.cmd)}\n"
+            f"The tool did not finish within {error.timeout} seconds.",
+        )
+
+
+def find_directive_problem(
+    directive: Directive, directives_of_file: list[Directive]
+) -> str | None:
+    """Find the problem of a directive that makes its test fail without being
+    run.
+
+    `directive` must be enabled, and `directives_of_file` are all the directives
+    of its test file.
+
+    Returns the message for the problem, or `None` when the directive has no
+    such problem. The function looks for four problems, and returns the first
+    that it finds in this order:
+
+    - The directive has both `filecheck=` and `diag=`
+    - The directive has both `id=` and `wait=`
+    - The option `wait=` names an id that no directive of the file has
+    - The expected file that is named after the directive exists, and the
+      options of the directives of the file rule out that a test reads it
+
+    The rules are those of `slang-test`, which applies them without regard to
+    the command of a directive, to every test that it does not ignore for
+    another reason (`_hasBothFileCheckAndDiag`, `_getWaitError` and
+    `_findUnusedExpectedFile` in `tools/slang-test/slang-test-main.cpp`). A
+    directive therefore fails for two checks that exclude each other even when
+    its command runs no check. The value of the option `exit-code=` is not
+    looked at here: `tooloutput.find_output_problems` reports a wrong value
+    when it checks the exit code.
+    """
+    assert directive.is_enabled
+
+    # With both options, only the annotations would be checked, and the check
+    # lines for `FileCheck` would never be read. An author who writes both
+    # believes that both checks happen.
+    #
+    if has_both_check_options(directive):
+        return (
+            "The options 'filecheck=' and 'diag=' cannot be used on the same "
+            "directive, because only one check can run. Use one directive for "
+            "each of them."
+        )
+
+    # A test with an id runs before the tests that wait, so it cannot wait
+    # itself.
+    #
+    ids_waited_for = _get_ids_waited_for(directive)
+    if ids_waited_for and _get_id(directive) is not None:
+        return "A directive cannot have both the option 'id=' and the option 'wait='."
+
+    # An id that no directive of the file has is most likely a misspelled name,
+    # and the test would then run without the thing that it needs. The id of a
+    # disabled directive counts: its author named a directive that exists.
+    #
+    ids_of_file = {_get_id(d) for d in directives_of_file} - {None}
+    for id_waited_for in ids_waited_for:
+        if id_waited_for not in ids_of_file:
+            return (
+                f"The option 'wait={id_waited_for}' names an id that no directive of "
+                "the test file has."
+            )
+
+    # An expected file that no test reads misleads the people who find it.
+    #
+    ruled_out_expected_file = _find_expected_file_that_options_rule_out(
+        directive, directives_of_file
+    )
+    if ruled_out_expected_file is not None:
+        return (
+            f"The file '{ruled_out_expected_file}' is never read, because the "
+            "directive has the option 'filecheck=' or 'diag='. Remove the file, or "
+            "remove the option."
+        )
+
+    return None
+
+
+def _get_id(directive: Directive) -> str | None:
+    """Get the id that the option `id=` gives to the test of a directive.
+
+    Returns `None` for a directive without the option, and for an option with
+    an empty value, which `slang-test` also takes to give no id.
+    """
+    return directive.options.get(ID_OPTION) or None
+
+
+def _get_ids_waited_for(directive: Directive) -> list[str]:
+    """Get the ids that the option `wait=` of a directive names.
+
+    The ids are separated by `+`. The list is empty for a directive without the
+    option, and for an option with an empty value. An id in the list can be
+    empty, as in `wait=a++b`. No test has an empty id, so a directive that
+    waits for one has a mistake.
+    """
+    ids = split_like_slang_test(directive.options.get(WAIT_OPTION, ""), "+")
+    return [strip_spaces_and_tabs(id_waited_for) for id_waited_for in ids]
+
+
+def _find_expected_file_that_options_rule_out(
+    directive: Directive, directives_of_file: list[Directive]
+) -> str | None:
+    """Find the expected file that is named after a directive, when the options
+    of the directives of the file rule out that any test reads it.
+
+    Returns the path of the file, or `None` when there is no such file, or when
+    the options do not rule out that a test reads it. `directive` must be
+    enabled.
+
+    Consider a test file `a.slang` with two directives:
+
+    ```
+    //TEST:SIMPLE(filecheck=CHECK): -target spirv
+    //TEST:SIMPLE(diag=CHECK): -target spirv -DERROR
+    ```
+
+    Neither test reads an expected file, so `a.slang.1.expected`, which is named
+    after the second directive, would be unused if it existed.
+    """
+    if _may_read_expected_file(directive):
+        return None
+    expected_file_path = f"{directive.test_name}.expected"
+    if not os.path.isfile(expected_file_path):
+        return None
+
+    # The expected file that is named after the first directive has the name of
+    # the test file alone, and that file is also the one that the other
+    # directives of the file share when they have no expected file of their
+    # own. We take it to be in use when such a directive exists.
+    #
+    if directive.index == 0:
+        for other_directive in directives_of_file[1:]:
+            if not _may_read_expected_file(other_directive):
+                continue
+            if not os.path.isfile(f"{other_directive.test_name}.expected"):
+                return None
+
+    return expected_file_path
+
+
+def _may_read_expected_file(directive: Directive) -> bool:
+    """Is a directive enabled, and without the options `filecheck=` and
+    `diag=`?
+
+    The test of such a directive is checked against an expected file, if its
+    command checks the output of a tool at all. The answer does not depend on
+    the command, so it is also true for a command that never reads an expected
+    file, such as `COMPILE`. `slang-test` decides in the same way
+    (`_readsExpectedFile`), and so both test runners report an expected file
+    that the options rule out in the same cases.
+    """
+    if not directive.is_enabled:
+        return False
+    options = directive.options
+    return FILECHECK_OPTION not in options and DIAG_OPTION not in options
+
+
+class Report:
+    """The report of a run: a line for each test that needs one, and the totals."""
+
+    def __init__(self, is_verbose: bool):
+        """Start an empty report.
+
+        A report that is verbose has a line for every test. Otherwise it only
+        has lines for the tests that failed.
+        """
+        self._is_verbose = is_verbose
+        self._counts = collections.Counter()
+        self._not_run_reasons = collections.Counter()
+
+    def count_and_print_result(self, test_name: str, result: TestResult) -> None:
+        """Count the result of a test, and print the lines that the report has
+        for the test, if it has any."""
+        self._counts[result.outcome] += 1
+        if result.outcome is Outcome.NOT_RUN:
+            self._not_run_reasons[result.not_run_reason] += 1
+
+        # A failed test is in capitals, so that it stands out among the lines
+        # of a verbose report. We flush after it, so that a person who watches
+        # a long run sees the failure as soon as the report gets to it.
+        #
+        if result.outcome is Outcome.FAILED:
+            print(f"FAILED {test_name}")
+            print(_indent(_truncate_details(result.failure_details)), flush=True)
+            return
+
+        # Only a verbose report has a line for a test with another outcome.
+        #
+        if not self._is_verbose:
+            return
+        if result.outcome is Outcome.NOT_RUN:
+            print(f"{result.outcome.value} {test_name}: {result.not_run_reason}")
+        else:
+            print(f"{result.outcome.value} {test_name}")
+
+    def has_failures(self) -> bool:
+        """Did any test of the run fail?"""
+        return self._counts[Outcome.FAILED] != 0
+
+    def print_totals(self, left_out_file_count: int) -> None:
+        """Print the totals of the run.
+
+        `left_out_file_count` is the number of test files that the run left out
+        because of the manifest.
+        """
+        print()
+        print(", ".join(f"{self._counts[o]} {o.value}" for o in Outcome))
+
+        # The tests that were not run are the part of the suite that this run
+        # says nothing about, so we say why for each group of them.
+        #
+        for reason, count in self._not_run_reasons.most_common():
+            print(f"  {count} {Outcome.NOT_RUN.value}: {reason}")
+        if self._counts[Outcome.NOT_CHECKED]:
+            print(
+                f"  {self._counts[Outcome.NOT_CHECKED]} {Outcome.NOT_CHECKED.value}: "
+                "the tests need FileCheck, and the command line does not say "
+                "where FileCheck is"
+            )
+        if left_out_file_count:
+            dispositions = " or ".join(f"'{d}'" for d in DISPOSITIONS_OF_FILES_LEFT_OUT)
+            print(
+                f"{left_out_file_count} test files left out, because the manifest "
+                f"gives them the disposition {dispositions}"
+            )
+
+
+# The number of lines of the details of a failed test that the report shows.
+# The details of a test with an expected file hold a listing of differences,
+# which can be as long as the output of the compiler. The report stays readable
+# with the start of it, and the file with the suffix `.actual` has the whole
+# output.
+#
+_MAX_DETAIL_LINES = 100
+
+
+def _truncate_details(details: str) -> str:
+    """Truncate the details of a failed test to `_MAX_DETAIL_LINES` lines,
+    followed by a line that gives the number of lines that are not shown."""
+    lines = details.split("\n")
+    if len(lines) <= _MAX_DETAIL_LINES:
+        return details
+    omitted_line_count = len(lines) - _MAX_DETAIL_LINES
+    return "\n".join(
+        lines[:_MAX_DETAIL_LINES] + [f"... ({omitted_line_count} more lines)"]
+    )
+
+
+def _indent(text: str) -> str:
+    """Indent each line of a text by four spaces."""
+    return "\n".join(f"    {line}" for line in text.split("\n"))

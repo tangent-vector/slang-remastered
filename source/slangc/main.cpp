@@ -14,6 +14,40 @@ using namespace Slang;
 #define MAIN main
 #endif
 
+/// The command-line option that makes `slangc` treat its standard output as a console, whatever
+/// the standard output is.
+///
+/// When its standard output is a console, `slangc` writes binary code, such as SPIR-V, to the
+/// standard output in a form that a person can read: the disassembly of the code when the Slang
+/// library has a disassembler for it, and a hex dump otherwise. When its standard output is a
+/// pipe or a file, `slangc` writes the bytes of the code to it.
+///
+/// The option is for a program that tests `slangc`: such a program reads the standard output of
+/// `slangc` through a pipe, and checks the readable form of the code. The option is not part of
+/// the documented command line of `slangc`, and nothing else should depend on it.
+///
+/// The option does not change what is compiled, only how `slangc` writes the result to its
+/// standard output. `slangc -help` does not list the option.
+///
+/// `slangc` recognizes the option only as the first argument of its command line. At any other
+/// position, the argument goes to the option parser of the Slang library like any other
+/// argument. That parser does not know the option: it reports an unknown option, or it takes the
+/// argument as the value of the option before it.
+///
+static const char* const kTreatStdoutAsConsoleOption = "-treat-stdout-as-console";
+
+/// Is `kTreatStdoutAsConsoleOption` the first of the given arguments?
+///
+/// `args` holds `argCount` arguments, and `argCount` must not be negative.
+///
+static bool isFirstArgTreatStdoutAsConsoleOption(int argCount, const char* const* args)
+{
+    SLANG_RELEASE_ASSERT(argCount >= 0);
+    if (argCount == 0)
+        return false;
+    return UnownedStringSlice(args[0]) == kTreatStdoutAsConsoleOption;
+}
+
 static SlangResult _compile(SlangCompileRequest* compileRequest, int argc, const char* const* argv)
 {
     // Use the stderr writer directly instead of a callback.
@@ -24,7 +58,44 @@ static SlangResult _compile(SlangCompileRequest* compileRequest, int argc, const
         StdWriters::getSingleton()->getWriter(SLANG_WRITER_CHANNEL_STD_ERROR));
     spSetCommandLineCompilerMode(compileRequest);
 
-    SlangResult res = spProcessCommandLineArguments(compileRequest, &argv[1], argc - 1);
+    // `argv` holds the path of the executable, and then the arguments of the command line. The
+    // option parser of the Slang library gets those arguments, except for
+    // `kTreatStdoutAsConsoleOption`, which the code below removes.
+    //
+    const char* const* libraryArgs = &argv[1];
+    int libraryArgCount = argc - 1;
+
+    // By default, a compile request writes to the standard output through a writer that has the
+    // `IsConsole` flag only when the standard output is a console. The Slang library tests that
+    // flag when it chooses between the readable form of binary code and the bytes of the code.
+    // When the command line starts with `kTreatStdoutAsConsoleOption`, we give the compile
+    // request a writer that has the flag whatever the standard output is.
+    //
+    // We handle the option here, and not in the option parser of the Slang library, so that it
+    // does not become one of the options that the library documents for its users. We only look
+    // at the first argument, because only that parser knows which of the later arguments are
+    // options and which are the values of other options. The parser does not know this option, so
+    // we also remove it from the arguments that the parser gets.
+    //
+    // The tests of the option are the tests of the class `ReadableCodeOnAPipe` in
+    // `tools/run-tests/testslangc.py`. Nothing runs them automatically: the section "Unit Tests"
+    // of `tools/run-tests/README.md` says how to run them.
+    //
+    if (isFirstArgTreatStdoutAsConsoleOption(libraryArgCount, libraryArgs))
+    {
+        // The writer has the `IsUnowned` flag, so that it does not close `stdout` when it is
+        // destroyed. The compile request keeps a reference to the writer, so the writer lives as
+        // long as the request, and not only until the end of this block.
+        //
+        RefPtr<FileWriter> stdoutWriterWithConsoleFlag(
+            new FileWriter(stdout, WriterFlag::IsUnowned | WriterFlag::IsConsole));
+        spSetWriter(compileRequest, SLANG_WRITER_CHANNEL_STD_OUTPUT, stdoutWriterWithConsoleFlag);
+
+        libraryArgs++;
+        libraryArgCount--;
+    }
+
+    SlangResult res = spProcessCommandLineArguments(compileRequest, libraryArgs, libraryArgCount);
     if (SLANG_FAILED(res))
     {
         // TODO: print usage message
