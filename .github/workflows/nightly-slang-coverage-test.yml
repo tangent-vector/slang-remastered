@@ -250,18 +250,13 @@ jobs:
           # Build slang-test arguments (same as regular CI)
           test_args=(
             "-expected-failure-list" "tests/expected-failure-github.txt"
+            "-expected-failure-list" "tests/expected-failure-nogpu.txt"
             "-skip-reference-image-generation"
             "-show-adapter-info"
             "-enable-debug-layers" "true"
           )
 
-          # Add platform-appropriate expected failure lists
-          test_args+=("-expected-failure-list" "tests/expected-failure-nogpu.txt")
-
-          # macOS: cross-dylib C++ exception tests fail in-process (server-count=1)
           if [[ "${{ matrix.os }}" == "macos" ]]; then
-            test_args+=("-expected-failure-list" "tests/expected-failure-coverage.txt")
-
             # macOS coverage crashes under coverage instrumentation on two
             # independent axes; each is trimmed as narrowly as possible.
             #
@@ -306,17 +301,10 @@ jobs:
 
           # --with-synthesis runs a second pass with -only-synthesized to
           # exercise backend emit paths without a GPU.
-          # --with-agentic-tests rolls the doc-anchored bundles under
-          # docs/generated/tests/ into the merged coverage report.
-          # run-coverage.sh passes -expected-failure-list pointing at
-          # docs/generated/tests/_meta/expected-failures.txt, so the
-          # agentic pass uses the same gate as nightly-slang-test.yml
-          # (only unexpected failures surface, and they're tolerated
-          # here so coverage data is collected either way).
           # Retry once on failure to handle intermittent test failures.
-          if ! ./tools/coverage/run-coverage.sh --with-synthesis --with-agentic-tests "${test_args[@]}"; then
+          if ! ./tools/coverage/run-coverage.sh --with-synthesis "${test_args[@]}"; then
             echo "::warning::First coverage run failed. Retrying..."
-            ./tools/coverage/run-coverage.sh --with-synthesis --with-agentic-tests "${test_args[@]}"
+            ./tools/coverage/run-coverage.sh --with-synthesis "${test_args[@]}"
           fi
 
       - name: Run Tests with Coverage (Windows)
@@ -351,8 +339,7 @@ jobs:
             # ends early -- collapses Windows full coverage from ~55% to
             # ~31% on the affected runs. Skip until the underlying crash
             # is root-caused or until the workflow moves to test-server
-            # isolation. Coverage skiplist also documented in
-            # tests/expected-failure-coverage.txt.
+            # isolation.
             '-exclude-prefix', 'tests/autodiff/global-param-hoisting'
           )
           # Run the tests in-process (no test server).

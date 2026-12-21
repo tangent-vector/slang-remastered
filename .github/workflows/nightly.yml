@@ -4,11 +4,11 @@ name: Nightly
 # place of each of them having its own cron slot.
 #
 # Each step is a reusable-workflow call (`workflow_call`) of a nightly-*.yml
-# file, or of release.yml. These files keep their `workflow_dispatch` trigger, so any one of them
-# can still be run alone from the Actions tab, and they keep their other
-# triggers (release.yml still runs on a version tag, and
-# check-doc-gaps.yml still runs on pull requests). Only their `schedule`
-# trigger moved here.
+# file, or of release.yml. Each of these files has a `workflow_dispatch`
+# trigger as well, so any one of them can be run alone from the Actions tab.
+# Besides those two triggers, `release.yml` has a `push` trigger for version
+# tags. None of these files has a `schedule` trigger: this file has the only
+# one in the chain.
 #
 # A step runs after the one before it finishes, whether that one passed or
 # failed (`!cancelled()`), so one red suite does not hide the results of the
@@ -110,21 +110,9 @@ jobs:
     uses: ./.github/workflows/nightly-slang-static.yml
     secrets: inherit
 
-  # The suite whose result check-doc-gaps.yml reports on.
-  slang-test:
-    name: Agentic test
-    needs: [static]
-    if: ${{ !cancelled() }}
-    permissions:
-      id-token: write
-      contents: read
-      packages: read
-    uses: ./.github/workflows/nightly-slang-test.yml
-    secrets: inherit
-
   sascha:
     name: Sascha
-    needs: [slang-test]
+    needs: [static]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -132,20 +120,9 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sascha-test.yml
     secrets: inherit
 
-  # After slang-test, so that the gap queue it reports reflects the suite
-  # that just ran.
-  check-doc-gaps:
-    name: Check doc gaps
-    needs: [sascha]
-    if: ${{ !cancelled() }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/check-doc-gaps.yml
-    secrets: inherit
-
   falcor:
     name: Falcor
-    needs: [check-doc-gaps]
+    needs: [sascha]
     if: ${{ !cancelled() }}
     permissions:
       id-token: write

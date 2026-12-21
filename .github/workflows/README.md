@@ -123,25 +123,24 @@ required will still run on a queue entry, but a failure there does not stop the
 merge, and the run is left on the temporary `gh-readonly-queue/...` branch that
 is deleted right after — so check the workflow's own run list, not the PR.
 
-| Workflow                          | Per-PR | Merge queue | Purpose                                                                                               |
-| --------------------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------------------- |
-| `ci.yml`                          | yes    | yes         | Build + test umbrella; aggregates into one gate job.                                                  |
-| `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
-| `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
-| `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
-| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                          |
-| `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
-| `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
-| `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
-| `check-cmake-binary-dir.yml`      | yes    | no          | Rejects `CMAKE_BINARY_DIR` in first-party CMake (use `slang_BINARY_DIR`).                             |
-| `check-doc-gaps.yml`              | yes    | no          | Hard-gates the generated-doc structural lint; reports the doc-gap queue as advisory. Also runs daily. |
-| `check-pr-label.yml`              | yes    | no          | Requires exactly one `pr:` classification label.                                                      |
-| `check-toc.yml`                   | yes    | no          | Checks the user-guide TOC; `/regenerate-toc` auto-fixes.                                              |
-| `check-spirv-generated.yml`       | yes    | no          | Verifies committed SPIR-V generated files are current.                                                |
-| `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
-| `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
-| `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
-| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's sticky approval.         |
+| Workflow                          | Per-PR | Merge queue | Purpose                                                                                       |
+| --------------------------------- | ------ | ----------- | --------------------------------------------------------------------------------------------- |
+| `ci.yml`                          | yes    | yes         | Build + test umbrella; aggregates into one gate job.                                          |
+| `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                             |
+| `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                     |
+| `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.   |
+| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                  |
+| `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                        |
+| `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                    |
+| `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                          |
+| `check-cmake-binary-dir.yml`      | yes    | no          | Rejects `CMAKE_BINARY_DIR` in first-party CMake (use `slang_BINARY_DIR`).                     |
+| `check-pr-label.yml`              | yes    | no          | Requires exactly one `pr:` classification label.                                              |
+| `check-toc.yml`                   | yes    | no          | Checks the user-guide TOC; `/regenerate-toc` auto-fixes.                                      |
+| `check-spirv-generated.yml`       | yes    | no          | Verifies committed SPIR-V generated files are current.                                        |
+| `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                          |
+| `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                              |
+| `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                    |
+| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's sticky approval. |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
@@ -248,7 +247,6 @@ alone.
 | `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on the ci.yml platforms.                   |
 | `nightly-slang-build.yml`          | nightly                            | Builds with CMake options or platforms that ci.yml does not cover.   |
 | `nightly-remix-test.yml`           | nightly                            | Compiles all RTX Remix shaders.                                      |
-| `nightly-slang-test.yml`           | nightly                            | Runs the generated, doc-anchored suite under `docs/`.                |
 | `nightly-slang-sascha-test.yml`    | nightly                            | Compiles the Sascha Willems Vulkan sample shaders.                   |
 | `nightly-slang-vkglcts-test.yml`   | nightly                            | Runs the Vulkan CTS with Slang as the shader compiler.               |
 | `nightly-mdl-perf-test.yml`        | nightly                            | Compile-performance suite for the MDL workloads.                     |
