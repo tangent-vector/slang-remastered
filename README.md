@@ -3,10 +3,21 @@ SPDX-FileCopyrightText: The Khronos Group, Inc.
 SPDX-License-Identifier: CC-BY-4.0
 -->
 
-# Slang
+# Slang Remastered
 
-![CI Status](https://github.com/shader-slang/slang/actions/workflows/ci.yml/badge.svg?branch=master)
-![Nightly Status](https://github.com/shader-slang/slang/actions/workflows/nightly.yml/badge.svg)
+This repository is Slang Remastered, an experimental fork of [Slang](https://github.com/shader-slang/slang), which is the shading language and the compiler that the Slang project develops.
+The fork is not Slang, and nothing that it publishes is a release of the Slang project.
+
+Where to go from here depends on what you want:
+
+- If you want to use Slang, go to [`shader-slang/slang`](https://github.com/shader-slang/slang), which is the repository of the Slang project's compiler.
+  The fork is not a substitute for that compiler: nothing guarantees that the fork accepts Slang code, that it supports the features and the targets that the Slang project's compiler supports, or that it provides that compiler's API.
+- If you want to know what the fork is for, read [`docs/remastered/README.md`](docs/remastered/README.md), which describes the goals of the fork, the design of its compiler, and the rules that every change to the fork follows.
+
+The text below is the README that the fork inherited from the Slang project, without the build-status badges of that README, which report on the Slang project's builds and not on the fork's.
+It was written about the Slang project's language and compiler, and nothing in it is a statement about this fork, although much of it remains true of the code that the fork inherited.
+
+# Slang
 
 Slang is a shading language that makes it easier to build and maintain large shader codebases in a modular and extensible fashion, while also maintaining the highest possible performance on modern GPUs and graphics APIs.
 Slang is based on years of collaboration between researchers at NVIDIA, Carnegie Mellon University, Stanford, MIT, UCSD and the University of Washington.

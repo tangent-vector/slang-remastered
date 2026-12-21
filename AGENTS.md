@@ -5,6 +5,43 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Repository Guidelines
 
+## Working in This Fork
+
+This repository is Slang Remastered, an experimental fork of Slang.
+[`docs/remastered/README.md`](docs/remastered/README.md) describes the fork and states the rules for work on its compiler.
+Read that document before making a change.
+
+This file is guidance that the fork inherited from the Slang project, apart from this section and from the notes that the next paragraph describes.
+The repository holds other inherited guidance as well, in files such as `CONTRIBUTING.md` and `.github/copilot-instructions.md`, and those files carry no notice of the fork.
+Inherited guidance applies to work in the fork, and it gives way wherever it conflicts with this section or with `docs/remastered/README.md`.
+If this section and that document ever disagree, the document prevails.
+
+The fork keeps inherited guidance because most of it still holds for the code that the fork inherited.
+Some passages of this file carry a note, or have been replaced by a note, that begins "In this fork" and says what holds in the fork.
+A change that makes a passage of this file wrong for the fork corrects the passage or adds such a note.
+The notes are a help and not a complete list: a passage without a note can still conflict, and it gives way all the same.
+A passage that differs from the inherited text only by naming the repository, the branch, or a path of the fork carries no note.
+
+The fork departs from the Slang project's process for changes in the following ways:
+
+- **Pull requests go to this repository.**
+  A pull request targets the `main` branch of `tangent-vector/slang-remastered`.
+  Work on the fork changes nothing in a repository of the Slang project: it pushes no branch and no tag there, opens no pull request and no issue, posts no review and no comment, and triggers no workflow.
+  A remote that points to a repository of the Slang project is for fetching only.
+  Anything from the fork that should reach the Slang project goes through the maintainer of the fork.
+  The skills under `.claude/skills/` were written for the Slang project's repository, so check what a skill pushes, posts, or triggers, and where, before following it in the fork.
+- **Pull requests need no label, and the fork has no CLA.**
+  Wherever inherited guidance asks for a `pr: non-breaking` or `pr: breaking change` label, or for a signed Contributor License Agreement (CLA), the request does not apply to a pull request in the fork.
+- **The rules about API compatibility do not apply.**
+  Compatibility with the public API of the Slang project's compiler is not a goal of the fork, so the rules in `CLAUDE.md` under "Modifying Public Headers (`include/`)" do not apply to a change in the fork.
+  The public headers still define the API that the fork's tests and examples use, so a change alters a file under `include/` only when its task requires that alteration.
+
+This section does not say whether GitHub runs workflows for the fork's repository, whether anyone but its author reviews a pull request there, or whether a format bot answers there.
+An inherited passage that relies on one of them may not hold in the fork, and whether it holds is a question for the maintainer of the fork.
+
+`CLAUDE.md` and `AGENTS.md` both carry this section, because different agent harnesses read one or the other, and a change that edits one copy makes the same edit to the other copy.
+`.github/copilot-instructions.md`, which a harness can also read on its own, does not carry the section.
+
 ## Project Structure & Module Organization
 
 Slang is a shading-language compiler and runtime implemented primarily in C++20 and built with
@@ -42,6 +79,8 @@ Review-related skills:
 - `slang-review-resolve-judgment-calls`: resolve uncertain candidates with focused follow-up
   analysis before posting.
 - `slang-review-post-github`: post filtered candidates as one proper GitHub PR review.
+
+In this fork, four of these skills name `shader-slang/slang` as the repository: `slang-review-clarity-workflow`, `slang-review-clarity`, and `slang-review-fine-grained-clarity` where they fetch a pull request, and `slang-review-post-github` where it posts a review. Use those four skills on a pull request of the fork only with `tangent-vector/slang-remastered` in place of that name, and never post to `shader-slang/slang`; see [Working in This Fork](#working-in-this-fork).
 
 ## WSL and Windows Tooling
 
@@ -248,10 +287,11 @@ this layer owns the logic, with a code trace from producer to consumer.
 ## Commit & Pull Request Guidelines
 
 - Use short, imperative commit subjects, for example `Reject invalid descriptor heap access`.
-- Keep PRs small and based on `master`.
+- Keep PRs small and based on `main`.
 - PRs require passing workflows, review approval, and a `pr: non-breaking` or
-  `pr: breaking change` label.
-- Human contributors should sign the CLA when prompted.
+  `pr: breaking change` label. In this fork, a pull request needs no label, and
+  [Working in This Fork](#working-in-this-fork) says what is known about workflows and review.
+- Human contributors should sign the CLA when prompted. In this fork, there is no CLA to sign.
 - For formatting failures, run installed hooks from `./extras/install-git-hooks.sh` or
   request the format bot with `/format`.
 

@@ -7,17 +7,56 @@ SPDX-License-Identifier: CC-BY-4.0
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Repository**: shader-slang/slang - A shading language for GPU programming
+**Repository**: tangent-vector/slang-remastered - An experimental fork of shader-slang/slang, the repository of the Slang project's compiler
 **Primary Language**: C++ with custom Slang language
-**MCP Tool Available**: `mcp__deepwiki__ask_question` with repoName: "shader-slang/slang"
+**MCP Tool Available**: `mcp__deepwiki__ask_question` with repoName: "shader-slang/slang" (In this fork: its answers describe the Slang project's repository, and not the fork.)
 
 Reference other instruction files as well:
 
 - @.github/copilot-instructions.md (shares formatting/testing/debugging info; this CLAUDE.md is the canonical source)
 
+In this fork, the section "Labeling your PR" of `.github/copilot-instructions.md` does not apply; see [Working in This Fork](#working-in-this-fork).
+
 User-specific instructions for Slang (optional, may not exist):
 
 - @~/.claude/slang-instructions.md
+
+## Working in This Fork
+
+This repository is Slang Remastered, an experimental fork of Slang.
+[`docs/remastered/README.md`](docs/remastered/README.md) describes the fork and states the rules for work on its compiler.
+Read that document before making a change.
+
+This file is guidance that the fork inherited from the Slang project, apart from this section and from the notes that the next paragraph describes.
+The repository holds other inherited guidance as well, in files such as `CONTRIBUTING.md` and `.github/copilot-instructions.md`, and those files carry no notice of the fork.
+Inherited guidance applies to work in the fork, and it gives way wherever it conflicts with this section or with `docs/remastered/README.md`.
+If this section and that document ever disagree, the document prevails.
+
+The fork keeps inherited guidance because most of it still holds for the code that the fork inherited.
+Some passages of this file carry a note, or have been replaced by a note, that begins "In this fork" and says what holds in the fork.
+A change that makes a passage of this file wrong for the fork corrects the passage or adds such a note.
+The notes are a help and not a complete list: a passage without a note can still conflict, and it gives way all the same.
+A passage that differs from the inherited text only by naming the repository, the branch, or a path of the fork carries no note.
+
+The fork departs from the Slang project's process for changes in the following ways:
+
+- **Pull requests go to this repository.**
+  A pull request targets the `main` branch of `tangent-vector/slang-remastered`.
+  Work on the fork changes nothing in a repository of the Slang project: it pushes no branch and no tag there, opens no pull request and no issue, posts no review and no comment, and triggers no workflow.
+  A remote that points to a repository of the Slang project is for fetching only.
+  Anything from the fork that should reach the Slang project goes through the maintainer of the fork.
+  The skills under `.claude/skills/` were written for the Slang project's repository, so check what a skill pushes, posts, or triggers, and where, before following it in the fork.
+- **Pull requests need no label, and the fork has no CLA.**
+  Wherever inherited guidance asks for a `pr: non-breaking` or `pr: breaking change` label, or for a signed Contributor License Agreement (CLA), the request does not apply to a pull request in the fork.
+- **The rules about API compatibility do not apply.**
+  Compatibility with the public API of the Slang project's compiler is not a goal of the fork, so the rules in `CLAUDE.md` under "Modifying Public Headers (`include/`)" do not apply to a change in the fork.
+  The public headers still define the API that the fork's tests and examples use, so a change alters a file under `include/` only when its task requires that alteration.
+
+This section does not say whether GitHub runs workflows for the fork's repository, whether anyone but its author reviews a pull request there, or whether a format bot answers there.
+An inherited passage that relies on one of them may not hold in the fork, and whether it holds is a question for the maintainer of the fork.
+
+`CLAUDE.md` and `AGENTS.md` both carry this section, because different agent harnesses read one or the other, and a change that edits one copy makes the same edit to the other copy.
+`.github/copilot-instructions.md`, which a harness can also read on its own, does not carry the section.
 
 ## Build System and Common Commands
 
@@ -276,7 +315,7 @@ change.)
 ### PR Workflow
 
 1. **Format your code**: Run `./extras/formatting.sh` before committing
-2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" (for ABI/language breaking changes)
+2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" (for ABI/language breaking changes). In this fork, a pull request needs no label; see [Working in This Fork](#working-in-this-fork).
 3. **Include tests**: Add regression tests as `.slang` files under `tests/`
 4. **Write the PR description in this required five-part format:**
 
@@ -419,6 +458,8 @@ working on repro handling. Inputs are validated before use.
 
 ### Adding New Language Features
 
+In this fork, the first four of these steps describe work on the legacy front end, which rule R7 of [`docs/remastered/README.md`](docs/remastered/README.md) allows a change to alter for three purposes only. A feature of the new language, as that document defines it, belongs in the new front end that the document describes, under its rules R3 and R13; the repository may not hold that front end yet.
+
 1. Update lexer for new tokens (`source/compiler-core/slang-lexer.cpp`)
 2. Extend parser for new syntax (`source/slang/parser/slang-parser.cpp`)
 3. Add semantic analysis (`source/slang/semantic-checking/slang-check-*.cpp`)
@@ -457,6 +498,8 @@ It is produced by `slang-capability-generator` from `source/slang/slang-capabili
 Note: the `///` comment must be on the **public alias** (e.g. `alias node = _node;`), not on the internal `def _node : stage;` atom, for the description to appear under the public name.
 
 ### Modifying Public Headers (`include/`)
+
+In this fork, the rules of this section do not apply; see [Working in This Fork](#working-in-this-fork).
 
 All files under `include/` are public API. Changes must preserve binary (ABI) and source
 compatibility for callers compiled against older versions of the header.
@@ -654,6 +697,8 @@ When running under WSL environment, try to append `.exe` to the executables to a
 
 Use the `/slang-release-process` skill to push a new release. See `.claude/skills/slang-release-process/SKILL.md` for the full workflow.
 
+In this fork, do not use that skill: it was written to release the Slang project's compiler, and it starts a release workflow on `master` and pushes a tag to the `upstream` remote; see [Working in This Fork](#working-in-this-fork).
+
 ## Additional Documents
 
 - User-facing documentation: `docs/user-guide/`
@@ -661,4 +706,4 @@ Use the `/slang-release-process` skill to push a new release. See `.claude/skill
 
 ### Formal Specification
 
-Clone `https://github.com/shader-slang/spec.git` under `external/` if needed. Specification files are in `external/spec/specification/`, feature proposals in `external/spec/proposals/`.
+In this fork, the specification is part of the repository, under `spec/`: specification files are in `spec/specification/`, and feature proposals are in `spec/proposals/`. [`docs/remastered/README.md`](docs/remastered/README.md) says how far that text defines the new language.
