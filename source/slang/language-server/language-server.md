@@ -27,3 +27,4 @@ The other `slang-language-server-*` files implement individual features and AST 
 Shared protocol and JSON-RPC code remains in `source/compiler-core/`, and the `slangd` executable entry point remains in `tools/slangd/`.
 The preprocessor and semantic checker fill in content-assist records declared here, so this concern supplies types used by those compiler phases as well as depending on their services.
 The directory groups editor services without extracting a new independently built library or changing how those services access compiler internals.
+The build compiles the directory into the [legacy front-end objects](../compiler.md#concepts), so a library offers the language server only when it holds the legacy front end.

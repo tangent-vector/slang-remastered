@@ -320,6 +320,70 @@ set(slang_public_lib_args
 )
 
 #
+# The compiler's objects
+#
+# We compile the compiler once, as the two sets of object files that `compiler.md` defines.
+# `compiler.md` also defines the legacy library, which the `slang` target builds. The two
+# sets are these:
+#
+# - `slang-legacy-front-end-objects` contains the legacy front-end objects: the legacy
+#   front end, and the language server.
+#
+# - `slang-common-objects` contains the common objects: every other part of the compiler.
+#
+# The legacy library and its variant without an embedded core module link both sets. We
+# keep the legacy front-end objects apart so that a library that holds a different front end
+# can link `slang-common-objects` without them.
+#
+# The split is by directory. `slang_legacy_front_end_object_dirs` names the directories
+# whose files become legacy front-end objects, and every other file under `source/slang`
+# becomes a common object. `compiler.md` gives the rule for the list.
+#
+
+set(slang_legacy_front_end_object_dirs
+    language-server
+    lower-to-ir
+    parser
+    preprocessor
+    semantic-checking
+)
+
+set(slang_object_source)
+slang_glob_sources(slang_object_source ${CMAKE_CURRENT_SOURCE_DIR})
+set(slang_legacy_front_end_object_source)
+foreach(slang_legacy_front_end_object_dir ${slang_legacy_front_end_object_dirs})
+    slang_glob_sources(
+        slang_legacy_front_end_object_source
+        ${CMAKE_CURRENT_SOURCE_DIR}/${slang_legacy_front_end_object_dir}
+    )
+endforeach()
+set(slang_common_object_source ${slang_object_source})
+list(
+    REMOVE_ITEM
+    slang_common_object_source
+    ${slang_legacy_front_end_object_source}
+)
+
+slang_add_target(
+    .
+    OBJECT
+    ${slang_build_args}
+    ${slang_link_args}
+    EXPLICIT_SOURCE ${slang_common_object_source}
+    TARGET_NAME slang-common-objects
+    EXCLUDE_FROM_ALL
+)
+slang_add_target(
+    .
+    OBJECT
+    ${slang_build_args}
+    ${slang_link_args}
+    EXPLICIT_SOURCE ${slang_legacy_front_end_object_source}
+    TARGET_NAME slang-legacy-front-end-objects
+    EXCLUDE_FROM_ALL
+)
+
+#
 # Minimal static slang used in generating the embedded core module
 #
 
@@ -328,32 +392,25 @@ set(slang_public_lib_args
 #
 
 if(NOT SLANG_EMBED_CORE_MODULE)
-    # If we're not embedding core module we can just do a normal build of slang,
-    # including all the options, this can also serve as our no embedded core module
+    # If we're not embedding core module we can just link slang from the two sets of objects.
+    # This can also serve as our no embedded core module
     # library for slang-bootstrap (not that we need that anyway)
     slang_add_target(
         .
         ${SLANG_LIB_TYPE}
         OUTPUT_NAME slang-compiler
-        ${slang_build_args}
+        EXPORT_MACRO_PREFIX SLANG
         ${slang_link_args}
         ${slang_interface_args}
         ${slang_public_lib_args}
+        LINK_WITH_PRIVATE slang-common-objects slang-legacy-front-end-objects
+        NO_SOURCE
         INSTALL_COMPONENT generators
     )
     add_library(slang-without-embedded-core-module ALIAS slang)
 else()
     # However if we're embedding core module, we need to make two different
-    # libraries, one with the embedded core module and one without, so first define
-    # the shared objects as one target so we don't build them twice.
-    slang_add_target(
-        .
-        OBJECT
-        ${slang_build_args}
-        ${slang_link_args}
-        TARGET_NAME slang-common-objects
-        EXCLUDE_FROM_ALL
-    )
+    # libraries, one with the embedded core module and one without.
     slang_add_target(
         .
         ${SLANG_LIB_TYPE}
@@ -365,6 +422,7 @@ else()
         EXCLUDE_FROM_ALL
         LINK_WITH_PRIVATE
             slang-common-objects
+            slang-legacy-front-end-objects
             slang-no-embedded-core-module
             slang-embedded-core-module-source
         OUTPUT_DIR generators
@@ -380,7 +438,7 @@ else()
         ${slang_link_args}
         ${slang_interface_args}
         ${slang_public_lib_args}
-        LINK_WITH_PRIVATE slang-common-objects
+        LINK_WITH_PRIVATE slang-common-objects slang-legacy-front-end-objects
         NO_SOURCE
     )
 endif()

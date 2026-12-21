@@ -15,6 +15,15 @@ The [compiler overview](../../docs/design/overview.md) provides a longer explana
 - A _target_ identifies the requested output format and the capabilities available for that output.
 - The [AST](ast/ast.md) represents both unchecked and checked Slang programs, including their types and compile-time values.
 - The [IR](ir/ir.md) represents programs in the form used for linking, specialization, optimization, and target legalization.
+- The _legacy front end_ comprises the four concerns that turn the source code of a module into IR: the [preprocessor](preprocessor/preprocessor.md), the [parser](parser/parser.md), [semantic checking](semantic-checking/semantic-checking.md), and [lowering to IR](lower-to-ir/lower-to-ir.md).
+  The contributors to this fork of Slang, which is called Slang Remastered, are writing a new front end to replace those four, and the word "legacy" tells the existing front end apart from the new one.
+  The [compiler overview](../../docs/design/overview.md) uses "front end" more widely: its front end begins with lexing, which is in `source/compiler-core/`, and ends with layout and binding, which is a concern of its own here.
+  The names of `FrontEndCompileRequest`, `FrontEndEntryPointRequest`, and `FrontEndPreprocessorHandler` use the word in that wider sense, and do not mark those classes as part of the legacy front end.
+- The _legacy front-end objects_ are the object files that the build compiles from the legacy front end, and from the [language server](language-server/language-server.md), which works only with the legacy front end.
+- The _common objects_ are the object files that the build compiles from every other part of the compiler.
+- A library _holds_ a front end when it links the object files of that front end.
+  A library holds the legacy front end when it links the legacy front-end objects.
+- The _legacy library_ is the library that the `slang` target builds, which holds the legacy front end.
 
 ## Dependencies
 
@@ -57,3 +66,13 @@ The dependency graph still contains cycles and dependencies on implementation de
 For example, the parser uses semantic lookup, and semantic checking invokes the parser for deferred bodies.
 The AST representation also uses checking services in some operations.
 The child descriptions record these relationships; moving the files does not change them or impose a new visibility policy.
+
+The build compiles the compiler as the two sets of object files that [Concepts](#concepts) defines.
+`CMakeLists.txt` in this directory lists the directories whose files become the legacy front-end objects, in the `slang-legacy-front-end-objects` target, and compiles every other file under `source/slang/` into the `slang-common-objects` target.
+A directory is on that list when its concern is part of the legacy front end, or works only with the legacy front end.
+The language server is on the list for the second reason: it is written against the legacy parser and checker throughout.
+The two sets are not layers.
+The common objects depend on functions that the listed directories define, so a library that holds a different front end has to define each of those functions itself.
+Some of those functions serve purposes that have nothing to do with a front end, such as `isInterfaceType()`, which tests whether a type is an interface.
+The definitions of such functions are in the listed directories only because of the files in which they were written, and belong among the common objects.
+The legacy library links both sets.
