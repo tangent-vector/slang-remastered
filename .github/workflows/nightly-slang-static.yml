@@ -13,9 +13,7 @@ name: Nightly Slang Static
 # The matrix has the same platforms as the build jobs of ci.yml, in debug and
 # release: gcc on Linux, clang on macOS and cl on Windows, each for x86_64 and
 # aarch64 where ci.yml builds both. A release build compiles out SLANG_ASSERT and
-# enables optimizations, which a debug build cannot check. The wasm build of
-# ci.yml is not part of the matrix, because it builds the `slang-wasm` target with
-# Emscripten and not a static library, and it has no native test executable.
+# enables optimizations, which a debug build cannot check.
 #
 # These tests do not touch a GPU, so they run on GitHub-hosted runners, and the
 # Linux x86_64 jobs run on the host and not in the GPU container that ci.yml

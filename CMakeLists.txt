@@ -743,7 +743,6 @@ add_subdirectory(source/slang-unattended-error-reporting)
 add_subdirectory(source/core)
 add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
-add_subdirectory(source/slang-wasm)
 add_subdirectory(source/slang-glslang)
 add_subdirectory(tools)
 add_subdirectory(prelude)
@@ -929,10 +928,6 @@ configure_package_config_file(
     INSTALL_DESTINATION ${SLANG_CMAKE_CONFIG_DIR}
 )
 
-# Conditionally handle the case for Emscripten where slang does not create
-# linkable targets. In this case do not export the targets. Otherwise, just
-# export the slang targets.
-#
 # A STATIC build used to be excluded here because slang's internal link
 # dependencies (core, prelude, compiler-core, slang-capability-*,
 # slang-lookup-tables, SPIRV-Headers, ...) leaked onto its public link
@@ -943,52 +938,44 @@ configure_package_config_file(
 # install exports cleanly. Exporting also for STATIC keeps SlangConfig.cmake's
 # unconditional include() of slangTargets.cmake (cmake/SlangConfig.cmake.in)
 # satisfied, so find_package(slang) works for static installs too.
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-    install(
-        EXPORT SlangTargets
-        FILE ${PROJECT_NAME}Targets.cmake
-        NAMESPACE ${PROJECT_NAME}::
-        DESTINATION ${SLANG_CMAKE_CONFIG_DIR}
+install(
+    EXPORT SlangTargets
+    FILE ${PROJECT_NAME}Targets.cmake
+    NAMESPACE ${PROJECT_NAME}::
+    DESTINATION ${SLANG_CMAKE_CONFIG_DIR}
+)
+
+# The pkgconfig file stays gated on non-STATIC builds. Unlike the CMake
+# export above, extras/pkgconfig/slang-compiler.pc.in cannot describe a
+# static link: it lists only `-lslang-compiler` and leaves Libs.private
+# empty (it explicitly documents that `pkg-config --static` is unsupported).
+# Installing it for a STATIC build would hand downstream users a link line
+# that omits every transitive internal archive (core, compiler-core,
+# slang-capability-*, slang-lookup-tables, bundled miniz/lz4, ...), causing
+# unresolved-symbol errors at link time. Static consumers should use
+# find_package(slang) instead, which the export above now supports.
+if(UNIX AND NOT ${SLANG_LIB_TYPE} STREQUAL "STATIC")
+    # Keep a relative includedir relative to the .pc file's relocatable
+    # prefix, but use an absolute one as is. pkg-config splits Cflags on
+    # unescaped spaces, so escape them.
+    string(REPLACE " " "\\ " slang_pc_includedir "${CMAKE_INSTALL_INCLUDEDIR}")
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(SLANG_PC_INCLUDEDIR "${slang_pc_includedir}")
+    else()
+        set(SLANG_PC_INCLUDEDIR "\${prefix}/${slang_pc_includedir}")
+    endif()
+    configure_file(
+        "${PROJECT_SOURCE_DIR}/extras/pkgconfig/slang-compiler.pc.in"
+        "${PROJECT_BINARY_DIR}/slang-compiler.pc"
+        @ONLY
     )
 
-    # The pkgconfig file stays gated on non-STATIC builds. Unlike the CMake
-    # export above, extras/pkgconfig/slang-compiler.pc.in cannot describe a
-    # static link: it lists only `-lslang-compiler` and leaves Libs.private
-    # empty (it explicitly documents that `pkg-config --static` is unsupported).
-    # Installing it for a STATIC build would hand downstream users a link line
-    # that omits every transitive internal archive (core, compiler-core,
-    # slang-capability-*, slang-lookup-tables, bundled miniz/lz4, ...), causing
-    # unresolved-symbol errors at link time. Static consumers should use
-    # find_package(slang) instead, which the export above now supports.
-    if(UNIX AND NOT ${SLANG_LIB_TYPE} STREQUAL "STATIC")
-        # Keep a relative includedir relative to the .pc file's relocatable
-        # prefix, but use an absolute one as is. pkg-config splits Cflags on
-        # unescaped spaces, so escape them.
-        string(
-            REPLACE
-            " "
-            "\\ "
-            slang_pc_includedir
-            "${CMAKE_INSTALL_INCLUDEDIR}"
-        )
-        if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
-            set(SLANG_PC_INCLUDEDIR "${slang_pc_includedir}")
-        else()
-            set(SLANG_PC_INCLUDEDIR "\${prefix}/${slang_pc_includedir}")
-        endif()
-        configure_file(
-            "${PROJECT_SOURCE_DIR}/extras/pkgconfig/slang-compiler.pc.in"
-            "${PROJECT_BINARY_DIR}/slang-compiler.pc"
-            @ONLY
-        )
-
-        # TODO: When build system is changed to respect CMAKE_INSTALL_LIBDIR,
-        # update this destination.
-        install(
-            FILES "${PROJECT_BINARY_DIR}/slang-compiler.pc"
-            DESTINATION "lib/pkgconfig"
-        )
-    endif()
+    # TODO: When build system is changed to respect CMAKE_INSTALL_LIBDIR,
+    # update this destination.
+    install(
+        FILES "${PROJECT_BINARY_DIR}/slang-compiler.pc"
+        DESTINATION "lib/pkgconfig"
+    )
 endif()
 
 install(

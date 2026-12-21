@@ -96,7 +96,6 @@ jobs:
             "sccache-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
-            "sccache-linux-gcc-wasm-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
             "sccache-windows-cl-aarch64-release-${CURRENT_COMMIT}"
@@ -526,26 +525,6 @@ jobs:
       save-sccache: true
       build-only: true
 
-  # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
-  # It runs in the CI container, as the wasm job in ci.yml does. The container
-  # gives both jobs the same workspace path and the same g++, so CI finds the
-  # objects that this job saves on any runner. It uses the runner selection of
-  # ci.yml (the LINUX_BUILD_RUNS_ON repository variable). The build-only input
-  # skips the smoke test, because this workflow needs only the objects.
-  build-linux-release-gcc-wasm:
-    needs: [check-changes]
-    if: >-
-      !cancelled() && needs.check-changes.result == 'success' &&
-      needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-wasm.yml
-    permissions:
-      contents: read
-      packages: read
-    with:
-      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
-      build-only: true
-      save-sccache: true
-
   build-windows-release-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
@@ -709,16 +688,6 @@ jobs:
       contents: read
     with:
       key-prefix: sccache-linux-gcc-aarch64-debug
-
-  prune-build-linux-release-gcc-wasm:
-    needs: build-linux-release-gcc-wasm
-    if: ${{ !cancelled() && needs.build-linux-release-gcc-wasm.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-linux-gcc-wasm-release
 
   prune-build-windows-release-cl-x86_64:
     needs: build-windows-release-cl-x86_64

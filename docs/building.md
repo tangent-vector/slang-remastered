@@ -120,62 +120,6 @@ A frequently used configuration can be added to `CMakeUserPresets.json` at the r
 }
 ```
 
-### WebAssembly build
-
-In order to build WebAssembly build of Slang, Slang needs to be compiled with
-[Emscripten SDK](https://github.com/emscripten-core/emsdk). You can find more
-information about [Emscripten](https://emscripten.org/).
-
-You need to clone the EMSDK repo. And you need to install and activate the latest.
-
-```bash
-git clone https://github.com/emscripten-core/emsdk.git
-cd emsdk
-```
-
-For non-Windows platforms
-
-```bash
-./emsdk install latest
-./emsdk activate latest
-```
-
-For Windows
-
-```cmd
-emsdk.bat install latest
-emsdk.bat activate latest
-```
-
-After EMSDK is activated, Slang needs to be built in a cross compiling setup:
-
-- build the `generators` target for the build platform
-- configure the build with `emcmake` for the host platform
-- build for the host platform.
-
-> Note: For more details on cross compiling please refer to the
-> [cross-compiling](docs/building.md#cross-compiling) section.
-
-```bash
-# Build generators.
-cmake --workflow --preset generators --fresh
-mkdir generators
-cmake --install build --config Release --prefix generators --component generators
-
-# Configure the build with emcmake.
-# emcmake is available only when emsdk_env setup the environment correctly.
-pushd ../emsdk
-source ./emsdk_env # For Windows, emsdk_env.bat
-popd
-emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -G "Ninja"
-
-# Build slang-wasm.js and slang-wasm.wasm in build.em/Release/bin
-cmake --build --preset emscripten --target slang-wasm
-```
-
-> Note: If the last build step fails, try running the command that `emcmake`
-> outputs, directly.
-
 ### Android build
 
 In order to build Slang for Android, you need the Android NDK installed and the `ANDROID_NDK_HOME` environment variable set to point to your NDK installation.

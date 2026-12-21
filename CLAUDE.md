@@ -436,7 +436,6 @@ working on repro handling. Inputs are validated before use.
 - `source/slang-remastered/`: The remastered front end and the remastered library that holds it, built into `build/remastered/` (`source/slang-remastered/slang-remastered.md` defines the terms)
 - `source/slangc/`: Command-line compiler tool
 - `source/slang-core-module/`, `source/slang-glsl-module/`, `source/standard-modules/`: Standard library modules
-- `source/slang-wasm/`: WebAssembly bindings
 - `source/slang-rt/`: Runtime library
 - `tools/`: Development and testing tools
 - `include/`: Public API headers (`slang.h`)
@@ -688,7 +687,7 @@ Use the `/slangpy-debug` skill to build slangpy from source with your local Slan
 ## Cross-Platform Considerations
 
 **Supported Platforms**:
-Windows (x64/ARM64), Linux (x64/ARM64), macOS (x64/ARM64), WebAssembly
+Windows (x64/ARM64), Linux (x64/ARM64), macOS (x64/ARM64)
 
 **Platform Abstractions**:
 Use utilities in `source/core/` for file system, process management, platform detection

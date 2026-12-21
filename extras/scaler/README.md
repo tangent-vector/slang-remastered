@@ -279,10 +279,10 @@ runner registration via JIT config on each boot.
 - The two container build jobs (`build-linux-debug/release-gcc-x86_64`) run the
   build inside the `linux-gpu-ci` Docker image, so the host only needs Docker —
   the existing `linux-gpu-runner` base image (Ubuntu 22.04 + Docker, GPU driver
-  unused) is sufficient and is the simplest starting point. The wasm and
-  sanitizer jobs build directly on the host toolchain; confirm the base image
-  carries the toolchain they expect (gcc/clang, CMake, Ninja, Python, sccache)
-  or extend the image before flipping those jobs.
+  unused) is sufficient and is the simplest starting point. The
+  sanitizer job builds directly on the host toolchain; confirm the base image
+  carries the toolchain it expects (gcc/clang, CMake, Ninja, Python, sccache)
+  or extend the image before flipping that job.
 - GitHub Actions Runner agent at `/actions-runner`.
 
 **Linux analytics image** (`--gcp-instance-template=linux-analytics-runner`):
@@ -329,9 +329,9 @@ workflow jobs are pointed at their labels. Recommended staged rollout:
    Workload Identity working).
 4. **Flip the workflow jobs** in a follow-up PR (these are _not_ part of the
    infra PR that adds these files):
-   - `.github/workflows/ci.yml`: the four `runs-on: '["ubuntu-22.04"]'` jobs
+   - `.github/workflows/ci.yml`: the three `runs-on: '["ubuntu-22.04"]'` jobs
      (`build-linux-debug-gcc-x86_64`, `build-linux-release-gcc-x86_64`,
-     `build-linux-release-gcc-wasm`, `sanitizer-linux-clang-x86_64`) →
+     `sanitizer-linux-clang-x86_64`) →
      `'["Linux", "self-hosted", "build", "GCP"]'`.
    - `.github/workflows/ci-health.yml` and `.github/workflows/nightly-ci-analytics.yml`:
      `runs-on: ubuntu-latest` →

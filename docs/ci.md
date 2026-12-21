@@ -22,7 +22,7 @@ checks LLVM prebuilts independently of Slang's object caches on its schedule,
 manual dispatch, and changes to the LLVM recipe or population implementation on
 `master`. It checks five main CI keys:
 Linux GCC x86_64 and ARM64; macOS Clang ARM64; and Windows MSVC x86_64 and ARM64.
-WASM disables LLVM, so its setup does not download or populate an LLVM archive. Only missing keys start native builders, each with a four-hour
+Only missing keys start native builders, each with a four-hour
 timeout. They stage new archives for an Ubuntu job that authenticates, installs the Cloud
 SDK, publishes completed archives, and downloads each public object to check it
 matches the staged archive byte for byte. Publication is

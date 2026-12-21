@@ -22,10 +22,7 @@ jobs:
       matrix:
         os: [linux, macos, windows]
         config: [release]
-        platform: [x86_64, aarch64, wasm]
-        exclude:
-          - { os: windows, platform: wasm }
-          - { os: macos, platform: wasm }
+        platform: [x86_64, aarch64]
         include:
           - {
               os: linux,
@@ -38,13 +35,6 @@ jobs:
               platform: aarch64,
               runs-on: ubuntu-22.04-arm,
               compiler: gcc,
-            }
-          - {
-              os: linux,
-              platform: wasm,
-              runs-on: ubuntu-22.04,
-              compiler: gcc,
-              build-slang-llvm: false,
             }
           - {
               os: windows,
@@ -155,28 +145,6 @@ jobs:
 
       - name: Build Slang
         run: |
-          if [[ "${{ matrix.platform }}" == "wasm" ]]; then
-            npm install -g typescript@5.9.3
-            tsc --version
-            git clone https://github.com/emscripten-core/emsdk.git
-            pushd emsdk
-              # Pin emsdk to a known-good version. An unpinned `latest`
-              # silently broke the wasm link step when emscripten 6.0.0
-              # shipped on 2026-06-04 (see #11481). Pinning protects the
-              # release build from a same-day breaking emscripten release.
-              ./emsdk install 6.0.0
-              ./emsdk activate 6.0.0
-              source ./emsdk_env.sh
-            popd
-            emcmake cmake \
-              -DSLANG_GENERATORS_PATH=build-platform-generators/bin \
-              -DSLANG_INSTALL_USER_SKILLS=ON \
-              --preset emscripten \
-              -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
-            cmake --build --preset emscripten --config Release --target slang-wasm
-            exit 0
-          fi
-
           if [[ "${{ matrix.os }}" == "windows" && "${{ matrix.config }}" != "release" && "${{ matrix.config }}" != "releaseWithDebugInfo" ]]; then
               echo "Please see ci.yml for the steps to make non-release builds work on Windows" >&2
               exit 1
@@ -316,52 +284,6 @@ jobs:
           version=${version//\//-}
           base=slang-${version}-${{matrix.os}}-${{matrix.platform}}
 
-          # WASM packaging
-          if [[ "${{ matrix.platform }}" == "wasm" ]]; then
-            base=slang-${version}-${{matrix.platform}}
-            mkdir -p "${base}"
-            cp build.em/Release/bin/slang-wasm.wasm "${base}/slang-wasm.wasm"
-            cp build.em/Release/bin/slang-wasm.js "${base}/slang-wasm.js"
-            cp build.em/Release/bin/interface.d.ts "${base}/interface.d.ts"
-            cp -R LICENSES "${base}/LICENSES"
-            # CPack ships third-party notices for the native packages; the WASM
-            # package is assembled by hand here, so copy the notices for the
-            # vendored deps statically linked into slang-wasm (cmark via slang,
-            # lz4 and miniz and unordered_dense directly and via core). glslang
-            # (and thus spirv-tools) and mimalloc are not part of the WASM build.
-            mkdir -p "${base}/third-party-notices"
-            cp external/cmark/COPYING "${base}/third-party-notices/cmark-COPYING"
-            cp external/lz4/lib/LICENSE "${base}/third-party-notices/lz4-LICENSE"
-            cp external/miniz/LICENSE "${base}/third-party-notices/miniz-LICENSE"
-            cp external/unordered_dense/LICENSE "${base}/third-party-notices/unordered_dense-LICENSE"
-            cmake --install build.em --config Release --component user-skills --prefix "${base}"
-            (cd "${base}" && zip -r "../${base}.zip" .)
-            echo "SLANG_BINARY_ARCHIVE_ZIP=${base}.zip" >> "$GITHUB_OUTPUT"
-
-            # Package static libraries for C++ WASM development
-            base_libs=slang-${version}-${{matrix.platform}}-libs
-            mkdir -p "${base_libs}/lib"
-            mkdir -p "${base_libs}/include"
-            cp build.em/Release/lib/*.a "${base_libs}/lib/" 2>/dev/null || echo "No .a files in lib/"
-            cp build.em/external/lz4/build/cmake/Release/liblz4.a "${base_libs}/lib/" 2>/dev/null || true
-            cp build.em/external/miniz/Release/libminiz.a "${base_libs}/lib/" 2>/dev/null || true
-            cp build.em/external/cmark/src/Release/libcmark-gfm.a "${base_libs}/lib/"
-            cp build.em/Release/include/*.h "${base_libs}/include/"
-            cp -R LICENSES "${base_libs}/LICENSES"
-            # Same third-party notices for the shipped vendored static libraries
-            # (libcmark-gfm.a, liblz4.a, libminiz.a, unordered_dense header-only).
-            mkdir -p "${base_libs}/third-party-notices"
-            cp external/cmark/COPYING "${base_libs}/third-party-notices/cmark-COPYING"
-            cp external/lz4/lib/LICENSE "${base_libs}/third-party-notices/lz4-LICENSE"
-            cp external/miniz/LICENSE "${base_libs}/third-party-notices/miniz-LICENSE"
-            cp external/unordered_dense/LICENSE "${base_libs}/third-party-notices/unordered_dense-LICENSE"
-            cmake --install build.em --config Release --component user-skills --prefix "${base_libs}"
-            (cd "${base_libs}" && zip -r "../${base_libs}.zip" .)
-            echo "SLANG_WASM_LIBS_ARCHIVE=${base_libs}.zip" >> "$GITHUB_OUTPUT"
-
-            exit 0
-          fi
-
           # Package main binaries
           cpack --preset "$config" -G ZIP
           cpack --preset "$config" -G TGZ
@@ -408,19 +330,13 @@ jobs:
         env:
           BINARY_ARCHIVE_ZIP: ${{ steps.package.outputs.SLANG_BINARY_ARCHIVE_ZIP }}
           BINARY_ARCHIVE_TAR: ${{ steps.package.outputs.SLANG_BINARY_ARCHIVE_TAR }}
-          WASM_LIBS_ARCHIVE: ${{ steps.package.outputs.SLANG_WASM_LIBS_ARCHIVE }}
         run: |
           expected_commit=$(git rev-parse HEAD:external/slang-user-skills)
-          archives=()
-          for archive in "$BINARY_ARCHIVE_ZIP" "$BINARY_ARCHIVE_TAR" "$WASM_LIBS_ARCHIVE"; do
-            if [[ -n "$archive" ]]; then
-              archives+=("$archive")
-            fi
-          done
           python3 extras/verify-user-skills-package.py \
             --source-dir external/slang-user-skills \
             --expected-commit "$expected_commit" \
-            "${archives[@]}"
+            "$BINARY_ARCHIVE_ZIP" \
+            "$BINARY_ARCHIVE_TAR"
 
       - name: File check
         run: |
@@ -437,7 +353,6 @@ jobs:
             ${{ steps.package.outputs.SLANG_BINARY_ARCHIVE_TAR }}
             ${{ steps.package.outputs.SLANG_DEBUG_INFO_ARCHIVE_ZIP }}
             ${{ steps.package.outputs.SLANG_DEBUG_INFO_ARCHIVE_TAR }}
-            ${{ steps.package.outputs.SLANG_WASM_LIBS_ARCHIVE }}
             ${{ steps.notarize.outputs.SLANG_NOTARIZED_DIST }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
