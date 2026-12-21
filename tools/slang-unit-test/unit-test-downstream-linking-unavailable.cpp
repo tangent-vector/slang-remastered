@@ -236,8 +236,8 @@ protected:
     FakeLinkerState m_linkerState;
 };
 
-// Locate the SPIRV-opt compiler the way `slang-check.cpp` does, but against our fake loader, and
-// hand back the `link` implementation under test.
+// Locate the SPIRV-opt compiler the way `slang-global-session.cpp` does, but against our fake
+// loader, and hand back the `link` implementation under test.
 IDownstreamCompiler* getFakeSpirvOptCompiler(
     RefPtr<DownstreamCompilerSet>& ioSet,
     ISlangSharedLibraryLoader* loader)

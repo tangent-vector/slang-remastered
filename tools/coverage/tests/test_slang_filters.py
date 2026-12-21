@@ -71,7 +71,7 @@ class SlangcExcludePatternsTests(unittest.TestCase):
         self.assertFalse(self._excluded("source/slang/ast/slang-ast-modifier.cpp"))
 
     def test_compiler_files_kept(self):
-        self.assertFalse(self._excluded("source/slang/slang-check.cpp"))
+        self.assertFalse(self._excluded("source/slang/semantic-checking/slang-check.cpp"))
         self.assertFalse(
             self._excluded("source/compiler-core/slang-name.cpp")
         )

@@ -51,7 +51,6 @@ Their location does not make those responsibilities a single additional concern.
 
 Some files at this level also coordinate several children.
 For example, `slang-code-gen.cpp` and `slang-emit.cpp` arrange processing and emission rather than implementing only one concrete emitter.
-`slang-check.cpp` contains both semantic entry points and session methods for loading downstream compilers.
 Those files remain at this level rather than being split to complete the directory map.
 
 The dependency graph still contains cycles and dependencies on implementation details in neighboring directories.

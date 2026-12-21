@@ -31,7 +31,6 @@ The specialized `slang-check-*` files divide checking by tasks such as declarati
 `slang-check-impl.h` shares the checking context and visitor implementation across those files.
 `slang-lookup.*` implements the name and member lookup used by checking and by context-sensitive parsing.
 `slang-check.h` declares shared checking services.
+`slang-check.cpp` implements the entry point for checking a translation unit, and the dispatch of statements and expressions to their visitors.
 
-`../slang-check.cpp` remains in the compiler directory because it also implements session services for loading downstream compilers.
-Its semantic entry points still belong conceptually to checking.
 Lookup, overload resolution, and conformance are not separate child directories in this decomposition; their shared implementation context remains intact.
