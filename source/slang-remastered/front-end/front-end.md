@@ -4,6 +4,7 @@ The remastered front end is the front end that the contributors to Slang Remaste
 Its task is to turn the source code of a module into IR.
 It does not read source code yet.
 The one service that it provides at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
+Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md), which no service uses yet.
 
 ## The Boundary Around the Front End
 
@@ -116,9 +117,13 @@ The build of the generated code has three properties that a contributor relies o
 
 `../front-end-unit-test/unit-test-text-template.cpp` holds a small text template that loads a Lua file, with which a unit test checks that the build evaluated the template.
 The CTest test `slang-remastered-fiddle-rejects-macro` checks the first of the properties above only in part: it runs the tool, and not a step, on a file that invokes the macro, with the `--templates-only` option, which the test and the steps take from one variable of the build file.
-No test checks the third property, because no header of the front end holds a text template, and no test checks the second property either.
+The build of the executable of the unit tests checks the third property in part.
+`lexer/slang-remastered-lexeme-kinds.h` is a header of the front end that holds text templates, and `../front-end-unit-test/unit-test-lexeme-kinds.cpp` includes it, so the build can compile that unit-test file only after the front end's step has run.
+The executable does not show that a target gets the directory of the generated files through the front end, because it also links the target that stands for its own generated files, which gives it the same include directory.
+No test checks the second property.
 
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`lexer/` holds [the lexer](lexer/lexer.md), whose task is to divide source code into lexemes.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
