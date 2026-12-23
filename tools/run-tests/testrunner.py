@@ -436,11 +436,38 @@ class ReportingResults(unittest.TestCase):
         self.assertEqual(lines[101], "    ... (50 more lines)")
 
 
-class ExitCodeAndReportOfARun(TemporaryDirectoryTestCase):
+class MakingAPathAbsolute(unittest.TestCase):
+    """`_get_absolute_path` returns an absolute path that names the same file
+    as the path that it gets."""
+
+    def test_components_of_a_relative_path_are_kept(self):
+        # Removing `a/..` as text can change which file the path names on a
+        # POSIX platform, which follows a symbolic link `a` before it applies
+        # `..`. A test cannot make a symbolic link on every platform, so we
+        # check that the function keeps the components of a path that
+        # `Path.absolute` makes absolute.
+        #
+        self.assertEqual(
+            runner._get_absolute_path("a/../b"), Path(os.getcwd(), "a", "..", "b")
+        )
+
+    def test_path_that_pathlib_leaves_relative_is_made_absolute(self):
+        # Before Python 3.12, `Path.absolute` leaves a path of Windows that
+        # names a drive and no root, such as `D:bin`, relative. The test has it
+        # leave every path as it is, so that the test does not depend on the
+        # platform or on the version of Python.
+        #
+        with mock.patch.object(Path, "absolute", lambda path: path):
+            absolute_path = runner._get_absolute_path("b")
+        self.assertEqual(absolute_path, Path(os.getcwd(), "b"))
+
+
+class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
     """`main` returns 0 for a run without a failed test, 1 for a run with one,
-    and 2 for a run that could not start or could not finish. The report of a
-    run that starts begins with the line that names its `slangc` and the front
-    end that the `slangc` reports."""
+    and 2 for a run that could not start or could not finish. The settings of a
+    run hold the absolute paths of its `slangc` and of its `FileCheck`. The
+    report of a run that starts begins with the line that names its `slangc` and
+    the front end that the `slangc` reports."""
 
     def setUp(self):
         super().setUp()
@@ -461,7 +488,8 @@ class ExitCodeAndReportOfARun(TemporaryDirectoryTestCase):
 
         # No test of the class has a `slangc` that can be run, so the tests
         # replace the function that would ask it for the name of its front end.
-        # A test can change what the replacement does.
+        # A test can change what the replacement does, and can read from the
+        # replacement the settings that the run called it with.
         #
         patch = mock.patch.object(
             runner, "ask_slangc_for_front_end_name", return_value="legacy"
@@ -554,6 +582,55 @@ class ExitCodeAndReportOfARun(TemporaryDirectoryTestCase):
         output = self._call_main(["--bin-dir", self._get_path("missing")])
         self.assertEqual(output.exit_code, 2)
         self.assertIn("slangc", output.standard_error)
+
+    def test_slangc_of_a_relative_bin_dir_has_an_absolute_path(self):
+        # The run gets the directory of the test as its working directory, in
+        # the place of the root of the repository, so that `--bin-dir .` names
+        # the directory that holds its `slangc`. Its one test file has no tests.
+        #
+        slangc_path = self._write_file(runner.get_executable_name("slangc"))
+        with (
+            mock.patch.object(runner, "REPOSITORY_ROOT", self._directory),
+            mock.patch.object(runner, "run_tests_of_file", return_value=[]),
+        ):
+            output = self._call_main(["--bin-dir", "."])
+        self.assertEqual(output.exit_code, 0)
+
+        # The settings of the run must hold an absolute path that names the file
+        # in the directory of the test. The run builds that path from the
+        # working directory as the platform reports it, which can spell the
+        # directory of the test in another way, as when the temporary directory
+        # is behind a symbolic link, so we compare the files and not the texts
+        # of the paths.
+        #
+        settings = self._ask_slangc_for_front_end_name.call_args.args[0]
+        self.assertTrue(settings.slangc_path.is_absolute())
+        self.assertTrue(settings.slangc_path.samefile(slangc_path))
+
+        # The report must name the `slangc` by the absolute path of the
+        # settings, and not by the relative path of the command line.
+        #
+        self.assertEqual(
+            output.standard_output.split("\n")[0],
+            f"{settings.slangc_path} reports the front end 'legacy'.",
+        )
+
+    def test_filecheck_path_that_is_a_file_name_alone_becomes_absolute(self):
+        # The run gets the directory of the test as its working directory, in
+        # the place of the root of the repository, so that `--filecheck
+        # FileCheck` names the file that the test writes there.
+        #
+        filecheck_path = self._write_file("FileCheck")
+        with mock.patch.object(runner, "REPOSITORY_ROOT", self._directory):
+            output = self._run_one_file([], ("--filecheck", "FileCheck"))
+        self.assertEqual(output.exit_code, 0)
+
+        # We compare the files and not the texts of the paths, because the run
+        # can spell the directory of the test in another way than the test does.
+        #
+        settings = self._ask_slangc_for_front_end_name.call_args.args[0]
+        self.assertTrue(settings.filecheck_path.is_absolute())
+        self.assertTrue(settings.filecheck_path.samefile(filecheck_path))
 
     def test_first_line_of_the_report_of_a_run_names_the_front_end_of_its_slangc(self):
         output = self._run_one_file([])

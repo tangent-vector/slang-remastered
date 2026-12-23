@@ -175,10 +175,18 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
     Raises an exception for an error that is not the result of a test, such as
     an `OSError` for a test file that cannot be read.
     """
+    # `RunSettings` requires the absolute path of each executable, so that the
+    # file that the run checks below is the program that its tests start. We
+    # make the directory of the executables absolute before we build the path
+    # of an executable from it: from a relative directory `pathlib` builds a
+    # relative path, and from the directory `.` a file name alone.
+    #
+    bin_directory = _get_absolute_path(command_line_options.bin_dir)
+
     # A run without a compiler cannot test anything, so we stop before the first
     # test instead of failing every test.
     #
-    slangc_path = Path(command_line_options.bin_dir) / get_executable_name("slangc")
+    slangc_path = bin_directory / get_executable_name("slangc")
     if not slangc_path.is_file():
         print(
             f"error: there is no file '{slangc_path}'. Build the compiler, or "
@@ -187,12 +195,17 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
         )
         return _RUN_NOT_COMPLETED_EXIT_CODE
 
+    # We make the path of `FileCheck` absolute for the same reason.
+    #
+    filecheck_path = command_line_options.filecheck
+    if filecheck_path is not None:
+        filecheck_path = _get_absolute_path(filecheck_path)
+
     # A run without `FileCheck` can still test something. A path to `FileCheck`
     # that names no file is a mistake of the person who started the run, though,
     # and we report it instead of reporting the tests that need `FileCheck` as
     # not checked.
     #
-    filecheck_path = command_line_options.filecheck
     if filecheck_path is not None and not filecheck_path.is_file():
         print(
             f"error: there is no FileCheck executable at '{filecheck_path}'.",
@@ -284,6 +297,31 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
     if report.has_failures():
         return _TEST_FAILED_EXIT_CODE
     return _NO_TEST_FAILED_EXIT_CODE
+
+
+def _get_absolute_path(path: str | Path) -> Path:
+    """Get an absolute path that names the same file as `path` names when the
+    function is called.
+
+    The function follows no symbolic link, and the file need not exist.
+    """
+    # `Path.absolute` only puts in front of a path what the path lacks, as the
+    # platform itself would, so its result names the same file. We do not call
+    # `os.path.abspath` for every path, because it also removes each `..`
+    # component with the component before it, and the result can then name
+    # another file on a POSIX platform, which follows a symbolic link before it
+    # applies `..`.
+    #
+    path_from_pathlib = Path(path).absolute()
+    if path_from_pathlib.is_absolute():
+        return path_from_pathlib
+
+    # Only a path of Windows gets here: before Python 3.12, `Path.absolute`
+    # leaves a path that names a drive and no root, such as `D:bin`, as it is.
+    # `os.path.abspath` makes such a path absolute, and its removal of `..` is
+    # how Windows itself reads a path, so the result names the same file.
+    #
+    return Path(os.path.abspath(path))
 
 
 def get_executable_name(tool_name: str) -> str:
@@ -466,10 +504,7 @@ def ask_slangc_for_front_end_name(settings: RunSettings) -> str:
     the `slangc`, as `run_tool` gives that output, without the line feed and
     otherwise unchanged. The function does not compare the name with the names
     that the project gives its front ends, and what the `slangc` writes to its
-    standard error does not change the result. The function starts
-    `settings.slangc_path` as it is: a relative path that has a directory part
-    is relative to the working directory, and a path that is only a file name
-    is a program that the platform searches for.
+    standard error does not change the result.
 
     Raises `FrontEndNameError` when `slangc` takes longer than
     `settings.timeout_in_seconds`, when its exit code is not 0, or when its

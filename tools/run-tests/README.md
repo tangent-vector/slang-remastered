@@ -239,12 +239,12 @@ Nothing checks this rule.
 
 The report of a run begins with a line that names the `slangc` of the run and the front end that the `slangc` reports.
 After that line, a run prints the name of each test that fails, with the command line of the test and the reason for the failure, and then the totals.
-A report looks like this:
+The report gives the absolute path of the `slangc`, so the report of a run in a checkout at `/work/slang` looks like this:
 
 ```text
-build/Release/bin/slangc reports the front end 'legacy'.
+/work/slang/build/Release/bin/slangc reports the front end 'legacy'.
 FAILED tests/diagnostics/break-outside-loop.slang
-    Command line: build/Release/bin/slangc -treat-stdout-as-console -O0 tests/diagnostics/break-outside-loop.slang -enable-machine-readable-diagnostics
+    Command line: /work/slang/build/Release/bin/slangc -treat-stdout-as-console -O0 tests/diagnostics/break-outside-loop.slang -enable-machine-readable-diagnostics
     The exit code is 0, and the test expects 2.
 
 7012 passed, 1 failed, 3635 not run, 0 not checked, 622 disabled

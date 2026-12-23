@@ -4,12 +4,13 @@ The tests that run a tool run the Python interpreter as that tool. No test runs
 `FileCheck`, because a checkout does not have it.
 """
 
+import dataclasses
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 
-from command import Outcome, RunSettings
+from command import Outcome
 from directives import Directive, parse_directives
 from fixtures import SETTINGS, TemporaryDirectoryTestCase
 from tooloutput import (
@@ -66,9 +67,7 @@ class RunningATool(unittest.TestCase):
         self.assertEqual(output, ToolOutput(2, "err\n", "out\n"))
 
     def test_tool_that_takes_too_long_is_stopped(self):
-        settings = RunSettings(
-            slangc_path=Path("slangc"), filecheck_path=None, timeout_in_seconds=0.5
-        )
+        settings = dataclasses.replace(SETTINGS, timeout_in_seconds=0.5)
         with self.assertRaises(subprocess.TimeoutExpired):
             run_tool(_make_python_command_line("import time; time.sleep(60)"), settings)
 

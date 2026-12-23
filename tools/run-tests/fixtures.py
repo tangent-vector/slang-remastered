@@ -7,10 +7,12 @@ from pathlib import Path
 from command import RunSettings
 
 SETTINGS = RunSettings(
-    slangc_path=Path("slangc"), filecheck_path=None, timeout_in_seconds=60
+    slangc_path=Path(__file__).resolve().with_name("slangc"),
+    filecheck_path=None,
+    timeout_in_seconds=60,
 )
-"""Settings for a unit test: no `FileCheck`, and a compiler that does not
-exist, for the tests that do not run it."""
+"""Settings for a unit test: no `FileCheck`, and the absolute path of a
+compiler that does not exist, for the tests that do not run it."""
 
 
 class TemporaryDirectoryTestCase(unittest.TestCase):

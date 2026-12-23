@@ -88,15 +88,28 @@ class RunSettings:
     of."""
 
     slangc_path: Path
-    """The `slangc` executable to test."""
+    """The absolute path of the `slangc` executable to test."""
 
     filecheck_path: Path | None
-    """The `FileCheck` executable of LLVM, or `None` when the person who started
-    the run did not say where it is."""
+    """The absolute path of the `FileCheck` executable of LLVM, or `None` when
+    the person who started the run did not say where it is."""
 
     timeout_in_seconds: float
     """How long one run of a tool may take. A test whose tool takes longer
     fails."""
+
+    def __post_init__(self):
+        # A test command starts the `slangc` and `FileCheck` by these paths. The
+        # platform searches for a program whose path is a file name alone, in
+        # directories of its own choice, such as those of `PATH`, so the command
+        # could start another program than the file that the path names, or
+        # none. Any path with a directory part rules that out. We require an
+        # absolute path, because `pathlib` drops the directory part of a
+        # relative path to a file of the working directory: it reads `./slangc`
+        # as `slangc`.
+        #
+        assert self.slangc_path.is_absolute()
+        assert self.filecheck_path is None or self.filecheck_path.is_absolute()
 
 
 TestCommandFunction = Callable[[Directive, RunSettings], TestResult]
