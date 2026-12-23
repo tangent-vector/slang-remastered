@@ -16,6 +16,7 @@ This directory holds what the lexer has so far: the definition of the lexeme kin
   The classes nest: a class can be part of one other class, as `Whitespace` is part of `Trivia`, and a kind of the inner class is then a kind of the outer class as well.
 
 A lexeme kind or a lexeme class has the name of a nonterminal of the lexical grammar, and a class holds what the alternatives of its nonterminal name.
+The kinds of the class `Punctuation` are the exception: the grammar gives each of them as a spelling and has no nonterminal for it, so the kind has a name that describes the spelling, as `Underscore` does for `_`.
 
 ## The Schema of the Lexemes
 

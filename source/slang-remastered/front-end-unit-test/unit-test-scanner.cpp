@@ -108,6 +108,44 @@ SLANG_UNIT_TEST(scannerReadsLineComments, NoRenderApi)
     SLANG_CHECK(doesScannerRead("// /// text", LexemeKind::LineComment, "// /// text"));
 }
 
+// The test `scannerReadsIdentifiers` checks that an identifier is the whole run of
+// letters, digits and underscores at the start of a text, which ends before the first
+// other character or at the end of the text.
+//
+SLANG_UNIT_TEST(scannerReadsIdentifiers, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerRead("a", LexemeKind::Identifier, "a"));
+    SLANG_CHECK(doesScannerRead("a1", LexemeKind::Identifier, "a1"));
+    SLANG_CHECK(doesScannerRead("Zz_09", LexemeKind::Identifier, "Zz_09"));
+
+    // An identifier ends before the first character that cannot continue it. A byte of
+    // a character outside ASCII is such a character.
+    //
+    SLANG_CHECK(doesScannerRead("abc def", LexemeKind::Identifier, "abc"));
+    SLANG_CHECK(doesScannerRead("abc\n", LexemeKind::Identifier, "abc"));
+    SLANG_CHECK(doesScannerRead("abc//", LexemeKind::Identifier, "abc"));
+    SLANG_CHECK(doesScannerRead("caf\xC3\xA9", LexemeKind::Identifier, "caf"));
+
+    // An underscore can begin an identifier and can continue one.
+    //
+    SLANG_CHECK(doesScannerRead("_a", LexemeKind::Identifier, "_a"));
+    SLANG_CHECK(doesScannerRead("_1", LexemeKind::Identifier, "_1"));
+    SLANG_CHECK(doesScannerRead("__", LexemeKind::Identifier, "__"));
+    SLANG_CHECK(doesScannerRead("a_", LexemeKind::Identifier, "a_"));
+}
+
+// The test `scannerReadsUnderscore` checks that a single underscore that no letter,
+// digit or underscore follows is an underscore and not an identifier.
+//
+SLANG_UNIT_TEST(scannerReadsUnderscore, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerRead("_", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerRead("_ ", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerRead("_\n", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerRead("_ _", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerRead("_#", LexemeKind::Underscore, "_"));
+}
+
 // The test `scannerReadsNoLexemeFromOtherText` checks that the scanner reads nothing
 // from an empty text, and nothing from a text whose first character begins no lexeme
 // of a kind that the schema defines, whatever follows that character.
@@ -122,4 +160,8 @@ SLANG_UNIT_TEST(scannerReadsNoLexemeFromOtherText, NoRenderApi)
     //
     SLANG_CHECK(doesScannerReadNoLexeme("/"));
     SLANG_CHECK(doesScannerReadNoLexeme("/ /"));
+
+    // A digit begins no identifier.
+    //
+    SLANG_CHECK(doesScannerReadNoLexeme("1a"));
 }

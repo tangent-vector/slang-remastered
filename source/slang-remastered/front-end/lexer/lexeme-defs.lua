@@ -38,6 +38,10 @@
 -- nonterminal: `Whitespace` holds `HorizontalSpace` and `LineBreak` because the grammar
 -- has the production `Whitespace => HorizontalSpace | LineBreak`.
 --
+-- The kinds of `Punctuation` are the exception. The grammar gives each of them as a
+-- spelling and has no nonterminal for it, so the kind has a name that describes the
+-- spelling, as `Underscore` does for `_`.
+--
 -- A new definition can go at any position among the members of its class, because
 -- nothing depends on the order of the kinds within a class.
 --
@@ -50,6 +54,12 @@ local definitions = {
         { class = "Comment",
             { kind = "LineComment", description = "line comment" },
             { kind = "DocLineComment", description = "documentation line comment" },
+        },
+    },
+    { class = "Token",
+        { kind = "Identifier", description = "identifier" },
+        { class = "Punctuation",
+            { kind = "Underscore", description = "'_'" },
         },
     },
 }

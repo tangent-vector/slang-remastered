@@ -1,6 +1,8 @@
 // slang-remastered-scanner.cpp
 #include "slang-remastered/front-end/lexer/slang-remastered-scanner.h"
 
+#include "core/slang-char-util.h"
+
 //
 // # The Scanner
 //
@@ -23,6 +25,7 @@
 namespace SlangRemastered
 {
 
+using Slang::CharUtil;
 using Slang::Index;
 using Slang::UnownedStringSlice;
 
@@ -160,6 +163,69 @@ static ScannedLexeme scanLineOrDocLineComment(UnownedStringSlice text)
 }
 
 //
+// ## Identifiers
+//
+
+/// Is `character` a character that an identifier can begin with?
+///
+static bool isIdentifierStart(char character)
+{
+    // The production is:
+    //
+    //     IdentifierStart => [A-Za-z_]
+    //
+    if (CharUtil::isAlpha(character))
+        return true;
+    return character == '_';
+}
+
+/// Is `character` a character that an identifier can continue with?
+///
+static bool isIdentifierContinue(char character)
+{
+    // The productions are:
+    //
+    //     IdentifierContinue => IdentifierStart
+    //                        => [0-9]
+    //
+    if (isIdentifierStart(character))
+        return true;
+    return CharUtil::isDigit(character);
+}
+
+/// Read the identifier or the underscore at the start of `text`.
+///
+/// `text` must begin with a character that an identifier can begin with.
+///
+static ScannedLexeme scanIdentifierOrUnderscore(UnownedStringSlice text)
+{
+    // The productions are:
+    //
+    //     Identifier => (IdentifierStart IdentifierContinue*) - `_`
+    //
+    //     Punctuation => `_`
+    //
+    // Between them, the two productions match every sequence of one `IdentifierStart`
+    // and any number of `IdentifierContinue`. The longest lexeme that they match is
+    // therefore the whole run of characters that an identifier can continue with. The
+    // run includes the first character of the text, because every `IdentifierStart` is
+    // an `IdentifierContinue`.
+    //
+    SLANG_ASSERT(isIdentifierStart(text[0]));
+    const Index length = getRunLength(text, isIdentifierContinue);
+    const UnownedStringSlice spelling = text.head(length);
+
+    // The two productions divide those sequences by one test: a lexeme that is exactly
+    // `_` is an underscore, and every other lexeme is an identifier.
+    //
+    LexemeKind kind = LexemeKind::Identifier;
+    if (spelling == UnownedStringSlice::fromLiteral("_"))
+        kind = LexemeKind::Underscore;
+
+    return ScannedLexeme{kind, spelling};
+}
+
+//
 // ## Choosing the Lexeme Kind
 //
 
@@ -188,6 +254,11 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
     if (text.startsWith(UnownedStringSlice::fromLiteral("//")))
     {
         outLexeme = scanLineOrDocLineComment(text);
+        return true;
+    }
+    if (isIdentifierStart(firstCharacter))
+    {
+        outLexeme = scanIdentifierOrUnderscore(text);
         return true;
     }
 

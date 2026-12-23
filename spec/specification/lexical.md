@@ -175,7 +175,7 @@ Token :
 
 ```.lexical
 Identifier :
-    IdentifierStart IdentifierContinue*
+    (IdentifierStart IdentifierContinue*) - `_`
     ;
 
 IdentifierStart :
@@ -189,11 +189,14 @@ IdentifierContinue :
     | [0-9]
     ;
 ```
-TODO: **identifier**.
 
-The identifier consisting of a single underscore (`_`) is reserved by the language and must not be used by programs as a name in a declaration or binding.
+An **identifier** is a sequence of letters (`A` through `Z` and `a` through `z`), digits (`0` through `9`), and underscores (`_`, U+005F) that does not begin with a digit and that is not a single underscore.
 
-Note: There are no other fixed keywords or reserved words recognized by the lexical grammar.
+A single underscore is punctuation and not an *identifier*, and it may be used only where the grammar in this specification names it.
+
+Note: A sequence of two or more underscores, such as `__`, is an *identifier*, and so is an underscore followed by letters or digits, such as `_x`.
+
+Note: There are no fixed keywords or reserved words recognized by the lexical grammar.
 
 #### Literals [lex.token.lit]
 
@@ -383,6 +386,7 @@ Punctuation :
   | `...`   // ellipsis
   | `::`    // double colon, scope operator
   | `->`    // arrow
+  | `_`     // underscore
     ;
 
 Operator :
