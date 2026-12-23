@@ -71,6 +71,7 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 ## Dependencies
 
 - [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
+  It also supplies the registry of diagnostics, `slang-diagnostics.lua`, from which the build generates the diagnostic structs of the remastered front end.
 - `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
@@ -79,13 +80,13 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 
 ## Decomposition
 
-| Directory                           | Target                                 | Services                                                                     |
-| ----------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
-| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.             |
-| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end.        |
-| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                         |
-| One file of `../slang/`             | `slang-remastered-diagnostic-infos`    | Define the `DiagnosticInfo` objects for a binary without the common objects. |
-| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers.        |
+| Directory                           | Target                                 | Services                                                                                             |
+| ----------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end, and declare its diagnostic structs. Intended: compile a module from source code. |
+| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end.                                |
+| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                                                 |
+| One file of `../slang/`             | `slang-remastered-diagnostic-infos`    | Define the `DiagnosticInfo` objects for a binary without the common objects.                         |
+| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers.                                |
 
 ## Tests
 

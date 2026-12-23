@@ -233,6 +233,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             core
             unit-test
             slang-remastered-front-end
+            slang-remastered-fiddle-output
             slang-fiddle-output
             slang-remastered-diagnostic-infos
         FOLDER remastered
