@@ -52,18 +52,37 @@ python tools/run-tests/run-tests.py tests/diagnostics/break
 `run-tests` can be started from any directory.
 It works from the root of the repository, so a relative path on its command line is relative to that root.
 
-| Option              | Meaning                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `--bin-dir DIR`     | The directory of the executables to test. The default is `build/Release/bin`.                              |
-| `--filecheck PATH`  | The `FileCheck` executable of LLVM. Without this option, the tests that need `FileCheck` are not checked.  |
-| `--manifest PATH`   | The test manifest to use. The default is `tests/manifest.tsv`, if that file exists.                        |
-| `--jobs N`          | The number of test files to work on at the same time, at least 1. The default is the number of processors. |
-| `--timeout SECONDS` | How long one run of a tool may take before its test fails. The default is 300.                             |
-| `-v`, `--verbose`   | Report every test, and not only the tests that fail.                                                       |
+| Option                    | Meaning                                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--bin-dir DIR`           | The directory of the executables to test. The default is `build/Release/bin`.                                                                                                                                 |
+| `--expect-front-end NAME` | The name of the front end that the `slangc` to test must report. Without this option, a run tests whichever front end that `slangc` reports. See [Which Front End a Run Tests](#which-front-end-a-run-tests). |
+| `--filecheck PATH`        | The `FileCheck` executable of LLVM. Without this option, the tests that need `FileCheck` are not checked.                                                                                                     |
+| `--manifest PATH`         | The test manifest to use. The default is `tests/manifest.tsv`, if that file exists.                                                                                                                           |
+| `--jobs N`                | The number of test files to work on at the same time, at least 1. The default is the number of processors.                                                                                                    |
+| `--timeout SECONDS`       | How long one run of a tool may take. A test whose tool takes longer fails, and a run whose `slangc` takes longer when asked for the name of its front end does not start. The default is 300.                 |
+| `-v`, `--verbose`         | Report every test, and not only the tests that fail.                                                                                                                                                          |
 
 `FileCheck` is a tool of the LLVM project, and it is not part of this repository.
 A build of LLVM that includes its utilities installs `FileCheck` in the `bin` directory of LLVM.
 The option `--filecheck` must name that program: a reimplementation of `FileCheck` in another language is not guaranteed to accept the same check lines.
+
+## Which Front End a Run Tests
+
+The compiler has two front ends, which [`source/slang-remastered/slang-remastered.md`](../../source/slang-remastered/slang-remastered.md) describes, and the build makes a `slangc` for each of them, in a directory of its own.
+A run tests the front end of its `slangc`, which is the `slangc` in the directory that `--bin-dir` names.
+
+Before the first test, a run asks its `slangc` for the name of that front end: a `slangc` whose command line has the argument `-print-front-end` prints the name, `legacy` or `remastered`, and compiles nothing.
+The report of the run begins with a line that gives the name.
+
+To make sure that a run tests one front end and not the other, name that front end with the option `--expect-front-end`.
+The run then does not start when its `slangc` reports another name:
+
+```bash
+python tools/run-tests/run-tests.py --bin-dir build/remastered/Release/bin --expect-front-end remastered
+```
+
+With or without the option, a run does not start when it gets no name of a front end from its `slangc`, because the report of the run could not say which front end its results are for.
+A run gets no name from a `slangc` that does not know the argument, for example, or from a `slangc` that runs for longer than `--timeout` allows.
 
 ## Test Files and Directives
 
@@ -218,10 +237,12 @@ Nothing checks this rule.
 
 ## The Report
 
-A run prints the name of each test that fails, with the command line of the test and the reason for the failure, and then the totals.
+The report of a run begins with a line that names the `slangc` of the run and the front end that the `slangc` reports.
+After that line, a run prints the name of each test that fails, with the command line of the test and the reason for the failure, and then the totals.
 A report looks like this:
 
 ```text
+build/Release/bin/slangc reports the front end 'legacy'.
 FAILED tests/diagnostics/break-outside-loop.slang
     Command line: build/Release/bin/slangc -treat-stdout-as-console -O0 tests/diagnostics/break-outside-loop.slang -enable-machine-readable-diagnostics
     The exit code is 0, and the test expects 2.
@@ -287,6 +308,7 @@ The unit tests need no GPU.
 A few of them run `slangc`, to establish that it honors `-treat-stdout-as-console`, and they are skipped when `build/Release/bin` has no `slangc`.
 They are the only tests of that argument: `slang-test` cannot pass it as the first argument of `slangc`, because it either compiles without `slangc` or puts arguments of its own in front of the arguments of a directive.
 No unit test runs `FileCheck`.
+No unit test runs `slangc` with the argument `-print-front-end` either: the tests that [`source/slang-remastered/slang-remastered.md`](../../source/slang-remastered/slang-remastered.md) lists under "Tests" establish what each `slangc` prints for it.
 
 Nothing in the repository starts `run-tests` or its unit tests automatically.
 A change to `run-tests`, or to how `slangc` treats `-treat-stdout-as-console`, needs a run of both by hand.

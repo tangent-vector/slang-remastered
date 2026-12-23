@@ -34,13 +34,20 @@ from manifest import (
     read_manifest,
 )
 from textfiles import read_text_file, split_like_slang_test, strip_spaces_and_tabs
-from tooloutput import describe_command_line, has_both_check_options
+from tooloutput import (
+    SUCCESS_EXIT_CODE,
+    describe_command_line,
+    format_tool_output,
+    has_both_check_options,
+    run_tool,
+)
 
 #
 # # How a Run Is Organized
 #
-# A run has four steps:
+# A run has five steps:
 #
+# - Ask `slangc` which front end it has (`ask_slangc_for_front_end_name`).
 # - Find the test files (`find_test_files`), without those that the run leaves
 #   out because of the manifest (the `manifest` module).
 # - Parse the directives of each file (the `directives` module). Each directive
@@ -50,7 +57,7 @@ from tooloutput import describe_command_line, has_both_check_options
 #   is, the `slangc` module holds the functions of the commands that run
 #   `slangc`, and the `tooloutput` module holds what commands share: running a
 #   tool and checking its output, for which it uses the `annotations` module.
-# - Report the outcome of each test, and the totals (`Report`).
+# - Report the front end, the outcome of each test, and the totals (`Report`).
 #
 # The whole run has the root of the repository as its working directory. The
 # paths of the test files are relative to it, the tools that a test starts
@@ -208,6 +215,42 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return _RUN_NOT_COMPLETED_EXIT_CODE
 
+    # The build makes a `slangc` for each front end of the compiler, in two
+    # directories, and `--bin-dir` can name either of them, or any other
+    # directory. The path of a directory does not establish the front end of
+    # its `slangc`, so we ask the `slangc` of the run for the name before the
+    # first test. A run whose `slangc` gives no name stops here, with or
+    # without `--expect-front-end`, because its report could not say which
+    # front end its results are for.
+    #
+    try:
+        front_end_name = ask_slangc_for_front_end_name(settings)
+    except FrontEndNameError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+    # A command line that has `--expect-front-end` is meant for one front end,
+    # and its run stops here when `slangc` reports another. Without the option,
+    # a run tests whichever front end `slangc` reports.
+    #
+    expected_front_end_name = command_line_options.expect_front_end
+    if (
+        expected_front_end_name is not None
+        and front_end_name != expected_front_end_name
+    ):
+        print(
+            f"error: '{slangc_path}' reports the front end '{front_end_name}', and "
+            f"--expect-front-end names '{expected_front_end_name}'.",
+            file=sys.stderr,
+        )
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
+    # The report begins with the name, so that it says which front end the
+    # results after it are for.
+    #
+    report = Report(is_verbose=command_line_options.verbose)
+    report.print_front_end(slangc_path, front_end_name)
+
     selected_files = find_test_files(command_line_options.prefixes)
     tested_files = [
         file_path
@@ -220,7 +263,6 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
     # busy. `map` gives the results in the order of the files, which keeps the
     # report in the same order from one run to the next.
     #
-    report = Report(is_verbose=command_line_options.verbose)
     with concurrent.futures.ThreadPoolExecutor(command_line_options.jobs) as pool:
         results_of_files = pool.map(
             lambda file_path: run_tests_of_file(file_path, settings), tested_files
@@ -274,6 +316,13 @@ def _parse_command_line(arguments: list[str]) -> argparse.Namespace:
         metavar="DIR",
         default=DEFAULT_BIN_DIRECTORY,
         help="the directory of the executables to test (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--expect-front-end",
+        metavar="NAME",
+        help="the name of the front end that the slangc to test must report, such "
+        "as remastered. Without it, a run tests whichever front end that slangc "
+        "reports.",
     )
     parser.add_argument(
         "--filecheck",
@@ -381,6 +430,91 @@ def _read_dispositions(manifest_path: str | None) -> dict[str, str]:
     if os.path.isfile(DEFAULT_MANIFEST_PATH):
         return read_manifest(Path(DEFAULT_MANIFEST_PATH))
     return {}
+
+
+# The argument that makes `slangc` print the name of its front end, and compile
+# nothing. `printFrontEndNameIfRequested` in `source/slangc/main.cpp` implements
+# and documents it.
+#
+_PRINT_FRONT_END_ARGUMENT = "-print-front-end"
+
+# The whole standard output of a `slangc` that prints the name of its front
+# end: the name, which is not empty, and a line feed. The pattern does not
+# check the form of a name. `FrontEndDesc::name` in
+# `source/slang/slang-front-end.h` states that form, and we do not state it a
+# second time here.
+#
+_FRONT_END_NAME_LINE = re.compile(r"(.+)\n")
+
+
+class FrontEndNameError(Exception):
+    """The error that `ask_slangc_for_front_end_name` reports when it gets no
+    name of a front end from a `slangc`."""
+
+
+def ask_slangc_for_front_end_name(settings: RunSettings) -> str:
+    """Ask the `slangc` of a run for the name of its front end.
+
+    The build makes a `slangc` for each front end of the compiler, as
+    `source/slang-remastered/slang-remastered.md` describes. With the argument
+    `-print-front-end`, each of them prints the name of its front end, such as
+    `legacy`, and its exit code is 0. A `slangc` that does not know the
+    argument reports an unknown option instead, and its exit code is not 0.
+
+    This function runs the `slangc` of the run, `settings.slangc_path`, with
+    that argument, and returns the name: the one line of the standard output of
+    the `slangc`, as `run_tool` gives that output, without the line feed and
+    otherwise unchanged. The function does not compare the name with the names
+    that the project gives its front ends, and what the `slangc` writes to its
+    standard error does not change the result. The function starts
+    `settings.slangc_path` as it is: a relative path that has a directory part
+    is relative to the working directory, and a path that is only a file name
+    is a program that the platform searches for.
+
+    Raises `FrontEndNameError` when `slangc` takes longer than
+    `settings.timeout_in_seconds`, when its exit code is not 0, or when its
+    standard output is anything but one line that is not empty and that ends
+    with a line feed. Raises `OSError` when `slangc` cannot be started.
+    """
+    command_line = [str(settings.slangc_path), _PRINT_FRONT_END_ARGUMENT]
+    message_start = (
+        f"'{settings.slangc_path}' with the argument {_PRINT_FRONT_END_ARGUMENT}"
+    )
+
+    # `run_tool` stops a `slangc` that takes longer than the settings allow. We
+    # take the name only from a `slangc` that finishes, and do not look at what
+    # a stopped `slangc` wrote. Our error names the `slangc`, the argument and
+    # the time, as the `subprocess.TimeoutExpired` does, and replaces it. A
+    # `slangc` that cannot be started is an error of the machine, as any tool
+    # that cannot be started is, and we let its `OSError` pass to the caller.
+    #
+    try:
+        output = run_tool(command_line, settings)
+    except subprocess.TimeoutExpired as expired:
+        message = f"{message_start} did not finish within {expired.timeout} seconds."
+        raise FrontEndNameError(message) from None
+
+    # Both checks of the output report the same error.
+    #
+    error = FrontEndNameError(
+        f"{message_start} did not print the name of its front end. It gave this "
+        f"output:\n{format_tool_output(output)}"
+    )
+
+    # We take the name only from a `slangc` that succeeds. A `slangc` that
+    # fails can also write one line to its standard output, such as the message
+    # of an internal compiler error, and that line is not the name.
+    #
+    if output.exit_code != SUCCESS_EXIT_CODE:
+        raise error
+
+    # The standard output must then be the name and a line feed. We do not
+    # guess at a name in a standard output of any other form.
+    #
+    name_line = _FRONT_END_NAME_LINE.fullmatch(output.standard_output)
+    if name_line is None:
+        raise error
+    return name_line.group(1)
 
 
 def find_test_files(prefixes: list[str]) -> list[str]:
@@ -666,7 +800,9 @@ def _may_read_expected_file(directive: Directive) -> bool:
 
 
 class Report:
-    """The report of a run: a line for each test that needs one, and the totals."""
+    """The report of a run: a line that names the `slangc` of the run and the
+    front end that the `slangc` reports, a line for each test that needs one,
+    and the totals."""
 
     def __init__(self, is_verbose: bool):
         """Start an empty report.
@@ -677,6 +813,14 @@ class Report:
         self._is_verbose = is_verbose
         self._counts = collections.Counter()
         self._not_run_reasons = collections.Counter()
+
+    def print_front_end(self, slangc_path: Path, front_end_name: str) -> None:
+        """Print the line that the report begins with: the `slangc` that the
+        run tests, and the name of the front end that the `slangc` reports."""
+        # We flush after the line, so that a person who watches a long run sees
+        # at once which front end the run tests.
+        #
+        print(f"{slangc_path} reports the front end '{front_end_name}'.", flush=True)
 
     def count_and_print_result(self, test_name: str, result: TestResult) -> None:
         """Count the result of a test, and print the lines that the report has

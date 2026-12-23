@@ -5,12 +5,58 @@ import io
 import os
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import runner
 from command import Outcome, TestResult
 from directives import parse_directives
 from fixtures import SETTINGS, TemporaryDirectoryTestCase
+from tooloutput import ToolOutput
+
+
+class AskingSlangcForTheNameOfItsFrontEnd(unittest.TestCase):
+    """`ask_slangc_for_front_end_name` returns the name that `slangc` prints,
+    and raises `FrontEndNameError` when it gets no name from `slangc`."""
+
+    def _ask_slangc(self, output: ToolOutput) -> str:
+        """Ask for the name of the front end of a `slangc` whose output is
+        `output`.
+
+        No tool runs: the function that would run `slangc` returns `output`.
+        """
+        with mock.patch.object(runner, "run_tool", return_value=output):
+            return runner.ask_slangc_for_front_end_name(SETTINGS)
+
+    def test_slangc_gets_the_argument_that_asks_for_the_name(self):
+        output = ToolOutput(0, "", "legacy\n")
+        with mock.patch.object(runner, "run_tool", return_value=output) as run_tool:
+            runner.ask_slangc_for_front_end_name(SETTINGS)
+        run_tool.assert_called_once_with(
+            [str(SETTINGS.slangc_path), "-print-front-end"], SETTINGS
+        )
+
+    def test_name_is_the_line_that_slangc_prints(self):
+        self.assertEqual(
+            self._ask_slangc(ToolOutput(0, "", "remastered\n")), "remastered"
+        )
+
+    def test_line_that_a_failing_slangc_prints_is_not_a_name(self):
+        with self.assertRaises(runner.FrontEndNameError) as raised:
+            self._ask_slangc(ToolOutput(1, "", "legacy\n"))
+        self.assertIn("legacy", str(raised.exception))
+
+    def test_no_name_from_a_slangc_that_takes_too_long(self):
+        expired = subprocess.TimeoutExpired(cmd=["slangc"], timeout=1)
+        with mock.patch.object(runner, "run_tool", side_effect=expired):
+            with self.assertRaises(runner.FrontEndNameError):
+                runner.ask_slangc_for_front_end_name(SETTINGS)
+
+    def test_only_one_line_with_text_and_a_line_feed_is_a_name(self):
+        for standard_output in ("", "\n", "legacy", "legacy\nremastered\n"):
+            with self.subTest(standard_output=standard_output):
+                with self.assertRaises(runner.FrontEndNameError):
+                    self._ask_slangc(ToolOutput(0, "", standard_output))
 
 
 class FindingTestFiles(TemporaryDirectoryTestCase):
@@ -288,8 +334,9 @@ class FindingProblemsOfADirective(TemporaryDirectoryTestCase):
 
 
 class ReportingResults(unittest.TestCase):
-    """A `Report` prints a line for each test that needs one, and the totals
-    of the run."""
+    """A `Report` prints the line that names the `slangc` of the run and its
+    front end, a line for each test that needs one, and the totals of the
+    run."""
 
     def _capture_report(self, is_verbose: bool) -> str:
         """Capture what a report prints for one test of each outcome, with two
@@ -317,6 +364,22 @@ class ReportingResults(unittest.TestCase):
                 report.count_and_print_result(test_name, result)
             report.print_totals(left_out_file_count=3)
         return printed.getvalue()
+
+    def test_first_line_names_the_slangc_and_its_front_end(self):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            runner.Report(is_verbose=False).print_front_end(Path("slangc"), "legacy")
+        self.assertEqual(printed.getvalue(), "slangc reports the front end 'legacy'.\n")
+
+    def test_first_line_is_flushed(self):
+        # The stream records which of its methods the report calls.
+        #
+        printed = mock.Mock(wraps=io.StringIO())
+        with contextlib.redirect_stdout(printed):
+            runner.Report(is_verbose=False).print_front_end(
+                SETTINGS.slangc_path, "legacy"
+            )
+        printed.flush.assert_called()
 
     def test_report_names_the_failed_tests_and_gives_the_totals(self):
         self.assertEqual(
@@ -373,9 +436,11 @@ class ReportingResults(unittest.TestCase):
         self.assertEqual(lines[101], "    ... (50 more lines)")
 
 
-class ExitCodeOfARun(TemporaryDirectoryTestCase):
+class ExitCodeAndReportOfARun(TemporaryDirectoryTestCase):
     """`main` returns 0 for a run without a failed test, 1 for a run with one,
-    and 2 for a run that could not start or could not finish."""
+    and 2 for a run that could not start or could not finish. The report of a
+    run that starts begins with the line that names its `slangc` and the front
+    end that the `slangc` reports."""
 
     def setUp(self):
         super().setUp()
@@ -394,10 +459,21 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def _call_main(self, arguments: list[str]) -> tuple[int, str]:
+        # No test of the class has a `slangc` that can be run, so the tests
+        # replace the function that would ask it for the name of its front end.
+        # A test can change what the replacement does.
+        #
+        patch = mock.patch.object(
+            runner, "ask_slangc_for_front_end_name", return_value="legacy"
+        )
+        self._ask_slangc_for_front_end_name = patch.start()
+        self.addCleanup(patch.stop)
+
+    def _call_main(self, arguments: list[str]) -> ToolOutput:
         """Call `main` with the given arguments.
 
-        Returns the exit code, and what the run wrote to its standard error. A
+        Returns the exit code of the run, and what the run wrote to its
+        standard error and to its standard output, as the output of a tool. A
         command line that `main` cannot use counts as a run with the exit code
         that `main` raises `SystemExit` with.
         """
@@ -415,13 +491,27 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
                 exit_code = runner.main(arguments)
             except SystemExit as error:
                 exit_code = error.code
-        return exit_code, standard_error.getvalue()
 
-    def _run_one_file(self, results_of_file: list | Exception) -> tuple[int, str]:
+        # The stream wrote each line feed as the line ending of the platform,
+        # and reading the stream from its start turns each one back.
+        #
+        standard_output.seek(0)
+        return ToolOutput(
+            exit_code=exit_code,
+            standard_error=standard_error.getvalue(),
+            standard_output=standard_output.read(),
+        )
+
+    def _run_one_file(
+        self,
+        results_of_file: list | Exception,
+        further_arguments: tuple[str, ...] = (),
+    ) -> ToolOutput:
         """Call `main` for a run whose one test file has the given results,
         or cannot be tested because of the given exception.
 
-        Returns what `_call_main` returns.
+        `further_arguments` follow the options `--bin-dir` and `--manifest` on
+        the command line. Returns what `_call_main` returns.
         """
         # The run gets a directory with a file that has the name of the
         # compiler, and a manifest without rows, so that it does not depend on
@@ -430,6 +520,7 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
         self._write_file(runner.get_executable_name("slangc"))
         manifest_path = self._write_file("manifest.tsv", "path\tdisposition\treasons\n")
         arguments = ["--bin-dir", str(self._directory), "--manifest", manifest_path]
+        arguments += further_arguments
 
         with mock.patch.object(
             runner, "run_tests_of_file", side_effect=[results_of_file]
@@ -437,7 +528,7 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
             return self._call_main(arguments)
 
     def test_run_without_a_failed_test(self):
-        exit_code, _ = self._run_one_file(
+        output = self._run_one_file(
             [
                 ("tests/a.slang", TestResult(Outcome.PASSED)),
                 (
@@ -446,25 +537,50 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
                 ),
             ]
         )
-        self.assertEqual(exit_code, 0)
+        self.assertEqual(output.exit_code, 0)
 
     def test_run_with_a_failed_test(self):
-        exit_code, _ = self._run_one_file(
+        output = self._run_one_file(
             [("tests/a.slang", TestResult(Outcome.FAILED, "details"))]
         )
-        self.assertEqual(exit_code, 1)
+        self.assertEqual(output.exit_code, 1)
 
     def test_run_that_cannot_finish(self):
-        exit_code, standard_error = self._run_one_file(OSError("the file is gone"))
-        self.assertEqual(exit_code, 2)
-        self.assertIn("the file is gone", standard_error)
+        output = self._run_one_file(OSError("the file is gone"))
+        self.assertEqual(output.exit_code, 2)
+        self.assertIn("the file is gone", output.standard_error)
 
     def test_run_without_a_compiler(self):
-        exit_code, standard_error = self._call_main(
-            ["--bin-dir", self._get_path("missing")]
+        output = self._call_main(["--bin-dir", self._get_path("missing")])
+        self.assertEqual(output.exit_code, 2)
+        self.assertIn("slangc", output.standard_error)
+
+    def test_first_line_of_the_report_of_a_run_names_the_front_end_of_its_slangc(self):
+        output = self._run_one_file([])
+        slangc_path = self._directory / runner.get_executable_name("slangc")
+        self.assertEqual(output.exit_code, 0)
+        self.assertEqual(
+            output.standard_output.split("\n")[0],
+            f"{slangc_path} reports the front end 'legacy'.",
         )
-        self.assertEqual(exit_code, 2)
-        self.assertIn("slangc", standard_error)
+
+    def test_run_whose_slangc_reports_the_expected_front_end(self):
+        output = self._run_one_file([], ("--expect-front-end", "legacy"))
+        self.assertEqual(output.exit_code, 0)
+
+    def test_run_whose_slangc_reports_another_front_end_than_expected(self):
+        output = self._run_one_file([], ("--expect-front-end", "remastered"))
+        self.assertEqual(output.exit_code, 2)
+        self.assertIn("'legacy'", output.standard_error)
+        self.assertIn("'remastered'", output.standard_error)
+
+    def test_run_whose_slangc_does_not_print_the_name_of_its_front_end(self):
+        self._ask_slangc_for_front_end_name.side_effect = runner.FrontEndNameError(
+            "slangc printed no name"
+        )
+        output = self._run_one_file([])
+        self.assertEqual(output.exit_code, 2)
+        self.assertEqual(output.standard_error, "error: slangc printed no name\n")
 
     def test_command_line_that_cannot_be_used(self):
         for arguments in (
@@ -475,9 +591,9 @@ class ExitCodeOfARun(TemporaryDirectoryTestCase):
             ["--timeout", "inf"],
         ):
             with self.subTest(arguments=arguments):
-                exit_code, standard_error = self._call_main(arguments)
-                self.assertEqual(exit_code, 2)
-                self.assertIn(arguments[1], standard_error)
+                output = self._call_main(arguments)
+                self.assertEqual(output.exit_code, 2)
+                self.assertIn(arguments[1], output.standard_error)
 
 
 if __name__ == "__main__":
