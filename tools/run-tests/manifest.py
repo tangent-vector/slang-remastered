@@ -6,9 +6,12 @@ test suite keep. A row of it gives the path of a test file, a word that is the
 
 ```
 path<TAB>disposition<TAB>reasons
-tests/a.slang<TAB>keep<TAB>
-tests/b.slang<TAB>deferred<TAB>autodiff
+tests/a.slang<TAB>keep<TAB>as-is
+tests/b.slang<TAB>deferred<TAB>cut-autodiff
 ```
+
+`docs/remastered/tests.md` describes `tests/manifest.tsv`, the manifest of the
+fork, and defines the reason codes that its rows give as their reasons.
 
 `run-tests` takes one fact from a manifest. Two dispositions mark a file whose
 tests the compiler is not meant to pass: `deferred`, when it is expected to pass
