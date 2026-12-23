@@ -138,6 +138,26 @@ if(SLANG_ENABLE_SLANGC)
 endif()
 
 #
+# The `DiagnosticInfo` objects, for a binary without the common objects
+#
+# `source/slang/slang-diagnostic-infos.cpp` defines the `DiagnosticInfo` object of each
+# diagnostic. That file is one of the common objects, so the remastered library holds the
+# definitions. The static library `slang-remastered-diagnostic-infos` compiles the file a
+# second time, for a binary that links the front end without the common objects. The
+# comment at the top of `source/slang/slang-diagnostic-infos.h` says what the build of
+# such a binary needs, and what follows from a second copy of each object.
+#
+slang_add_target(
+    ${slang_SOURCE_DIR}/source/slang
+    STATIC
+    TARGET_NAME slang-remastered-diagnostic-infos
+    EXPLICIT_SOURCE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
+    LINK_WITH_PRIVATE core compiler-core slang-fiddle-output
+    EXCLUDE_FROM_ALL
+    FOLDER remastered
+)
+
+#
 # The unit tests of the remastered front end
 #
 # The `slang-remastered-front-end-unit-test` target builds the sources of
@@ -145,15 +165,23 @@ endif()
 # `slang-remastered.md` says why those tests have an executable of their own.
 #
 # The executable links the front end, and the `unit-test` object library, which defines
-# the registry of the unit tests of an executable. The condition below is the one under
-# which `tools/CMakeLists.txt` defines `unit-test`.
+# the registry of the unit tests of an executable. It links neither compiler library, so
+# it takes the `DiagnosticInfo` objects from `slang-remastered-diagnostic-infos`, and it
+# links `slang-fiddle-output` for the include directory of the declarations that the build
+# generates for those objects. The condition below is the one under which
+# `tools/CMakeLists.txt` defines `unit-test`.
 #
 if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     slang_add_target(
         front-end-unit-test
         EXECUTABLE
         TARGET_NAME slang-remastered-front-end-unit-test
-        LINK_WITH_PRIVATE core unit-test slang-remastered-front-end
+        LINK_WITH_PRIVATE
+            core
+            unit-test
+            slang-remastered-front-end
+            slang-fiddle-output
+            slang-remastered-diagnostic-infos
         FOLDER remastered
     )
 endif()

@@ -74,16 +74,18 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 - `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
+- `source/slang/slang-diagnostic-infos.cpp` defines the `DiagnosticInfo` object of each diagnostic, and `CMakeLists.txt` in this directory compiles it a second time, into a static library.
 - `tools/unit-test/` supplies the macros with which a unit test is defined, and the registry that holds the unit tests of an executable.
 
 ## Decomposition
 
-| Directory                           | Target                                 | Services                                                              |
-| ----------------------------------- | -------------------------------------- | --------------------------------------------------------------------- |
-| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.      |
-| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end. |
-| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                  |
-| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers. |
+| Directory                           | Target                                 | Services                                                                     |
+| ----------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.             |
+| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end.        |
+| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                         |
+| One file of `../slang/`             | `slang-remastered-diagnostic-infos`    | Define the `DiagnosticInfo` objects for a binary without the common objects. |
+| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers.        |
 
 ## Tests
 
@@ -128,7 +130,9 @@ The unit tests need two things of the binary that holds them:
 Each binary that holds the project's other unit tests links the legacy library: the shared libraries `slang-unit-test` and `gfx-unit-test` that `slang-test` loads, and the executable `slang-static-unit-test` that exists only in a build that links the compiler statically.
 The unit tests of the front end therefore have an executable of their own.
 
-The executable links what the target of the front end links, `core` and `compiler-core`, and nothing else of the compiler.
+The executable links `core` and `compiler-core`, which the target of the front end links, and `slang-remastered-diagnostic-infos`.
+That static library defines the `DiagnosticInfo` object of each diagnostic, which the remastered library has in the common objects, so that a unit test can refer to the object of a diagnostic.
+The executable links nothing else of the compiler.
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.

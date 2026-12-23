@@ -57,6 +57,7 @@ Nothing checks the whole list mechanically.
 That does not enforce the list: `compiler-core` owns more headers than the list names, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
 A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
 `slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
+The `DiagnosticInfo` objects of `source/slang/slang-diagnostic-infos.h` are not such a thing, because the executable links a static library that defines them a second time.
 
 ## Decomposition and Ownership
 
