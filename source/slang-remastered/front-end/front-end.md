@@ -4,9 +4,10 @@ The remastered front end is the front end that the contributors to Slang Remaste
 Its task is to turn the source code of a module into IR.
 It cannot compile source code yet.
 The one service that it provides at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
-Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md).
+Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md) and [the form in which a node schema is written](schema/schema.md).
 It also declares the structs through which it is to report diagnostics, as [Diagnostics](#diagnostics) describes.
 The lexer can so far scan the lexeme at the start of a text for some kinds of lexeme, and no service uses it yet.
+No node schema is written in that form yet.
 
 ## The Boundary Around the Front End
 
@@ -37,8 +38,8 @@ An _allowed header_ is a header at or under an allowed path.
 The comment on an entry says what the front end is expected to need the entry for, and does not narrow the permission.
 
 The build of the front end runs `slang-fiddle`, the tool of `tools/slang-fiddle/`, which generates code from the front end's text templates, as [Generated Code](#generated-code) describes.
-A text template of the front end may load a Lua file of this directory.
-It may load a Lua file of another directory only when this section names that file, and only a file under `source/`, as [Generated Code](#generated-code) requires of every Lua file that a text template loads.
+A text template of the front end may load a Lua file under this directory.
+It may load a Lua file that is not under this directory only when this section names that file, and only a file under `source/`, as [Generated Code](#generated-code) requires of every Lua file that a text template loads.
 This section names three such files, all in `source/slang/`, which a text template may load directly or through another Lua file:
 
 - `slang-rich-diagnostics.h.lua` returns diagnostic definitions in the processed form from which the build generates the [diagnostic structs](#diagnostics) of the front end.
@@ -59,7 +60,7 @@ Each of the following exclusions has a reason:
 - The front end does not use the IR yet, because it does not produce IR yet.
   The change that makes the front end build IR adds the IR's headers to the list.
 
-A change that needs the front end to use something else adds it in the same change, with its purpose: a header as an entry of the list, and a Lua file of another directory in the paragraph above about text templates.
+A change that needs the front end to use something else adds it in the same change, with its purpose: a header as an entry of the list, and a Lua file that is not under this directory in the paragraph above about text templates.
 
 A test checks the files of the front end against the list.
 The CTest test `slang-remastered-front-end-passes-check-of-uses` runs the script `extras/check-remastered-front-end-uses.py` on the `.h`, `.cpp`, and `.mm` files under this directory, and [the description of the remastered library](../slang-remastered.md#tests) says when that test exists and how a contributor runs it.
@@ -183,4 +184,5 @@ The structs of `SlangRemastered::Diagnostics` have neither yet.
 `slang-remastered-front-end-imported-names.h` is the [imported-names header](#what-the-front-end-may-use).
 `slang-remastered-diagnostics.h` declares the diagnostic structs, and `slang-remastered-diagnostics.lua` describes the structs to the template in that header.
 `lexer/` holds [the lexer](lexer/lexer.md), whose task is to divide source code into lexemes.
+`schema/` holds `slang-remastered-node-schema.lua`, which defines the form in which a node schema is written, and [`schema/schema.md`](schema/schema.md) says what a node schema is.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
