@@ -71,6 +71,8 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 ## Dependencies
 
 - [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
+- The compiler also supplies `source/slang/slang-diagnostic-infos.h` and `source/slang/slang-diagnostic-infos.cpp`, which declare and define the `DiagnosticInfo` object of each diagnostic: the front end may include the header, and `CMakeLists.txt` in this directory compiles the source file again, into the executable of the unit tests.
+  The compiler supplies `slang-fiddle-output` as well: a target that links it gets the include directory of the code that `slang-fiddle` generates from the `.h` and `.cpp` files of `source/slang/`, and the build generates that code before it compiles the target.
 - `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
@@ -128,7 +130,10 @@ The unit tests need two things of the binary that holds them:
 Each binary that holds the project's other unit tests links the legacy library: the shared libraries `slang-unit-test` and `gfx-unit-test` that `slang-test` loads, and the executable `slang-static-unit-test` that exists only in a build that links the compiler statically.
 The unit tests of the front end therefore have an executable of their own.
 
-The executable links what the target of the front end links, `core` and `compiler-core`, and nothing else of the compiler.
+The executable links what the target of the front end links: `core`, `compiler-core`, and `slang-fiddle-output`.
+Because of `slang-fiddle-output`, the build runs `slang-fiddle` over the `.h` and `.cpp` files of `source/slang/`, the legacy front end's included, before it compiles the executable.
+`source/slang/slang-diagnostic-infos.cpp` is the only file of `source/slang/` that the build compiles into the executable.
+That file defines the `DiagnosticInfo` objects, which [the front end may refer to](front-end/front-end.md#what-the-front-end-may-use), and the executable links no compiler library that would supply the definitions.
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.

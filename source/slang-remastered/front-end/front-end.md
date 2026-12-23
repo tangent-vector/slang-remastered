@@ -35,6 +35,9 @@ The front end may include these headers:
 - The front end may include `source/compiler-core/slang-source-loc.h`, for source locations, source files, and the source manager.
 - The front end may include `source/compiler-core/slang-diagnostic-sink.h` and `source/compiler-core/slang-rich-diagnostics-render.h`, for diagnostic sinks and for the `GenericDiagnostic` form in which a sink takes a diagnostic.
 - The front end may include `source/compiler-core/slang-core-diagnostics.h`, for the lexer's existing diagnostics, so that the front end can report the same conditions under the same identifiers.
+- The front end may include `source/slang/slang-diagnostic-infos.h`, for the `DiagnosticInfo` object of each diagnostic, so that the front end can report a diagnostic under the code, the severity, and the name that the rest of the compiler gives it.
+  That header includes no other header of `source/slang/`.
+  Once the front end refers to a `DiagnosticInfo` object, a binary that links the front end needs the definitions of `source/slang/slang-diagnostic-infos.cpp`: the remastered library has them in the common objects, and the build of a binary without the common objects has to compile that file into the binary and to link `slang-fiddle-output`, for the generated code that the file includes.
 - The front end may include `source/compiler-core/slang-name.h`, for names and name pools.
 - The front end may include `include/slang.h`, for result codes and enumerations.
 
@@ -53,10 +56,11 @@ Each of the following exclusions has a reason:
 A change that needs the front end to use something else adds an item to the first list in the same change, with its purpose.
 
 Nothing checks the whole list mechanically.
-`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`.
-That does not enforce the list: `compiler-core` owns more headers than the list names, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
+`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and one more target, `slang-fiddle-output`, for the declarations that `slang-fiddle` generates for `slang-diagnostic-infos.h`.
+That does not enforce the list: `compiler-core` owns more headers than the list names, `slang-fiddle-output` gives the include directory of the code that `slang-fiddle` generates from every `.h` and `.cpp` file of `source/slang/`, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
 A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
 `slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
+The linker does not report a use of a `DiagnosticInfo` object, which the list allows, because the build compiles `source/slang/slang-diagnostic-infos.cpp` into the executable.
 
 ## Decomposition and Ownership
 

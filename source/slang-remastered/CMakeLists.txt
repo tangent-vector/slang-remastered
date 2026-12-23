@@ -51,14 +51,16 @@ endforeach()
 # The front end is a static library, so that it is a unit that another library could link.
 # `front-end/front-end.md` lists the headers that the front end may use, and the target
 # links the two libraries that own the listed headers of `source/core` and
-# `source/compiler-core`. Nothing in the build enforces the list.
+# `source/compiler-core`. It links `slang-fiddle-output` for the declarations that the build
+# generates for `source/slang/slang-diagnostic-infos.h`, which is on the list. Nothing in
+# the build enforces the list.
 #
 slang_add_target(
     front-end
     STATIC
     TARGET_NAME slang-remastered-front-end
     USE_EXTRA_WARNINGS
-    LINK_WITH_PRIVATE core compiler-core
+    LINK_WITH_PRIVATE core compiler-core slang-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )
@@ -148,13 +150,23 @@ endif()
 # the registry of the unit tests of an executable. The condition below is the one under
 # which `tools/CMakeLists.txt` defines `unit-test`.
 #
+# `front-end/front-end.md` lets the front end refer to the `DiagnosticInfo` object of a
+# diagnostic, and `source/slang/slang-diagnostic-infos.cpp` defines those objects. Each
+# compiler library has the definitions, and the executable links neither compiler library,
+# so we compile that file into the executable as well. That file includes code that the
+# build generates, so the executable links `slang-fiddle-output` too.
+#
 if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     slang_add_target(
         front-end-unit-test
         EXECUTABLE
         TARGET_NAME slang-remastered-front-end-unit-test
-        LINK_WITH_PRIVATE core unit-test slang-remastered-front-end
+        LINK_WITH_PRIVATE core unit-test slang-remastered-front-end slang-fiddle-output
         FOLDER remastered
+    )
+    target_sources(
+        slang-remastered-front-end-unit-test
+        PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
     )
 endif()
 
