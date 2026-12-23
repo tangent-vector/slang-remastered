@@ -282,6 +282,7 @@ Names should default to the English language and US spellings, to match the domi
 Function names should either be named with action verbs (`get`, `set`, `create`, `emit`, `parse`, etc.) or read as questions (`isEnabled`, `shouldEmit`, etc.).
 
 Whenever possible, compiler concepts should be named using the most widely-understood term available: e.g., we use `Token` over `Lexeme`, and `Lexer` over `Scanner` simply because they appear to be the more common names.
+The remastered front end uses `Lexeme` and `Scanner` as well, for two things that those more common names do not cover: [the description of its lexer](../../source/slang-remastered/front-end/lexer/lexer.md) defines a lexeme, which can be trivia and not a token, and the scanner, which is the part of the lexer that scans the lexeme at the start of a text.
 
 Avoid abbreviations and initialisms unless they are already widely established across the codebase; a longer name may be cumbersome to write in the moment, but the code will probably be read many more times than it is written, so clarity should be preferred.
 An important exception to this is common compiler concepts or techniques which may have laboriously long names: e.g., Static Single Assignment (SSA), Sparse Conditional Copy Propagation (SCCP), etc.

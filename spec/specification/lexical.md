@@ -80,11 +80,20 @@ Whitespace :
   ;
 ```
 
-**Horizontal whitespace** consists of any sequence of space (U+0020) and horizontal tab (U+0009).
+**Horizontal whitespace** is a sequence of one or more *characters*, each of which is a space (U+0020) or a horizontal tab (U+0009).
 
 ```.lexical
 HorizontalSpace : (' ' | '\t')+ ;
 ```
+
+A *lexeme* of *horizontal whitespace* extends up to, but does not include, the next *character* that is neither a space nor a horizontal tab, or to the end of the *source unit*.
+
+Note: A run of spaces and horizontal tabs is therefore a single *lexeme* of *horizontal whitespace*.
+
+##### Line Breaks [lex.trivia.space.line-break]
+
+A **line break** is a line feed (U+000A), a carriage return (U+000D), or a carriage return followed immediately by a line feed (U+000D, U+000A).
+A carriage return followed immediately by a line feed is a single *line break*, and not two.
 
 ```.lexical
 LineBreak
@@ -93,9 +102,7 @@ LineBreak
   => '\r' '\n'
 ```
 
-##### Line Breaks [lex.trivia.space.line-break]
-
-A **line break** consists of a line feed (U+000A), carriage return (U+000D) or a carriage return followed by a line feed (U+000D, U+000A).
+Note: A line feed followed immediately by a carriage return is two *line breaks*.
 
 An **escaped line break** is a backslash (`\`, U+005C) follow immediately by a *line break*.
 

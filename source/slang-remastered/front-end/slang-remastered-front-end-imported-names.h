@@ -13,14 +13,17 @@
 ///
 
 #include "compiler-core/slang-source-loc.h"
+#include "core/slang-common.h"
 #include "core/slang-list.h"
 #include "core/slang-string.h"
 
 namespace SlangRemastered
 {
 
+using Slang::Index;
 using Slang::List;
 using Slang::SourceRange;
 using Slang::String;
+using Slang::UnownedStringSlice;
 
 } // namespace SlangRemastered

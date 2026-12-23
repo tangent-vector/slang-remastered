@@ -2,10 +2,11 @@
 
 The remastered front end is the front end that the contributors to Slang Remastered are writing to replace the [legacy front end](../../slang/compiler.md#concepts).
 Its task is to turn the source code of a module into IR.
-It does not read source code yet.
+It cannot compile source code yet.
 The one service that it provides at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
-Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md), which no service uses yet.
+Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md).
 It also declares the structs through which it is to report diagnostics, as [Diagnostics](#diagnostics) describes.
+The lexer can so far scan the lexeme at the start of a text for some kinds of lexeme, and no service uses it yet.
 
 ## The Boundary Around the Front End
 
