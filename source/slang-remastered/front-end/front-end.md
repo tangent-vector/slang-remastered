@@ -104,12 +104,12 @@ The front end's public link of `slang-fiddle-output` gives such a binary the inc
 
 ## Generated Code
 
-[Rule R8](../../../docs/remastered/README.md#r8-generated-code) requires the definitions of tree nodes and of tokens to be written in a schema, from which a generator produces their C++ code by filling in templates.
+The fork's design has the definitions of tree nodes and of tokens written in a schema, from which a generator produces their C++ code by filling in templates ([Design Principles](../../../docs/remastered/README.md#design-principles), "Definitions in schemas").
 The front end's generator is `slang-fiddle`, which [its README](../../../tools/slang-fiddle/README.md) describes.
 The tool has two services, and the front end uses one of them, text templates.
 A _text template_ is a part of a source file that holds C++ text mixed with Lua code, which the tool evaluates to produce C++ code.
 Each schema of the front end is a Lua file, which a text template loads.
-The front end does not use the tool's other service, which parses the C++ declarations that are marked with the `FIDDLE()` macro, because rule R8 excludes it.
+The front end does not use the tool's other service, which parses the C++ declarations that are marked with the `FIDDLE()` macro, because the same principle excludes it.
 
 A `.h` or `.cpp` file under this directory or under `../front-end-unit-test/` can hold text templates.
 The build has a step for each of the two directories, which runs the tool over the `.h` and `.cpp` files under that directory.
@@ -142,7 +142,7 @@ The build of the generated code has three properties that a contributor relies o
   A step runs the tool with its `--templates-only` option, with which the tool parses no C++ declaration.
   With that option, the tool reports an error for each appearance of the name `FIDDLE` in a source file, except at the start of a template marker, so the step, and with it the build, fails on a source file that invokes the macro.
   The tool searches the text of the file without regard to the syntax of C++, so it reports the name in a comment as well, which is why a comment in a source file refers to the tool as Fiddle.
-  The failure keeps the front end and its unit tests from depending on the parsing of C++ declarations that rule R8 excludes.
+  The failure keeps the front end and its unit tests from depending on the parsing of C++ declarations, which that principle excludes.
 - **A step runs again when a Lua file under `source/` changes.**
   A step depends on every Lua file under `source/`, because only the text of a template says which Lua files the template loads.
 - **Every target that links the front end gets the generated files of the front end.**
@@ -162,7 +162,7 @@ No test checks the second property.
 `source/slang/slang-diagnostics.lua` is the Lua catalog of diagnostics: each of its definitions gives a diagnostic its diagnostic ID, its severity, and its messages.
 The compiler has other catalogs as well, which are C++ files in `source/compiler-core/` and define the lexer's diagnostics among others, and the build generates no struct for the diagnostics of those.
 
-[Rule R6](../../../docs/remastered/README.md#r6-shared-diagnostic-ids) asks the remastered front end to report a condition under the diagnostic ID under which the legacy front end reports it.
+The remastered front end reports a condition under the diagnostic ID under which the legacy front end reports it ([Design Principles](../../../docs/remastered/README.md#design-principles), "Shared diagnostic IDs").
 The front end is to go further for a diagnostic of the Lua catalog and report it from the same definition, so that the diagnostic has one wording as well as one diagnostic ID, whichever front end reports it.
 
 The build generates two families of diagnostic structs from the Lua catalog, with one struct of each family for each definition:

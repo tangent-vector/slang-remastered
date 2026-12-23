@@ -14,13 +14,3 @@ cmake/slang_git_version export-subst
 # The UTF-8 boundary test positions a multi-byte code point on an exact byte offset
 # (the 65535-byte SPIR-V string split); CRLF checkout would shift it, so pin to LF.
 tests/spirv/debug-info-include-source-utf8-boundary.slang text eol=lf
-
-# We pin the test manifest to LF, so that a tool that splits the file at line feeds, such as
-# `cut` or `awk`, finds no carriage return at the end of the last field of a row.
-tests/manifest.tsv text eol=lf
-
-# The rows of the test manifest are derived from the files under `tests/`, by a script or by
-# hand, as `docs/remastered/tests.md` describes, so we mark the manifest as generated. GitHub
-# then hides the rows by default in the diff of a change, and a reviewer who checks a row
-# expands the file.
-tests/manifest.tsv linguist-generated

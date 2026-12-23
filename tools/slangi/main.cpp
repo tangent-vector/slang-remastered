@@ -27,7 +27,7 @@
 //
 // `slangi` runs a program as machine code that the compiler emits through LLVM, because LLVM
 // host is the one target for host code that the design of the fork keeps
-// (`docs/remastered/README.md`, "The Reduced Back End").
+// (`docs/remastered/README.md`, "The Compiler").
 //
 // `main` reads the command line and calls `compileAndRun`, which does the rest in four steps:
 //

@@ -27,12 +27,6 @@ from directives import (
     DirectiveError,
     parse_directives,
 )
-from manifest import (
-    DISPOSITIONS_OF_FILES_LEFT_OUT,
-    ManifestError,
-    is_left_out,
-    read_manifest,
-)
 from textfiles import read_text_file, split_like_slang_test, strip_spaces_and_tabs
 from tooloutput import (
     SUCCESS_EXIT_CODE,
@@ -50,8 +44,7 @@ from tooloutput import (
 # - Find the *test directory* of the run (`find_test_directory`), which is the
 #   directory that the run takes its test files from.
 # - Ask `slangc` which front end it has (`ask_slangc_for_front_end_name`).
-# - Find the test files (`find_test_files`), without those that the run leaves
-#   out because of the manifest (the `manifest` module).
+# - Find the test files (`find_test_files`).
 # - Parse the directives of each file (the `directives` module). Each directive
 #   is one test.
 # - Run each test (`run_tests_of_file`), by handing its directive to the
@@ -113,14 +106,6 @@ files. A change to one list needs the same change to the other."""
 DEFAULT_BIN_DIRECTORY = "build/Release/bin"
 """The directory of the executables that a run tests when its command line does
 not name one, relative to the root of the repository."""
-
-DEFAULT_MANIFEST_PATH = f"{DEFAULT_TEST_DIRECTORY}/manifest.tsv"
-"""The manifest that a run uses when its command line does not name one, if the
-file exists.
-
-It is the manifest of the test suite, whichever test directory the run has. A
-row of a manifest names a test file by its path relative to the root of the
-repository, so a manifest is not tied to one test directory."""
 
 COMMAND_FUNCTIONS: dict[str, TestCommandFunction] = {**slangc.COMMAND_FUNCTIONS}
 """The test commands that `run-tests` implements: the function for each
@@ -227,19 +212,10 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
         timeout_in_seconds=command_line_options.timeout,
     )
 
-    # A manifest that cannot be read, or that is malformed, would make us test
-    # the wrong set of files, so the run does not start with one.
-    #
-    try:
-        dispositions = _read_dispositions(command_line_options.manifest)
-    except (OSError, ManifestError) as error:
-        print(f"error: {error}", file=sys.stderr)
-        return _RUN_NOT_COMPLETED_EXIT_CODE
-
     # A path that is not the path of a test directory is a mistake of the
     # person who started the run, such as a mistyped name, and we report it.
     # A run that went on would look for test files where there are none, or
-    # would give them paths that no manifest and no expected file holds.
+    # would give them paths that no expected file holds.
     #
     test_directory = find_test_directory(command_line_options.test_dir)
     if test_directory is None:
@@ -288,12 +264,7 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
     report = Report(is_verbose=command_line_options.verbose)
     report.print_front_end(slangc_path, front_end_name)
 
-    selected_files = find_test_files(test_directory, command_line_options.prefixes)
-    tested_files = [
-        file_path
-        for file_path in selected_files
-        if not is_left_out(dispositions, file_path)
-    ]
+    tested_files = find_test_files(test_directory, command_line_options.prefixes)
 
     # We hand the files to a pool of threads. A thread spends its time waiting
     # for the tools that it starts, so threads are enough to keep every processor
@@ -317,7 +288,7 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
             pool.shutdown(wait=False, cancel_futures=True)
             raise
 
-    report.print_totals(left_out_file_count=len(selected_files) - len(tested_files))
+    report.print_totals()
     if report.has_failures():
         return _TEST_FAILED_EXIT_CODE
     return _NO_TEST_FAILED_EXIT_CODE
@@ -403,12 +374,6 @@ def _parse_command_line(arguments: list[str]) -> argparse.Namespace:
         "root (default: %(default)s)",
     )
     parser.add_argument(
-        "--manifest",
-        metavar="PATH",
-        help="the test manifest, which says which test files are left out "
-        f"(default: {DEFAULT_MANIFEST_PATH}, if that file exists)",
-    )
-    parser.add_argument(
         "--jobs",
         metavar="N",
         type=_parse_positive_integer,
@@ -480,27 +445,6 @@ def _parse_positive_number(text: str) -> float:
     if value <= 0:
         raise error
     return value
-
-
-def _read_dispositions(manifest_path: str | None) -> dict[str, str]:
-    """Read the dispositions of the manifest that a run uses.
-
-    `manifest_path` is the value of the option `--manifest`, or `None` when the
-    command line does not have the option. Returns an empty dictionary when the
-    run uses no manifest.
-
-    Raises `OSError` when the manifest cannot be read, and `ManifestError` when
-    it is malformed.
-    """
-    # A manifest that the command line names must exist, and reading it fails
-    # when it does not. The default manifest is only used when it is there, so
-    # that a run also works in a checkout that has none.
-    #
-    if manifest_path is not None:
-        return read_manifest(Path(manifest_path))
-    if os.path.isfile(DEFAULT_MANIFEST_PATH):
-        return read_manifest(Path(DEFAULT_MANIFEST_PATH))
-    return {}
 
 
 # The argument that makes `slangc` print the name of its front end, and compile
@@ -605,10 +549,10 @@ def find_test_directory(path: str) -> str | None:
     Raises `OSError` when a directory on the way cannot be listed.
     """
     # The path of a test file is relative to the root of the repository, with
-    # every name as the file system lists it, and three things are written to
-    # match that path as text: a row of a manifest, a prefix of the command
-    # line, which is compared with the start of the path, and an expected file
-    # of a test whose `slangc` prints the path. The path of a test file begins
+    # every name as the file system lists it, and two things are written to
+    # match that path as text: a prefix of the command line, which is compared
+    # with the start of the path, and an expected file of a test whose `slangc`
+    # prints the path. The path of a test file begins
     # with the path of its test directory, so it has that form only when the
     # path of its test directory has it.
     #
@@ -983,12 +927,8 @@ class Report:
         """Did any test of the run fail?"""
         return self._counts[Outcome.FAILED] != 0
 
-    def print_totals(self, left_out_file_count: int) -> None:
-        """Print the totals of the run.
-
-        `left_out_file_count` is the number of test files that the run left out
-        because of the manifest.
-        """
+    def print_totals(self) -> None:
+        """Print the totals of the run."""
         print()
         print(", ".join(f"{self._counts[o]} {o.value}" for o in Outcome))
 
@@ -1002,12 +942,6 @@ class Report:
                 f"  {self._counts[Outcome.NOT_CHECKED]} {Outcome.NOT_CHECKED.value}: "
                 "the tests need FileCheck, and the command line does not say "
                 "where FileCheck is"
-            )
-        if left_out_file_count:
-            dispositions = " or ".join(f"'{d}'" for d in DISPOSITIONS_OF_FILES_LEFT_OUT)
-            print(
-                f"{left_out_file_count} test files left out, because the manifest "
-                f"gives them the disposition {dispositions}"
             )
 
 

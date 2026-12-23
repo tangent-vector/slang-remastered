@@ -199,8 +199,8 @@ slang_add_target(
     FOLDER remastered
 )
 
-# Rule R14 of `docs/remastered/README.md` asks the definition of the front end's build
-# target to list what the front end may use from the rest of the source tree. The list
+# The definition of the front end's build target lists what the front end may use from the
+# rest of the source tree (`docs/remastered/README.md`, "A separable front end"). The list
 # below holds the headers. Each entry is an allowed path: a header, or a directory of
 # headers, that a file of the front end may include, as a path from the root of the
 # repository. The comment on an entry says what the front end is expected to need the

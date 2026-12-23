@@ -371,7 +371,7 @@ class ReportingResults(unittest.TestCase):
                 ("tests/e.slang", TestResult(Outcome.NOT_CHECKED)),
             ):
                 report.count_and_print_result(test_name, result)
-            report.print_totals(left_out_file_count=3)
+            report.print_totals()
         return printed.getvalue()
 
     def test_first_line_names_the_slangc_and_its_front_end(self):
@@ -400,9 +400,7 @@ class ReportingResults(unittest.TestCase):
             "1 passed, 1 failed, 2 not run, 1 not checked, 1 disabled\n"
             "  2 not run: no such command\n"
             "  1 not checked: the tests need FileCheck, and the command line does "
-            "not say where FileCheck is\n"
-            "3 test files left out, because the manifest gives them the disposition "
-            "'deferred' or 'drop'\n",
+            "not say where FileCheck is\n",
         )
 
     def test_verbose_report_names_every_test(self):
@@ -561,16 +559,13 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
         """Call `main` for a run whose one test file has the given results,
         or cannot be tested because of the given exception.
 
-        `further_arguments` follow the options `--bin-dir` and `--manifest` on
-        the command line. Returns what `_call_main` returns.
+        `further_arguments` follow the option `--bin-dir` on the command line. Returns what `_call_main` returns.
         """
         # The run gets a directory with a file that has the name of the
-        # compiler, and a manifest without rows, so that it does not depend on
-        # what the checkout has.
+        # compiler, so that it does not depend on what the checkout has.
         #
         self._write_file(runner.get_executable_name("slangc"))
-        manifest_path = self._write_file("manifest.tsv", "path\tdisposition\treasons\n")
-        arguments = ["--bin-dir", str(self._directory), "--manifest", manifest_path]
+        arguments = ["--bin-dir", str(self._directory)]
         arguments += further_arguments
 
         with mock.patch.object(

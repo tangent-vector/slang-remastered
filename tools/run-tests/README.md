@@ -55,7 +55,7 @@ The option is the counterpart of the option `-test-dir` of `slang-test`, which a
 It is for test files with tests of a command that `slang-test` does not know: `slang-test` fails such a test, so the files are kept outside `tests/`, where a run of `slang-test` over the test suite does not take them.
 
 The path of a test file is relative to the root of the repository, whichever test directory the file is under, and has each name as the file system lists it.
-A row of a test manifest, which [Which Test Files Run](#which-test-files-run) describes, names a test file by that path, and an expected file, which [Checks](#checks) describes, can contain it.
+An expected file, which [Checks](#checks) describes, can contain that path.
 A prefix is compared with that path as well, so a prefix is written from the root of the repository and not from the test directory: in a run with `--test-dir tests/diagnostics`, the prefix `tests/diagnostics/break` selects test files, and the prefix `break` selects none.
 
 The option therefore takes a directory under the root of the repository, by its path relative to that root, with each name as the file system lists it.
@@ -77,7 +77,6 @@ It works from the root of the repository, so a relative path on its command line
 | `--expect-front-end NAME` | The name of the front end that the `slangc` to test must report. Without this option, a run tests whichever front end that `slangc` reports. See [Which Front End a Run Tests](#which-front-end-a-run-tests). |
 | `--filecheck PATH`        | The `FileCheck` executable of LLVM. Without this option, the tests that need `FileCheck` are not checked.                                                                                                     |
 | `--test-dir DIR`          | The test directory of the run, by its path relative to the root of the repository. The default is `tests`.                                                                                                    |
-| `--manifest PATH`         | The test manifest to use. The default is `tests/manifest.tsv`, if that file exists.                                                                                                                           |
 | `--jobs N`                | The number of test files to work on at the same time, at least 1. The default is the number of processors.                                                                                                    |
 | `--timeout SECONDS`       | How long one run of a tool may take. A test whose tool takes longer fails, and a run whose `slangc` takes longer when asked for the name of its front end does not start. The default is 300.                 |
 | `-v`, `--verbose`         | Report every test, and not only the tests that fail.                                                                                                                                                          |
@@ -126,20 +125,6 @@ A line comment whose first word is `TEST_IGNORE_FILE` says that its file has no 
 The _name_ of a test is the path of its test file for the first directive of the file.
 For any other directive, the name is that path, a dot, and the position of the directive among the directives of the file, counted from zero: `tests/a.slang`, `tests/a.slang.1`, `tests/a.slang.2`.
 A disabled directive has a position too.
-
-## Which Test Files Run
-
-A _test manifest_ is a table of test files that the people who maintain the test suite keep.
-Each row of the manifest names a test file and gives it one word, the _disposition_ of the file.
-Two dispositions, `deferred` and `drop`, mark a file whose tests the compiler is not meant to pass.
-A run _leaves out_ such a file: it does not run the tests of the file, and the totals of the report say how many files it left out.
-The tests of every other file run, including the tests of a file without a row.
-
-A run reads the manifest `tests/manifest.tsv`, or the file that the option `--manifest` names.
-A checkout without `tests/manifest.tsv` is valid, and a run then leaves out no file.
-The option `--test-dir` does not change which manifest a run reads, because a row names a test file by its path relative to the root of the repository, whichever test directory the file is under.
-`tests/manifest.tsv` has rows only for files under `tests/`, so with that manifest a run leaves out no file of a test directory outside `tests/`.
-`manifest.py` describes the format of the file.
 
 ## What a Test Does
 
@@ -303,7 +288,6 @@ Git ignores these files.
 For a test of a command that `run-tests` implements, `run-tests` follows the rules of `slang-test`, with the exceptions below.
 The list is not known to be complete: it holds the differences that comparing the two programs and reading `slang-test` have shown.
 
-- **The manifest.** `slang-test` does not read a test manifest, so it runs the tests of the files that `run-tests` leaves out.
 - **Missing tools.** `slang-test` finds out which downstream tools the machine has. It ignores a test that needs a compiler that is missing, and it takes `-validate-with-downstream-compiler` off the command line of a `SIMPLE` test whose validator is missing. `run-tests` does not find out, so a test that needs a missing tool fails.
 - **Validation.** `slang-test` asks for validation of the code of more targets, which `tools/slang-test/README.md` lists, and for each of them only when the machine has its validator. `run-tests` asks for validation of SPIR-V, GLSL and LLVM IR only, whose validators are libraries of the Slang build (`slang-glslang` and `slang-llvm`), and it asks on every machine. A test of one of those targets fails with a build that lacks the library.
 - **Internal compiler errors.** When `slang-test` compiles a test without starting `slangc`, a compilation that ends with an internal compiler error has the result code 2, like any failed compilation. `slangc` exits with 3 in that case, so a test that expects 2 fails in `run-tests`.

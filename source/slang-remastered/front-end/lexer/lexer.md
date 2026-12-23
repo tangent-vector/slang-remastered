@@ -22,12 +22,12 @@ The description of the lexer uses the following terms:
   A kind or a class is a member of at most one class.
 
 A kind or a class that stands for a nonterminal of the lexical grammar has the name of that nonterminal, and each member of a class stands for an alternative of the nonterminal of that class.
-A change that makes [the scanner](#the-scanner) scan lexemes of a kind brings the chapter's text about that kind up to date, as [rule R3](../../../../docs/remastered/README.md#r3-specification-parity) requires.
+A change that makes [the scanner](#the-scanner) scan lexemes of a kind brings the chapter's text about that kind up to date ([Design Principles](../../../../docs/remastered/README.md#design-principles), "Specification with implementation").
 
 ## The Schema of the Lexemes
 
-`slang-remastered-lexeme-defs.lua` is the schema of the lexemes, in the sense of rule R8 of [the fork's rules](../../../../docs/remastered/README.md#r8-generated-code): it is the one file that states which lexeme kinds and lexeme classes there are.
-Rule R8 asks for a schema of the definitions of tokens, and this schema is that one: a token is a lexeme that is not trivia, so the kinds of tokens are lexeme kinds.
+`slang-remastered-lexeme-defs.lua` is the schema of the lexemes, in the sense of [the fork's design principles](../../../../docs/remastered/README.md#design-principles): it is the one file that states which lexeme kinds and lexeme classes there are.
+This schema also holds the definitions of tokens: a token is a lexeme that is not trivia, so the kinds of tokens are lexeme kinds.
 `slang-remastered-lexeme-kinds.h` holds [text templates](../front-end.md#generated-code) that load the schema, and the build generates three things from them:
 
 - The enumerators of `LexemeKind`, one for each lexeme kind

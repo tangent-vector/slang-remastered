@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check what the C++ and Objective-C++ files of a directory include, and where they hold `Slang::`.
 
-Rule R14 of `docs/remastered/README.md` requires a stated list of what the
-new front end of Slang Remastered, which the source tree calls the
-remastered front end, may use from the rest of the source tree. This script
+The design of Slang Remastered (`docs/remastered/README.md`, "A separable
+front end") has a stated list of what the remastered front end may use from
+the rest of the source tree. This script
 checks the C++ and Objective-C++ files of one directory against a list of
 that kind, by the two rules below. It is written for the remastered front
 end, and holds neither the paths of the front end nor its list: the
