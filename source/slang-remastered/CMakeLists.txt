@@ -176,7 +176,10 @@ add_fiddle_output_target(slang-remastered-front-end-fiddle-output front-end)
 # may use, and the target links the two libraries that own the listed headers of
 # `source/core` and `source/compiler-core`. It links `slang-fiddle-output` for the
 # declarations that the build generates for `source/slang/slang-diagnostic-infos.h`, which
-# is on the list. Nothing in the build enforces the list. The CTest test
+# is on the list. It links that target publicly, because a header of the front end can
+# include the imported-names header, which includes `slang-diagnostic-infos.h`, so every
+# target that includes such a header needs the include directory of those generated
+# declarations as well. Nothing in the build enforces the list. The CTest test
 # `slang-remastered-front-end-passes-check-of-uses` checks the files of the front end
 # against it, as `front-end/front-end.md` describes, and a build does not run that test.
 #
@@ -190,8 +193,8 @@ slang_add_target(
     STATIC
     TARGET_NAME slang-remastered-front-end
     USE_EXTRA_WARNINGS
-    LINK_WITH_PRIVATE core compiler-core slang-fiddle-output
-    LINK_WITH_PUBLIC slang-remastered-front-end-fiddle-output
+    LINK_WITH_PRIVATE core compiler-core
+    LINK_WITH_PUBLIC slang-fiddle-output slang-remastered-front-end-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )

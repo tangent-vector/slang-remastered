@@ -20,9 +20,23 @@
 /// parameter and each location to which its definition gives the type of one, such as
 /// `Decl`, and that header includes a header of the AST, which the front end does not use.
 ///
-/// A struct of this file has no member functions yet. `DiagnosticSink::diagnose` calls the
-/// member functions `toGenericDiagnostic()` and `getInfo()` of the struct that it takes, so
-/// it does not accept a struct of this file.
+/// Code reports a diagnostic by filling in its struct and passing the struct to
+/// `DiagnosticSink::diagnose`:
+///
+/// ```cpp
+/// sink->diagnose(Diagnostics::UnknownLanguageVersion{.version = "2099", .location = range});
+/// ```
+///
+/// `DiagnosticSink::diagnose` calls the two member functions that each struct has:
+///
+/// - `toGenericDiagnostic()` returns the diagnostic in the form in which a sink takes it:
+///   the code and the severity that the definition gives the diagnostic, and its
+///   messages, with the text of a text field in place of each interpolation. The section
+///   `# Spans and Notes` says which spans and which notes the result holds.
+/// - `getInfo()` returns the `DiagnosticInfo` object of the diagnostic, which
+///   `source/slang/slang-diagnostic-infos.h` declares. A binary that links the front end
+///   therefore needs the definitions of those objects, and the comment at the top of that
+///   header says where they come from.
 ///
 /// # Fields
 ///
@@ -64,7 +78,8 @@
 /// diagnostic supplies the text and the source range of each one.
 ///
 /// A field that the code leaves out keeps its default: a text field is empty, and a range
-/// field holds no valid location.
+/// field holds no valid location. A range field is *set* when it begins at a valid
+/// location, so a range field that the code leaves out is not set.
 ///
 /// # Nested Structs
 ///
@@ -88,6 +103,25 @@
 /// to which the parameter or the location belongs. Every other use is a use outside the
 /// nested struct, including an interpolation in the message of the primary span of a
 /// variadic note, and the `loc` or the message of a secondary span of the note.
+///
+/// # Spans and Notes
+///
+/// `toGenericDiagnostic()` gives its result the spans and the notes of the definition by
+/// the following rules:
+///
+/// - The primary span of the result has the range of the range field of its location,
+///   whether or not that field is set. A definition with no span gives it no valid location.
+/// - A secondary span that is not variadic, or a note that is not variadic, is in the
+///   result only when the range field of its location is set, so the code reports a
+///   diagnostic without that span or note by leaving the range field out. The location of
+///   a note is the location of its primary span.
+/// - A variadic span or note gives the result one span or one note for each element of
+///   its list, whether or not the range field of the element is set, because the code
+///   chose each element by adding it.
+///
+/// The secondary spans of the result are in the order in which the definition writes
+/// them, and so are its notes. The spans or the notes of one list are in the order of the
+/// list.
 ///
 /// # Order
 ///
@@ -152,6 +186,9 @@ struct $(description.struct_name)
     };
     List<$(nested_struct.struct_name)> $(nested_struct.list_name) = {};
 %     end
+
+    GenericDiagnostic toGenericDiagnostic() const;
+    static const DiagnosticInfo* getInfo();
 };
 
 % end
