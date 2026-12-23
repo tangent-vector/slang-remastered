@@ -1,0 +1,36 @@
+// slang-remastered-core-names.h
+#pragma once
+
+///
+/// This file is one of the three imported-names headers of the remastered front end:
+/// the only files of the front end that may hold the text `Slang::`. It imports, into
+/// the namespace `SlangRemastered`, the names of `source/core/` that files of the front
+/// end write: integer types, strings, containers, and memory arenas. `front-end.md`
+/// describes the imported-names headers.
+///
+
+#include "core/slang-array-view.h"
+#include "core/slang-common.h"
+#include "core/slang-dictionary.h"
+#include "core/slang-hash.h"
+#include "core/slang-list.h"
+#include "core/slang-memory-arena.h"
+#include "core/slang-string.h"
+
+namespace SlangRemastered
+{
+
+using Slang::Char32;
+using Slang::combineHash;
+using Slang::ConstArrayView;
+using Slang::Dictionary;
+using Slang::HashCode64;
+using Slang::Index;
+using Slang::List;
+using Slang::makeConstArrayView;
+using Slang::MemoryArena;
+using Slang::String;
+using Slang::StringBuilder;
+using Slang::UnownedStringSlice;
+
+} // namespace SlangRemastered

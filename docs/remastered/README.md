@@ -24,7 +24,7 @@ The repository holds two front ends, which accept two languages:
   It accepts the _legacy language_, which began as the Slang project's language at the fork point.
 - The _remastered front end_ is written from scratch, in [`source/slang-remastered`](../../source/slang-remastered/slang-remastered.md).
   It accepts the _new language_, which the fork designs.
-  It holds a scanner for some of the lexemes of the new language and the declarations of its diagnostics, and it does not yet compile a module.
+  It holds the lexer of the new language and the declarations of its diagnostics, and it does not yet compile a module.
 
 The build produces one compiler library for each front end, and both libraries contain the same code for composition and for the back end.
 [The description of the remastered library](../../source/slang-remastered/slang-remastered.md) says how the two libraries differ and how to build and test each.

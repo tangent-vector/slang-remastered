@@ -9,16 +9,19 @@
 -- *lexeme kind*, *lexeme class*, *member* and *contain*, and `../front-end.md` defines the
 -- term *text template*.
 --
--- A text template that loads this file gets a table with two fields, from which it can
+-- A text template that loads this file gets a table with three fields, from which it can
 -- generate C++ declarations:
 --
 -- - `kinds` lists every lexeme kind, in the order in which this file defines the kinds.
---   Each entry has the fields `name` and `description`. A description is not empty, and
---   it consists of printable ASCII characters other than the quotation mark (`"`) and
---   the backslash, so a text template can write it between quotation marks as a string
---   literal of C++.
+--   Each entry has the fields `name` and `description`, and an entry for a kind with a
+--   fixed spelling has the field `spelling` as well. A description or a spelling is not
+--   empty, and it consists of printable ASCII characters other than the quotation mark
+--   (`"`) and the backslash, so a text template can write it between quotation marks as a
+--   string literal of C++.
 -- - `classes` lists every lexeme class, in the order in which this file defines the
 --   classes. Each entry has the fields `name`, `firstKind` and `kindCount`.
+-- - `fixedSpellings` lists the entries of `kinds` for the kinds that the scanner scans by
+--   their spelling, with every longer spelling before every shorter one.
 --
 -- A name begins with an upper-case letter and consists of letters and digits, so it is an
 -- identifier of C++, and no two entries of the two lists have the same name. The kinds
@@ -32,28 +35,55 @@
 -- `definitions` is the part of this file that a change to the lexer edits. It is a list
 -- of definitions, and each definition is a table of one of two forms:
 --
--- - A table with a field `kind` defines the lexeme kind of that name. Its field
---   `description` is the phrase by which a diagnostic names a lexeme of the kind: a noun
---   phrase in the singular, without an article, which is the specification's term for
---   such a lexeme where the specification defines one.
+-- - A table with a field `kind` defines the lexeme kind of that name. Its other fields
+--   are described below.
 -- - A table with a field `class` defines the lexeme class of that name. Its other entries
 --   are the definitions of the members of the class, each of which is a kind or another
 --   class.
 --
+-- The definition of a kind has the following fields besides `kind`:
+--
+-- - `spelling` is the *fixed spelling* of the kind: the one spelling that every lexeme of
+--   the kind has. A kind whose lexemes differ in spelling, such as `Identifier`, has no
+--   such field.
+-- - `description` is the phrase by which a diagnostic names a lexeme of the kind: a noun
+--   phrase in the singular, without an article, which is the specification's term for
+--   such a lexeme where the specification defines one. A kind with a fixed spelling may
+--   leave the description out, and its description is then the spelling between
+--   apostrophes, such as `'+='`.
+-- - `isScannedBySpelling = false` says that the scanner does not scan the kind by its
+--   fixed spelling. The scanner scans every other kind with a fixed spelling by that
+--   spelling: a text begins with a lexeme of such a kind when the spelling of the kind is
+--   the longest among those spellings that the text begins with. Three kinds set the
+--   field. The spelling of `Underscore` also begins the identifier `_x`, so the scanner
+--   scans an underscore together with identifiers. The spellings of `OpenAngleBracket`
+--   and `CloseAngleBracket` are those of the operators `<` and `>`, and bracket matching
+--   decides, after scanning, which of those operators are angle brackets.
+--
 -- The definitions follow the lexical grammar of the specification, in
--- `spec/specification/lexical.md`, and they do not yet cover the whole of it. A class
--- stands for a nonterminal of that grammar whose alternatives the lexer distinguishes,
--- and each member of the class stands for one of those alternatives. A kind stands for a
--- nonterminal that matches whole lexemes, as opposed to parts of a lexeme, and whose
--- lexemes the lexer does not distinguish. `Whitespace` is a class with the members
--- `HorizontalSpace` and `LineBreak`, and `LineBreak` is a kind, although the grammar
--- gives it three alternatives, because no rule of the language treats one line break
--- differently from another. `LineComment` and `DocLineComment` are two kinds, although
--- their lexemes differ only in the number of slashes that they begin with, because a
--- documentation line comment is to document a declaration, by a rule not yet in the
--- specification. A kind or a class has the name of the nonterminal that it stands for.
--- The definitions at the top level of the list stand for alternatives of the nonterminal
--- `Lexeme`, which has no class of its own because that class would contain every kind.
+-- `spec/specification/lexical.md`. A class stands for a nonterminal of that grammar whose
+-- alternatives the lexer distinguishes, and each member of the class stands for one of
+-- those alternatives. A kind stands for a nonterminal that matches whole lexemes, as
+-- opposed to parts of a lexeme, and whose lexemes the lexer does not distinguish.
+-- `Whitespace` is a class with the members `HorizontalSpace` and `LineBreak`, and
+-- `LineBreak` is a kind, although the grammar gives it three alternatives, because no
+-- rule of the language treats one line break differently from another. A kind or a class
+-- has the name of the nonterminal that it stands for. The definitions at the top level of
+-- the list stand for alternatives of the nonterminal `Lexeme`, which has no class of its
+-- own because that class would contain every kind.
+--
+-- Four groups of definitions do not stand for a nonterminal of the grammar:
+--
+-- - The grammar gives each alternative of `Punctuation` and of `Operator` as a spelling,
+--   so each of those kinds has a name that describes its spelling, as `PlusEquals` does
+--   for `+=`. A name does not say what a lexeme means, because the meaning depends on
+--   where the lexeme stands: `-` is the kind `Minus` whether it negates or subtracts.
+-- - The classes `Bracket`, `OpeningBracket` and `ClosingBracket` group the punctuation
+--   that bracket matching pairs up.
+-- - `DocumentText` is the kind of the text between two code blocks of a source unit that
+--   is a document, which the grammar does not match.
+-- - `Invalid` is the kind of a character that begins no lexeme of the grammar. It is in
+--   the class `Token`, because such a character stands where a token would stand.
 --
 -- The order of the definitions carries no meaning, at the top level of the list and among
 -- the members of a class, so a new definition can go at any position in either.
@@ -67,7 +97,88 @@ local definitions = {
         { class = "Comment",
             { kind = "LineComment", description = "line comment" },
             { kind = "DocLineComment", description = "documentation line comment" },
+            { kind = "BlockComment", description = "block comment" },
+            { kind = "DocBlockComment", description = "documentation block comment" },
         },
+        { kind = "DocumentText", description = "document text" },
+    },
+    { class = "Token",
+        { kind = "Identifier", description = "identifier" },
+        { class = "Literal",
+            { class = "NumericLiteral",
+                { kind = "IntegerLiteral", description = "integer literal" },
+                { kind = "FloatingPointLiteral", description = "floating-point literal" },
+            },
+            { class = "TextLiteral",
+                { kind = "StringLiteral", description = "string literal" },
+                { kind = "CharacterLiteral", description = "character literal" },
+            },
+        },
+        { class = "Punctuation",
+            { class = "Bracket",
+                { class = "OpeningBracket",
+                    { kind = "OpenParenthesis", spelling = "(" },
+                    { kind = "OpenSquareBracket", spelling = "[" },
+                    { kind = "OpenCurlyBrace", spelling = "{" },
+                    { kind = "OpenAngleBracket", spelling = "<", isScannedBySpelling = false },
+                },
+                { class = "ClosingBracket",
+                    { kind = "CloseParenthesis", spelling = ")" },
+                    { kind = "CloseSquareBracket", spelling = "]" },
+                    { kind = "CloseCurlyBrace", spelling = "}" },
+                    { kind = "CloseAngleBracket", spelling = ">", isScannedBySpelling = false },
+                },
+            },
+            { kind = "Semicolon", spelling = ";" },
+            { kind = "Colon", spelling = ":" },
+            { kind = "Comma", spelling = "," },
+            { kind = "Dot", spelling = "." },
+            { kind = "Arrow", spelling = "->" },
+            { kind = "DoubleArrow", spelling = "=>" },
+            { kind = "At", spelling = "@" },
+            { kind = "Equals", spelling = "=" },
+            { kind = "QuestionMark", spelling = "?" },
+            { kind = "Dollar", spelling = "$" },
+            { kind = "DollarDollar", spelling = "$$" },
+            { kind = "Underscore", spelling = "_", isScannedBySpelling = false },
+        },
+        { class = "Operator",
+            { kind = "Plus", spelling = "+" },
+            { kind = "Minus", spelling = "-" },
+            { kind = "Asterisk", spelling = "*" },
+            { kind = "Slash", spelling = "/" },
+            { kind = "Percent", spelling = "%" },
+            { kind = "ExclamationMark", spelling = "!" },
+            { kind = "Tilde", spelling = "~" },
+            { kind = "Ampersand", spelling = "&" },
+            { kind = "Pipe", spelling = "|" },
+            { kind = "Caret", spelling = "^" },
+            { kind = "LessThan", spelling = "<" },
+            { kind = "GreaterThan", spelling = ">" },
+            { kind = "LessThanEquals", spelling = "<=" },
+            { kind = "GreaterThanEquals", spelling = ">=" },
+            { kind = "EqualsEquals", spelling = "==" },
+            { kind = "ExclamationMarkEquals", spelling = "!=" },
+            { kind = "AmpersandAmpersand", spelling = "&&" },
+            { kind = "PipePipe", spelling = "||" },
+            { kind = "LessThanLessThan", spelling = "<<" },
+            { kind = "GreaterThanGreaterThan", spelling = ">>" },
+            { kind = "PlusPlus", spelling = "++" },
+            { kind = "MinusMinus", spelling = "--" },
+            { kind = "PlusEquals", spelling = "+=" },
+            { kind = "MinusEquals", spelling = "-=" },
+            { kind = "AsteriskEquals", spelling = "*=" },
+            { kind = "SlashEquals", spelling = "/=" },
+            { kind = "PercentEquals", spelling = "%=" },
+            { kind = "AmpersandEquals", spelling = "&=" },
+            { kind = "PipeEquals", spelling = "|=" },
+            { kind = "CaretEquals", spelling = "^=" },
+            { kind = "LessThanLessThanEquals", spelling = "<<=" },
+            { kind = "GreaterThanGreaterThanEquals", spelling = ">>=" },
+        },
+        { kind = "LanguageDirective", description = "language directive" },
+        { kind = "EndOfSourceUnit", description = "end of source unit" },
+        { kind = "Invalid", description = "invalid character" },
     },
 }
 
@@ -84,6 +195,12 @@ local definitions = {
 --
 local kinds = {}
 local classes = {}
+
+-- The kinds that the scanner scans by their spelling, and the spellings of those kinds as
+-- the keys of a table.
+--
+local fixedSpellings = {}
+local scannedSpellings = {}
 
 -- `visitClassDefinition` and `visitDefinition` call each other, so we declare
 -- `visitDefinition` before the definition of `visitClassDefinition`, whose body refers
@@ -126,21 +243,47 @@ local function visitKindDefinition(definition)
         #definition == 0,
         "the definition of the lexeme kind " .. definition.kind .. " has definitions inside it")
 
-    -- Each entry of `kinds` has a description of the form that the comment at the head of
-    -- this file states. We check the description here, where a message can name the kind.
+    -- Each entry of `kinds` has a description, and a spelling if the kind has one, of the
+    -- form that the comment at the head of this file states. We check both here, where a
+    -- message can name the kind.
     --
-    local description = definition.description
-    local function checkDescription(condition, problem)
-        assert(
-            condition,
-            "the description of the lexeme kind " .. definition.kind .. " " .. problem)
+    local function checkText(text, what)
+        local function check(condition, problem)
+            assert(condition, "the " .. what .. " of the lexeme kind " .. definition.kind .. " " .. problem)
+        end
+        check(type(text) == "string", "is missing, or is not a string")
+        check(text ~= "", "is empty")
+        check(not text:find('[^ -~]'), "has a character outside printable ASCII")
+        check(not text:find('["\\]'), "has a quotation mark or a backslash")
     end
-    checkDescription(type(description) == "string", "is missing, or is not a string")
-    checkDescription(description ~= "", "is empty")
-    checkDescription(not description:find('[^ -~]'), "has a character outside printable ASCII")
-    checkDescription(not description:find('["\\]'), "has a quotation mark or a backslash")
 
-    table.insert(kinds, { name = definition.kind, description = description })
+    -- A kind with a fixed spelling may leave its description out, and a diagnostic then
+    -- names a lexeme of the kind by that spelling.
+    --
+    local spelling = definition.spelling
+    local description = definition.description
+    if spelling ~= nil then
+        checkText(spelling, "spelling")
+        description = description or ("'" .. spelling .. "'")
+    end
+    checkText(description, "description")
+
+    local kind = { name = definition.kind, description = description, spelling = spelling }
+    table.insert(kinds, kind)
+
+    -- The scanner scans a kind by its fixed spelling unless the definition says otherwise.
+    -- Two such kinds with one spelling would leave the scanner no way to choose.
+    --
+    assert(
+        spelling ~= nil or definition.isScannedBySpelling == nil,
+        "the lexeme kind " .. definition.kind .. " sets `isScannedBySpelling` and has no spelling")
+    if spelling ~= nil and definition.isScannedBySpelling ~= false then
+        assert(
+            not scannedSpellings[spelling],
+            "two lexeme kinds are scanned by the spelling " .. spelling)
+        scannedSpellings[spelling] = true
+        table.insert(fixedSpellings, kind)
+    end
 end
 
 -- Visit the definition of a lexeme class: check the definition, append the class to
@@ -183,7 +326,20 @@ for _, definition in ipairs(definitions) do
     visitDefinition(definition)
 end
 
+-- The scanner takes the first entry of `fixedSpellings` that a text begins with, and the
+-- lexeme is the longest such spelling, so every longer spelling has to come before every
+-- shorter one. `table.sort` is not stable, so we order spellings of one length by their
+-- characters, which keeps the generated table the same from one build to the next.
+--
+table.sort(fixedSpellings, function(left, right)
+    if #left.spelling ~= #right.spelling then
+        return #left.spelling > #right.spelling
+    end
+    return left.spelling < right.spelling
+end)
+
 return {
     kinds = kinds,
     classes = classes,
+    fixedSpellings = fixedSpellings,
 }

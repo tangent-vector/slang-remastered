@@ -89,12 +89,14 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 | [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.      |
 | [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end. |
 | `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                  |
+| `front-end-dump/`                   | `slang-remastered-dump`                | Show what the front end makes of a source file.                       |
 | `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers. |
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers up to nine tests with CTest.
+`CMakeLists.txt` in this directory registers up to ten tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
+`slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
 `slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle` rejects a file that invokes the `FIDDLE()` macro when the tool runs with the `--templates-only` option, with which the build generates code for the front end and for its unit tests.
 [The front end's description](front-end/front-end.md#generated-code) says what that rejection is for.
 Five tests run the script `extras/check-remastered-front-end-uses.py` or the tests of that script, and CMake registers them only where it finds a Python interpreter of at least the version that the script needs:

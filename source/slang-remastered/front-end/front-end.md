@@ -20,7 +20,7 @@ Four rules keep the boundary narrow:
   The front end's declarations are in the namespace `SlangRemastered`, which is not nested in `Slang`.
   A front end needs types with names such as `Type`, `Decl`, `Token` and `Scope`, and the AST and `source/compiler-core/` already declare types with those names in `Slang`.
   Inside a namespace nested in `Slang`, an unqualified use of such a name would refer to the existing type whenever the front end's own declaration was missing or not yet visible, and the C++ compiler would accept it.
-  For the same reason, the front end imports what it uses from `Slang` one name or one nested namespace at a time, in its [imported-names header](#what-the-front-end-may-use), and never with `using namespace Slang`.
+  For the same reason, the front end imports what it uses from `Slang` one name or one nested namespace at a time, in its [imported-names headers](#what-the-front-end-may-use), and never with `using namespace Slang`.
   The project's [coding conventions](../../../docs/design/coding-conventions.md) ask for the `Slang` namespace, so that a name of the project cannot clash with a name of a program that links the compiler statically, and they record `SlangRemastered` as an exception.
   A second namespace of the project's own protects against such a clash as `Slang` does.
 - **No process-wide mutable state.**
@@ -66,18 +66,23 @@ The CTest test `slang-remastered-front-end-passes-check-of-uses` runs the script
 The script has two rules, and the test fails when one of those files breaks either one:
 
 - An include directive names one of those files, an allowed header, or a header that is not in the source tree.
-- The text `Slang::` appears in none of those files but `slang-remastered-front-end-imported-names.h`, not even in a comment or a string literal.
+- The text `Slang::` appears in none of those files but the imported-names headers, not even in a comment or a string literal.
 
 The documentation of the script states the two rules in full, and says what else the script reports.
 
-`slang-remastered-front-end-imported-names.h` is the _imported-names header_: the one file of the front end that may hold the text `Slang::`.
-It imports, into `SlangRemastered`, each name or nested namespace of `Slang` that a file of the front end writes, with a using-declaration or a namespace alias.
-A using-declaration needs the declaration that it names, so the imported-names header includes each allowed header that declares something that it imports, and a file that includes it needs no other header for an imported name.
-A file of the front end that uses an imported name includes the imported-names header, and writes the name without `Slang::`.
-The allowed headers declare many more names than the front end uses, and the imported-names header records which names of `Slang` the files of the front end write: a using-declaration records one name, and a namespace alias records that the front end uses a nested namespace, and not which names of that namespace.
-The imported-names header records nothing that an allowed header declares outside `Slang`, such as a macro, or a name that `include/slang.h` declares in the global namespace or in the namespace `slang`.
-A change that makes a file of the front end write another name of `Slang` adds the name to the imported-names header, and a change that removes the last use of an imported name removes its import.
-The header also imports each name of `Slang` that only a [generated file](#generated-code) of the front end writes, such as `Severity`, with a comment that says so, because a search of the `.h` and `.cpp` files of the front end does not find that use.
+An _imported-names header_ is a file of the front end that may hold the text `Slang::`.
+The front end has three, each of which imports names from one group of allowed headers, so that a file of the front end includes only the declarations that it uses:
+
+- `slang-remastered-core-names.h` imports the names of `source/core/`, such as `String` and `List`.
+- `slang-remastered-source-loc-names.h` imports the names of source locations and of the source manager.
+- `slang-remastered-diagnostic-names.h` imports the names of the diagnostic sink and of the `DiagnosticInfo` objects.
+
+An imported-names header imports, into `SlangRemastered`, each name or nested namespace of `Slang` that a file of the front end writes, with a using-declaration or a namespace alias.
+A using-declaration needs the declaration that it names, so an imported-names header includes each allowed header that declares something that it imports, and a file that includes it needs no other header for an imported name.
+A file of the front end that uses an imported name includes the imported-names header that imports it, and writes the name without `Slang::`.
+The allowed headers declare many more names than the front end uses, and the imported-names headers record which names of `Slang` the files of the front end write: a using-declaration records one name, and a namespace alias records that the front end uses a nested namespace, and not which names of that namespace.
+A change that makes a file of the front end write another name of `Slang` adds the name to an imported-names header, and a change that removes the last use of an imported name removes its import.
+An imported-names header also imports each name of `Slang` that only a [generated file](#generated-code) of the front end writes, such as `Severity`, with a comment that says so, because a search of the `.h` and `.cpp` files of the front end does not find that use.
 
 A pass of the test does not show that the front end uses nothing else:
 
@@ -88,12 +93,12 @@ A pass of the test does not show that the front end uses nothing else:
 - The comment on the variables `<target>_source_tree_include_directories` in `CMakeLists.txt` says which include directories the test gives the script, and what the script does not find for that reason, such as a generated file that a file of the front end includes.
 - The script does not report an include of a header in a directory that it is not given, and nothing checks that the test gives the script every include directory of the front end's target that is in the source tree.
   The test `slang-remastered-front-end-check-of-uses-reports-unlisted-header` checks one of those directories, `source`: it gives the script the same include directories and the same list, on a file that includes a header of `source/compiler-core/` that the list does not allow, and the script reports that include only when `source` is among the directories.
-- Nothing checks that the test gives the script the imported-names header, and the script does not apply its second rule without one.
+- Nothing checks that the test gives the script every imported-names header, and the script does not apply its second rule without one.
 - Nothing checks which Lua files a text template of the front end loads.
 
 The linker reports little of what the test does not find.
 `slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and two targets that stand for code that `slang-fiddle` generates: `slang-fiddle-output`, for the declarations that the tool generates for `slang-diagnostic-infos.h`, and `slang-remastered-front-end-fiddle-output`, for the [generated files](#generated-code) of the front end itself.
-It links both of those targets publicly, because a header of the front end can include a file that `slang-fiddle` generates, and a target that includes such a header then needs the include directory of that generated file, which it gets through the front end: [Generated Code](#generated-code) gives the case of the front end's own generated files, and the imported-names header includes `slang-diagnostic-infos.h` and with it the generated file for which the front end links `slang-fiddle-output`.
+It links both of those targets publicly, because a header of the front end can include a file that `slang-fiddle` generates, and a target that includes such a header then needs the include directory of that generated file, which it gets through the front end: [Generated Code](#generated-code) gives the case of the front end's own generated files, and `slang-remastered-diagnostic-names.h` includes `slang-diagnostic-infos.h` and with it the generated file for which the front end links `slang-fiddle-output`.
 What the front end links does not enforce the list: `compiler-core` owns more headers than the list names, `slang-fiddle-output` gives the include directory of the code that `slang-fiddle` generates from every `.h` and `.cpp` file of `source/slang/`, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
 A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
 `slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
@@ -194,12 +199,12 @@ The rest of the compiler produces that text from an AST node or an IR instructio
 A change that gives the front end such a type can make the structs hold values of that type, without a change to the diagnostic ID or to the wording of a diagnostic.
 
 `DiagnosticSink::diagnose` calls two member functions of the struct that it takes, which the build generates for each struct from the text template in `slang-remastered-diagnostics.cpp`: `toGenericDiagnostic()`, which returns the diagnostic in the form in which a sink takes it, and `getInfo()`, which gives the `DiagnosticInfo` object of the diagnostic.
-No code of the front end reports a diagnostic yet.
+The lexer reports its diagnostics in both ways: those that the Lua catalog defines through their structs, and those that a C++ catalog defines with their `DiagnosticInfo` objects.
 
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
-`slang-remastered-front-end-imported-names.h` is the [imported-names header](#what-the-front-end-may-use).
+The three files whose names end in `-names.h` are the [imported-names headers](#what-the-front-end-may-use).
 `slang-remastered-diagnostics.h` declares the diagnostic structs, `slang-remastered-diagnostics.cpp` defines their member functions, and `slang-remastered-diagnostics.lua` describes the structs to the templates in those two files.
-`lexer/` holds [the lexer](lexer/lexer.md), whose task is to divide source code into lexemes.
+`lexer/` holds [the lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

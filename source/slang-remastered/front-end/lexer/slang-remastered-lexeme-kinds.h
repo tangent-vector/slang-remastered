@@ -3,8 +3,8 @@
 
 ///
 /// This file declares, for C++ code, the lexeme kinds and the lexeme classes that the
-/// schema `slang-remastered-lexeme-defs.lua` defines, and the description of each lexeme
-/// kind. `lexer.md` defines the terms *lexeme kind* and *lexeme class*.
+/// schema `slang-remastered-lexeme-defs.lua` defines, and the name and the description of
+/// each lexeme kind. `lexer.md` defines the terms *lexeme kind* and *lexeme class*.
 ///
 
 //
@@ -172,6 +172,42 @@ inline const char* getLexemeKindDescription(LexemeKind kind)
 
     SLANG_RELEASE_ASSERT(uint32_t(kind) < uint32_t(LexemeKind::Count));
     return kDescriptions[uint32_t(kind)];
+}
+
+/// Get the name of a lexeme kind.
+///
+/// The name is the name that the schema `slang-remastered-lexeme-defs.lua` gives the
+/// kind, which is also the name of its enumerator, such as `LineBreak`. The returned
+/// string has static storage duration.
+///
+/// `kind` must be a lexeme kind, and not `LexemeKind::Count`.
+///
+inline const char* getLexemeKindName(LexemeKind kind)
+{
+    // The text template below writes the names in the order in which the text template
+    // of `LexemeKind` writes the enumerators, so the name of a kind is the entry of this
+    // table at the value of the kind.
+    //
+
+    // clang-format off
+    static constexpr const char* kNames[] = {
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/lexer/slang-remastered-lexeme-defs.lua")
+% for _, kind in ipairs(schema.kinds) do
+        "$(kind.name)",
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 3
+#include "slang-remastered/front-end/lexer/slang-remastered-lexeme-kinds.h.fiddle"
+#endif // FIDDLE END
+    };
+    // clang-format on
+    static_assert(
+        uint32_t(SLANG_COUNT_OF(kNames)) == uint32_t(LexemeKind::Count),
+        "the table needs one name for each lexeme kind");
+
+    SLANG_RELEASE_ASSERT(uint32_t(kind) < uint32_t(LexemeKind::Count));
+    return kNames[uint32_t(kind)];
 }
 
 } // namespace SlangRemastered

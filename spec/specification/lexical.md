@@ -1,7 +1,7 @@
 Lexical Structure [CHAPTER.lex]
 =================
 
-This chapter describes how a *source unit* is decomposed into a sequence of *lexemes*.
+This chapter describes how a *source unit* is decomposed into a sequence of *tokens*.
 
 Source Units [lex.source-unit]
 ------------
@@ -27,20 +27,47 @@ Implementations may support additional implementation-specified encodings.
 The byte sequence that encodes a *source unit* using UTF-8 may begin with the encoding of a byte-order mark (U+FEFF).
 Such a byte-order mark is not one of the *characters* of the *source unit*.
 
+A byte sequence that is to encode a *source unit* using UTF-8 can hold bytes that are not the well-formed encoding of any *character*.
+It is an error for a *source unit* to hold such bytes anywhere, including inside a *comment* or a *text literal*.
+An implementation must diagnose such bytes, and must go on to lex the rest of the *source unit*.
+
+Documents and Code Blocks [lex.document]
+-------------------------
+
+A *source unit* is a **document**: a text in which zero or more non-overlapping ranges of *characters* are **code blocks**.
+The *characters* of a *document* that are in no *code block* are **document text**.
+
+Note: A source file that holds only source code is a *document* that is a single *code block*.
+A literate source file, in which source code stands between passages of prose, is a *document* with several *code blocks*.
+
+Each *code block* is lexed on its own: no *lexeme* extends past the end of a *code block*, and the end of a *code block* is the end of the *source unit* for every rule of this chapter that says where a *lexeme* ends.
+Each maximal run of *document text* is a single *lexeme*, which is *trivia*.
+The end of a *code block*, and the end of a run of *document text*, each end a *line* for the purposes of [[#lex.spacing]].
+
+Issue: This specification does not yet say how an implementation finds the *code blocks* of a literate source file.
+
+
 Phases [lex.phase]
 ------
 
 Lexical processing of a *source unit* proceeds *as if* the following steps are executed in order:
 
-1. Line numbering (for subsequent diagnostic messages) is noted based on the locations of *line breaks*
+1. Line numbering (for subsequent diagnostic messages) is noted based on the locations of *line breaks*.
 
-2. *Escaped line breaks* are eliminated. No new *characters* are inserted to replace them. Any new *escaped line breaks* introduced by this step are not eliminated.
+2. The *source unit* is <a lt=lex>lexed</a> into a sequence of *lexemes* according to the lexical grammar in this chapter, and each *token* is associated with the *trivia* around it ([[#lex.token.trivia]]).
 
-3. The *source unit* is <a lt=lex>lexed</a> into a sequence of *tokens* according to the lexical grammar in this chapter
+3. *Brackets* are matched ([[#lex.bracket]]), which decides which `<` and `>` *tokens* are *angle brackets*.
 
-4. The lexed sequence of tokens is _preprocessed_ to produce a new sequence of tokens
+4. Each *operator* is given its *fixity* ([[#lex.fixity]]).
 
 The final *token* sequence produced by this process is used as input to subsequent phases of compilation.
+
+Note: The language has no preprocessor, and a backslash before a *line break* does not join two *lines*.
+
+Lexical processing never fails: an implementation that diagnoses an error in a *source unit* still produces a sequence of *tokens* for the whole of that *source unit*.
+A *lexeme* about which an error is diagnosed is **malformed**.
+
+An implementation may stop diagnosing lexical errors in a *source unit* after it has diagnosed an implementation-defined number of errors, which must be at least 100.
 
 Lexemes [lex.lexeme]
 -------
@@ -48,6 +75,7 @@ Lexemes [lex.lexeme]
 A **lexeme** is a contiguous sequence of characters in a single *source unit*.
 
 **Lexing** is the process by which an implementation decomposes a *source unit* into zero or more non-overlapping *lexemes*.
+Every *character* of a *source unit* is part of exactly one *lexeme*.
 
 Every *lexeme* is either a *token* or it is *trivia*.
 
@@ -58,6 +86,8 @@ Lexeme :
   ;
 ```
 
+Where the *characters* at a place in a *source unit* begin a match of more than one production for a *lexeme*, the *lexeme* at that place is the longest match, except where this chapter states another rule.
+
 ### Trivia [lex.trivia]
 
 **Trivia** are *lexemes* that do not appear in the abstract syntax; they are only part of the lexical grammar.
@@ -67,10 +97,11 @@ The presence or absence of *trivia* in a sequence of *lexemes* has no semantic i
 Trivia :
   Whitespace
   | Comment
+  | DocumentText
   ;
 ```
 
-Note: Trivia is either *whitespace* or a *comment*.
+Note: Trivia is *whitespace*, a *comment*, or a run of *document text* ([[#lex.document]]).
 
 #### Whitespace [lex.trivia.space]
 
@@ -107,9 +138,7 @@ LineBreak
 
 Note: A line feed followed immediately by a carriage return is two *line breaks*.
 
-An **escaped line break** is a backslash (`\`, U+005C) follow immediately by a *line break*.
-
-A *source unit* is split into **lines**: non-empty sequences of *characters* separated by *line breaks*.
+A *source unit* is split into **lines**: sequences of *characters* separated by *line breaks*.
 
 Note: Line breaks are used as *line* separators rather than terminators; it is not necessary for a *source unit* to end with a line break.
 
@@ -118,8 +147,9 @@ Note: Line breaks are used as *line* separators rather than terminators; it is n
 ```.lexical
 Comment
     => LineComment
-    => BlockComment
     => DocLineComment
+    => BlockComment
+    => DocBlockComment
 ```
 
 ```.lexical
@@ -134,6 +164,9 @@ DocLineComment
 BlockComment
     => `/*` BlockCommentContent `*/`
 
+DocBlockComment
+    => `/**` BlockCommentContent `*/`
+
 BlockCommentContent
   => ((CodePoint - `*`) | (`*` (CodePoint - `/`)))* `*`*
 ```
@@ -145,19 +178,28 @@ A *line comment* or a *documentation line comment* extends up to, but does not i
 The productions `LineComment` and `DocLineComment` both match a sequence of *characters* that begins with three or more forward slashes.
 The number of forward slashes that such a sequence begins with decides which of the two it is, as the two definitions above say.
 
-Note: A *documentation line comment* documents a declaration.
-It is *trivia*, as every other *comment* is.
-It has a nonterminal of its own so that a rule about which declaration such a *comment* documents can refer to it, and this specification does not yet state such a rule.
-
 Note: A *comment* that begins with four or more forward slashes, such as `//////////`, is a *line comment*, so that a row of forward slashes that divides the parts of a *source unit* is not a *documentation line comment*.
 
-A **block comment** begins with a forward slash (`/`, U+002F) followed by an asterisk (`*`, U+0052). 
-A *block comment* is terminated by the next instance of an asterisk followed by a forward slash (`*/`).
+A **block comment** begins with a forward slash (`/`, U+002F) followed by an asterisk (`*`, U+002A).
+A *block comment* is terminated by the next instance of an asterisk followed by a forward slash (`*/`) after the two *characters* that begin it.
 A *block comment* contains all *characters* between where it begins and where it terminates, including any *line breaks*.
 
-Note: *Block comments* do not nest.
+A **documentation block comment** is a *comment* of the form of a *block comment* that begins with the *characters* `/**`, where the *character* that follows them is neither an asterisk nor a forward slash.
+Every other *comment* of that form is a *block comment*.
 
-It is an error if a *block comment* that begins in a *source unit* is not terminated in that *source unit*.
+Note: The empty comment `/**/` and a comment that begins with a row of asterisks, such as `/*****`, are therefore *block comments*.
+
+Note: A *documentation line comment* or a *documentation block comment* documents a declaration.
+It is *trivia*, as every other *comment* is.
+Each has a nonterminal of its own so that a rule about which declaration such a *comment* documents can refer to it, and this specification does not yet state such a rule.
+
+*Block comments* do not nest.
+An implementation should diagnose a warning for the *characters* `/*` inside a *block comment* or a *documentation block comment*.
+
+It is an error if a *block comment* or a *documentation block comment* that begins in a *source unit* is not terminated in that *source unit*.
+Such a *comment* extends to the end of the *source unit*.
+
+Where the *characters* `//` or `/*` begin a *lexeme*, that *lexeme* is a *comment*, and not the *operator* `/`.
 
 ### Tokens [lex.token]
 
@@ -167,10 +209,23 @@ It is an error if a *block comment* that begins in a *source unit* is not termin
 Token :
     Identifier
     | Literal
-    | Operator
     | Punctuation
-;
+    | Operator
+    | LanguageDirective
+    | EndOfSourceUnit
+    | Invalid
+    ;
 ```
+
+The sequence of *tokens* of a *source unit* ends with exactly one **end-of-source-unit token**, which `EndOfSourceUnit` matches.
+It contains no *characters*, and it stands at the end of the *source unit*.
+
+It is an error for a *character* that begins no other *lexeme* to appear in a *code block*.
+Such a *character* is an **invalid token**, which `Invalid` matches, and which is one *character* long.
+Bytes that are not the well-formed encoding of a *character* ([[#lex.encoding]]) likewise make an *invalid token*, except inside a *comment* or a *text literal*, which contains such bytes as it contains *characters*.
+
+Note: A number sign (`#`) outside a *language directive* is such an error.
+An implementation may make the *invalid token* for a number sign extend over the *identifier* that immediately follows it, so that it diagnoses a directive of another language, such as `#include`, once.
 
 #### Identifiers [lex.token.ident]
 
@@ -190,11 +245,13 @@ IdentifierContinue :
     | [0-9]
     ;
 ```
-TODO: **identifier**.
 
-The identifier consisting of a single underscore (`_`) is reserved by the language and must not be used by programs as a name in a declaration or binding.
+An **identifier** extends up to, but does not include, the next *character* that `IdentifierContinue` does not match.
 
-Note: There are no other fixed keywords or reserved words recognized by the lexical grammar.
+A single underscore (`_`) that no `IdentifierContinue` *character* follows is not an *identifier*: it is the *punctuation* token `_`.
+
+Note: There are no keywords or reserved words recognized by the lexical grammar.
+A word such as `func` is an *identifier*, and the syntactic grammar says where it is a keyword.
 
 #### Literals [lex.token.lit]
 
@@ -217,26 +274,15 @@ NumericLiteral :
 ```
 
 ```.lexical
-RadixSpecifier
-  => HexadecimalRadixSpecifier
-  => BinaryRadixSpecifier
-```
-
-```.lexical
 HexadecimalRadixSpecifier
   => `0` [xX]
-```
 
-```.lexical
 BinaryRadixSpecifier
   => `0` [bB]
 ```
 
-When no radix specifier is present, a numeric literal is a **decimal literal** (radix 10).
-
-Note:Octal literals (radix 8) are not supported.
-A `0` prefix on an integer literal is not used to specify an octal literal as it does in C.
-Implementations may diagnose a warning on *integer literals* with a `0` prefix.
+A *numeric literal* that begins with a `HexadecimalRadixSpecifier` is a **hexadecimal literal** (radix 16), and one that begins with a `BinaryRadixSpecifier` is a **binary literal** (radix 2).
+Every other *numeric literal* is a **decimal literal** (radix 10).
 
 ```.lexical
 DecimalDigits
@@ -258,16 +304,24 @@ BinaryDigit
   => [0-1]
 ```
 
-The grammar of the *digits* for a numeric level depend on its radix, as follows:
-
-* The *digits* of a *decimal literal* may include `0` through `9`
-* The *digits* of a *hexadecimal literal* may include `0` through `9`, the letters `A` through `F` and `a` through `f`. The letters represent digit values 10 through 15.
-* The *digits* of a *binary literal* may include `0` and `1`
+An underscore among the digits of a *numeric literal* is a **digit separator**, which does not affect the value of the literal.
+A *digit separator* cannot be the first of the digits.
 
 ```.lexical
 NumericLiteralSuffix
   => Identifier
 ```
+
+A `NumericLiteralSuffix` immediately follows the rest of its literal.
+
+Note: Digits extend as far as they can, so a `NumericLiteralSuffix` that follows digits does not begin with an underscore.
+
+A radix specifier commits the *lexeme* to its radix:
+
+- It is an error if no `HexadecimalDigit` immediately follows a `HexadecimalRadixSpecifier`, or if no `DecimalDigit` immediately follows a `BinaryRadixSpecifier`.
+  `0xg` is one *malformed* *integer literal*, and not the literal `0` with the suffix `xg`.
+- The digits of a *binary literal* extend over every `DecimalDigit` and *digit separator* that follows its radix specifier, and it is an error if one of them is not a `BinaryDigit`.
+  `0b12` is one *malformed* *integer literal*.
 
 #### Integer Literals [lex.token.int]
 
@@ -277,6 +331,12 @@ IntegerLiteral
   => HexadecimalRadixSpecifier HexadecimalDigits NumericLiteralSuffix?
   => BinaryRadixSpecifier BinaryDigits NumericLiteralSuffix?
 ```
+
+Octal literals (radix 8) are not supported.
+It is an error for a decimal *integer literal* to begin with `0` when its `DecimalDigits` are more than that one *character*.
+
+Note: C reads such a literal, for example `0755`, as an octal literal.
+The rule keeps the literal from being silently read as a decimal one.
 
 The suffix on an integer literal may be used to indicate the desired type of the literal:
 
@@ -288,28 +348,43 @@ TODO: The suffixes should be documented in the type-checking rules.
 
 #### Floating-Point Literals [lex.token.float]
 
-A **floating-point literal** consists of either
-
 ```.lexical
 FloatingPointLiteral
   => DecimalFloatingPointLiteral
+  => HexadecimalFloatingPointLiteral
 
 DecimalFloatingPointLiteral
-  => DecimalDigits `.` DecimalDigits? Exponent? NumericLiteralSuffix?
+  => DecimalDigits `.` DecimalDigits Exponent? NumericLiteralSuffix?
   => DecimalDigits Exponent NumericLiteralSuffix?
-  => `.` DecimalDigits Exponent? NumericLiteralSuffix?
 
 HexadecimalFloatingPointLiteral
-  => HexadecimalRadixSpecifier HexadecimalDigits `.` HexadecimalDigits? Exponent? NumericLiteralSuffix?
-  => HexadecimalRadixSpecifier HexadecimalDigits Exponent NumericLiteralSuffix?
+  => HexadecimalRadixSpecifier HexadecimalDigits (`.` HexadecimalDigits)? BinaryExponent NumericLiteralSuffix?
 
 Exponent
-  => [eE]? Sign? DecimalDigits
+  => [eE] Sign? DecimalDigits
+
+BinaryExponent
+  => [pP] Sign? DecimalDigits
 
 Sign
   => `+`
   => `-`
 ```
+
+A **floating-point literal** has digits on both sides of its point.
+
+Note: `1.` and `.5` are not *floating-point literals*.
+In `1.xyz` the `1` is an *integer literal*, and the *token* `.` follows it.
+
+A *hexadecimal literal* is a *floating-point literal* only when it has a `BinaryExponent`.
+
+Note: In `0xFF.abs` the point is not part of the literal, although `abs` begins with hexadecimal digits.
+
+An `e` or `E` that immediately follows the digits of a *decimal literal*, and a `p` or `P` that immediately follows the digits of a *hexadecimal literal*, begins an exponent.
+It is an error if the exponent has no `DecimalDigits`.
+The *malformed* literal then extends over the letter, the `Sign` if there is one, and the `IdentifierContinue` *characters* that follow.
+
+A decimal *floating-point literal* may begin with any number of zeros.
 
 ### Text Literals [lex.token.text]
 
@@ -319,16 +394,34 @@ TextLiteral
     => CharacterLiteral
 ```
 
+A **text literal** does not span *lines*.
+It is an error if a *line break* or the end of the *source unit* comes before the *character* that ends a *text literal*, and the *malformed* literal extends up to that *line break* or that end.
+
 #### Escape Sequences [lex.token.text.escape]
 
 ```.lexical
-TextLiteralEscapeSequence
-    => `\` `n`
-    => `\` `r`
-    => `\` `t`
+EscapeSequence
+    => `\` [nrt0\\'"]
+    => `\` `x` HexadecimalDigit HexadecimalDigit
+    => `\` `u` `{` HexadecimalDigit+ `}`
 ```
 
-Issue: This needs to be expanded to include all of the escape sequences.
+An **escape sequence** stands for one *character* in a *text literal*:
+
+| Escape sequence | Character |
+| --- | --- |
+| `\n` | Line feed (U+000A) |
+| `\r` | Carriage return (U+000D) |
+| `\t` | Horizontal tab (U+0009) |
+| `\0` | Null (U+0000) |
+| `\\` | Backslash |
+| `\'` | Apostrophe |
+| `\"` | Quotation mark |
+| `\x` and two digits | The *character* whose scalar value the digits give in hexadecimal |
+| `\u{` digits `}` | The *character* whose scalar value the digits give in hexadecimal |
+
+It is an error if a backslash in a *text literal* does not begin an `EscapeSequence`.
+It is an error if the digits of a `\u{` ... `}` *escape sequence* do not give a Unicode scalar value.
 
 #### String Literals [lex.token.text.string]
 
@@ -337,94 +430,98 @@ StringLiteral
     => `"` StringLiteralItem* `"`
 
 StringLiteralItem
-    => CodePoint - `"`
-    => TextLiteralEscapeSequence
+    => UnicodeScalar - (`"` | `\` | LineBreak)
+    => EscapeSequence
 ```
 
-A **string literal** consists of a sequence of characters enclosed between two `"`, with the constraint that any `"` within the sequence must be escaped with `\`.
-
-TODO: *string literal*
+A **string literal** consists of a sequence of zero or more items enclosed between two quotation marks (`"`), where each item is a *character* or an *escape sequence*.
 
 #### Character Literals [lex.token.text.char]
 
 ```.lexical
 CharacterLiteral
-    => `'` CharacterLiteralItem* `'`
+    => `'` CharacterLiteralItem `'`
 
 CharacterLiteralItem
-    => CodePoint - `'`
-    => TextLiteralEscapeSequence
+    => UnicodeScalar - (`'` | `\` | LineBreak)
+    => EscapeSequence
 ```
 
-
-A **character literal** consists of a sequence of characters enclosed between two `'`, with the constraint that any `'` within the sequence must be escaped with `\`.
-
-The sequence of characters within a *character literal* must represent a single character.
+A **character literal** consists of one item enclosed between two apostrophes (`'`).
+It is an error for a *lexeme* of that form to have no item, or more than one; such a *lexeme* is a *malformed* *character literal*.
 
 Operators and Punctuation [lex.token.punctuation]
 -------------------------
 
-The following table defines tokens that are used as operators and punctuation in the syntax.
+The following productions define the *tokens* that are used as **punctuation** and as **operators** in the syntax.
 When a given sequence of characters could be interpreted as starting with more than one of the following tokens, the longest matching token is used.
-The name or names given to tokens by this table may be used in the rest of this document to refer to those tokens.
 
 ```.lexical
 
 Punctuation :
-  | `(`     // left parenthesis
-  | `)`     // right parenthesis
-  | `[`     // left square bracket, opening square bracket
-  | `]`     // right square bracket, closing square bracket
-  | `{`    // left curly brace, opening curly brace
-  | `}`    // right curly brace, closing curly brace
+  | `(`     // opening parenthesis
+  | `)`     // closing parenthesis
+  | `[`     // opening square bracket
+  | `]`     // closing square bracket
+  | `{`     // opening curly brace
+  | `}`     // closing curly brace
+  | `<`     // opening angle bracket
+  | `>`     // closing angle bracket
   | `;`     // semicolon
   | `:`     // colon
   | `,`     // comma
   | `.`     // dot
-  | `...`   // ellipsis
-  | `::`    // double colon, scope operator
   | `->`    // arrow
+  | `=>`    // double arrow
+  | `@`     // at sign
+  | `=`     // equals sign
+  | `?`     // question mark
+  | `$`     // dollar sign
+  | `$$`    // double dollar sign
+  | `_`     // underscore
     ;
 
 Operator :
-  | '`'     // backtick
-  | `!`     // exclamation mark
-  | `@`     // at sign
-  | `$`     // dollar sign
+  | `+`     // plus sign
+  | `-`     // minus sign
+  | `*`     // asterisk
+  | `/`     // slash
   | `%`     // percent sign
-  | `~`     //tilde
-  | `^`     // caret
+  | `!`     // exclamation mark
+  | `~`     // tilde
   | `&`     // ampersand
-  | `*`     // asterisk, multiplication operator
-  | `-`     // minus sign, subtraction operator
-  | `=`     // equals sign, assignment operator
-  | `+`     // plus sign, addition operator
   | `|`     // pipe
-  | `<`     // less-than sign, less-than operator
-  | `>`     // greater-than sign, greater-than operator
-  | `/`     // slash, division operator
-  | `?`     // question mark
-  | `==`    // double-equals, equal-to operator
-  | `!=`    // not-equal operator
-  | `%=`    // modulo-assign operator
-  | `+=`    // add-assign operator
-  | `^=`    // xor-assign operator
-  | `&=`    // and-assign operator
-  | `*=`    // multiply-assign operator
-  | `-=`    // subtract-assign operator
-  | `|=`    // or-assign operator
+  | `^`     // caret
+  | `<`     // less-than sign
+  | `>`     // greater-than sign
   | `<=`    // less-than-or-equal-to operator
   | `>=`    // greater-than-or-equal-to operator
-  | `/=`    // divide-assign operator
+  | `==`    // double-equals, equal-to operator
+  | `!=`    // not-equal operator
   | `&&`    // and-and operator
-  | `--`    // decrement operator
-  | `++`    // increment operator
   | `||`    // or-or operator
   | `<<`    // left shift operator
   | `>>`    // right shift operator
+  | `++`    // increment operator
+  | `--`    // decrement operator
+  | `+=`    // add-assign operator
+  | `-=`    // subtract-assign operator
+  | `*=`    // multiply-assign operator
+  | `/=`    // divide-assign operator
+  | `%=`    // modulo-assign operator
+  | `&=`    // and-assign operator
+  | `|=`    // or-assign operator
+  | `^=`    // xor-assign operator
+  | `<<=`   // left-shift-assign operator
+  | `>>=`   // right-shift-assign operator
     ;
 
 ```
+
+The *characters* `<` and `>` each begin a *punctuation* token and an *operator*.
+Lexing first makes an *operator* of each, by the longest match, and bracket matching then decides which of them are *angle brackets* ([[#lex.bracket.angle]]).
+
+Note: `=` and `?` are *punctuation* and not *operators*, because the syntactic grammar gives each a fixed place: an expression cannot define either of them.
 
 Language Directive [lex.language-directive]
 ------------------
@@ -434,6 +531,22 @@ A *source unit* may state the language in which it is written, and the version o
 ```
 #language slang remastered
 ```
+
+```.lexical
+LanguageDirective
+    => `#language` (HorizontalSpace DirectiveWord)*
+
+DirectiveWord
+    => [A-Za-z0-9_]+
+```
+
+A *language directive* is a single *token*, which extends over the *characters* `#language` and over each `DirectiveWord` that follows on the same *line*, with the *horizontal whitespace* before each.
+The first `DirectiveWord` names the language, and the second names the version of that language.
+It is an error for a *language directive* to have fewer than two words, or more than two.
+After the *language directive*, its *line* may hold only *horizontal whitespace* and a *line comment*; it is an error for it to hold anything else.
+
+This specification defines the language that the words `slang` `remastered` name.
+An implementation must diagnose an error for a *language directive* that names a language or a version that it does not implement.
 
 A *source unit* has at most one **language-directive line**, and it need not have one.
 Whether a *source unit* has a *language-directive line*, and which of its *lines* that is, is determined by the following two steps, which consider the *lines* of the *source unit* in order, starting with the first:
@@ -447,26 +560,23 @@ Whether a *source unit* has a *language-directive line*, and which of its *lines
    If that *line* does not begin so, the *source unit* has no *language-directive line*.
 
 The *language directive* of a *source unit* begins with the first *character* of its *language-directive line*.
+A `LanguageDirective` is a *lexeme* only there: it is an error for the *characters* `#language` to appear anywhere else in a *code block*, as it is for any other number sign ([[#lex.token]]).
 
 Note: By the two steps, only *horizontal whitespace*, *line breaks*, and *line comments* can come before the *language-directive line* in a *source unit*.
 A *source unit* in which anything else comes before the first *line* that begins with `#language`, such as a *token* or a *block comment*, has no *language-directive line*.
 
 Note: The two steps examine only the beginnings of *lines*, so a tool can find the *language-directive line* of a *source unit* without lexing the *source unit*, for example in order to select the compiler that is to process the *source unit*.
 
-The two steps consider the *lines* of the *source unit* before *escaped line breaks* are eliminated: a backslash at the end of a *line* is a *character* of that *line*, and does not join the *line* to the next.
-
 Note: A byte-order mark at the start of the encoding of a *source unit* is not one of the *characters* of the *source unit*, so it does not keep the first *line* of the *source unit* from beginning with the *characters* `#language`, or from being a *blank line* or a *comment line*.
 
 Issue: Step 2 requires a space, a horizontal tab, or the end of the *line* after the *characters* `#language`, so that a *line* that begins with a longer word, such as `#languages`, is not a *language-directive line*. Whether the language should have that requirement has not been decided.
 
-Issue: This section does not yet define the form of a *language directive*, or say how the phases of lexical processing treat the *language-directive line* and any other *line* that begins with `#language`. The phases eliminate *escaped line breaks*, and the two steps do not: by the phases, the *line* after a *comment line* that ends with a backslash is part of a *line comment*, and by the two steps it is a *line* of its own, which can be the *language-directive line*.
+Issue: The two steps apply to a *source unit* that is a single *code block*. Where the *language directive* of a *document* with several *code blocks* stands has not been decided; an implementation may look for it in the first *code block*.
 
 Associating Trivia With Tokens [lex.token.trivia]
 ------------------------------
 
-Issue: We should define lexing in terms of producing a sequence of tokens-with-trivia instead of just lexemes.
-
-Each token in a source unit may be prededed or followed by trivia:
+Each token in a source unit may be preceded or followed by trivia:
 
 ```.lexical
 TokenWithTrivia =
@@ -479,18 +589,94 @@ TrailingTrivia = (Trivia - LineBreak)* LineBreak?
 
 A compiler implementation must use the "maximal munch" rule when lexing, so that each *TokenWithTrivia* includes as many characters of *TrailingTrivia* as possible.
 
-Note: Informally, the trailing trivia of a token is all the trivia up to the next line break, the next token, or the end of the source unit - whichever comes first.
+Note: Informally, the trailing trivia of a token is all the trivia up to and including the next line break, or up to the next token or the end of the source unit - whichever comes first.
 The leading trivia of a token starts immediately after the trailing trivia of the preceding token, or at the beginning of the file if there is no preceding token.
 
-Lexing decomposes a source unit into a sequence of zero or more tokens with trivia, as well as zero or more pieces of trivia that do not belong to any token:
+Lexing decomposes a source unit into a sequence of one or more tokens with trivia, the last of which holds the *end-of-source-unit token*:
 
 ```.lexical
 LexicalSourceUnit =
-  TokenWithTrivia* Trivia*
+  TokenWithTrivia+
 ```
+
+Note: The *trivia* at the end of a *source unit* that are not *trailing trivia* of the last *token* before them are *leading trivia* of the *end-of-source-unit token*.
 
 The terminals of the context-free grammar should be understood to be tokens with trivia.
 A reference to a nonterminal _N_ in productions for the abstract syntax should be understood as matching the *TokenWithTrivia* rule, restricted to the case where the contained token is _N_.
 
-Issue: We should probably make a dedicated **EOF** be part of the alphabet for input source units, so that the *LexicalSourceUnit* can be simpler to define.
-E.g., "The alphabet of the lexical grammar comprises all Unicode scalar values, as well as the unique meta-value **EOF**."
+Spacing [lex.spacing]
+-------
+
+Some rules of this chapter and of the syntactic grammar depend on the *trivia* around a *token*, and use the following terms:
+
+- A *token* is **preceded by space** if the *lexeme* immediately before it is *trivia*, or if it is the first *token* of its *source unit*.
+- A *token* is **followed by space** if the *lexeme* immediately after it is *trivia*, or if the *end-of-source-unit token* immediately follows it.
+- A *token* is the **first token on its line** if no *token* stands between it and the start of its *line*.
+- A *token* is the **last token on its line** if no *token* stands between it and the end of its *line*.
+
+Note: Every kind of *trivia* counts as space, so the `-` in `a/**/-b` is *preceded by space*.
+
+For the last two terms, a *line break* inside a *block comment* does not end a *line*.
+
+Brackets [lex.bracket]
+--------
+
+The **brackets** are the *punctuation* tokens `(`, `[`, `{`, and `<`, which are **opening brackets**, and `)`, `]`, `}`, and `>`, which are **closing brackets**.
+A *closing bracket* **corresponds** to the *opening bracket* of the same shape.
+
+### Angle Brackets [lex.bracket.angle]
+
+An **angle bracket** is a `<` or `>` that is *punctuation*, and not an *operator*.
+Bracket matching considers the *tokens* of a *source unit* in order, and decides for each `<` and each *token* that begins with `>` whether it is, or begins with, an *angle bracket*, by the following rules:
+
+- A `<` is an *opening bracket* if it is not *followed by space*.
+  A `<` that is *followed by space* is an *opening bracket* only if it is the *last token on its line* and is not *preceded by space*.
+- A `>` is a *closing bracket* if it is not *preceded by space*.
+  A `>` that is *preceded by space* is a *closing bracket* only if it is the *first token on its line* and the innermost open *bracket* is an *angle bracket*.
+- A `>>`, `>=`, or `>>=` *token* that is not *preceded by space*, where the innermost open *bracket* is an *angle bracket*, is split: its first `>` is a *closing bracket*, and the rest is lexed again as a `>`, a `>=`, or the *punctuation* `=`, to which these rules apply in turn.
+
+Every other `<` and `>`, and every other *token* that begins with `>`, is an *operator*.
+
+Note: An *angle bracket* thus hugs what it encloses, as in `Array<Int>`, and a comparison has space on both sides, as in `a < b`.
+`a<b` begins a list in *angle brackets*, and is not a comparison.
+The second rule of each of the first two cases lets a list in *angle brackets* span *lines*, with the `<` at the end of one *line* and the `>` at the start of another.
+
+Note: In `Array<Array<Int>>` the *lexeme* `>>` is split into two *closing brackets*, and in `a >> b` and `a>>b` outside *angle brackets* it is a shift *operator*.
+
+### Matching [lex.bracket.match]
+
+Each *closing bracket* **matches** the innermost open *opening bracket* to which it *corresponds*, where an *opening bracket* is **open** from its place in the *source unit* until a *closing bracket* *matches* it or *matches* an *opening bracket* outside it.
+
+It is an error for a *closing bracket* to *match* no *opening bracket*, and it is an error for an *opening bracket* to be *matched* by no *closing bracket*.
+An *angle bracket* about which such an error is diagnosed is an *operator* after all.
+
+Note: In `f(a[1)`, the `)` *matches* the `(`, and the `[` is diagnosed as never closed.
+
+The **bracket depth** of a *token* is the number of pairs of *matching* *brackets* that enclose it.
+A *bracket* is not enclosed by its own pair.
+
+Operator Fixity [lex.fixity]
+---------------
+
+The **fixity** of an *operator* says whether it is a **prefix operator**, which stands before its operand, a **postfix operator**, which stands after its operand, or an **infix operator**, which stands between two operands.
+The *trivia* and the *tokens* around an *operator* decide its *fixity*.
+
+An **operator run** is a maximal sequence of *operators* with no *trivia* between them.
+An *operator run* is **separated on the left** if its first *operator* is *preceded by space*, or if the *token* before it is an *opening bracket*, a `,`, a `;`, or a `:`.
+An *operator run* is **separated on the right** if its last *operator* is *followed by space*, or if the *token* after it is a *closing bracket*, a `,`, a `;`, or a `:`.
+
+Every *operator* of an *operator run* has the same *fixity*, which is:
+
+- *Prefix*, if the run is *separated on the left* and not *separated on the right*
+- *Postfix*, if the run is *separated on the right* and not *separated on the left*
+- *Postfix*, if the run is *separated* on neither side and the *token* after it is a `.`
+- *Infix*, in every other case
+
+Note: `a - b` and `a-b` are subtractions, and in `a -b` the `-` is a *prefix operator*.
+In `a!.b` the `!` is a *postfix operator*.
+
+It is an error for an *operator run* of more than one *operator* to be *infix*.
+
+Note: `a*-b` is such an error, and `a * -b` is not.
+
+Issue: `=` and `?` do not *separate* an *operator run*, so the `-` in `x=-1` is an *infix operator*. Whether they should has not been decided.

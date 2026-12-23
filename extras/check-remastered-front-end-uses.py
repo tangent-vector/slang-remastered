@@ -17,7 +17,7 @@ python extras/check-remastered-front-end-uses.py
     --checked-directory DIR
     --include-directories DIR [DIR ...]
     --allowed-paths PATH [PATH ...]
-    [--imported-names-header FILE]
+    [--imported-names-headers FILE [FILE ...]]
 ```
 
 A relative path on the command line is relative to the root of the
@@ -50,19 +50,19 @@ the word `include`, or the word `import` of Objective-C++. It has two rules:
   macro in the place of a path, because the script cannot tell which header
   such a directive names.
 
-- **The imported-names header.** The text `Slang::` appears in no checked
-  file but the _imported-names header_: the one checked file, which
-  `--imported-names-header` names, that imports what the checked files use
+- **The imported-names headers.** The text `Slang::` appears in no checked
+  file but the _imported-names headers_: the checked files, which
+  `--imported-names-headers` names, that import what the checked files use
   from the namespace `Slang`. A using-declaration there, such as
   `using Slang::String;`, imports one name, and a namespace alias, such as
   `namespace Diagnostics = Slang::Diagnostics;`, imports a nested namespace
   whole. `Slang` is the namespace in which the Slang compiler's libraries
   declare their names. The allowed headers declare many more names than the
-  checked files use, and the imported-names header says which names, or
-  which nested namespaces, those are. The script does not check what the
+  checked files use, and the imported-names headers say which names, or
+  which nested namespaces, those are. The script does not check what an
   imported-names header imports, which is for a person to read. The text
   does not count where `Slang` is the end of a longer identifier, such as
-  `NotSlang`. Without `--imported-names-header`, the script does not apply
+  `NotSlang`. Without `--imported-names-headers`, the script does not apply
   the rule.
 
 The script reads the lines of a checked file as text, and knows nothing of
@@ -96,7 +96,7 @@ line, and 2 when the command line is not valid, which it says on standard
 error. A command line is not valid when a path on it does not name what
 its option requires: a directory for `--checked-directory` and
 `--include-directories`, a file or a directory for `--allowed-paths`, and a
-checked file for `--imported-names-header`.
+checked file for each path of `--imported-names-headers`.
 """
 
 from __future__ import annotations
@@ -169,9 +169,10 @@ class DirectoryCheck:
     allowed_paths: tuple[Path, ...]
     """The allowed paths, which `--allowed-paths` names."""
 
-    imported_names_header: Path | None
-    """The imported-names header, which has to be a checked file before a
-    call of `get_report_lines`, or `None` when its rule does not apply."""
+    imported_names_headers: tuple[Path, ...]
+    """The imported-names headers, each of which has to be a checked file
+    before a call of `get_report_lines`. The tuple is empty when the rule of
+    the imported-names headers does not apply."""
 
     repository_root: Path
     """The root of the repository, which a reported path is relative to."""
@@ -182,9 +183,7 @@ class DirectoryCheck:
         # so we assert that form of every path that the check holds.
         #
         paths = [self.checked_directory, self.repository_root]
-        paths += self.include_directories + self.allowed_paths
-        if self.imported_names_header is not None:
-            paths.append(self.imported_names_header)
+        paths += self.include_directories + self.allowed_paths + self.imported_names_headers
         for path in paths:
             assert path == path.resolve(), f"`{path}` is not absolute and resolved"
 
@@ -213,7 +212,7 @@ class DirectoryCheck:
             reported_checked_file = self._get_reported_path(checked_file)
 
             # Both rules know a checked file by its resolved path: as the
-            # file that a directive names, and as the imported-names header.
+            # file that a directive names, and as an imported-names header.
             # A symbolic link, or a junction of Windows, gives a file a path
             # that is not resolved, so we report the file and do not judge it.
             #
@@ -311,23 +310,22 @@ class DirectoryCheck:
         self, line: str, checked_file: Path
     ) -> str | None:
         """Describe how a line of a checked file breaks the rule of the
-        imported-names header.
+        imported-names headers.
 
         Returns `None` for a line that keeps the rule.
         """
         # Without an imported-names header, the rule does not apply, and
-        # with one, it does not apply to the imported-names header itself.
+        # with one or more, it does not apply to those headers themselves.
         #
-        if self.imported_names_header is None:
+        if not self.imported_names_headers:
             return None
-        if checked_file == self.imported_names_header:
+        if checked_file in self.imported_names_headers:
             return None
 
         if SLANG_SCOPE_RESOLUTION_PATTERN.search(line) is None:
             return None
 
-        reported_header = self._get_reported_path(self.imported_names_header)
-        return f"has the text `Slang::` outside the imported-names header `{reported_header}`"
+        return "has the text `Slang::` outside the imported-names headers"
 
     def _is_path_of_checked_file(self, path: Path) -> bool:
         """Is `path` the path of a checked file, if a file exists there?
@@ -398,7 +396,9 @@ def main(arguments: list[str], repository_root: Path = REPOSITORY_ROOT) -> int:
         "--include-directories", required=True, nargs="+", type=Path, metavar="DIR"
     )
     parser.add_argument("--allowed-paths", required=True, nargs="+", type=Path, metavar="PATH")
-    parser.add_argument("--imported-names-header", type=Path, metavar="FILE")
+    parser.add_argument(
+        "--imported-names-headers", nargs="+", default=[], type=Path, metavar="FILE"
+    )
     options = parser.parse_args(arguments)
 
     checked_directory = resolve_argument_path(options.checked_directory, repository_root)
@@ -408,17 +408,15 @@ def main(arguments: list[str], repository_root: Path = REPOSITORY_ROOT) -> int:
     allowed_paths = tuple(
         resolve_argument_path(path, repository_root) for path in options.allowed_paths
     )
-    imported_names_header = None
-    if options.imported_names_header is not None:
-        imported_names_header = resolve_argument_path(
-            options.imported_names_header, repository_root
-        )
+    imported_names_headers = tuple(
+        resolve_argument_path(path, repository_root) for path in options.imported_names_headers
+    )
 
     check = DirectoryCheck(
         checked_directory=checked_directory,
         include_directories=include_directories,
         allowed_paths=allowed_paths,
-        imported_names_header=imported_names_header,
+        imported_names_headers=imported_names_headers,
         repository_root=repository_root,
     )
 
@@ -431,7 +429,7 @@ def main(arguments: list[str], repository_root: Path = REPOSITORY_ROOT) -> int:
     #   header that the compiler finds there to be outside the source tree.
     # - An allowed path at which nothing exists allows nothing.
     # - An imported-names header that is not a checked file exempts no file
-    #   from the rule of the imported-names header.
+    #   from the rule of the imported-names headers.
     #
     for directory in (checked_directory, *include_directories):
         if not directory.is_dir():
@@ -439,8 +437,9 @@ def main(arguments: list[str], repository_root: Path = REPOSITORY_ROOT) -> int:
     for allowed_path in allowed_paths:
         if not allowed_path.exists():
             parser.error(f"the allowed path `{allowed_path}` does not exist")
-    if imported_names_header is not None:
-        if imported_names_header not in check.get_checked_files():
+    checked_files = check.get_checked_files()
+    for imported_names_header in imported_names_headers:
+        if imported_names_header not in checked_files:
             parser.error(
                 f"the imported-names header `{imported_names_header}` is not a checked file"
             )

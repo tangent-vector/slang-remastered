@@ -40,7 +40,7 @@
 // the fork's inherited code uses as well. The members of `UnownedStringSlice` that the
 // scan calls, such as `startsWith` and `tail`, make no such decision.
 //
-// This file and its header use no other file of the front end but the imported-names
+// This file and its header use no other file of the front end but an imported-names
 // header, because `lexer.md` requires that of the scan.
 //
 

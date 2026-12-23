@@ -1,99 +1,133 @@
 # The Lexer
 
-The lexer is the part of the [remastered front end](../front-end.md) whose task is to divide a source unit into lexemes.
-It does not divide a source unit yet.
-This directory holds what the lexer has so far: the schema that defines the lexeme kinds and the lexeme classes, the header that declares them in C++, [the scanner](#the-scanner), which scans a single lexeme, and [the language-directive scan](#the-language-directive-scan), which finds the line of a source unit that says which language the source unit is written in.
+The lexer is the part of the [remastered front end](../front-end.md) that turns a source unit into the list of its tokens.
+The chapter on lexical structure in the specification, [`lexical.md`](../../../../spec/specification/lexical.md), defines the result, and this document describes how the code is organized to produce it.
+A change to what the lexer accepts or reports changes the chapter as well ([Design Principles](../../../../docs/remastered/README.md#design-principles), "Specification with implementation").
 
 ## Concepts
 
-The description of the lexer uses the following terms:
+The description of the lexer uses the following terms, most of which the chapter defines in full:
 
-- A _source unit_ is a text that the lexer divides into lexemes on its own, apart from every other text.
-  The text of each source file that the caller of the front end supplies is a source unit.
-  The chapter on lexical structure in the specification, [`lexical.md`](../../../../spec/specification/lexical.md), defines source units, lexemes, tokens and trivia, and gives the lexical grammar.
-- A _lexeme_ is a piece of a source unit that the lexical grammar matches as one unit, such as an identifier, a comment, or a run of spaces.
-- The _spelling_ of a lexeme is the sequence of characters that makes up the lexeme, exactly as the source unit has them.
-  Two lexemes of a source unit can have the same spelling.
+- A _source unit_ is a text that the lexer processes on its own, apart from every other text.
+  It is a _document_ in which each _code block_ is source code, and the text outside the code blocks is _document text_.
+  A plain source file is a document that is one code block.
+- A _lexeme_ is a piece of a source unit that the lexical grammar matches as one unit, and its _spelling_ is the sequence of bytes that makes it up, exactly as the source unit has them.
 - The _kind_ of a lexeme says what the lexeme is, as specifically as the lexer distinguishes lexemes.
-  `HorizontalSpace` and `LineBreak` are lexeme kinds, and every lexeme has exactly one kind.
-- A _lexeme class_ is a named set of lexeme kinds, with which code can treat the kinds of the set alike: code that asks whether the kind of a lexeme is in the class `Trivia` stays correct when a change adds a kind of trivia.
-  A class is defined by its _members_, each of which is a lexeme kind or another lexeme class, and it _contains_ each kind among its members and each kind that a class among its members contains.
-  The members of the class `Whitespace` are the kinds `HorizontalSpace` and `LineBreak`, and `Whitespace` is itself a member of the class `Trivia`, which therefore contains those two kinds as well.
+  A _lexeme class_ is a named set of kinds, such as `Trivia` or `Operator`, whose _members_ are kinds and other classes.
   A kind or a class is a member of at most one class.
+- _Trivia_ are the lexemes that the grammar of the language does not read: whitespace, comments, and document text.
+  A _token_ is a lexeme that is not trivia, together with the trivia that the lexer attaches to it.
+- A lexeme is _malformed_ when the lexer reported an error about it.
 
-A kind or a class that stands for a nonterminal of the lexical grammar has the name of that nonterminal, and each member of a class stands for an alternative of the nonterminal of that class.
-A change that makes [the scanner](#the-scanner) scan lexemes of a kind brings the chapter's text about that kind up to date ([Design Principles](../../../../docs/remastered/README.md#design-principles), "Specification with implementation").
+## The Result
+
+`lexSourceUnit`, which `slang-remastered-lexer.h` declares, is the lexer's one service for the rest of the front end.
+It returns a `TokenList`, which `slang-remastered-token.h` declares, and that list has three properties that later phases rely on:
+
+- **The list is lossless.**
+  Every byte of the source unit is in the spelling of exactly one lexeme of the list, so the spellings of the leading trivia, the token, and the trailing trivia of each token of the list, one after another, make up the text of the source unit.
+  That holds for every text, including one that is not valid UTF-8.
+- **The list always ends with a token of the kind `EndOfSourceUnit`.**
+  The lexer reports each lexical error to its diagnostic sink and goes on.
+- **A token says what the parser needs to know about its surroundings.**
+  A `Token` holds flags for the space on each side of it and for whether it begins or ends a line, and the fixity of an operator.
+  The list gives the matching bracket of each bracket and the bracket depth of each token.
+
+A `Token` is a small value that refers to a `TokenRecord`, which holds the lexeme and the trivia of the token.
+A `TokenPool` creates and owns the records, and it keeps one `LexemeRecord` for all the lexemes of one kind and spelling, so two identifiers are the same name exactly when they have the same record.
+
+## The Phases
+
+`lexSourceUnit` runs the following phases in order:
+
+1. **Line starts.**
+   The lexer gives the source file the offsets at which its lines begin, by the line breaks that the chapter defines, so that the source manager computes the line and the column of a source location by the same rule.
+2. **Ill-formed UTF-8.**
+   The lexer reports each sequence of bytes that is not well-formed UTF-8, wherever it stands, including inside a comment.
+   `slang-remastered-utf8.h` declares the decoder.
+3. **Scanning.**
+   The lexer divides each code block into lexemes with [the scanner](#the-scanner), makes a lexeme of each passage of document text, and builds the tokens with their trivia and their flags.
+4. **Bracket matching.**
+   `matchBrackets`, which `slang-remastered-bracket-matching.h` declares, decides which `<` and `>` are angle brackets, pairs up the brackets, and computes the bracket depths.
+5. **Operator fixity.**
+   `assignOperatorFixity`, which `slang-remastered-operator-fixity.h` declares, decides whether each operator token is a prefix, an infix, or a postfix operator, from the space around it.
+
+A token gets its trailing trivia up to the end of its line, and the next token gets the rest as leading trivia, as the chapter's section "Tokens and Trivia" says.
+
+The lexer stops reporting lexical diagnostics to a sink that already holds more than 100 errors, so that a file that is not source code does not produce a diagnostic for each of its bytes.
+`shouldReportLexicalDiagnosticTo` is the test, and a lexeme is malformed whether or not the lexer reported its error.
 
 ## The Schema of the Lexemes
 
-`slang-remastered-lexeme-defs.lua` is the schema of the lexemes, in the sense of [the fork's design principles](../../../../docs/remastered/README.md#design-principles): it is the one file that states which lexeme kinds and lexeme classes there are.
-This schema also holds the definitions of tokens: a token is a lexeme that is not trivia, so the kinds of tokens are lexeme kinds.
-`slang-remastered-lexeme-kinds.h` holds [text templates](../front-end.md#generated-code) that load the schema, and the build generates three things from them:
+`slang-remastered-lexeme-defs.lua` is the schema of the lexemes, in the sense of [the fork's design principles](../../../../docs/remastered/README.md#design-principles): it is the one file that states which lexeme kinds and lexeme classes there are, and what the spelling of each punctuation and operator token is.
+`slang-remastered-lexeme-kinds.h` and `slang-remastered-scanner.cpp` hold [text templates](../front-end.md#generated-code) that load the schema, and the build generates the following from them:
 
 - The enumerators of `LexemeKind`, one for each lexeme kind
 - A constant of the type `LexemeKindRange` for each lexeme class, in the namespace `LexemeClasses`
-- The entries of the table from which `getLexemeKindDescription` returns the description of a lexeme kind, which is the phrase by which a diagnostic names a lexeme of that kind
+- The tables from which `getLexemeKindName` and `getLexemeKindDescription` return the name of a kind and the phrase by which a diagnostic names a lexeme of that kind
+- The table of fixed spellings from which the scanner scans punctuation and operators, longest spelling first
 
-A kind or a class is a member of at most one class, so the schema can list the kinds in an order in which the kinds that each class contains are consecutive.
-The build gives the kinds consecutive values in that order, and it represents a class by the range of the values of the kinds that it contains, so the test of whether a class contains a kind, `LexemeKindRange::contains`, is one comparison.
-
-The schema does not yet define a kind for every lexeme of the lexical grammar.
-A change adds the definition of a kind to the schema when it makes [the scanner](#the-scanner) scan lexemes of that kind, and such a change does not edit the header.
+The schema lists the kinds in an order in which the kinds that each class contains are consecutive.
+The build gives the kinds consecutive values in that order, and it represents a class by a range of values, so the test of whether a class contains a kind, `LexemeKindRange::contains`, is one comparison.
+A change that adds a punctuation or operator token adds one definition to the schema, and edits no C++ file of the lexer.
 
 ## The Scanner
 
-The _scanner_ is the part of the lexer that scans the lexeme at the start of a text.
-To _scan_ a lexeme is to find its kind and its spelling.
-The scanner has one function for the rest of the front end, `tryScanLexeme`, which `slang-remastered-scanner.h` declares: for a text, the function gives the kind and the spelling of the lexeme that the text begins with.
+The _scanner_ is the part of the lexer that scans the lexeme at the start of a text: it finds the kind and the spelling of that lexeme.
+`slang-remastered-scanner.h` declares it.
+`scanLexeme` is total: every text that is not empty begins with a lexeme, and a character that begins no lexeme of the lexical grammar makes a lexeme of the kind `Invalid`.
 
-The scanner keeps no state from one call to the next, and it examines nothing outside the text that a caller gives it.
-It treats that text as the rest of a source unit: the end of the text is the end of the source unit for the rules of the chapter.
-For every kind of lexeme that the scanner scans, those rules decide the lexeme that begins at a place in a source unit from the characters at and after that place alone.
-The lexeme that the scanner scans is therefore a lexeme of a source unit when the text is the part of that source unit from the start of one of its lexemes to the end of the source unit.
-That property lets a caller divide a source unit: the caller gives the scanner the whole source unit first, and then, each time, the part of the source unit that follows the lexeme that the scanner scanned last.
-
-The scanner follows the chapter of the specification: the lexical grammar, production by production, and the chapter's rules for where a lexeme ends and for which kind a lexeme has when the productions of two lexeme kinds both match it.
+The scanner keeps no state from one call to the next, and it examines nothing outside the text that a caller gives it, so a caller divides a text by scanning, each time, the part of the text that follows the lexeme that the scanner scanned last.
 The comment at the head of `slang-remastered-scanner.cpp` says how that file divides the work among its functions.
 
-The scanner eliminates no escaped line break, although the chapter's section "Phases" has them eliminated before lexing.
-The scanner therefore treats a backslash before a line break as it treats any other backslash: the backslash begins no lexeme that the scanner scans, it does not continue a line comment or a documentation line comment onto the next line, and the characters of a lexeme are contiguous in the text.
-The new language has no escaped line breaks, so the chapter's passages about them are inherited draft, as [the fork's description of the specification](../../../../docs/remastered/README.md#the-specification) defines the term.
+The scanner leaves two things to the rest of the lexer:
 
-The scanner takes a text to be in UTF-8, and the text need not be well formed: the scanner does not check it, and a caller may give the scanner any bytes.
-Inside a line comment or a documentation line comment, the scanner takes every byte but a line feed and a carriage return as part of the comment, so such a comment can hold bytes that are part of no character, and elsewhere a byte that is part of no character begins no lexeme that the scanner scans.
-The specification does not say what becomes of a source unit that is not well-formed UTF-8, and no part of the lexer reports such a source unit yet.
-
-The scanner scans the lexemes of each kind that the schema defines, and a unit test fails when the scanner scans no lexeme of some kind.
-It does not scan every lexeme of the lexical grammar yet: for a text that begins with no lexeme of those kinds, `tryScanLexeme` scans nothing and tells its caller so.
+- It scans every `<` and `>` as an operator, because whether one is an angle bracket depends on the tokens around it.
+- `scanLexeme` scans no language directive, because a language directive can begin at only one place in a source unit.
+  The lexer finds that place and calls `scanLanguageDirective` there, and `scanLexeme` reports every other `#` as an error.
 
 ## The Language-Directive Scan
 
-A source unit can say which language it is written in, and which version of that language, in a _language directive_, such as `#language slang remastered`.
-The _language-directive line_ of a source unit is the line on which its language directive begins.
-The chapter's section "Language Directive" says which line of a source unit is the language-directive line, and when a source unit has none.
-It does not yet define the form of a language directive.
+A source unit can say which language it is written in in a _language directive_, such as `#language slang remastered`.
+The _language-directive line_ of a source unit is the line on which its language directive begins, and the chapter's section "Language Directive" says which line that is.
 
-The _language-directive scan_ is the part of the lexer that finds the language-directive line of a source unit.
-It is one function, `findLanguageDirectiveLine`, which `slang-remastered-language-directive.h` declares: for the text of a source unit, the function gives the language-directive line, or says that the source unit has none.
+The _language-directive scan_ finds the language-directive line of a text.
+It is one function, `findLanguageDirectiveLine`, which `slang-remastered-language-directive.h` declares.
+The chapter defines the language-directive line so that a tool can find it without lexing the source unit, for example in order to choose a front end for a source file, and the language-directive scan has two properties that let such a tool use it:
 
-The chapter defines the language-directive line so that a tool can find it without lexing the source unit, for example in order to choose a front end for a source file.
-The language-directive scan has two properties that let such a tool use it:
+- The function takes a text and nothing else, and it accepts a byte-order mark at the start of that text, so a caller can pass the bytes of a source file as they are.
+- The two files of the language-directive scan use no other file of the front end but an [imported-names header](../front-end.md#what-the-front-end-may-use), so a tool can call the function without the rest of the lexer.
 
-- The function takes the text of a source unit and nothing else, and it accepts a byte-order mark at the start of that text, so a caller can pass the bytes of a source file that is in the UTF-8 encoding as they are.
-- The two files of the language-directive scan use no other file of the front end but the [imported-names header](../front-end.md#what-the-front-end-may-use), which only imports names of the namespace `Slang`, so the function calls no other code of the front end, and a tool can call it without the rest of the lexer.
+The lexer calls the function on the first code block of a source unit.
+The repository has no tool that chooses a front end for a source file yet.
 
-A change to the language-directive scan keeps both properties.
+## Tests and Tools
 
-No code of the front end calls the language-directive scan yet, and the repository has no tool that chooses a front end for a source file.
-The lexer is to call `findLanguageDirectiveLine` in order to scan the language directive of a source unit, which the lexer cannot do yet: the schema defines no lexeme kind for a language directive, and nothing checks the language-directive line beyond what the language-directive scan requires of it.
+The unit tests of the lexer are in `../../front-end-unit-test/unit-test-lexer.cpp`, among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end).
+Each of them lexes a small text with `lexSourceUnit` and compares a rendering of the token list, or the IDs of the diagnostics, with what the chapter requires.
+
+`slang-remastered-dump`, whose source is in `../../front-end-dump/`, shows what the lexer does with a file:
+
+```bash
+./build/remastered/Release/bin/slang-remastered-dump -tokens [-trivia] file.slang
+./build/remastered/Release/bin/slang-remastered-dump -check-lexer tests source
+```
+
+The first form prints each token of the file with its location, flags, fixity, bracket depth, and matching bracket, after the diagnostics.
+The second form lexes every `.slang` file under the paths that it is given and checks that each token list is lossless, which exercises the lexer on thousands of files that were not written for it.
+The CTest test `slang-remastered-lexer-reproduces-source-files` runs the second form on `tests/` and `source/`.
 
 ## Decomposition and Ownership
 
 Beside this document, the directory holds the following files:
 
-- `slang-remastered-lexeme-defs.lua` defines the lexeme kinds and the lexeme classes.
-- `slang-remastered-lexeme-kinds.h` declares `LexemeKind`, `LexemeKindRange`, the constants of `LexemeClasses`, and `getLexemeKindDescription`.
-- `slang-remastered-scanner.h` declares the scanner, and `slang-remastered-scanner.cpp` implements it.
-- `slang-remastered-language-directive.h` declares the language-directive scan, and `slang-remastered-language-directive.cpp` implements it.
-
-The unit tests of the lexer are among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end), in `../../front-end-unit-test/`.
+- `slang-remastered-lexeme-defs.lua` is the schema of the lexemes, and `slang-remastered-lexeme-kinds.h` declares what the build generates from it.
+- `slang-remastered-token.h` declares tokens, token lists, and the token pool, and `slang-remastered-token.cpp` implements the pool.
+- `slang-remastered-source-unit.h` declares the form in which a caller gives the lexer a source unit.
+- `slang-remastered-lexer.h` declares `lexSourceUnit`, and `slang-remastered-lexer.cpp` implements the first three phases.
+- `slang-remastered-scanner.h` and `slang-remastered-scanner.cpp` hold the scanner.
+- `slang-remastered-utf8.h` and `slang-remastered-utf8.cpp` hold the UTF-8 decoder.
+- `slang-remastered-language-directive.h` and `slang-remastered-language-directive.cpp` hold the language-directive scan.
+- `slang-remastered-bracket-matching.h` and `slang-remastered-bracket-matching.cpp` hold bracket matching.
+- `slang-remastered-operator-fixity.h` and `slang-remastered-operator-fixity.cpp` hold the assignment of operator fixity.
+- `slang-remastered-token-dump.h` and `slang-remastered-token-dump.cpp` render a token list as text, for the dump tool.

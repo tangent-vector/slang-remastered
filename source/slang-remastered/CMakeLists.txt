@@ -147,7 +147,9 @@ function(add_fiddle_output_target target directory)
     add_custom_command(
         OUTPUT ${stamp}
         BYPRODUCTS ${outputs}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${stamp_dir} ${output_parent_dirs}
+        COMMAND
+            ${CMAKE_COMMAND} -E make_directory ${stamp_dir}
+            ${output_parent_dirs}
         COMMAND
             slang-fiddle ${fiddle_mode_options} -i "${input_prefix}" -o
             "${fiddle_output_dir}/" ${input_names}
@@ -177,11 +179,11 @@ add_fiddle_output_target(slang-remastered-front-end-fiddle-output front-end)
 # `source/core` and `source/compiler-core`. It links `slang-fiddle-output` for the
 # declarations that the build generates for `source/slang/slang-diagnostic-infos.h`, which
 # is on the list. It links that target publicly, because a header of the front end can
-# include the imported-names header, which includes `slang-diagnostic-infos.h`, so every
-# target that includes such a header needs the include directory of those generated
-# declarations as well. Nothing in the build enforces the list. The CTest test
-# `slang-remastered-front-end-passes-check-of-uses` checks the files of the front end
-# against it, as `front-end/front-end.md` describes, and a build does not run that test.
+# include `slang-remastered-diagnostic-names.h`, which includes
+# `slang-diagnostic-infos.h`, so every target that includes such a header needs the
+# include directory of those generated declarations as well. Nothing in the build
+# enforces the list. The CTest test `slang-remastered-front-end-passes-check-of-uses`
+# checks the files of the front end against it, as `front-end/front-end.md` describes, and a build does not run that test.
 #
 # The target also links `slang-remastered-front-end-fiddle-output`, which stands for the
 # files that `slang-fiddle` generates from the front end's own source files. It links
@@ -348,6 +350,39 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     )
 endif()
 
+#
+# The dump tool
+#
+# `slang-remastered-dump` shows what the front end makes of a source file, and
+# `front-end-dump/slang-remastered-dump-main.cpp` describes its modes. It links the front end
+# statically, and neither compiler library, as the executable of the unit tests does, so
+# it compiles `source/slang/slang-diagnostic-infos.cpp` for the same reason.
+#
+slang_add_target(
+    front-end-dump
+    EXECUTABLE
+    TARGET_NAME slang-remastered-dump
+    OUTPUT_DIR remastered
+    LINK_WITH_PRIVATE core slang-remastered-front-end slang-fiddle-output
+    FOLDER remastered
+)
+target_sources(
+    slang-remastered-dump
+    PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
+)
+
+# The test `slang-remastered-lexer-reproduces-source-files` checks that the lexer ends on
+# every `.slang` file under `tests` and under `source`, and that the token list of each
+# of those files reproduces the file. Most of those files are written in the legacy
+# language, so the test checks that the lexer is total, and not that the files are valid.
+#
+add_test(
+    NAME slang-remastered-lexer-reproduces-source-files
+    COMMAND
+        slang-remastered-dump -check-lexer ${slang_SOURCE_DIR}/tests
+        ${slang_SOURCE_DIR}/source
+)
+
 # The unit tests have a list of the headers that their files may include, as the front
 # end has, and `slang-remastered.md` says why. A file of the unit tests may include what a
 # file of the front end may include, and the entries below.
@@ -401,7 +436,8 @@ if(SLANG_ENABLE_TESTS)
             "-DEXPECTED_OUTPUT_REGEX=the name 'FIDDLE' may appear in an input file only"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slang-fiddle> ${fiddle_mode_options} -o
-            ${CMAKE_CURRENT_BINARY_DIR}/fiddle-rejects-macro/ invokes-fiddle-macro.h
+            ${CMAKE_CURRENT_BINARY_DIR}/fiddle-rejects-macro/
+            invokes-fiddle-macro.h
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests
     )
 endif()
@@ -456,7 +492,13 @@ if(SLANG_ENABLE_TESTS AND Python3_Interpreter_FOUND)
     # because the expression for a comma holds one.
     #
     foreach(regex_variable repository_root_regex build_directory_regex)
-        string(REPLACE ">" "$<ANGLE-R>" ${regex_variable} "${${regex_variable}}")
+        string(
+            REPLACE
+            ">"
+            "$<ANGLE-R>"
+            ${regex_variable}
+            "${${regex_variable}}"
+        )
         string(REPLACE "," "$<COMMA>" ${regex_variable} "${${regex_variable}}")
     endforeach()
 
@@ -493,7 +535,11 @@ if(SLANG_ENABLE_TESTS AND Python3_Interpreter_FOUND)
     # entries that the property can hold. The second filter leaves out the directories at
     # or under the build directory.
     #
-    foreach(target slang-remastered-front-end slang-remastered-front-end-unit-test)
+    foreach(
+        target
+        slang-remastered-front-end
+        slang-remastered-front-end-unit-test
+    )
         set(include_directories
             "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>"
         )
@@ -516,8 +562,10 @@ if(SLANG_ENABLE_TESTS AND Python3_Interpreter_FOUND)
             ${CMAKE_CURRENT_SOURCE_DIR}/front-end --include-directories
             "${slang-remastered-front-end_source_tree_include_directories}"
             --allowed-paths ${slang_remastered_front_end_allowed_paths}
-            --imported-names-header
-            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-front-end-imported-names.h
+            --imported-names-headers
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-core-names.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-source-loc-names.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-diagnostic-names.h
         COMMAND_EXPAND_LISTS
     )
 

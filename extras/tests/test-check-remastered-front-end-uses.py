@@ -62,7 +62,11 @@ TREE_ARGUMENTS = [
     "roots/allowed-directory",
 ]
 
-IMPORTED_NAMES_HEADER_ARGUMENTS = ["--imported-names-header", "checked/names.h"]
+IMPORTED_NAMES_HEADER_ARGUMENTS = [
+    "--imported-names-headers",
+    "checked/names.h",
+    "checked/more-names.h",
+]
 
 # What the script reports of an include directive with no path that it
 # recognizes, which is the violation that takes the fewest files to produce.
@@ -214,27 +218,28 @@ class TestAllowedHeaders(ScriptTestCase):
 
 
 class TestImportedNamesHeader(ScriptTestCase):
-    """Tests of the rule of the imported-names header."""
+    """Tests of the rule of the imported-names headers."""
 
     def setUp(self) -> None:
         super().setUp()
         header_text = "using Slang::String;\nnamespace Diagnostics = Slang::Diagnostics;\n"
         self._write_file("checked/names.h", header_text)
+        self._write_file("checked/more-names.h", "using Slang::List;\n")
 
     def _run_script_with_header(self) -> tuple[int, list[str]]:
-        """Run the script on the tree, with the rule of the imported-names header."""
+        """Run the script on the tree, with the rule of the imported-names headers."""
         return self._run_script(TREE_ARGUMENTS + IMPORTED_NAMES_HEADER_ARGUMENTS)
 
     def test_text_outside_the_imported_names_header_is_reported(self) -> None:
         """The text `Slang::` breaks the rule in the code and in a comment of
         another checked file, and where `::` precedes it."""
         self._write_file("checked/file.cpp", "Slang::String text;\n\n// A list: ::Slang::List\n")
-        description = "has the text `Slang::` outside the imported-names header `checked/names.h`"
+        description = "has the text `Slang::` outside the imported-names headers"
         report_lines = [f"checked/file.cpp:1: {description}", f"checked/file.cpp:3: {description}"]
         self.assertEqual(self._run_script_with_header(), (1, report_lines))
 
-    def test_imported_names_header_may_hold_the_text(self) -> None:
-        """The imported-names header keeps the rule whatever it holds."""
+    def test_imported_names_headers_may_hold_the_text(self) -> None:
+        """Each imported-names header keeps the rule whatever it holds."""
         self.assertEqual(self._run_script_with_header(), (0, []))
 
     def test_longer_identifier_passes(self) -> None:
@@ -244,14 +249,14 @@ class TestImportedNamesHeader(ScriptTestCase):
         self.assertEqual(self._run_script_with_header(), (0, []))
 
     def test_rule_does_not_apply_without_an_imported_names_header(self) -> None:
-        """Without `--imported-names-header`, every checked file may hold the text `Slang::`."""
+        """Without `--imported-names-headers`, every checked file may hold the text `Slang::`."""
         self._write_file("checked/file.cpp", "Slang::String text;\n")
         self.assertEqual(self._run_script(TREE_ARGUMENTS), (0, []))
 
     def test_line_that_breaks_both_rules_is_two_violations(self) -> None:
         """A line that breaks both rules has a line of the report for each."""
         self._write_file("checked/file.cpp", "#include MACRO // Slang::Name\n")
-        description = "has the text `Slang::` outside the imported-names header `checked/names.h`"
+        description = "has the text `Slang::` outside the imported-names headers"
         report_lines = [
             f"checked/file.cpp:1: {UNRECOGNIZED_PATH_DESCRIPTION}",
             f"checked/file.cpp:1: {description}",
@@ -332,8 +337,8 @@ class TestCommandLine(ScriptTestCase):
             ("--checked-directory", "checked/checked.h", "is not a directory"),
             ("--include-directories", "absent", "is not a directory"),
             ("--allowed-paths", "roots/absent.h", "does not exist"),
-            ("--imported-names-header", "checked/absent.h", "is not a checked file"),
-            ("--imported-names-header", "roots/allowed.h", "is not a checked file"),
+            ("--imported-names-headers", "checked/absent.h", "is not a checked file"),
+            ("--imported-names-headers", "roots/allowed.h", "is not a checked file"),
         ]
         for option, path, reason in refused_paths:
             with self.subTest(option=option, path=path):

@@ -6,10 +6,10 @@
 /// end, which finds the language-directive line of a source unit: the line on which the
 /// language directive of the source unit begins, such as `#language slang remastered`.
 /// `lexer.md` describes the scan, and says why it uses no other file of the front end
-/// but the imported-names header.
+/// but an imported-names header.
 ///
 
-#include "slang-remastered/front-end/slang-remastered-front-end-imported-names.h"
+#include "slang-remastered/front-end/slang-remastered-core-names.h"
 
 namespace SlangRemastered
 {

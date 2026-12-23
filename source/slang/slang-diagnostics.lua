@@ -598,6 +598,86 @@ err("null-component-type", 105, "componentTypes[~index:Int] is `nullptr`")
 standalone_note("note-failed-to-load-dynamic-library", 99996, "failed to load dynamic library '~path'")
 
 --
+-- 1xxxx - Lexical analysis
+--
+-- `source/compiler-core/slang-lexer-diagnostic-defs.h` defines the diagnostics with the
+-- codes 10000 to 10013. The diagnostics below are those that only the lexer of the
+-- remastered front end reports.
+--
+
+err(
+    "unterminated-block-comment",
+    10014,
+    "unterminated block comment",
+    span { loc = "location", message = "this block comment has no closing '*/'" }
+)
+
+warning(
+    "block-comment-start-in-block-comment",
+    10015,
+    "'/*' inside a block comment",
+    span { loc = "location", message = "block comments do not nest, so this '/*' does not begin another comment" }
+)
+
+err(
+    "leading-zero-in-integer-literal",
+    10016,
+    "leading zero in integer literal",
+    span { loc = "location", message = "a decimal integer literal cannot begin with '0'; there are no octal literals" }
+)
+
+standalone_note(
+    "language-implemented-by-front-end",
+    10017,
+    "this compiler implements the language that '#language slang remastered' selects",
+    span { loc = "location" }
+)
+
+err(
+    "misplaced-language-directive",
+    10018,
+    "misplaced '#language' directive",
+    span {
+        loc = "location",
+        message = "a '#language' directive must begin a line that only blank lines and line comments precede",
+    }
+)
+
+err(
+    "infix-operator-run",
+    10019,
+    "adjacent infix operators",
+    span {
+        loc = "location",
+        message = "the operators '~operators' are adjacent and have whitespace on both sides or on neither; an infix operator must stand alone",
+    }
+)
+
+err(
+    "unmatched-closing-bracket",
+    10020,
+    "unmatched closing bracket",
+    span { loc = "location", message = "this '~bracket' closes no open bracket" }
+)
+
+err(
+    "unclosed-bracket",
+    10021,
+    "unclosed bracket",
+    span { loc = "location", message = "this '~bracket' is never closed" }
+)
+
+err(
+    "unmatched-angle-bracket",
+    10022,
+    "unmatched angle bracket",
+    span {
+        loc = "location",
+        message = "this '~bracket' is an angle bracket, because it touches what is inside it, and it has no match; a comparison operator needs whitespace on both sides",
+    }
+)
+
+--
 -- 15xxx - Preprocessing
 --
 

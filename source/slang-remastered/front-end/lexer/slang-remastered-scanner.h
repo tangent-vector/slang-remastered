@@ -8,15 +8,14 @@
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-lexeme-kinds.h"
-#include "slang-remastered/front-end/slang-remastered-front-end-imported-names.h"
+#include "slang-remastered/front-end/slang-remastered-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-source-loc-names.h"
 
 namespace SlangRemastered
 {
 
 /// A lexeme that the scanner has scanned from the start of a text.
-///
-/// The comments on the fields describe a value that holds such a lexeme, and they need
-/// not hold for another value of the type.
 ///
 struct ScannedLexeme
 {
@@ -31,38 +30,70 @@ struct ScannedLexeme
     /// bytes of the text and holds no copy of them, so it is valid only while they are.
     ///
     UnownedStringSlice spelling;
+
+    /// Is the lexeme malformed?
+    ///
+    /// A lexeme is *malformed* when the scanner reported an error about it, or would have
+    /// reported one to a sink that still takes lexical diagnostics. The spelling of a
+    /// malformed literal need not have the form of a literal, so code that computes the
+    /// value of a literal must not rely on that form.
+    ///
+    bool isMalformed = false;
 };
 
-/// Try to scan the lexeme at the start of a text.
+/// Scan the lexeme at the start of a text.
 ///
 /// The chapter on lexical structure of the specification, `spec/specification/lexical.md`,
-/// says which lexeme a text begins with: its lexical grammar gives the forms of the
-/// lexemes, and its prose says where a lexeme ends, and which kind a lexeme has when the
-/// productions of two lexeme kinds both match it. The scanner does not scan every lexeme
-/// of that grammar yet: it scans the lexemes of each lexeme kind that the schema
-/// `slang-remastered-lexeme-defs.lua` defines, and no lexeme of another kind. The step of
-/// the chapter's section "Phases" that eliminates escaped line breaks is inherited draft,
-/// as `docs/remastered/README.md` defines the term: the new language has no escaped line
-/// breaks, so the scanner eliminates none.
+/// says which lexeme a text begins with. The scanner scans that lexeme for every kind
+/// of lexeme but two:
 ///
-/// The scanner treats `text` as the rest of a source unit: the end of `text` is the end
-/// of the source unit for the rules of the chapter, and the scanner examines no byte
-/// outside `text`. The lexeme that it scans is a lexeme of a source unit when `text` is
-/// the part of that source unit from the start of one of its lexemes to the end of the
-/// source unit.
+/// - It scans no language directive. A language directive begins only at one place of a
+///   source unit, which a caller finds with `findLanguageDirectiveLine`, and a caller
+///   scans it with `scanLanguageDirective`. `scanLexeme` treats every `#` as an error.
+/// - It scans no angle bracket. It scans each `<` and `>` as an operator, and bracket
+///   matching later decides which of them are angle brackets.
 ///
-/// The scanner takes `text` to be in UTF-8, and `text` need not be well formed: the
-/// scanner does not check it. Inside a line comment or a documentation line comment,
-/// the scanner takes every byte but a line feed and a carriage return as part of the
-/// comment, so such a comment can hold bytes that are part of no character. Elsewhere,
-/// a byte that is not an ASCII character is so far part of no lexeme that the scanner
-/// scans: such a byte ends a run of horizontal whitespace, and the function returns
-/// `false` for a text that begins with such a byte.
+/// The scanner is total: every text that is not empty begins with a lexeme. Where the
+/// text begins with a character that begins no lexeme of the lexical grammar, the
+/// scanner reports an error and scans a lexeme of the kind `LexemeKind::Invalid`, which
+/// holds that character.
 ///
-/// Returns `true` when `text` begins with a lexeme that the scanner scans, and then
-/// stores that lexeme in `outLexeme`. Returns `false` when `text` is empty or begins
-/// with no such lexeme, and then leaves `outLexeme` as it was.
+/// `text` must not be empty. The scanner treats `text` as the rest of a source unit, or
+/// of a code block of a source unit: the end of `text` ends every lexeme, and the
+/// scanner examines no byte outside `text`. `textLoc` is the source location of the
+/// first byte of `text`, from which the scanner computes the location of each
+/// diagnostic.
 ///
-bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme);
+/// The scanner takes `text` to be in the UTF-8 encoding. It reports no error for bytes
+/// that are not well-formed UTF-8, because `lexSourceUnit` reports those for a whole
+/// source unit before it scans. Such bytes are part of the comment or the text literal
+/// that they are inside, and outside those lexemes they make an `Invalid` lexeme.
+///
+/// The scanner reports each diagnostic to `sink`, which must not be null, unless
+/// `shouldReportLexicalDiagnosticTo` is false for `sink`.
+///
+ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticSink* sink);
+
+/// Scan the language directive at the start of a text.
+///
+/// `text` must begin with the characters `#language`, and a caller passes the text that
+/// begins at the language-directive line of a source unit. The lexeme extends from the
+/// `#` to the end of the last word of the directive. The function reports an error when
+/// the directive does not consist of the words `slang` and `remastered`, and when
+/// anything but horizontal whitespace and a line comment follows the directive on its
+/// line. `textLoc` and `sink` are as for `scanLexeme`.
+///
+ScannedLexeme scanLanguageDirective(
+    UnownedStringSlice text,
+    SourceLoc textLoc,
+    DiagnosticSink* sink);
+
+/// Should the lexer report another diagnostic about the text of a source unit to `sink`?
+///
+/// A text that is not source code, such as a binary file, can hold an error in almost
+/// every byte. The lexer therefore stops reporting diagnostics about the text of a source
+/// unit to a sink that holds more than 100 errors, whatever reported those errors.
+///
+bool shouldReportLexicalDiagnosticTo(DiagnosticSink* sink);
 
 } // namespace SlangRemastered
