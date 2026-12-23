@@ -4,9 +4,9 @@ The remastered front end is the front end that the contributors to Slang Remaste
 Its task is to turn the source code of a module into IR.
 It cannot compile source code yet.
 The one service that it provides to the rest of the compiler at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
-Of the parts that the front end needs for its task, it holds [its lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.
+Of the parts that the front end needs for its task, it holds two: [its lexer](lexer/lexer.md), which turns a source unit into the list of its tokens, and [its parser](parser/parser.md), which turns the token lists of the source units of a module into [concrete syntax trees](cst/cst.md).
 It also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
-No service of the front end uses the lexer yet: its unit tests and the dump tool `slang-remastered-dump` call it.
+No service of the front end uses the lexer or the parser yet: its unit tests and the dump tool `slang-remastered-dump` call them.
 
 ## The Boundary Around the Front End
 
@@ -202,6 +202,7 @@ A change that gives the front end such a type can make the structs hold values o
 
 `DiagnosticSink::diagnose` calls two member functions of the struct that it takes, which the build generates for each struct from the text template in `slang-remastered-diagnostics.cpp`: `toGenericDiagnostic()`, which returns the diagnostic in the form in which a sink takes it, and `getInfo()`, which gives the `DiagnosticInfo` object of the diagnostic.
 The lexer reports a diagnostic of the Lua catalog through its struct, and a diagnostic of a C++ catalog with its `DiagnosticInfo` object.
+The parser reports every diagnostic through its struct.
 
 ## Decomposition and Ownership
 
@@ -209,4 +210,6 @@ The lexer reports a diagnostic of the Lua catalog through its struct, and a diag
 The three files whose names end in `-names.h` are the [imported-names headers](#what-the-front-end-may-use).
 `slang-remastered-diagnostics.h` declares the diagnostic structs, `slang-remastered-diagnostics.cpp` defines their member functions, and `slang-remastered-diagnostics.lua` describes the structs to the templates in those two files.
 `lexer/` holds [the lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.
+`cst/` holds [the concrete syntax tree](cst/cst.md), the form in which the front end holds the syntactic structure of a source unit.
+`parser/` holds [the parser](parser/parser.md), which builds the trees of the source units of a module.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

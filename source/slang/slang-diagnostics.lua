@@ -1300,6 +1300,159 @@ err(
     span { loc = "location", message = "~declType is not allowed here." }
 )
 
+--
+-- 202xx - Syntax errors that only the remastered front end reports
+--
+-- The legacy front end has no diagnostic for these conditions, most of which are rules
+-- of the new language alone.
+--
+
+err(
+    "operators-need-parentheses",
+    20200,
+    "operators need parentheses",
+    span {
+        loc = "location",
+        message = "'~firstOperator' and '~secondOperator' cannot be mixed without parentheses, because programming languages disagree about which of them applies first",
+    }
+)
+
+err(
+    "operator-fixity-not-allowed",
+    20201,
+    "operator has the wrong fixity",
+    span {
+        loc = "location",
+        message = "'~operatorSpelling' is placed as ~actualFixity operator, where only ~expectedFixity operator can stand; the space around an operator decides its fixity",
+    }
+)
+
+err(
+    "no-operator-of-fixity",
+    20202,
+    "no such operator",
+    span { loc = "location", message = "the language has no ~fixity operator '~operatorSpelling'" }
+)
+
+err(
+    "empty-declaration",
+    20203,
+    "empty declaration",
+    span { loc = "location", message = "this ';' ends no declaration; a declaration that ends with '}' takes no ';'" }
+)
+
+err(
+    "empty-statement",
+    20204,
+    "empty statement",
+    span { loc = "location", message = "this ';' ends no statement; a statement that does nothing is written '{}'" }
+)
+
+err(
+    "space-before-angle-bracket",
+    20205,
+    "space before '<'",
+    span {
+        loc = "location",
+        message = "a list in angle brackets directly follows the name or the keyword before it, with no space before the '<'",
+    }
+)
+
+err(
+    "space-after-rate-sign",
+    20206,
+    "space after '@'",
+    span { loc = "location", message = "the name of a rate directly follows its '@', with no space between them" }
+)
+
+err(
+    "assignment-not-allowed",
+    20207,
+    "assignment where an expression is expected",
+    span { loc = "location", message = "an assignment is a statement, and cannot be part of an expression" }
+)
+
+err(
+    "one-element-tuple",
+    20208,
+    "tuple of one element",
+    span {
+        loc = "location",
+        message = "a tuple has no form with one element: '(a,)' is neither the tuple of 'a' nor another way to write '(a)'",
+    }
+)
+
+err(
+    "tuple-element-access-reserved",
+    20209,
+    "member named by a number",
+    span { loc = "location", message = "a member is named by an identifier; access to an element of a tuple by its position is reserved" }
+)
+
+err(
+    "postfix-question-mark-reserved",
+    20210,
+    "'?' after a term",
+    span {
+        loc = "location",
+        message = "a '?' begins a conditional, and no term follows this one; a '?' after a term has no meaning yet",
+    }
+)
+
+err(
+    "misplaced-header-declaration",
+    20211,
+    "misplaced '~keyword' declaration",
+    span {
+        loc = "location",
+        message = "a source unit begins with its 'module' or 'implementing' declaration, then its 'include' declarations, and then its 'import' declarations, before every other declaration",
+    }
+)
+
+err(
+    "several-attributes-in-brackets",
+    20212,
+    "more than one attribute in a pair of brackets",
+    span { loc = "location", message = "a pair of square brackets holds one attribute; each attribute has brackets of its own" }
+)
+
+err(
+    "underscore-not-allowed",
+    20213,
+    "'_' is not a name",
+    span {
+        loc = "location",
+        message = "'_' stands for a name only in a binding pattern, and for a pattern only in a 'case' label",
+    }
+)
+
+err(
+    "dollar-sign-not-allowed",
+    20214,
+    "'~token' is not allowed",
+    span { loc = "location", message = "no rule of the grammar takes '~token' yet" }
+)
+
+err(
+    "enum-case-forms-mixed",
+    20215,
+    "mixed forms of enum case",
+    span {
+        loc = "location",
+        message = "the body of an 'enum' is either a list of cases or a body of 'case' declarations, and the first entry of this body chose the other form",
+    }
+)
+
+err(
+    "conditional-needs-parentheses",
+    20217,
+    "conditional needs parentheses",
+    span {
+        loc = "location",
+        message = "a conditional needs parentheses to be the left operand of '~operatorSpelling', because programming languages disagree about what the operator applies to",
+    }
+)
+
 -- 29xxx - Snippet parsing and inline asm
 
 err(

@@ -413,6 +413,22 @@ if(SLANG_ENABLE_TESTS)
     )
 endif()
 
+# The test `slang-remastered-parser-covers-source-files` runs the dump tool on the same
+# files. It checks that the parser finishes on each of those files without a failed
+# assertion, and that the syntax tree of each file has the properties that
+# `verifySyntaxTree` checks, of which the first is that the tree accounts for every
+# token of the file. The test does not check that the parser reports no error, for the
+# reason that the test of the lexer does not.
+#
+if(SLANG_ENABLE_TESTS)
+    add_test(
+        NAME slang-remastered-parser-covers-source-files
+        COMMAND
+            slang-remastered-dump -check-parser ${slang_SOURCE_DIR}/tests
+            ${slang_SOURCE_DIR}/source
+    )
+endif()
+
 # The test `slang-remastered-front-end-unit-test` runs the executable of the same name,
 # which exits with code 0 when it has run at least one unit test and none has failed.
 if(TARGET slang-remastered-front-end-unit-test)

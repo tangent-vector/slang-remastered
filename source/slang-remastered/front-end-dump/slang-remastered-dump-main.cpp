@@ -8,18 +8,29 @@
 // which a test checks the front end against many source files at once. The tool links
 // the front end as a static library, so it runs without a compiler library.
 //
-// The tool has two modes, which the first argument selects:
+// The tool has four modes, which the first argument selects:
 //
 // - `-tokens <file>` lexes a source file and writes the token dump of
 //   `slang-remastered-token-dump.h` to standard output, and then the diagnostics of the
 //   lexer to standard error. With `-trivia` before the file, the dump shows trivia as
 //   well.
+// - `-cst <file>` lexes and parses a source file, as a module of one source unit, and
+//   writes the dump of its syntax tree, as `slang-remastered-cst-dump.h` describes it,
+//   to standard output, and then the diagnostics of the lexer and of the parser to
+//   standard error. With `-every-token` before the file, the dump shows every token
+//   that a node holds.
 // - `-check-lexer <path>...` lexes each file that a path names, and each `.slang` file
 //   that a directory that a path names holds at any depth. It checks that the lexer
 //   reproduces the text of each file: that the token list ends with the
 //   end-of-source-unit token, and that the spellings of the lexemes of the token list,
 //   one after another, are the text. It ignores the diagnostics of the lexer, because
 //   most `.slang` files of the repository are written in the legacy language.
+// - `-check-parser <path>...` lexes and parses each file that `-check-lexer` would
+//   check for the same paths, each as a module of one source unit, and checks that the
+//   syntax tree of each file has the properties that `verifySyntaxTree` checks. It
+//   ignores the diagnostics as well, so what the mode shows is that the parser
+//   finishes on any tokens, and that the tree that it builds then accounts for each of
+//   them.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
 // a source manager. The text of a file is the text of the source file that the source
@@ -28,16 +39,19 @@
 //
 // The tool exits with one of three codes:
 //
-// - 0 when the mode did its work, and `-check-lexer` found at least one file and no
-//   failure
-// - 1 when a file or a path could not be read, or `-check-lexer` found a failure or no
-//   file at all
+// - 0 when the mode did its work, and a mode that checks files found at least one file
+//   and no failure
+// - 1 when a file or a path could not be read, or a mode that checks files found a
+//   failure or no file at all
 // - 2 when the arguments are not those of a mode
 //
 
 #include "core/slang-io.h"
+#include "slang-remastered/front-end/cst/slang-remastered-cst-dump.h"
+#include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-lexer.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-token-dump.h"
+#include "slang-remastered/front-end/parser/slang-remastered-parser.h"
 
 #include <stdio.h>
 
@@ -53,6 +67,11 @@ using Slang::PathInfo;
 
 namespace
 {
+
+/// The size, in bytes, of each block of the memory arena that holds the nodes of a
+/// syntax tree.
+///
+const size_t kSyntaxTreeArenaBlockSize = 64 * 1024;
 
 /// A source file that the tool has read and lexed, with everything that owns a part of
 /// the result.
@@ -231,9 +250,33 @@ static bool checkLexerOnFile(const String& filePath)
     return true;
 }
 
-/// Run the mode `-check-lexer` on the paths `paths`. Returns the exit code of the tool.
+/// Check the syntax tree of the file at `filePath`, for the mode `-check-parser`. Writes
+/// a message to standard error and returns `false` when a check fails.
 ///
-static int checkLexer(const List<String>& paths)
+static bool checkParserOnFile(const String& filePath)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(filePath)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
+        return false;
+    }
+
+    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
+    StringBuilder problem;
+    if (!verifySyntaxTree(parsedSourceUnit.tree, problem))
+    {
+        fprintf(stderr, "%s: %s\n", filePath.getBuffer(), problem.getBuffer());
+        return false;
+    }
+    return true;
+}
+
+/// Run a mode that checks files on the paths `paths`, with `checkFile` as the check of
+/// one file. Returns the exit code of the tool.
+///
+static int checkFiles(const List<String>& paths, bool (*checkFile)(const String& filePath))
 {
     // A path that cannot be examined is a failure, so that a run with a mistaken path
     // does not pass for a run that checked what it was asked to check.
@@ -250,7 +293,7 @@ static int checkLexer(const List<String>& paths)
 
     for (const String& filePath : filePaths)
     {
-        if (!checkLexerOnFile(filePath))
+        if (!checkFile(filePath))
             ++failureCount;
     }
 
@@ -291,10 +334,40 @@ static int dumpTokensOfFile(const String& path, const TokenDumpOptions& options)
     return 0;
 }
 
+/// Run the mode `-cst` on the file at `path`. Returns the exit code of the tool.
+///
+static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& options)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(path)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
+        return 1;
+    }
+
+    // The dump goes to standard output, and the diagnostics follow it on standard error,
+    // as in the mode `-tokens`.
+    //
+    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
+    StringBuilder dump;
+    dumpCSTNode(parsedSourceUnit.tree.root, file.tokenList, options, dump);
+    dump << "\n";
+    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
+    fwrite(
+        file.sink.outputBuffer.getBuffer(),
+        1,
+        size_t(file.sink.outputBuffer.getLength()),
+        stderr);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     static const char kUsage[] = "usage: slang-remastered-dump -tokens [-trivia] <file>\n"
-                                 "       slang-remastered-dump -check-lexer <path>...\n";
+                                 "       slang-remastered-dump -cst [-every-token] <file>\n"
+                                 "       slang-remastered-dump -check-lexer <path>...\n"
+                                 "       slang-remastered-dump -check-parser <path>...\n";
 
     // Each mode takes its name and at least one more argument.
     //
@@ -312,7 +385,9 @@ int main(int argc, char** argv)
     const String mode = arguments[0];
     arguments.removeAt(0);
     if (mode == "-check-lexer")
-        return checkLexer(arguments);
+        return checkFiles(arguments, checkLexerOnFile);
+    if (mode == "-check-parser")
+        return checkFiles(arguments, checkParserOnFile);
 
     // The mode `-tokens` takes one file, after an optional `-trivia`.
     //
@@ -326,6 +401,21 @@ int main(int argc, char** argv)
         }
         if (arguments.getCount() == 1)
             return dumpTokensOfFile(arguments[0], options);
+    }
+
+    // The mode `-cst` takes one file, after an optional `-every-token`.
+    //
+    if (mode == "-cst")
+    {
+        CSTDumpOptions options;
+        options.shouldBreakLines = true;
+        if (arguments[0] == "-every-token")
+        {
+            options.shouldShowEveryToken = true;
+            arguments.removeAt(0);
+        }
+        if (arguments.getCount() == 1)
+            return dumpSyntaxTreeOfFile(arguments[0], options);
     }
 
     // When execution reaches this point, the arguments are those of no mode.

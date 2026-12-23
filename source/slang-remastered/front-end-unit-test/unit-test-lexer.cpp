@@ -41,10 +41,12 @@
 // | 39999 | Invalid floating-point literal                    |
 //
 
+#include "slang-remastered/front-end-unit-test/unit-test-support.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-lexer.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace SlangRemastered;
+using namespace SlangRemasteredUnitTest;
 using Slang::PathInfo;
 
 namespace
@@ -269,56 +271,12 @@ String renderBrackets(UnownedStringSlice text)
     return builder.produceString();
 }
 
-/// Is `byte` a decimal digit?
-///
-bool isDigit(char byte)
-{
-    return byte >= '0' && byte <= '9';
-}
-
-/// Get the diagnostic IDs of the diagnostics that `sink` holds, in the order in which
-/// they were reported, with a space between two IDs.
-///
-String getDiagnosticIDs(const DiagnosticSink& sink)
-{
-    // A sink writes the ID of a diagnostic in one of two forms: as `[E10016]` for a
-    // diagnostic with a diagnostic struct, whatever its severity, and as `error 10007:`
-    // or `warning 10007:` for a diagnostic of a C++ catalog. We look for the text that
-    // comes before the digits in each form.
-    //
-    static const char* const kTextsBeforeID[] = {"[E", "error ", "warning "};
-    const UnownedStringSlice output = sink.outputBuffer.getUnownedSlice();
-    StringBuilder builder;
-    for (Index offset = 0; offset < output.getLength(); ++offset)
-    {
-        const UnownedStringSlice rest = output.tail(offset);
-        for (const char* textBeforeID : kTextsBeforeID)
-        {
-            const UnownedStringSlice prefix(textBeforeID);
-            if (!rest.startsWith(prefix))
-                continue;
-
-            Index digitCount = 0;
-            const UnownedStringSlice afterPrefix = rest.tail(prefix.getLength());
-            while (digitCount < afterPrefix.getLength() && isDigit(afterPrefix[digitCount]))
-                ++digitCount;
-            if (digitCount == 0)
-                continue;
-
-            if (builder.getLength() > 0)
-                builder.appendChar(' ');
-            builder.append(afterPrefix.head(digitCount));
-        }
-    }
-    return builder.produceString();
-}
-
 /// Get the diagnostic IDs of the diagnostics that the lexer reports for `text`, lexed
 /// as a plain source file.
 ///
 String getDiagnosticIDs(UnownedStringSlice text)
 {
-    return getDiagnosticIDs(LexedText(text).sink);
+    return SlangRemasteredUnitTest::getDiagnosticIDs(LexedText(text).sink);
 }
 
 /// Do the spellings of the lexemes of the token list of `text`, one after another, make
@@ -337,26 +295,6 @@ bool doesTokenListReproduce(UnownedStringSlice text)
             builder.append(trivia.getSpelling());
     }
     return builder.getUnownedSlice() == text;
-}
-
-/// Report whether `actual` is `expected`, as a result of the running test. `what` says
-/// what was computed, for the message of a failure.
-///
-void checkEqual(
-    const String& actual,
-    const char* expected,
-    const char* what,
-    const char* file,
-    int line)
-{
-    if (actual == expected)
-    {
-        getTestReporter()->addResultWithLocation(true, what, file, line);
-        return;
-    }
-    StringBuilder message;
-    message << what << " is `" << actual << "`, and not `" << expected << "`";
-    getTestReporter()->addResultWithLocation(false, message.getBuffer(), file, line);
 }
 
 } // namespace

@@ -12,7 +12,7 @@ Table of Contents
 
 * [Lexical Structure](./lexical.md)
 * [Preprocessor](./preprocessor.md)
-* [Parsing](./parsing.md)
+* [Syntactic Structure](./parsing.md)
 
 * [Types](./types.md)
 * [Semantic Checking](./checking.md)
