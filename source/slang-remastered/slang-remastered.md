@@ -57,7 +57,7 @@ The remastered front end is written as a component with [a boundary of its own](
 
 ## What the Remastered Library Does
 
-The remastered front end [does not read source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
+The remastered front end [cannot compile source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
 
 - It creates a global session, and sessions from it.
   The global session has no builtin modules, because none has been written for the remastered front end.

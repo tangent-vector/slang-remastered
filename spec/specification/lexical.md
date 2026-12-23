@@ -45,6 +45,7 @@ Lexemes [lex.lexeme]
 A **lexeme** is a contiguous sequence of characters in a single *source unit*.
 
 **Lexing** is the process by which an implementation decomposes a *source unit* into zero or more non-overlapping *lexemes*.
+When more than one *lexeme* could begin at a position in a *source unit*, *lexing* produces the longest of them.
 
 Every *lexeme* is either a *token* or it is *trivia*.
 
@@ -71,31 +72,36 @@ Note: Trivia is either *whitespace* or a *comment*.
 
 #### Whitespace [lex.trivia.space]
 
-**Whitespace** consists of *horizontal whitespace* and *line breaks*.
+**Whitespace** consists of *horizontal space* and *line breaks*.
 
 ```.lexical
-Whitespace :
-  HorizontalSpace
-  | LineBreak
-  ;
+Whitespace
+  => HorizontalSpace
+  => LineBreak
 ```
 
-**Horizontal whitespace** consists of any sequence of space (U+0020) and horizontal tab (U+0009).
-
-```.lexical
-HorizontalSpace : (' ' | '\t')+ ;
-```
+**Horizontal space** is a sequence of one or more spaces (U+0020) and horizontal tabs (U+0009), in any order.
 
 ```.lexical
-LineBreak
-  => '\n'
-  => '\r'
-  => '\r' '\n'
+HorizontalSpace
+  => (` ` | `\t`)+
 ```
+
+Note: Because *lexing* produces the longest *lexeme* that could begin at a position, a run of spaces and horizontal tabs is a single *horizontal space* lexeme.
 
 ##### Line Breaks [lex.trivia.space.line-break]
 
-A **line break** consists of a line feed (U+000A), carriage return (U+000D) or a carriage return followed by a line feed (U+000D, U+000A).
+A **line break** is a line feed (U+000A), a carriage return (U+000D), or a carriage return followed immediately by a line feed (U+000D, U+000A).
+
+```.lexical
+LineBreak
+  => `\n`
+  => `\r`
+  => `\r` `\n`
+```
+
+Note: A carriage return followed immediately by a line feed is a single *line break*, because *lexing* produces the longest *lexeme* that could begin at a position.
+A line feed followed immediately by a carriage return is two *line breaks*.
 
 An **escaped line break** is a backslash (`\`, U+005C) follow immediately by a *line break*.
 

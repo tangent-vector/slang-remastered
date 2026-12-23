@@ -1,13 +1,14 @@
 # The Lexer
 
 The lexer is the part of the [remastered front end](../front-end.md) whose task is to divide the text of a source unit into lexemes.
-It does not read text yet.
-This directory holds what the lexer has so far: the definition of the lexeme kinds and the lexeme classes, and the C++ declarations that the build generates from that definition.
+It does not divide a source unit yet.
+This directory holds what the lexer has so far: the definition of the lexeme kinds and the lexeme classes, the C++ declarations that the build generates from that definition, and the scanner, which reads a single lexeme.
 
 ## Concepts
 
 - A _lexeme_ is a piece of the text of a source unit that the lexical grammar matches as one unit, such as an identifier, a comment, or a run of spaces.
   The chapter on lexical structure in the specification, [`lexical.md`](../../../../spec/specification/lexical.md), defines lexemes and gives the lexical grammar.
+- The _spelling_ of a lexeme is the sequence of characters of the text that makes up the lexeme.
 - The _kind_ of a lexeme says what the lexeme is, as specifically as the lexer distinguishes lexemes.
   `HorizontalSpace` and `LineBreak` are lexeme kinds, and every lexeme has exactly one kind.
 - A _lexeme class_ is a named set of lexeme kinds.
@@ -29,9 +30,26 @@ The build gives consecutive values to the kinds of a class, so the test of wheth
 
 A change that makes the lexer read a further kind of lexeme adds the definition of that kind to the schema, and edits no generated declaration.
 
+## The Scanner
+
+The _scanner_ is the part of the lexer that reads the lexeme at the start of a text.
+Its one service is `tryScanLexeme`, which `slang-remastered-scanner.h` declares: for a text, the function gives the kind and the spelling of the lexeme that the text begins with.
+
+The scanner keeps no state from one call to the next, and it reads nothing outside the text that a caller gives it.
+The code that divides a source unit into lexemes can therefore call the scanner at any position of the source unit, and no call depends on an earlier one.
+
+The scanner follows the lexical grammar of the specification production by production.
+Each function of `slang-remastered-scanner.cpp` whose name begins with `scan` implements a few productions of the grammar: it reads a lexeme that those productions match, from a text that is known to begin with such a lexeme.
+`tryScanLexeme` chooses among those functions from the first characters of the text.
+Where lexemes of several lengths could begin a text, the scanner reads the longest of them, as the specification requires.
+
+The scanner reads a lexeme of each kind that the schema defines.
+It does not read every text yet: for a text that begins with no lexeme of those kinds, `tryScanLexeme` reads nothing and tells its caller so.
+
 ## Decomposition and Ownership
 
 - `lexeme-defs.lua` defines the lexeme kinds and the lexeme classes.
 - `slang-remastered-lexeme-kinds.h` declares `LexemeKind`, `LexemeClass`, the constants of `LexemeClasses`, and `getLexemeKindDescription`.
+- `slang-remastered-scanner.h` declares the scanner, and `slang-remastered-scanner.cpp` implements it.
 
 The unit tests of the lexer are among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end), in `../../front-end-unit-test/`.
