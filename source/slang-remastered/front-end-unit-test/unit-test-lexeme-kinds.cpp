@@ -45,8 +45,9 @@ SLANG_UNIT_TEST(lexemeKindRangeContainsItsKindsAndNoOthers, NoRenderApi)
 // generates for the classes `Whitespace`, `Comment` and `Trivia`. `Whitespace` contains
 // the kinds `HorizontalSpace` and `LineBreak`, `Comment` contains the kinds `LineComment`
 // and `DocLineComment`, and neither contains a kind of the other. `Trivia` contains all
-// four kinds, which the schema defines inside it. No generated range contains
-// `LexemeKind::Count`.
+// four kinds, which the schema defines inside it. `Punctuation` contains the kind
+// `Underscore`, and `Token` contains that kind and the kind `Identifier`. `Trivia` and
+// `Token` contain no kind of each other. No generated range contains `LexemeKind::Count`.
 //
 SLANG_UNIT_TEST(generatedLexemeClassesContainTheirKinds, NoRenderApi)
 {
@@ -66,12 +67,24 @@ SLANG_UNIT_TEST(generatedLexemeClassesContainTheirKinds, NoRenderApi)
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineBreak));
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineComment));
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::DocLineComment));
+    SLANG_CHECK(!LexemeClasses::kTrivia.contains(LexemeKind::Identifier));
+    SLANG_CHECK(!LexemeClasses::kTrivia.contains(LexemeKind::Underscore));
     SLANG_CHECK(!LexemeClasses::kTrivia.contains(LexemeKind::Count));
+
+    SLANG_CHECK(LexemeClasses::kPunctuation.contains(LexemeKind::Underscore));
+    SLANG_CHECK(!LexemeClasses::kPunctuation.contains(LexemeKind::Identifier));
+    SLANG_CHECK(!LexemeClasses::kPunctuation.contains(LexemeKind::Count));
+
+    SLANG_CHECK(LexemeClasses::kToken.contains(LexemeKind::Identifier));
+    SLANG_CHECK(LexemeClasses::kToken.contains(LexemeKind::Underscore));
+    SLANG_CHECK(!LexemeClasses::kToken.contains(LexemeKind::HorizontalSpace));
+    SLANG_CHECK(!LexemeClasses::kToken.contains(LexemeKind::DocLineComment));
+    SLANG_CHECK(!LexemeClasses::kToken.contains(LexemeKind::Count));
 }
 
 // The test `lexemeKindsHaveTheirDescriptions` checks that the descriptions of the kinds
-// `HorizontalSpace`, `LineBreak`, `LineComment` and `DocLineComment` are the descriptions
-// that the schema gives those kinds.
+// `HorizontalSpace`, `LineBreak`, `LineComment`, `DocLineComment`, `Identifier` and
+// `Underscore` are the descriptions that the schema gives those kinds.
 //
 SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
 {
@@ -84,6 +97,8 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
         strcmp(
             getLexemeKindDescription(LexemeKind::DocLineComment),
             "documentation line comment") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Identifier), "identifier") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Underscore), "'_'") == 0);
 }
 
 /// Report whether the given call fails a release assertion.

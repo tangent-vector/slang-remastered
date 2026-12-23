@@ -56,8 +56,8 @@ struct ScannedLexeme
 /// the scanner takes every byte but a line feed and a carriage return as part of the
 /// comment, so such a comment can hold bytes that are part of no character. Elsewhere,
 /// a byte that is not an ASCII character is so far part of no lexeme that the scanner
-/// scans: such a byte ends a run of horizontal whitespace, and the function returns
-/// `false` for a text that begins with such a byte.
+/// scans: such a byte ends a run of horizontal whitespace and an identifier, and the
+/// function returns `false` for a text that begins with such a byte.
 ///
 /// Returns `true` when `text` begins with a lexeme that the scanner scans, and then
 /// stores that lexeme in `outLexeme`. Returns `false` when `text` is empty or begins

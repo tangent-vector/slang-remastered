@@ -255,6 +255,13 @@ SLANG_UNIT_TEST(scannerScansNoLexemeWhereNoneBegins, NoRenderApi)
     SLANG_CHECK(doesScannerScanNoLexemeFrom("\xC2\xA0"));
     SLANG_CHECK(doesScannerScanNoLexemeFrom("\x80"));
 
+    // A digit begins no lexeme of a kind that the schema defines, although a digit can
+    // continue an identifier. A change that makes the scanner scan numeric literals
+    // revises these checks.
+    //
+    SLANG_CHECK(doesScannerScanNoLexemeFrom("1"));
+    SLANG_CHECK(doesScannerScanNoLexemeFrom("1a"));
+
     // A slash begins a lexeme of a kind that the schema defines only when a second slash
     // follows it directly. A change that makes the scanner scan a lexeme that begins with
     // a slash and no second slash revises these checks.
