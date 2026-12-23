@@ -62,6 +62,20 @@ using namespace slang;
 namespace Slang
 {
 
+/// Find the decoration that marks `irInst` as an entry point of the stage `dispatch`.
+///
+/// Returns null if `irInst` is not an entry point, or if it is an entry point of another stage.
+///
+static IREntryPointDecoration* findDispatchEntryPointDecoration(IRInst* irInst)
+{
+    auto entryPointDecoration = irInst->findDecoration<IREntryPointDecoration>();
+    if (!entryPointDecoration)
+        return nullptr;
+    if (entryPointDecoration->getProfile().getStage() != Stage::Dispatch)
+        return nullptr;
+    return entryPointDecoration;
+}
+
 // This function attempts to find names associated with a variable or function.
 // `linkageName` is the name actually used as a symbol in object code and LLVM
 // IR, while `prettyName` is shown to the user in a debugger.
@@ -72,7 +86,21 @@ static bool maybeGetName(CharSlice* linkageNameOut, CharSlice* prettyNameOut, IR
 
     UnownedStringSlice linkageName;
     UnownedStringSlice prettyName;
-    if (auto externCppDecoration = irInst->findDecoration<IRExternCppDecoration>())
+
+    // An entry point of the stage `dispatch` is a function that an application calls
+    // directly: the application loads the code that we emit, and looks up the function by
+    // the name of the entry point. We therefore use the name of the entry point as the
+    // linkage name of such a function, in place of any name that another decoration would
+    // give the function.
+    //
+    // We cannot do the same for an entry point of the stage `compute`, because `emitFuncDefinition`
+    // defines under that name a function that runs the work groups of the entry point.
+    //
+    if (auto entryPointDecoration = findDispatchEntryPointDecoration(irInst))
+    {
+        linkageName = entryPointDecoration->getName()->getStringSlice();
+    }
+    else if (auto externCppDecoration = irInst->findDecoration<IRExternCppDecoration>())
     {
         linkageName = externCppDecoration->getName();
     }
