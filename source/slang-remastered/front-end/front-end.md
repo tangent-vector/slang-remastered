@@ -42,7 +42,7 @@ The front end may include these headers:
 - The front end may include `include/slang.h`, for result codes and enumerations.
 
 The build of the front end runs `slang-fiddle`, the tool of `tools/slang-fiddle/`, which generates code from the front end's text templates, as [Generated Code](#generated-code) describes.
-A text template of the front end may load a Lua file of this directory.
+A text template of the front end may load a Lua file under this directory.
 It may load a Lua file of another directory only when this section names that file, and only a file under `source/`, as [Generated Code](#generated-code) requires of every Lua file that a text template loads.
 
 The front end uses nothing else.
@@ -121,4 +121,5 @@ No test checks the third property, because no header of the front end holds a te
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`schema/` holds the helper that reads a node schema, and [`schema/schema.md`](schema/schema.md) says what a node schema is.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
