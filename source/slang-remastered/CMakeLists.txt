@@ -7,6 +7,9 @@
 # - The `slangc` that links that library
 # - The executable that runs the unit tests of the front end
 #
+# The file also defines the build steps that generate code for the front end and for its
+# unit tests.
+#
 # `slang-remastered.md` describes the library, and `source/slang/compiler.md` defines the
 # legacy library, which the `slang` target builds.
 #
@@ -14,7 +17,8 @@
 # has the same output name as the `slangc` that links the legacy library. We keep the two
 # sets of outputs apart by directory: the targets of the remastered library and of its
 # `slangc` pass `OUTPUT_DIR remastered`, which puts their outputs under `remastered` in the
-# build directory. The other targets in this file have output names of their own.
+# build directory. Every other target in this file that has an output file has an output
+# name of its own.
 #
 
 #
@@ -46,6 +50,109 @@ foreach(inherited_list_variable ${inherited_list_variables})
 endforeach()
 
 #
+# The generated code of the remastered front end
+#
+# A source file of the front end, or of its unit tests, can hold a text template, from
+# which the `slang-fiddle` tool generates code that the file includes.
+# `front-end/front-end.md` describes that arrangement. The function below defines the
+# build step that runs the tool over the source files of one directory. The front end and
+# its unit tests each have a step of their own, so that a build of the front end does not
+# depend on the source files of the unit tests.
+#
+# `source/slang/CMakeLists.txt` defines a step of the same form for the legacy library,
+# which runs the tool without `--templates-only`.
+#
+
+# The tool writes the generated files of every step under this directory, which is the
+# include directory in which a source file finds its generated file.
+set(fiddle_output_dir "${CMAKE_CURRENT_BINARY_DIR}/fiddle")
+
+# These options say how the tool treats an input file, as distinct from the options that
+# say where its files are. `front-end/front-end.md` says why the steps pass
+# `--templates-only`. The options have a variable of their own because the test
+# `slang-remastered-fiddle-rejects-macro` passes them as well, so that it runs the tool
+# in the mode in which the steps run it.
+set(fiddle_mode_options --templates-only)
+
+# A text template loads a Lua file by its path from the root of the repository, and only
+# the text of the template says which files it loads. Each step therefore depends on
+# every Lua file under `source`, which is where `front-end/front-end.md` requires such a
+# file to be, so that an edit to a Lua file that a template loads makes the step run
+# again.
+file(
+    GLOB_RECURSE fiddle_lua_inputs
+    CONFIGURE_DEPENDS
+    "${slang_SOURCE_DIR}/source/*.lua"
+)
+
+# Define the target `target`, which stands for the files that `slang-fiddle` generates
+# from the text templates in the `.h` and `.cpp` files under `directory`, a directory
+# beside this file.
+#
+# The build generates those files before it compiles a target that links `target`, and it
+# gives such a target the directory of the generated files as an include directory.
+#
+function(add_fiddle_output_target target directory)
+    # The tool takes the name of each input file relative to the prefix that its `-i`
+    # option gives, and gives the generated file that name with `.fiddle` appended. We
+    # choose `source` as the prefix, so that a source file includes its generated file by
+    # a path from `source`, such as `slang-remastered/front-end/<file>.h.fiddle`, which is
+    # how it includes a header of another directory.
+    set(input_prefix "${slang_SOURCE_DIR}/source/")
+    file(
+        GLOB_RECURSE input_names
+        CONFIGURE_DEPENDS
+        RELATIVE "${input_prefix}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*.cpp"
+    )
+    list(TRANSFORM input_names PREPEND "${input_prefix}" OUTPUT_VARIABLE inputs)
+    list(TRANSFORM input_names APPEND ".fiddle" OUTPUT_VARIABLE outputs)
+    list(TRANSFORM outputs PREPEND "${fiddle_output_dir}/")
+
+    # The tool does not create the directory of a generated file, so the command below
+    # creates the directory of each one before it runs the tool.
+    set(output_parent_dirs)
+    foreach(output ${outputs})
+        cmake_path(GET output PARENT_PATH output_parent_dir)
+        list(APPEND output_parent_dirs "${output_parent_dir}")
+    endforeach()
+    list(REMOVE_DUPLICATES output_parent_dirs)
+
+    # The tool writes a generated file only when the content of the file changes, so that
+    # the build does not compile again what includes an unchanged file. A generated file
+    # can therefore be older than an input of the command, and cannot show that the
+    # command is up to date. The output of the command is a stamp file, and the generated
+    # files are its byproducts.
+    #
+    # The tool can also overwrite an input file, to put in the lines that include the
+    # generated code. The command touches the stamp file after the tool has run, so that
+    # the stamp file is newer than an input file that the tool has just written.
+    #
+    # The command runs the tool in the root of the repository, which is where the tool
+    # looks for the Lua file that a template loads.
+    set(stamp "${fiddle_output_dir}/${directory}.stamp")
+    add_custom_command(
+        OUTPUT ${stamp}
+        BYPRODUCTS ${outputs}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${output_parent_dirs}
+        COMMAND
+            slang-fiddle ${fiddle_mode_options} -i "${input_prefix}" -o
+            "${fiddle_output_dir}/" ${input_names}
+        COMMAND ${CMAKE_COMMAND} -E touch ${stamp}
+        DEPENDS ${inputs} ${fiddle_lua_inputs} slang-fiddle
+        WORKING_DIRECTORY ${slang_SOURCE_DIR}
+        VERBATIM
+    )
+
+    add_library(${target} INTERFACE EXCLUDE_FROM_ALL ${stamp})
+    set_target_properties(${target} PROPERTIES FOLDER remastered)
+    target_include_directories(${target} INTERFACE ${fiddle_output_dir})
+endfunction()
+
+add_fiddle_output_target(slang-remastered-front-end-fiddle-output front-end)
+
+#
 # The remastered front end
 #
 # The front end is a static library, so that it is a unit that another library could link.
@@ -53,12 +160,17 @@ endforeach()
 # links the two libraries that own the listed headers of `source/core` and
 # `source/compiler-core`. Nothing in the build enforces the list.
 #
+# The target links `slang-remastered-front-end-fiddle-output` publicly, because a header
+# of the front end can include a generated file, so every target that links the front end
+# needs the generated files of the front end as well.
+#
 slang_add_target(
     front-end
     STATIC
     TARGET_NAME slang-remastered-front-end
     USE_EXTRA_WARNINGS
     LINK_WITH_PRIVATE core compiler-core
+    LINK_WITH_PUBLIC slang-remastered-front-end-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )
@@ -146,14 +258,24 @@ endif()
 #
 # The executable links the front end, and the `unit-test` object library, which defines
 # the registry of the unit tests of an executable. The condition below is the one under
-# which `tools/CMakeLists.txt` defines `unit-test`.
+# which `tools/CMakeLists.txt` defines `unit-test`. The source files of the executable can
+# hold text templates, so the executable also links the target that stands for the files
+# that the tool generates from them.
 #
 if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
+    add_fiddle_output_target(
+        slang-remastered-front-end-unit-test-fiddle-output
+        front-end-unit-test
+    )
     slang_add_target(
         front-end-unit-test
         EXECUTABLE
         TARGET_NAME slang-remastered-front-end-unit-test
-        LINK_WITH_PRIVATE core unit-test slang-remastered-front-end
+        LINK_WITH_PRIVATE
+            core
+            unit-test
+            slang-remastered-front-end
+            slang-remastered-front-end-unit-test-fiddle-output
         FOLDER remastered
     )
 endif()
@@ -175,6 +297,31 @@ if(TARGET slang-remastered-front-end-unit-test)
     add_test(
         NAME slang-remastered-front-end-unit-test
         COMMAND slang-remastered-front-end-unit-test
+    )
+endif()
+
+# The test `slang-remastered-fiddle-rejects-macro` checks that the options in
+# `fiddle_mode_options` make the `slang-fiddle` tool reject a file that invokes the
+# `FIDDLE()` macro. The unit tests of the tool check what `--templates-only` does, and
+# this test checks that the variable that the steps pass to the tool holds that option.
+#
+# The test runs the tool in `tests`, on `invokes-fiddle-macro.h`, and checks that the tool
+# exits with code 1 and reports the name of the macro. The tool exits with code 1 for
+# every error, so the test matches the text of this one.
+#
+# The tool writes no file when it reports that error. The test names an output directory
+# that no target includes from, so that a run in which the tool accepts the file cannot
+# put a file among the generated files.
+if(SLANG_ENABLE_TESTS)
+    add_test(
+        NAME slang-remastered-fiddle-rejects-macro
+        COMMAND
+            ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+            "-DEXPECTED_OUTPUT_REGEX=the name 'FIDDLE' may appear in an input file only"
+            -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+            $<TARGET_FILE:slang-fiddle> ${fiddle_mode_options} -o
+            ${CMAKE_CURRENT_BINARY_DIR}/fiddle-rejects-macro/ invokes-fiddle-macro.h
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests
     )
 endif()
 
