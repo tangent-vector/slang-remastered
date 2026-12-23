@@ -369,6 +369,8 @@ slang-test must run from repository root
 ./build/Release/bin/slang-test slang-unit-test-tool/
 ```
 
+In this fork, `slang-test` does not run the unit tests of the remastered front end; `source/slang-remastered/slang-remastered.md` says how to build and run them.
+
 **Writing Tests Without GPU**:
 
 - Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`

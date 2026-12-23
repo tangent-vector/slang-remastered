@@ -2,7 +2,11 @@
 
 Slang Remastered is this repository: a fork of the Slang compiler whose contributors are replacing the compiler's front end.
 While they write the replacement, the build produces two compiler libraries that share most of their code: the [legacy library](../slang/compiler.md#concepts), which [holds](../slang/compiler.md#concepts) the [legacy front end](../slang/compiler.md#concepts), and the _remastered library_, which holds the _remastered front end_ in its place.
-This directory contains the code that only the remastered library links, and the description of how to build that library and its `slangc`.
+This directory contains the following:
+
+- The code that the remastered library links and the legacy library does not
+- The unit tests of the remastered front end
+- The description of how to build the remastered library, its `slangc`, and the unit tests
 
 ## Concepts
 
@@ -70,18 +74,22 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 - `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
+- `tools/unit-test/` supplies the macros with which a unit test is defined, and the registry that holds the unit tests of an executable.
 
 ## Decomposition
 
-| Directory                           | Target                       | Services                                                              |
-| ----------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| [Front end](front-end/front-end.md) | `slang-remastered-front-end` | Name the front end. Intended: compile a module from source code.      |
-| [Shim](shim/shim.md)                | `slang-remastered-shim`      | Define the functions that the common objects expect from a front end. |
-| `tests/`                            |                              | Provide the input files of the tests that `CMakeLists.txt` registers. |
+| Directory                           | Target                                 | Services                                                              |
+| ----------------------------------- | -------------------------------------- | --------------------------------------------------------------------- |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.      |
+| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end. |
+| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                  |
+| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers. |
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers two tests with CTest:
+`CMakeLists.txt` in this directory registers three tests with CTest.
+`slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
+The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
 - `slangc-remastered-rejects-source` checks that `slangc` rejects a source file with error 137 as its whole output, and that it exits with the code for a compilation that failed with diagnostics.
@@ -91,7 +99,7 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 The matching test for the legacy library is `slangc-reports-legacy-front-end`, which `source/slangc/CMakeLists.txt` registers.
 The two tests of the reported name guard against a `slangc` that loads the library of the other directory, which nothing else about the `slangc` would show.
 
-Nothing runs the three tests automatically.
+Nothing runs the tests of either `CMakeLists.txt` automatically.
 The top-level `CMakeLists.txt` does not enable testing for the whole build, so each of the two directories enables it for its own tests, and `ctest` finds them only in the build directory of each.
 A contributor runs the tests after a build, with these commands:
 
@@ -101,13 +109,41 @@ ctest --test-dir build/source/slangc -C <config>
 ```
 
 The project's tests of `slangc` are files under `tests/`, which `slang-test` runs.
-These three tests run under CTest for two reasons:
+The tests of `slangc` that this section names run under CTest for two reasons:
 
 - `slang-test` runs most tests of `slangc` through its own copy of the `slangc` driver, in `tools/slang-test/slangc-tool.cpp`, inside processes that link the legacy library.
   Such a test reaches neither the remastered library nor the `-print-front-end` option, which only `source/slangc/main.cpp` implements.
 - `slang-test` runs every test under `tests/` against the tools of one directory, and each of these tests holds for one of the two libraries only.
 
-The tests can move under `tests/` when a test runner starts the `slangc` executable of the directory that it is given, and knows which library each test is for.
+Those tests can move under `tests/` when a test runner starts the `slangc` executable of the directory that it is given, and knows which library each test is for.
+
+### Unit Tests of the Front End
+
+The source files in `front-end-unit-test/` define the unit tests of the remastered front end, and the build links them into the executable `slang-remastered-front-end-unit-test`.
+The unit tests need two things of the binary that holds them:
+
+- The binary links the front end as a static library, so that a unit test can call any function that a header of the front end declares.
+- The binary links neither compiler library, so that a contributor can build and run the unit tests without building a compiler library.
+
+Each binary that holds the project's other unit tests links the legacy library: the shared libraries `slang-unit-test` and `gfx-unit-test` that `slang-test` loads, and the executable `slang-static-unit-test` that exists only in a build that links the compiler statically.
+The unit tests of the front end therefore have an executable of their own.
+
+The executable links what the target of the front end links, `core` and `compiler-core`, and nothing else of the compiler.
+[The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
+
+A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
+
+CTest runs the executable as the test `slang-remastered-front-end-unit-test`.
+A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset:
+
+```bash
+cmake --build --preset release --target slang-remastered-front-end-unit-test
+build/Release/bin/slang-remastered-front-end-unit-test
+```
+
+The executable writes the outcome of each test to standard output.
+It exits with a nonzero code when a test fails, and when it holds no test.
+No test checks either of those exits.
 
 ## Ownership Notes
 

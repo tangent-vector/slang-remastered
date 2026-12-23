@@ -52,11 +52,13 @@ Each of the following exclusions has a reason:
 
 A change that needs the front end to use something else adds an item to the first list in the same change, with its purpose.
 
-Nothing checks the list mechanically.
+Nothing checks the whole list mechanically.
 `slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`.
 That does not enforce the list: `compiler-core` owns more headers than the list names, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
-A use of something that is off the list therefore compiles, and links whenever the remastered library defines what was used.
+A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
+`slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
 
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

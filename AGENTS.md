@@ -221,7 +221,7 @@ Slang tests:
 - For targeted runs, pass a prefix, for example
   `build/Debug/bin/slang-test tests/diagnostics/my-test`.
 
-Unit tests live under `tools/slang-unit-test` and typically use `SLANG_UNIT_TEST(name, NoRenderApi)`. A test that runs a render API names it, as in `SLANG_UNIT_TEST(name, Vulkan | CUDA)`.
+Unit tests live under `tools/slang-unit-test` and typically use `SLANG_UNIT_TEST(name, NoRenderApi)`. A test that runs a render API names it, as in `SLANG_UNIT_TEST(name, Vulkan | CUDA)`. In this fork, the unit tests of the remastered front end live under `source/slang-remastered/front-end-unit-test`, and `slang-test` does not run them; `source/slang-remastered/slang-remastered.md` says how to build and run them.
 
 ## Problem-Solving Methodology
 
