@@ -1,8 +1,9 @@
 # The Lexer
 
 The lexer is the part of the [remastered front end](../front-end.md) whose task is to divide a source unit into lexemes.
-It does not read text yet.
+It does not divide a source unit yet.
 This directory holds what the lexer has so far: the schema that defines the lexeme kinds and the lexeme classes, and the header that declares them in C++.
+It also holds [the language-directive scan](#the-language-directive-scan), which finds the line of a source unit that says which language the source unit is written in.
 
 ## Concepts
 
@@ -38,11 +39,33 @@ The build gives the kinds consecutive values in that order, and it represents a 
 The schema does not yet define a kind for every lexeme of the lexical grammar.
 A change that makes the lexer read a further kind of lexeme adds the definition of that kind to the schema, and does not edit the header.
 
+## The Language-Directive Scan
+
+A source unit can say which language it is written in, and which version of that language, in a _language directive_, such as `#language slang remastered`.
+The _directive line_ of a source unit is the line that holds its language directive.
+The chapter's section "Language Directive" defines both terms: it says which line of a source unit is the directive line, and when a source unit has none.
+
+The _language-directive scan_ finds the directive line of a source unit.
+Its one service is `findLanguageDirectiveLine`, which `slang-remastered-language-directive.h` declares: for the text of a source unit, the function gives the directive line, or says that the source unit has none.
+
+The chapter defines the directive line so that a tool can find it without lexing the source unit, for example in order to choose a front end for a source file.
+The scan is therefore separate from the rest of the lexer: its two files use no other file of the front end.
+
+`language-directive-vectors.tsv` holds the _test vectors_ of the scan, each of which is a text with the answer that the scan must give for it.
+The comment at the head of that file describes the format of a test vector, which a program can read without a library.
+The test vectors are in a file of their own, and not in the C++ code of a unit test, so that an implementation of the scan in another language can be tested against them as well.
+The unit test in `../../front-end-unit-test/unit-test-language-directive.cpp` tests `findLanguageDirectiveLine` against every test vector.
+
+The scan decides only which line is the directive line.
+Nothing in the lexer reads the language directive on that line yet: the schema defines no lexeme kind for it, and nothing reports a directive that is malformed.
+
 ## Decomposition and Ownership
 
 Beside this document, the directory holds the following files:
 
 - `slang-remastered-lexeme-defs.lua` defines the lexeme kinds and the lexeme classes.
 - `slang-remastered-lexeme-kinds.h` declares `LexemeKind`, `LexemeKindRange`, the constants of `LexemeClasses`, and `getLexemeKindDescription`.
+- `slang-remastered-language-directive.h` declares the language-directive scan, and `slang-remastered-language-directive.cpp` implements it.
+- `language-directive-vectors.tsv` holds the test vectors of the language-directive scan.
 
 The unit tests of the lexer are among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end), in `../../front-end-unit-test/`.

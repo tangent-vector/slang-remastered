@@ -1,0 +1,88 @@
+# Test vectors of the language-directive scan
+#
+# This file holds texts, each with the answer that the language-directive scan must give
+# for it. `lexer.md`, in this directory, describes the scan, and says why its test
+# vectors are in a file of their own.
+#
+# A line of this file that is empty, or that begins with `#`, is not a test vector. Every
+# other line is one test vector, which consists of three fields, with one horizontal tab
+# between a field and the next:
+#
+# 1. The answer. It is `none` when the text has no directive line. Otherwise it has the
+#    form `<begin>-<end>`, and the directive line is the bytes of the text from the
+#    offset `<begin>` up to, but not including, the offset `<end>`. An offset is a
+#    decimal number, and the first byte of the text has the offset 0.
+# 2. The text. A byte of the text whose value is from 0x20 to 0x7E, and that is not a
+#    backslash, is written as itself. Every other byte is written as one of the
+#    following escapes:
+#
+#        \n      a line feed (0x0A)
+#        \r      a carriage return (0x0D)
+#        \t      a horizontal tab (0x09)
+#        \\      a backslash (0x5C)
+#        \xHH    the byte whose value the two hexadecimal digits `HH` give
+#
+# 3. A description of what the vector tests, for a person who reads this file. A program
+#    that reads the vectors does not interpret it.
+#
+# A field holds no line feed and no carriage return, because a text writes each of them
+# as an escape. A program can therefore divide this file into lines at its line feeds. A
+# checkout of the repository can put a carriage return before each of those line feeds,
+# and a program that reads the vectors drops it.
+#
+
+# The directive line is the first line of the text.
+0-26	#language slang remastered	The directive line is the whole text.
+0-26	#language slang remastered\n	A line feed ends the directive line.
+0-26	#language slang remastered\rmodule m;\r	A carriage return ends the directive line.
+0-26	#language slang remastered\r\nmodule m;\r\n	A carriage return with a line feed after it ends the directive line.
+0-40	#language slang remastered // A comment.\n	The directive line includes a comment that follows the directive.
+0-28	#language slang remastered \t\n	The directive line includes the spaces and the horizontal tabs at its end.
+0-26	#language\tslang\tremastered\n	A horizontal tab can follow `#language`.
+0-26	#language slang remastered\n#language slang remastered\n	Of two lines that begin with `#language`, the first is the directive line.
+
+# Blank lines and comment lines come before the directive line.
+1-27	\n#language slang remastered\n	An empty line is blank.
+4-30	 \t \n#language slang remastered\n	A line of spaces and horizontal tabs is blank.
+14-40	// A comment.\n#language slang remastered\n	A line that begins with two slashes is a comment line.
+16-42	\t // A comment.\n#language slang remastered\n	Spaces and horizontal tabs can come before the two slashes of a comment line.
+29-55	/// A documentation comment.\n#language slang remastered\n	A line that begins with three slashes is a comment line.
+3-29	//\n#language slang remastered\n	Two slashes alone are a comment line.
+25-51	// One.\r\n\r\n  // Two.\r\n\t\r\n#language slang remastered\r\n	A carriage return with a line feed after it ends each of several skipped lines.
+14-40	// A comment.\r#language slang remastered\r	A carriage return ends a comment line.
+16-42	// A comment. \\\n#language slang remastered\n	A backslash at the end of a comment line does not join the next line to it.
+9-35	// caf\xC3\xA9\n#language slang remastered\n	A comment line can hold a character that is not an ASCII character.
+6-32	// \xFF\xFE\n#language slang remastered\n	A comment line can hold bytes that are not well-formed UTF-8.
+9-35	// a\xE2\x80\xA8b\n#language slang remastered\n	A line separator (U+2028) does not end a comment line.
+
+# The text has no directive line.
+none		The text is empty.
+none	\n\n	Every line is empty.
+none	 \t	The only line is blank, and no line break ends it.
+none	// A comment.	The only line is a comment line, and no line break ends it.
+none	// #language slang remastered\n	A comment line holds `#language`.
+none	module m;\n	The first line that is not skipped does not begin with `#language`.
+none	module m;\n#language slang remastered\n	A line that begins with `#language` comes after a line that is not skipped.
+none	 #language slang remastered\n	A space comes before `#language`.
+none	\t#language slang remastered\n	A horizontal tab comes before `#language`.
+none	/* A comment. */\n#language slang remastered\n	A block comment comes before the line that begins with `#language`.
+none	#languages slang remastered\n	The line begins with a longer word, `#languages`.
+none	#language// A comment.\n	Two slashes follow `#language` directly.
+none	#Language slang remastered\n	The line begins with `#Language`, with a capital letter.
+none	#lang slang remastered\n	The line begins with a shorter word, `#lang`.
+none	# language slang remastered\n	A space comes between `#` and `language`.
+none	\x0C\n#language slang remastered\n	A form feed is not horizontal whitespace, so the first line is not blank.
+none	\xC2\xA0\n#language slang remastered\n	A no-break space (U+00A0) is not horizontal whitespace, so the first line is not blank.
+
+# The scan does not check the directive on the directive line.
+0-9	#language	`#language` is the whole text.
+0-9	#language\n	`#language` is alone on its line.
+0-10	#language \n	Only a space follows `#language`.
+0-25	#language another version\n	The words name another language.
+
+# The text begins with a byte-order mark.
+3-29	\xEF\xBB\xBF#language slang remastered\n	The directive line begins after the byte-order mark.
+17-43	\xEF\xBB\xBF// A comment.\n#language slang remastered\n	A comment line begins after the byte-order mark.
+none	\xEF\xBB\xBF	The byte-order mark is the whole text.
+none	\xEF\xBB\xBF\xEF\xBB\xBF#language slang remastered\n	A second byte-order mark is a character of the first line.
+none	\n\xEF\xBB\xBF#language slang remastered\n	A byte-order mark that is not at the start of the text is a character of its line.

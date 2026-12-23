@@ -324,10 +324,13 @@ endif()
 
 # The test `slang-remastered-front-end-unit-test` runs the executable of the same name,
 # which exits with code 0 when it has run at least one unit test and none has failed.
+# The test runs the executable in the root of the repository, because a unit test opens
+# a file of the repository by the path of the file from the root.
 if(TARGET slang-remastered-front-end-unit-test)
     add_test(
         NAME slang-remastered-front-end-unit-test
         COMMAND slang-remastered-front-end-unit-test
+        WORKING_DIRECTORY ${slang_SOURCE_DIR}
     )
 endif()
 

@@ -402,6 +402,39 @@ Operator :
 
 ```
 
+Language Directive [lex.directive]
+------------------
+
+A *source unit* may state the language in which it is written, and the version of that language, with a **language directive**:
+
+```
+#language slang remastered
+```
+
+A *language directive* occupies one *line* of the *source unit*, which is the **directive line** of the *source unit*.
+A *source unit* has at most one *directive line*, and it need not have one.
+
+Whether a *source unit* has a *directive line*, and which of its *lines* that is, is determined by the following two steps, which consider the *lines* of the *source unit* in order, starting with the first:
+
+1. Each *line* that is blank, and each *line* that is a comment line, is skipped.
+   A *line* is blank if it contains no *character* other than space (U+0020) and horizontal tab (U+0009).
+   A *line* is a comment line if two forward slashes (`//`) immediately follow the spaces and horizontal tabs, if any, at its start.
+
+2. If step 1 skips every *line*, the *source unit* has no *directive line*.
+   Otherwise, the first *line* that step 1 does not skip is the *directive line* if it begins with the *characters* `#language`, and a space, a horizontal tab, or the end of the *line* immediately follows those *characters*.
+   If that *line* does not begin so, the *source unit* has no *directive line*.
+
+Note: The `#` of a *language directive* is therefore the first *character* of the *directive line*, and only *horizontal whitespace*, *line breaks*, and *line comments* can come before the *directive line* in a *source unit*.
+A *source unit* in which anything else comes before a *line* that begins with `#language`, such as a *token* or a *block comment*, has no *directive line*.
+
+Note: The two steps examine only the beginnings of *lines*, so a tool can find the *language directive* of a *source unit* without lexing the *source unit*, for example in order to select the compiler that is to process the *source unit*.
+
+If the UTF-8 encoding of a *source unit* begins with a byte-order mark (U+FEFF), the byte-order mark is not one of the *characters* of the *source unit*.
+
+Note: A byte-order mark therefore does not keep a *language directive* that immediately follows it from being on the first *line* of the *source unit*.
+
+Issue: Step 2 requires a space, a horizontal tab, or the end of the *line* after the *characters* `#language`, so that a *line* that begins with a longer word, such as `#languages`, is not a *directive line*. Whether the language should have that requirement has not been decided.
+
 Associating Trivia With Tokens [lex.token.trivia]
 ------------------------------
 

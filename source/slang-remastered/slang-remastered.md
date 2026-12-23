@@ -57,7 +57,7 @@ The remastered front end is written as a component with [a boundary of its own](
 
 ## What the Remastered Library Does
 
-The remastered front end [does not read source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
+The remastered front end [cannot compile source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
 
 - It creates a global session, and sessions from it.
   The global session has no builtin modules, because none has been written for the remastered front end.
@@ -142,8 +142,9 @@ That file defines the `DiagnosticInfo` objects, which [the front end may refer t
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
 
-CTest runs the executable as the test `slang-remastered-front-end-unit-test`.
-A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset:
+CTest runs the executable as the test `slang-remastered-front-end-unit-test`, in the root of the repository.
+The executable has to run there, because a unit test opens a file of the repository by the path of the file from the root.
+A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset and which run in the root of the repository:
 
 ```bash
 cmake --build --preset release --target slang-remastered-front-end-unit-test
