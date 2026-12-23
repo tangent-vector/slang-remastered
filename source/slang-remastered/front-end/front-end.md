@@ -4,6 +4,7 @@ The remastered front end is the front end that the contributors to Slang Remaste
 Its task is to turn the source code of a module into IR.
 It does not read source code yet.
 The one service that it provides at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
+For its own use, it also declares the structs through which it is to report diagnostics, as [Diagnostics](#diagnostics) describes.
 
 ## The Boundary Around the Front End
 
@@ -44,6 +45,13 @@ The front end may include these headers:
 The build of the front end runs `slang-fiddle`, the tool of `tools/slang-fiddle/`, which generates code from the front end's text templates, as [Generated Code](#generated-code) describes.
 A text template of the front end may load a Lua file of this directory.
 It may load a Lua file of another directory only when this section names that file, and only a file under `source/`, as [Generated Code](#generated-code) requires of every Lua file that a text template loads.
+This section names three such files, all in `source/slang/`, which a text template may load directly or through another Lua file:
+
+- `slang-rich-diagnostics.h.lua` returns diagnostic definitions in the processed form from which the build generates the [diagnostic structs](#diagnostics) of the front end.
+  `slang-remastered-diagnostics.lua` in this directory loads it.
+- `slang-diagnostics.lua` holds the definitions, and `slang-rich-diagnostics.h.lua` loads it.
+- `slang-diagnostics-helpers.lua` holds the functions that process a definition, and `slang-rich-diagnostics.h.lua` loads it as well.
+  Those functions read the three files `source/compiler-core/slang-*-diagnostic-defs.h`, to check that no definition shares its diagnostic ID with a diagnostic of another name in those files.
 
 The front end uses nothing else.
 Each of the following exclusions has a reason:
@@ -57,7 +65,7 @@ Each of the following exclusions has a reason:
 - The front end does not use the IR yet, because it does not produce IR yet.
   The change that makes the front end build IR adds the IR's headers to the list above.
 
-A change that needs the front end to use something else adds it to this section in the same change, with its purpose: a header as an item of the first list, and a Lua file of another directory in the paragraph that follows that list.
+A change that needs the front end to use something else adds it to this section in the same change, with its purpose: a header as an item of the first list, and a Lua file of another directory as an item of the list of Lua files.
 
 Nothing checks the whole list mechanically.
 `slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and two targets that stand for code that `slang-fiddle` generates: `slang-fiddle-output`, for the declarations that the tool generates for `slang-diagnostic-infos.h`, and `slang-remastered-front-end-fiddle-output`, for the [generated files](#generated-code) of the front end itself.
@@ -116,9 +124,37 @@ The build of the generated code has three properties that a contributor relies o
 
 `../front-end-unit-test/unit-test-text-template.cpp` holds a small text template that loads a Lua file, with which a unit test checks that the build evaluated the template.
 The CTest test `slang-remastered-fiddle-rejects-macro` checks the first of the properties above only in part: it runs the tool, and not a step, on a file that invokes the macro, with the `--templates-only` option, which the test and the steps take from one variable of the build file.
-No test checks the third property, because no header of the front end holds a text template, and no test checks the second property either.
+The build of the unit tests checks the third property in part.
+`../front-end-unit-test/unit-test-diagnostics.cpp` includes `slang-remastered-diagnostics.h`, a header of the front end that includes a generated file, and the step of the unit tests does not generate that file.
+In a build directory that does not hold the file yet, the source file therefore compiles only when the build runs the front end's step first.
+The build does not show that the include directory reaches the executable through the front end, because the target that stands for the generated files of the unit tests gives the same directory.
+No test checks the second property.
+
+## Diagnostics
+
+`source/slang/slang-diagnostics.lua` is the Lua catalog of diagnostics: each of its definitions gives a diagnostic its diagnostic ID, its severity, and its messages.
+The compiler has other catalogs as well, which are C++ files in `source/compiler-core/` and define the lexer's diagnostics among others, and the build generates no struct for the diagnostics of those.
+
+[Rule R6](../../../docs/remastered/README.md#r6-shared-diagnostic-ids) asks the remastered front end to report a condition under the diagnostic ID under which the legacy front end reports it.
+The front end is to go further for a diagnostic of the Lua catalog and report it from the same definition, so that the diagnostic has one wording as well as one diagnostic ID, whichever front end reports it.
+
+The build generates two families of diagnostic structs from the Lua catalog, with one struct of each family for each definition:
+
+- The structs of `Slang::Diagnostics`, which `source/slang/slang-rich-diagnostics.h` declares, hold a pointer to an AST node or to an IR instruction for each parameter and each location to which a definition gives such a type.
+  The front end cannot use them, because that header includes a header of the AST, which the front end does not use.
+- The structs of `SlangRemastered::Diagnostics`, which `slang-remastered-diagnostics.h` declares, hold text and source ranges.
+
+The comment at the top of `slang-remastered-diagnostics.h` says how the fields of a struct follow from its definition.
+A struct has a text field, which is a `String`, for the text that a message shows in place of an interpolation, and a range field, which is a `SourceRange`, for each location, whatever type the definition gives a parameter or a location.
+The structs hold text because the front end has no types of its own yet for the things that a diagnostic is about, such as a declaration or a type.
+A change that gives the front end such a type can make the structs hold values of that type, without a change to the diagnostic ID or to the wording of a diagnostic.
+
+No code of the front end fills in a struct yet, and a diagnostic sink does not accept one.
+`DiagnosticSink::diagnose` takes a struct that has two member functions: `toGenericDiagnostic()`, which returns the diagnostic in the form in which a sink takes it, and `getInfo()`, which gives the `DiagnosticInfo` object of the diagnostic.
+The structs of `SlangRemastered::Diagnostics` have neither yet.
 
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`slang-remastered-diagnostics.h` declares the diagnostic structs, and `slang-remastered-diagnostics.lua` describes the structs to the template in that header.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
