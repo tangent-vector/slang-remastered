@@ -13,6 +13,7 @@ using Slang::UnownedStringSlice;
 using SlangRemastered::LexemeKind;
 using SlangRemastered::ScannedLexeme;
 using SlangRemastered::tryScanLexeme;
+namespace LexemeClasses = SlangRemastered::LexemeClasses;
 
 /// Does the scanner read, from the start of `text`, a lexeme of the kind `expectedKind`
 /// whose spelling is `expectedSpelling`?
@@ -33,6 +34,26 @@ static bool doesScannerReadNoLexeme(const char* text)
 {
     ScannedLexeme lexeme;
     return !tryScanLexeme(UnownedStringSlice(text), lexeme);
+}
+
+/// Does the scanner read the whole of `text` as one lexeme of the kind `expectedKind`,
+/// and is that kind a kind of punctuation?
+///
+static bool doesScannerReadPunctuation(const char* text, LexemeKind expectedKind)
+{
+    if (!doesScannerRead(text, expectedKind, text))
+        return false;
+    return LexemeClasses::kPunctuation.contains(expectedKind);
+}
+
+/// Does the scanner read the whole of `text` as one lexeme of the kind `expectedKind`,
+/// and is that kind a kind of operator?
+///
+static bool doesScannerReadOperator(const char* text, LexemeKind expectedKind)
+{
+    if (!doesScannerRead(text, expectedKind, text))
+        return false;
+    return LexemeClasses::kOperator.contains(expectedKind);
 }
 
 // The test `scannerReadsHorizontalSpace` checks that horizontal space is one lexeme for
@@ -146,6 +167,122 @@ SLANG_UNIT_TEST(scannerReadsUnderscore, NoRenderApi)
     SLANG_CHECK(doesScannerRead("_#", LexemeKind::Underscore, "_"));
 }
 
+// The test `scannerReadsPunctuation` checks every spelling that the production
+// `Punctuation` of the lexical grammar lists, apart from the underscore, which
+// `scannerReadsUnderscore` checks.
+//
+SLANG_UNIT_TEST(scannerReadsPunctuation, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerReadPunctuation("(", LexemeKind::OpenParenthesis));
+    SLANG_CHECK(doesScannerReadPunctuation(")", LexemeKind::CloseParenthesis));
+    SLANG_CHECK(doesScannerReadPunctuation("[", LexemeKind::OpenSquareBracket));
+    SLANG_CHECK(doesScannerReadPunctuation("]", LexemeKind::CloseSquareBracket));
+    SLANG_CHECK(doesScannerReadPunctuation("{", LexemeKind::OpenCurlyBrace));
+    SLANG_CHECK(doesScannerReadPunctuation("}", LexemeKind::CloseCurlyBrace));
+    SLANG_CHECK(doesScannerReadPunctuation(";", LexemeKind::Semicolon));
+    SLANG_CHECK(doesScannerReadPunctuation(":", LexemeKind::Colon));
+    SLANG_CHECK(doesScannerReadPunctuation(",", LexemeKind::Comma));
+    SLANG_CHECK(doesScannerReadPunctuation(".", LexemeKind::Dot));
+    SLANG_CHECK(doesScannerReadPunctuation("->", LexemeKind::Arrow));
+    SLANG_CHECK(doesScannerReadPunctuation("=>", LexemeKind::DoubleArrow));
+    SLANG_CHECK(doesScannerReadPunctuation("@", LexemeKind::At));
+    SLANG_CHECK(doesScannerReadPunctuation("=", LexemeKind::Equals));
+    SLANG_CHECK(doesScannerReadPunctuation("?", LexemeKind::QuestionMark));
+    SLANG_CHECK(doesScannerReadPunctuation("$", LexemeKind::Dollar));
+    SLANG_CHECK(doesScannerReadPunctuation("$$", LexemeKind::DollarDollar));
+}
+
+// The test `scannerReadsOperators` checks every spelling that the production `Operator`
+// of the lexical grammar lists.
+//
+SLANG_UNIT_TEST(scannerReadsOperators, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerReadOperator("+", LexemeKind::Plus));
+    SLANG_CHECK(doesScannerReadOperator("-", LexemeKind::Minus));
+    SLANG_CHECK(doesScannerReadOperator("*", LexemeKind::Asterisk));
+    SLANG_CHECK(doesScannerReadOperator("/", LexemeKind::Slash));
+    SLANG_CHECK(doesScannerReadOperator("%", LexemeKind::Percent));
+    SLANG_CHECK(doesScannerReadOperator("!", LexemeKind::ExclamationMark));
+    SLANG_CHECK(doesScannerReadOperator("~", LexemeKind::Tilde));
+    SLANG_CHECK(doesScannerReadOperator("&", LexemeKind::Ampersand));
+    SLANG_CHECK(doesScannerReadOperator("|", LexemeKind::Pipe));
+    SLANG_CHECK(doesScannerReadOperator("^", LexemeKind::Caret));
+    SLANG_CHECK(doesScannerReadOperator("<", LexemeKind::LessThan));
+    SLANG_CHECK(doesScannerReadOperator(">", LexemeKind::GreaterThan));
+    SLANG_CHECK(doesScannerReadOperator("<=", LexemeKind::LessThanEquals));
+    SLANG_CHECK(doesScannerReadOperator(">=", LexemeKind::GreaterThanEquals));
+    SLANG_CHECK(doesScannerReadOperator("==", LexemeKind::EqualsEquals));
+    SLANG_CHECK(doesScannerReadOperator("!=", LexemeKind::ExclamationMarkEquals));
+    SLANG_CHECK(doesScannerReadOperator("&&", LexemeKind::AmpersandAmpersand));
+    SLANG_CHECK(doesScannerReadOperator("||", LexemeKind::PipePipe));
+    SLANG_CHECK(doesScannerReadOperator("<<", LexemeKind::LessThanLessThan));
+    SLANG_CHECK(doesScannerReadOperator(">>", LexemeKind::GreaterThanGreaterThan));
+    SLANG_CHECK(doesScannerReadOperator("++", LexemeKind::PlusPlus));
+    SLANG_CHECK(doesScannerReadOperator("--", LexemeKind::MinusMinus));
+    SLANG_CHECK(doesScannerReadOperator("+=", LexemeKind::PlusEquals));
+    SLANG_CHECK(doesScannerReadOperator("-=", LexemeKind::MinusEquals));
+    SLANG_CHECK(doesScannerReadOperator("*=", LexemeKind::AsteriskEquals));
+    SLANG_CHECK(doesScannerReadOperator("/=", LexemeKind::SlashEquals));
+    SLANG_CHECK(doesScannerReadOperator("%=", LexemeKind::PercentEquals));
+    SLANG_CHECK(doesScannerReadOperator("&=", LexemeKind::AmpersandEquals));
+    SLANG_CHECK(doesScannerReadOperator("|=", LexemeKind::PipeEquals));
+    SLANG_CHECK(doesScannerReadOperator("^=", LexemeKind::CaretEquals));
+    SLANG_CHECK(doesScannerReadOperator("<<=", LexemeKind::LessThanLessThanEquals));
+    SLANG_CHECK(doesScannerReadOperator(">>=", LexemeKind::GreaterThanGreaterThanEquals));
+}
+
+// The test `scannerReadsLongestPunctuationOrOperator` checks that, where a text begins
+// with several spellings of punctuation and operators, the scanner reads the longest of
+// them, whatever the rest of the text could be read as.
+//
+SLANG_UNIT_TEST(scannerReadsLongestPunctuationOrOperator, NoRenderApi)
+{
+    // A spelling of three characters wins over the spellings of two and of one that it
+    // begins with.
+    //
+    SLANG_CHECK(doesScannerRead("<<=1", LexemeKind::LessThanLessThanEquals, "<<="));
+    SLANG_CHECK(doesScannerRead(">>=1", LexemeKind::GreaterThanGreaterThanEquals, ">>="));
+
+    // The scanner reads the longest spelling even where a shorter one would leave a
+    // longer spelling for the next lexeme.
+    //
+    SLANG_CHECK(doesScannerRead("-->", LexemeKind::MinusMinus, "--"));
+    SLANG_CHECK(doesScannerRead("==>b", LexemeKind::EqualsEquals, "=="));
+    SLANG_CHECK(doesScannerRead(">>>=", LexemeKind::GreaterThanGreaterThan, ">>"));
+    SLANG_CHECK(doesScannerRead("+++", LexemeKind::PlusPlus, "++"));
+    SLANG_CHECK(doesScannerRead("$$$", LexemeKind::DollarDollar, "$$"));
+
+    // A run of characters that is no spelling of the grammar is read one spelling at a
+    // time.
+    //
+    SLANG_CHECK(doesScannerRead("::", LexemeKind::Colon, ":"));
+    SLANG_CHECK(doesScannerRead("...", LexemeKind::Dot, "."));
+    SLANG_CHECK(doesScannerRead("<<<", LexemeKind::LessThanLessThan, "<<"));
+    SLANG_CHECK(doesScannerRead("=>>", LexemeKind::DoubleArrow, "=>"));
+    SLANG_CHECK(doesScannerRead("->>", LexemeKind::Arrow, "->"));
+    SLANG_CHECK(doesScannerRead("!==", LexemeKind::ExclamationMarkEquals, "!="));
+
+    // Punctuation and operators end before a character that continues no spelling.
+    //
+    SLANG_CHECK(doesScannerRead("(a", LexemeKind::OpenParenthesis, "("));
+    SLANG_CHECK(doesScannerRead("+ 1", LexemeKind::Plus, "+"));
+    SLANG_CHECK(doesScannerRead("=_", LexemeKind::Equals, "="));
+}
+
+// The test `scannerReadsSlashesAsCommentOrOperator` checks that two slashes at the start
+// of a text begin a comment, and that one slash begins an operator.
+//
+SLANG_UNIT_TEST(scannerReadsSlashesAsCommentOrOperator, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerRead("/ /", LexemeKind::Slash, "/"));
+    SLANG_CHECK(doesScannerRead("/x//", LexemeKind::Slash, "/"));
+    SLANG_CHECK(doesScannerRead("/=/", LexemeKind::SlashEquals, "/="));
+
+    SLANG_CHECK(doesScannerRead("//", LexemeKind::LineComment, "//"));
+    SLANG_CHECK(doesScannerRead("//=", LexemeKind::LineComment, "//="));
+    SLANG_CHECK(doesScannerRead("///=", LexemeKind::DocLineComment, "///="));
+}
+
 // The test `scannerReadsNoLexemeFromOtherText` checks that the scanner reads nothing
 // from an empty text, and nothing from a text whose first character begins no lexeme
 // of a kind that the schema defines, whatever follows that character.
@@ -155,11 +292,6 @@ SLANG_UNIT_TEST(scannerReadsNoLexemeFromOtherText, NoRenderApi)
     SLANG_CHECK(doesScannerReadNoLexeme(""));
     SLANG_CHECK(doesScannerReadNoLexeme("#"));
     SLANG_CHECK(doesScannerReadNoLexeme("# \n"));
-
-    // One slash begins no comment.
-    //
-    SLANG_CHECK(doesScannerReadNoLexeme("/"));
-    SLANG_CHECK(doesScannerReadNoLexeme("/ /"));
 
     // A digit begins no identifier.
     //

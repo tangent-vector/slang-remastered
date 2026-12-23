@@ -383,30 +383,29 @@ Punctuation :
   | `:`     // colon
   | `,`     // comma
   | `.`     // dot
-  | `...`   // ellipsis
-  | `::`    // double colon, scope operator
   | `->`    // arrow
+  | `=>`    // double arrow
+  | `@`     // at sign
+  | `=`     // equals sign
+  | `?`     // question mark
+  | `$`     // dollar sign
+  | `$$`    // double dollar sign
   | `_`     // underscore
     ;
 
 Operator :
-  | '`'     // backtick
   | `!`     // exclamation mark
-  | `@`     // at sign
-  | `$`     // dollar sign
   | `%`     // percent sign
   | `~`     //tilde
   | `^`     // caret
   | `&`     // ampersand
   | `*`     // asterisk, multiplication operator
   | `-`     // minus sign, subtraction operator
-  | `=`     // equals sign, assignment operator
   | `+`     // plus sign, addition operator
   | `|`     // pipe
   | `<`     // less-than sign, less-than operator
   | `>`     // greater-than sign, greater-than operator
   | `/`     // slash, division operator
-  | `?`     // question mark
   | `==`    // double-equals, equal-to operator
   | `!=`    // not-equal operator
   | `%=`    // modulo-assign operator
@@ -425,6 +424,8 @@ Operator :
   | `||`    // or-or operator
   | `<<`    // left shift operator
   | `>>`    // right shift operator
+  | `<<=`   // left-shift-assign operator
+  | `>>=`   // right-shift-assign operator
     ;
 
 ```

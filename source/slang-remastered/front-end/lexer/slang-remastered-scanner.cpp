@@ -18,6 +18,11 @@
 // - `tryScanLexeme` finds out, from the first characters of a text, which of those
 //   functions reads the lexeme that the text begins with, and calls that function.
 //
+// Punctuation and operators are the exception to that division. The grammar gives each
+// of them as a spelling, so one function, `tryScanPunctuationOrOperator`, reads all of
+// them: it looks for the spelling in a table that the build generates from the schema
+// of the lexemes, `lexeme-defs.lua`.
+//
 // Where the grammar lets lexemes of several lengths begin at the start of a text, the
 // scanner reads the longest of them, as the specification requires.
 //
@@ -226,6 +231,79 @@ static ScannedLexeme scanIdentifierOrUnderscore(UnownedStringSlice text)
 }
 
 //
+// ## Punctuation and Operators
+//
+
+/// A *fixed spelling* is the one spelling that every lexeme of a lexeme kind has, for a
+/// kind that the scanner reads by its spelling.
+///
+struct FixedSpelling
+{
+    /// The characters of the spelling, with a zero byte after the last of them.
+    ///
+    const char* characters;
+
+    /// The number of characters of the spelling.
+    ///
+    Index length;
+
+    /// The lexeme kind whose lexemes have the spelling.
+    ///
+    LexemeKind kind;
+};
+
+// clang-format off
+/// The fixed spellings, which are those of the punctuation and the operators that the
+/// schema says are read by their spelling.
+///
+/// A longer fixed spelling comes before every shorter one.
+///
+static constexpr FixedSpelling kFixedSpellings[] = {
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/lexer/lexeme-defs.lua")
+% for _, kind in ipairs(schema.fixedSpellings) do
+    {$(string.format("%q", kind.spelling)), $(#kind.spelling), LexemeKind::$(kind.name)},
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/lexer/slang-remastered-scanner.cpp.fiddle"
+#endif // FIDDLE END
+};
+// clang-format on
+
+/// Read the punctuation or the operator at the start of `text`, if `text` begins with a
+/// fixed spelling.
+///
+/// Returns `true` when `text` begins with a fixed spelling, and then stores the lexeme
+/// in `outLexeme`. Returns `false` otherwise, and then leaves `outLexeme` as it was.
+///
+static bool tryScanPunctuationOrOperator(UnownedStringSlice text, ScannedLexeme& outLexeme)
+{
+    // Each alternative of the productions `Punctuation` and `Operator` is one spelling,
+    // and `kFixedSpellings` holds those spellings, apart from the underscore, which
+    // `scanIdentifierOrUnderscore` reads.
+    //
+    // The longest lexeme that the alternatives match is the longest fixed spelling that
+    // the text begins with. A longer fixed spelling comes before every shorter one in
+    // the table, so that spelling is the first one in the table that the text begins
+    // with.
+    //
+    for (const FixedSpelling& fixedSpelling : kFixedSpellings)
+    {
+        const UnownedStringSlice spelling(fixedSpelling.characters, fixedSpelling.length);
+        if (!text.startsWith(spelling))
+            continue;
+
+        outLexeme = ScannedLexeme{fixedSpelling.kind, text.head(fixedSpelling.length)};
+        return true;
+    }
+
+    // When execution reaches this point, the text begins with no fixed spelling.
+    //
+    return false;
+}
+
+//
 // ## Choosing the Lexeme Kind
 //
 
@@ -236,9 +314,13 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
     if (text.getLength() == 0)
         return false;
 
-    // We try the lexeme kinds in the order in which the lexical grammar gives them. The
-    // order does not affect the result, because at most one of the conditions holds for
-    // a given text.
+    // We try the lexeme kinds in the order in which the lexical grammar gives them:
+    // trivia, then identifiers, then punctuation and operators.
+    //
+    // The order matters for one pair of kinds. A text that begins with two slashes
+    // begins with a comment, and it also begins with the fixed spelling of the operator
+    // `/`. The comment is the longer of the two lexemes, so it is the one to read, and
+    // the test for a comment comes before the search for a fixed spelling.
     //
     const char firstCharacter = text[0];
     if (isHorizontalSpaceCharacter(firstCharacter))
@@ -262,10 +344,10 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
         return true;
     }
 
-    // When execution reaches this point, the first character begins no lexeme of a kind
-    // that the schema defines.
+    // When execution reaches this point, the text begins with punctuation, with an
+    // operator, or with no lexeme of a kind that the schema defines.
     //
-    return false;
+    return tryScanPunctuationOrOperator(text, outLexeme);
 }
 
 } // namespace SlangRemastered

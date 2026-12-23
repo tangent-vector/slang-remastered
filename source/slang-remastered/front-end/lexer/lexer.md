@@ -16,7 +16,7 @@ This directory holds what the lexer has so far: the definition of the lexeme kin
   The classes nest: a class can be part of one other class, as `Whitespace` is part of `Trivia`, and a kind of the inner class is then a kind of the outer class as well.
 
 A lexeme kind or a lexeme class has the name of a nonterminal of the lexical grammar, and a class holds what the alternatives of its nonterminal name.
-The kinds of the class `Punctuation` are the exception: the grammar gives each of them as a spelling and has no nonterminal for it, so the kind has a name that describes the spelling, as `Underscore` does for `_`.
+The kinds of the classes `Punctuation` and `Operator` are the exception: the grammar gives each of them as a spelling and has no nonterminal for it, so the kind has a name that describes the spelling, as `Underscore` does for `_` and `PlusEquals` does for `+=`.
 
 ## The Schema of the Lexemes
 
@@ -28,6 +28,10 @@ The kinds of the class `Punctuation` are the exception: the grammar gives each o
 - The table from which `getLexemeKindDescription` returns the description of a lexeme kind, which is the phrase by which a message for a user names a lexeme of that kind
 
 The build gives consecutive values to the kinds of a class, so the test of whether a class holds a kind, `LexemeClass::contains`, is one comparison.
+
+The schema also gives the spelling of each kind whose lexemes all have the same spelling, as the kinds of punctuation and of operators do.
+`slang-remastered-scanner.cpp` holds a template of its own, and the build fills it in to generate the table of those spellings, in which the scanner looks for the longest spelling that a text begins with.
+The token set of the language is therefore data: a change that adds a punctuation token or an operator adds one line to the schema.
 
 A change that makes the lexer read a further kind of lexeme adds the definition of that kind to the schema, and edits no generated declaration.
 
@@ -42,6 +46,7 @@ The code that divides a source unit into lexemes can therefore call the scanner 
 The scanner follows the lexical grammar of the specification production by production.
 Each function of `slang-remastered-scanner.cpp` whose name begins with `scan` implements a few productions of the grammar: it reads a lexeme that those productions match, from a text that is known to begin with such a lexeme.
 `tryScanLexeme` chooses among those functions from the first characters of the text.
+Punctuation and operators are the exception: one function reads all of them, from the table of spellings that the schema provides.
 Where lexemes of several lengths could begin a text, the scanner reads the longest of them, as the specification requires.
 
 The scanner reads a lexeme of each kind that the schema defines.

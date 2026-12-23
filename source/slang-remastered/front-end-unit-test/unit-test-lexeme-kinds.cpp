@@ -62,12 +62,21 @@ SLANG_UNIT_TEST(generatedLexemeClassesHoldTheirKinds, NoRenderApi)
     SLANG_CHECK(!LexemeClasses::kToken.contains(LexemeKind::DocLineComment));
 
     SLANG_CHECK(LexemeClasses::kPunctuation.contains(LexemeKind::Underscore));
+    SLANG_CHECK(LexemeClasses::kPunctuation.contains(LexemeKind::Equals));
+    SLANG_CHECK(LexemeClasses::kPunctuation.contains(LexemeKind::QuestionMark));
     SLANG_CHECK(!LexemeClasses::kPunctuation.contains(LexemeKind::Identifier));
+    SLANG_CHECK(!LexemeClasses::kPunctuation.contains(LexemeKind::Plus));
+
+    SLANG_CHECK(LexemeClasses::kOperator.contains(LexemeKind::Plus));
+    SLANG_CHECK(LexemeClasses::kOperator.contains(LexemeKind::GreaterThanGreaterThanEquals));
+    SLANG_CHECK(!LexemeClasses::kOperator.contains(LexemeKind::Equals));
+    SLANG_CHECK(!LexemeClasses::kOperator.contains(LexemeKind::Underscore));
+    SLANG_CHECK(LexemeClasses::kToken.contains(LexemeKind::GreaterThanGreaterThanEquals));
 }
 
 // The test `lexemeKindsHaveTheirDescriptions` checks that the description of a kind is
-// the description that the schema gives that kind, and that no kind has an empty
-// description.
+// the description that the schema gives that kind, or the spelling that the schema
+// gives it between single quotation marks, and that no kind has an empty description.
 //
 SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
 {
@@ -81,6 +90,8 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
             "documentation line comment") == 0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Identifier), "identifier") == 0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Underscore), "'_'") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::OpenParenthesis), "'('") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LessThanLessThanEquals), "'<<='") == 0);
 
     for (int kindValue = 0; kindValue < int(LexemeKind::Count); ++kindValue)
     {
