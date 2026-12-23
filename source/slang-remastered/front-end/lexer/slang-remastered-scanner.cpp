@@ -1,7 +1,10 @@
 // slang-remastered-scanner.cpp
 #include "slang-remastered/front-end/lexer/slang-remastered-scanner.h"
 
+#include "compiler-core/slang-core-diagnostics.h"
 #include "core/slang-char-util.h"
+#include "core/slang-string-util.h"
+#include "slang-remastered/front-end/lexer/slang-remastered-utf8.h"
 
 //
 // # The Scanner
@@ -15,7 +18,7 @@
 // - A function whose name begins with `scan` implements the productions that the first
 //   comment in its body quotes. It reads a lexeme that those productions match, from a
 //   text that is known to begin with such a lexeme.
-// - `tryScanLexeme` finds out, from the first characters of a text, which of those
+// - `scanLexeme` finds out, from the first characters of a text, which of those
 //   functions reads the lexeme that the text begins with, and calls that function.
 //
 // Punctuation and operators are the exception to that division. The grammar gives each
@@ -26,13 +29,26 @@
 // Where the grammar lets lexemes of several lengths begin at the start of a text, the
 // scanner reads the longest of them, as the specification requires.
 //
+// A text can begin with something that the grammar gives no lexeme for. The scanner
+// reads it as a lexeme of the kind `Invalid` and reports an error, so that every text
+// which is not empty begins with a lexeme, and the caller of the scanner can go on
+// after the error. `scanInvalidLexeme` reads such a lexeme, and it is the one function
+// of its name pattern that follows no production.
+//
 
 namespace SlangRemastered
 {
 
+using Slang::Char32;
 using Slang::CharUtil;
+using Slang::DiagnosticSink;
 using Slang::Index;
+using Slang::SourceLoc;
+using Slang::String;
+using Slang::StringBuilder;
+using Slang::StringUtil;
 using Slang::UnownedStringSlice;
+namespace LexerDiagnostics = Slang::LexerDiagnostics;
 
 /// Get the length, in bytes, of the run of characters at the start of `text` that
 /// satisfy `isInRun`.
@@ -304,15 +320,110 @@ static bool tryScanPunctuationOrOperator(UnownedStringSlice text, ScannedLexeme&
 }
 
 //
+// ## Characters That Begin No Lexeme
+//
+// A text that begins with no lexeme of the lexical grammar begins in one of two ways:
+//
+// - With a character that begins no lexeme, such as a backslash or a character outside
+//   ASCII.
+// - With bytes that are not the UTF-8 encoding of any character.
+//
+// To tell the two apart, and to find out how many bytes to read as the invalid lexeme,
+// we decode the bytes at the start of the text with `decodeCharacter`.
+//
+
+/// Should the scanner report a diagnostic to `sink`?
+///
+static bool shouldReportTo(DiagnosticSink* sink)
+{
+    // A text that is not source code, such as a binary file, can hold an error in
+    // almost every byte. We stop reporting to a sink that holds more errors than the
+    // limit, so that such a text does not fill the sink with messages that help nobody.
+    // The count includes the errors that other code reported: they call for the same
+    // restraint.
+    //
+    return sink->getErrorCount() <= kScannerErrorLimit;
+}
+
+/// Get the text by which a message shows `bytes`: each byte as `0x` and two hexadecimal
+/// digits, with a space between two bytes.
+///
+static String getByteSequenceText(UnownedStringSlice bytes)
+{
+    StringBuilder builder;
+    for (const char byte : bytes)
+    {
+        if (builder.getLength() > 0)
+            builder.appendChar(' ');
+        StringUtil::appendFormat(builder, "0x%02X", unsigned(uint8_t(byte)));
+    }
+    return builder.produceString();
+}
+
+/// Report the invalid lexeme whose spelling is `spelling`, and which begins at `loc`.
+///
+/// `decodedCharacter` is the result of decoding `spelling`.
+///
+static void reportInvalidLexeme(
+    UnownedStringSlice spelling,
+    DecodedCharacter decodedCharacter,
+    SourceLoc loc,
+    DiagnosticSink* sink)
+{
+    if (!shouldReportTo(sink))
+        return;
+
+    // Bytes that encode no character have no scalar value to show, so the message shows
+    // the bytes.
+    //
+    if (!decodedCharacter.isWellFormed)
+    {
+        const String byteSequenceText = getByteSequenceText(spelling);
+        sink->diagnose(loc, LexerDiagnostics::invalidUtf8ByteSequence, byteSequenceText);
+        return;
+    }
+
+    // A printable ASCII character can stand in the message as it is. Every other
+    // character could be invisible in the message, or could change how a terminal
+    // shows the message, so the message gives its scalar value in hexadecimal.
+    //
+    const Char32 scalarValue = decodedCharacter.scalarValue;
+    if (scalarValue >= 0x20 && scalarValue <= 0x7E)
+    {
+        sink->diagnose(loc, LexerDiagnostics::illegalCharacterPrint, spelling);
+        return;
+    }
+    sink->diagnose(loc, LexerDiagnostics::illegalCharacterHex, String(uint32_t(scalarValue), 16));
+}
+
+/// Read the character at the start of `text`, or the bytes there that encode no
+/// character, as an invalid lexeme, and report it to `sink`.
+///
+/// `text` must not be empty. `textLoc` is the source location of its first byte.
+///
+static ScannedLexeme scanInvalidLexeme(
+    UnownedStringSlice text,
+    SourceLoc textLoc,
+    DiagnosticSink* sink)
+{
+    // The invalid lexeme is one character, or one sequence of bytes that encode no
+    // character, and no more: the character after it can begin a lexeme of the grammar.
+    //
+    const DecodedCharacter decodedCharacter = decodeCharacter(text);
+    const UnownedStringSlice spelling = text.head(decodedCharacter.byteCount);
+
+    reportInvalidLexeme(spelling, decodedCharacter, textLoc, sink);
+    return ScannedLexeme{LexemeKind::Invalid, spelling};
+}
+
+//
 // ## Choosing the Lexeme Kind
 //
 
-bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
+ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticSink* sink)
 {
-    // An empty text begins with no lexeme.
-    //
-    if (text.getLength() == 0)
-        return false;
+    SLANG_ASSERT(text.getLength() > 0);
+    SLANG_ASSERT(sink);
 
     // We try the lexeme kinds in the order in which the lexical grammar gives them:
     // trivia, then identifiers, then punctuation and operators.
@@ -324,30 +435,22 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
     //
     const char firstCharacter = text[0];
     if (isHorizontalSpaceCharacter(firstCharacter))
-    {
-        outLexeme = scanHorizontalSpace(text);
-        return true;
-    }
+        return scanHorizontalSpace(text);
     if (isLineBreakStart(firstCharacter))
-    {
-        outLexeme = scanLineBreak(text);
-        return true;
-    }
+        return scanLineBreak(text);
     if (text.startsWith(UnownedStringSlice::fromLiteral("//")))
-    {
-        outLexeme = scanLineOrDocLineComment(text);
-        return true;
-    }
+        return scanLineOrDocLineComment(text);
     if (isIdentifierStart(firstCharacter))
-    {
-        outLexeme = scanIdentifierOrUnderscore(text);
-        return true;
-    }
+        return scanIdentifierOrUnderscore(text);
 
-    // When execution reaches this point, the text begins with punctuation, with an
-    // operator, or with no lexeme of a kind that the schema defines.
+    ScannedLexeme punctuationOrOperator;
+    if (tryScanPunctuationOrOperator(text, punctuationOrOperator))
+        return punctuationOrOperator;
+
+    // When execution reaches this point, the text begins with no lexeme of the lexical
+    // grammar.
     //
-    return tryScanPunctuationOrOperator(text, outLexeme);
+    return scanInvalidLexeme(text, textLoc, sink);
 }
 
 } // namespace SlangRemastered

@@ -72,6 +72,11 @@ SLANG_UNIT_TEST(generatedLexemeClassesHoldTheirKinds, NoRenderApi)
     SLANG_CHECK(!LexemeClasses::kOperator.contains(LexemeKind::Equals));
     SLANG_CHECK(!LexemeClasses::kOperator.contains(LexemeKind::Underscore));
     SLANG_CHECK(LexemeClasses::kToken.contains(LexemeKind::GreaterThanGreaterThanEquals));
+
+    SLANG_CHECK(LexemeClasses::kToken.contains(LexemeKind::Invalid));
+    SLANG_CHECK(!LexemeClasses::kTrivia.contains(LexemeKind::Invalid));
+    SLANG_CHECK(!LexemeClasses::kPunctuation.contains(LexemeKind::Invalid));
+    SLANG_CHECK(!LexemeClasses::kOperator.contains(LexemeKind::Invalid));
 }
 
 // The test `lexemeKindsHaveTheirDescriptions` checks that the description of a kind is
@@ -92,6 +97,7 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Underscore), "'_'") == 0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::OpenParenthesis), "'('") == 0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LessThanLessThanEquals), "'<<='") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::Invalid), "invalid character") == 0);
 
     for (int kindValue = 0; kindValue < int(LexemeKind::Count); ++kindValue)
     {

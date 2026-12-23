@@ -17,6 +17,7 @@ This directory holds what the lexer has so far: the definition of the lexeme kin
 
 A lexeme kind or a lexeme class has the name of a nonterminal of the lexical grammar, and a class holds what the alternatives of its nonterminal name.
 The kinds of the classes `Punctuation` and `Operator` are the exception: the grammar gives each of them as a spelling and has no nonterminal for it, so the kind has a name that describes the spelling, as `Underscore` does for `_` and `PlusEquals` does for `+=`.
+`Invalid` is the other exception: it is the kind of a character that begins no lexeme of the grammar.
 
 ## The Schema of the Lexemes
 
@@ -38,19 +39,24 @@ A change that makes the lexer read a further kind of lexeme adds the definition 
 ## The Scanner
 
 The _scanner_ is the part of the lexer that reads the lexeme at the start of a text.
-Its one service is `tryScanLexeme`, which `slang-remastered-scanner.h` declares: for a text, the function gives the kind and the spelling of the lexeme that the text begins with.
+Its one service is `scanLexeme`, which `slang-remastered-scanner.h` declares: for a text, the function gives the kind and the spelling of the lexeme that the text begins with.
 
 The scanner keeps no state from one call to the next, and it reads nothing outside the text that a caller gives it.
 The code that divides a source unit into lexemes can therefore call the scanner at any position of the source unit, and no call depends on an earlier one.
 
 The scanner follows the lexical grammar of the specification production by production.
 Each function of `slang-remastered-scanner.cpp` whose name begins with `scan` implements a few productions of the grammar: it reads a lexeme that those productions match, from a text that is known to begin with such a lexeme.
-`tryScanLexeme` chooses among those functions from the first characters of the text.
+`scanLexeme` chooses among those functions from the first characters of the text.
 Punctuation and operators are the exception: one function reads all of them, from the table of spellings that the schema provides.
 Where lexemes of several lengths could begin a text, the scanner reads the longest of them, as the specification requires.
 
-The scanner reads a lexeme of each kind that the schema defines.
-It does not read every text yet: for a text that begins with no lexeme of those kinds, `tryScanLexeme` reads nothing and tells its caller so.
+The scanner reads a lexeme from every text that is not empty.
+A text can begin with a character that begins no lexeme of the grammar, such as a backslash, or with bytes that are not the UTF-8 encoding of a character.
+The scanner reads that character, or those bytes, as a lexeme of the kind `Invalid`, and reports an error to the diagnostic sink of its caller.
+The code that divides a source unit into lexemes therefore needs no case for a text that the scanner cannot read, and the spellings of the lexemes that it gets, in order, are the whole text of the source unit.
+
+The scanner reports under the identifiers of the legacy lexer's diagnostics, which `source/compiler-core/slang-core-diagnostics.h` declares, so that both front ends report the same condition in the same way.
+It reports nothing to a sink that holds more than `kScannerErrorLimit` errors, which is the legacy lexer's rule as well: a text that is not source code can hold an error in almost every byte.
 
 ## Decomposition and Ownership
 

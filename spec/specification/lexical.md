@@ -17,6 +17,7 @@ Encoding [lex.encoding]
 --------
 
 Implementations must support *source units* encoded using UTF-8, if they support any encoding of *source units* as byte sequences.
+It is an error if a byte sequence that is given as a *source unit* encoded using UTF-8 is not well-formed UTF-8, as [[!Unicode]] defines it.
 
 Implementations should default to the UTF-8 encoding for all text input/output.
 
@@ -29,13 +30,11 @@ Lexical processing of a *source unit* proceeds *as if* the following steps are e
 
 1. Line numbering (for subsequent diagnostic messages) is noted based on the locations of *line breaks*
 
-2. *Escaped line breaks* are eliminated. No new *characters* are inserted to replace them. Any new *escaped line breaks* introduced by this step are not eliminated.
+2. Each comment is replaced with a single space (U+0020)
 
-3. Each comment is replaced with a single space (U+0020)
+3. The *source unit* is <a lt=lex>lexed</a> into a sequence of *tokens* according to the lexical grammar in this chapter
 
-4. The *source unit* is <a lt=lex>lexed</a> into a sequence of *tokens* according to the lexical grammar in this chapter
-
-5. The lexed sequence of tokens is _preprocessed_ to produce a new sequence of tokens
+4. The lexed sequence of tokens is _preprocessed_ to produce a new sequence of tokens
 
 The final *token* sequence produced by this process is used as input to subsequent phases of compilation.
 
@@ -57,6 +56,10 @@ Lexeme :
 ```
 
 In the productions of the lexical grammar, *UnicodeScalar* matches any single *character*.
+
+It is an error if *lexing* reaches a *character* that begins no *lexeme*.
+
+Note: For example, neither a backslash (`\`, U+005C) nor a *character* outside of ASCII begins a *lexeme*, so each of them is an error where it is not part of a *comment* or of a literal.
 
 ### Trivia [lex.trivia]
 
@@ -104,8 +107,6 @@ LineBreak
 
 Note: A carriage return followed immediately by a line feed is a single *line break*, because *lexing* produces the longest *lexeme* that could begin at a position.
 A line feed followed immediately by a carriage return is two *line breaks*.
-
-An **escaped line break** is a backslash (`\`, U+005C) follow immediately by a *line break*.
 
 A *source unit* is split into **lines**: non-empty sequences of *characters* separated by *line breaks*.
 

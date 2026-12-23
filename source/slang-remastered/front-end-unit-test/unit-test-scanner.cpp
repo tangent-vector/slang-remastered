@@ -2,38 +2,102 @@
 
 //
 // This file tests the scanner, which `slang-remastered-scanner.h` declares: for a text,
-// which lexeme the scanner reads from the start of the text, and for which texts it
-// reads none.
+// which lexeme the scanner reads from the start of the text, and what it reports.
 //
 
+#include "slang-remastered-test-source-text.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-scanner.h"
 #include "unit-test/slang-unit-test.h"
 
+using Slang::Index;
+using Slang::List;
+using Slang::String;
+using Slang::toSlice;
 using Slang::UnownedStringSlice;
+using SlangRemastered::kScannerErrorLimit;
 using SlangRemastered::LexemeKind;
 using SlangRemastered::ScannedLexeme;
-using SlangRemastered::tryScanLexeme;
+using SlangRemastered::scanLexeme;
+using SlangRemasteredTest::ReportedDiagnostic;
+using SlangRemasteredTest::TestSourceText;
 namespace LexemeClasses = SlangRemastered::LexemeClasses;
 
+/// The ID of the diagnostic that the scanner reports for a character that begins no
+/// lexeme.
+///
+static const int kIllegalCharacterID = 10000;
+
+/// The ID of the diagnostic that the scanner reports for bytes that are not the UTF-8
+/// encoding of a character.
+///
+static const int kInvalidUTF8ID = 10006;
+
 /// Does the scanner read, from the start of `text`, a lexeme of the kind `expectedKind`
-/// whose spelling is `expectedSpelling`?
+/// whose spelling is `expectedSpelling`, and report nothing?
 ///
 static bool doesScannerRead(const char* text, LexemeKind expectedKind, const char* expectedSpelling)
 {
-    ScannedLexeme lexeme;
-    if (!tryScanLexeme(UnownedStringSlice(text), lexeme))
-        return false;
+    TestSourceText source{UnownedStringSlice(text)};
+    const ScannedLexeme lexeme = scanLexeme(source.getText(), source.getLoc(0), source.getSink());
     if (lexeme.kind != expectedKind)
         return false;
-    return lexeme.spelling == UnownedStringSlice(expectedSpelling);
+    if (lexeme.spelling != UnownedStringSlice(expectedSpelling))
+        return false;
+    return source.getReportedDiagnostics().getCount() == 0;
 }
 
-/// Does the scanner read no lexeme from the start of `text`?
+/// Does the scanner read, from the start of `text`, an invalid lexeme whose spelling is
+/// `expectedSpelling`, and report exactly one diagnostic, which has the ID `expectedID`
+/// and the message `expectedMessage`?
 ///
-static bool doesScannerReadNoLexeme(const char* text)
+static bool doesScannerReadInvalid(
+    const char* text,
+    const char* expectedSpelling,
+    int expectedID,
+    const char* expectedMessage)
 {
-    ScannedLexeme lexeme;
-    return !tryScanLexeme(UnownedStringSlice(text), lexeme);
+    TestSourceText source{UnownedStringSlice(text)};
+    const ScannedLexeme lexeme = scanLexeme(source.getText(), source.getLoc(0), source.getSink());
+    if (lexeme.kind != LexemeKind::Invalid)
+        return false;
+    if (lexeme.spelling != UnownedStringSlice(expectedSpelling))
+        return false;
+
+    const List<ReportedDiagnostic> diagnostics = source.getReportedDiagnostics();
+    if (diagnostics.getCount() != 1)
+        return false;
+    if (diagnostics[0].id != expectedID)
+        return false;
+    return diagnostics[0].message == expectedMessage;
+}
+
+/// Does the scanner divide the whole of `text` into lexemes?
+///
+/// The scanner does so when each lexeme that it reads begins where the lexeme before it
+/// ends, holds at least one byte, and ends inside `text`. The spellings of the lexemes,
+/// in order, are then `text`.
+///
+static bool doesScannerDivideWholeText(UnownedStringSlice text)
+{
+    TestSourceText source(text);
+    const UnownedStringSlice sourceText = source.getText();
+
+    Index offset = 0;
+    while (offset < sourceText.getLength())
+    {
+        const UnownedStringSlice rest = sourceText.tail(offset);
+        const ScannedLexeme lexeme = scanLexeme(rest, source.getLoc(offset), source.getSink());
+        if (lexeme.spelling.begin() != rest.begin())
+            return false;
+
+        const Index length = lexeme.spelling.getLength();
+        if (length == 0)
+            return false;
+        if (length > rest.getLength())
+            return false;
+        offset += length;
+    }
+    return true;
 }
 
 /// Does the scanner read the whole of `text` as one lexeme of the kind `expectedKind`,
@@ -283,17 +347,165 @@ SLANG_UNIT_TEST(scannerReadsSlashesAsCommentOrOperator, NoRenderApi)
     SLANG_CHECK(doesScannerRead("///=", LexemeKind::DocLineComment, "///="));
 }
 
-// The test `scannerReadsNoLexemeFromOtherText` checks that the scanner reads nothing
-// from an empty text, and nothing from a text whose first character begins no lexeme
-// of a kind that the schema defines, whatever follows that character.
+// The test `scannerReadsCharacterThatBeginsNoLexemeAsInvalid` checks that a character
+// which begins no lexeme of the lexical grammar is one invalid lexeme, and that the
+// scanner reports it with a message that shows the character.
 //
-SLANG_UNIT_TEST(scannerReadsNoLexemeFromOtherText, NoRenderApi)
+SLANG_UNIT_TEST(scannerReadsCharacterThatBeginsNoLexemeAsInvalid, NoRenderApi)
 {
-    SLANG_CHECK(doesScannerReadNoLexeme(""));
-    SLANG_CHECK(doesScannerReadNoLexeme("#"));
-    SLANG_CHECK(doesScannerReadNoLexeme("# \n"));
-
-    // A digit begins no identifier.
+    // The message shows a printable ASCII character as it is.
     //
-    SLANG_CHECK(doesScannerReadNoLexeme("1a"));
+    SLANG_CHECK(doesScannerReadInvalid("\\", "\\", kIllegalCharacterID, "illegal character '\\'"));
+    SLANG_CHECK(doesScannerReadInvalid("`", "`", kIllegalCharacterID, "illegal character '`'"));
+    SLANG_CHECK(doesScannerReadInvalid("#", "#", kIllegalCharacterID, "illegal character '#'"));
+
+    // The invalid lexeme is the one character, whatever follows it. In particular, a
+    // backslash does not join a line break that follows it.
+    //
+    SLANG_CHECK(doesScannerReadInvalid("##", "#", kIllegalCharacterID, "illegal character '#'"));
+    SLANG_CHECK(doesScannerReadInvalid("#a", "#", kIllegalCharacterID, "illegal character '#'"));
+    SLANG_CHECK(
+        doesScannerReadInvalid("\\\n", "\\", kIllegalCharacterID, "illegal character '\\'"));
+
+    // The message shows the scalar value of every other character in hexadecimal.
+    //
+    SLANG_CHECK(
+        doesScannerReadInvalid("\x01", "\x01", kIllegalCharacterID, "illegal character (0x1)"));
+    SLANG_CHECK(
+        doesScannerReadInvalid("\x7F", "\x7F", kIllegalCharacterID, "illegal character (0x7F)"));
+
+    // A character outside ASCII is one lexeme of all the bytes of its encoding.
+    //
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\xC3\xA9 ",
+        "\xC3\xA9",
+        kIllegalCharacterID,
+        "illegal character (0xE9)"));
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\xE2\x82\xAC",
+        "\xE2\x82\xAC",
+        kIllegalCharacterID,
+        "illegal character (0x20AC)"));
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\xF0\x9F\x98\x80",
+        "\xF0\x9F\x98\x80",
+        kIllegalCharacterID,
+        "illegal character (0x1F600)"));
+}
+
+// The test `scannerReadsBytesThatEncodeNoCharacterAsInvalid` checks that bytes which are
+// not the UTF-8 encoding of a character are one invalid lexeme, and that the scanner
+// reports them with a message that shows the bytes. The tests of `decodeCharacter`
+// check which bytes encode no character, and how many of them belong together.
+//
+SLANG_UNIT_TEST(scannerReadsBytesThatEncodeNoCharacterAsInvalid, NoRenderApi)
+{
+    // A byte that begins no encoding is a lexeme of its own.
+    //
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\x80\x80",
+        "\x80",
+        kInvalidUTF8ID,
+        "invalid UTF-8 byte sequence: 0x80"));
+
+    // An encoding that is cut short is a lexeme of the bytes that are there.
+    //
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\xF0\x9F\x98(",
+        "\xF0\x9F\x98",
+        kInvalidUTF8ID,
+        "invalid UTF-8 byte sequence: 0xF0 0x9F 0x98"));
+
+    // A complete encoding of a surrogate is a lexeme of all its bytes.
+    //
+    SLANG_CHECK(doesScannerReadInvalid(
+        "\xED\xA0\x80 ",
+        "\xED\xA0\x80",
+        kInvalidUTF8ID,
+        "invalid UTF-8 byte sequence: 0xED 0xA0 0x80"));
+}
+
+// The test `scannerReportsInvalidLexemeAtItsLocation` checks that the scanner gives a
+// diagnostic the source location of the text that it reads, and not the location of the
+// start of the source text.
+//
+SLANG_UNIT_TEST(scannerReportsInvalidLexemeAtItsLocation, NoRenderApi)
+{
+    // The character `#` is the third character of the second line.
+    //
+    TestSourceText source(toSlice("ab\n  #"));
+    const Index offset = 5;
+    scanLexeme(source.getText().tail(offset), source.getLoc(offset), source.getSink());
+
+    const List<ReportedDiagnostic> diagnostics = source.getReportedDiagnostics();
+    SLANG_CHECK_ABORT(diagnostics.getCount() == 1);
+    SLANG_CHECK(diagnostics[0].line == 2);
+    SLANG_CHECK(diagnostics[0].column == 3);
+}
+
+// The test `scannerStopsReportingAboveErrorLimit` checks that the scanner reports to a
+// sink until the sink holds more errors than the limit, and that it goes on reading
+// lexemes after that.
+//
+SLANG_UNIT_TEST(scannerStopsReportingAboveErrorLimit, NoRenderApi)
+{
+    const Index characterCount = 2 * kScannerErrorLimit;
+    String text;
+    text.appendRepeatedChar('#', characterCount);
+    TestSourceText source(text.getUnownedSlice());
+
+    Index invalidLexemeCount = 0;
+    for (Index offset = 0; offset < characterCount; ++offset)
+    {
+        const ScannedLexeme lexeme =
+            scanLexeme(source.getText().tail(offset), source.getLoc(offset), source.getSink());
+        if (lexeme.kind == LexemeKind::Invalid)
+            ++invalidLexemeCount;
+    }
+
+    // The scanner reports while the sink holds no more errors than the limit, so the
+    // last error that it reports is the one that takes the count above the limit.
+    //
+    SLANG_CHECK(invalidLexemeCount == characterCount);
+    SLANG_CHECK(source.getSink()->getErrorCount() == kScannerErrorLimit + 1);
+    SLANG_CHECK(source.getReportedDiagnostics().getCount() == kScannerErrorLimit + 1);
+}
+
+// The test `scannerDividesEveryTextIntoLexemes` checks, for texts that hold every kind
+// of byte, that the scanner reads lexemes up to the end of the text, and that the
+// lexemes leave out no byte of the text.
+//
+SLANG_UNIT_TEST(scannerDividesEveryTextIntoLexemes, NoRenderApi)
+{
+    SLANG_CHECK(doesScannerDivideWholeText(toSlice("")));
+    SLANG_CHECK(doesScannerDivideWholeText(
+        toSlice("func f(x : Int) -> Int\r\n{\n\treturn x <<= 1; /// end\n}")));
+
+    // The text holds characters that begin no lexeme, a zero byte among them. It has an
+    // odd number of bytes, as `TestSourceText` requires of a text that holds a zero
+    // byte.
+    //
+    SLANG_CHECK(doesScannerDivideWholeText(toSlice("a\0b\\\n`#\"'0\x7F")));
+
+    // The text holds bytes that encode no character, and it ends inside an encoding.
+    //
+    SLANG_CHECK(doesScannerDivideWholeText(toSlice("\x80\xBF\xC0\xFF\xED\xA0\x80 \xE2\x82")));
+
+    // The text holds every byte value, in ascending order and in descending order. A
+    // line feed after the 256 values gives it an odd number of bytes.
+    //
+    const Index kByteValueCount = 256;
+    char ascendingBytes[kByteValueCount + 1];
+    char descendingBytes[kByteValueCount + 1];
+    for (Index byteValue = 0; byteValue < kByteValueCount; ++byteValue)
+    {
+        ascendingBytes[byteValue] = char(byteValue);
+        descendingBytes[kByteValueCount - 1 - byteValue] = char(byteValue);
+    }
+    ascendingBytes[kByteValueCount] = '\n';
+    descendingBytes[kByteValueCount] = '\n';
+    SLANG_CHECK(
+        doesScannerDivideWholeText(UnownedStringSlice(ascendingBytes, kByteValueCount + 1)));
+    SLANG_CHECK(
+        doesScannerDivideWholeText(UnownedStringSlice(descendingBytes, kByteValueCount + 1)));
 }

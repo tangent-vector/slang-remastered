@@ -6,6 +6,8 @@
 /// that reads one lexeme from the start of a text. `lexer.md` describes the lexer.
 ///
 
+#include "compiler-core/slang-diagnostic-sink.h"
+#include "compiler-core/slang-source-loc.h"
 #include "core/slang-string.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-lexeme-kinds.h"
 
@@ -28,19 +30,36 @@ struct ScannedLexeme
     Slang::UnownedStringSlice spelling;
 };
 
-/// Read the lexeme at the start of a text, if the text begins with a lexeme.
+/// The number of errors that a diagnostic sink can hold before the scanner stops
+/// reporting to it.
+///
+inline constexpr int kScannerErrorLimit = 100;
+
+/// Read the lexeme at the start of a text.
 ///
 /// The lexical grammar of the specification, in `spec/specification/lexical.md`, says
 /// which lexeme a text begins with. The scanner reads a lexeme of each lexeme kind that
 /// the schema `lexeme-defs.lua` defines, and of no other kind.
 ///
-/// `text` is in the UTF-8 encoding. The scanner reads nothing outside `text`, so the
-/// lexeme ends where `text` ends at the latest, whatever follows `text` in memory.
+/// A text can also begin with a character that begins no lexeme of the grammar, or with
+/// bytes that are not the UTF-8 encoding of a character. The scanner reads that
+/// character, or those bytes, as a lexeme of the kind `LexemeKind::Invalid`, and it
+/// reports an error to `sink`. Every text that is not empty therefore begins with a
+/// lexeme that the scanner reads.
 ///
-/// Returns `true` when `text` begins with a lexeme that the scanner reads, and then
-/// stores that lexeme in `outLexeme`. Returns `false` when `text` is empty or begins
-/// with no such lexeme, and then leaves `outLexeme` as it was.
+/// `text` must not be empty. The scanner reads nothing outside `text`, so the lexeme
+/// ends where `text` ends at the latest, whatever follows `text` in memory.
 ///
-bool tryScanLexeme(Slang::UnownedStringSlice text, ScannedLexeme& outLexeme);
+/// `textLoc` is the source location of the first byte of `text`. The scanner gives a
+/// diagnostic about a byte of `text` the source location of that byte.
+///
+/// The scanner reports nothing to a sink that holds more than `kScannerErrorLimit`
+/// errors, whatever reported those errors, so that a text which is not source code does
+/// not fill the sink.
+///
+ScannedLexeme scanLexeme(
+    Slang::UnownedStringSlice text,
+    Slang::SourceLoc textLoc,
+    Slang::DiagnosticSink* sink);
 
 } // namespace SlangRemastered

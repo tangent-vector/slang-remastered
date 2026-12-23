@@ -59,6 +59,10 @@
 -- A name does not say what the lexeme means, because the meaning depends on where the
 -- lexeme stands: `-` is the kind `Minus` whether it negates or subtracts.
 --
+-- `Invalid` is the other exception. It is the kind of a character that begins no lexeme
+-- of the grammar, so the grammar has no nonterminal for it. We define it in the class
+-- `Token`, because such a character stands where a token would stand.
+--
 -- A new definition can go at any position among the members of its class, because
 -- nothing depends on the order of the kinds within a class.
 --
@@ -129,6 +133,7 @@ local definitions = {
             { kind = "LessThanLessThanEquals", spelling = "<<=" },
             { kind = "GreaterThanGreaterThanEquals", spelling = ">>=" },
         },
+        { kind = "Invalid", description = "invalid character" },
     },
 }
 
