@@ -1,5 +1,5 @@
-"""The program `run-tests`: finding the tests of the test suite, running them,
-and reporting which of them pass.
+"""The program `run-tests`: finding the tests of the test suite, or the tests
+under another directory, running them, and reporting which of them pass.
 
 `main` is the whole program. `README.md` in this directory is the guide for a
 person who runs it.
@@ -45,8 +45,10 @@ from tooloutput import (
 #
 # # How a Run Is Organized
 #
-# A run has five steps:
+# A run has six steps:
 #
+# - Find the *test directory* of the run (`find_test_directory`), which is the
+#   directory that the run takes its test files from.
 # - Ask `slangc` which front end it has (`ask_slangc_for_front_end_name`).
 # - Find the test files (`find_test_files`), without those that the run leaves
 #   out because of the manifest (the `manifest` module).
@@ -74,8 +76,10 @@ from tooloutput import (
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 """The root of the repository that this program is part of."""
 
-TEST_DIRECTORY = "tests"
-"""The directory of the test suite, relative to the root of the repository."""
+DEFAULT_TEST_DIRECTORY = "tests"
+"""The path of the directory of the test suite, relative to the root of the
+repository. That directory is the test directory of a run whose command line
+names none."""
 
 TEST_FILE_SUFFIXES = (
     ".slang.md",
@@ -98,9 +102,9 @@ TEST_FILE_SUFFIXES = (
     ".cpp",
     ".cu",
 )
-"""The ends of the names of test files: a file under `TEST_DIRECTORY` is a test
-file when its name ends with one of them. A test file without a directive has
-no tests.
+"""The ends of the names of test files: a file under the test directory of a
+run is a test file of the run when its name ends with one of them. A test file
+without a directive has no tests.
 
 The list is the one of `endsWithAllowedExtension` in
 `tools/slang-test/slang-test-main.cpp`, so that both test runners read the same
@@ -110,9 +114,13 @@ DEFAULT_BIN_DIRECTORY = "build/Release/bin"
 """The directory of the executables that a run tests when its command line does
 not name one, relative to the root of the repository."""
 
-DEFAULT_MANIFEST_PATH = f"{TEST_DIRECTORY}/manifest.tsv"
+DEFAULT_MANIFEST_PATH = f"{DEFAULT_TEST_DIRECTORY}/manifest.tsv"
 """The manifest that a run uses when its command line does not name one, if the
-file exists."""
+file exists.
+
+It is the manifest of the test suite, whichever test directory the run has. A
+row of a manifest names a test file by its path relative to the root of the
+repository, so a manifest is not tied to one test directory."""
 
 COMMAND_FUNCTIONS: dict[str, TestCommandFunction] = {**slangc.COMMAND_FUNCTIONS}
 """The test commands that `run-tests` implements: the function for each
@@ -228,6 +236,22 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return _RUN_NOT_COMPLETED_EXIT_CODE
 
+    # A path that is not the path of a test directory is a mistake of the
+    # person who started the run, such as a mistyped name, and we report it.
+    # A run that went on would look for test files where there are none, or
+    # would give them paths that no manifest and no expected file holds.
+    #
+    test_directory = find_test_directory(command_line_options.test_dir)
+    if test_directory is None:
+        print(
+            f"error: '{command_line_options.test_dir}' is not the path of a test "
+            "directory. --test-dir takes a directory under the root of the "
+            "repository, by its path relative to that root, without '..', and with "
+            "each name in the case that the file system lists.",
+            file=sys.stderr,
+        )
+        return _RUN_NOT_COMPLETED_EXIT_CODE
+
     # The build makes a `slangc` for each front end of the compiler, in two
     # directories, and `--bin-dir` can name either of them, or any other
     # directory. The path of a directory does not establish the front end of
@@ -264,7 +288,7 @@ def _run_selected_tests(command_line_options: argparse.Namespace) -> int:
     report = Report(is_verbose=command_line_options.verbose)
     report.print_front_end(slangc_path, front_end_name)
 
-    selected_files = find_test_files(command_line_options.prefixes)
+    selected_files = find_test_files(test_directory, command_line_options.prefixes)
     tested_files = [
         file_path
         for file_path in selected_files
@@ -339,7 +363,8 @@ def _parse_command_line(arguments: list[str]) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(
         prog="python tools/run-tests/run-tests.py",
-        description="Run the tests of the test suite and report which of them pass.",
+        description="Run the tests of the test suite, or the tests under another "
+        "directory, and report which of them pass.",
         epilog="A relative path is relative to the root of the repository.",
     )
     parser.add_argument(
@@ -368,6 +393,14 @@ def _parse_command_line(arguments: list[str]) -> argparse.Namespace:
         type=Path,
         help="the FileCheck executable of LLVM. Without it, the tests that need "
         "FileCheck are not checked.",
+    )
+    parser.add_argument(
+        "--test-dir",
+        metavar="DIR",
+        default=DEFAULT_TEST_DIRECTORY,
+        help="the test directory, which the run takes its test files from: a "
+        "directory under the root of the repository, by its path relative to that "
+        "root (default: %(default)s)",
     )
     parser.add_argument(
         "--manifest",
@@ -552,19 +585,83 @@ def ask_slangc_for_front_end_name(settings: RunSettings) -> str:
     return name_line.group(1)
 
 
-def find_test_files(prefixes: list[str]) -> list[str]:
-    """Find the test files under `TEST_DIRECTORY`.
+def find_test_directory(path: str) -> str | None:
+    """Find the test directory that has a given path.
+
+    The test directory of a run is a directory under the root of the
+    repository, which must be the working directory. Its path has one form:
+    the names of the directories from that root down to the test directory
+    itself, each as the file system lists the name, with forward slashes
+    between them, as in `tests/a`. A link to a directory counts as a
+    directory, under the name of the link.
+
+    `path` can be another way of writing that path: with `.` components, with
+    extra slashes, and with backslashes that the platform reads as slashes, as
+    in `./tests//a/`. Returns the path in its one form, or `None` when `path`
+    is not the path of a test directory. The empty path and `.` are not, and
+    neither is an absolute path, a path with a `..` component, or a path with a
+    name that the file system lists otherwise, as in another case.
+
+    Raises `OSError` when a directory on the way cannot be listed.
+    """
+    # The path of a test file is relative to the root of the repository, with
+    # every name as the file system lists it, and three things are written to
+    # match that path as text: a row of a manifest, a prefix of the command
+    # line, which is compared with the start of the path, and an expected file
+    # of a test whose `slangc` prints the path. The path of a test file begins
+    # with the path of its test directory, so it has that form only when the
+    # path of its test directory has it.
+    #
+    # `Path.parts` leaves out each `.` component and each extra slash, so a path
+    # without a part is the empty path, or names the root of the repository.
+    # That root cannot be a test directory: `$dirname` in a directive stands for
+    # the directory part of the path of its test file, and the path of a test
+    # file in the root has none.
+    #
+    components = Path(path).parts
+    if not components:
+        return None
+
+    # We look for each component among the names of the directories that the
+    # file system lists in the directory of the components before it. Asking
+    # the file system whether `path` names a directory is not enough: a file
+    # system that ignores case, as on Windows, also finds a directory by a name
+    # in another case. We refuse such a name, `..`, and the first part of an
+    # absolute path, none of which is listed. Turning such a path into the one
+    # form takes a file system's rule for which paths name the same directory.
+    #
+    directory = Path()
+    for component in components:
+        listed_directory_names = [
+            entry.name for entry in os.scandir(directory) if entry.is_dir()
+        ]
+        if component not in listed_directory_names:
+            return None
+        directory /= component
+    return directory.as_posix()
+
+
+def find_test_files(test_directory: str, prefixes: list[str]) -> list[str]:
+    """Find the test files under a test directory.
 
     Returns their paths, sorted as strings. The paths are relative to the root
     of the repository, which must be the working directory, and have forward
     slashes. When `prefixes` is not empty, the result only has the paths that
     start with one of the prefixes. A prefix can have backslashes in the place
     of forward slashes.
+
+    `test_directory` is the path of the test directory, as `find_test_directory`
+    returns it, so each name in a returned path is as the file system lists it.
     """
+    # The paths of the result begin with `test_directory`, so they have each
+    # name as the file system lists it only when `test_directory` has.
+    #
+    assert find_test_directory(test_directory) == test_directory
+
     prefixes = [prefix.replace("\\", "/") for prefix in prefixes]
 
     files = []
-    for directory, _, names in os.walk(TEST_DIRECTORY):
+    for directory, _, names in os.walk(test_directory):
         for name in names:
             # On Windows, the directories that `os.walk` gives have backslashes.
             #

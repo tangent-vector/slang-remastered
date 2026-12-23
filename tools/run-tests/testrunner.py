@@ -60,14 +60,14 @@ class AskingSlangcForTheNameOfItsFrontEnd(unittest.TestCase):
 
 
 class FindingTestFiles(TemporaryDirectoryTestCase):
-    """`find_test_files` finds the files whose names end with a suffix of a
-    test file, and
-    applies the prefixes of the command line."""
+    """`find_test_files` finds the files under a test directory whose names end
+    with a suffix of a test file, and applies the prefixes of the command
+    line."""
 
     def setUp(self):
         super().setUp()
 
-        # `find_test_files` looks in the directory `tests` of the working
+        # `find_test_files` requires the root of the repository as its working
         # directory.
         #
         original_directory = os.getcwd()
@@ -86,7 +86,7 @@ class FindingTestFiles(TemporaryDirectoryTestCase):
 
     def test_files_with_a_suffix_of_a_test_file_are_found_in_sorted_order(self):
         self.assertEqual(
-            runner.find_test_files([]),
+            runner.find_test_files("tests", []),
             [
                 "tests/a/one.slang",
                 "tests/a/shader.hlsl",
@@ -97,14 +97,23 @@ class FindingTestFiles(TemporaryDirectoryTestCase):
 
     def test_prefixes_select_files_by_the_start_of_their_paths(self):
         self.assertEqual(
-            runner.find_test_files(["tests/a"]),
+            runner.find_test_files("tests", ["tests/a"]),
             ["tests/a/one.slang", "tests/a/shader.hlsl", "tests/abc/three.slang"],
         )
         self.assertEqual(
-            runner.find_test_files(["tests/a/", "tests\\b\\two"]),
+            runner.find_test_files("tests", ["tests/a/", "tests\\b\\two"]),
             ["tests/a/one.slang", "tests/a/shader.hlsl", "tests/b/two.slang"],
         )
-        self.assertEqual(runner.find_test_files(["tests/c"]), [])
+        self.assertEqual(runner.find_test_files("tests", ["tests/c"]), [])
+
+    def test_only_the_files_under_the_test_directory_are_found(self):
+        self.assertEqual(runner.find_test_files("tests/b", []), ["tests/b/two.slang"])
+
+    def test_prefixes_are_not_relative_to_the_test_directory(self):
+        self.assertEqual(
+            runner.find_test_files("tests/b", ["tests/b/t"]), ["tests/b/two.slang"]
+        )
+        self.assertEqual(runner.find_test_files("tests/b", ["two"]), [])
 
 
 class RunningTheTestsOfAFile(TemporaryDirectoryTestCase):
@@ -467,7 +476,9 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
     and 2 for a run that could not start or could not finish. The settings of a
     run hold the absolute paths of its `slangc` and of its `FileCheck`. The
     report of a run that starts begins with the line that names its `slangc` and
-    the front end that the `slangc` reports."""
+    the front end that the `slangc` reports. The test directory of a run is the
+    one whose path `--test-dir` gives, or `tests`, and a run does not start
+    when `--test-dir` does not give the path of a test directory."""
 
     def setUp(self):
         super().setUp()
@@ -477,13 +488,25 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
         original_directory = os.getcwd()
         self.addCleanup(os.chdir, original_directory)
 
+        # A run works from the root of the repository, and does not start unless
+        # its test directory is there. The run of each test gets the directory
+        # of the test in the place of that root, with a directory `tests` in it,
+        # so that the run does not depend on what the checkout has.
+        #
+        patch = mock.patch.object(runner, "REPOSITORY_ROOT", self._directory)
+        patch.start()
+        self.addCleanup(patch.stop)
+        (self._directory / "tests").mkdir()
+
         # The run of each test has one test file, which does not exist: the
-        # tests replace the function that would read it.
+        # tests replace `run_tests_of_file`, which would read it. The
+        # replacement of `find_test_files` below gives a run that file whatever
+        # its test directory is, and tells a test what that test directory was.
         #
         patch = mock.patch.object(
             runner, "find_test_files", return_value=["tests/a.slang"]
         )
-        patch.start()
+        self._find_test_files = patch.start()
         self.addCleanup(patch.stop)
 
         # No test of the class has a `slangc` that can be run, so the tests
@@ -589,10 +612,7 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
         # the directory that holds its `slangc`. Its one test file has no tests.
         #
         slangc_path = self._write_file(runner.get_executable_name("slangc"))
-        with (
-            mock.patch.object(runner, "REPOSITORY_ROOT", self._directory),
-            mock.patch.object(runner, "run_tests_of_file", return_value=[]),
-        ):
+        with mock.patch.object(runner, "run_tests_of_file", return_value=[]):
             output = self._call_main(["--bin-dir", "."])
         self.assertEqual(output.exit_code, 0)
 
@@ -621,8 +641,7 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
         # FileCheck` names the file that the test writes there.
         #
         filecheck_path = self._write_file("FileCheck")
-        with mock.patch.object(runner, "REPOSITORY_ROOT", self._directory):
-            output = self._run_one_file([], ("--filecheck", "FileCheck"))
+        output = self._run_one_file([], ("--filecheck", "FileCheck"))
         self.assertEqual(output.exit_code, 0)
 
         # We compare the files and not the texts of the paths, because the run
@@ -640,6 +659,47 @@ class RunningTheTestsThatACommandLineSelects(TemporaryDirectoryTestCase):
             output.standard_output.split("\n")[0],
             f"{slangc_path} reports the front end 'legacy'.",
         )
+
+    def test_run_without_test_dir_takes_its_test_files_from_tests(self):
+        self._run_one_file([])
+        self._find_test_files.assert_called_once_with("tests", [])
+
+    def test_run_with_test_dir_takes_its_test_files_from_that_directory(self):
+        # The path of the command line has a `.` component and two extra
+        # slashes, one at the end, and two of its slashes are backslashes where
+        # the platform reads a backslash as a slash. The run must look for its
+        # test files under the path that `find_test_directory` returns for it.
+        #
+        (self._directory / "tests/a").mkdir()
+        self._run_one_file([], ("--test-dir", f"./tests{os.sep}{os.sep}a/"))
+        self._find_test_files.assert_called_once_with("tests/a", [])
+
+    @unittest.skipIf(os.name == "nt", "a symbolic link needs a privilege on Windows")
+    def test_link_to_a_directory_can_be_the_test_directory(self):
+        os.symlink("tests", self._directory / "link")
+        self._run_one_file([], ("--test-dir", "link"))
+        self._find_test_files.assert_called_once_with("link", [])
+
+    def test_run_whose_test_dir_is_not_the_path_of_a_test_directory(self):
+        self._write_file("tests/a/one.slang")
+        for path in (
+            "missing",
+            "tests/a/one.slang",
+            "tests/../tests",
+            self._get_path("tests"),
+            ".",
+            "",
+            # Where the file system tells cases apart, this path names no
+            # directory. Where it ignores case, the path names `tests/a`, and
+            # not by the names that the file system lists.
+            #
+            "TESTS/a",
+        ):
+            with self.subTest(path=path):
+                output = self._run_one_file([], ("--test-dir", path))
+                self.assertEqual(output.exit_code, 2)
+                self.assertIn(f"'{path}' is not the path", output.standard_error)
+        self._find_test_files.assert_not_called()
 
     def test_run_whose_slangc_reports_the_expected_front_end(self):
         output = self._run_one_file([], ("--expect-front-end", "legacy"))
