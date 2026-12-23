@@ -135,7 +135,7 @@ Those tests can move under `tests/` when a test runner starts the `slangc` execu
 
 ### Unit Tests of the Front End
 
-The source files in `front-end-unit-test/` define the unit tests of the remastered front end, and the build links them into the executable `slang-remastered-front-end-unit-test`.
+The `.cpp` files in `front-end-unit-test/` define the unit tests of the remastered front end and the `main` function that runs them, and the build links them into the executable `slang-remastered-front-end-unit-test`.
 The unit tests need two things of the binary that holds them:
 
 - The binary links the front end as a static library, so that a unit test can call any function that a header of the front end declares.
@@ -169,6 +169,68 @@ build/Release/bin/slang-remastered-front-end-unit-test
 The executable writes the outcome of each test to standard output.
 It exits with a nonzero code when a test fails, and when it holds no test.
 No test checks either of those exits.
+
+#### Test Cases That Are Lua Code
+
+The code of a Lua file that a text template loads runs during the build, and not in the executable, so a unit test cannot call that code.
+A unit test therefore tests such code with test cases that are Lua code as well, which a text template of the unit test runs.
+A test case that fails does not fail the build: the text template generates the outcome of each test case as C++ code, and the unit test reports the outcomes when the executable runs.
+`front-end-unit-test/lua-test-cases.lua` defines the functions that make and run test cases, and gives the reason for that arrangement.
+`front-end-unit-test/lua-test-cases.h` declares the function that reports the outcomes.
+
+The following example shows the two files of a unit test `example`, which tests a Lua file `front-end/example.lua`.
+The Lua file `front-end-unit-test/unit-test-example.lua` makes a list of test cases and returns it:
+
+```lua
+local luaTestCases = require("source/slang-remastered/front-end-unit-test/lua-test-cases.lua")
+local example = require("source/slang-remastered/front-end/example.lua")
+
+local testCases = {}
+
+luaTestCases.addTestCase(testCases, "the sum of 1 and 2 is 3", function()
+    assert(example.getSum(1, 2) == 3)
+end)
+
+luaTestCases.addTestCaseThatExpectsError(
+    testCases,
+    "the sum of a number and a text is an error",
+    "a sum needs two numbers",
+    function()
+        example.getSum(1, "two")
+    end
+)
+
+return testCases
+```
+
+The source file `front-end-unit-test/unit-test-example.cpp` defines an array of outcomes, whose elements a text template generates by running the test cases, and a unit test that reports the array:
+
+```cpp
+#include "slang-remastered/front-end-unit-test/lua-test-cases.h"
+
+namespace
+{
+
+const LuaTestCaseOutcome kTestCaseOutcomes[] = {
+#if 0 // FIDDLE TEMPLATE:
+% local luaTestCases = require("source/slang-remastered/front-end-unit-test/lua-test-cases.lua")
+% local testCases = require("source/slang-remastered/front-end-unit-test/unit-test-example.lua")
+$(luaTestCases.getOutcomeInitializers(luaTestCases.runTestCases(testCases)))
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end-unit-test/unit-test-example.cpp.fiddle"
+#endif // FIDDLE END
+};
+
+} // namespace
+
+SLANG_UNIT_TEST(example, NoRenderApi)
+{
+    reportLuaTestCaseOutcomes(kTestCaseOutcomes, getTestReporter());
+}
+```
+
+The unit test `example` fails when one of its test cases fails, and the executable then writes the name of that test case and the error that it raised.
 
 ## Ownership Notes
 

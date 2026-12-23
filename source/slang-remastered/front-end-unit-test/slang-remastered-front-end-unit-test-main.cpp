@@ -7,7 +7,7 @@
 // executable that runs the unit tests of the remastered front end. `slang-remastered.md`
 // says how to build and run the executable.
 //
-// The other source files of this directory define the unit tests, with the macro
+// The other `.cpp` files of this directory define the unit tests, with the macro
 // `SLANG_UNIT_TEST` of `unit-test/slang-unit-test.h`. During static initialization, the
 // macro registers each test in the registry of unit tests that
 // `unit-test/slang-unit-test.cpp` defines, so this file names no test: `main` runs every
