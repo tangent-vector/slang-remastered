@@ -75,6 +75,7 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
 - `tools/unit-test/` supplies the macros with which a unit test is defined, and the registry that holds the unit tests of an executable.
+- `tools/slang-fiddle/` supplies the tool with which the build generates code from the text templates of the remastered front end and of its unit tests, as [the front end's description](front-end/front-end.md#generated-code) says.
 
 ## Decomposition
 
@@ -87,8 +88,9 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers three tests with CTest.
+`CMakeLists.txt` in this directory registers four tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
+`slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle`, with the options with which the build generates the code of the front end, rejects a file that invokes the `FIDDLE()` macro, which [the front end's description](front-end/front-end.md#generated-code) relies on.
 The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
@@ -128,7 +130,7 @@ The unit tests need two things of the binary that holds them:
 Each binary that holds the project's other unit tests links the legacy library: the shared libraries `slang-unit-test` and `gfx-unit-test` that `slang-test` loads, and the executable `slang-static-unit-test` that exists only in a build that links the compiler statically.
 The unit tests of the front end therefore have an executable of their own.
 
-The executable links what the target of the front end links, `core` and `compiler-core`, and nothing else of the compiler.
+Of the compiler, the executable links only the two libraries that the target of the front end links, `core` and `compiler-core`.
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
