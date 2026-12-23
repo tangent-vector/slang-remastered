@@ -18,10 +18,18 @@ The helper numbers the concrete classes from 0, in the order in which a depth-fi
 The _tag range_ of a class is the set of the tags of the concrete classes that are the class or derive from it.
 Because of the order of the walk, the tags of a tag range are consecutive, so a test of whether a node is of a class compares the node's tag with the first tag of the range and with the number of its tags.
 
+A _field_ is a named part of each node of a class.
+A node of a class has the fields of each ancestor of the class and then the fields that the class adds.
+The _kind_ of a field says what the field holds:
+
+- A field of the kind `Child` refers to one node of a stated class.
+- A field of the kind `ChildList` refers to a sequence of nodes of a stated class.
+- A field of the kind `Value` holds a value of a C++ type that the schema names.
+
 ## Decomposition
 
 `node-schema.lua` is the helper.
-Its head comment shows the form of a schema, and the documentation of its function `defineNodeClasses` says what the helper computes: the classes in an order that puts each class before the classes that derive from it, the tag of each concrete class, and the tag range of each class.
+Its head comment shows the form of a schema, and the documentation of its function `defineNodeClasses` says what the helper computes: the classes in an order that puts each class before the classes that derive from it, the tag of each concrete class, the tag range of each class, and the fields of each class.
 The helper rejects a schema that breaks a rule of the form, with an error that fails the build.
 
 The test cases of the helper are in [`../../front-end-unit-test/unit-test-node-schema.lua`](../../front-end-unit-test/unit-test-node-schema.lua), and the unit test `nodeSchema` reports them.

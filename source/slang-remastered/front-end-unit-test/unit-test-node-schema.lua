@@ -40,7 +40,7 @@ local function expectList(subject, actual, expected)
     end
 end
 
--- Get the names of the classes in `list`.
+-- Get the names of the classes or of the fields in `list`.
 --
 local function getNames(list)
     local names = {}
@@ -83,12 +83,20 @@ end
 
 local function defineShapeClasses(prefix)
     return nodeSchema.defineNodeClasses(prefix, function(_ENV)
-        Shape = NodeClass{abstract = true}
-        Leaf = NodeClass{Shape, abstract = true}
-        Group = NodeClass{Shape, "group"}
-        Circle = NodeClass{Leaf, "circle"}
+        Shape = NodeClass{abstract = true, fields = { {"id", Value("int")} }}
+        Leaf = NodeClass{Shape, abstract = true, fields = { {"owner", Child(Shape)} }}
+        Group = NodeClass{
+            Shape,
+            "group",
+            fields = {
+                {"members", ChildList(Shape)},
+                {"subgroups", ChildList(Group)},
+                {"mark", Child(Mark)},
+            },
+        }
+        Circle = NodeClass{Leaf, "circle", fields = { {"radius", Value("float")} }}
         Mark = NodeClass{Shape, abstract = true}
-        Square = NodeClass{Leaf, "square"}
+        Square = NodeClass{Leaf, "square", fields = { {"side", Value("float")} }}
         Dot = NodeClass{Mark, "dot"}
     end)
 end
@@ -158,6 +166,34 @@ addTestCase("the helper records what a specification says about a class", functi
     expectList("the children of `Leaf`", getNames(leaf.children), { "Circle", "Square" })
 end)
 
+addTestCase("a class has the fields of its ancestors before its own", function()
+    local schema = defineShapeClasses("Shape")
+    local circle = findClass(schema, "Circle")
+    local group = findClass(schema, "Group")
+
+    expectList("the fields that `Circle` adds", getNames(circle.fields), { "radius" })
+    expectList("the fields of `Circle`", getNames(circle.allFields), { "id", "owner", "radius" })
+
+    local id, owner, radius = table.unpack(circle.allFields)
+    assert(id.kind == "Value" and id.cppType == "int")
+    assert(owner.kind == "Child" and owner.childClass == schema.root)
+    assert(radius.kind == "Value" and radius.cppType == "float")
+
+    local members = group.allFields[2]
+    assert(members.kind == "ChildList" and members.childClass == schema.root)
+end)
+
+addTestCase("a field can refer to its own class and to a class of a later definition", function()
+    local schema = defineShapeClasses("Shape")
+    local group = findClass(schema, "Group")
+
+    local subgroups = group.allFields[3]
+    assert(subgroups.name == "subgroups" and subgroups.childClass == group)
+
+    local mark = group.allFields[4]
+    assert(mark.name == "mark" and mark.childClass == findClass(schema, "Mark"))
+end)
+
 addTestCase("a schema can have one class, which is concrete and its root", function()
     local schema = nodeSchema.defineNodeClasses("Single", function(_ENV)
         Shape = NodeClass{nil, "shape"}
@@ -198,10 +234,11 @@ local function addRejectedSchema(rule, expectedText, define)
 end
 
 addRejectedSchema("a class that names its parent before the parent's definition",
-    "uses `Shape` before it defines it",
+    "the parent of `Circle` is not a class that the schema defines before `Circle`",
     function(_ENV)
-        Circle = NodeClass{Shape, "circle"}
         Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Leaf, "circle"}
+        Leaf = NodeClass{Shape, abstract = true}
     end)
 
 addRejectedSchema("a class that the schema defines twice",
@@ -219,7 +256,7 @@ addRejectedSchema("a first class that has a parent",
     end)
 
 addRejectedSchema("a later class that has no parent",
-    "the parent of `Circle` is not a class of the schema",
+    "the parent of `Circle` is not a class that the schema defines before `Circle`",
     function(_ENV)
         Shape = NodeClass{abstract = true}
         Circle = NodeClass{nil, "circle"}
@@ -248,6 +285,91 @@ addRejectedSchema("an abstract class that no concrete class derives from",
         Mark = NodeClass{Shape, abstract = true}
     end)
 
+addRejectedSchema("a field with the name of a field of an ancestor",
+    "`Circle` has two fields named `id`",
+    function(_ENV)
+        Shape = NodeClass{abstract = true, fields = { {"id", Value("int")} }}
+        Circle = NodeClass{Shape, "circle", fields = { {"id", Value("int")} }}
+    end)
+
+addRejectedSchema("a field whose kind is not a call of a function of the form",
+    "the kind of the field `radius` of `Circle`",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"radius", "float"} }}
+    end)
+
+addRejectedSchema("a field whose name is not an identifier",
+    "field 1 of `Circle` has no name that is an identifier",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"the radius", Value("float")} }}
+    end)
+
+addRejectedSchema("a child field whose class is not a class of the schema",
+    "`Child` takes a class of the schema",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"owner", Child("Shape")} }}
+    end)
+
+addRejectedSchema("a child-list field whose class is not a class of the schema",
+    "`ChildList` takes a class of the schema",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"owners", ChildList("Shape")} }}
+    end)
+
+addRejectedSchema("a value field whose type is not the name of a C++ type",
+    "`Value` takes the name of a C++ type",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"radius", Value(1.0)} }}
+    end)
+
+addRejectedSchema("a specification whose `fields` is not a list",
+    "`fields` of `Circle` is not a list",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = "radius"}
+    end)
+
+addRejectedSchema("a specification whose `fields` has a key that is not a place in a list",
+    "`fields` of `Circle` is not a list",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { radius = Value("float") }}
+    end)
+
+addRejectedSchema("a field that is not a table",
+    "field 1 of `Circle` is not a pair of a name and a kind",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { "radius" }}
+    end)
+
+addRejectedSchema("a field with a third entry",
+    "field 1 of `Circle` is not a pair of a name and a kind",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"radius", Value("float"), "meters"} }}
+    end)
+
+addRejectedSchema("a field whose class the schema does not define",
+    "the schema names `Owner` and does not define it",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        Circle = NodeClass{Shape, "circle", fields = { {"owner", Child(Owner)} }}
+    end)
+
+addRejectedSchema("a call of `NodeClass` whose result the schema assigns to no name",
+    "the schema calls `NodeClass` without assigning the result to a name",
+    function(_ENV)
+        Shape = NodeClass{abstract = true}
+        local Circle = NodeClass{Shape, "circle"}
+        Square = NodeClass{Shape, "square"}
+    end)
+
 addRejectedSchema("a call of `NodeClass` that passes no table",
     "`NodeClass` takes a table",
     function(_ENV)
@@ -274,18 +396,10 @@ addRejectedSchema("a name whose value is not a call of `NodeClass`",
         Circle = Shape
     end)
 
-addRejectedSchema("a class with the name of the function of the form",
-    "a class cannot have the name `NodeClass`",
+addRejectedSchema("a class with the name of a function of the form",
+    "a class cannot have the name `Child`",
     function(_ENV)
-        NodeClass = NodeClass{abstract = true}
-    end)
-
-addRejectedSchema("a call of `NodeClass` whose result the schema assigns to no name",
-    "the schema calls `NodeClass` without assigning the result to a name",
-    function(_ENV)
-        Shape = NodeClass{abstract = true}
-        local Circle = NodeClass{Shape, "circle"}
-        Square = NodeClass{Shape, "square"}
+        Child = NodeClass{abstract = true}
     end)
 
 addRejectedSchema("a schema that defines no class",
