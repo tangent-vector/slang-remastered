@@ -37,7 +37,8 @@ struct ScannedLexeme
 ///
 /// The chapter on lexical structure of the specification, `spec/specification/lexical.md`,
 /// says which lexeme a text begins with: its lexical grammar gives the forms of the
-/// lexemes, and its prose says where a lexeme ends. The scanner does not scan every lexeme
+/// lexemes, and its prose says where a lexeme ends, and which kind a lexeme has when the
+/// productions of two lexeme kinds both match it. The scanner does not scan every lexeme
 /// of that grammar yet: it scans the lexemes of each lexeme kind that the schema
 /// `slang-remastered-lexeme-defs.lua` defines, and no lexeme of another kind. The step of
 /// the chapter's section "Phases" that eliminates escaped line breaks is inherited draft,
@@ -50,9 +51,13 @@ struct ScannedLexeme
 /// the part of that source unit from the start of one of its lexemes to the end of the
 /// source unit.
 ///
-/// The scanner takes `text` to be in UTF-8, and `text` need not be well formed: so far
-/// the scanner scans only lexemes of ASCII characters, and it treats a byte that is not
-/// an ASCII character as a character that is part of no such lexeme.
+/// The scanner takes `text` to be in UTF-8, and `text` need not be well formed: the
+/// scanner does not check it. Inside a line comment or a documentation line comment,
+/// the scanner takes every byte but a line feed and a carriage return as part of the
+/// comment, so such a comment can hold bytes that are part of no character. Elsewhere,
+/// a byte that is not an ASCII character is so far part of no lexeme that the scanner
+/// scans: such a byte ends a run of horizontal whitespace, and the function returns
+/// `false` for a text that begins with such a byte.
 ///
 /// Returns `true` when `text` begins with a lexeme that the scanner scans, and then
 /// stores that lexeme in `outLexeme`. Returns `false` when `text` is empty or begins

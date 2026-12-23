@@ -42,25 +42,36 @@ SLANG_UNIT_TEST(lexemeKindRangeContainsItsKindsAndNoOthers, NoRenderApi)
 }
 
 // The test `generatedLexemeClassesContainTheirKinds` checks the ranges that the build
-// generates for the classes `Whitespace` and `Trivia`: each contains the kinds
-// `HorizontalSpace` and `LineBreak`, which the schema defines inside both classes. The
-// schema defines no kind outside those classes, so `LexemeKind::Count` is the only
-// enumerator that a generated range excludes.
+// generates for the classes `Whitespace`, `Comment` and `Trivia`. `Whitespace` contains
+// the kinds `HorizontalSpace` and `LineBreak`, `Comment` contains the kinds `LineComment`
+// and `DocLineComment`, and neither contains a kind of the other. `Trivia` contains all
+// four kinds, which the schema defines inside it. No generated range contains
+// `LexemeKind::Count`.
 //
 SLANG_UNIT_TEST(generatedLexemeClassesContainTheirKinds, NoRenderApi)
 {
     SLANG_CHECK(LexemeClasses::kWhitespace.contains(LexemeKind::HorizontalSpace));
     SLANG_CHECK(LexemeClasses::kWhitespace.contains(LexemeKind::LineBreak));
+    SLANG_CHECK(!LexemeClasses::kWhitespace.contains(LexemeKind::LineComment));
+    SLANG_CHECK(!LexemeClasses::kWhitespace.contains(LexemeKind::DocLineComment));
     SLANG_CHECK(!LexemeClasses::kWhitespace.contains(LexemeKind::Count));
+
+    SLANG_CHECK(LexemeClasses::kComment.contains(LexemeKind::LineComment));
+    SLANG_CHECK(LexemeClasses::kComment.contains(LexemeKind::DocLineComment));
+    SLANG_CHECK(!LexemeClasses::kComment.contains(LexemeKind::HorizontalSpace));
+    SLANG_CHECK(!LexemeClasses::kComment.contains(LexemeKind::LineBreak));
+    SLANG_CHECK(!LexemeClasses::kComment.contains(LexemeKind::Count));
 
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::HorizontalSpace));
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineBreak));
+    SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineComment));
+    SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::DocLineComment));
     SLANG_CHECK(!LexemeClasses::kTrivia.contains(LexemeKind::Count));
 }
 
 // The test `lexemeKindsHaveTheirDescriptions` checks that the descriptions of the kinds
-// `HorizontalSpace` and `LineBreak` are the descriptions that the schema gives those
-// kinds.
+// `HorizontalSpace`, `LineBreak`, `LineComment` and `DocLineComment` are the descriptions
+// that the schema gives those kinds.
 //
 SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
 {
@@ -68,6 +79,11 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
         strcmp(getLexemeKindDescription(LexemeKind::HorizontalSpace), "horizontal whitespace") ==
         0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LineBreak), "line break") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LineComment), "line comment") == 0);
+    SLANG_CHECK(
+        strcmp(
+            getLexemeKindDescription(LexemeKind::DocLineComment),
+            "documentation line comment") == 0);
 }
 
 /// Report whether the given call fails a release assertion.

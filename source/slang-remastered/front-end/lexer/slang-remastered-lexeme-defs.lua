@@ -48,10 +48,12 @@
 -- lexemes the lexer does not distinguish. `Whitespace` is a class with the members
 -- `HorizontalSpace` and `LineBreak`, and `LineBreak` is a kind, although the grammar
 -- gives it three alternatives, because no rule of the language treats one line break
--- differently from another. A kind or a class has the name of the nonterminal that it
--- stands for. The definitions at the top level of the list stand for alternatives of
--- the nonterminal `Lexeme`, which has no class of its own because that class would
--- contain every kind.
+-- differently from another. `LineComment` and `DocLineComment` are two kinds, although
+-- their lexemes differ only in the number of slashes that they begin with, because a
+-- documentation line comment is to document a declaration, by a rule not yet in the
+-- specification. A kind or a class has the name of the nonterminal that it stands for.
+-- The definitions at the top level of the list stand for alternatives of the nonterminal
+-- `Lexeme`, which has no class of its own because that class would contain every kind.
 --
 -- The order of the definitions carries no meaning, at the top level of the list and among
 -- the members of a class, so a new definition can go at any position in either.
@@ -61,6 +63,10 @@ local definitions = {
         { class = "Whitespace",
             { kind = "HorizontalSpace", description = "horizontal whitespace" },
             { kind = "LineBreak", description = "line break" },
+        },
+        { class = "Comment",
+            { kind = "LineComment", description = "line comment" },
+            { kind = "DocLineComment", description = "documentation line comment" },
         },
     },
 }

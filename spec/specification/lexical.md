@@ -11,6 +11,8 @@ For the purposes of this document, a **character** is defined as a [[!Unicode]] 
 
 Note: A Unicode scalar value is a Unicode code point that is not a surrogate code point.
 
+In the productions of the lexical grammar, `UnicodeScalar` and `CodePoint` each match any single *character*.
+
 Implementations may accept *source units* stored as files on disk, buffers in memory, or any appropriate implementation-specified means.
 
 Encoding [lex.encoding]
@@ -34,11 +36,9 @@ Lexical processing of a *source unit* proceeds *as if* the following steps are e
 
 2. *Escaped line breaks* are eliminated. No new *characters* are inserted to replace them. Any new *escaped line breaks* introduced by this step are not eliminated.
 
-3. Each comment is replaced with a single space (U+0020)
+3. The *source unit* is <a lt=lex>lexed</a> into a sequence of *tokens* according to the lexical grammar in this chapter
 
-4. The *source unit* is <a lt=lex>lexed</a> into a sequence of *tokens* according to the lexical grammar in this chapter
-
-5. The lexed sequence of tokens is _preprocessed_ to produce a new sequence of tokens
+4. The lexed sequence of tokens is _preprocessed_ to produce a new sequence of tokens
 
 The final *token* sequence produced by this process is used as input to subsequent phases of compilation.
 
@@ -119,11 +119,15 @@ Note: Line breaks are used as *line* separators rather than terminators; it is n
 Comment
     => LineComment
     => BlockComment
+    => DocLineComment
 ```
 
 ```.lexical
 LineComment
-    => `//` (CodePoint - LineBreak)*
+    => `//` (UnicodeScalar - LineBreak)*
+
+DocLineComment
+    => `///` (UnicodeScalar - LineBreak)*
 ```
 
 ```.lexical
@@ -134,8 +138,18 @@ BlockCommentContent
   => ((CodePoint - `*`) | (`*` (CodePoint - `/`)))* `*`*
 ```
 
-A **line comment** comprises two forward slashes (`/`, U+002F) followed by zero or more characters that do not contain a *line break*.
-A *line comment* extends up to, but does not include, a subsequent *line break* or the end of the *source unit*.
+A **line comment** is a *comment* that begins with exactly two forward slashes (`/`, U+002F), or with four or more.
+A **documentation line comment** is a *comment* that begins with exactly three forward slashes.
+A *line comment* or a *documentation line comment* extends up to, but does not include, the next *line break* or the end of the *source unit*.
+
+The productions `LineComment` and `DocLineComment` both match a sequence of *characters* that begins with three or more forward slashes.
+The number of forward slashes that such a sequence begins with decides which of the two it is, as the two definitions above say.
+
+Note: A *documentation line comment* documents a declaration.
+It is *trivia*, as every other *comment* is.
+It has a nonterminal of its own so that a rule about which declaration such a *comment* documents can refer to it, and this specification does not yet state such a rule.
+
+Note: A *comment* that begins with four or more forward slashes, such as `//////////`, is a *line comment*, so that a row of forward slashes that divides the parts of a *source unit* is not a *documentation line comment*.
 
 A **block comment** begins with a forward slash (`/`, U+002F) followed by an asterisk (`*`, U+0052). 
 A *block comment* is terminated by the next instance of an asterisk followed by a forward slash (`*/`).
