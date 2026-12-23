@@ -217,18 +217,33 @@ local function instInfoEntries()
 	local function constructFlags(value)
 		local flags = {}
 
-		-- Map of field names to their IROpFlags names
-		local flagMap = {
-			hoistable = "kIROpFlag_Hoistable",
-			parent = "kIROpFlag_Parent",
-			global = "kIROpFlag_Global",
-			use_other = "kIROpFlag_UseOther",
+		-- Each entry gives the name of a field of the definition of an
+		-- instruction, and the name of the `IROpFlags` enumerator that
+		-- `constructFlags` includes in the flags of the instruction when that
+		-- field is true.
+		--
+		-- `constructFlags` returns a C++ expression that joins those enumerators
+		-- with `|`, in the order of these entries. The order is arbitrary,
+		-- because `|` gives the same value for any order. We keep the entries in
+		-- an array so that the order is the same on every run of `slang-fiddle`.
+		-- A table with the field names as its keys would give the entries no
+		-- fixed order, because Lua does not specify the order in which `pairs`
+		-- visits the keys of a table, and that order can differ from one run to
+		-- the next. The code that `slang-fiddle` generates would then differ
+		-- between runs although no definition of an instruction had changed.
+		-- `slang-fiddle` writes an output file again whenever its content has
+		-- changed, so a build would compile again the file that includes it.
+		local flagFields = {
+			{ fieldName = "hoistable", enumeratorName = "kIROpFlag_Hoistable" },
+			{ fieldName = "parent", enumeratorName = "kIROpFlag_Parent" },
+			{ fieldName = "global", enumeratorName = "kIROpFlag_Global" },
+			{ fieldName = "use_other", enumeratorName = "kIROpFlag_UseOther" },
 		}
 
 		-- Check each flag and add to the list if true
-		for field, flagName in pairs(flagMap) do
-			if value[field] then
-				table.insert(flags, flagName)
+		for _, flagField in ipairs(flagFields) do
+			if value[flagField.fieldName] then
+				table.insert(flags, flagField.enumeratorName)
 			end
 		end
 
