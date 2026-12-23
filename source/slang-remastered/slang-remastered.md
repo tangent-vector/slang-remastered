@@ -77,6 +77,7 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
 - `tools/unit-test/` supplies the macros with which a unit test is defined, and the registry that holds the unit tests of an executable.
+- `tools/slang-fiddle/` supplies the tool with which the build generates code from the text templates of the remastered front end and of its unit tests, as [the front end's description](front-end/front-end.md#generated-code) says.
 
 ## Decomposition
 
@@ -89,8 +90,10 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers three tests with CTest.
+`CMakeLists.txt` in this directory registers four tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
+`slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle` rejects a file that invokes the `FIDDLE()` macro when the tool runs with the `--templates-only` option, with which the build generates code for the front end and for its unit tests.
+[The front end's description](front-end/front-end.md#generated-code) says what that rejection is for.
 The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
@@ -130,7 +133,8 @@ The unit tests need two things of the binary that holds them:
 Each binary that holds the project's other unit tests links the legacy library: the shared libraries `slang-unit-test` and `gfx-unit-test` that `slang-test` loads, and the executable `slang-static-unit-test` that exists only in a build that links the compiler statically.
 The unit tests of the front end therefore have an executable of their own.
 
-The executable links what the target of the front end links: `core`, `compiler-core`, and `slang-fiddle-output`.
+The executable links the front end, the `unit-test` library, and the two libraries that the target of the front end links, `core` and `compiler-core`.
+It also links three targets that stand for code that `slang-fiddle` generates: `slang-fiddle-output`, which the compiler supplies, and the two targets that stand for the [generated files](front-end/front-end.md#generated-code) of the front end and of its unit tests.
 Because of `slang-fiddle-output`, the build runs `slang-fiddle` over the `.h` and `.cpp` files of `source/slang/`, the legacy front end's included, before it compiles the executable.
 `source/slang/slang-diagnostic-infos.cpp` is the only file of `source/slang/` that the build compiles into the executable.
 That file defines the `DiagnosticInfo` objects, which [the front end may refer to](front-end/front-end.md#what-the-front-end-may-use), and the executable links no compiler library that would supply the definitions.

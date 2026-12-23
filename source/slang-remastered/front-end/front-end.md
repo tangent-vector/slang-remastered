@@ -41,6 +41,10 @@ The front end may include these headers:
 - The front end may include `source/compiler-core/slang-name.h`, for names and name pools.
 - The front end may include `include/slang.h`, for result codes and enumerations.
 
+The build of the front end runs `slang-fiddle`, the tool of `tools/slang-fiddle/`, which generates code from the front end's text templates, as [Generated Code](#generated-code) describes.
+A text template of the front end may load a Lua file of this directory.
+It may load a Lua file of another directory only when this section names that file, and only a file under `source/`, as [Generated Code](#generated-code) requires of every Lua file that a text template loads.
+
 The front end uses nothing else.
 Each of the following exclusions has a reason:
 
@@ -53,14 +57,66 @@ Each of the following exclusions has a reason:
 - The front end does not use the IR yet, because it does not produce IR yet.
   The change that makes the front end build IR adds the IR's headers to the list above.
 
-A change that needs the front end to use something else adds an item to the first list in the same change, with its purpose.
+A change that needs the front end to use something else adds it to this section in the same change, with its purpose: a header as an item of the first list, and a Lua file of another directory in the paragraph that follows that list.
 
 Nothing checks the whole list mechanically.
-`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and one more target, `slang-fiddle-output`, for the declarations that `slang-fiddle` generates for `slang-diagnostic-infos.h`.
+`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and two targets that stand for code that `slang-fiddle` generates: `slang-fiddle-output`, for the declarations that the tool generates for `slang-diagnostic-infos.h`, and `slang-remastered-front-end-fiddle-output`, for the [generated files](#generated-code) of the front end itself.
 That does not enforce the list: `compiler-core` owns more headers than the list names, `slang-fiddle-output` gives the include directory of the code that `slang-fiddle` generates from every `.h` and `.cpp` file of `source/slang/`, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
 A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
 `slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
 The linker does not report a use of a `DiagnosticInfo` object, which the list allows, because the build compiles `source/slang/slang-diagnostic-infos.cpp` into the executable.
+
+## Generated Code
+
+[Rule R8](../../../docs/remastered/README.md#r8-generated-code) requires the definitions of tree nodes and of tokens to be written in a schema, from which a generator produces their C++ code by filling in templates.
+The front end's generator is `slang-fiddle`, which [its README](../../../tools/slang-fiddle/README.md) describes.
+The tool has two services, and the front end uses one of them, text templates.
+A _text template_ is a part of a source file that holds C++ text mixed with Lua code, which the tool evaluates to produce C++ code.
+Each schema of the front end is a Lua file, which a text template loads.
+The front end does not use the tool's other service, which parses the C++ declarations that are marked with the `FIDDLE()` macro, because rule R8 excludes it.
+
+A `.h` or `.cpp` file under this directory or under `../front-end-unit-test/` can hold text templates.
+The build has a step for each of the two directories, which runs the tool over the `.h` and `.cpp` files under that directory.
+The tool writes a _generated file_ for each of those files, which holds the code that the file's templates produce.
+The following example shows a text template in a header `<file>.h` of this directory:
+
+```cpp
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/<schema>.lua")
+% for _, class in ipairs(schema.classes) do
+class $(class.name);
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/<file>.h.fiddle"
+#endif // FIDDLE END
+```
+
+The texts `FIDDLE TEMPLATE`, `FIDDLE OUTPUT`, and `FIDDLE END` are the three _template markers_, by which the tool finds a template.
+The C++ compiler skips the template, and compiles the two lines between `FIDDLE OUTPUT` and `FIDDLE END`, which include the code that the tool generated from this template.
+The author of a template can leave those two lines out, because the tool overwrites the source file to put them in.
+The author commits the file with the two lines, so that a build does not modify a source file in the checkout of another contributor.
+The `#include` line names the generated file by the path of the source file from `source/`, with `.fiddle` appended, and the tool writes the generated files under `fiddle` in the build directory of `source/slang-remastered/`.
+Every text template names a Lua file by the path of that file from the root of the repository, and loads only Lua files under `source/`, because the build steps depend on no other Lua file.
+[What the Front End May Use](#what-the-front-end-may-use) says which of those Lua files a text template of the front end may load.
+
+The build of the generated code has three properties that a contributor relies on:
+
+- **A step fails on the `FIDDLE()` macro.**
+  A step runs the tool with its `--templates-only` option, with which the tool parses no C++ declaration.
+  With that option, the tool reports an error for each appearance of the name `FIDDLE` in a source file, except at the start of a template marker, so the step, and with it the build, fails on a source file that invokes the macro.
+  The tool searches the text of the file without regard to the syntax of C++, so it reports the name in a comment as well, which is why a comment in a source file refers to the tool as Fiddle.
+  The failure keeps the front end and its unit tests from depending on the parsing of C++ declarations that rule R8 excludes.
+- **A step runs again when a Lua file under `source/` changes.**
+  A step depends on every Lua file under `source/`, because only the text of a template says which Lua files the template loads.
+- **Every target that links the front end gets the generated files of the front end.**
+  A header of the front end can include its generated file, so a target that includes the header needs the generated file as well.
+  The target `slang-remastered-front-end` therefore links `slang-remastered-front-end-fiddle-output`, the target that stands for those generated files, publicly.
+  Each target that links the front end gets the directory of the generated files as an include directory, and the build runs the front end's step before it compiles such a target.
+
+`../front-end-unit-test/unit-test-text-template.cpp` holds a small text template that loads a Lua file, with which a unit test checks that the build evaluated the template.
+The CTest test `slang-remastered-fiddle-rejects-macro` checks the first of the properties above only in part: it runs the tool, and not a step, on a file that invokes the macro, with the `--templates-only` option, which the test and the steps take from one variable of the build file.
+No test checks the third property, because no header of the front end holds a text template, and no test checks the second property either.
 
 ## Decomposition and Ownership
 
