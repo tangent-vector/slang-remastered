@@ -73,10 +73,11 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 - [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
 - The compiler also supplies `source/slang/slang-diagnostic-infos.h` and `source/slang/slang-diagnostic-infos.cpp`, which declare and define the `DiagnosticInfo` object of each diagnostic: the front end may include the header, and `CMakeLists.txt` in this directory compiles the source file again, into the executable of the unit tests.
   The compiler supplies `slang-fiddle-output` as well: a target that links it gets the include directory of the code that `slang-fiddle` generates from the `.h` and `.cpp` files of `source/slang/`, and the build generates that code before it compiles the target.
-- `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, as [its description](front-end/front-end.md) lists.
+- `source/core/` and `source/compiler-core/` supply the infrastructure that the remastered front end may use, through those of their headers that the variable `slang_remastered_front_end_allowed_paths` in `CMakeLists.txt` lists.
 - `source/slang-core-module/` supplies the object files that stand for an absent embedded core module and for absent core-module source code.
 - `source/slangc/` supplies the source code of `slangc`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
 - `tools/unit-test/` supplies the macros with which a unit test is defined, and the registry that holds the unit tests of an executable.
+- `extras/` supplies `check-remastered-front-end-uses.py`, the script that checks what the files of a directory include, and the tests of that script.
 - `tools/slang-fiddle/` supplies the tool with which the build generates code from the text templates of the remastered front end and of its unit tests, as [the front end's description](front-end/front-end.md#generated-code) says.
 
 ## Decomposition
@@ -90,10 +91,18 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers four tests with CTest.
+`CMakeLists.txt` in this directory registers up to nine tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
 `slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle` rejects a file that invokes the `FIDDLE()` macro when the tool runs with the `--templates-only` option, with which the build generates code for the front end and for its unit tests.
 [The front end's description](front-end/front-end.md#generated-code) says what that rejection is for.
+Five tests run the script `extras/check-remastered-front-end-uses.py` or the tests of that script, and CMake registers them only where it finds a Python interpreter of at least the version that the script needs:
+
+- `slang-remastered-front-end-passes-check-of-uses` checks the files of the front end against [what the front end may use](front-end/front-end.md#what-the-front-end-may-use).
+- `slang-remastered-front-end-unit-test-passes-check-of-uses` checks the files of [the unit tests of the front end](#unit-tests-of-the-front-end) against the list of the headers that they may include, in a build that has the executable of the unit tests, which is a build with the option `SLANG_ENABLE_SLANG_RHI`.
+- `slang-remastered-front-end-check-of-uses-reports-unlisted-header` checks that the script, with the include directories and the list of the first of these tests, reports a file that includes a header that the list does not allow.
+- `slang-remastered-front-end-unit-test-check-of-uses-reports-unlisted-header` checks the same with the include directories and the list of the second of these tests, in a build that has the executable of the unit tests.
+- `check-remastered-front-end-uses-script-tests` runs the tests of the script, which are in `extras/tests/test-check-remastered-front-end-uses.py`.
+
 The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
@@ -141,6 +150,11 @@ That file defines the `DiagnosticInfo` objects, which [the front end may refer t
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
+
+The unit tests are not part of the front end, so a file of `front-end-unit-test/` may hold the text `Slang::`.
+The unit tests nevertheless have a list of the headers that their files may include, so that they stay as separable from the rest of the compiler as the front end that they test: a unit test that included a header of the legacy front end could not move with the front end into another library.
+The list is the variable `slang_remastered_front_end_unit_test_allowed_paths` in `CMakeLists.txt`, which adds two entries to the list of the front end, and the test `slang-remastered-front-end-unit-test-passes-check-of-uses` checks the files of `front-end-unit-test/` against it.
+A change whose unit test needs another header adds an entry to that list, with a comment that gives its purpose.
 
 CTest runs the executable as the test `slang-remastered-front-end-unit-test`.
 A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset:

@@ -172,11 +172,13 @@ add_fiddle_output_target(slang-remastered-front-end-fiddle-output front-end)
 # The remastered front end
 #
 # The front end is a static library, so that it is a unit that another library could link.
-# `front-end/front-end.md` lists the headers that the front end may use, and the target
-# links the two libraries that own the listed headers of `source/core` and
-# `source/compiler-core`. It links `slang-fiddle-output` for the declarations that the build
-# generates for `source/slang/slang-diagnostic-infos.h`, which is on the list. Nothing in
-# the build enforces the list.
+# `slang_remastered_front_end_allowed_paths`, below, lists the headers that the front end
+# may use, and the target links the two libraries that own the listed headers of
+# `source/core` and `source/compiler-core`. It links `slang-fiddle-output` for the
+# declarations that the build generates for `source/slang/slang-diagnostic-infos.h`, which
+# is on the list. Nothing in the build enforces the list. The CTest test
+# `slang-remastered-front-end-passes-check-of-uses` checks the files of the front end
+# against it, as `front-end/front-end.md` describes, and a build does not run that test.
 #
 # The target also links `slang-remastered-front-end-fiddle-output`, which stands for the
 # files that `slang-fiddle` generates from the front end's own source files. It links
@@ -192,6 +194,37 @@ slang_add_target(
     LINK_WITH_PUBLIC slang-remastered-front-end-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
+)
+
+# Rule R14 of `docs/remastered/README.md` asks the definition of the front end's build
+# target to list what the front end may use from the rest of the source tree. The list
+# below holds the headers. Each entry is an allowed path: a header, or a directory of
+# headers, that a file of the front end may include, as a path from the root of the
+# repository. The comment on an entry says what the front end is expected to need the
+# entry for, and does not narrow the permission. `front-end/front-end.md` says which Lua
+# files a text template of the front end may load, and what the front end does not use.
+#
+set(slang_remastered_front_end_allowed_paths
+    # Containers, strings, reference counting, memory arenas, and assertions
+    source/core
+    # Source locations, source files, and the source manager
+    source/compiler-core/slang-source-loc.h
+    # Diagnostic sinks
+    source/compiler-core/slang-diagnostic-sink.h
+    # `GenericDiagnostic`, the form in which a sink takes a diagnostic
+    source/compiler-core/slang-rich-diagnostics-render.h
+    # The diagnostics of the lexer of `source/compiler-core`, so that the front end can
+    # report the same conditions under the same diagnostic IDs
+    source/compiler-core/slang-core-diagnostics.h
+    # The `DiagnosticInfo` object of each diagnostic, so that the front end can report a
+    # diagnostic under the diagnostic ID, the severity, and the name that the rest of the
+    # compiler gives it. This header includes no other header of `source/slang`, so it
+    # brings in no other declaration of that directory.
+    source/slang/slang-diagnostic-infos.h
+    # Names and name pools
+    source/compiler-core/slang-name.h
+    # Result codes and enumerations
+    include/slang.h
 )
 
 #
@@ -282,11 +315,12 @@ endif()
 # `slang-remastered-front-end-unit-test-fiddle-output`, the target that stands for the
 # files that `slang-fiddle` generates from them.
 #
-# `front-end/front-end.md` lets the front end refer to the `DiagnosticInfo` object of a
-# diagnostic, and `source/slang/slang-diagnostic-infos.cpp` defines those objects. Each
-# compiler library has the definitions, and the executable links neither compiler library,
-# so we compile that file into the executable as well. That file includes code that the
-# build generates, so the executable links `slang-fiddle-output` too.
+# `slang_remastered_front_end_allowed_paths` lets the front end refer to the
+# `DiagnosticInfo` object of a diagnostic, and `source/slang/slang-diagnostic-infos.cpp`
+# defines those objects. Each compiler library has the definitions, and the executable
+# links neither compiler library, so we compile that file into the executable as well.
+# That file includes code that the build generates, so the executable links
+# `slang-fiddle-output` too.
 #
 if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     add_fiddle_output_target(
@@ -310,6 +344,18 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
     )
 endif()
+
+# The unit tests have a list of the headers that their files may include, as the front
+# end has, and `slang-remastered.md` says why. A file of the unit tests may include what a
+# file of the front end may include, and the entries below.
+#
+set(slang_remastered_front_end_unit_test_allowed_paths
+    ${slang_remastered_front_end_allowed_paths}
+    # The headers of the front end, which declare what the unit tests test
+    source/slang-remastered/front-end
+    # The macros with which a file defines a unit test
+    tools/unit-test/slang-unit-test.h
+)
 
 #
 # Tests
@@ -354,6 +400,194 @@ if(SLANG_ENABLE_TESTS)
             $<TARGET_FILE:slang-fiddle> ${fiddle_mode_options} -o
             ${CMAKE_CURRENT_BINARY_DIR}/fiddle-rejects-macro/ invokes-fiddle-macro.h
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    )
+endif()
+
+# The tests below run `extras/check-remastered-front-end-uses.py`, or the tests of that
+# script. They need a Python interpreter of at least the version that the documentation of
+# the script gives, which `minimum_python_version` holds. Nothing else in the build has
+# that need, so the tests exist only where CMake finds such an interpreter, and CMake
+# warns where it finds none. The two tests that run the script for the unit tests also
+# take include directories from the target of the unit tests, which not every build has.
+#
+set(minimum_python_version 3.9)
+if(SLANG_ENABLE_TESTS)
+    find_package(Python3 ${minimum_python_version} COMPONENTS Interpreter)
+    if(NOT Python3_Interpreter_FOUND)
+        message(
+            WARNING
+            "No Python interpreter of version ${minimum_python_version} or later was found, so CTest will not run the checks of what the remastered front end uses."
+        )
+    endif()
+endif()
+
+if(SLANG_ENABLE_TESTS AND Python3_Interpreter_FOUND)
+    set(check_script
+        ${slang_SOURCE_DIR}/extras/check-remastered-front-end-uses.py
+    )
+
+    # `repository_root_regex` and `build_directory_regex` are regular expressions that match
+    # the paths of the root of the repository and of the build directory literally, written
+    # so that a generator expression can hold them. The filters below select include
+    # directories with them. We make each one from its path in two steps. First we put a
+    # backslash before every character that a regular expression would read as an operator.
+    #
+    set(regex_operator_regex "[][+.*()^$?|\\]")
+    string(
+        REGEX REPLACE
+        "(${regex_operator_regex})"
+        "\\\\\\1"
+        repository_root_regex
+        "${slang_SOURCE_DIR}"
+    )
+    string(
+        REGEX REPLACE
+        "(${regex_operator_regex})"
+        "\\\\\\1"
+        build_directory_regex
+        "${slang_BINARY_DIR}"
+    )
+
+    # Then we write a `>` and a comma, which a generator expression would read as its own
+    # syntax, as the generator expressions that stand for them. The `>` comes first,
+    # because the expression for a comma holds one.
+    #
+    foreach(regex_variable repository_root_regex build_directory_regex)
+        string(REPLACE ">" "$<ANGLE-R>" ${regex_variable} "${${regex_variable}}")
+        string(REPLACE "," "$<COMMA>" ${regex_variable} "${${regex_variable}}")
+    endforeach()
+
+    # The script takes a header to be in the source tree when it finds the header in one of
+    # the include directories that it is given. The tests
+    # `slang-remastered-front-end-passes-check-of-uses` and
+    # `slang-remastered-front-end-unit-test-passes-check-of-uses` therefore each give it
+    # the include directories of the target that compiles the checked files, and of those
+    # only the directories that are in the source tree: at or under the root of the
+    # repository, and not at or under the build directory. The documentation of the script
+    # asks its caller for every include directory of the build. The tests leave the others
+    # out on purpose, because the script would take a header that it found in one of them
+    # to be in the source tree. That choice has four consequences:
+    #
+    # - The script does not report an include of a file that the build writes under the
+    #   build directory, because a source file includes such a file by a path from an
+    #   include directory under that directory. The file that `slang-fiddle` generates for a
+    #   source file of the front end is such a file. A generated file that the repository
+    #   holds, under `generated/source`, is a file of the source tree like any other.
+    # - The script does not report an include of a header of a library that the build takes
+    #   from the system. It reports the same include where the build takes the library from
+    #   `external`, unless the header is an allowed header.
+    # - The script searches the directories in the order of the target property that holds
+    #   them. The compiler searches a directory that a target marks `SYSTEM` after the
+    #   others, so the script and the compiler can take one path to name two files, when
+    #   two of the directories hold a file at that path.
+    # - A build directory that is the root of the repository leaves the script no
+    #   directory, and the script then refuses its command line. Every preset of
+    #   `CMakePresets.json` puts the build directory under the root.
+    #
+    # For each of the two targets, `<target>_source_tree_include_directories` holds a
+    # generator expression for those include directories. The first filter keeps the
+    # directories at or under the root of the repository, which also leaves out the empty
+    # entries that the property can hold. The second filter leaves out the directories at
+    # or under the build directory.
+    #
+    foreach(target slang-remastered-front-end slang-remastered-front-end-unit-test)
+        set(include_directories
+            "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>"
+        )
+        set(directories_in_repository
+            "$<FILTER:${include_directories},INCLUDE,^${repository_root_regex}(/|$)>"
+        )
+        set(${target}_source_tree_include_directories
+            "$<FILTER:${directories_in_repository},EXCLUDE,^${build_directory_regex}(/|$)>"
+        )
+    endforeach()
+
+    # The test `slang-remastered-front-end-passes-check-of-uses` runs the script on the
+    # files of the front end, with both rules of the script. `front-end/front-end.md` says
+    # what the test checks, and what a pass of it does not show.
+    #
+    add_test(
+        NAME slang-remastered-front-end-passes-check-of-uses
+        COMMAND
+            ${Python3_EXECUTABLE} ${check_script} --checked-directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end --include-directories
+            "${slang-remastered-front-end_source_tree_include_directories}"
+            --allowed-paths ${slang_remastered_front_end_allowed_paths}
+            --imported-names-header
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-front-end-imported-names.h
+        COMMAND_EXPAND_LISTS
+    )
+
+    # The test `slang-remastered-front-end-unit-test-passes-check-of-uses` runs the script
+    # on the files of the unit tests, with the list of the headers that those files may
+    # include. The unit tests are not part of the front end, so the test gives the script
+    # no imported-names header, and a file of the unit tests may hold the text `Slang::`.
+    #
+    if(TARGET slang-remastered-front-end-unit-test)
+        add_test(
+            NAME slang-remastered-front-end-unit-test-passes-check-of-uses
+            COMMAND
+                ${Python3_EXECUTABLE} ${check_script} --checked-directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/front-end-unit-test
+                --include-directories
+                "${slang-remastered-front-end-unit-test_source_tree_include_directories}"
+                --allowed-paths
+                ${slang_remastered_front_end_unit_test_allowed_paths}
+            COMMAND_EXPAND_LISTS
+        )
+    endif()
+
+    #
+    # A test `<target>-passes-check-of-uses` depends on the include directories of its
+    # target reaching the script: the script does not report an include of a header that it
+    # does not find, whether or not a list allows the header. For each of the two targets, a
+    # test `<target>-check-of-uses-reports-unlisted-header` checks that for one include
+    # directory, `source`. The test runs the script with the include directories and the
+    # list of the test `<target>-passes-check-of-uses`, on a directory whose one file
+    # includes a header of `source/compiler-core` that neither list allows. It checks that
+    # the script reports that include, and that the script exits with code 1, with which the
+    # script reports a file that breaks a rule. No test checks the other include
+    # directories.
+    #
+
+    add_test(
+        NAME slang-remastered-front-end-check-of-uses-reports-unlisted-header
+        COMMAND
+            ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+            "-DEXPECTED_OUTPUT_REGEX=includes `source/compiler-core/slang-lexer\\.h`, which is neither a checked file nor an allowed header"
+            -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+            ${Python3_EXECUTABLE} ${check_script} --checked-directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/includes-unlisted-header
+            --include-directories
+            "${slang-remastered-front-end_source_tree_include_directories}"
+            --allowed-paths ${slang_remastered_front_end_allowed_paths}
+        COMMAND_EXPAND_LISTS
+    )
+
+    if(TARGET slang-remastered-front-end-unit-test)
+        add_test(
+            NAME
+                slang-remastered-front-end-unit-test-check-of-uses-reports-unlisted-header
+            COMMAND
+                ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+                "-DEXPECTED_OUTPUT_REGEX=includes `source/compiler-core/slang-lexer\\.h`, which is neither a checked file nor an allowed header"
+                -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+                ${Python3_EXECUTABLE} ${check_script} --checked-directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/includes-unlisted-header
+                --include-directories
+                "${slang-remastered-front-end-unit-test_source_tree_include_directories}"
+                --allowed-paths
+                ${slang_remastered_front_end_unit_test_allowed_paths}
+            COMMAND_EXPAND_LISTS
+        )
+    endif()
+
+    # The test `check-remastered-front-end-uses-script-tests` runs the tests of the script.
+    add_test(
+        NAME check-remastered-front-end-uses-script-tests
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${slang_SOURCE_DIR}/extras/tests/test-check-remastered-front-end-uses.py
     )
 endif()
 

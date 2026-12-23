@@ -3,7 +3,8 @@
 //
 // This file tests that the executable `slang-remastered-front-end-unit-test` holds the
 // definitions of the `DiagnosticInfo` objects that `source/slang/slang-diagnostic-infos.h`
-// declares. `../front-end/front-end.md` lets the front end refer to those objects.
+// declares. The list of the headers that the front end may include, which is in
+// `../CMakeLists.txt`, lets the front end refer to those objects.
 //
 // The executable links neither compiler library, so the build compiles
 // `source/slang/slang-diagnostic-infos.cpp`, the one file that defines those objects, into
