@@ -2,7 +2,7 @@
 
 The lexer is the part of the [remastered front end](../front-end.md) whose task is to divide a source unit into lexemes.
 It does not divide a source unit yet.
-This directory holds what the lexer has so far: the schema that defines the lexeme kinds and the lexeme classes, the header that declares them in C++, and [the scanner](#the-scanner), which scans a single lexeme.
+This directory holds what the lexer has so far: the schema that defines the lexeme kinds and the lexeme classes, the header that declares them in C++, [the scanner](#the-scanner), which scans a single lexeme, and [the language-directive scan](#the-language-directive-scan), which finds the line of a source unit that says which language the source unit is written in.
 
 ## Concepts
 
@@ -62,6 +62,27 @@ The new language has no escaped line breaks, so the chapter's passages about the
 The scanner scans the lexemes of each kind that the schema defines, and a unit test fails when the scanner scans no lexeme of some kind.
 It does not scan every lexeme of the lexical grammar yet: for a text that begins with no lexeme of those kinds, `tryScanLexeme` scans nothing and tells its caller so.
 
+## The Language-Directive Scan
+
+A source unit can say which language it is written in, and which version of that language, in a _language directive_, such as `#language slang remastered`.
+The _language-directive line_ of a source unit is the line on which its language directive begins.
+The chapter's section "Language Directive" says which line of a source unit is the language-directive line, and when a source unit has none.
+It does not yet define the form of a language directive.
+
+The _language-directive scan_ is the part of the lexer that finds the language-directive line of a source unit.
+It is one function, `findLanguageDirectiveLine`, which `slang-remastered-language-directive.h` declares: for the text of a source unit, the function gives the language-directive line, or says that the source unit has none.
+
+The chapter defines the language-directive line so that a tool can find it without lexing the source unit, for example in order to choose a front end for a source file.
+The language-directive scan has two properties that let such a tool use it:
+
+- The function takes the text of a source unit and nothing else, and it accepts a byte-order mark at the start of that text, so a caller can pass the bytes of a source file that is in the UTF-8 encoding as they are.
+- The two files of the language-directive scan use no other file of the front end but the [imported-names header](../front-end.md#what-the-front-end-may-use), which only imports names of the namespace `Slang`, so the function calls no other code of the front end, and a tool can call it without the rest of the lexer.
+
+A change to the language-directive scan keeps both properties.
+
+No code of the front end calls the language-directive scan yet, and the repository has no tool that chooses a front end for a source file.
+The lexer is to call `findLanguageDirectiveLine` in order to scan the language directive of a source unit, which the lexer cannot do yet: the schema defines no lexeme kind for a language directive, and nothing checks the language-directive line beyond what the language-directive scan requires of it.
+
 ## Decomposition and Ownership
 
 Beside this document, the directory holds the following files:
@@ -69,5 +90,6 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-lexeme-defs.lua` defines the lexeme kinds and the lexeme classes.
 - `slang-remastered-lexeme-kinds.h` declares `LexemeKind`, `LexemeKindRange`, the constants of `LexemeClasses`, and `getLexemeKindDescription`.
 - `slang-remastered-scanner.h` declares the scanner, and `slang-remastered-scanner.cpp` implements it.
+- `slang-remastered-language-directive.h` declares the language-directive scan, and `slang-remastered-language-directive.cpp` implements it.
 
 The unit tests of the lexer are among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end), in `../../front-end-unit-test/`.

@@ -22,6 +22,9 @@ Implementations should default to the UTF-8 encoding for all text input/output.
 
 Implementations may support additional implementation-specified encodings.
 
+The byte sequence that encodes a *source unit* using UTF-8 may begin with the encoding of a byte-order mark (U+FEFF).
+Such a byte-order mark is not one of the *characters* of the *source unit*.
+
 Phases [lex.phase]
 ------
 
@@ -408,6 +411,41 @@ Operator :
     ;
 
 ```
+
+Language Directive [lex.language-directive]
+------------------
+
+A *source unit* may state the language in which it is written, and the version of that language, with a **language directive**:
+
+```
+#language slang remastered
+```
+
+A *source unit* has at most one **language-directive line**, and it need not have one.
+Whether a *source unit* has a *language-directive line*, and which of its *lines* that is, is determined by the following two steps, which consider the *lines* of the *source unit* in order, starting with the first:
+
+1. Each *blank line* and each *comment line* is skipped.
+   A *line* is a **blank line** if it contains no *character* other than space (U+0020) and horizontal tab (U+0009).
+   A *line* is a **comment line** if two forward slashes (`//`) immediately follow the spaces and horizontal tabs, if any, at its start.
+
+2. If step 1 skips every *line*, the *source unit* has no *language-directive line*.
+   Otherwise, the first *line* that step 1 does not skip is the *language-directive line* if it begins with the *characters* `#language`, and a space, a horizontal tab, or the end of the *line* immediately follows those *characters*.
+   If that *line* does not begin so, the *source unit* has no *language-directive line*.
+
+The *language directive* of a *source unit* begins with the first *character* of its *language-directive line*.
+
+Note: By the two steps, only *horizontal whitespace*, *line breaks*, and *line comments* can come before the *language-directive line* in a *source unit*.
+A *source unit* in which anything else comes before the first *line* that begins with `#language`, such as a *token* or a *block comment*, has no *language-directive line*.
+
+Note: The two steps examine only the beginnings of *lines*, so a tool can find the *language-directive line* of a *source unit* without lexing the *source unit*, for example in order to select the compiler that is to process the *source unit*.
+
+The two steps consider the *lines* of the *source unit* before *escaped line breaks* are eliminated: a backslash at the end of a *line* is a *character* of that *line*, and does not join the *line* to the next.
+
+Note: A byte-order mark at the start of the encoding of a *source unit* is not one of the *characters* of the *source unit*, so it does not keep the first *line* of the *source unit* from beginning with the *characters* `#language`, or from being a *blank line* or a *comment line*.
+
+Issue: Step 2 requires a space, a horizontal tab, or the end of the *line* after the *characters* `#language`, so that a *line* that begins with a longer word, such as `#languages`, is not a *language-directive line*. Whether the language should have that requirement has not been decided.
+
+Issue: This section does not yet define the form of a *language directive*, or say how the phases of lexical processing treat the *language-directive line* and any other *line* that begins with `#language`. The phases eliminate *escaped line breaks*, and the two steps do not: by the phases, the *line* after a *comment line* that ends with a backslash is part of a *line comment*, and by the two steps it is a *line* of its own, which can be the *language-directive line*.
 
 Associating Trivia With Tokens [lex.token.trivia]
 ------------------------------

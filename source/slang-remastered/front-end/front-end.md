@@ -6,7 +6,7 @@ It cannot compile source code yet.
 The one service that it provides at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
 Of the parts that the front end needs for its task, it holds the beginning of [its lexer](lexer/lexer.md).
 It also declares the structs through which it is to report diagnostics, as [Diagnostics](#diagnostics) describes.
-The lexer can so far scan the lexeme at the start of a text for some kinds of lexeme, and no service uses it yet.
+The lexer can so far scan the lexeme at the start of a text for some kinds of lexeme, and find the line on which the language directive of a source unit begins, and no service uses it yet.
 
 ## The Boundary Around the Front End
 
