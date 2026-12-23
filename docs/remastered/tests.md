@@ -42,11 +42,11 @@ The first line of the manifest is a header, which gives the names of the three f
   A row has at least one reason code, it has no reason code more than once, and [Reason Codes](#reason-codes) defines each one.
 
 Paths and reason codes are sorted by the code points of their characters, so `tests/autodiff-dstdlib/` comes before `tests/autodiff/`, and an upper-case letter comes before a lower-case one.
-The following lines are the header and one row, with `<TAB>` in the place of each tab:
+The following lines are the header and a row for an invented file, with `<TAB>` in the place of each tab:
 
 ```text
 path<TAB>disposition<TAB>reasons
-tests/byte-code/bool-lit-return.slang<TAB>retarget<TAB>legacy-c-function,no-kept-target,target-vm
+tests/a.slang<TAB>retarget<TAB>legacy-c-function,no-kept-target,target-cpp
 ```
 
 ## Dispositions
@@ -83,8 +83,9 @@ The meanings of `no-test-runs`, of the `target-` reason codes, and of `legacy-en
 
 The design keeps two targets, SPIR-V and LLVM host, which this document calls the _kept targets_.
 A _removed target_ is any other target that the inherited compiler had, whether or not a change has removed it from the compiler yet.
-A test directive _names_ a target in one of three ways: with an argument, such as `-target hlsl`, with an option, such as `targets=dx12`, or with a command that always runs on the target, such as `INTERPRET`.
+A test directive _names_ a target in one of three ways: with an argument, such as `-target hlsl`, with an option, such as `targets=dx12`, or with a command that always runs on the target, such as `COMPARE_HLSL`.
 A change that removes a target has to edit or delete each directive that names the target, so the meaning of a `target-` reason code speaks of every test directive of the file, disabled or not.
+A test directive that has the command `INTERPRET` names LLVM host: the command runs `slangi`, a tool that compiles the file for that target and runs the machine code.
 
 A `target-` reason code calls for `keep`, because the file can also have a test that runs on a kept target, or that needs no target, and `no-kept-target` marks the file that has none.
 The meaning of `no-kept-target` speaks of a governing directive whose command is `COMPILE` only in a file that has no other governing directive, because the test of such a directive only builds a module for the tests after it.
