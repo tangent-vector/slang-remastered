@@ -207,6 +207,97 @@ static ScannedLexeme scanLineOrDocLineComment(UnownedStringSlice text)
 }
 
 //
+// ## Identifiers
+//
+
+/// Is `byte` a letter of the ASCII characters, in upper case or in lower case?
+///
+static bool isLetterByte(char byte)
+{
+    if (byte >= 'A' && byte <= 'Z')
+        return true;
+    return byte >= 'a' && byte <= 'z';
+}
+
+/// Is `byte` one of the ten digits `0` to `9`?
+///
+static bool isDigitByte(char byte)
+{
+    return byte >= '0' && byte <= '9';
+}
+
+/// Is `byte` a character that an identifier can begin with?
+///
+static bool isIdentifierStartByte(char byte)
+{
+    // The production is:
+    //
+    //     IdentifierStart
+    //         => [A-Za-z_]
+    //
+    if (isLetterByte(byte))
+        return true;
+    return byte == '_';
+}
+
+/// Is `byte` a character that an identifier can continue with?
+///
+static bool isIdentifierContinueByte(char byte)
+{
+    // The productions are:
+    //
+    //     IdentifierContinue
+    //         => IdentifierStart
+    //         => [0-9]
+    //
+    if (isIdentifierStartByte(byte))
+        return true;
+    return isDigitByte(byte);
+}
+
+/// Scan the identifier or the underscore at the start of `text`.
+///
+/// `text` must begin with a character that an identifier can begin with. The spelling of
+/// the result is the run of characters at the start of `text` that an identifier can
+/// continue with. The kind of the result is `Underscore` when that run is a single
+/// underscore, and `Identifier` otherwise.
+///
+static ScannedLexeme scanIdentifierOrUnderscore(UnownedStringSlice text)
+{
+    // The productions are:
+    //
+    //     Identifier
+    //         => (IdentifierStart IdentifierContinue*) - `_`
+    //
+    //     Punctuation
+    //         => `_`
+    //
+    // Between them, the two productions match every sequence of one `IdentifierStart`
+    // and any number of `IdentifierContinue`, and nothing else that begins with an
+    // `IdentifierStart`. The assertion checks what the function requires of `text`.
+    //
+    SLANG_RELEASE_ASSERT(text.getLength() > 0);
+    SLANG_RELEASE_ASSERT(isIdentifierStartByte(text[0]));
+
+    // The specification says that an identifier extends up to the next character that
+    // cannot continue one, or to the end of the source unit, and that a single underscore
+    // is a lexeme only where such a character or the end of the source unit follows it.
+    // The lexeme is therefore the whole run of bytes that can continue an identifier. The
+    // run holds the first byte of `text`, because every `IdentifierStart` is an
+    // `IdentifierContinue`.
+    //
+    const Index length = getRunLength(text, isIdentifierContinueByte);
+
+    // The two productions divide those sequences between them: a lexeme that is a single
+    // underscore is an underscore, and every other lexeme is an identifier.
+    //
+    LexemeKind kind = LexemeKind::Identifier;
+    if (length == 1 && text[0] == '_')
+        kind = LexemeKind::Underscore;
+    return ScannedLexeme{kind, text.head(length)};
+}
+
+//
 // ## Finding the Function That Scans a Lexeme
 //
 
@@ -237,6 +328,11 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
     if (text.startsWith(UnownedStringSlice::fromLiteral("//")))
     {
         outLexeme = scanLineOrDocLineComment(text);
+        return true;
+    }
+    if (isIdentifierStartByte(firstByte))
+    {
+        outLexeme = scanIdentifierOrUnderscore(text);
         return true;
     }
 

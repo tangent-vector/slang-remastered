@@ -16,7 +16,8 @@
 --   Each entry has the fields `name` and `description`. A description is not empty, and
 --   it consists of printable ASCII characters other than the quotation mark (`"`) and
 --   the backslash, so a text template can write it between quotation marks as a string
---   literal of C++.
+--   literal of C++. It does not hold two question marks in a row either, because two
+--   question marks and a third character can form a trigraph in such a literal.
 -- - `classes` lists every lexeme class, in the order in which this file defines the
 --   classes. Each entry has the fields `name`, `firstKind` and `kindCount`.
 --
@@ -51,9 +52,13 @@
 -- differently from another. `LineComment` and `DocLineComment` are two kinds, although
 -- their lexemes differ only in the number of slashes that they begin with, because a
 -- documentation line comment is to document a declaration, by a rule not yet in the
--- specification. A kind or a class has the name of the nonterminal that it stands for.
--- The definitions at the top level of the list stand for alternatives of the nonterminal
--- `Lexeme`, which has no class of its own because that class would contain every kind.
+-- specification. A kind or a class has the name of the nonterminal that it stands for. A
+-- kind of the class `Punctuation` is the exception: the grammar gives each alternative of
+-- `Punctuation` as a spelling and has no nonterminal for it, so the kind has a name that
+-- describes the spelling, as `Underscore` does for `_`, and its description is the
+-- spelling between single quotation marks. The definitions at the top level of the list
+-- stand for alternatives of the nonterminal `Lexeme`, which has no class of its own
+-- because that class would contain every kind.
 --
 -- The order of the definitions carries no meaning, at the top level of the list and among
 -- the members of a class, so a new definition can go at any position in either.
@@ -67,6 +72,12 @@ local definitions = {
         { class = "Comment",
             { kind = "LineComment", description = "line comment" },
             { kind = "DocLineComment", description = "documentation line comment" },
+        },
+    },
+    { class = "Token",
+        { kind = "Identifier", description = "identifier" },
+        { class = "Punctuation",
+            { kind = "Underscore", description = "'_'" },
         },
     },
 }
@@ -139,6 +150,7 @@ local function visitKindDefinition(definition)
     checkDescription(description ~= "", "is empty")
     checkDescription(not description:find('[^ -~]'), "has a character outside printable ASCII")
     checkDescription(not description:find('["\\]'), "has a quotation mark or a backslash")
+    checkDescription(not description:find("??", 1, true), "has two question marks in a row")
 
     table.insert(kinds, { name = definition.kind, description = description })
 end

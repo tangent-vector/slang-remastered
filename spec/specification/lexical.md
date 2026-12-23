@@ -172,26 +172,25 @@ Token :
 #### Identifiers [lex.token.ident]
 
 ```.lexical
-Identifier :
-    IdentifierStart IdentifierContinue*
-    ;
+Identifier
+    => (IdentifierStart IdentifierContinue*) - `_`
 
-IdentifierStart :
-    [A-Z]
-    | [a-z]
-    | '_'
-    ;
+IdentifierStart
+    => [A-Za-z_]
 
-IdentifierContinue :
-    IdentifierStart
-    | [0-9]
-    ;
+IdentifierContinue
+    => IdentifierStart
+    => [0-9]
 ```
-TODO: **identifier**.
 
-The identifier consisting of a single underscore (`_`) is reserved by the language and must not be used by programs as a name in a declaration or binding.
+An **identifier** is a sequence of one or more *characters*, each of which is a letter (`A` to `Z` or `a` to `z`), a digit (`0` to `9`), or an underscore (`_`, U+005F), that does not begin with a digit and that is not a single underscore.
+An *identifier* extends up to, but does not include, the next *character* that is not a letter, a digit, or an underscore, or to the end of the *source unit*.
 
-Note: There are no other fixed keywords or reserved words recognized by the lexical grammar.
+A single underscore that is followed by such a *character*, or by the end of the *source unit*, is *punctuation*, and it is not an *identifier*.
+
+Note: A sequence of two or more underscores, such as `__`, is an *identifier*, and so is an underscore followed by letters or digits, such as `_x`.
+
+Note: There are no fixed keywords or reserved words recognized by the lexical grammar.
 
 #### Literals [lex.token.lit]
 
@@ -381,6 +380,7 @@ Punctuation :
   | `...`   // ellipsis
   | `::`    // double colon, scope operator
   | `->`    // arrow
+  | `_`     // underscore
     ;
 
 Operator :

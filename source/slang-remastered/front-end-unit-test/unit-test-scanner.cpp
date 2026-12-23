@@ -188,6 +188,45 @@ SLANG_UNIT_TEST(scannerScansLineAndDocLineComments, NoRenderApi)
     SLANG_CHECK(doesScannerScanLexemeFrom("// /// text", LexemeKind::LineComment, "// /// text"));
 }
 
+// The test `scannerScansIdentifiersAndUnderscores` checks that an identifier extends to
+// the first character that cannot continue one, or to the end of the text, and that a
+// single underscore is an underscore and not an identifier.
+//
+SLANG_UNIT_TEST(scannerScansIdentifiersAndUnderscores, NoRenderApi)
+{
+    // An identifier begins with a letter or an underscore, and continues with letters,
+    // digits, and underscores, in either case of a letter.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("a", LexemeKind::Identifier, "a"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("a1", LexemeKind::Identifier, "a1"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("Zz_09", LexemeKind::Identifier, "Zz_09"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("_a", LexemeKind::Identifier, "_a"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("_1", LexemeKind::Identifier, "_1"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("a_", LexemeKind::Identifier, "a_"));
+
+    // An identifier ends before the first character that cannot continue one: a space, a
+    // line break, an ASCII character that is neither a letter, a digit, nor an
+    // underscore, and a character outside ASCII, which is two bytes of the text here.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("ab cd", LexemeKind::Identifier, "ab"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("ab\ncd", LexemeKind::Identifier, "ab"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("ab-cd", LexemeKind::Identifier, "ab"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("ab//cd", LexemeKind::Identifier, "ab"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("caf\xC3\xA9", LexemeKind::Identifier, "caf"));
+
+    // A single underscore is an underscore, at the end of the text and before a
+    // character that cannot continue an identifier.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("_", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("_ a", LexemeKind::Underscore, "_"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("_,", LexemeKind::Underscore, "_"));
+
+    // Two or more underscores are an identifier, and not a sequence of underscores.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("__", LexemeKind::Identifier, "__"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("___ ", LexemeKind::Identifier, "___"));
+}
+
 // The test `scannerScansNoLexemeWhereNoneBegins` checks that the scanner scans nothing
 // from an empty text, and nothing from a text that begins with no lexeme of a kind that
 // the schema defines. For one text of each of those two sorts, it checks as well that
@@ -280,6 +319,8 @@ SLANG_UNIT_TEST(scannerScansALexemeOfEachKind, NoRenderApi)
         {LexemeKind::LineBreak, "\n"},
         {LexemeKind::LineComment, "//"},
         {LexemeKind::DocLineComment, "///"},
+        {LexemeKind::Identifier, "a"},
+        {LexemeKind::Underscore, "_"},
     };
 
     // We note the kind of each sample that the scanner scans, whole, as one lexeme of

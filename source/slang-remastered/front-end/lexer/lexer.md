@@ -22,6 +22,7 @@ The description of the lexer uses the following terms:
   A kind or a class is a member of at most one class.
 
 A kind or a class that stands for a nonterminal of the lexical grammar has the name of that nonterminal, and each member of a class stands for an alternative of the nonterminal of that class.
+A kind of the class `Punctuation` stands for an alternative that the grammar gives as a spelling, with no nonterminal, so the kind has a name that describes the spelling, as `Underscore` does for `_`.
 A change that makes [the scanner](#the-scanner) scan lexemes of a kind brings the chapter's text about that kind up to date, as [rule R3](../../../../docs/remastered/README.md#r3-specification-parity) requires.
 
 ## The Schema of the Lexemes
