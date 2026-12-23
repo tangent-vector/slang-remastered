@@ -135,6 +135,9 @@ Of the compiler, the executable links only the two libraries that the target of 
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
 
+A unit test that needs to know what a part of the front end reports about a source text uses `TestSourceText`, which `front-end-unit-test/slang-remastered-test-source-text.h` declares.
+A `TestSourceText` holds the text with a source location for each of its bytes, and a diagnostic sink from which the test reads the identifier, the position and the message of each diagnostic.
+
 CTest runs the executable as the test `slang-remastered-front-end-unit-test`.
 A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset:
 
