@@ -132,7 +132,8 @@ Each binary that holds the project's other unit tests links the legacy library: 
 The unit tests of the front end therefore have an executable of their own.
 
 The executable links `core` and `compiler-core`, which the target of the front end links, and `slang-remastered-diagnostic-infos`.
-That static library defines the `DiagnosticInfo` object of each diagnostic, which the remastered library has in the common objects, so that a unit test can refer to the object of a diagnostic.
+That static library defines the `DiagnosticInfo` object of each diagnostic, which the remastered library has in the common objects.
+[The diagnostic structs of the front end](front-end/front-end.md#diagnostics) refer to those objects, so the executable does not link without them.
 The executable links nothing else of the compiler.
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 

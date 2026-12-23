@@ -3,7 +3,9 @@
 -- This module describes the diagnostic structs of the remastered front end:
 -- the C++ structs that `slang-remastered-diagnostics.h` declares. The
 -- template in that header generates the structs from the descriptions, and
--- the comment at the top of the header says what the structs are for.
+-- the template in `slang-remastered-diagnostics.cpp` generates their member
+-- functions. The comment at the top of the header says what the structs are
+-- for.
 --
 -- The module describes one struct for each diagnostic definition of
 -- `source/slang/slang-diagnostics.lua`. It reads the definitions in the
@@ -42,6 +44,15 @@
 local registry = require("source/slang/slang-rich-diagnostics.h.lua")
 
 local M = {}
+
+-- The name of the C++ variable from which generated code reads the fields of a
+-- nested struct.
+--
+-- A template that generates code for a variadic span or note declares a
+-- variable of this name for one element of the list of nested structs, before
+-- it writes an expression that this module returns for that span or note.
+--
+M.nested_struct_variable_name = "item"
 
 -- Get the key that identifies the text field of an interpolation.
 --
@@ -107,11 +118,14 @@ local function getTextFieldName(part, is_location)
 	return part.param_name
 end
 
--- Describe the fields of one struct.
+-- Describe the fields of one struct, and record in `description` the C++
+-- expression that reads each of them.
 --
 -- `params` and `locations` are the parameters and the locations of a
 -- processed diagnostic definition, or of one of its variadic structs.
--- `interpolations` holds the interpolations of the whole definition.
+-- `interpolations` holds the interpolations of the whole definition, and
+-- `expr_prefix` is the C++ text that comes before the name of a field in an
+-- expression that reads the field.
 --
 -- Returns the fields in the order in which the struct declares them: the
 -- fields for the parameters come first, and the fields for the locations
@@ -119,20 +133,19 @@ end
 -- range field. The entry for a field gives its C++ type as `cpp_type` and its
 -- name as `name`.
 --
-local function describeFields(params, locations, interpolations)
+local function describeFields(description, params, locations, interpolations, expr_prefix)
 	local fields = {}
 
 	-- We add the text field of each interpolation that names
 	-- `param_name`. Several interpolations can share one text field, so we
 	-- add a field only for the first interpolation that has its key.
 	local function addTextFieldsOf(param_name, is_location)
-		local has_text_field = {}
 		for _, part in ipairs(interpolations) do
 			local key = getInterpolationKey(part)
-			if part.param_name == param_name and not has_text_field[key] then
+			if part.param_name == param_name and not description.text_exprs[key] then
 				local field_name = getTextFieldName(part, is_location)
 				table.insert(fields, { cpp_type = "String", name = field_name })
-				has_text_field[key] = true
+				description.text_exprs[key] = expr_prefix .. field_name
 			end
 		end
 	end
@@ -142,6 +155,7 @@ local function describeFields(params, locations, interpolations)
 	end
 	for _, location in ipairs(locations) do
 		table.insert(fields, { cpp_type = "SourceRange", name = location.name })
+		description.range_exprs[location.name] = expr_prefix .. location.name
 		addTextFieldsOf(location.name, true)
 	end
 	return fields
@@ -154,12 +168,16 @@ end
 -- - `diagnostic` is the processed diagnostic definition.
 -- - `class_name` is the name of the struct, which is the name of the struct
 --   of `Slang::Diagnostics` for the same diagnostic.
+-- - `info_object_name` is the name of the `DiagnosticInfo` object of the
+--   diagnostic, which `source/slang/slang-diagnostic-infos.h` declares.
 -- - `fields` lists the fields of the struct, apart from its lists of nested
 --   structs, as `describeFields` returns them.
 -- - `nested_structs` lists the nested structs of the variadic spans and notes
 --   of the diagnostic. The entry for a nested struct gives its name as
 --   `struct_name`, the name of the list of those structs as `list_name`, and
 --   its fields as `fields`.
+-- - `range_exprs` and `text_exprs` hold the C++ expressions that read the
+--   fields, for `getRangeExpr` and `getMessageExpr`.
 --
 -- Two names of one struct can be equal: for example, the text field of a
 -- location named `function` and the text field of a parameter named
@@ -170,16 +188,31 @@ local function describeStruct(diagnostic)
 	local description = {
 		diagnostic = diagnostic,
 		class_name = registry.toPascalCase(diagnostic.name),
+		info_object_name = registry.getInfoObjectName(diagnostic.name),
 		nested_structs = {},
+		range_exprs = {},
+		text_exprs = {},
 	}
 	local interpolations = getInterpolations(diagnostic)
 
-	description.fields = describeFields(diagnostic.params, diagnostic.locations, interpolations)
+	-- The generated code for a diagnostic is the body of a member function
+	-- of its struct, so the name of a field of that struct is also a C++
+	-- expression for the field. The code reads a field of a nested struct
+	-- from the variable that holds one element of the list.
+	description.fields =
+		describeFields(description, diagnostic.params, diagnostic.locations, interpolations, "")
 	for _, variadic_struct in ipairs(diagnostic.variadic_structs) do
+		local expr_prefix = M.nested_struct_variable_name .. "."
 		table.insert(description.nested_structs, {
 			struct_name = variadic_struct.struct_name,
 			list_name = variadic_struct.list_name,
-			fields = describeFields(variadic_struct.params, variadic_struct.locations, interpolations),
+			fields = describeFields(
+				description,
+				variadic_struct.params,
+				variadic_struct.locations,
+				interpolations,
+				expr_prefix
+			),
 		})
 	end
 	return description
@@ -194,6 +227,61 @@ function M.getStructDescriptions()
 		table.insert(descriptions, describeStruct(diagnostic))
 	end
 	return descriptions
+end
+
+-- Get the nested struct of a variadic span or note.
+--
+-- `span_or_note` is a span or a note of the processed diagnostic definition
+-- of `description`. Returns the entry of `description.nested_structs` for
+-- the span or note, or nil when the span or note is not variadic.
+--
+function M.getNestedStruct(description, span_or_note)
+	if not span_or_note.variadic then
+		return nil
+	end
+	for _, nested_struct in ipairs(description.nested_structs) do
+		if nested_struct.struct_name == span_or_note.struct_name then
+			return nested_struct
+		end
+	end
+	local diagnostic_name = description.diagnostic.name
+	local struct_name = span_or_note.struct_name
+	error("diagnostic '" .. diagnostic_name .. "' has no nested struct '" .. struct_name .. "'")
+end
+
+-- Get the C++ expression for the `SourceRange` of the location of a span or
+-- of a note.
+--
+-- `span_or_note` is a span or a note of the processed diagnostic definition
+-- of `description`.
+--
+function M.getRangeExpr(description, span_or_note)
+	return description.range_exprs[span_or_note.location_name]
+end
+
+-- Get the C++ expression for the text of a message, as a `String`.
+--
+-- `message_parts` is the processed form of a message of the diagnostic
+-- definition of `description`.
+--
+-- The expression writes the parts of the message into a `StringBuilder`, in
+-- order: the text of a part that is text, and the value of the text field of
+-- a part that is an interpolation.
+--
+function M.getMessageExpr(description, message_parts)
+	local expr = "(StringBuilder{}"
+	for _, part in ipairs(message_parts) do
+		if part.type == "text" then
+			-- A definition writes a C++ escape sequence where a message
+			-- needs one, such as `\n` for a line break, so the text is
+			-- already the content of a C++ string literal, except for
+			-- its double quotes. We escape those.
+			expr = expr .. ' << "' .. part.content:gsub('"', '\\"') .. '"'
+		else
+			expr = expr .. " << " .. description.text_exprs[getInterpolationKey(part)]
+		end
+	end
+	return expr .. ").produceString()"
 end
 
 return M

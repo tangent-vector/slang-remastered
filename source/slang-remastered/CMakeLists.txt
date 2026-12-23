@@ -106,12 +106,21 @@ target_include_directories(
 # links the two libraries that own the listed headers of `source/core` and
 # `source/compiler-core`. Nothing in the build enforces the list.
 #
+# The front end also includes `source/slang/slang-diagnostic-infos.h`, whose declarations
+# the build generates. The target links `slang-fiddle-output` for the include directory of
+# those declarations, and so that the build generates them before it compiles the front
+# end.
+#
 slang_add_target(
     front-end
     STATIC
     TARGET_NAME slang-remastered-front-end
     USE_EXTRA_WARNINGS
-    LINK_WITH_PRIVATE core compiler-core slang-remastered-fiddle-output
+    LINK_WITH_PRIVATE
+        core
+        compiler-core
+        slang-remastered-fiddle-output
+        slang-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )

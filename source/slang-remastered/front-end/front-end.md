@@ -6,7 +6,7 @@ It does not read source code yet.
 It provides two services at present:
 
 - It names itself: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
-- It declares a struct for each diagnostic that the compiler can report, as [Diagnostics](#diagnostics) describes.
+- It declares the diagnostic structs through which its code reports diagnostics, as [Diagnostics](#diagnostics) describes.
 
 ## The Boundary Around the Front End
 
@@ -38,6 +38,8 @@ The front end may include these headers:
 - The front end may include `source/compiler-core/slang-source-loc.h`, for source locations, source files, and the source manager.
 - The front end may include `source/compiler-core/slang-diagnostic-sink.h` and `source/compiler-core/slang-rich-diagnostics-render.h`, for diagnostic sinks and for the `GenericDiagnostic` form in which a sink takes a diagnostic.
 - The front end may include `source/compiler-core/slang-core-diagnostics.h`, for the lexer's existing diagnostics, so that the front end can report the same conditions under the same identifiers.
+- The front end may include `source/slang/slang-diagnostic-infos.h`, for the `DiagnosticInfo` object of each diagnostic, which a diagnostic struct of the front end gives to a diagnostic sink.
+  That header includes no other header of `source/slang/`.
 - The front end may include `source/compiler-core/slang-name.h`, for names and name pools.
 - The front end may include `include/slang.h`, for result codes and enumerations.
 
@@ -56,7 +58,7 @@ Each of the following exclusions has a reason:
 A change that needs the front end to use something else adds an item to the first list in the same change, with its purpose.
 
 Nothing checks the whole list mechanically.
-`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`.
+`slang-remastered-front-end` links only `core` and `compiler-core`, the libraries that own the listed headers of `source/core/` and `source/compiler-core/`, and `slang-fiddle-output`, which supplies the declarations that the build generates for `slang-diagnostic-infos.h`.
 That does not enforce the list: `compiler-core` owns more headers than the list names, a static library is not linked when it is built, and the include path that `core` provides reaches every directory under `source/`.
 A use of something that is off the list therefore compiles, and it links into the remastered library whenever that library defines what was used.
 `slang-remastered-front-end-unit-test`, the executable that runs the unit tests of the front end, links the front end without the [common objects](../../slang/compiler.md#concepts), so there the linker reports a use of something that only the common objects define, once a unit test needs the object file that holds the use.
@@ -72,16 +74,33 @@ The build generates two families of diagnostic structs from the registry, with o
 - The structs of `Slang::Diagnostics`, which `source/slang/slang-rich-diagnostics.h` declares, hold pointers to AST nodes and to IR instructions.
   The front end cannot use them, because it does not use the AST.
 - The structs of `SlangRemastered::Diagnostics`, which `slang-remastered-diagnostics.h` declares, hold text and source ranges.
+  The front end reports its diagnostics through them.
+
+A contributor reports a diagnostic from the front end in three steps:
+
+1. If the registry does not define the diagnostic, add a definition to `source/slang/slang-diagnostics.lua`.
+   [The guide to diagnostics](../../../docs/diagnostics.md) describes the form of a definition.
+   A diagnostic that only the remastered front end reports is defined there as well.
+2. Build the front end.
+   The build generates the structs again before it compiles the files of the front end.
+3. Fill in the struct of `SlangRemastered::Diagnostics`, and pass it to the diagnostic sink:
+
+   ```cpp
+   sink->diagnose(Diagnostics::UnknownLanguageVersion{.version = versionText, .location = versionRange});
+   ```
 
 The comment at the top of `slang-remastered-diagnostics.h` says how the fields of a struct follow from its definition.
 A struct has a `String` for each value that a message interpolates, and a `SourceRange` for each location, whatever type the definition gives the value or the location.
+The code that reports a diagnostic therefore converts each value to text.
+A diagnostic reads as it does when the rest of the compiler reports it only when that code supplies the same text for each value.
 The structs hold text because the front end has no types of its own yet for the things that a diagnostic is about, such as a declaration or a type.
 A change that gives the front end such a type can make the structs hold values of that type, without a change to the code or the wording of a diagnostic.
 
-The structs of `SlangRemastered::Diagnostics` have no member functions yet, so a diagnostic sink does not accept one.
+A binary that links the front end needs the definitions of the `DiagnosticInfo` objects.
+The remastered library has them in the common objects, and a binary without the common objects links the static library `slang-remastered-diagnostic-infos`.
 
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
-`slang-remastered-diagnostics.h` declares the diagnostic structs, and `slang-remastered-diagnostics.lua` describes the structs to the template in that header.
+`slang-remastered-diagnostics.h` declares the diagnostic structs, `slang-remastered-diagnostics.cpp` defines their member functions, and `slang-remastered-diagnostics.lua` describes the structs to the templates in those two files.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

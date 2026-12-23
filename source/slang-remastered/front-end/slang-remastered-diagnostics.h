@@ -2,20 +2,29 @@
 #pragma once
 
 ///
-/// This file declares the diagnostic structs of the remastered front end.
+/// This file declares the diagnostic structs of the remastered front end, through which
+/// the front end reports diagnostics.
 ///
 /// A *diagnostic struct* holds what the code that reports a diagnostic knows about it: the
 /// text that the messages of the diagnostic show, and the source range of each of its
 /// locations. The build generates one struct for each diagnostic that
 /// `source/slang/slang-diagnostics.lua` defines. The struct of a diagnostic has the name of
 /// the diagnostic in UpperCamelCase: `UnknownLanguageVersion` is the struct of
-/// `unknown-language-version`.
+/// `unknown-language-version`. Code of the front end reports a diagnostic by filling in a
+/// struct and passing it to `DiagnosticSink::diagnose`:
+///
+/// ```cpp
+/// sink->diagnose(Diagnostics::UnknownLanguageVersion{.version = "2099", .location = range});
+/// ```
+///
+/// The sink then writes the code, the severity, and the messages that the definition gives
+/// the diagnostic.
 ///
 /// The rest of the compiler has a struct of the same name for each definition, which
 /// `source/slang/slang-rich-diagnostics.h` declares. Such a struct holds pointers to AST
-/// nodes and to IR instructions, which the front end does not use.
-///
-/// A struct has no member functions yet, so a diagnostic sink does not accept one.
+/// nodes and to IR instructions, which the front end does not use. The build generates
+/// both structs from one definition, so a diagnostic has the same code and the same
+/// wording through either struct.
 ///
 /// The fields of a struct follow from the definition of its diagnostic, and they are of
 /// two kinds:
@@ -45,20 +54,31 @@
 /// directory.
 ///
 /// A field that the code leaves out keeps its default: a text field is empty, and a range
-/// field holds no valid location.
+/// field holds no valid location. `toGenericDiagnostic()` leaves out each secondary span
+/// and each note whose range field holds no valid location, so the code reports a
+/// diagnostic without one of them by leaving that range field out.
 ///
 /// A variadic span or note of a definition stands for any number of spans or notes. The
 /// struct has a nested struct for it, which holds the fields that only that span or note
 /// uses, and a list of those nested structs. The code adds one element to the list for
 /// each span or note that it wants.
 ///
+/// `getInfo()` returns the `DiagnosticInfo` object of the diagnostic, which
+/// `source/slang/slang-diagnostic-infos.h` declares. A binary that links the front end
+/// therefore needs the definitions of those objects, and the comment at the top of that
+/// header says where they come from.
+///
 
+#include "compiler-core/slang-diagnostic-sink.h"
+#include "compiler-core/slang-rich-diagnostics-render.h"
 #include "compiler-core/slang-source-loc.h"
 #include "core/slang-basic.h"
 
 namespace SlangRemastered
 {
 
+using Slang::DiagnosticInfo;
+using Slang::GenericDiagnostic;
 using Slang::List;
 using Slang::SourceRange;
 using Slang::String;
@@ -86,6 +106,9 @@ struct $(description.class_name)
     };
     List<$(nested_struct.struct_name)> $(nested_struct.list_name) = {};
 %     end
+
+    GenericDiagnostic toGenericDiagnostic() const;
+    static const DiagnosticInfo* getInfo();
 };
 
 % end
