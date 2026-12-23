@@ -7,7 +7,7 @@
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-token.h"
-#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
 
 namespace SlangRemastered
 {
@@ -25,13 +25,16 @@ namespace SlangRemastered
 ///   bracket that matches it.
 /// - It sets `bracketDepths`.
 ///
-/// The function reports an error to `sink` for each closing bracket that matches no
-/// opening bracket, and for each opening bracket that is never closed. Such a bracket
+/// The function reports an error to `sink`, which must not be null, for each closing
+/// bracket that matches no opening bracket, and for each opening bracket that is never
+/// closed, unless `shouldReportLexicalDiagnosticTo` is false for `sink`. Such a bracket
 /// has no match, and it does not count toward the depth of a token. An angle bracket
 /// without a match is an operator again.
 ///
-/// The tokens of `tokenList` must have the flags that `lexSourceUnit` gives a token, and
-/// their records must be records of `pool`.
+/// The flags of each token of `tokenList` must describe the space around the token, as
+/// `TokenFlag` defines them, and the records of the tokens must be records of `pool`.
+/// The function reads neither `matchingBrackets` nor `bracketDepths`, and replaces
+/// both.
 ///
 void matchBrackets(TokenList& tokenList, TokenPool& pool, DiagnosticSink* sink);
 

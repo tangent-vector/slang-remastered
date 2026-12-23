@@ -7,14 +7,15 @@
 ///
 /// A source unit is a *document*, some parts of which are source code. Each such part is
 /// a *code block*, and the text outside the code blocks is *document text*, which the
-/// language does not read. A plain source file is a document that is one code block. A
-/// literate source file, in which code blocks stand between passages of prose, is the
-/// general case, so that a source location in a code block is a location in the file
-/// that a programmer edits.
+/// language does not read. A plain source file is a document that is one code block,
+/// and a literate source file, in which code blocks stand between passages of prose, is
+/// the general case. The source unit is the whole document, with its code blocks as
+/// ranges of it, and not the code taken out of the document, so that a source location
+/// in a code block is a location in the file that a programmer edits.
 ///
 
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
-#include "slang-remastered/front-end/slang-remastered-source-loc-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-source-loc-names.h"
 
 namespace SlangRemastered
 {
@@ -38,6 +39,10 @@ struct SourceUnit
 {
     /// The source view of the document, which gives the text of the document and the
     /// source location of each of its bytes.
+    ///
+    /// The text is in the UTF-8 encoding, and it does not begin with the byte-order mark
+    /// of its file: the source manager decodes the bytes of a file, and removes the mark,
+    /// when it makes the text of a source file.
     ///
     SourceView* view = nullptr;
 

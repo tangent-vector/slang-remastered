@@ -38,21 +38,23 @@ static Index getUTF8EncodingLengthFromFirstByte(uint8_t firstByte)
         return 1;
 
     // A byte that begins with the bits `10` is a continuation byte, which never comes
-    // first.
+    // first. The bytes 0xC0 and 0xC1 have the bits of the first byte of an encoding of
+    // two bytes, but such an encoding would hold a value below U+0080, whose one
+    // encoding is a single byte.
     //
-    if (firstByte < 0xC0)
+    if (firstByte < 0xC2)
         return 0;
 
     if (firstByte < 0xE0)
         return 2;
     if (firstByte < 0xF0)
         return 3;
-    if (firstByte < 0xF8)
-        return 4;
 
-    // A byte that begins with five one-bits would begin an encoding of five bytes or
-    // more, and UTF-8 has none.
+    // The bytes from 0xF5 up would begin the encoding of a value above U+10FFFF, or an
+    // encoding of five bytes or more, and UTF-8 has neither.
     //
+    if (firstByte < 0xF5)
+        return 4;
     return 0;
 }
 
@@ -111,12 +113,12 @@ DecodedCharacter decodeCharacter(UnownedStringSlice text)
     //
     const Index encodingLength = getUTF8EncodingLengthFromFirstByte(firstByte);
     if (encodingLength == 0)
-        return DecodedCharacter{1, false, 0};
+        return DecodedCharacter{.byteCount = 1, .isWellFormed = false, .scalarValue = 0};
 
     // An ASCII character is its own encoding.
     //
     if (encodingLength == 1)
-        return DecodedCharacter{1, true, firstByte};
+        return DecodedCharacter{.byteCount = 1, .isWellFormed = true, .scalarValue = firstByte};
 
     // The encoding is complete when as many continuation bytes follow the first byte as
     // the first byte calls for. Where fewer follow, the first byte and those that do
@@ -124,7 +126,7 @@ DecodedCharacter decodeCharacter(UnownedStringSlice text)
     //
     const Index byteCount = 1 + getContinuationByteCount(text, encodingLength - 1);
     if (byteCount < encodingLength)
-        return DecodedCharacter{byteCount, false, 0};
+        return DecodedCharacter{.byteCount = byteCount, .isWellFormed = false, .scalarValue = 0};
 
     // The first byte holds the highest bits of the code point, in the bits below the
     // ones that give the length. Each continuation byte holds six more bits.
@@ -138,11 +140,11 @@ DecodedCharacter decodeCharacter(UnownedStringSlice text)
     // exactly one.
     //
     if (!isUnicodeScalarValue(codePoint))
-        return DecodedCharacter{byteCount, false, 0};
+        return DecodedCharacter{.byteCount = byteCount, .isWellFormed = false, .scalarValue = 0};
     if (getUTF8EncodingLength(codePoint) != encodingLength)
-        return DecodedCharacter{byteCount, false, 0};
+        return DecodedCharacter{.byteCount = byteCount, .isWellFormed = false, .scalarValue = 0};
 
-    return DecodedCharacter{byteCount, true, codePoint};
+    return DecodedCharacter{.byteCount = byteCount, .isWellFormed = true, .scalarValue = codePoint};
 }
 
 } // namespace SlangRemastered

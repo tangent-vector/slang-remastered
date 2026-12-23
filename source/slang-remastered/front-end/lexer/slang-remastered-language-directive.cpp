@@ -175,7 +175,7 @@ static bool isSkippedLine(UnownedStringSlice line)
 /// Find the first line of `text` that step 1 does not skip.
 ///
 /// `text` has to begin at the start of a line of a source unit, as a whole source unit
-/// does.
+/// and a code block of a source unit do.
 ///
 /// Returns `true` when step 1 does not skip every line of `text`, and then stores in
 /// `outLine` the first line that it does not skip, as a part of `text` without the line

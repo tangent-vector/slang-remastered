@@ -1,11 +1,13 @@
 #
 # The remastered library
 #
-# This file describes how to build three things:
+# This file describes how to build four things:
 #
 # - The remastered library, which holds the remastered front end
 # - The `slangc` that links that library
 # - The executable that runs the unit tests of the front end
+# - The dump tool `slang-remastered-dump`, which shows what the front end makes of a
+#   source file
 #
 # The file also defines the build steps that generate code for the front end and for its
 # unit tests.
@@ -17,8 +19,9 @@
 # has the same output name as the `slangc` that links the legacy library. We keep the two
 # sets of outputs apart by directory: the targets of the remastered library and of its
 # `slangc` pass `OUTPUT_DIR remastered`, which puts their outputs under `remastered` in the
-# build directory. Every other target in this file that has an output file has an output
-# name of its own.
+# build directory. The dump tool passes it as well, so that it stands beside the `slangc`
+# of the front end that it shows. Every other target in this file that has an output file
+# has an output name of its own.
 #
 
 #
@@ -179,11 +182,12 @@ add_fiddle_output_target(slang-remastered-front-end-fiddle-output front-end)
 # `source/core` and `source/compiler-core`. It links `slang-fiddle-output` for the
 # declarations that the build generates for `source/slang/slang-diagnostic-infos.h`, which
 # is on the list. It links that target publicly, because a header of the front end can
-# include `slang-remastered-diagnostic-names.h`, which includes
+# include `slang-remastered-imported-diagnostic-names.h`, which includes
 # `slang-diagnostic-infos.h`, so every target that includes such a header needs the
 # include directory of those generated declarations as well. Nothing in the build
 # enforces the list. The CTest test `slang-remastered-front-end-passes-check-of-uses`
-# checks the files of the front end against it, as `front-end/front-end.md` describes, and a build does not run that test.
+# checks the files of the front end against it, as `front-end/front-end.md` describes,
+# and a build does not run that test.
 #
 # The target also links `slang-remastered-front-end-fiddle-output`, which stands for the
 # files that `slang-fiddle` generates from the front end's own source files. It links
@@ -350,6 +354,18 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     )
 endif()
 
+# The unit tests have a list of the headers that their files may include, as the front
+# end has, and `slang-remastered.md` says why. A file of the unit tests may include what a
+# file of the front end may include, and the entries below.
+#
+set(slang_remastered_front_end_unit_test_allowed_paths
+    ${slang_remastered_front_end_allowed_paths}
+    # The headers of the front end, which declare what the unit tests test
+    source/slang-remastered/front-end
+    # The macros with which a file defines a unit test
+    tools/unit-test/slang-unit-test.h
+)
+
 #
 # The dump tool
 #
@@ -371,30 +387,6 @@ target_sources(
     PRIVATE ${slang_SOURCE_DIR}/source/slang/slang-diagnostic-infos.cpp
 )
 
-# The test `slang-remastered-lexer-reproduces-source-files` checks that the lexer ends on
-# every `.slang` file under `tests` and under `source`, and that the token list of each
-# of those files reproduces the file. Most of those files are written in the legacy
-# language, so the test checks that the lexer is total, and not that the files are valid.
-#
-add_test(
-    NAME slang-remastered-lexer-reproduces-source-files
-    COMMAND
-        slang-remastered-dump -check-lexer ${slang_SOURCE_DIR}/tests
-        ${slang_SOURCE_DIR}/source
-)
-
-# The unit tests have a list of the headers that their files may include, as the front
-# end has, and `slang-remastered.md` says why. A file of the unit tests may include what a
-# file of the front end may include, and the entries below.
-#
-set(slang_remastered_front_end_unit_test_allowed_paths
-    ${slang_remastered_front_end_allowed_paths}
-    # The headers of the front end, which declare what the unit tests test
-    source/slang-remastered/front-end
-    # The macros with which a file defines a unit test
-    tools/unit-test/slang-unit-test.h
-)
-
 #
 # Tests
 #
@@ -404,6 +396,21 @@ set(slang_remastered_front_end_unit_test_allowed_paths
 #
 if(SLANG_ENABLE_TESTS)
     enable_testing()
+endif()
+
+# The test `slang-remastered-lexer-reproduces-source-files` runs the dump tool on every
+# `.slang` file under `tests` and under `source`. It checks that the lexer finishes on
+# each of those files without a failed assertion, and that the token list of each file
+# holds every byte of the text of the file. Most of those files are written in the legacy
+# language, so the test does not check that the lexer reports no error.
+#
+if(SLANG_ENABLE_TESTS)
+    add_test(
+        NAME slang-remastered-lexer-reproduces-source-files
+        COMMAND
+            slang-remastered-dump -check-lexer ${slang_SOURCE_DIR}/tests
+            ${slang_SOURCE_DIR}/source
+    )
 endif()
 
 # The test `slang-remastered-front-end-unit-test` runs the executable of the same name,
@@ -563,9 +570,9 @@ if(SLANG_ENABLE_TESTS AND Python3_Interpreter_FOUND)
             "${slang-remastered-front-end_source_tree_include_directories}"
             --allowed-paths ${slang_remastered_front_end_allowed_paths}
             --imported-names-headers
-            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-core-names.h
-            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-source-loc-names.h
-            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-diagnostic-names.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-imported-core-names.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-imported-source-loc-names.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/front-end/slang-remastered-imported-diagnostic-names.h
         COMMAND_EXPAND_LISTS
     )
 

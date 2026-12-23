@@ -8,7 +8,7 @@
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-token.h"
-#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
 
 namespace SlangRemastered
 {
@@ -18,12 +18,19 @@ namespace SlangRemastered
 /// The section "Operator Fixity" of the chapter on lexical structure of the specification
 /// defines the result. The function sets `Token::fixity` on each token whose kind is in
 /// the lexeme class `Operator`, and leaves it as `OperatorFixity::None` on every other
-/// token. It reports an error to `sink` for each run of more than one operator token
-/// that is infix.
+/// token. It reports an error to `sink`, which must not be null, for each run of more
+/// than one operator token that is infix, unless `shouldReportLexicalDiagnosticTo` is
+/// false for `sink`.
 ///
-/// The function must run after `matchBrackets`, because an angle bracket is not an
-/// operator, and because a bracket beside an operator bears on the fixity of the
-/// operator.
+/// `tokenList` must meet three requirements:
+///
+/// - Its last token has the kind `LexemeKind::EndOfSourceUnit`, and its first token has
+///   the flag `TokenFlag::PrecededBySpace`.
+/// - The flags of each token describe the space around the token, as `TokenFlag`
+///   defines them.
+/// - `matchBrackets` has classified its tokens, because an angle bracket is not an
+///   operator, and because an angle bracket beside an operator bears on the fixity of
+///   the operator.
 ///
 void assignOperatorFixity(TokenList& tokenList, DiagnosticSink* sink);
 

@@ -1,6 +1,7 @@
 // slang-remastered-operator-fixity.cpp
 #include "slang-remastered/front-end/lexer/slang-remastered-operator-fixity.h"
 
+#include "slang-remastered/front-end/lexer/slang-remastered-scanner.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 
 //
@@ -14,7 +15,8 @@
 // `b`. Operator tokens that stand together, with no trivia between them, form a *run*,
 // such as the `!!` of `!!x`, and the tokens of a run all take the fixity that the space
 // around the run gives it. We walk the list of tokens, find each run, and give its
-// tokens their fixity.
+// tokens their fixity. The section "Operator Fixity" of the chapter on lexical structure
+// states the rules.
 //
 
 namespace SlangRemastered
@@ -29,8 +31,10 @@ static bool isOperator(const Token& token)
 
 /// Is `kind` the kind of a `,`, a `;` or a `:`?
 ///
-/// Each of the three separates an operator beside it from what is on its other side, as
-/// space does, because none of them can be an operand of the operator.
+/// The section "Operator Fixity" of the chapter on lexical structure names the three as
+/// the punctuation that separates an operator beside it from what is on its other side,
+/// as space does. The chapter records that whether `=` and `?` should separate as well is
+/// undecided, so this function follows the chapter, and not a rule of its own.
 ///
 static bool isSeparatingPunctuation(LexemeKind kind)
 {
@@ -52,10 +56,10 @@ static bool isRunSeparatedOnLeft(const List<Token>& tokens, TokenIndex runBeginI
 {
     // A run is separated on the left when its first token is preceded by space, or when
     // the token before it is an opening bracket, a `,`, a `;` or a `:`. The first token
-    // of a source unit is preceded by space, so a run that is not preceded by space has a
-    // token before it.
+    // of the list is preceded by space, as `assignOperatorFixity` requires, so a run that
+    // is not preceded by space has a token before it.
     //
-    if (tokens[runBeginIndex].hasFlag(TokenFlag::AfterSpace))
+    if (tokens[runBeginIndex].hasFlag(TokenFlag::PrecededBySpace))
         return true;
     const LexemeKind kindBefore = tokens[runBeginIndex - 1].getKind();
     if (LexemeClasses::kOpeningBracket.contains(kindBefore))
@@ -69,11 +73,11 @@ static bool isRunSeparatedOnLeft(const List<Token>& tokens, TokenIndex runBeginI
 static bool isRunSeparatedOnRight(const List<Token>& tokens, TokenIndex runEndIndex)
 {
     // A run is separated on the right when its last token is followed by space, or when
-    // the token after it is a closing bracket, a `,`, a `;` or a `:`. The last token
-    // before the end-of-source-unit token is followed by space, so a run that is not
-    // followed by space has a token after it that is not the end-of-source-unit token.
+    // the token after it is a closing bracket, a `,`, a `;` or a `:`. The last token of
+    // the list is the end-of-source-unit token, as `assignOperatorFixity` requires, and
+    // it is no operator, so every run has a token after it.
     //
-    if (tokens[runEndIndex - 1].hasFlag(TokenFlag::BeforeSpace))
+    if (tokens[runEndIndex - 1].hasFlag(TokenFlag::FollowedBySpace))
         return true;
     const LexemeKind kindAfter = tokens[runEndIndex].getKind();
     if (LexemeClasses::kClosingBracket.contains(kindAfter))
@@ -115,7 +119,8 @@ static OperatorFixity getRunFixity(
 }
 
 /// Report the infix run of more than one operator token of `tokens` from `runBeginIndex`
-/// up to, but not including, `runEndIndex`.
+/// up to, but not including, `runEndIndex`, unless `sink` takes no more lexical
+/// diagnostics.
 ///
 static void reportInfixRun(
     const List<Token>& tokens,
@@ -123,6 +128,9 @@ static void reportInfixRun(
     TokenIndex runEndIndex,
     DiagnosticSink* sink)
 {
+    if (!shouldReportLexicalDiagnosticTo(sink))
+        return;
+
     StringBuilder operatorsText;
     for (TokenIndex tokenIndex = runBeginIndex; tokenIndex < runEndIndex; ++tokenIndex)
         operatorsText.append(tokens[tokenIndex].getSpelling());
@@ -141,6 +149,13 @@ void assignOperatorFixity(TokenList& tokenList, DiagnosticSink* sink)
     List<Token>& tokens = tokenList.tokens;
     const TokenIndex tokenCount = tokens.getCount();
 
+    // The two functions that look at the token beside a run rely on these requirements
+    // for the token to exist.
+    //
+    SLANG_RELEASE_ASSERT(tokenCount > 0);
+    SLANG_RELEASE_ASSERT(tokens[0].hasFlag(TokenFlag::PrecededBySpace));
+    SLANG_RELEASE_ASSERT(tokens[tokenCount - 1].getKind() == LexemeKind::EndOfSourceUnit);
+
     TokenIndex runBeginIndex = 0;
     while (runBeginIndex < tokenCount)
     {
@@ -150,9 +165,8 @@ void assignOperatorFixity(TokenList& tokenList, DiagnosticSink* sink)
             continue;
         }
 
-        // A run extends over the operator tokens that follow its first token with no
-        // trivia between them. A token has trivia before it exactly when it is preceded
-        // by space, because it is not the first token of the source unit.
+        // A run extends over the operator tokens that follow its first token directly:
+        // each of them is not preceded by space.
         //
         TokenIndex runEndIndex = runBeginIndex + 1;
         while (runEndIndex < tokenCount)
@@ -160,7 +174,7 @@ void assignOperatorFixity(TokenList& tokenList, DiagnosticSink* sink)
             const Token& token = tokens[runEndIndex];
             if (!isOperator(token))
                 break;
-            if (token.hasFlag(TokenFlag::AfterSpace))
+            if (token.hasFlag(TokenFlag::PrecededBySpace))
                 break;
             ++runEndIndex;
         }

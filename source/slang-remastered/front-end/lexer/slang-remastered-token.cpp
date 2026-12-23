@@ -12,6 +12,8 @@
 namespace SlangRemastered
 {
 
+// The arena runs no destructor, so a record must not need one.
+//
 static_assert(std::is_trivially_destructible_v<LexemeRecord>);
 static_assert(std::is_trivially_destructible_v<TokenRecord>);
 
@@ -55,7 +57,7 @@ const TokenRecord* TokenPool::createTokenRecord(
     SLANG_RELEASE_ASSERT(rawLexeme);
 
     // A token computes the location of its leading trivia from the number of bytes that
-    // they cover, so we add up that number once, for every token of the record.
+    // they cover, so we add up that number once, when we create the record.
     //
     Index leadingTriviaLength = 0;
     for (const LexemeRecord* trivia : leadingTrivia)

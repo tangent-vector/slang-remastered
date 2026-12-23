@@ -1,4 +1,4 @@
-// slang-remastered-source-loc-names.h
+// slang-remastered-imported-source-loc-names.h
 #pragma once
 
 ///

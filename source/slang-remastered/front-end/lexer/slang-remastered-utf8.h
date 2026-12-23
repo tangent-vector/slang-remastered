@@ -10,7 +10,7 @@
 /// allow as the UTF-8 encoding of a scalar value are not the encoding of a character.
 ///
 
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
 
 namespace SlangRemastered
 {
@@ -44,7 +44,8 @@ struct DecodedCharacter
 ///
 /// When the bytes are not well formed, the result still says how many bytes belong
 /// together, so that a caller can treat them as one unit and go on with the byte after
-/// them. A byte that can begin no encoding is such a unit of its own.
+/// them. A byte that begins the encoding of no character is such a unit of its own:
+/// a continuation byte, and each of the bytes 0xC0, 0xC1, and 0xF5 to 0xFF.
 ///
 DecodedCharacter decodeCharacter(UnownedStringSlice text);
 

@@ -11,16 +11,28 @@
 // The tool has two modes, which the first argument selects:
 //
 // - `-tokens <file>` lexes a source file and writes the token dump of
-//   `slang-remastered-token-dump.h` to standard output, and the diagnostics of the lexer
-//   to standard error. With `-trivia` before the file, the dump shows trivia as well.
-// - `-check-lexer <path>...` lexes each `.slang` file that a path names or, for a
-//   directory, holds at any depth, and checks that the lexer reproduces the file: that
-//   the spellings of the lexemes of the token list, one after another, are the text of
-//   the file. It ignores the diagnostics of the lexer, because most of those files are
-//   written in the legacy language.
+//   `slang-remastered-token-dump.h` to standard output, and then the diagnostics of the
+//   lexer to standard error. With `-trivia` before the file, the dump shows trivia as
+//   well.
+// - `-check-lexer <path>...` lexes each file that a path names, and each `.slang` file
+//   that a directory that a path names holds at any depth. It checks that the lexer
+//   reproduces the text of each file: that the token list ends with the
+//   end-of-source-unit token, and that the spellings of the lexemes of the token list,
+//   one after another, are the text. It ignores the diagnostics of the lexer, because
+//   most `.slang` files of the repository are written in the legacy language.
 //
-// The front end does not open files, so the tool reads each file and gives the front end
-// its text.
+// The front end does not open files, so the tool reads each file and gives its bytes to
+// a source manager. The text of a file is the text of the source file that the source
+// manager makes of those bytes: the source manager removes a byte-order mark, and
+// decodes a file that it judges to be in an encoding other than UTF-8.
+//
+// The tool exits with one of three codes:
+//
+// - 0 when the mode did its work, and `-check-lexer` found at least one file and no
+//   failure
+// - 1 when a file or a path could not be read, or `-check-lexer` found a failure or no
+//   file at all
+// - 2 when the arguments are not those of a mode
 //
 
 #include "core/slang-io.h"
@@ -59,7 +71,7 @@ struct LexedFile
     /// Read the file at `path` and lex it. Returns a failure when the file cannot be
     /// read.
     ///
-    SlangResult load(const String& path)
+    SlangResult readAndLex(const String& path)
     {
         // We give the source manager the bytes of the file as they are. The source
         // manager decodes a file that it judges to be in an encoding other than UTF-8,
@@ -81,12 +93,21 @@ struct LexedFile
     }
 };
 
-/// Collects the paths of the `.slang` files in a directory, and of its subdirectories.
+/// Collects the entries of one directory: the paths of the `.slang` files that the
+/// directory holds directly, and the paths of its subdirectories.
 ///
 struct DirectoryVisitor : Path::Visitor
 {
+    /// The path of the directory, which the client sets before the visit.
+    ///
     String directoryPath;
+
+    /// The paths of the `.slang` files of the directory.
+    ///
     List<String> filePaths;
+
+    /// The paths of the subdirectories of the directory.
+    ///
     List<String> subdirectoryPaths;
 
     void accept(Path::Type type, const UnownedStringSlice& name) override
@@ -101,39 +122,53 @@ struct DirectoryVisitor : Path::Visitor
 
 } // namespace
 
-/// Append to `outFilePaths` the path of each `.slang` file that `path` names or, when
-/// `path` is a directory, holds at any depth.
+/// Append to `outFilePaths` the paths of the files that `path` stands for.
 ///
-static void collectSlangFilePaths(const String& path, List<String>& outFilePaths)
+/// A path that names a file stands for that file, whatever its extension. A path that
+/// names a directory stands for each `.slang` file that the directory holds at any
+/// depth. Returns `false` when `path` names nothing that the tool can examine.
+///
+static bool collectFilePaths(const String& path, List<String>& outFilePaths)
 {
     SlangPathType pathType;
     if (SLANG_FAILED(Path::getPathType(path, &pathType)))
-        return;
+        return false;
     if (pathType == SLANG_PATH_TYPE_FILE)
     {
         outFilePaths.add(path);
-        return;
+        return true;
     }
 
+    // The visitor collects the entries of one directory, so we visit each subdirectory
+    // in turn. A subdirectory that cannot be examined makes the whole path fail.
+    //
     DirectoryVisitor visitor;
     visitor.directoryPath = path;
     Path::find(path, nullptr, &visitor);
     outFilePaths.addRange(visitor.filePaths);
+    bool wasEverySubdirectoryExamined = true;
     for (const String& subdirectoryPath : visitor.subdirectoryPaths)
-        collectSlangFilePaths(subdirectoryPath, outFilePaths);
+    {
+        if (!collectFilePaths(subdirectoryPath, outFilePaths))
+            wasEverySubdirectoryExamined = false;
+    }
+    return wasEverySubdirectoryExamined;
 }
 
-/// Does the token list of `file` reproduce the text of `file`?
+/// Do the spellings of the lexemes of the token list of `file`, one after another, make
+/// up the text of `file`?
 ///
 static bool doesTokenListReproduceText(const LexedFile& file)
 {
     // The lexemes of a token stand in the order of its leading trivia, its raw lexeme,
-    // and its trailing trivia, and the tokens stand in the order of the list. Each lexeme
-    // must begin where the one before it ended, and have the bytes of the text there.
+    // and its trailing trivia, and the tokens stand in the order of the list. We walk the
+    // lexemes in that order with an offset into the text, and compare the spelling of
+    // each lexeme with the bytes of the text at the offset. The check does not look at
+    // the source locations of the lexemes.
     //
     const UnownedStringSlice text = file.text;
     Index offset = 0;
-    auto doesLexemeFollow = [&](UnownedStringSlice spelling)
+    auto doesSpellingFollow = [&](UnownedStringSlice spelling)
     {
         if (offset + spelling.getLength() > text.getLength())
             return false;
@@ -147,50 +182,76 @@ static bool doesTokenListReproduceText(const LexedFile& file)
     {
         for (const Lexeme trivia : token.getLeadingTrivia())
         {
-            if (!doesLexemeFollow(trivia.getSpelling()))
+            if (!doesSpellingFollow(trivia.getSpelling()))
                 return false;
         }
-        if (!doesLexemeFollow(token.getSpelling()))
+        if (!doesSpellingFollow(token.getSpelling()))
             return false;
         for (const Lexeme trivia : token.getTrailingTrivia())
         {
-            if (!doesLexemeFollow(trivia.getSpelling()))
+            if (!doesSpellingFollow(trivia.getSpelling()))
                 return false;
         }
     }
     return offset == text.getLength();
 }
 
+/// Check the token list of the file at `filePath`, for the mode `-check-lexer`. Writes a
+/// message to standard error and returns `false` when a check fails.
+///
+static bool checkLexerOnFile(const String& filePath)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(filePath)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
+        return false;
+    }
+
+    // `lexSourceUnit` promises a list that ends with the end-of-source-unit token.
+    //
+    const List<Token>& tokens = file.tokenList.tokens;
+    if (tokens.getCount() == 0 || tokens.getLast().getKind() != LexemeKind::EndOfSourceUnit)
+    {
+        fprintf(
+            stderr,
+            "%s: the token list does not end with the end-of-source-unit token\n",
+            filePath.getBuffer());
+        return false;
+    }
+
+    if (!doesTokenListReproduceText(file))
+    {
+        fprintf(
+            stderr,
+            "%s: the token list does not reproduce the text of the file\n",
+            filePath.getBuffer());
+        return false;
+    }
+    return true;
+}
+
 /// Run the mode `-check-lexer` on the paths `paths`. Returns the exit code of the tool.
 ///
 static int checkLexer(const List<String>& paths)
 {
+    // A path that cannot be examined is a failure, so that a run with a mistaken path
+    // does not pass for a run that checked what it was asked to check.
+    //
+    Index failureCount = 0;
     List<String> filePaths;
     for (const String& path : paths)
-        collectSlangFilePaths(path, filePaths);
+    {
+        if (collectFilePaths(path, filePaths))
+            continue;
+        fprintf(stderr, "%s: cannot examine the path\n", path.getBuffer());
+        ++failureCount;
+    }
 
-    Index failureCount = 0;
     for (const String& filePath : filePaths)
     {
-        LexedFile file;
-        if (SLANG_FAILED(file.load(filePath)))
-        {
-            fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
+        if (!checkLexerOnFile(filePath))
             ++failureCount;
-            continue;
-        }
-
-        const List<Token>& tokens = file.tokenList.tokens;
-        const bool doesListEndWithEndOfSourceUnit =
-            tokens.getCount() > 0 && tokens.getLast().getKind() == LexemeKind::EndOfSourceUnit;
-        if (!doesListEndWithEndOfSourceUnit || !doesTokenListReproduceText(file))
-        {
-            fprintf(
-                stderr,
-                "%s: the token list does not reproduce the file\n",
-                filePath.getBuffer());
-            ++failureCount;
-        }
     }
 
     printf("%d files checked, %d failures\n", int(filePaths.getCount()), int(failureCount));
@@ -210,12 +271,15 @@ static int checkLexer(const List<String>& paths)
 static int dumpTokensOfFile(const String& path, const TokenDumpOptions& options)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.load(path)))
+    if (SLANG_FAILED(file.readAndLex(path)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
     }
 
+    // The dump goes to standard output, and the diagnostics follow it on standard error,
+    // so that a caller can take either without the other.
+    //
     StringBuilder dump;
     dumpTokens(file.tokenList, &file.sourceManager, options, dump);
     fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
@@ -232,6 +296,8 @@ int main(int argc, char** argv)
     static const char kUsage[] = "usage: slang-remastered-dump -tokens [-trivia] <file>\n"
                                  "       slang-remastered-dump -check-lexer <path>...\n";
 
+    // Each mode takes its name and at least one more argument.
+    //
     List<String> arguments;
     for (int argumentIndex = 1; argumentIndex < argc; ++argumentIndex)
         arguments.add(String(argv[argumentIndex]));
@@ -241,11 +307,15 @@ int main(int argc, char** argv)
         return 2;
     }
 
+    // The first argument names the mode, and the rest are the arguments of the mode.
+    //
     const String mode = arguments[0];
     arguments.removeAt(0);
     if (mode == "-check-lexer")
         return checkLexer(arguments);
 
+    // The mode `-tokens` takes one file, after an optional `-trivia`.
+    //
     if (mode == "-tokens")
     {
         TokenDumpOptions options;
@@ -258,6 +328,8 @@ int main(int argc, char** argv)
             return dumpTokensOfFile(arguments[0], options);
     }
 
+    // When execution reaches this point, the arguments are those of no mode.
+    //
     fputs(kUsage, stderr);
     return 2;
 }

@@ -1,10 +1,23 @@
 // slang-remastered-token-dump.cpp
 #include "slang-remastered/front-end/lexer/slang-remastered-token-dump.h"
 
+//
+// This file implements `dumpTokens`. A dump is one line of text for each token, which
+// `dumpTokens` puts together from the parts that the documentation of the function
+// lists, so the file has a function for each part that is more than an `append`.
+//
+
 namespace SlangRemastered
 {
 
-void appendQuotedSpelling(StringBuilder& builder, UnownedStringSlice spelling)
+/// Append `spelling` to `builder`, between quotation marks, as text that shows every
+/// byte of the spelling in printable ASCII.
+///
+/// A quotation mark and a backslash get a backslash before them. A line feed, a carriage
+/// return and a horizontal tab are written as `\n`, `\r` and `\t`. Any other byte outside
+/// printable ASCII is written as `\x` and two hexadecimal digits.
+///
+static void appendQuotedSpelling(StringBuilder& builder, UnownedStringSlice spelling)
 {
     static const char kHexadecimalDigits[] = "0123456789ABCDEF";
     builder.appendChar('"');
@@ -69,15 +82,16 @@ static const char* getFixityWord(OperatorFixity fixity)
 {
     switch (fixity)
     {
+    case OperatorFixity::None:
+        return nullptr;
     case OperatorFixity::Prefix:
         return "prefix";
     case OperatorFixity::Infix:
         return "infix";
     case OperatorFixity::Postfix:
         return "postfix";
-    default:
-        return nullptr;
     }
+    SLANG_UNEXPECTED("a value that is not an operator fixity");
 }
 
 void dumpTokens(
@@ -89,6 +103,9 @@ void dumpTokens(
     const TokenIndex tokenCount = tokenList.tokens.getCount();
     for (TokenIndex tokenIndex = 0; tokenIndex < tokenCount; ++tokenIndex)
     {
+        // The lines of a token stand in the order of the source unit: the leading
+        // trivia, the token, and the trailing trivia.
+        //
         const Token& token = tokenList.tokens[tokenIndex];
         if (options.shouldShowTrivia)
             appendTriviaLines(builder, token.getLeadingTrivia(), "leading");
@@ -107,10 +124,10 @@ void dumpTokens(
 
         if (token.isMalformed())
             builder.append(" malformed");
-        if (token.hasFlag(TokenFlag::AfterSpace))
-            builder.append(" after-space");
-        if (token.hasFlag(TokenFlag::BeforeSpace))
-            builder.append(" before-space");
+        if (token.hasFlag(TokenFlag::PrecededBySpace))
+            builder.append(" preceded-by-space");
+        if (token.hasFlag(TokenFlag::FollowedBySpace))
+            builder.append(" followed-by-space");
         if (token.hasFlag(TokenFlag::FirstOnLine))
             builder.append(" first-on-line");
         if (token.hasFlag(TokenFlag::LastOnLine))

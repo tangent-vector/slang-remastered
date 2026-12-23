@@ -15,7 +15,7 @@
 // file implements the first three of them:
 //
 // - Setting the line starts of the source file
-// - Reporting the bytes of the source unit that are not well-formed UTF-8
+// - Finding and reporting the bytes of the source unit that are not well-formed UTF-8
 // - Dividing the source unit into lexemes, and making tokens of them
 //
 // The two phases that follow work on the list of tokens alone, and each has a file of its
@@ -39,23 +39,24 @@ static void setLineStarts(SourceFile* sourceFile)
     // specification makes them two. We compute the list ourselves, so that the line that
     // a diagnostic names is the line that the specification counts.
     //
+    // The scanner exports the rule for a line break, so that the lines that we count
+    // here are the lines that the line-break lexemes end.
+    //
     const UnownedStringSlice text = sourceFile->getContent();
     const Index textLength = text.getLength();
     List<uint32_t> lineStartOffsets;
     lineStartOffsets.add(0);
-    for (Index offset = 0; offset < textLength; ++offset)
+    Index offset = 0;
+    while (offset < textLength)
     {
-        const char byte = text[offset];
-        if (byte != '\n' && byte != '\r')
-            continue;
-
-        // A carriage return with a line feed directly after it is one line break, so the
-        // next line starts after the line feed.
-        //
-        const bool isLineFeedNext = offset + 1 < textLength && text[offset + 1] == '\n';
-        if (byte == '\r' && isLineFeedNext)
+        const Index lineBreakLength = getLineBreakLength(text.tail(offset));
+        if (lineBreakLength == 0)
+        {
             ++offset;
-        lineStartOffsets.add(uint32_t(offset + 1));
+            continue;
+        }
+        offset += lineBreakLength;
+        lineStartOffsets.add(uint32_t(offset));
     }
     sourceFile->setLineBreakOffsets(lineStartOffsets.getBuffer(), lineStartOffsets.getCount());
 }
@@ -82,17 +83,25 @@ static String getByteSequenceText(UnownedStringSlice bytes)
     return builder.produceString();
 }
 
-/// Report each sequence of bytes of `text` that is the UTF-8 encoding of no character.
+/// Find each sequence of bytes of `text` that is the UTF-8 encoding of no character, and
+/// report it.
 ///
-/// `textLoc` is the source location of the first byte of `text`.
+/// Appends the offset in `text` at which each such sequence begins to
+/// `outIllFormedOffsets`, in ascending order. `textLoc` is the source location of the
+/// first byte of `text`.
 ///
-static void reportIllFormedUTF8(UnownedStringSlice text, SourceLoc textLoc, DiagnosticSink* sink)
+static void findAndReportIllFormedUTF8(
+    UnownedStringSlice text,
+    SourceLoc textLoc,
+    DiagnosticSink* sink,
+    List<Index>& outIllFormedOffsets)
 {
-    // The specification defines a source unit as a sequence of characters, so bytes that
-    // encode no character are an error wherever they stand, inside a comment as much as
-    // between two tokens. The lexical grammar does not apply to such bytes, so we find
-    // them in a pass of their own, before any lexeme is scanned, and the scanner then
-    // treats them as it treats a character that begins no lexeme.
+    // The specification makes bytes that encode no character an error wherever they
+    // stand, inside a comment as much as between two tokens. The scanner reports no such
+    // bytes, because it takes them as part of a comment or of a text literal that they
+    // are inside. We therefore find them in a pass of their own over the whole text. The
+    // offsets that we collect tell `scanTokens` which lexemes hold such bytes, and are
+    // malformed for that reason.
     //
     const Index textLength = text.getLength();
     Index offset = 0;
@@ -107,19 +116,21 @@ static void reportIllFormedUTF8(UnownedStringSlice text, SourceLoc textLoc, Diag
             continue;
         }
 
-        const UnownedStringSlice rest(text.begin() + offset, text.end());
+        const UnownedStringSlice rest = text.tail(offset);
         const DecodedCharacter character = decodeCharacter(rest);
         if (!character.isWellFormed)
         {
-            // A sink that takes no more lexical diagnostics takes none for the rest of
-            // the text either, so we stop looking.
+            // A lexeme that holds the bytes is malformed whether or not the sink still
+            // takes lexical diagnostics, so we note the offset in either case.
             //
-            if (!shouldReportLexicalDiagnosticTo(sink))
-                return;
-            sink->diagnose(
-                textLoc + offset,
-                LexerDiagnosticInfos::invalidUtf8ByteSequence,
-                getByteSequenceText(rest.head(character.byteCount)));
+            outIllFormedOffsets.add(offset);
+            if (shouldReportLexicalDiagnosticTo(sink))
+            {
+                sink->diagnose(
+                    textLoc + offset,
+                    LexerDiagnosticInfos::invalidUtf8ByteSequence,
+                    getByteSequenceText(rest.head(character.byteCount)));
+            }
         }
         offset += character.byteCount;
     }
@@ -164,6 +175,9 @@ public:
 
     /// Add the next lexeme of the source unit, which begins at `loc`.
     ///
+    /// A line break ends its line, so the client notes only the ends of lines that have
+    /// no line break, with `endCodeBlock` and `finish`.
+    ///
     void addLexeme(LexemeKind kind, UnownedStringSlice spelling, bool isMalformed, SourceLoc loc)
     {
         const LexemeRecord* record = m_pool.getLexemeRecord(kind, spelling, isMalformed);
@@ -173,10 +187,47 @@ public:
             addToken(record, loc);
     }
 
+    /// Note that a code block ends after the lexemes added so far.
+    ///
+    void endCodeBlock()
+    {
+        // The specification counts the last token of a code block as followed by space,
+        // and the first token of a code block as preceded by space, whether or not trivia
+        // stand there. The pending token is the last token that was added. When no
+        // trivia were added after it, it is the last token of the code block that ends,
+        // and the code block has no trivia after it.
+        //
+        if (m_hasPendingToken && !m_wasLastLexemeTrivia)
+            m_pendingToken.flags |= TokenFlag::FollowedBySpace;
+        m_wasLastLexemeTrivia = true;
+
+        // The end of a code block ends a line, whether or not a line break stands there,
+        // so that the document text after the code block is not trailing trivia of a
+        // token of the code block.
+        //
+        endLine();
+    }
+
+    /// Add the end-of-source-unit token, which is at `loc`, after every lexeme of the
+    /// source unit has been added and its last code block has been ended.
+    ///
+    void finish(SourceLoc loc)
+    {
+        // The end-of-source-unit token takes the trivia that are left as its leading
+        // trivia. It stands after the end of the last code block, which ended a line, so
+        // `addToken` makes it preceded by space and the first token on its line. The
+        // specification also makes it followed by space and the last token on its line.
+        //
+        addToken(m_pool.getLexemeRecord(LexemeKind::EndOfSourceUnit, UnownedStringSlice()), loc);
+        m_pendingToken.flags |= TokenFlag::FollowedBySpace | TokenFlag::LastOnLine;
+        flushPendingToken();
+    }
+
+private:
     /// Note that a line ends after the lexemes added so far.
     ///
-    /// A line ends at each line break, which `addLexeme` notes itself, and at the end of
-    /// each code block, which the client notes with this function.
+    /// A line ends at each line break, at the end of each code block, and at the end of
+    /// the source unit.
     ///
     void endLine()
     {
@@ -192,28 +243,6 @@ public:
         m_isCollectingTrailingTrivia = false;
     }
 
-    /// Add the end-of-source-unit token, which is at `loc`, after every lexeme of the
-    /// source unit has been added.
-    ///
-    void finish(SourceLoc loc)
-    {
-        // The last token before the end-of-source-unit token is followed by space, by the
-        // definition of that term, and it is the last token on its line.
-        //
-        if (m_hasPendingToken)
-            m_pendingToken.flags |= TokenFlag::BeforeSpace;
-        endLine();
-
-        // The end-of-source-unit token takes the trivia that are left as its leading
-        // trivia. Nothing follows it, so we give it the two flags of a token that nothing
-        // follows on its line.
-        //
-        addToken(m_pool.getLexemeRecord(LexemeKind::EndOfSourceUnit, UnownedStringSlice()), loc);
-        m_pendingToken.flags |= TokenFlag::BeforeSpace | TokenFlag::LastOnLine;
-        flushPendingToken();
-    }
-
-private:
     /// Add a trivia lexeme: to the trailing trivia of the pending token, or to the leading
     /// trivia of the token that is to follow.
     ///
@@ -223,7 +252,7 @@ private:
         //
         const bool isDirectlyAfterPendingToken = m_hasPendingToken && !m_wasLastLexemeTrivia;
         if (isDirectlyAfterPendingToken)
-            m_pendingToken.flags |= TokenFlag::BeforeSpace;
+            m_pendingToken.flags |= TokenFlag::FollowedBySpace;
         m_wasLastLexemeTrivia = true;
 
         if (m_isCollectingTrailingTrivia)
@@ -231,8 +260,9 @@ private:
         else
             m_leadingTrivia.add(record);
 
-        // A line break is the last trailing trivia of the pending token, so we note the
-        // end of the line after we have added it.
+        // A line break ends its line. When a token stands on that line, the line break is
+        // the last trailing trivia of that token, so we note the end of the line after we
+        // have added the line break.
         //
         if (record->getKind() == LexemeKind::LineBreak)
             endLine();
@@ -247,11 +277,12 @@ private:
         flushPendingToken();
 
         // A token is preceded by space when the lexeme directly before it is trivia, or
-        // when it is the first token, for which `m_wasLastLexemeTrivia` starts out true.
+        // when it is the first token of its code block, for which `m_wasLastLexemeTrivia`
+        // is true as well.
         //
         TokenFlags flags = 0;
         if (m_wasLastLexemeTrivia)
-            flags |= TokenFlag::AfterSpace;
+            flags |= TokenFlag::PrecededBySpace;
         if (!m_hasTokenOnLine)
             flags |= TokenFlag::FirstOnLine;
 
@@ -311,7 +342,8 @@ private:
     ///
     bool m_isCollectingTrailingTrivia = false;
 
-    /// Was the lexeme that was added last trivia? True before any lexeme is added.
+    /// Was the lexeme that was added last trivia? True also before any lexeme is added,
+    /// and after the end of a code block.
     ///
     bool m_wasLastLexemeTrivia = true;
 
@@ -321,6 +353,21 @@ private:
 };
 
 } // namespace
+
+/// Check that the code blocks of `sourceUnit` are as `SourceUnit::codeBlocks` requires.
+///
+static void checkCodeBlocks(const SourceUnit& sourceUnit)
+{
+    const Index documentLength = sourceUnit.view->getContent().getLength();
+    Index previousEndOffset = 0;
+    for (const CodeBlock& codeBlock : sourceUnit.codeBlocks)
+    {
+        SLANG_RELEASE_ASSERT(Index(codeBlock.beginOffset) >= previousEndOffset);
+        SLANG_RELEASE_ASSERT(codeBlock.endOffset >= codeBlock.beginOffset);
+        SLANG_RELEASE_ASSERT(Index(codeBlock.endOffset) <= documentLength);
+        previousEndOffset = codeBlock.endOffset;
+    }
+}
 
 /// Get the offset in the document of `sourceUnit` at which the language directive of the
 /// source unit begins, or -1 when the source unit has no language directive.
@@ -340,6 +387,15 @@ static Index findLanguageDirectiveOffset(const SourceUnit& sourceUnit)
         documentText.begin() + firstCodeBlock.beginOffset,
         documentText.begin() + firstCodeBlock.endOffset);
 
+    // `findLanguageDirectiveLine` takes the bytes of a file, and skips a byte-order mark
+    // at their start. The text of a source view has no byte-order mark of its file,
+    // because the source manager removes it. A U+FEFF that the text still begins with is
+    // therefore a character of the source unit: it is an invalid token, and a source
+    // unit in which a token precedes the `#language` has no language directive.
+    //
+    if (firstCodeBlockText.startsWith(UnownedStringSlice::fromLiteral("\xEF\xBB\xBF")))
+        return -1;
+
     UnownedStringSlice languageDirectiveLine;
     if (!findLanguageDirectiveLine(firstCodeBlockText, languageDirectiveLine))
         return -1;
@@ -349,8 +405,12 @@ static Index findLanguageDirectiveOffset(const SourceUnit& sourceUnit)
 /// Divide `sourceUnit` into lexemes, and append the tokens that the lexemes make to
 /// `tokens`.
 ///
+/// `illFormedOffsets` holds the offsets in the document at which the sequences of bytes
+/// that are not well-formed UTF-8 begin, in ascending order.
+///
 static void scanTokens(
     const SourceUnit& sourceUnit,
+    const List<Index>& illFormedOffsets,
     TokenPool& pool,
     DiagnosticSink* sink,
     List<Token>& tokens)
@@ -360,27 +420,43 @@ static void scanTokens(
     const Index languageDirectiveOffset = findLanguageDirectiveOffset(sourceUnit);
     TokenListBuilder builder(pool, tokens);
 
-    // The text of the document before a code block, since the code block before it, is
-    // document text, which we add as one trivia lexeme. A document need not have text
-    // there, and a lexeme is never empty.
+    // A lexeme that holds bytes that are not well-formed UTF-8 is malformed. We add the
+    // lexemes in the order in which they stand, so one walk along `illFormedOffsets`
+    // finds the offsets that each lexeme holds: every offset before the end of a lexeme
+    // that an earlier lexeme did not hold is inside that lexeme.
+    //
+    Index illFormedOffsetIndex = 0;
+    auto addLexeme = [&](LexemeKind kind, Index beginOffset, Index endOffset, bool isMalformed)
+    {
+        while (illFormedOffsetIndex < illFormedOffsets.getCount())
+        {
+            if (illFormedOffsets[illFormedOffsetIndex] >= endOffset)
+                break;
+            isMalformed = true;
+            ++illFormedOffsetIndex;
+        }
+        builder.addLexeme(
+            kind,
+            documentText.subString(beginOffset, endOffset - beginOffset),
+            isMalformed,
+            documentLoc + beginOffset);
+    };
+
+    // The text between one code block and the next is document text, as is the text
+    // before the first code block and the text after the last. We add each such text as
+    // one trivia lexeme. A document need not have text at each of those places, and a
+    // trivia lexeme is never empty.
     //
     auto addDocumentText = [&](Index beginOffset, Index endOffset)
     {
         if (beginOffset == endOffset)
             return;
-        builder.addLexeme(
-            LexemeKind::DocumentText,
-            documentText.subString(beginOffset, endOffset - beginOffset),
-            false,
-            documentLoc + beginOffset);
+        addLexeme(LexemeKind::DocumentText, beginOffset, endOffset, /* isMalformed: */ false);
     };
 
     Index documentTextBeginOffset = 0;
     for (const CodeBlock& codeBlock : sourceUnit.codeBlocks)
     {
-        SLANG_RELEASE_ASSERT(Index(codeBlock.beginOffset) >= documentTextBeginOffset);
-        SLANG_RELEASE_ASSERT(codeBlock.endOffset >= codeBlock.beginOffset);
-        SLANG_RELEASE_ASSERT(Index(codeBlock.endOffset) <= documentText.getLength());
         addDocumentText(documentTextBeginOffset, codeBlock.beginOffset);
 
         // We give the scanner the rest of the code block each time, and not the rest of
@@ -403,15 +479,12 @@ static void scanTokens(
             else
                 lexeme = scanLexeme(restOfCodeBlock, loc, sink);
 
-            builder.addLexeme(lexeme.kind, lexeme.spelling, lexeme.isMalformed, loc);
-            offset += lexeme.spelling.getLength();
+            const Index endOffset = offset + lexeme.spelling.getLength();
+            addLexeme(lexeme.kind, offset, endOffset, lexeme.isMalformed);
+            offset = endOffset;
         }
 
-        // The end of a code block ends a line, whether or not a line break stands there,
-        // so that the document text after the code block is not trailing trivia of a
-        // token of the code block.
-        //
-        builder.endLine();
+        builder.endCodeBlock();
         documentTextBeginOffset = codeBlock.endOffset;
     }
     addDocumentText(documentTextBeginOffset, documentText.getLength());
@@ -426,12 +499,28 @@ TokenList lexSourceUnit(const SourceUnit& sourceUnit, TokenPool& pool, Diagnosti
 {
     SLANG_RELEASE_ASSERT(sourceUnit.view);
     SLANG_RELEASE_ASSERT(sink);
+    checkCodeBlocks(sourceUnit);
 
+    // The line starts come first, so that every diagnostic of the later phases names the
+    // line that the specification counts.
+    //
     setLineStarts(sourceUnit.view->getSourceFile());
-    reportIllFormedUTF8(sourceUnit.view->getContent(), sourceUnit.view->getRange().begin, sink);
 
+    // Scanning needs to know which bytes are not well-formed UTF-8, to mark the lexemes
+    // that hold them as malformed.
+    //
+    List<Index> illFormedOffsets;
+    findAndReportIllFormedUTF8(
+        sourceUnit.view->getContent(),
+        sourceUnit.view->getRange().begin,
+        sink,
+        illFormedOffsets);
+
+    // Bracket matching reads the flags that scanning gives each token, and the fixity of
+    // an operator depends on which `<` and `>` bracket matching makes angle brackets.
+    //
     TokenList tokenList;
-    scanTokens(sourceUnit, pool, sink, tokenList.tokens);
+    scanTokens(sourceUnit, illFormedOffsets, pool, sink, tokenList.tokens);
     matchBrackets(tokenList, pool, sink);
     assignOperatorFixity(tokenList, sink);
     return tokenList;

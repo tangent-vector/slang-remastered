@@ -8,9 +8,9 @@
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-lexeme-kinds.h"
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
-#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
-#include "slang-remastered/front-end/slang-remastered-source-loc-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-source-loc-names.h"
 
 namespace SlangRemastered
 {
@@ -31,12 +31,12 @@ struct ScannedLexeme
     ///
     UnownedStringSlice spelling;
 
-    /// Is the lexeme malformed?
+    /// Did the scanner find an error in the form of the lexeme?
     ///
-    /// A lexeme is *malformed* when the scanner reported an error about it, or would have
-    /// reported one to a sink that still takes lexical diagnostics. The spelling of a
-    /// malformed literal need not have the form of a literal, so code that computes the
-    /// value of a literal must not rely on that form.
+    /// The scanner finds such an error exactly when it reports an error about the lexeme,
+    /// or would report one to a sink that still takes lexical diagnostics. `lexer.md`
+    /// defines the term *malformed*, which also covers a lexeme that holds bytes that
+    /// are not well-formed UTF-8, and the scanner does not look for those.
     ///
     bool isMalformed = false;
 };
@@ -44,55 +44,69 @@ struct ScannedLexeme
 /// Scan the lexeme at the start of a text.
 ///
 /// The chapter on lexical structure of the specification, `spec/specification/lexical.md`,
-/// says which lexeme a text begins with. The scanner scans that lexeme for every kind
-/// of lexeme but two:
+/// says which lexeme a text begins with, and `scanLexeme` scans that lexeme. It never
+/// scans a lexeme of four kinds, and never one of the two kinds of angle bracket:
 ///
 /// - It scans no language directive. A language directive begins only at one place of a
 ///   source unit, which a caller finds with `findLanguageDirectiveLine`, and a caller
 ///   scans it with `scanLanguageDirective`. `scanLexeme` treats every `#` as an error.
-/// - It scans no angle bracket. It scans each `<` and `>` as an operator, and bracket
-///   matching later decides which of them are angle brackets.
+/// - It scans no angle bracket. It scans each `<` and `>` as an operator, because which
+///   of them are angle brackets depends on the tokens around them.
+/// - It scans no document text and no end-of-source-unit token, which are not made of
+///   the text of a code block.
 ///
-/// The scanner is total: every text that is not empty begins with a lexeme. Where the
-/// text begins with a character that begins no lexeme of the lexical grammar, the
-/// scanner reports an error and scans a lexeme of the kind `LexemeKind::Invalid`, which
-/// holds that character.
+/// The function is total: every text that is not empty begins with a lexeme. Where the
+/// text begins with no lexeme of the lexical grammar, the function reports an error and
+/// scans an *invalid token*, a lexeme of the kind `LexemeKind::Invalid`. An invalid token
+/// holds one character, or the bytes of one sequence that is the encoding of no
+/// character, or a `#` together with the identifier that follows it directly.
 ///
-/// `text` must not be empty. The scanner treats `text` as the rest of a source unit, or
+/// `text` must not be empty. The function treats `text` as the rest of a source unit, or
 /// of a code block of a source unit: the end of `text` ends every lexeme, and the
-/// scanner examines no byte outside `text`. `textLoc` is the source location of the
-/// first byte of `text`, from which the scanner computes the location of each
+/// function examines no byte outside `text`. `textLoc` is the source location of the
+/// first byte of `text`, from which the function computes the location of each
 /// diagnostic.
 ///
-/// The scanner takes `text` to be in the UTF-8 encoding. It reports no error for bytes
-/// that are not well-formed UTF-8, because `lexSourceUnit` reports those for a whole
-/// source unit before it scans. Such bytes are part of the comment or the text literal
-/// that they are inside, and outside those lexemes they make an `Invalid` lexeme.
+/// The function takes `text` to be in the UTF-8 encoding, and it reports no error for
+/// bytes that are not well-formed UTF-8: a caller that wants such bytes reported has to
+/// find them itself, with `decodeCharacter`. Such bytes are part of the comment or the
+/// text literal that they are inside, and outside those lexemes each sequence of them
+/// makes an invalid token.
 ///
-/// The scanner reports each diagnostic to `sink`, which must not be null, unless
+/// The function reports each diagnostic to `sink`, which must not be null, unless
 /// `shouldReportLexicalDiagnosticTo` is false for `sink`.
 ///
 ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticSink* sink);
 
 /// Scan the language directive at the start of a text.
 ///
-/// `text` must begin with the characters `#language`, and a caller passes the text that
-/// begins at the language-directive line of a source unit. The lexeme extends from the
-/// `#` to the end of the last word of the directive. The function reports an error when
-/// the directive does not consist of the words `slang` and `remastered`, and when
-/// anything but horizontal whitespace and a line comment follows the directive on its
-/// line. `textLoc` and `sink` are as for `scanLexeme`.
+/// `text` must begin with the characters `#language`, and the function treats it as the
+/// rest of a source unit or of a code block, as `scanLexeme` does. The lexeme extends
+/// from the `#` to the end of the last word of the directive. The function reports an
+/// error when the first two words of the directive are not `slang` and `remastered`, and
+/// an error when anything but horizontal whitespace and a line comment follows the
+/// second word on its line. `textLoc` and `sink` are as for `scanLexeme`.
 ///
 ScannedLexeme scanLanguageDirective(
     UnownedStringSlice text,
     SourceLoc textLoc,
     DiagnosticSink* sink);
 
+/// Get the length, in bytes, of the line break at the start of `text`.
+///
+/// Returns 0 when `text` does not begin with a line break. A carriage return with a line
+/// feed directly after it is one line break of two bytes, and every other line break is
+/// one byte.
+///
+Index getLineBreakLength(UnownedStringSlice text);
+
 /// Should the lexer report another diagnostic about the text of a source unit to `sink`?
 ///
 /// A text that is not source code, such as a binary file, can hold an error in almost
 /// every byte. The lexer therefore stops reporting diagnostics about the text of a source
-/// unit to a sink that holds more than 100 errors, whatever reported those errors.
+/// unit to a sink that holds more than 100 errors. The limit is on the errors of the
+/// sink, whatever reported them, and not on the errors of one source unit, because the
+/// lexer keeps no count of its own from one source unit to the next.
 ///
 bool shouldReportLexicalDiagnosticTo(DiagnosticSink* sink);
 

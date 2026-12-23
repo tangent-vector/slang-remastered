@@ -3,7 +3,7 @@
 
 ///
 /// This file declares the token dump of the remastered front end: a rendering of a list
-/// of tokens as text, for a person who is debugging the lexer and for tests of it.
+/// of tokens as text, for a person who is debugging the lexer.
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-token.h"
@@ -27,11 +27,13 @@ struct TokenDumpOptions
 /// - The index of the token in the list, after a `#`
 /// - The line and the column at which the token begins, as `sourceManager` reports them
 /// - The name of the kind of the token
-/// - The spelling of the token, between quotation marks, as `appendQuotedSpelling`
-///   writes it
+/// - The spelling of the token, between quotation marks. A quotation mark and a backslash
+///   have a backslash before them. A line feed, a carriage return and a horizontal tab
+///   are written as `\n`, `\r` and `\t`, and any other byte outside printable ASCII as
+///   `\x` and two hexadecimal digits.
 /// - `malformed`, when the token is malformed
-/// - A word for each of its flags: `after-space`, `before-space`, `first-on-line`,
-///   `last-on-line`
+/// - A word for each of its flags: `preceded-by-space`, `followed-by-space`,
+///   `first-on-line`, `last-on-line`
 /// - Its fixity, when it has one: `prefix`, `infix`, or `postfix`
 /// - Its depth, as `depth=` and a number
 /// - The index of the bracket that it matches, when it has one, as `match=#` and a number
@@ -49,14 +51,5 @@ void dumpTokens(
     SourceManager* sourceManager,
     const TokenDumpOptions& options,
     StringBuilder& builder);
-
-/// Append `spelling` to `builder`, between quotation marks, as text that shows every
-/// byte of the spelling in printable ASCII.
-///
-/// A quotation mark and a backslash get a backslash before them. A line feed, a carriage
-/// return and a horizontal tab are written as `\n`, `\r` and `\t`. Any other byte outside
-/// printable ASCII is written as `\x` and two hexadecimal digits.
-///
-void appendQuotedSpelling(StringBuilder& builder, UnownedStringSlice spelling);
 
 } // namespace SlangRemastered

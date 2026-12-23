@@ -71,7 +71,7 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 ## Dependencies
 
 - [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
-- The compiler also supplies `source/slang/slang-diagnostic-infos.h` and `source/slang/slang-diagnostic-infos.cpp`, which declare and define the `DiagnosticInfo` object of each diagnostic: the front end may include the header, and `CMakeLists.txt` in this directory compiles the source file again, into the executable of the unit tests.
+- The compiler also supplies `source/slang/slang-diagnostic-infos.h` and `source/slang/slang-diagnostic-infos.cpp`, which declare and define the `DiagnosticInfo` object of each diagnostic: the front end may include the header, and `CMakeLists.txt` in this directory compiles the source file again, into the executable of the unit tests and into the dump tool.
   The compiler supplies `slang-fiddle-output` as well: a target that links it gets the include directory of the code that `slang-fiddle` generates from the `.h` and `.cpp` files of `source/slang/`, and the build generates that code before it compiles the target.
 - The compiler supplies its Lua catalog of diagnostics as well, which is `source/slang/slang-diagnostics.lua`, and two Lua files beside it: `slang-diagnostics-helpers.lua`, which processes the definitions of the catalog, and `slang-rich-diagnostics.h.lua`, which returns the processed definitions to a text template.
   The build generates the [diagnostic structs](front-end/front-end.md#diagnostics) of the remastered front end from them.
@@ -96,7 +96,7 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 
 `CMakeLists.txt` in this directory registers up to ten tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
-`slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
+`slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, and checks that the lexer finishes on each file and that the token list of each file holds the whole text of the file, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
 `slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle` rejects a file that invokes the `FIDDLE()` macro when the tool runs with the `--templates-only` option, with which the build generates code for the front end and for its unit tests.
 [The front end's description](front-end/front-end.md#generated-code) says what that rejection is for.
 Five tests run the script `extras/check-remastered-front-end-uses.py` or the tests of that script, and CMake registers them only where it finds a Python interpreter of at least the version that the script needs:
@@ -149,7 +149,7 @@ The unit tests of the front end therefore have an executable of their own.
 The executable links the front end, the `unit-test` library, and the two libraries that the target of the front end links, `core` and `compiler-core`.
 It also links three targets that stand for code that `slang-fiddle` generates: `slang-fiddle-output`, which the compiler supplies, and the two targets that stand for the [generated files](front-end/front-end.md#generated-code) of the front end and of its unit tests.
 Because of `slang-fiddle-output`, the build runs `slang-fiddle` over the `.h` and `.cpp` files of `source/slang/`, the legacy front end's included, before it compiles the executable.
-`source/slang/slang-diagnostic-infos.cpp` is the only file of `source/slang/` that the build compiles into the executable.
+`source/slang/slang-diagnostic-infos.cpp` is the only file of `source/slang/` that the build compiles into the executable, and the same holds for the dump tool.
 That file defines the `DiagnosticInfo` objects, which [the front end may refer to](front-end/front-end.md#what-the-front-end-may-use), and the executable links no compiler library that would supply the definitions.
 [The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
 

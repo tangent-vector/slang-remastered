@@ -156,9 +156,9 @@
 /// among the generated files of the build.
 ///
 
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
-#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
-#include "slang-remastered/front-end/slang-remastered-source-loc-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-source-loc-names.h"
 
 namespace SlangRemastered
 {

@@ -9,10 +9,12 @@
 /// The representation separates what many lexemes share from what belongs to one place in
 /// a source unit:
 ///
-/// - A *record* holds what is the same for every lexeme or token that looks alike: a
-///   `LexemeRecord` holds a kind and a spelling, and a `TokenRecord` holds the record of
-///   a token's own lexeme together with the records of the trivia around it. A
-///   `TokenPool` creates the records and owns them, and a record never changes.
+/// - A *record* holds what does not depend on where a lexeme or a token stands. A
+///   `LexemeRecord` holds a kind, a spelling, and whether the lexeme is malformed, and
+///   all the lexemes of a pool that agree in those three share one record. A
+///   `TokenRecord` holds the record of a token's own lexeme together with the records of
+///   the trivia around it, and each token has a record of its own. A `TokenPool` creates
+///   the records and owns them, and a record never changes.
 /// - An *occurrence* is a record at a source location: a `Lexeme` or a `Token`. An
 ///   occurrence is a small value that code copies freely, and it is valid for as long as
 ///   the pool that owns its record.
@@ -23,8 +25,8 @@
 ///
 
 #include "slang-remastered/front-end/lexer/slang-remastered-lexeme-kinds.h"
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
-#include "slang-remastered/front-end/slang-remastered-source-loc-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-source-loc-names.h"
 
 #include <type_traits>
 
@@ -35,10 +37,10 @@ class TokenPool;
 
 /// What every lexeme of one kind, one spelling, and one malformedness shares.
 ///
-/// A `TokenPool` holds one record for each such combination that it has been asked for,
-/// so two lexemes of that pool are alike in all three when they have the same record. In
-/// particular, two identifiers of one pool have the same name when they have the same
-/// record.
+/// A `TokenPool` holds exactly one record for each such combination that it has been
+/// asked for, so two lexemes of one pool that are alike in all three have the same
+/// record. In particular, two identifiers of one pool have the same name exactly when
+/// they have the same record, so code can compare the records in place of the names.
 ///
 class LexemeRecord
 {
@@ -54,8 +56,10 @@ public:
     ///
     UnownedStringSlice getSpelling() const { return m_spelling; }
 
-    /// Are the lexemes of this record malformed, as `ScannedLexeme::isMalformed` defines
-    /// the term?
+    /// Are the lexemes of this record malformed, as `lexer.md` defines the term?
+    ///
+    /// The spelling of a malformed literal need not have the form of a literal, so code
+    /// that computes the value of a literal must not rely on that form.
     ///
     bool isMalformed() const { return m_isMalformed; }
 
@@ -84,7 +88,12 @@ struct Lexeme
     ///
     SourceLoc loc;
 
+    /// Get the kind of the lexeme.
+    ///
     LexemeKind getKind() const { return record->getKind(); }
+
+    /// Get the spelling of the lexeme.
+    ///
     UnownedStringSlice getSpelling() const { return record->getSpelling(); }
 
     /// Get the source range of the lexeme, from its first byte up to, but not including,
@@ -93,23 +102,25 @@ struct Lexeme
     SourceRange getRange() const { return SourceRange(loc, loc + getSpelling().getLength()); }
 };
 
-/// What every token with one raw lexeme and the same trivia around it shares.
+/// The lexemes of one token: its raw lexeme, and the trivia around it.
 ///
 /// The *raw lexeme* of a token is the token's own lexeme, without the trivia around it.
+/// A pool creates a record for each token, and does not look for an earlier record with
+/// the same lexemes, so two tokens that look alike have two records.
 ///
 class TokenRecord
 {
 public:
-    /// Get the record of the raw lexeme of the tokens of this record.
+    /// Get the record of the raw lexeme of the token of this record.
     ///
     const LexemeRecord* getRawLexeme() const { return m_rawLexeme; }
 
-    /// Get the records of the leading trivia of the tokens of this record, in the order
+    /// Get the records of the leading trivia of the token of this record, in the order
     /// in which the trivia stand in the source unit.
     ///
     ConstArrayView<const LexemeRecord*> getLeadingTrivia() const { return m_leadingTrivia; }
 
-    /// Get the records of the trailing trivia of the tokens of this record, in the order
+    /// Get the records of the trailing trivia of the token of this record, in the order
     /// in which the trivia stand in the source unit.
     ///
     ConstArrayView<const LexemeRecord*> getTrailingTrivia() const { return m_trailingTrivia; }
@@ -149,6 +160,10 @@ class TriviaList
 public:
     /// The position of an iteration over a trivia list.
     ///
+    /// Two positions of one list are equal when they refer to the same record. The
+    /// position that `end` returns has no source location, so `loc` takes no part in the
+    /// comparison.
+    ///
     struct Iterator
     {
         Lexeme operator*() const { return Lexeme{*record, loc}; }
@@ -162,7 +177,12 @@ public:
 
         bool operator!=(const Iterator& other) const { return record != other.record; }
 
+        /// The place in the list of the record of the lexeme at this position.
+        ///
         const LexemeRecord* const* record;
+
+        /// The source location of the first byte of the lexeme at this position.
+        ///
         SourceLoc loc;
     };
 
@@ -174,8 +194,16 @@ public:
     {
     }
 
+    /// Get the position of the first lexeme of the list, for a range-based `for` loop.
+    ///
     Iterator begin() const { return Iterator{m_records.begin(), m_loc}; }
+
+    /// Get the position after the last lexeme of the list, which has no source location.
+    ///
     Iterator end() const { return Iterator{m_records.end(), SourceLoc()}; }
+
+    /// Get the number of lexemes of the list.
+    ///
     Index getCount() const { return m_records.getCount(); }
 
 private:
@@ -185,7 +213,8 @@ private:
 
 /// The facts about the space around a token that the rules of the language read.
 ///
-/// The section "Spacing" of the chapter on lexical structure defines the four terms.
+/// The section "Spacing" of the chapter on lexical structure defines the four terms, and
+/// gives the end-of-source-unit token all four flags.
 ///
 using TokenFlags = uint8_t;
 struct TokenFlag
@@ -193,14 +222,14 @@ struct TokenFlag
     enum Enum : TokenFlags
     {
         /// The token is preceded by space: the lexeme before it is trivia, or the token is
-        /// the first of its source unit.
+        /// the first of its code block.
         ///
-        AfterSpace = 1 << 0,
+        PrecededBySpace = 1 << 0,
 
         /// The token is followed by space: the lexeme after it is trivia, or the token is
-        /// the last of its source unit before the end-of-source-unit token.
+        /// the last of its code block.
         ///
-        BeforeSpace = 1 << 1,
+        FollowedBySpace = 1 << 1,
 
         /// No token stands between the start of the token's line and the token.
         ///
@@ -228,8 +257,12 @@ enum class OperatorFixity : uint8_t
     Postfix,
 };
 
-/// One token of a source unit: a token record at a source location, with the facts about
-/// the place of the token that the parser reads.
+/// One token of a source unit: a token record at a source location, with the flags that
+/// describe the space around the token and the fixity of the token.
+///
+/// A `Token` is what the chapter on lexical structure calls a *token with trivia*: it
+/// holds the trivia around its raw lexeme. The members that give a kind, a spelling, a
+/// source location or a source range describe the raw lexeme alone.
 ///
 struct Token
 {
@@ -249,9 +282,20 @@ struct Token
     ///
     OperatorFixity fixity = OperatorFixity::None;
 
+    /// Get the kind of the raw lexeme of the token.
+    ///
     LexemeKind getKind() const { return record->getRawLexeme()->getKind(); }
+
+    /// Get the spelling of the raw lexeme of the token.
+    ///
     UnownedStringSlice getSpelling() const { return record->getRawLexeme()->getSpelling(); }
+
+    /// Is the raw lexeme of the token malformed?
+    ///
     bool isMalformed() const { return record->getRawLexeme()->isMalformed(); }
+
+    /// Does the token have the flag `flag`?
+    ///
     bool hasFlag(TokenFlag::Enum flag) const { return (flags & flag) != 0; }
 
     /// Get the raw lexeme of the token.
@@ -278,6 +322,14 @@ struct Token
         return TriviaList(record->getTrailingTrivia(), loc + getSpelling().getLength());
     }
 };
+
+//
+// A list of tokens holds a `Token` for each token of a source unit, and code copies
+// occurrences freely, so the two types have to stay cheap to copy. The bound on the size
+// of a `Token` is the size of a pointer, a source location, and the flags and the fixity
+// with their padding. A change that needs more room in a `Token` can raise the bound,
+// and should first consider whether the new fact belongs in the `TokenRecord`.
+//
 
 static_assert(std::is_trivially_copyable_v<Lexeme>);
 static_assert(std::is_trivially_copyable_v<Token>);
@@ -306,10 +358,11 @@ public:
         UnownedStringSlice spelling,
         bool isMalformed = false);
 
-    /// Create a record for the tokens with the given raw lexeme and trivia.
+    /// Create a record for a token with the given raw lexeme and trivia.
     ///
-    /// Every record must be one that this pool created. The pool copies the two lists,
-    /// so a caller can change them after the call.
+    /// Each call creates a record. Every lexeme record must be one that this pool
+    /// created. The pool copies the two lists, so a caller can change them after the
+    /// call.
     ///
     const TokenRecord* createTokenRecord(
         const LexemeRecord* rawLexeme,
@@ -357,9 +410,10 @@ inline constexpr TokenIndex kNoToken = -1;
 
 /// The tokens of a source unit, in the order in which they stand in it.
 ///
-/// The three lists have one entry for each token. The last token of a list that
-/// `lexSourceUnit` returns has the kind `LexemeKind::EndOfSourceUnit`, and no other token
-/// has that kind.
+/// `tokens` has one entry for each token. Once `matchBrackets` has run, the other two
+/// lists have one entry for each token as well, and before that they are empty. The
+/// last token of a list that `lexSourceUnit` returns has the kind
+/// `LexemeKind::EndOfSourceUnit`, and no other token has that kind.
 ///
 struct TokenList
 {

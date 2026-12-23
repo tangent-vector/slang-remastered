@@ -2,10 +2,10 @@
 
 //
 // This file tests the declarations of `slang-remastered-lexeme-kinds.h`:
-// `LexemeKindRange::contains`, the ranges and the descriptions that the build generates
-// from the schema `../front-end/lexer/slang-remastered-lexeme-defs.lua`, and the
-// assertions with which the declarations reject arguments outside their contracts. The
-// tests name kinds and classes of the schema and repeat its descriptions, so a change
+// `LexemeKindRange::contains`, the ranges, the descriptions and the names that the build
+// generates from the schema `../front-end/lexer/slang-remastered-lexeme-defs.lua`, and
+// the assertions with which the declarations reject arguments outside their contracts.
+// The tests name kinds and classes of the schema and repeat its descriptions, so a change
 // that alters one of those in the schema alters this file as well.
 //
 
@@ -16,6 +16,7 @@
 #include <string.h>
 
 using SlangRemastered::getLexemeKindDescription;
+using SlangRemastered::getLexemeKindName;
 using SlangRemastered::LexemeKind;
 using SlangRemastered::LexemeKindRange;
 namespace LexemeClasses = SlangRemastered::LexemeClasses;
@@ -42,11 +43,12 @@ SLANG_UNIT_TEST(lexemeKindRangeContainsItsKindsAndNoOthers, NoRenderApi)
 }
 
 // The test `generatedLexemeClassesContainTheirKinds` checks the ranges that the build
-// generates for the classes `Whitespace`, `Comment` and `Trivia`. `Whitespace` contains
-// the kinds `HorizontalSpace` and `LineBreak`, `Comment` contains the kinds `LineComment`
-// and `DocLineComment`, and neither contains a kind of the other. `Trivia` contains all
-// four kinds, which the schema defines inside it. No generated range contains
-// `LexemeKind::Count`.
+// generates for the classes `Whitespace`, `Comment` and `Trivia`, on some of the kinds of
+// each. `Whitespace` contains the kinds `HorizontalSpace` and `LineBreak`. `Comment`
+// contains four kinds, of which the test checks `LineComment` and `DocLineComment`.
+// Neither class contains one of those kinds of the other. `Trivia` contains the kinds of
+// both classes, which the schema defines inside it, and the test checks those four. No
+// generated range contains `LexemeKind::Count`.
 //
 SLANG_UNIT_TEST(generatedLexemeClassesContainTheirKinds, NoRenderApi)
 {
@@ -86,6 +88,15 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
             "documentation line comment") == 0);
 }
 
+// The test `lexemeKindsHaveTheirNames` checks that the names of two kinds are the names
+// of their enumerators, which are the names that the schema gives the kinds.
+//
+SLANG_UNIT_TEST(lexemeKindsHaveTheirNames, NoRenderApi)
+{
+    SLANG_CHECK(strcmp(getLexemeKindName(LexemeKind::HorizontalSpace), "HorizontalSpace") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindName(LexemeKind::DocLineComment), "DocLineComment") == 0);
+}
+
 /// Report whether the given call fails a release assertion.
 ///
 /// A release assertion that fails throws an exception whose type derives from
@@ -107,7 +118,8 @@ static bool doesCallFailReleaseAssertion(const Call& call)
 }
 
 // The test `lexemeKindDeclarationsRejectArgumentsOutsideTheirContracts` checks the
-// assertions of the constructor of `LexemeKindRange` and of `getLexemeKindDescription`.
+// assertions of the constructor of `LexemeKindRange`, of `getLexemeKindDescription`, and
+// of `getLexemeKindName`.
 // One assertion alone rejects each of its three calls of the constructor, in the order of
 // the assertions. The first call passes a value above `LexemeKind::Count`, and not
 // `Count` itself, because the third assertion would reject `Count` as well. The third
@@ -124,4 +136,5 @@ SLANG_UNIT_TEST(lexemeKindDeclarationsRejectArgumentsOutsideTheirContracts, NoRe
         [=] { LexemeKindRange(LexemeKind::LineBreak, kindCountFromLineBreak + 1); }));
 
     SLANG_CHECK(doesCallFailReleaseAssertion([] { getLexemeKindDescription(LexemeKind::Count); }));
+    SLANG_CHECK(doesCallFailReleaseAssertion([] { getLexemeKindName(LexemeKind::Count); }));
 }

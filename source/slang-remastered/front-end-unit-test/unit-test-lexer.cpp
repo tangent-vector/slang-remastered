@@ -4,12 +4,41 @@
 // This file tests the lexer of the remastered front end, through `lexSourceUnit`, which
 // `slang-remastered-lexer.h` declares.
 //
-// Each check lexes a text and compares one aspect of the token list, or of the
+// Most checks lex a text and compare one aspect of the token list, or of the
 // diagnostics, with a string that the check states. A function of the first part of
 // this file renders one aspect as such a string, and the comment on the function gives
-// its form. The tests of the second part are grouped by the phases of the lexer, and
-// each group follows the rules of the chapter on lexical structure of the specification,
-// `spec/specification/lexical.md`.
+// its form. The tests of the second part are grouped under headings that follow the
+// sections of the chapter on lexical structure of the specification,
+// `spec/specification/lexical.md`, whose rules they check.
+//
+// A check names a diagnostic by its diagnostic ID. The tests use the following IDs:
+//
+// | ID    | Diagnostic                                        |
+// |-------|---------------------------------------------------|
+// | 10000 | Illegal character                                 |
+// | 10001 | Illegal character literal                         |
+// | 10003 | Invalid digit for the radix of a literal          |
+// | 10004 | End of file in a literal                          |
+// | 10005 | Line break in a literal                           |
+// | 10006 | Invalid UTF-8 byte sequence                       |
+// | 10007 | Invalid escape sequence                           |
+// | 10008 | `\x` without two hexadecimal digits               |
+// | 10014 | Unterminated block comment                        |
+// | 10015 | `/*` inside a block comment (a warning)           |
+// | 10016 | Leading zero in an integer literal                |
+// | 10017 | The language that this front end implements (a note) |
+// | 10018 | Misplaced `#language` directive                   |
+// | 10019 | Infix operator run                                |
+// | 10020 | Unmatched closing bracket                         |
+// | 10021 | Unclosed bracket                                  |
+// | 10022 | Unmatched angle bracket                           |
+// | 10023 | Missing digits in an integer literal              |
+// | 10024 | Unknown directive                                 |
+// | 15102 | Expected a word in a directive                    |
+// | 15103 | Unexpected tokens after a directive               |
+// | 15207 | Unknown language version                          |
+// | 15208 | Unknown language                                  |
+// | 39999 | Invalid floating-point literal                    |
 //
 
 #include "slang-remastered/front-end/lexer/slang-remastered-lexer.h"
@@ -26,6 +55,10 @@ namespace
 //
 
 /// A text that the lexer has lexed, with everything that owns a part of the result.
+///
+/// The source manager decodes a text as UTF-16 when the text has an even number of bytes
+/// and holds a NUL byte, so the lexer receives a text with a NUL byte as it is written
+/// only when the text has an odd number of bytes.
 ///
 struct LexedText
 {
@@ -86,10 +119,10 @@ void appendLexeme(StringBuilder& builder, const LexemeRecord* record)
     builder.appendChar(')');
 }
 
-/// Get the tokens of `text`, each as `appendLexeme` writes its raw lexeme, with a space
-/// between two tokens, and without the end-of-source-unit token.
+/// Render the tokens of `text`, each as `appendLexeme` writes its raw lexeme, with a
+/// space between two tokens, and without the end-of-source-unit token.
 ///
-String getTokens(UnownedStringSlice text)
+String renderTokens(UnownedStringSlice text)
 {
     const LexedText lexed(text);
     StringBuilder builder;
@@ -119,11 +152,11 @@ void appendTriviaKinds(StringBuilder& builder, ConstArrayView<const LexemeRecord
     builder.appendChar(']');
 }
 
-/// Get the tokens of `lexed` with their trivia: each token as the kinds of its leading
+/// Render the tokens of `lexed` with their trivia: each token as the kinds of its leading
 /// trivia, its raw lexeme, and the kinds of its trailing trivia, with a space between two
 /// tokens. The end-of-source-unit token is included.
 ///
-String getTokensWithTrivia(const LexedText& lexed)
+String renderTokensWithTrivia(const LexedText& lexed)
 {
     StringBuilder builder;
     for (const Token& token : lexed.tokenList.tokens)
@@ -137,17 +170,19 @@ String getTokensWithTrivia(const LexedText& lexed)
     return builder.produceString();
 }
 
-String getTokensWithTrivia(UnownedStringSlice text)
+/// Render the tokens of `text` with their trivia, lexed as a plain source file.
+///
+String renderTokensWithTrivia(UnownedStringSlice text)
 {
-    return getTokensWithTrivia(LexedText(text));
+    return renderTokensWithTrivia(LexedText(text));
 }
 
-/// Get the flags of the tokens of `text`: each token as its spelling, a colon, and a
-/// letter for each of its flags, in the order `A` for `AfterSpace`, `B` for
-/// `BeforeSpace`, `F` for `FirstOnLine` and `L` for `LastOnLine`. The
+/// Render the flags of the tokens of `text`: each token as its spelling, a colon, and a
+/// letter for each of its flags, in the order `p` for `PrecededBySpace`, `f` for
+/// `FollowedBySpace`, `F` for `FirstOnLine` and `L` for `LastOnLine`. The
 /// end-of-source-unit token is left out.
 ///
-String getFlags(UnownedStringSlice text)
+String renderFlags(UnownedStringSlice text)
 {
     const LexedText lexed(text);
     StringBuilder builder;
@@ -157,10 +192,10 @@ String getFlags(UnownedStringSlice text)
             builder.appendChar(' ');
         builder.append(token.getSpelling());
         builder.appendChar(':');
-        if (token.hasFlag(TokenFlag::AfterSpace))
-            builder.appendChar('A');
-        if (token.hasFlag(TokenFlag::BeforeSpace))
-            builder.appendChar('B');
+        if (token.hasFlag(TokenFlag::PrecededBySpace))
+            builder.appendChar('p');
+        if (token.hasFlag(TokenFlag::FollowedBySpace))
+            builder.appendChar('f');
         if (token.hasFlag(TokenFlag::FirstOnLine))
             builder.appendChar('F');
         if (token.hasFlag(TokenFlag::LastOnLine))
@@ -169,11 +204,11 @@ String getFlags(UnownedStringSlice text)
     return builder.produceString();
 }
 
-/// Get the fixities of the operator tokens of `text`: each operator token as its
+/// Render the fixities of the operator tokens of `text`: each operator token as its
 /// spelling, a colon, and its fixity. Every other token is left out, and the function
 /// returns `fixity on a token that is no operator` when such a token has a fixity.
 ///
-String getFixities(UnownedStringSlice text)
+String renderFixities(UnownedStringSlice text)
 {
     const LexedText lexed(text);
     StringBuilder builder;
@@ -208,11 +243,11 @@ String getFixities(UnownedStringSlice text)
     return builder.produceString();
 }
 
-/// Get the bracket structure of `text`: each token as its spelling, an `@`, and its
+/// Render the bracket structure of `text`: each token as its spelling, an `@`, and its
 /// depth, followed for a matched bracket by `=` and the index of its match. The
 /// end-of-source-unit token is left out.
 ///
-String getBrackets(UnownedStringSlice text)
+String renderBrackets(UnownedStringSlice text)
 {
     const LexedText lexed(text);
     StringBuilder builder;
@@ -241,25 +276,25 @@ bool isDigit(char byte)
     return byte >= '0' && byte <= '9';
 }
 
-/// Get the codes of the diagnostics that `sink` holds, in the order in which they were
-/// reported, with a space between two codes.
+/// Get the diagnostic IDs of the diagnostics that `sink` holds, in the order in which
+/// they were reported, with a space between two IDs.
 ///
-String getDiagnosticCodes(const DiagnosticSink& sink)
+String getDiagnosticIDs(const DiagnosticSink& sink)
 {
-    // A sink writes the code of a diagnostic in one of two forms: as `[E10016]` for a
+    // A sink writes the ID of a diagnostic in one of two forms: as `[E10016]` for a
     // diagnostic with a diagnostic struct, whatever its severity, and as `error 10007:`
     // or `warning 10007:` for a diagnostic of a C++ catalog. We look for the text that
     // comes before the digits in each form.
     //
-    static const char* const kTextsBeforeCode[] = {"[E", "error ", "warning "};
+    static const char* const kTextsBeforeID[] = {"[E", "error ", "warning "};
     const UnownedStringSlice output = sink.outputBuffer.getUnownedSlice();
     StringBuilder builder;
     for (Index offset = 0; offset < output.getLength(); ++offset)
     {
         const UnownedStringSlice rest = output.tail(offset);
-        for (const char* textBeforeCode : kTextsBeforeCode)
+        for (const char* textBeforeID : kTextsBeforeID)
         {
-            const UnownedStringSlice prefix(textBeforeCode);
+            const UnownedStringSlice prefix(textBeforeID);
             if (!rest.startsWith(prefix))
                 continue;
 
@@ -278,9 +313,12 @@ String getDiagnosticCodes(const DiagnosticSink& sink)
     return builder.produceString();
 }
 
-String getDiagnosticCodes(UnownedStringSlice text)
+/// Get the diagnostic IDs of the diagnostics that the lexer reports for `text`, lexed
+/// as a plain source file.
+///
+String getDiagnosticIDs(UnownedStringSlice text)
 {
-    return getDiagnosticCodes(LexedText(text).sink);
+    return getDiagnosticIDs(LexedText(text).sink);
 }
 
 /// Do the spellings of the lexemes of the token list of `text`, one after another, make
@@ -325,7 +363,8 @@ void checkEqual(
 
 /// Check that `function`, applied to the string literal `text`, returns `expected`.
 ///
-/// The text is the whole of the literal, so it can hold NUL bytes.
+/// The text is the whole of the literal, so it can hold NUL bytes, with the restriction
+/// that `LexedText` documents.
 ///
 #define CHECK_LEXER(function, text, expected)            \
     checkEqual(                                          \
@@ -339,11 +378,17 @@ void checkEqual(
 // # Trivia and Tokens With Trivia
 //
 
+// The test `lexerAttachesTriviaToTokens` checks that each trivia lexeme is leading or
+// trailing trivia of the token that the section "Associating Trivia With Tokens" gives
+// it to.
+//
 SLANG_UNIT_TEST(lexerAttachesTriviaToTokens, NoRenderApi)
 {
-    CHECK_LEXER(getTokensWithTrivia, "", "[]EndOfSourceUnit()[]");
+    // Trivia on the line of a token, after the token, trail it.
+    //
+    CHECK_LEXER(renderTokensWithTrivia, "", "[]EndOfSourceUnit()[]");
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "a b",
         "[]Identifier(a)[HorizontalSpace] []Identifier(b)[] []EndOfSourceUnit()[]");
 
@@ -351,12 +396,12 @@ SLANG_UNIT_TEST(lexerAttachesTriviaToTokens, NoRenderApi)
     // trivia of the next line lead the next token.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "a // c\n  b",
         "[]Identifier(a)[HorizontalSpace,LineComment,LineBreak] "
         "[HorizontalSpace]Identifier(b)[] []EndOfSourceUnit()[]");
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "a\n\n// x\nb",
         "[]Identifier(a)[LineBreak] [LineBreak,LineComment,LineBreak]Identifier(b)[] "
         "[]EndOfSourceUnit()[]");
@@ -365,7 +410,7 @@ SLANG_UNIT_TEST(lexerAttachesTriviaToTokens, NoRenderApi)
     // the trailing trivia go on after it.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "a /* c\n */ b",
         "[]Identifier(a)[HorizontalSpace,BlockComment,HorizontalSpace] []Identifier(b)[] "
         "[]EndOfSourceUnit()[]");
@@ -373,81 +418,106 @@ SLANG_UNIT_TEST(lexerAttachesTriviaToTokens, NoRenderApi)
     // The trivia after the last token's line lead the end-of-source-unit token.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         " // only\n",
         "[HorizontalSpace,LineComment,LineBreak]EndOfSourceUnit()[]");
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "a // c",
         "[]Identifier(a)[HorizontalSpace,LineComment] []EndOfSourceUnit()[]");
 }
 
+// The test `lexerScansWhitespaceAndComments` checks the kind and the extent of each
+// whitespace and comment lexeme, and the diagnostics about block comments.
+//
 SLANG_UNIT_TEST(lexerScansWhitespaceAndComments, NoRenderApi)
 {
     // A line feed, a carriage return, and a carriage return with a line feed are one line
     // break each, and a line feed with a carriage return after it is two.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "\n\r\r\n",
         "[LineBreak,LineBreak,LineBreak]EndOfSourceUnit()[]");
-    CHECK_LEXER(getTokensWithTrivia, " \t ", "[HorizontalSpace]EndOfSourceUnit()[]");
+
+    // A run of spaces and horizontal tabs is one lexeme.
+    //
+    CHECK_LEXER(renderTokensWithTrivia, " \t ", "[HorizontalSpace]EndOfSourceUnit()[]");
 
     // Exactly three slashes begin a documentation line comment.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "//a\n///b\n////c",
         "[LineComment,LineBreak,DocLineComment,LineBreak,LineComment]EndOfSourceUnit()[]");
 
     // `/**/` and a comment that begins with `/***` are ordinary block comments.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "/**//** d *//*** e *//* f */",
         "[BlockComment,DocBlockComment,BlockComment,BlockComment]EndOfSourceUnit()[]");
-    CHECK_LEXER(getDiagnosticCodes, "/**//** d *//*** e *//* f */", "");
+    CHECK_LEXER(getDiagnosticIDs, "/**//** d *//*** e *//* f */", "");
 
     // A comment wins over the operators `/` and `/=`.
     //
-    CHECK_LEXER(getTokens, "a//=b\nc/*=*/d", "Identifier(a) Identifier(c) Identifier(d)");
+    CHECK_LEXER(renderTokens, "a//=b\nc/*=*/d", "Identifier(a) Identifier(c) Identifier(d)");
 
-    // Block comments do not nest, and a block comment that is left open covers the rest
-    // of the text.
+    // Block comments do not nest, so the lexer warns about a `/*` inside one, unless its
+    // asterisk begins the `*/` that ends the comment. A block comment that is left open
+    // covers the rest of the text.
     //
-    CHECK_LEXER(getDiagnosticCodes, "/* /* */", "10015");
-    CHECK_LEXER(getTokensWithTrivia, "/* a\nb", "[BlockComment!]EndOfSourceUnit()[]");
-    CHECK_LEXER(getDiagnosticCodes, "/* a\nb", "10014");
-    CHECK_LEXER(getDiagnosticCodes, "/*/", "10014");
+    CHECK_LEXER(getDiagnosticIDs, "/* /* */", "10015");
+    CHECK_LEXER(getDiagnosticIDs, "/* a /*/", "");
+    CHECK_LEXER(
+        renderTokensWithTrivia,
+        "/*/*/a",
+        "[BlockComment]Identifier(a)[] []EndOfSourceUnit()[]");
+    CHECK_LEXER(renderTokensWithTrivia, "/* a\nb", "[BlockComment!]EndOfSourceUnit()[]");
+    CHECK_LEXER(getDiagnosticIDs, "/* a\nb", "10014");
+    CHECK_LEXER(getDiagnosticIDs, "/*/", "10014");
 }
 
 //
 // # Tokens
 //
 
+// The test `lexerScansIdentifiers` checks that the lexer tells an identifier from the
+// punctuation `_`.
+//
 SLANG_UNIT_TEST(lexerScansIdentifiers, NoRenderApi)
 {
+    // An identifier is a letter or an underscore, and then letters, digits, and
+    // underscores.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "a a1 _a __ _1 Ab_9",
         "Identifier(a) Identifier(a1) Identifier(_a) Identifier(__) Identifier(_1) "
         "Identifier(Ab_9)");
 
     // A lone underscore is punctuation, and not an identifier.
     //
-    CHECK_LEXER(getTokens, "_ _._", "Underscore(_) Underscore(_) Dot(.) Underscore(_)");
+    CHECK_LEXER(renderTokens, "_ _._", "Underscore(_) Underscore(_) Dot(.) Underscore(_)");
 }
 
+// The test `lexerScansPunctuationAndOperators` checks that each spelling of the
+// productions `Punctuation` and `Operator` makes a token of its kind, and that the
+// longest spelling wins.
+//
 SLANG_UNIT_TEST(lexerScansPunctuationAndOperators, NoRenderApi)
 {
+    // The three checks hold every spelling of the two productions but the angle brackets
+    // and the underscore, which other tests cover.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "( ) [ ] { } ; : , . -> => @ = ? $ $$",
         "OpenParenthesis(() CloseParenthesis()) OpenSquareBracket([) CloseSquareBracket(]) "
         "OpenCurlyBrace({) CloseCurlyBrace(}) Semicolon(;) Colon(:) Comma(,) Dot(.) Arrow(->) "
         "DoubleArrow(=>) At(@) Equals(=) QuestionMark(?) Dollar($) DollarDollar($$)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "+ - * / % ! ~ & | ^ < > <= >= == != && || << >> ++ --",
         "Plus(+) Minus(-) Asterisk(*) Slash(/) Percent(%) ExclamationMark(!) Tilde(~) "
         "Ampersand(&) Pipe(|) Caret(^) LessThan(<) GreaterThan(>) LessThanEquals(<=) "
@@ -455,7 +525,7 @@ SLANG_UNIT_TEST(lexerScansPunctuationAndOperators, NoRenderApi)
         "AmpersandAmpersand(&&) PipePipe(||) LessThanLessThan(<<) GreaterThanGreaterThan(>>) "
         "PlusPlus(++) MinusMinus(--)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "+= -= *= /= %= &= |= ^= <<= >>=",
         "PlusEquals(+=) MinusEquals(-=) AsteriskEquals(*=) SlashEquals(/=) PercentEquals(%=) "
         "AmpersandEquals(&=) PipeEquals(|=) CaretEquals(^=) LessThanLessThanEquals(<<=) "
@@ -464,134 +534,175 @@ SLANG_UNIT_TEST(lexerScansPunctuationAndOperators, NoRenderApi)
     // The longest spelling wins, and a spelling that is not in the grammar is several
     // tokens.
     //
-    CHECK_LEXER(getTokens, "::", "Colon(:) Colon(:)");
-    CHECK_LEXER(getTokens, "...", "Dot(.) Dot(.) Dot(.)");
-    CHECK_LEXER(getTokens, "$$$", "DollarDollar($$) Dollar($)");
-    CHECK_LEXER(getTokens, "a --- b", "Identifier(a) MinusMinus(--) Minus(-) Identifier(b)");
-    CHECK_LEXER(getTokens, "a === b", "Identifier(a) EqualsEquals(==) Equals(=) Identifier(b)");
+    CHECK_LEXER(renderTokens, "::", "Colon(:) Colon(:)");
+    CHECK_LEXER(renderTokens, "...", "Dot(.) Dot(.) Dot(.)");
+    CHECK_LEXER(renderTokens, "$$$", "DollarDollar($$) Dollar($)");
+    CHECK_LEXER(renderTokens, "a --- b", "Identifier(a) MinusMinus(--) Minus(-) Identifier(b)");
+    CHECK_LEXER(renderTokens, "a === b", "Identifier(a) EqualsEquals(==) Equals(=) Identifier(b)");
 }
 
+// The test `lexerScansNumericLiterals` checks the kind and the extent of numeric
+// literals of each radix, and that each error in the form of a numeric literal makes
+// one malformed literal with one diagnostic.
+//
 SLANG_UNIT_TEST(lexerScansNumericLiterals, NoRenderApi)
 {
+    // The well-formed integer and floating-point literals of each radix, with digit
+    // separators and with suffixes.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "0 1_000 0u 1_u 0xFF 0Xff_u 0b101 0B1_0 12ull",
         "IntegerLiteral(0) IntegerLiteral(1_000) IntegerLiteral(0u) IntegerLiteral(1_u) "
         "IntegerLiteral(0xFF) IntegerLiteral(0Xff_u) IntegerLiteral(0b101) IntegerLiteral(0B1_0) "
         "IntegerLiteral(12ull)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "1.5 1.5e3 1e4 1E+4 1e-4f 01.5 1.0f 1_0.0_1 0x1p3 0x1.8p-1 0X1P3f",
         "FloatingPointLiteral(1.5) FloatingPointLiteral(1.5e3) FloatingPointLiteral(1e4) "
         "FloatingPointLiteral(1E+4) FloatingPointLiteral(1e-4f) FloatingPointLiteral(01.5) "
         "FloatingPointLiteral(1.0f) FloatingPointLiteral(1_0.0_1) FloatingPointLiteral(0x1p3) "
         "FloatingPointLiteral(0x1.8p-1) FloatingPointLiteral(0X1P3f)");
     CHECK_LEXER(
-        getDiagnosticCodes,
+        getDiagnosticIDs,
         "0 1_000 0u 1_u 0xFF 0Xff_u 0b101 12ull 1.5e3 1E+4 01.5 0x1.8p-1",
         "");
 
     // A point is part of a literal only when a digit follows it, and in a hexadecimal
     // literal only when a binary exponent follows the fraction.
     //
-    CHECK_LEXER(getTokens, "1.f", "IntegerLiteral(1) Dot(.) Identifier(f)");
-    CHECK_LEXER(getTokens, "1.e4", "IntegerLiteral(1) Dot(.) Identifier(e4)");
-    CHECK_LEXER(getTokens, ".5", "Dot(.) IntegerLiteral(5)");
-    CHECK_LEXER(getTokens, "1.2.3", "FloatingPointLiteral(1.2) Dot(.) IntegerLiteral(3)");
-    CHECK_LEXER(getTokens, "1..2", "IntegerLiteral(1) Dot(.) Dot(.) IntegerLiteral(2)");
-    CHECK_LEXER(getTokens, "0xFF.abs", "IntegerLiteral(0xFF) Dot(.) Identifier(abs)");
+    CHECK_LEXER(renderTokens, "1.f", "IntegerLiteral(1) Dot(.) Identifier(f)");
+    CHECK_LEXER(renderTokens, "1.e4", "IntegerLiteral(1) Dot(.) Identifier(e4)");
+    CHECK_LEXER(renderTokens, ".5", "Dot(.) IntegerLiteral(5)");
+    CHECK_LEXER(renderTokens, "1.2.3", "FloatingPointLiteral(1.2) Dot(.) IntegerLiteral(3)");
+    CHECK_LEXER(renderTokens, "1..2", "IntegerLiteral(1) Dot(.) Dot(.) IntegerLiteral(2)");
+    CHECK_LEXER(renderTokens, "0xFF.abs", "IntegerLiteral(0xFF) Dot(.) Identifier(abs)");
 
     // The language has no octal literals.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "00 007 0_1",
         "IntegerLiteral!(00) IntegerLiteral!(007) IntegerLiteral!(0_1)");
-    CHECK_LEXER(getDiagnosticCodes, "00 007 0_1", "10016 10016 10016");
+    CHECK_LEXER(getDiagnosticIDs, "00 007 0_1", "10016 10016 10016");
 
     // An exponent without digits makes one malformed literal.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "1e 1e+x 1ex 1e_1 0x1p 1.5e-",
         "FloatingPointLiteral!(1e) FloatingPointLiteral!(1e+x) FloatingPointLiteral!(1ex) "
         "FloatingPointLiteral!(1e_1) FloatingPointLiteral!(0x1p) FloatingPointLiteral!(1.5e-)");
-    CHECK_LEXER(getDiagnosticCodes, "1e 1e+x 1ex 1e_1 0x1p", "39999 39999 39999 39999 39999");
+    CHECK_LEXER(getDiagnosticIDs, "1e 1e+x 1ex 1e_1 0x1p", "39999 39999 39999 39999 39999");
 
-    // A radix prefix commits the scanner to its radix.
+    // A radix specifier commits the scanner to its radix: a radix specifier without a
+    // digit of its radix after it, and a binary literal with another decimal digit, are
+    // one malformed literal each.
     //
     CHECK_LEXER(
-        getTokens,
-        "0x 0xg 0b 0b2 0b12",
-        "IntegerLiteral!(0x) IntegerLiteral!(0xg) IntegerLiteral!(0b) IntegerLiteral!(0b2) "
-        "IntegerLiteral!(0b12)");
-    CHECK_LEXER(getDiagnosticCodes, "0x 0xg 0b 0b2 0b12", "10003 10003 10003 10003 10003");
+        renderTokens,
+        "0x 0xg 0x_1 0b 0b_ 0b2 0b12",
+        "IntegerLiteral!(0x) IntegerLiteral!(0xg) IntegerLiteral!(0x_1) IntegerLiteral!(0b) "
+        "IntegerLiteral!(0b_) IntegerLiteral!(0b2) IntegerLiteral!(0b12)");
+    CHECK_LEXER(
+        getDiagnosticIDs,
+        "0x 0xg 0x_1 0b 0b_ 0b2 0b12",
+        "10023 10023 10023 10023 10023 10003 10003");
 }
 
+// The test `lexerScansTextLiterals` checks the extent of string and character literals,
+// and that each error in the form of a text literal makes the literal malformed and is
+// reported.
+//
 SLANG_UNIT_TEST(lexerScansTextLiterals, NoRenderApi)
 {
+    // The well-formed literals, with an escape sequence of each form.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         R"("" "abc" "a\n\r\t\0\\\'\"\x41\u{1F600}" "it's")",
         R"(StringLiteral("") StringLiteral("abc") StringLiteral("a\n\r\t\0\\\'\"\x41\u{1F600}") )"
         R"(StringLiteral("it's"))");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         R"('a' '\n' '\'' '"' '\u{41}')",
         R"(CharacterLiteral('a') CharacterLiteral('\n') CharacterLiteral('\'') )"
         R"(CharacterLiteral('"') CharacterLiteral('\u{41}'))");
-    CHECK_LEXER(getDiagnosticCodes, R"("a\n\r\t\0\\\'\"\x41\u{1F600}" 'a' '\n' '\'' '\u{41}')", "");
+    CHECK_LEXER(getDiagnosticIDs, R"("a\n\r\t\0\\\'\"\x41\u{1F600}" 'a' '\n' '\'' '\u{41}')", "");
 
     // A character outside ASCII is one item of a character literal.
     //
-    CHECK_LEXER(getTokens, "'\xC3\xA9'", "CharacterLiteral('\xC3\xA9')");
-    CHECK_LEXER(getDiagnosticCodes, "'\xC3\xA9' \"\xC3\xA9\"", "");
+    CHECK_LEXER(renderTokens, "'\xC3\xA9'", "CharacterLiteral('\xC3\xA9')");
+    CHECK_LEXER(getDiagnosticIDs, "'\xC3\xA9' \"\xC3\xA9\"", "");
 
     // A text literal ends with its line.
     //
-    CHECK_LEXER(getTokens, "\"abc", "StringLiteral!(\"abc)");
-    CHECK_LEXER(getDiagnosticCodes, "\"abc", "10004");
-    CHECK_LEXER(getTokens, "\"abc\nd", "StringLiteral!(\"abc) Identifier(d)");
-    CHECK_LEXER(getDiagnosticCodes, "\"abc\nd", "10005");
-    CHECK_LEXER(getTokens, "\"abc\\\nd", "StringLiteral!(\"abc\\) Identifier(d)");
-    CHECK_LEXER(getDiagnosticCodes, "\"abc\\\nd", "10007 10005");
+    CHECK_LEXER(renderTokens, "\"abc", "StringLiteral!(\"abc)");
+    CHECK_LEXER(getDiagnosticIDs, "\"abc", "10004");
+    CHECK_LEXER(renderTokens, "\"abc\nd", "StringLiteral!(\"abc) Identifier(d)");
+    CHECK_LEXER(getDiagnosticIDs, "\"abc\nd", "10005");
+    CHECK_LEXER(renderTokens, "\"abc\\\nd", "StringLiteral!(\"abc\\) Identifier(d)");
+    CHECK_LEXER(getDiagnosticIDs, "\"abc\\\nd", "10007 10005");
 
     // An escape sequence that is not well formed is part of its literal.
     //
-    CHECK_LEXER(getTokens, R"("\q" x)", R"(StringLiteral!("\q") Identifier(x))");
-    CHECK_LEXER(getDiagnosticCodes, R"("\q")", "10007");
-    CHECK_LEXER(getDiagnosticCodes, R"("\x4")", "10008");
-    CHECK_LEXER(getDiagnosticCodes, R"("\u{110000}" "\u{D800}")", "10013 10013");
+    CHECK_LEXER(renderTokens, R"("\q" x)", R"(StringLiteral!("\q") Identifier(x))");
+    CHECK_LEXER(getDiagnosticIDs, R"("\q")", "10007");
+    CHECK_LEXER(getDiagnosticIDs, R"("\x4")", "10008");
     CHECK_LEXER(
-        getDiagnosticCodes,
-        R"("\u{}" "\u{12" "\u12" "\u{123456789}")",
-        "10007 10007 10007 10007");
-    CHECK_LEXER(getTokens, R"("\u{12" x)", R"(StringLiteral!("\u{12") Identifier(x))");
+        getDiagnosticIDs,
+        R"("\u{}" "\u{12" "\u12" "\u{110000}" "\u{D800}" "\u{123456789}")",
+        "10007 10007 10007 10007 10007 10007");
+    CHECK_LEXER(renderTokens, R"("\u{12" x)", R"(StringLiteral!("\u{12") Identifier(x))");
+
+    // The digits of a `\u` escape sequence may begin with any number of zeros.
+    //
+    CHECK_LEXER(renderTokens, R"("\u{000000041}")", R"(StringLiteral("\u{000000041}"))");
+    CHECK_LEXER(getDiagnosticIDs, R"("\u{000000041}")", "");
+
+    // A `\x` escape sequence that the end of the text cuts short is malformed, and the
+    // literal ends with the text.
+    //
+    CHECK_LEXER(renderTokens, "\"\\x", "StringLiteral!(\"\\x)");
+    CHECK_LEXER(renderTokens, "\"\\x4", "StringLiteral!(\"\\x4)");
+    CHECK_LEXER(getDiagnosticIDs, "\"\\x", "10008 10004");
+    CHECK_LEXER(getDiagnosticIDs, "\"\\x4", "10008 10004");
 
     // A character literal holds exactly one item.
     //
-    CHECK_LEXER(getTokens, "'' 'ab'", "CharacterLiteral!('') CharacterLiteral!('ab')");
-    CHECK_LEXER(getDiagnosticCodes, "'' 'ab'", "10001 10001");
+    CHECK_LEXER(renderTokens, "'' 'ab'", "CharacterLiteral!('') CharacterLiteral!('ab')");
+    CHECK_LEXER(getDiagnosticIDs, "'' 'ab'", "10001 10001");
 }
 
+// The test `lexerReportsCharactersThatBeginNoLexeme` checks the extent of an invalid
+// token, and that the lexer reports it.
+//
 SLANG_UNIT_TEST(lexerReportsCharactersThatBeginNoLexeme, NoRenderApi)
 {
-    CHECK_LEXER(getTokens, "a\\`b", "Identifier(a) Invalid!(\\) Invalid!(`) Identifier(b)");
-    CHECK_LEXER(getDiagnosticCodes, "a\\`b", "10000 10000");
-
-    // A character outside ASCII is one invalid lexeme, however many bytes it has.
+    // Each character that begins no lexeme is an invalid token of its own.
     //
-    CHECK_LEXER(getTokens, "\xC3\xA9", "Invalid!(\xC3\xA9)");
-    CHECK_LEXER(getDiagnosticCodes, "\xC3\xA9", "10000");
-    CHECK_LEXER(getDiagnosticCodes, "a\0b", "10000");
+    CHECK_LEXER(renderTokens, "a\\`b", "Identifier(a) Invalid!(\\) Invalid!(`) Identifier(b)");
+    CHECK_LEXER(getDiagnosticIDs, "a\\`b", "10000 10000");
+
+    // A character outside ASCII is one invalid token, however many bytes it has.
+    //
+    CHECK_LEXER(renderTokens, "\xC3\xA9", "Invalid!(\xC3\xA9)");
+    CHECK_LEXER(getDiagnosticIDs, "\xC3\xA9", "10000");
+    CHECK_LEXER(getDiagnosticIDs, "a\0b", "10000");
 
     // The language has no preprocessor, so a `#` is an error where it does not begin the
-    // language directive.
+    // language directive. The invalid token of a `#` extends over an identifier that
+    // follows it directly, and over nothing else.
     //
-    CHECK_LEXER(getTokens, "# #include x", "Invalid!(#) Invalid!(#include) Identifier(x)");
-    CHECK_LEXER(getDiagnosticCodes, "# #include x", "10000 15101");
+    CHECK_LEXER(renderTokens, "# #include x", "Invalid!(#) Invalid!(#include) Identifier(x)");
+    CHECK_LEXER(getDiagnosticIDs, "# #include x", "10000 10024");
+    CHECK_LEXER(renderTokens, "#1 #_a", "Invalid!(#) IntegerLiteral(1) Invalid!(#_a)");
 }
 
+// The test `lexerReportsIllFormedUTF8` checks that the lexer reports each sequence of
+// bytes that is not well-formed UTF-8 once, wherever it stands, and that a lexeme that
+// holds such bytes is malformed.
+//
 SLANG_UNIT_TEST(lexerReportsIllFormedUTF8, NoRenderApi)
 {
     // Bytes that encode no character are an error wherever they stand, and the lexer
@@ -599,107 +710,177 @@ SLANG_UNIT_TEST(lexerReportsIllFormedUTF8, NoRenderApi)
     // literal.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "a\xFF"
         "b",
         "Identifier(a) Invalid!(\xFF) Identifier(b)");
     CHECK_LEXER(
-        getDiagnosticCodes,
+        getDiagnosticIDs,
         "a\xFF"
         "b",
         "10006");
-    CHECK_LEXER(getDiagnosticCodes, "// \xFF\n/* \xC3 */ \"\xE2\x82\"", "10006 10006 10006");
-    CHECK_LEXER(getTokens, "\"\xE2\x82\"", "StringLiteral(\"\xE2\x82\")");
+    CHECK_LEXER(getDiagnosticIDs, "// \xFF\n/* \xC3 */ \"\xE2\x82\"", "10006 10006 10006");
 
-    // A surrogate and an encoding that is longer than it needs to be are not well formed.
+    // A lexeme that holds such bytes is malformed, whatever its kind.
     //
-    CHECK_LEXER(getDiagnosticCodes, "// \xED\xA0\x80", "10006");
-    CHECK_LEXER(getDiagnosticCodes, "// \xC0\x80", "10006");
+    CHECK_LEXER(renderTokens, "\"\xE2\x82\"", "StringLiteral!(\"\xE2\x82\")");
+    CHECK_LEXER(
+        renderTokensWithTrivia,
+        "// \xFF\na",
+        "[LineComment!,LineBreak]Identifier(a)[] []EndOfSourceUnit()[]");
+
+    // A surrogate is not well formed. Its three bytes are one sequence.
+    //
+    CHECK_LEXER(getDiagnosticIDs, "// \xED\xA0\x80", "10006");
+
+    // An encoding that is longer than it needs to be is not well formed. The byte 0xC0
+    // begins no encoding, so it is a sequence of its own, as is the continuation byte
+    // after it.
+    //
+    CHECK_LEXER(getDiagnosticIDs, "// \xC0\x80", "10006 10006");
+    CHECK_LEXER(getDiagnosticIDs, "// \xE0\x80\x80", "10006");
 }
 
+// The test `lexerStopsReportingAfterManyErrors` checks that every phase of the lexer
+// stops reporting to a sink that holds more than 100 errors, and still returns the
+// whole token list.
+//
 SLANG_UNIT_TEST(lexerStopsReportingAfterManyErrors, NoRenderApi)
 {
     // The lexer reports no further lexical diagnostic to a sink that holds more than 100
-    // errors, so 200 illegal characters leave 101 errors.
+    // errors, so 200 errors of one kind leave 101 errors in the sink. Each of the three
+    // texts has its errors in another phase: scanning, bracket matching, and the
+    // assignment of operator fixity.
     //
-    StringBuilder text;
-    for (int count = 0; count < 200; ++count)
-        text.appendChar('`');
-    LexedText lexed(text.getUnownedSlice());
-    SLANG_CHECK(lexed.sink.getErrorCount() == 101);
-    SLANG_CHECK(lexed.tokenList.tokens.getCount() == 201);
+    static const char* const kTextsWithOneError[] = {"`", ")", "a*-b "};
+    for (const char* textWithOneError : kTextsWithOneError)
+    {
+        StringBuilder text;
+        for (int count = 0; count < 200; ++count)
+            text.append(textWithOneError);
+        LexedText lexed(text.getUnownedSlice());
+        SLANG_CHECK(lexed.sink.getErrorCount() == 101);
+        SLANG_CHECK(doesTokenListReproduce(text.getUnownedSlice()));
+    }
 }
 
 //
 // # The Language Directive
 //
 
+// The test `lexerScansLanguageDirective` checks where a `#language` is the language
+// directive, the extent of the directive, and the diagnostics about its words and about
+// the rest of its line.
+//
 SLANG_UNIT_TEST(lexerScansLanguageDirective, NoRenderApi)
 {
+    // A well-formed directive is one token, which extends to the end of its second word.
+    // Blank lines and line comments may precede it, and a comment may follow it.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "#language slang remastered\nx",
         "LanguageDirective(#language slang remastered) Identifier(x)");
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "// c\n\n#language  slang\tremastered // ok\n",
         "[LineComment,LineBreak,LineBreak]LanguageDirective(#language  slang\tremastered)"
         "[HorizontalSpace,LineComment,LineBreak] []EndOfSourceUnit()[]");
-    CHECK_LEXER(getDiagnosticCodes, "// c\n\n#language  slang\tremastered // ok\n", "");
-    CHECK_LEXER(getDiagnosticCodes, "#language slang remastered", "");
+    CHECK_LEXER(getDiagnosticIDs, "// c\n\n#language  slang\tremastered // ok\n", "");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang remastered", "");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang remastered /// doc", "");
 
     // A directive that names another language or version gets an error and a note.
     //
-    CHECK_LEXER(getTokens, "#language slang 2026", "LanguageDirective!(#language slang 2026)");
-    CHECK_LEXER(getDiagnosticCodes, "#language slang 2026", "15207 10017");
-    CHECK_LEXER(getDiagnosticCodes, "#language hlsl", "15208 10017");
+    CHECK_LEXER(renderTokens, "#language slang 2026", "LanguageDirective!(#language slang 2026)");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang 2026", "15207 10017");
+    CHECK_LEXER(getDiagnosticIDs, "#language hlsl", "15208 10017");
 
     // A directive needs both words, and nothing but a line comment after them.
     //
-    CHECK_LEXER(getDiagnosticCodes, "#language", "15102");
-    CHECK_LEXER(getDiagnosticCodes, "#language slang\n", "15102");
-    CHECK_LEXER(getDiagnosticCodes, "#language slang remastered extra", "15103");
-    CHECK_LEXER(getDiagnosticCodes, "#language slang remastered ;", "15103");
+    CHECK_LEXER(getDiagnosticIDs, "#language", "15102");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang\n", "15102");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang remastered extra", "15103");
+    CHECK_LEXER(getDiagnosticIDs, "#language slang remastered ;", "15103");
+    CHECK_LEXER(getDiagnosticIDs, "#language hlsl 2026 extra", "15208 10017 15103");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "#language slang remastered;",
         "LanguageDirective!(#language slang remastered) Semicolon(;)");
 
     // A `#language` that does not begin the language-directive line is misplaced.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         " #language slang remastered",
         "Invalid!(#language) Identifier(slang) Identifier(remastered)");
-    CHECK_LEXER(getDiagnosticCodes, " #language slang remastered", "10018");
-    CHECK_LEXER(getDiagnosticCodes, "x\n#language slang remastered", "10018");
-    CHECK_LEXER(getDiagnosticCodes, "#languages", "15101");
+    CHECK_LEXER(getDiagnosticIDs, " #language slang remastered", "10018");
+    CHECK_LEXER(getDiagnosticIDs, "x\n#language slang remastered", "10018");
+
+    // The source manager removes the byte-order mark of a file, so a second one is a
+    // character of the source unit. It is an invalid token, and the `#language` after it
+    // does not begin the language-directive line.
+    //
+    CHECK_LEXER(
+        renderTokens,
+        "\xEF\xBB\xBF\xEF\xBB\xBF#language slang remastered",
+        "Invalid!(\xEF\xBB\xBF) Invalid!(#language) Identifier(slang) Identifier(remastered)");
+
+    // A longer word that begins with `language` is not the name of the directive.
+    //
+    CHECK_LEXER(getDiagnosticIDs, "#languages", "10024");
 }
 
 //
 // # Spacing
 //
 
+// The test `lexerRecordsSpaceAroundTokens` checks the four flags of a token against the
+// definitions of the section "Spacing".
+//
 SLANG_UNIT_TEST(lexerRecordsSpaceAroundTokens, NoRenderApi)
 {
-    CHECK_LEXER(getFlags, "a + b", "a:ABF +:AB b:ABL");
-    CHECK_LEXER(getFlags, "a+b", "a:AF +: b:BL");
-    CHECK_LEXER(getFlags, "(a)", "(:AF a: ):BL");
+    // A token is preceded or followed by space when trivia stand there, and the first
+    // and the last token of a code block count as preceded and as followed by space.
+    //
+    CHECK_LEXER(renderFlags, "a + b", "a:pfF +:pf b:pfL");
+    CHECK_LEXER(renderFlags, "a+b", "a:pF +: b:fL");
+    CHECK_LEXER(renderFlags, "(a)", "(:pF a: ):fL");
 
     // A comment counts as space.
     //
-    CHECK_LEXER(getFlags, "a/**/b", "a:ABF b:ABL");
+    CHECK_LEXER(renderFlags, "a/**/b", "a:pfF b:pfL");
 
     // The first and the last token of a line.
     //
-    CHECK_LEXER(getFlags, "a\nb c\n\nd", "a:ABFL b:ABF c:ABL d:ABFL");
-    CHECK_LEXER(getFlags, "a // c\nb", "a:ABFL b:ABFL");
+    CHECK_LEXER(renderFlags, "a\nb c\n\nd", "a:pfFL b:pfF c:pfL d:pfFL");
+    CHECK_LEXER(renderFlags, "a // c\nb", "a:pfFL b:pfFL");
 
     // A line break inside a block comment ends no line.
     //
-    CHECK_LEXER(getFlags, "a /*\n*/ b", "a:ABF b:ABL");
+    CHECK_LEXER(renderFlags, "a /*\n*/ b", "a:pfF b:pfL");
+
+    // The end of a code block ends a line, so the last token of a source file is the
+    // last token on its line, and the end-of-source-unit token is on a line of its own,
+    // whether or not the file ends with a line break.
+    //
+    const TokenFlags allFlags = TokenFlag::PrecededBySpace | TokenFlag::FollowedBySpace |
+                                TokenFlag::FirstOnLine | TokenFlag::LastOnLine;
+    {
+        const LexedText lexed(UnownedStringSlice::fromLiteral("a"));
+        SLANG_CHECK(lexed.tokenList.tokens[0].hasFlag(TokenFlag::LastOnLine));
+        SLANG_CHECK(lexed.tokenList.tokens[1].flags == allFlags);
+    }
+    {
+        const LexedText lexed(UnownedStringSlice::fromLiteral("a\n"));
+        SLANG_CHECK(lexed.tokenList.tokens[0].hasFlag(TokenFlag::LastOnLine));
+        SLANG_CHECK(lexed.tokenList.tokens[1].flags == allFlags);
+    }
 }
 
+// The test `lexerSetsLineStartsBySpecificationLineBreaks` checks that the source manager
+// reports the line of a token by the line breaks that the specification defines.
+//
 SLANG_UNIT_TEST(lexerSetsLineStartsBySpecificationLineBreaks, NoRenderApi)
 {
     // A line feed with a carriage return after it is two line breaks, so `b` is on the
@@ -718,93 +899,110 @@ SLANG_UNIT_TEST(lexerSetsLineStartsBySpecificationLineBreaks, NoRenderApi)
 // # Brackets
 //
 
+// The test `lexerMatchesBrackets` checks the match and the depth of each token, for
+// brackets that are paired and for brackets without a match.
+//
 SLANG_UNIT_TEST(lexerMatchesBrackets, NoRenderApi)
 {
-    CHECK_LEXER(getBrackets, "f(a[1]){}", "f@0 (@0=6 a@1 [@1=5 1@2 ]@1=3 )@0=1 {@0=8 }@0=7");
-    CHECK_LEXER(getDiagnosticCodes, "f(a[1]){}", "");
+    // Each bracket of a pair gives the index of the other, and a token inside a pair is
+    // one deeper than the brackets of the pair.
+    //
+    CHECK_LEXER(renderBrackets, "f(a[1]){}", "f@0 (@0=6 a@1 [@1=5 1@2 ]@1=3 )@0=1 {@0=8 }@0=7");
+    CHECK_LEXER(getDiagnosticIDs, "f(a[1]){}", "");
 
     // A closing bracket that matches no open bracket, and an opening bracket that is never
     // closed, have no match and do not count toward the depth.
     //
-    CHECK_LEXER(getBrackets, "(]a)", "(@0=3 ]@1 a@1 )@0=0");
-    CHECK_LEXER(getDiagnosticCodes, "(]a)", "10020");
-    CHECK_LEXER(getBrackets, "([a)", "(@0=3 [@1 a@1 )@0=0");
-    CHECK_LEXER(getDiagnosticCodes, "([a)", "10021");
-    CHECK_LEXER(getBrackets, "{ a", "{@0 a@0");
-    CHECK_LEXER(getDiagnosticCodes, "{ a", "10021");
-    CHECK_LEXER(getDiagnosticCodes, ")", "10020");
+    CHECK_LEXER(renderBrackets, "(]a)", "(@0=3 ]@1 a@1 )@0=0");
+    CHECK_LEXER(getDiagnosticIDs, "(]a)", "10020");
+    CHECK_LEXER(renderBrackets, "([a)", "(@0=3 [@1 a@1 )@0=0");
+    CHECK_LEXER(getDiagnosticIDs, "([a)", "10021");
+    CHECK_LEXER(renderBrackets, "{ a", "{@0 a@0");
+    CHECK_LEXER(getDiagnosticIDs, "{ a", "10021");
+    CHECK_LEXER(getDiagnosticIDs, ")", "10020");
 }
 
+// The test `lexerClassifiesAngleBrackets` checks which `<` and `>` on one line are angle
+// brackets, and that an angle bracket without a match is reported and is an operator
+// again.
+//
 SLANG_UNIT_TEST(lexerClassifiesAngleBrackets, NoRenderApi)
 {
-    // A bracket hugs what it encloses, and a comparison operator has space on both sides.
+    // An angle bracket touches what it encloses, and a `<` or a `>` with space on both
+    // sides is a comparison operator.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "vector<float, 3>",
         "Identifier(vector) OpenAngleBracket(<) Identifier(float) Comma(,) IntegerLiteral(3) "
         "CloseAngleBracket(>)");
-    CHECK_LEXER(getBrackets, "vector<float, 3>", "vector@0 <@0=5 float@1 ,@1 3@1 >@0=1");
+    CHECK_LEXER(renderBrackets, "vector<float, 3>", "vector@0 <@0=5 float@1 ,@1 3@1 >@0=1");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "a < b > c",
         "Identifier(a) LessThan(<) Identifier(b) GreaterThan(>) Identifier(c)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "Foo<N > 1>",
         "Identifier(Foo) OpenAngleBracket(<) Identifier(N) GreaterThan(>) IntegerLiteral(1) "
         "CloseAngleBracket(>)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "Foo< int >",
         "Identifier(Foo) LessThan(<) Identifier(int) GreaterThan(>)");
-    CHECK_LEXER(getDiagnosticCodes, "vector<float, 3> a < b > c Foo<N > 1> Foo< int >", "");
+    CHECK_LEXER(getDiagnosticIDs, "vector<float, 3> a < b > c Foo<N > 1> Foo< int >", "");
 
     // An angle bracket without a match is an error, and an operator again.
     //
-    CHECK_LEXER(getTokens, "a<b", "Identifier(a) LessThan(<) Identifier(b)");
-    CHECK_LEXER(getDiagnosticCodes, "a<b", "10022");
-    CHECK_LEXER(getTokens, "a> b", "Identifier(a) GreaterThan(>) Identifier(b)");
-    CHECK_LEXER(getDiagnosticCodes, "a> b", "10022");
-    CHECK_LEXER(getBrackets, "(a<b)", "(@0=4 a@1 <@1 b@1 )@0=0");
-    CHECK_LEXER(getDiagnosticCodes, "(a<b)", "10022");
+    CHECK_LEXER(renderTokens, "a<b", "Identifier(a) LessThan(<) Identifier(b)");
+    CHECK_LEXER(getDiagnosticIDs, "a<b", "10022");
+    CHECK_LEXER(renderTokens, "a> b", "Identifier(a) GreaterThan(>) Identifier(b)");
+    CHECK_LEXER(getDiagnosticIDs, "a> b", "10022");
+    CHECK_LEXER(renderBrackets, "(a<b)", "(@0=4 a@1 <@1 b@1 )@0=0");
+    CHECK_LEXER(getDiagnosticIDs, "(a<b)", "10022");
 }
 
+// The test `lexerSplitsClosingAngleBrackets` checks where the lexer splits a closing
+// angle bracket off a token that begins with `>`, and what each part of the token keeps
+// of its trivia, its flags and its source location.
+//
 SLANG_UNIT_TEST(lexerSplitsClosingAngleBrackets, NoRenderApi)
 {
+    // Where an angle bracket is innermost, each `>` that a token begins with closes one.
+    //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "Foo<Bar<int>>",
         "Identifier(Foo) OpenAngleBracket(<) Identifier(Bar) OpenAngleBracket(<) Identifier(int) "
         "CloseAngleBracket(>) CloseAngleBracket(>)");
     CHECK_LEXER(
-        getBrackets,
+        renderBrackets,
         "A<B<C<int>>>",
         "A@0 <@0=9 B@1 <@1=8 C@2 <@2=7 int@3 >@2=5 >@1=3 >@0=1");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "Foo<int>= x",
         "Identifier(Foo) OpenAngleBracket(<) Identifier(int) CloseAngleBracket(>) Equals(=) "
         "Identifier(x)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "A<B<int>>= x",
         "Identifier(A) OpenAngleBracket(<) Identifier(B) OpenAngleBracket(<) Identifier(int) "
         "CloseAngleBracket(>) CloseAngleBracket(>) Equals(=) Identifier(x)");
-    CHECK_LEXER(getDiagnosticCodes, "Foo<Bar<int>> A<B<C<int>>> Foo<int>= x A<B<int>>= x", "");
+    CHECK_LEXER(getDiagnosticIDs, "Foo<Bar<int>> A<B<C<int>>> Foo<int>= x A<B<int>>= x", "");
 
     // A token that begins with `>` is split only where an angle bracket is innermost and
     // no space precedes the token.
     //
-    CHECK_LEXER(getTokens, "a>>b", "Identifier(a) GreaterThanGreaterThan(>>) Identifier(b)");
-    CHECK_LEXER(getTokens, "a >= b", "Identifier(a) GreaterThanEquals(>=) Identifier(b)");
+    CHECK_LEXER(renderTokens, "a>>b", "Identifier(a) GreaterThanGreaterThan(>>) Identifier(b)");
+    CHECK_LEXER(renderTokens, "a >= b", "Identifier(a) GreaterThanEquals(>=) Identifier(b)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "A<N >> 1>",
         "Identifier(A) OpenAngleBracket(<) Identifier(N) GreaterThanGreaterThan(>>) "
         "IntegerLiteral(1) CloseAngleBracket(>)");
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "A<(a>>b)>",
         "Identifier(A) OpenAngleBracket(<) OpenParenthesis(() Identifier(a) "
         "GreaterThanGreaterThan(>>) Identifier(b) CloseParenthesis()) CloseAngleBracket(>)");
@@ -813,40 +1011,60 @@ SLANG_UNIT_TEST(lexerSplitsClosingAngleBrackets, NoRenderApi)
     // is after the token.
     //
     CHECK_LEXER(
-        getTokensWithTrivia,
+        renderTokensWithTrivia,
         "A<B<int>> x",
         "[]Identifier(A)[] []OpenAngleBracket(<)[] []Identifier(B)[] []OpenAngleBracket(<)[] "
         "[]Identifier(int)[] []CloseAngleBracket(>)[] "
         "[]CloseAngleBracket(>)[HorizontalSpace] []Identifier(x)[] []EndOfSourceUnit()[]");
-    CHECK_LEXER(getFlags, "A<B<int>> x", "A:AF <: B: <: int: >: >:B x:ABL");
+    CHECK_LEXER(renderFlags, "A<B<int>> x", "A:pF <: B: <: int: >: >:f x:pfL");
 
-    // The rest begins one byte after the first part.
+    // The closing angle bracket keeps the leading trivia of the token, and the flags
+    // that describe what is before the token. A token that is the first on its line is
+    // split although space precedes it.
+    //
+    CHECK_LEXER(
+        renderTokensWithTrivia,
+        "A<B<int\n  >> x",
+        "[]Identifier(A)[] []OpenAngleBracket(<)[] []Identifier(B)[] []OpenAngleBracket(<)[] "
+        "[]Identifier(int)[LineBreak] [HorizontalSpace]CloseAngleBracket(>)[] "
+        "[]CloseAngleBracket(>)[HorizontalSpace] []Identifier(x)[] []EndOfSourceUnit()[]");
+    CHECK_LEXER(renderFlags, "A<B<int\n  >> x", "A:pF <: B: <: int:fL >:pF >:f x:pfL");
+    CHECK_LEXER(
+        renderTokens,
+        "A<B\n>= c",
+        "Identifier(A) OpenAngleBracket(<) Identifier(B) CloseAngleBracket(>) Equals(=) "
+        "Identifier(c)");
+
+    // The rest begins one byte after the closing angle bracket.
     //
     const LexedText lexed(UnownedStringSlice::fromLiteral("A<B<int>>"));
     const List<Token>& tokens = lexed.tokenList.tokens;
     SLANG_CHECK(tokens[6].loc == tokens[5].loc + 1);
 }
 
+// The test `lexerClassifiesAngleBracketsAcrossLines` checks the rules for a `<` that
+// ends its line and for a `>` that begins its line.
+//
 SLANG_UNIT_TEST(lexerClassifiesAngleBracketsAcrossLines, NoRenderApi)
 {
     // A `<` that ends its line opens when no space precedes it, and a `>` that begins its
     // line closes when an angle bracket is innermost.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "struct Cache<\n    Key,\n    Value\n> : ICache",
         "Identifier(struct) Identifier(Cache) OpenAngleBracket(<) Identifier(Key) Comma(,) "
         "Identifier(Value) CloseAngleBracket(>) Colon(:) Identifier(ICache)");
-    CHECK_LEXER(getDiagnosticCodes, "struct Cache<\n    Key,\n    Value\n> : ICache", "");
-    CHECK_LEXER(getTokens, "a <\nb", "Identifier(a) LessThan(<) Identifier(b)");
-    CHECK_LEXER(getTokens, "a\n> b", "Identifier(a) GreaterThan(>) Identifier(b)");
-    CHECK_LEXER(getDiagnosticCodes, "a <\nb\n> c", "");
+    CHECK_LEXER(getDiagnosticIDs, "struct Cache<\n    Key,\n    Value\n> : ICache", "");
+    CHECK_LEXER(renderTokens, "a <\nb", "Identifier(a) LessThan(<) Identifier(b)");
+    CHECK_LEXER(renderTokens, "a\n> b", "Identifier(a) GreaterThan(>) Identifier(b)");
+    CHECK_LEXER(getDiagnosticIDs, "a <\nb\n> c", "");
 
     // A line break inside a block comment ends no line, so the `<` here does not end its
     // line, and is an operator.
     //
     CHECK_LEXER(
-        getTokens,
+        renderTokens,
         "Foo</*\n*/T >",
         "Identifier(Foo) LessThan(<) Identifier(T) GreaterThan(>)");
 }
@@ -855,68 +1073,79 @@ SLANG_UNIT_TEST(lexerClassifiesAngleBracketsAcrossLines, NoRenderApi)
 // # Operator Fixity
 //
 
+// The test `lexerAssignsOperatorFixity` checks the fixity of operator tokens against the
+// rules of the section "Operator Fixity", and that an infix run of several operators is
+// reported.
+//
 SLANG_UNIT_TEST(lexerAssignsOperatorFixity, NoRenderApi)
 {
-    // The four rows of the table of fixities.
+    // A run that is separated on both sides or on neither is infix, one that is
+    // separated only on the left is prefix, and one that is separated only on the right
+    // is postfix.
     //
-    CHECK_LEXER(getFixities, "a + b", "+:infix");
-    CHECK_LEXER(getFixities, "a+b", "+:infix");
-    CHECK_LEXER(getFixities, "(a) +b", "+:prefix");
-    CHECK_LEXER(getFixities, "a+ b", "+:postfix");
+    CHECK_LEXER(renderFixities, "a + b", "+:infix");
+    CHECK_LEXER(renderFixities, "a+b", "+:infix");
+    CHECK_LEXER(renderFixities, "(a) +b", "+:prefix");
+    CHECK_LEXER(renderFixities, "a+ b", "+:postfix");
 
     // An opening bracket, a `,`, a `;` and a `:` separate an operator on the left, and a
     // closing bracket and the same three separate it on the right.
     //
     CHECK_LEXER(
-        getFixities,
+        renderFixities,
         "f(-y) a[-1] {-x} g(a,-b) c ? a :-b",
         "-:prefix -:prefix -:prefix -:prefix -:prefix");
     CHECK_LEXER(
-        getFixities,
+        renderFixities,
         "i++; f(i++) a[i++] {i++} g(i++,b) c ? i++: b",
         "++:postfix ++:postfix ++:postfix ++:postfix ++:postfix ++:postfix");
-    CHECK_LEXER(getFixities, "x = -y", "-:prefix");
-    CHECK_LEXER(getFixities, "i++ + j", "++:postfix +:infix");
+    CHECK_LEXER(renderFixities, "x = -y", "-:prefix");
+    CHECK_LEXER(renderFixities, "i++ + j", "++:postfix +:infix");
 
     // `=` and `?` are punctuation: they take no fixity, and they do not separate.
     //
-    CHECK_LEXER(getFixities, "x=-1", "-:infix");
-    CHECK_LEXER(getFixities, "c?-a:b", "-:infix");
+    CHECK_LEXER(renderFixities, "x=-1", "-:infix");
+    CHECK_LEXER(renderFixities, "c?-a:b", "-:infix");
 
     // The operators of a run take one fixity, and an infix run of several is an error.
     //
-    CHECK_LEXER(getFixities, "!!x", "!:prefix !:prefix");
-    CHECK_LEXER(getFixities, "-~x", "-:prefix ~:prefix");
-    CHECK_LEXER(getFixities, "p : T**", "*:postfix *:postfix");
-    CHECK_LEXER(getDiagnosticCodes, "!!x -~x p : T**", "");
-    CHECK_LEXER(getFixities, "a*-b", "*:infix -:infix");
-    CHECK_LEXER(getDiagnosticCodes, "a*-b", "10019");
-    CHECK_LEXER(getDiagnosticCodes, "a&&!b", "10019");
-    CHECK_LEXER(getFixities, "a * -b", "*:infix -:prefix");
+    CHECK_LEXER(renderFixities, "!!x", "!:prefix !:prefix");
+    CHECK_LEXER(renderFixities, "-~x", "-:prefix ~:prefix");
+    CHECK_LEXER(renderFixities, "p : T**", "*:postfix *:postfix");
+    CHECK_LEXER(getDiagnosticIDs, "!!x -~x p : T**", "");
+    CHECK_LEXER(renderFixities, "a*-b", "*:infix -:infix");
+    CHECK_LEXER(getDiagnosticIDs, "a*-b", "10019");
+    CHECK_LEXER(getDiagnosticIDs, "a&&!b", "10019");
+    CHECK_LEXER(renderFixities, "a * -b", "*:infix -:prefix");
 
     // A run that touches the operand before it and has a `.` after it is postfix.
     //
-    CHECK_LEXER(getFixities, "a!.b", "!:postfix");
-    CHECK_LEXER(getFixities, "a! .b", "!:postfix");
-    CHECK_LEXER(getFixities, "a !.b", "!:prefix");
+    CHECK_LEXER(renderFixities, "a!.b", "!:postfix");
+    CHECK_LEXER(renderFixities, "a! .b", "!:postfix");
+    CHECK_LEXER(renderFixities, "a !.b", "!:prefix");
 
     // An angle bracket is not an operator, and it separates as any bracket does.
     //
-    CHECK_LEXER(getFixities, "A<T*>(x)", "*:postfix");
-    CHECK_LEXER(getFixities, "A<B<T*>>(x)", "*:postfix");
-    CHECK_LEXER(getFixities, "A<-1>", "-:prefix");
-    CHECK_LEXER(getFixities, "a < b", "<:infix");
-    CHECK_LEXER(getFixities, "Foo< int >", "<:postfix >:infix");
+    CHECK_LEXER(renderFixities, "A<T*>(x)", "*:postfix");
+    CHECK_LEXER(renderFixities, "A<B<T*>>(x)", "*:postfix");
+    CHECK_LEXER(renderFixities, "A<-1>", "-:prefix");
+    CHECK_LEXER(renderFixities, "a < b", "<:infix");
+    CHECK_LEXER(renderFixities, "Foo< int >", "<:postfix >:infix");
 }
 
 //
 // # Documents With Code Blocks
 //
 
+// The test `lexerMakesDocumentTextTrivia` checks how the lexer treats a document with
+// document text: which token gets the document text, that a code block ends a line and
+// every lexeme, and that the two ends of a code block count as space.
+//
 SLANG_UNIT_TEST(lexerMakesDocumentTextTrivia, NoRenderApi)
 {
     // The text outside the code blocks leads the token that follows it, and the end of a
-    // code block ends a line.
+    // code block ends a line. The two code blocks of the document are `A B` with its line
+    // break, and `C` without the line break after it.
     //
     {
         List<CodeBlock> codeBlocks;
@@ -924,14 +1153,35 @@ SLANG_UNIT_TEST(lexerMakesDocumentTextTrivia, NoRenderApi)
         codeBlocks.add(CodeBlock{15, 16});
         LexedText lexed(UnownedStringSlice::fromLiteral("prose\nA B\nmore\nC\ntail"), codeBlocks);
         SLANG_CHECK(
-            getTokensWithTrivia(lexed) ==
+            renderTokensWithTrivia(lexed) ==
             "[DocumentText]Identifier(A)[HorizontalSpace] []Identifier(B)[LineBreak] "
             "[DocumentText]Identifier(C)[] [DocumentText]EndOfSourceUnit()[]");
+
+        // `C` is the only token of its code block, so it is the first and the last token
+        // on its line, and it counts as followed by space although no trivia of its code
+        // block follow it.
+        //
+        const Token& tokenC = lexed.tokenList.tokens[2];
+        SLANG_CHECK(tokenC.hasFlag(TokenFlag::LastOnLine));
+        SLANG_CHECK(tokenC.hasFlag(TokenFlag::FollowedBySpace));
+        SLANG_CHECK(tokenC.hasFlag(TokenFlag::FirstOnLine));
+        SLANG_CHECK(lexed.sourceManager.getHumaneLoc(tokenC.loc).line == 4);
+    }
+
+    // Two code blocks with no document text between them are still two code blocks: the
+    // `+` that ends the first is followed by space, and the `b` that begins the second is
+    // preceded by space and is the first token on its line.
+    //
+    {
+        List<CodeBlock> codeBlocks;
+        codeBlocks.add(CodeBlock{0, 2});
+        codeBlocks.add(CodeBlock{2, 3});
+        const LexedText lexed(UnownedStringSlice::fromLiteral("a+b"), codeBlocks);
         const List<Token>& tokens = lexed.tokenList.tokens;
-        SLANG_CHECK(tokens[2].hasFlag(TokenFlag::LastOnLine));
-        SLANG_CHECK(tokens[2].hasFlag(TokenFlag::BeforeSpace));
+        SLANG_CHECK(tokens[1].hasFlag(TokenFlag::FollowedBySpace));
+        SLANG_CHECK(tokens[1].fixity == OperatorFixity::Postfix);
+        SLANG_CHECK(tokens[2].hasFlag(TokenFlag::PrecededBySpace));
         SLANG_CHECK(tokens[2].hasFlag(TokenFlag::FirstOnLine));
-        SLANG_CHECK(lexed.sourceManager.getHumaneLoc(tokens[2].loc).line == 4);
     }
 
     // No lexeme crosses the end of its code block.
@@ -941,8 +1191,62 @@ SLANG_UNIT_TEST(lexerMakesDocumentTextTrivia, NoRenderApi)
         codeBlocks.add(CodeBlock{0, 4});
         const LexedText lexed(UnownedStringSlice::fromLiteral("/* x */"), codeBlocks);
         SLANG_CHECK(
-            getTokensWithTrivia(lexed) == "[BlockComment!,DocumentText]EndOfSourceUnit()[]");
-        SLANG_CHECK(getDiagnosticCodes(lexed.sink) == "10014");
+            renderTokensWithTrivia(lexed) == "[BlockComment!,DocumentText]EndOfSourceUnit()[]");
+        SLANG_CHECK(getDiagnosticIDs(lexed.sink) == "10014");
+    }
+
+    // An escape sequence at the end of a code block does not take the digits that follow
+    // it in the document text.
+    //
+    {
+        List<CodeBlock> codeBlocks;
+        codeBlocks.add(CodeBlock{0, 3});
+        const LexedText lexed(UnownedStringSlice::fromLiteral("\"\\x41\""), codeBlocks);
+        SLANG_CHECK(
+            renderTokensWithTrivia(lexed) ==
+            "[]StringLiteral!(\"\\x)[] [DocumentText]EndOfSourceUnit()[]");
+    }
+}
+
+// The test `lexerProducesEveryLexemeKind` checks that the lexer produces a lexeme of
+// each kind of the schema, so that a kind that nothing produces does not go unnoticed.
+//
+SLANG_UNIT_TEST(lexerProducesEveryLexemeKind, NoRenderApi)
+{
+    // The document has document text before its one code block, which holds a lexeme of
+    // every other kind.
+    //
+    const UnownedStringSlice text =
+        UnownedStringSlice::fromLiteral("prose\n"
+                                        "#language slang remastered\n"
+                                        "// c\n/// d\n/* c */ /** d */\t\n"
+                                        "a 1 1.5 \"s\" 'c' _ ` A<B>\n"
+                                        "( ) [ ] { } ; : , . -> => @ = ? $ $$\n"
+                                        "+ - * / % ! ~ & | ^ < > <= >= == != && || << >> ++ --\n"
+                                        "+= -= *= /= %= &= |= ^= <<= >>=\n");
+    List<CodeBlock> codeBlocks;
+    codeBlocks.add(CodeBlock{6, uint32_t(text.getLength())});
+    const LexedText lexed(text, codeBlocks);
+
+    bool wasKindProduced[Index(LexemeKind::Count)] = {};
+    for (const Token& token : lexed.tokenList.tokens)
+    {
+        for (const Lexeme trivia : token.getLeadingTrivia())
+            wasKindProduced[Index(trivia.getKind())] = true;
+        wasKindProduced[Index(token.getKind())] = true;
+        for (const Lexeme trivia : token.getTrailingTrivia())
+            wasKindProduced[Index(trivia.getKind())] = true;
+    }
+    for (Index kindIndex = 0; kindIndex < Index(LexemeKind::Count); ++kindIndex)
+    {
+        StringBuilder what;
+        what << "the lexer produces a lexeme of the kind "
+             << getLexemeKindName(LexemeKind(kindIndex));
+        getTestReporter()->addResultWithLocation(
+            wasKindProduced[kindIndex],
+            what.getBuffer(),
+            __FILE__,
+            __LINE__);
     }
 }
 
@@ -950,9 +1254,13 @@ SLANG_UNIT_TEST(lexerMakesDocumentTextTrivia, NoRenderApi)
 // # The Token List as a Whole
 //
 
+// The test `lexerReproducesItsText` checks that the lexer finishes on a text with every
+// kind of error, and that the spellings of the lexemes of the list make up that text.
+//
 SLANG_UNIT_TEST(lexerReproducesItsText, NoRenderApi)
 {
-    // The lexer ends on any bytes, and the lexemes of the list make up the text.
+    // The texts hold errors of each phase: literals and comments that are left open,
+    // invalid tokens, misplaced directives, and brackets without a match.
     //
     SLANG_CHECK(doesTokenListReproduce(UnownedStringSlice::fromLiteral("")));
     SLANG_CHECK(doesTokenListReproduce(
@@ -962,13 +1270,15 @@ SLANG_UNIT_TEST(lexerReproducesItsText, NoRenderApi)
     SLANG_CHECK(doesTokenListReproduce(UnownedStringSlice::fromLiteral("'\\")));
     SLANG_CHECK(doesTokenListReproduce(UnownedStringSlice::fromLiteral(" #language x\n#language")));
 
-    // The source manager decodes a text of an even number of bytes as UTF-16 when the
-    // text has a NUL byte in it, so the text with a NUL byte here has an odd number of
-    // bytes, which makes the lexer receive the bytes as they are written.
+    // The text with a NUL byte and with bytes that are not well-formed UTF-8 has an odd
+    // number of bytes, as `LexedText` requires of a text with a NUL byte.
     //
     SLANG_CHECK(doesTokenListReproduce(UnownedStringSlice::fromLiteral("a\0b\xFF\xC3 \xE2\x82.")));
 }
 
+// The test `lexerSharesRecordsOfEqualLexemes` checks that two lexemes have one lexeme
+// record exactly when they agree in kind and spelling.
+//
 SLANG_UNIT_TEST(lexerSharesRecordsOfEqualLexemes, NoRenderApi)
 {
     // Two identifiers with one spelling have one record, which is how later phases

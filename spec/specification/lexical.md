@@ -7,7 +7,7 @@ Source Units [lex.source-unit]
 ------------
 
 A **source unit** comprises a sequence of zero or more *characters*.
-For the purposes of this document, a **character** is defined as a [[!Unicode]] scalar value.
+For the purposes of this specification, a **character** is defined as a [[!Unicode]] scalar value.
 
 Note: A Unicode scalar value is a Unicode code point that is not a surrogate code point.
 
@@ -27,9 +27,11 @@ Implementations may support additional implementation-specified encodings.
 The byte sequence that encodes a *source unit* using UTF-8 may begin with the encoding of a byte-order mark (U+FEFF).
 Such a byte-order mark is not one of the *characters* of the *source unit*.
 
-A byte sequence that is to encode a *source unit* using UTF-8 can hold bytes that are not the well-formed encoding of any *character*.
-It is an error for a *source unit* to hold such bytes anywhere, including inside a *comment* or a *text literal*.
-An implementation must diagnose such bytes, and must go on to lex the rest of the *source unit*.
+A byte sequence that an implementation reads as the UTF-8 encoding of a *source unit* can hold bytes that are not part of the well-formed encoding of any *character*.
+Such bytes are an error wherever they stand in the byte sequence, including where a *comment* or a *text literal* stands.
+An implementation must diagnose such bytes, and must go on to lex the rest of the byte sequence.
+To that end, it divides the bytes that are in error into sequences in an implementation-defined way, and treats each sequence as one *character* of the *source unit* that is distinct from every *character* that this chapter names.
+An **ill-formed character** is such a *character*.
 
 Documents and Code Blocks [lex.document]
 -------------------------
@@ -42,7 +44,9 @@ A literate source file, in which source code stands between passages of prose, i
 
 Each *code block* is lexed on its own: no *lexeme* extends past the end of a *code block*, and the end of a *code block* is the end of the *source unit* for every rule of this chapter that says where a *lexeme* ends.
 Each maximal run of *document text* is a single *lexeme*, which is *trivia*.
-The end of a *code block*, and the end of a run of *document text*, each end a *line* for the purposes of [[#lex.spacing]].
+The end of a *code block* ends a *line*, whether or not a *line break* stands there.
+
+Note: The *document text* after a *code block* is therefore not *trailing trivia* of the last *token* of that *code block* ([[#lex.token.trivia]]), and that *token* is the *last token on its line* ([[#lex.spacing]]).
 
 Issue: This specification does not yet say how an implementation finds the *code blocks* of a literate source file.
 
@@ -64,10 +68,15 @@ The final *token* sequence produced by this process is used as input to subseque
 
 Note: The language has no preprocessor, and a backslash before a *line break* does not join two *lines*.
 
-Lexical processing never fails: an implementation that diagnoses an error in a *source unit* still produces a sequence of *tokens* for the whole of that *source unit*.
-A *lexeme* about which an error is diagnosed is **malformed**.
+Issue: Other chapters of this specification have not yet been revised to agree with this chapter. They still describe a preprocessor, and they use a `::` token, which this chapter does not define.
 
-An implementation may stop diagnosing lexical errors in a *source unit* after it has diagnosed an implementation-defined number of errors, which must be at least 100.
+Lexical processing never fails: an implementation that diagnoses an error in a *source unit* still produces a sequence of *tokens* for the whole of that *source unit*.
+
+A *lexeme* is **malformed** if it is in error by a rule of this chapter about the form of a single *lexeme*, or if it contains an *ill-formed character* ([[#lex.encoding]]).
+The errors of [[#lex.bracket]] and [[#lex.fixity]] concern the place of a *token* among other *tokens*, and do not make a *lexeme* *malformed*.
+A *lexeme* is *malformed* whether or not an implementation diagnoses its error.
+
+An implementation may stop diagnosing the errors of this chapter once the number of errors that it has diagnosed, in the *source unit* or in the compilation that the *source unit* is part of, exceeds an implementation-defined number, which must be at least 100.
 
 Lexemes [lex.lexeme]
 -------
@@ -168,8 +177,10 @@ DocBlockComment
     => `/**` BlockCommentContent `*/`
 
 BlockCommentContent
-  => ((CodePoint - `*`) | (`*` (CodePoint - `/`)))* `*`*
+  => ((CodePoint - `*`) | (`*`+ (CodePoint - `*` - `/`)))* `*`*
 ```
+
+Note: `BlockCommentContent` matches every sequence of *characters* that does not contain `*/`, and no other sequence.
 
 A **line comment** is a *comment* that begins with exactly two forward slashes (`/`, U+002F), or with four or more.
 A **documentation line comment** is a *comment* that begins with exactly three forward slashes.
@@ -194,7 +205,7 @@ It is *trivia*, as every other *comment* is.
 Each has a nonterminal of its own so that a rule about which declaration such a *comment* documents can refer to it, and this specification does not yet state such a rule.
 
 *Block comments* do not nest.
-An implementation should diagnose a warning for the *characters* `/*` inside a *block comment* or a *documentation block comment*.
+An implementation should diagnose a warning for the *characters* `/*` inside a *block comment* or a *documentation block comment*, unless that asterisk is the first *character* of the `*/` that terminates the *comment*.
 
 It is an error if a *block comment* or a *documentation block comment* that begins in a *source unit* is not terminated in that *source unit*.
 Such a *comment* extends to the end of the *source unit*.
@@ -220,12 +231,15 @@ Token :
 The sequence of *tokens* of a *source unit* ends with exactly one **end-of-source-unit token**, which `EndOfSourceUnit` matches.
 It contains no *characters*, and it stands at the end of the *source unit*.
 
-It is an error for a *character* that begins no other *lexeme* to appear in a *code block*.
-Such a *character* is an **invalid token**, which `Invalid` matches, and which is one *character* long.
-Bytes that are not the well-formed encoding of a *character* ([[#lex.encoding]]) likewise make an *invalid token*, except inside a *comment* or a *text literal*, which contains such bytes as it contains *characters*.
+It is an error for a *code block* to hold, at a place where a *lexeme* begins, a *character* that begins no other *lexeme*.
+Such a *character* begins an **invalid token**, which `Invalid` matches, and which is *malformed*:
 
-Note: A number sign (`#`) outside a *language directive* is such an error.
-An implementation may make the *invalid token* for a number sign extend over the *identifier* that immediately follows it, so that it diagnoses a directive of another language, such as `#include`, once.
+- A number sign (`#`) that does not begin a *language directive* ([[#lex.language-directive]]) makes one *invalid token* together with the `Identifier` that immediately follows it, if there is one.
+- Every other such *character*, including an *ill-formed character* ([[#lex.encoding]]), is an *invalid token* of that one *character*.
+
+Note: A directive of another language, such as `#include`, is thus one *invalid token*, and an implementation diagnoses it once.
+
+Note: An *ill-formed character* inside a *comment* or a *text literal* is part of that *lexeme*, as any other *character* is, and makes it *malformed*.
 
 #### Identifiers [lex.token.ident]
 
@@ -319,6 +333,7 @@ Note: Digits extend as far as they can, so a `NumericLiteralSuffix` that follows
 A radix specifier commits the *lexeme* to its radix:
 
 - It is an error if no `HexadecimalDigit` immediately follows a `HexadecimalRadixSpecifier`, or if no `DecimalDigit` immediately follows a `BinaryRadixSpecifier`.
+  The *malformed* *integer literal* then extends over the radix specifier and the `IdentifierContinue` *characters* that follow it.
   `0xg` is one *malformed* *integer literal*, and not the literal `0` with the suffix `xg`.
 - The digits of a *binary literal* extend over every `DecimalDigit` and *digit separator* that follows its radix specifier, and it is an error if one of them is not a `BinaryDigit`.
   `0b12` is one *malformed* *integer literal*.
@@ -448,7 +463,7 @@ CharacterLiteralItem
 ```
 
 A **character literal** consists of one item enclosed between two apostrophes (`'`).
-It is an error for a *lexeme* of that form to have no item, or more than one; such a *lexeme* is a *malformed* *character literal*.
+An apostrophe, any other number of items, and a closing apostrophe also make one *lexeme*: it is an error for a *character literal* to have no item, or more than one, and such a *lexeme* is a *malformed* *character literal*.
 
 Operators and Punctuation [lex.token.punctuation]
 -------------------------
@@ -521,7 +536,7 @@ Operator :
 The *characters* `<` and `>` each begin a *punctuation* token and an *operator*.
 Lexing first makes an *operator* of each, by the longest match, and bracket matching then decides which of them are *angle brackets* ([[#lex.bracket.angle]]).
 
-Note: `=` and `?` are *punctuation* and not *operators*, because the syntactic grammar gives each a fixed place: an expression cannot define either of them.
+Note: `=` and `?` are *punctuation* and not *operators*, because the syntactic grammar gives each a fixed place, and a program cannot declare an operator with either spelling.
 
 Language Directive [lex.language-directive]
 ------------------
@@ -543,7 +558,7 @@ DirectiveWord
 A *language directive* is a single *token*, which extends over the *characters* `#language` and over each `DirectiveWord` that follows on the same *line*, with the *horizontal whitespace* before each.
 The first `DirectiveWord` names the language, and the second names the version of that language.
 It is an error for a *language directive* to have fewer than two words, or more than two.
-After the *language directive*, its *line* may hold only *horizontal whitespace* and a *line comment*; it is an error for it to hold anything else.
+After the *language directive*, its *line* may hold only *horizontal whitespace* and one *line comment* or *documentation line comment*; it is an error for it to hold anything else.
 
 This specification defines the language that the words `slang` `remastered` name.
 An implementation must diagnose an error for a *language directive* that names a language or a version that it does not implement.
@@ -560,7 +575,7 @@ Whether a *source unit* has a *language-directive line*, and which of its *lines
    If that *line* does not begin so, the *source unit* has no *language-directive line*.
 
 The *language directive* of a *source unit* begins with the first *character* of its *language-directive line*.
-A `LanguageDirective` is a *lexeme* only there: it is an error for the *characters* `#language` to appear anywhere else in a *code block*, as it is for any other number sign ([[#lex.token]]).
+A `LanguageDirective` is a *lexeme* only there: a number sign that begins a *lexeme* anywhere else in a *code block* begins an *invalid token* ([[#lex.token]]), whether or not the *characters* `language` follow it.
 
 Note: By the two steps, only *horizontal whitespace*, *line breaks*, and *line comments* can come before the *language-directive line* in a *source unit*.
 A *source unit* in which anything else comes before the first *line* that begins with `#language`, such as a *token* or a *block comment*, has no *language-directive line*.
@@ -584,12 +599,14 @@ TokenWithTrivia =
 
 LeadingTrivia = Trivia*
 
-TrailingTrivia = (Trivia - LineBreak)* LineBreak?
+TrailingTrivia = (Trivia - LineBreak - DocumentText)* LineBreak?
 ```
 
 A compiler implementation must use the "maximal munch" rule when lexing, so that each *TokenWithTrivia* includes as many characters of *TrailingTrivia* as possible.
+The **trailing trivia** of a *token* are the *trivia* that `TrailingTrivia` matches after it, and its **leading trivia** are those that `LeadingTrivia` matches before it.
+The *trailing trivia* of a *token* do not extend past the end of its *code block* ([[#lex.document]]).
 
-Note: Informally, the trailing trivia of a token is all the trivia up to and including the next line break, or up to the next token or the end of the source unit - whichever comes first.
+Note: Informally, the trailing trivia of a token is all the trivia up to and including the next line break, or up to the next token, the end of the code block, or the end of the source unit - whichever comes first.
 The leading trivia of a token starts immediately after the trailing trivia of the preceding token, or at the beginning of the file if there is no preceding token.
 
 Lexing decomposes a source unit into a sequence of one or more tokens with trivia, the last of which holds the *end-of-source-unit token*:
@@ -609,14 +626,17 @@ Spacing [lex.spacing]
 
 Some rules of this chapter and of the syntactic grammar depend on the *trivia* around a *token*, and use the following terms:
 
-- A *token* is **preceded by space** if the *lexeme* immediately before it is *trivia*, or if it is the first *token* of its *source unit*.
-- A *token* is **followed by space** if the *lexeme* immediately after it is *trivia*, or if the *end-of-source-unit token* immediately follows it.
+- A *token* is **preceded by space** if the *lexeme* immediately before it is *trivia*, or if it is the first *token* of its *code block*.
+- A *token* is **followed by space** if the *lexeme* immediately after it is *trivia*, or if it is the last *token* of its *code block*.
 - A *token* is the **first token on its line** if no *token* stands between it and the start of its *line*.
 - A *token* is the **last token on its line** if no *token* stands between it and the end of its *line*.
 
 Note: Every kind of *trivia* counts as space, so the `-` in `a/**/-b` is *preceded by space*.
 
-For the last two terms, a *line break* inside a *block comment* does not end a *line*.
+For the last two terms, a *line break* inside a *block comment* does not end a *line*, and the start and the end of a *code block* each begin and end a *line* ([[#lex.document]]).
+
+The *end-of-source-unit token* stands after the end of every *code block*.
+It is *preceded by space* and *followed by space*, and it is the *first token on its line* and the *last token on its line*.
 
 Brackets [lex.bracket]
 --------
@@ -629,26 +649,32 @@ A *closing bracket* **corresponds** to the *opening bracket* of the same shape.
 An **angle bracket** is a `<` or `>` that is *punctuation*, and not an *operator*.
 Bracket matching considers the *tokens* of a *source unit* in order, and decides for each `<` and each *token* that begins with `>` whether it is, or begins with, an *angle bracket*, by the following rules:
 
-- A `<` is an *opening bracket* if it is not *followed by space*.
-  A `<` that is *followed by space* is an *opening bracket* only if it is the *last token on its line* and is not *preceded by space*.
-- A `>` is a *closing bracket* if it is not *preceded by space*.
-  A `>` that is *preceded by space* is a *closing bracket* only if it is the *first token on its line* and the innermost open *bracket* is an *angle bracket*.
-- A `>>`, `>=`, or `>>=` *token* that is not *preceded by space*, where the innermost open *bracket* is an *angle bracket*, is split: its first `>` is a *closing bracket*, and the rest is lexed again as a `>`, a `>=`, or the *punctuation* `=`, to which these rules apply in turn.
+- A `<` is an *opening bracket* if one of two conditions holds:
+    - It is not *followed by space*.
+    - It is the *last token on its line*, and it is not *preceded by space*.
+- A `>` is a *closing bracket* if one of two conditions holds:
+    - It is not *preceded by space*.
+    - It is the *first token on its line*, and the innermost open *bracket* is an *angle bracket*.
+- A `>>`, `>=`, or `>>=` *token* is split if the innermost open *bracket* is an *angle bracket*, and the *token* is not *preceded by space* or is the *first token on its line*.
+  Its first `>` is then a *closing bracket*, which keeps the *leading trivia* of the *token*.
+  The rest is a `>`, a `>=`, or the *punctuation* `=`, which keeps the *trailing trivia* of the *token*, and to which these rules apply in turn.
 
 Every other `<` and `>`, and every other *token* that begins with `>`, is an *operator*.
 
-Note: An *angle bracket* thus hugs what it encloses, as in `Array<Int>`, and a comparison has space on both sides, as in `a < b`.
+Note: An *angle bracket* thus touches what it encloses, as in `Array<Int>`, and a `<` or a `>` with space on both sides is a comparison, as in `a < b`.
 `a<b` begins a list in *angle brackets*, and is not a comparison.
-The second rule of each of the first two cases lets a list in *angle brackets* span *lines*, with the `<` at the end of one *line* and the `>` at the start of another.
+The second condition of each of the first two rules lets a list in *angle brackets* span *lines*, with the `<` at the end of one *line* and the `>` at the start of another.
 
 Note: In `Array<Array<Int>>` the *lexeme* `>>` is split into two *closing brackets*, and in `a >> b` and `a>>b` outside *angle brackets* it is a shift *operator*.
+
+Issue: The rest of a split *token* is not lexed again together with the *characters* after it, so `A<B>==c` has the *tokens* `>`, `=`, and `=`, and not `>` and `==`. Whether the rest should be joined with what follows it has not been decided.
 
 ### Matching [lex.bracket.match]
 
 Each *closing bracket* **matches** the innermost open *opening bracket* to which it *corresponds*, where an *opening bracket* is **open** from its place in the *source unit* until a *closing bracket* *matches* it or *matches* an *opening bracket* outside it.
 
 It is an error for a *closing bracket* to *match* no *opening bracket*, and it is an error for an *opening bracket* to be *matched* by no *closing bracket*.
-An *angle bracket* about which such an error is diagnosed is an *operator* after all.
+An *angle bracket* that is in error by this rule is an *operator* after all.
 
 Note: In `f(a[1)`, the `)` *matches* the `(`, and the `[` is diagnosed as never closed.
 

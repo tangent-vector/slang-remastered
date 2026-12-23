@@ -1,4 +1,4 @@
-// slang-remastered-diagnostic-names.h
+// slang-remastered-imported-diagnostic-names.h
 #pragma once
 
 ///

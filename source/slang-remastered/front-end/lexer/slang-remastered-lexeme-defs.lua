@@ -20,8 +20,8 @@
 --   string literal of C++.
 -- - `classes` lists every lexeme class, in the order in which this file defines the
 --   classes. Each entry has the fields `name`, `firstKind` and `kindCount`.
--- - `fixedSpellings` lists the entries of `kinds` for the kinds that the scanner scans by
---   their spelling, with every longer spelling before every shorter one.
+-- - `kindsScannedBySpelling` lists the entries of `kinds` for the kinds that the scanner
+--   scans by their spelling, with every longer spelling before every shorter one.
 --
 -- A name begins with an upper-case letter and consists of letters and digits, so it is an
 -- identifier of C++, and no two entries of the two lists have the same name. The kinds
@@ -53,9 +53,9 @@
 --   apostrophes, such as `'+='`.
 -- - `isScannedBySpelling = false` says that the scanner does not scan the kind by its
 --   fixed spelling. The scanner scans every other kind with a fixed spelling by that
---   spelling: a text begins with a lexeme of such a kind when the spelling of the kind is
---   the longest among those spellings that the text begins with. Three kinds set the
---   field. The spelling of `Underscore` also begins the identifier `_x`, so the scanner
+--   spelling: a text that begins with no lexeme of another form, such as a comment,
+--   begins with a lexeme of such a kind when the spelling of the kind is the longest
+--   among those spellings that the text begins with. Three kinds set the field. The spelling of `Underscore` also begins the identifier `_x`, so the scanner
 --   scans an underscore together with identifiers. The spellings of `OpenAngleBracket`
 --   and `CloseAngleBracket` are those of the operators `<` and `>`, and bracket matching
 --   decides, after scanning, which of those operators are angle brackets.
@@ -72,7 +72,7 @@
 -- the list stand for alternatives of the nonterminal `Lexeme`, which has no class of its
 -- own because that class would contain every kind.
 --
--- Four groups of definitions do not stand for a nonterminal of the grammar:
+-- Two groups of definitions do not stand for a nonterminal of the grammar:
 --
 -- - The grammar gives each alternative of `Punctuation` and of `Operator` as a spelling,
 --   so each of those kinds has a name that describes its spelling, as `PlusEquals` does
@@ -80,10 +80,15 @@
 --   where the lexeme stands: `-` is the kind `Minus` whether it negates or subtracts.
 -- - The classes `Bracket`, `OpeningBracket` and `ClosingBracket` group the punctuation
 --   that bracket matching pairs up.
--- - `DocumentText` is the kind of the text between two code blocks of a source unit that
---   is a document, which the grammar does not match.
--- - `Invalid` is the kind of a character that begins no lexeme of the grammar. It is in
---   the class `Token`, because such a character stands where a token would stand.
+--
+-- Two kinds stand for a nonterminal that no production of the grammar spells out,
+-- because the prose of the chapter says what each matches:
+--
+-- - `DocumentText` is the kind of a run of the text of a document that is outside every
+--   code block.
+-- - `Invalid` is the kind of an *invalid token*: text in a code block that begins no
+--   lexeme of the grammar. It is in the class `Token`, because an invalid token stands
+--   where a token would stand.
 --
 -- The order of the definitions carries no meaning, at the top level of the list and among
 -- the members of a class, so a new definition can go at any position in either.
@@ -178,7 +183,7 @@ local definitions = {
         },
         { kind = "LanguageDirective", description = "language directive" },
         { kind = "EndOfSourceUnit", description = "end of source unit" },
-        { kind = "Invalid", description = "invalid character" },
+        { kind = "Invalid", description = "invalid token" },
     },
 }
 
@@ -196,10 +201,10 @@ local definitions = {
 local kinds = {}
 local classes = {}
 
--- The kinds that the scanner scans by their spelling, and the spellings of those kinds as
--- the keys of a table.
+-- The entries of `kinds` for the kinds that the scanner scans by their spelling, and the
+-- spellings of those kinds as the keys of a table.
 --
-local fixedSpellings = {}
+local kindsScannedBySpelling = {}
 local scannedSpellings = {}
 
 -- `visitClassDefinition` and `visitDefinition` call each other, so we declare
@@ -282,7 +287,7 @@ local function visitKindDefinition(definition)
             not scannedSpellings[spelling],
             "two lexeme kinds are scanned by the spelling " .. spelling)
         scannedSpellings[spelling] = true
-        table.insert(fixedSpellings, kind)
+        table.insert(kindsScannedBySpelling, kind)
     end
 end
 
@@ -326,12 +331,13 @@ for _, definition in ipairs(definitions) do
     visitDefinition(definition)
 end
 
--- The scanner takes the first entry of `fixedSpellings` that a text begins with, and the
+-- The scanner takes the first entry of `kindsScannedBySpelling` whose spelling a text
+-- begins with, and the
 -- lexeme is the longest such spelling, so every longer spelling has to come before every
 -- shorter one. `table.sort` is not stable, so we order spellings of one length by their
 -- characters, which keeps the generated table the same from one build to the next.
 --
-table.sort(fixedSpellings, function(left, right)
+table.sort(kindsScannedBySpelling, function(left, right)
     if #left.spelling ~= #right.spelling then
         return #left.spelling > #right.spelling
     end
@@ -341,5 +347,5 @@ end)
 return {
     kinds = kinds,
     classes = classes,
-    fixedSpellings = fixedSpellings,
+    kindsScannedBySpelling = kindsScannedBySpelling,
 }

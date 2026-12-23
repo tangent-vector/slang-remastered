@@ -9,7 +9,7 @@
 /// but an imported-names header.
 ///
 
-#include "slang-remastered/front-end/slang-remastered-core-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
 
 namespace SlangRemastered
 {
@@ -22,7 +22,10 @@ namespace SlangRemastered
 /// line of a source unit is its language-directive line, and when a source unit has
 /// none.
 ///
-/// `text` is the whole of a source unit, in the UTF-8 encoding. It can be empty, and it
+/// `text` is the text in which the function looks for the line, in the UTF-8 encoding:
+/// the whole of a source unit that is a single code block, or a code block of a source
+/// unit, which begins a line. Where this documentation says "the source unit", it means
+/// that text. `text` can be empty, and it
 /// can be a default-constructed `UnownedStringSlice`, whose `begin()` and `end()` are
 /// null. It can begin with a byte-order mark, which is not part of the first line. `text`
 /// need not be well-formed UTF-8: the function compares bytes and decodes no character.

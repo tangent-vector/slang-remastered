@@ -604,6 +604,12 @@ standalone_note("note-failed-to-load-dynamic-library", 99996, "failed to load dy
 -- codes 10000 to 10013. The diagnostics below are those that only the lexer of the
 -- remastered front end reports.
 --
+-- Each of them reports a condition that the lexer of the legacy front end does not
+-- report. In particular, `leading-zero-in-integer-literal` is not the condition of the
+-- warning 10002 of that lexer, which says that a literal is read as an octal literal:
+-- the language of the remastered front end has no octal literals, and rejects the
+-- literal.
+--
 
 err(
     "unterminated-block-comment",
@@ -623,7 +629,10 @@ err(
     "leading-zero-in-integer-literal",
     10016,
     "leading zero in integer literal",
-    span { loc = "location", message = "a decimal integer literal cannot begin with '0'; there are no octal literals" }
+    span {
+        loc = "location",
+        message = "a decimal integer literal other than '0' cannot begin with '0'; there are no octal literals",
+    }
 )
 
 standalone_note(
@@ -649,7 +658,7 @@ err(
     "adjacent infix operators",
     span {
         loc = "location",
-        message = "the operators '~operators' are adjacent and have whitespace on both sides or on neither; an infix operator must stand alone",
+        message = "the operators '~operators' are adjacent, and are separated from what is around them on both sides or on neither, which makes each an infix operator; an infix operator must stand alone",
     }
 )
 
@@ -673,8 +682,22 @@ err(
     "unmatched angle bracket",
     span {
         loc = "location",
-        message = "this '~bracket' is an angle bracket, because it touches what is inside it, and it has no match; a comparison operator needs whitespace on both sides",
+        message = "this '~bracket' is placed as an angle bracket, and it has no match; whitespace on both sides of a '~bracket' makes it a comparison operator",
     }
+)
+
+err(
+    "missing-digits-in-integer-literal",
+    10023,
+    "missing digits in integer literal",
+    span { loc = "location", message = "at least one base-~radix digit must follow '~radixSpecifier'" }
+)
+
+err(
+    "unknown-directive",
+    10024,
+    "unknown directive '#~directive'",
+    span { loc = "location", message = "the language has no preprocessor, and its only directive is '#language'" }
 )
 
 --

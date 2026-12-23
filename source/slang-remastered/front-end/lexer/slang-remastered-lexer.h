@@ -8,7 +8,7 @@
 
 #include "slang-remastered/front-end/lexer/slang-remastered-source-unit.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-token.h"
-#include "slang-remastered/front-end/slang-remastered-diagnostic-names.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
 
 namespace SlangRemastered
 {
@@ -29,14 +29,21 @@ namespace SlangRemastered
 /// - It gives each operator token a fixity.
 ///
 /// The function always returns a list that ends with a token of the kind
-/// `LexemeKind::EndOfSourceUnit`. It reports each lexical error to `sink`, which must not
-/// be null, and still returns a list for the whole source unit: the concatenation of the
-/// spellings of the lexemes of the list is the text of the source unit, whatever that
-/// text is. That includes bytes that are not well-formed UTF-8, which the function
-/// reports wherever they stand.
+/// `LexemeKind::EndOfSourceUnit`, and the list covers the whole source unit: the
+/// concatenation of the spellings of the lexemes of the list is the text of the source
+/// unit, whatever that text is, including a text with bytes that are not well-formed
+/// UTF-8.
 ///
-/// `pool` creates and owns the records of the tokens, so the list is valid for as long
-/// as `pool`.
+/// The function reports each lexical error to `sink`, which must not be null, and goes
+/// on. It reports no lexical diagnostic to a sink for which
+/// `shouldReportLexicalDiagnosticTo` is false, which is a sink that holds more than 100
+/// errors, so a source unit can have errors that the function does not report. A lexeme
+/// with an error in its form is malformed whether or not the function reported the
+/// error.
+///
+/// `sourceUnit` must have a source view, and its code blocks must be as
+/// `SourceUnit::codeBlocks` requires. `pool` creates and owns the records of the tokens,
+/// so the list is valid for as long as `pool`.
 ///
 TokenList lexSourceUnit(const SourceUnit& sourceUnit, TokenPool& pool, DiagnosticSink* sink);
 

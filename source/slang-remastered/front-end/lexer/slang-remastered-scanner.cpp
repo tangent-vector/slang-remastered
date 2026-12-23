@@ -15,19 +15,20 @@
 // match it. The scanner follows that grammar production by production. We divide the
 // work among functions by the productions of the grammar:
 //
-// - A function whose name begins with `scan` implements the productions that the first
-//   comment in its body quotes. It scans a lexeme that those productions match, from a
-//   text that is known to begin with such a lexeme. A function implements the productions
-//   of two kinds of lexeme when one lexeme can match the productions of both, and it then
-//   decides the kind of the lexeme as the specification says.
+// - A function whose name begins with `scan` scans one lexeme, or one part of a lexeme,
+//   from a text that begins as its doc comment requires. Where productions of the
+//   grammar give the form of what the function scans, a comment in its body quotes them.
+//   A function implements the productions of two kinds of lexeme when one lexeme can
+//   match the productions of both, and it then decides the kind of the lexeme as the
+//   specification says.
 // - `scanLexeme` finds, from the first bytes of a text, the function that scans the
 //   lexeme that the text begins with, and calls that function.
 //
 // The scanner takes a text to be in the UTF-8 encoding, in which an ASCII character is
 // one byte, and no byte of a longer character has the value of an ASCII character. Every
 // character that the lexical grammar names is an ASCII character, so the functions test
-// one byte at a time, and they decode a character only where they have to know how many
-// bytes a character outside ASCII has.
+// one byte at a time. They decode a character only where they have to treat a character
+// outside ASCII as one unit: as one item of a text literal, or as one invalid token.
 //
 // A grammar accepts or rejects a text, and the scanner must instead go on after an
 // error. Where a text begins like a lexeme and then departs from every production, the
@@ -45,16 +46,19 @@ namespace SlangRemastered
 
 bool shouldReportLexicalDiagnosticTo(DiagnosticSink* sink)
 {
-    static const int kMaxErrorCount = 100;
-    return sink->getErrorCount() <= kMaxErrorCount;
+    // The lexer reports to a sink that holds this many errors, and to no sink that holds
+    // more.
+    //
+    static const int kMaxErrorCountOfSinkThatLexerReportsTo = 100;
+    return sink->getErrorCount() <= kMaxErrorCountOfSinkThatLexerReportsTo;
 }
 
 namespace
 {
 
-/// The place to which the scanning functions report diagnostics about a text.
+/// Reports the diagnostics of the scanning functions about one text to a sink.
 ///
-struct ScanDiagnostics
+struct TextDiagnosticReporter
 {
     /// The source location of the first byte of the text.
     ///
@@ -120,10 +124,12 @@ static Index getRunLength(UnownedStringSlice text, bool (*isInRun)(char))
 
 /// Get the byte of `text` at `offset`, or a NUL byte when `text` has no byte there.
 ///
-/// A caller compares the result with characters that a lexeme can continue with, or
-/// passes it to a predicate that accepts such characters. No lexeme continues with a NUL
-/// character, so a caller treats the end of `text` like a character that ends the lexeme,
-/// and needs no separate test for the end.
+/// The function is for a caller that looks for particular characters, none of which is
+/// the NUL character: such a caller compares the result with those characters, or passes
+/// it to a predicate that accepts only them, and so treats the end of `text` like any
+/// character that it does not look for, without a separate test for the end. A caller
+/// for which a NUL character in the text means something other than the end of the text
+/// must test for the end itself.
 ///
 static char getByteOrNUL(UnownedStringSlice text, Index offset)
 {
@@ -132,11 +138,15 @@ static char getByteOrNUL(UnownedStringSlice text, Index offset)
     return text[offset];
 }
 
-/// Get the part of `text` that begins at `offset` and ends where `text` ends.
+/// Is `byte` a visible ASCII character: a printable ASCII character other than the space?
 ///
-static UnownedStringSlice getRest(UnownedStringSlice text, Index offset)
+/// A message can show such a character as it is. Any other byte could be invisible in a
+/// message, could change how a terminal shows the message, or could be one byte of a
+/// longer character.
+///
+static bool isVisibleASCIIByte(char byte)
 {
-    return UnownedStringSlice(text.begin() + offset, text.end());
+    return byte >= 0x21 && byte <= 0x7E;
 }
 
 //
@@ -145,8 +155,8 @@ static UnownedStringSlice getRest(UnownedStringSlice text, Index offset)
 // The predicates of this section accept the characters that the productions of the
 // specification name. `CharUtil`, in `source/core/slang-char-util.h`, has predicates
 // that accept the same characters. The scanner has its own, so that what it accepts
-// changes only with the specification of the new language, and not with a utility that
-// the fork inherited from the Slang project and that other code uses as well.
+// changes only with the chapter on lexical structure, and not with a utility that the
+// fork inherited from the Slang project and that other code uses as well.
 //
 
 /// Is `byte` a space or a horizontal tab, the two characters of horizontal whitespace?
@@ -181,11 +191,7 @@ static bool isLineBreakStartByte(char byte)
     return byte == '\n' || byte == '\r';
 }
 
-/// Scan the line break at the start of `text`.
-///
-/// `text` must begin with a line feed or with a carriage return.
-///
-static ScannedLexeme scanLineBreak(UnownedStringSlice text)
+Index getLineBreakLength(UnownedStringSlice text)
 {
     // The productions are:
     //
@@ -194,15 +200,26 @@ static ScannedLexeme scanLineBreak(UnownedStringSlice text)
     //         => `\r`
     //         => `\r` `\n`
     //
-    SLANG_RELEASE_ASSERT(isLineBreakStartByte(getByteOrNUL(text, 0)));
+    if (!isLineBreakStartByte(getByteOrNUL(text, 0)))
+        return 0;
 
     // A carriage return with a line feed directly after it is one line break, and not
     // two. In every other case the line break is the first character alone. In
     // particular, a line feed with a carriage return after it is two line breaks.
     //
-    Index length = 1;
     if (text.startsWith(UnownedStringSlice::fromLiteral("\r\n")))
-        length = 2;
+        return 2;
+    return 1;
+}
+
+/// Scan the line break at the start of `text`.
+///
+/// `text` must begin with a line feed or with a carriage return.
+///
+static ScannedLexeme scanLineBreak(UnownedStringSlice text)
+{
+    const Index length = getLineBreakLength(text);
+    SLANG_RELEASE_ASSERT(length > 0);
     return ScannedLexeme{LexemeKind::LineBreak, text.head(length)};
 }
 
@@ -286,7 +303,7 @@ static bool doesBeginDocBlockComment(UnownedStringSlice text)
 ///
 static ScannedLexeme scanBlockOrDocBlockComment(
     UnownedStringSlice text,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The productions are:
     //
@@ -296,9 +313,10 @@ static ScannedLexeme scanBlockOrDocBlockComment(
     //     DocBlockComment
     //         => `/**` BlockCommentContent `*/`
     //
-    // `BlockCommentContent` is any sequence of characters that does not contain `*/`, so
-    // the comment ends with the first `*/` after the `/*` that begins it. The search
-    // starts after that `/*`, because the asterisk of `/*/` does not end the comment.
+    // `BlockCommentContent` matches every sequence of characters that does not contain
+    // `*/`, and no other, so the comment ends with the first `*/` after the `/*` that
+    // begins it. The search starts after that `/*`, because the asterisk of `/*/` does
+    // not end the comment.
     //
     SLANG_RELEASE_ASSERT(text.startsWith(UnownedStringSlice::fromLiteral("/*")));
     LexemeKind kind = LexemeKind::BlockComment;
@@ -314,24 +332,26 @@ static ScannedLexeme scanBlockOrDocBlockComment(
             return ScannedLexeme{kind, text.head(offset + 2)};
 
         // Block comments do not nest, so a `/*` inside a comment begins nothing. It
-        // suggests that the programmer expected nesting, so we warn about it. We go on
-        // with the asterisk of the `/*`, and not with the byte after it, because that
-        // asterisk can begin the `*/` that ends the comment.
+        // suggests that the programmer expected nesting, so we warn about it. The
+        // asterisk of the `/*` can also begin the `*/` that ends the comment, as in
+        // `/* a /*/`. The programmer then wrote the end of the comment, and no second
+        // beginning, so we do not warn. We go on with the asterisk in either case, and
+        // not with the byte after it, so that the next iteration finds that `*/`.
         //
-        if (byte == '/' && nextByte == '*')
-        {
-            diagnostics.report(Diagnostics::BlockCommentStartInBlockComment{
-                .location = diagnostics.getRange(offset, offset + 2)});
-        }
+        if (byte != '/' || nextByte != '*')
+            continue;
+        if (getByteOrNUL(text, offset + 2) == '/')
+            continue;
+        reporter.report(Diagnostics::BlockCommentStartInBlockComment{
+            .location = reporter.getRange(offset, offset + 2)});
     }
 
     // When execution reaches this point, the text holds no `*/` that ends the comment.
     // The malformed lexeme covers the rest of the text, because nothing says where the
     // programmer meant the comment to end.
     //
-    diagnostics.report(
-        Diagnostics::UnterminatedBlockComment{.location = diagnostics.getRange(0, 2)});
-    return ScannedLexeme{kind, text, true};
+    reporter.report(Diagnostics::UnterminatedBlockComment{.location = reporter.getRange(0, 2)});
+    return ScannedLexeme{.kind = kind, .spelling = text, .isMalformed = true};
 }
 
 //
@@ -383,14 +403,14 @@ static ScannedLexeme scanIdentifierOrUnderscore(UnownedStringSlice text)
 {
     // The productions are:
     //
-    //     Identifier => (IdentifierStart IdentifierContinue*) - `_`
+    //     Identifier => IdentifierStart IdentifierContinue*
     //
     //     Punctuation => `_`
     //
-    // Between them, the two productions match every sequence of one `IdentifierStart`
-    // and any number of `IdentifierContinue`, and the lexeme is the longest such
-    // sequence. Every `IdentifierStart` is an `IdentifierContinue`, so that sequence is
-    // the run of characters that an identifier can continue with.
+    // The lexeme is the longest sequence that the production `Identifier` matches. Every
+    // `IdentifierStart` is an `IdentifierContinue`, so that sequence is the run of
+    // characters that an identifier can continue with. The chapter makes one exception to
+    // the production: a sequence that is exactly `_` is the punctuation.
     //
     SLANG_RELEASE_ASSERT(isIdentifierStartByte(getByteOrNUL(text, 0)));
     const Index length = getRunLength(text, isIdentifierContinueByte);
@@ -431,7 +451,8 @@ static bool isHexadecimalDigitByte(char byte)
 ///
 static Index getDigitsLength(UnownedStringSlice text, bool (*isDigit)(char))
 {
-    // The productions have one form for every radix, which is that of the decimal one:
+    // The productions for the digits of the three radixes have one shape, which the
+    // production for decimal digits shows:
     //
     //     DecimalDigits => [0-9] ([0-9] | `_`)*
     //
@@ -508,27 +529,39 @@ static ScannedExponent scanExponent(UnownedStringSlice text)
     if (signByte == '+' || signByte == '-')
         ++length;
 
-    const Index digitsLength = getDigitsLength(getRest(text, length), isDecimalDigitByte);
+    const Index digitsLength = getDigitsLength(text.tail(length), isDecimalDigitByte);
     if (digitsLength > 0)
-        return ScannedExponent{length + digitsLength, true};
+        return ScannedExponent{.length = length + digitsLength, .isWellFormed = true};
 
     // The letter always begins an exponent, so an exponent without digits is an error,
     // and not the start of a suffix. The malformed exponent covers the characters that an
     // identifier can continue with and that follow directly, so that `1ex` and `1e_1` are
     // one lexeme each, and the programmer gets one error for one mistake.
     //
-    length += getRunLength(getRest(text, length), isIdentifierContinueByte);
-    return ScannedExponent{length, false};
+    length += getRunLength(text.tail(length), isIdentifierContinueByte);
+    return ScannedExponent{.length = length, .isWellFormed = false};
 }
 
 /// Report that the floating-point literal with the spelling `spelling`, at the start of
 /// the text, has an exponent without digits.
 ///
-static void reportMalformedExponent(UnownedStringSlice spelling, const ScanDiagnostics& diagnostics)
+static void reportMalformedExponent(
+    UnownedStringSlice spelling,
+    const TextDiagnosticReporter& reporter)
 {
-    diagnostics.report(Diagnostics::InvalidFloatingPointLiteralNumber{
+    reporter.report(Diagnostics::InvalidFloatingPointLiteralNumber{
         .number = spelling,
-        .location = diagnostics.getRange(0, spelling.getLength())});
+        .location = reporter.getRange(0, spelling.getLength())});
+}
+
+/// Do `digits`, the digits that a decimal integer literal begins with, have the form of
+/// an octal literal of C: a `0`, and at least one more digit or digit separator?
+///
+static bool doDigitsHaveFormOfOctalLiteral(UnownedStringSlice digits)
+{
+    if (digits.getLength() < 2)
+        return false;
+    return digits[0] == '0';
 }
 
 /// Scan the decimal integer literal or the decimal floating-point literal at the start
@@ -536,7 +569,9 @@ static void reportMalformedExponent(UnownedStringSlice spelling, const ScanDiagn
 ///
 /// `text` must begin with a decimal digit.
 ///
-static ScannedLexeme scanDecimalLiteral(UnownedStringSlice text, const ScanDiagnostics& diagnostics)
+static ScannedLexeme scanDecimalLiteral(
+    UnownedStringSlice text,
+    const TextDiagnosticReporter& reporter)
 {
     // The productions are:
     //
@@ -555,12 +590,13 @@ static ScannedLexeme scanDecimalLiteral(UnownedStringSlice text, const ScanDiagn
     LexemeKind kind = LexemeKind::IntegerLiteral;
 
     // A point is part of the literal only when a digit follows it. In `1.xyz` the point
-    // is a member access, and in `1..n` it can begin a range.
+    // is a member access, and it is a token of its own.
     //
-    if (getByteOrNUL(text, length) == '.' && isDecimalDigitByte(getByteOrNUL(text, length + 1)))
+    const bool isPointNext = getByteOrNUL(text, length) == '.';
+    if (isPointNext && isDecimalDigitByte(getByteOrNUL(text, length + 1)))
     {
         length += 1;
-        length += getDigitsLength(getRest(text, length), isDecimalDigitByte);
+        length += getDigitsLength(text.tail(length), isDecimalDigitByte);
         kind = LexemeKind::FloatingPointLiteral;
     }
 
@@ -571,17 +607,17 @@ static ScannedLexeme scanDecimalLiteral(UnownedStringSlice text, const ScanDiagn
     const char exponentByte = getByteOrNUL(text, length);
     if (exponentByte == 'e' || exponentByte == 'E')
     {
-        const ScannedExponent exponent = scanExponent(getRest(text, length));
+        const ScannedExponent exponent = scanExponent(text.tail(length));
         length += exponent.length;
         kind = LexemeKind::FloatingPointLiteral;
         if (!exponent.isWellFormed)
         {
-            reportMalformedExponent(text.head(length), diagnostics);
-            return ScannedLexeme{kind, text.head(length), true};
+            reportMalformedExponent(text.head(length), reporter);
+            return ScannedLexeme{.kind = kind, .spelling = text.head(length), .isMalformed = true};
         }
     }
 
-    length += getNumericLiteralSuffixLength(getRest(text, length));
+    length += getNumericLiteralSuffixLength(text.tail(length));
     ScannedLexeme lexeme{kind, text.head(length)};
 
     // The language has no octal literals. An integer literal that begins with `0` and
@@ -589,34 +625,45 @@ static ScannedLexeme scanDecimalLiteral(UnownedStringSlice text, const ScanDiagn
     // literal, so we reject it instead of reading it as a decimal one. A floating-point
     // literal may begin with any number of zeros, as it may in C.
     //
-    if (kind == LexemeKind::IntegerLiteral && text[0] == '0' && integerDigitsLength > 1)
+    const UnownedStringSlice integerDigits = text.head(integerDigitsLength);
+    if (kind == LexemeKind::IntegerLiteral && doDigitsHaveFormOfOctalLiteral(integerDigits))
     {
-        diagnostics.report(Diagnostics::LeadingZeroInIntegerLiteral{
-            .location = diagnostics.getRange(0, integerDigitsLength)});
+        reporter.report(Diagnostics::LeadingZeroInIntegerLiteral{
+            .location = reporter.getRange(0, integerDigitsLength)});
         lexeme.isMalformed = true;
     }
     return lexeme;
 }
 
-/// Report that the character at `offset` of the text is not a digit of the radix `radix`.
-///
-/// The text can end at `offset`, and the message then names no character.
+/// Report that the decimal digit at `offset` of `text` is not a digit of the radix
+/// `radix`.
 ///
 static void reportInvalidDigit(
     UnownedStringSlice text,
     Index offset,
     int radix,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
-    // The message shows the character only when it is a printable ASCII character. Any
-    // other character could be invisible in the message, or could be one byte of a longer
-    // character.
-    //
-    String characterText;
-    const char byte = getByteOrNUL(text, offset);
-    if (byte >= 0x21 && byte <= 0x7E)
-        characterText.appendChar(byte);
-    diagnostics.report(offset, LexerDiagnosticInfos::invalidDigitForBase, characterText, radix);
+    SLANG_RELEASE_ASSERT(isDecimalDigitByte(getByteOrNUL(text, offset)));
+    reporter.report(
+        offset,
+        LexerDiagnosticInfos::invalidDigitForBase,
+        text.subString(offset, 1),
+        radix);
+}
+
+/// Report that no digit of the radix `radix` follows the radix specifier that `text`
+/// begins with, which is two characters long.
+///
+static void reportMissingDigits(
+    UnownedStringSlice text,
+    int radix,
+    const TextDiagnosticReporter& reporter)
+{
+    reporter.report(Diagnostics::MissingDigitsInIntegerLiteral{
+        .radix = String(radix),
+        .radixSpecifier = text.head(2),
+        .location = reporter.getRange(0, 2)});
 }
 
 /// Scan the hexadecimal integer literal or the hexadecimal floating-point literal at the
@@ -626,7 +673,7 @@ static void reportInvalidDigit(
 ///
 static ScannedLexeme scanHexadecimalLiteral(
     UnownedStringSlice text,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The productions are:
     //
@@ -637,18 +684,22 @@ static ScannedLexeme scanHexadecimalLiteral(
     //         => `0` [xX] HexadecimalDigits (`.` HexadecimalDigits)? BinaryExponent
     //         NumericLiteralSuffix?
     //
-    // The prefix `0x` commits the scanner to a hexadecimal literal. A prefix without a
-    // digit after it is a malformed literal, and not the literal `0` with the suffix `x`,
-    // which is what the productions alone would make of it.
+    // The radix specifier `0x` commits the scanner to a hexadecimal literal. A radix
+    // specifier without a digit after it is a malformed literal, and not the literal `0`
+    // with the suffix `x`, which is what the productions alone would make of it. The
+    // malformed literal covers the characters that an identifier can continue with and
+    // that follow the radix specifier directly, as a malformed exponent does.
     //
     Index length = 2;
-    const Index integerDigitsLength =
-        getDigitsLength(getRest(text, length), isHexadecimalDigitByte);
+    const Index integerDigitsLength = getDigitsLength(text.tail(length), isHexadecimalDigitByte);
     if (integerDigitsLength == 0)
     {
-        reportInvalidDigit(text, length, 16, diagnostics);
-        length += getNumericLiteralSuffixLength(getRest(text, length));
-        return ScannedLexeme{LexemeKind::IntegerLiteral, text.head(length), true};
+        reportMissingDigits(text, 16, reporter);
+        length += getRunLength(text.tail(length), isIdentifierContinueByte);
+        return ScannedLexeme{
+            .kind = LexemeKind::IntegerLiteral,
+            .spelling = text.head(length),
+            .isMalformed = true};
     }
     length += integerDigitsLength;
     LexemeKind kind = LexemeKind::IntegerLiteral;
@@ -660,7 +711,7 @@ static ScannedLexeme scanHexadecimalLiteral(
     if (getByteOrNUL(text, length) == '.')
     {
         const Index fractionDigitsLength =
-            getDigitsLength(getRest(text, length + 1), isHexadecimalDigitByte);
+            getDigitsLength(text.tail(length + 1), isHexadecimalDigitByte);
         const char byteAfterFraction = getByteOrNUL(text, length + 1 + fractionDigitsLength);
         const bool isExponentAfterFraction = byteAfterFraction == 'p' || byteAfterFraction == 'P';
         if (fractionDigitsLength > 0 && isExponentAfterFraction)
@@ -674,67 +725,83 @@ static ScannedLexeme scanHexadecimalLiteral(
     const char exponentByte = getByteOrNUL(text, length);
     if (exponentByte == 'p' || exponentByte == 'P')
     {
-        const ScannedExponent exponent = scanExponent(getRest(text, length));
+        const ScannedExponent exponent = scanExponent(text.tail(length));
         length += exponent.length;
         kind = LexemeKind::FloatingPointLiteral;
         if (!exponent.isWellFormed)
         {
-            reportMalformedExponent(text.head(length), diagnostics);
-            return ScannedLexeme{kind, text.head(length), true};
+            reportMalformedExponent(text.head(length), reporter);
+            return ScannedLexeme{.kind = kind, .spelling = text.head(length), .isMalformed = true};
         }
     }
 
-    length += getNumericLiteralSuffixLength(getRest(text, length));
+    length += getNumericLiteralSuffixLength(text.tail(length));
     return ScannedLexeme{kind, text.head(length)};
+}
+
+/// Is `byte` a binary digit or a digit separator?
+///
+static bool isBinaryDigitOrSeparatorByte(char byte)
+{
+    if (byte == '_')
+        return true;
+    return byte == '0' || byte == '1';
 }
 
 /// Scan the binary integer literal at the start of `text`.
 ///
 /// `text` must begin with `0b` or with `0B`.
 ///
-static ScannedLexeme scanBinaryLiteral(UnownedStringSlice text, const ScanDiagnostics& diagnostics)
+static ScannedLexeme scanBinaryLiteral(
+    UnownedStringSlice text,
+    const TextDiagnosticReporter& reporter)
 {
     // The production is:
     //
     //     IntegerLiteral
     //         => `0` [bB] BinaryDigits NumericLiteralSuffix?
     //
-    // The prefix `0b` commits the scanner to a binary literal, as `0x` commits it to a
-    // hexadecimal one. We take the run of decimal digits after the prefix as the digits
-    // of the literal, and not only the binary digits, so that `0b12` is one malformed
-    // literal, and not the literal `0b1` with the literal `2` after it.
+    // The radix specifier `0b` commits the scanner to a binary literal, as `0x` commits
+    // it to a hexadecimal one, and a radix specifier without a digit after it is
+    // malformed in the same way.
+    //
+    // We take the run of decimal digits after the radix specifier as the digits of the
+    // literal, and not only the binary digits, so that `0b12` is one malformed literal,
+    // and not the literal `0b1` with the literal `2` after it.
     //
     Index length = 2;
-    const Index digitsLength = getDigitsLength(getRest(text, length), isDecimalDigitByte);
-    bool isMalformed = false;
+    const Index digitsLength = getDigitsLength(text.tail(length), isDecimalDigitByte);
     if (digitsLength == 0)
     {
-        reportInvalidDigit(text, length, 2, diagnostics);
-        isMalformed = true;
+        reportMissingDigits(text, 2, reporter);
+        length += getRunLength(text.tail(length), isIdentifierContinueByte);
+        return ScannedLexeme{
+            .kind = LexemeKind::IntegerLiteral,
+            .spelling = text.head(length),
+            .isMalformed = true};
     }
 
     // We report the first digit that is not a binary digit, and no further one, so that
     // one literal gets one error.
     //
-    for (Index digitIndex = 0; digitIndex < digitsLength; ++digitIndex)
-    {
-        const char digitByte = text[length + digitIndex];
-        if (digitByte == '0' || digitByte == '1' || digitByte == '_')
-            continue;
-        reportInvalidDigit(text, length + digitIndex, 2, diagnostics);
-        isMalformed = true;
-        break;
-    }
+    const Index binaryDigitsLength =
+        getRunLength(text.subString(length, digitsLength), isBinaryDigitOrSeparatorByte);
+    const bool isMalformed = binaryDigitsLength < digitsLength;
+    if (isMalformed)
+        reportInvalidDigit(text, length + binaryDigitsLength, 2, reporter);
     length += digitsLength;
 
-    length += getNumericLiteralSuffixLength(getRest(text, length));
-    return ScannedLexeme{LexemeKind::IntegerLiteral, text.head(length), isMalformed};
+    length += getNumericLiteralSuffixLength(text.tail(length));
+    return ScannedLexeme{
+        .kind = LexemeKind::IntegerLiteral,
+        .spelling = text.head(length),
+        .isMalformed = isMalformed};
 }
 
-/// Does `text` begin with the prefix of a radix: a `0`, and then `lowerCaseLetter` in
-/// either case?
+/// Does `text` begin with a radix specifier: a `0`, and then `lowerCaseLetter` in either
+/// case?
 ///
-static bool doesBeginWithRadixPrefix(UnownedStringSlice text, char lowerCaseLetter)
+static bool doesBeginWithRadixSpecifier(UnownedStringSlice text, char lowerCaseLetter)
 {
     if (getByteOrNUL(text, 0) != '0')
         return false;
@@ -748,13 +815,18 @@ static bool doesBeginWithRadixPrefix(UnownedStringSlice text, char lowerCaseLett
 ///
 /// `text` must begin with a decimal digit.
 ///
-static ScannedLexeme scanNumericLiteral(UnownedStringSlice text, const ScanDiagnostics& diagnostics)
+static ScannedLexeme scanNumericLiteral(
+    UnownedStringSlice text,
+    const TextDiagnosticReporter& reporter)
 {
-    if (doesBeginWithRadixPrefix(text, 'x'))
-        return scanHexadecimalLiteral(text, diagnostics);
-    if (doesBeginWithRadixPrefix(text, 'b'))
-        return scanBinaryLiteral(text, diagnostics);
-    return scanDecimalLiteral(text, diagnostics);
+    // A radix specifier decides the radix of the literal, and the function for each radix
+    // quotes its productions. A literal without a radix specifier is decimal.
+    //
+    if (doesBeginWithRadixSpecifier(text, 'x'))
+        return scanHexadecimalLiteral(text, reporter);
+    if (doesBeginWithRadixSpecifier(text, 'b'))
+        return scanBinaryLiteral(text, reporter);
+    return scanDecimalLiteral(text, reporter);
 }
 
 //
@@ -800,15 +872,121 @@ static bool isSimpleEscapeByte(char byte)
     }
 }
 
-/// Scan the escape sequence that begins at `escapeOffset` of `text`, where `text` has a
-/// backslash.
+/// Get the value of the hexadecimal digit `digitByte`.
 ///
-/// The function reports an escape sequence that is not well formed.
+static Char32 getHexadecimalDigitValue(char digitByte)
+{
+    SLANG_RELEASE_ASSERT(isHexadecimalDigitByte(digitByte));
+    if (digitByte >= 'a')
+        return Char32(digitByte - 'a' + 10);
+    if (digitByte >= 'A')
+        return Char32(digitByte - 'A' + 10);
+    return Char32(digitByte - '0');
+}
+
+/// Scan the escape sequence at the start of `escapeText`, which begins with `\x`, and
+/// report it if it is not well formed.
+///
+/// `escapeOffset` is the offset of the escape sequence in the text of the reporter.
+///
+static ScannedEscapeSequence scanHexadecimalEscapeSequence(
+    UnownedStringSlice escapeText,
+    Index escapeOffset,
+    const TextDiagnosticReporter& reporter)
+{
+    // The production is:
+    //
+    //     EscapeSequence => `\` `x` [0-9A-Fa-f] [0-9A-Fa-f]
+    //
+    // The escape sequence takes exactly two hexadecimal digits. Where fewer follow the
+    // `x`, as at the end of the text, the malformed escape sequence covers those that do.
+    //
+    Index digitCount = 0;
+    while (digitCount < 2)
+    {
+        if (!isHexadecimalDigitByte(getByteOrNUL(escapeText, 2 + digitCount)))
+            break;
+        ++digitCount;
+    }
+    if (digitCount == 2)
+        return ScannedEscapeSequence{.length = 4, .isWellFormed = true};
+
+    reporter.report(escapeOffset, LexerDiagnosticInfos::invalidUnicodeStringEscape, "x", 2);
+    return ScannedEscapeSequence{.length = 2 + digitCount, .isWellFormed = false};
+}
+
+/// Scan the escape sequence at the start of `escapeText`, which begins with `\u`, and
+/// report it if it is not well formed.
+///
+/// `escapeOffset` is the offset of the escape sequence in the text of the reporter.
+///
+static ScannedEscapeSequence scanUnicodeEscapeSequence(
+    UnownedStringSlice escapeText,
+    Index escapeOffset,
+    const TextDiagnosticReporter& reporter)
+{
+    // The production is:
+    //
+    //     EscapeSequence => `\` `u` `{` [0-9A-Fa-f]+ `}`
+    //
+    // The digits give the scalar value of a character. Where the braces or the digits
+    // are missing, the malformed escape sequence covers what there is of them.
+    //
+    Index length = 2;
+    Index digitCount = 0;
+    bool hasClosingBrace = false;
+    if (getByteOrNUL(escapeText, length) == '{')
+    {
+        ++length;
+        digitCount = getRunLength(escapeText.tail(length), isHexadecimalDigitByte);
+        length += digitCount;
+        hasClosingBrace = getByteOrNUL(escapeText, length) == '}';
+        if (hasClosingBrace)
+            ++length;
+    }
+    if (digitCount == 0 || !hasClosingBrace)
+    {
+        reporter.report(
+            escapeOffset,
+            LexerDiagnosticInfos::invalidStringEscape,
+            escapeText.head(length));
+        return ScannedEscapeSequence{.length = length, .isWellFormed = false};
+    }
+
+    // The production does not bound the number of the digits, so `\u{0000000041}` names
+    // the character U+0041. We therefore cannot reject a long run of digits by its
+    // length, and the value of a long run can exceed what a `Char32` holds. No scalar
+    // value is greater than U+10FFFF, so we stop adding digits once the value is greater
+    // than that: the value is then out of range whatever digits follow, and it stays
+    // small enough to hold.
+    //
+    static const Char32 kMaxScalarValue = 0x10FFFF;
+    const UnownedStringSlice digits = escapeText.subString(3, digitCount);
+    Char32 codePoint = 0;
+    for (const char digitByte : digits)
+    {
+        if (codePoint > kMaxScalarValue)
+            break;
+        codePoint = codePoint * 16 + getHexadecimalDigitValue(digitByte);
+    }
+    if (!isUnicodeScalarValue(codePoint))
+    {
+        reporter.report(
+            escapeOffset,
+            LexerDiagnosticInfos::invalidStringEscape,
+            escapeText.head(length));
+        return ScannedEscapeSequence{.length = length, .isWellFormed = false};
+    }
+    return ScannedEscapeSequence{.length = length, .isWellFormed = true};
+}
+
+/// Scan the escape sequence that begins at `escapeOffset` of `text`, where `text` has a
+/// backslash, and report it if it is not well formed.
 ///
 static ScannedEscapeSequence scanEscapeSequence(
     UnownedStringSlice text,
     Index escapeOffset,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The productions are:
     //
@@ -819,112 +997,42 @@ static ScannedEscapeSequence scanEscapeSequence(
     //
     // The character after the backslash decides the alternative.
     //
-    const UnownedStringSlice escapeText = getRest(text, escapeOffset);
+    const UnownedStringSlice escapeText = text.tail(escapeOffset);
     const char selectorByte = getByteOrNUL(escapeText, 1);
     if (isSimpleEscapeByte(selectorByte))
-        return ScannedEscapeSequence{2, true};
-
-    // The alternative for `\x` takes exactly two hexadecimal digits. Where fewer follow,
-    // the malformed escape sequence covers those that do.
-    //
+        return ScannedEscapeSequence{.length = 2, .isWellFormed = true};
     if (selectorByte == 'x')
-    {
-        const Index digitCount =
-            getRunLength(getRest(escapeText, 2).head(2), isHexadecimalDigitByte);
-        if (digitCount == 2)
-            return ScannedEscapeSequence{4, true};
-        diagnostics.report(escapeOffset, LexerDiagnosticInfos::invalidUnicodeStringEscape, "x", 2);
-        return ScannedEscapeSequence{2 + digitCount, false};
-    }
-
-    // The alternative for `\u` takes the scalar value of a character, as hexadecimal
-    // digits between curly braces.
-    //
+        return scanHexadecimalEscapeSequence(escapeText, escapeOffset, reporter);
     if (selectorByte == 'u')
-    {
-        // Where the braces or the digits are missing, the malformed escape sequence
-        // covers what there is of them.
-        //
-        Index length = 2;
-        Index digitCount = 0;
-        bool hasClosingBrace = false;
-        if (getByteOrNUL(escapeText, length) == '{')
-        {
-            ++length;
-            digitCount = getRunLength(getRest(escapeText, length), isHexadecimalDigitByte);
-            length += digitCount;
-            hasClosingBrace = getByteOrNUL(escapeText, length) == '}';
-            if (hasClosingBrace)
-                ++length;
-        }
-        if (digitCount == 0 || !hasClosingBrace)
-        {
-            diagnostics.report(
-                escapeOffset,
-                LexerDiagnosticInfos::invalidStringEscape,
-                escapeText.head(length));
-            return ScannedEscapeSequence{length, false};
-        }
-
-        // The production bounds neither the number of the digits nor the value that they
-        // give, and the value has to be a Unicode scalar value. Eight digits are the most
-        // that fit the 32 bits in which we compute the value, and no scalar value needs
-        // more than six, so we reject a longer run of digits before we compute anything.
-        //
-        if (digitCount > 8)
-        {
-            diagnostics.report(
-                escapeOffset,
-                LexerDiagnosticInfos::invalidStringEscape,
-                escapeText.head(length));
-            return ScannedEscapeSequence{length, false};
-        }
-        const UnownedStringSlice digits = escapeText.subString(3, digitCount);
-        Char32 codePoint = 0;
-        for (const char digitByte : digits)
-        {
-            Char32 digitValue = Char32(digitByte - '0');
-            if (digitByte >= 'a')
-                digitValue = Char32(digitByte - 'a' + 10);
-            else if (digitByte >= 'A')
-                digitValue = Char32(digitByte - 'A' + 10);
-            codePoint = codePoint * 16 + digitValue;
-        }
-        if (!isUnicodeScalarValue(codePoint))
-        {
-            diagnostics.report(
-                escapeOffset,
-                LexerDiagnosticInfos::outOfRangeCodePointForUtf8,
-                String(uint32_t(codePoint)),
-                digits);
-            return ScannedEscapeSequence{length, false};
-        }
-        return ScannedEscapeSequence{length, true};
-    }
+        return scanUnicodeEscapeSequence(escapeText, escapeOffset, reporter);
 
     // When execution reaches this point, the character after the backslash begins no
-    // escape sequence. The malformed escape sequence covers that character, so that the
-    // scan of the literal does not take it for a closing quotation mark. A backslash at
-    // the end of the text or of the line is alone, so that the scan of the literal finds
-    // that end.
+    // escape sequence. A backslash at the end of the text or of the line is a malformed
+    // escape sequence by itself, so that the scan of the literal finds that end.
     //
     if (escapeText.getLength() < 2 || isLineBreakStartByte(selectorByte))
     {
-        diagnostics.report(escapeOffset, LexerDiagnosticInfos::invalidStringEscape, "\\");
-        return ScannedEscapeSequence{1, false};
+        reporter.report(escapeOffset, LexerDiagnosticInfos::invalidStringEscape, "\\");
+        return ScannedEscapeSequence{.length = 1, .isWellFormed = false};
     }
-    const Index length = 1 + decodeCharacter(getRest(escapeText, 1)).byteCount;
-    diagnostics.report(
+
+    // In every other case the malformed escape sequence covers the character after the
+    // backslash, which is the escape sequence that the programmer wrote, so that the
+    // message can name it and the character does not count as a further item of the
+    // literal.
+    //
+    const Index length = 1 + decodeCharacter(escapeText.tail(1)).byteCount;
+    reporter.report(
         escapeOffset,
         LexerDiagnosticInfos::invalidStringEscape,
         escapeText.head(length));
-    return ScannedEscapeSequence{length, false};
+    return ScannedEscapeSequence{.length = length, .isWellFormed = false};
 }
 
 namespace
 {
 
-/// A text literal, as `scanTextLiteralItems` found it.
+/// A text literal, as `scanTextLiteral` scanned it.
 ///
 struct ScannedTextLiteral
 {
@@ -936,7 +1044,7 @@ struct ScannedTextLiteral
     ///
     Index itemCount;
 
-    /// Did the function report an error about the literal?
+    /// Is the literal malformed, as `ScannedLexeme::isMalformed` defines the term?
     ///
     bool isMalformed;
 };
@@ -947,10 +1055,10 @@ struct ScannedTextLiteral
 ///
 /// `text` must begin with `quoteByte`, which is a quotation mark or an apostrophe.
 ///
-static ScannedTextLiteral scanTextLiteralItems(
+static ScannedTextLiteral scanTextLiteral(
     UnownedStringSlice text,
     char quoteByte,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The productions for a string literal are:
     //
@@ -965,7 +1073,7 @@ static ScannedTextLiteral scanTextLiteralItems(
     // literal with another number of items is still one lexeme.
     //
     SLANG_RELEASE_ASSERT(getByteOrNUL(text, 0) == quoteByte);
-    ScannedTextLiteral literal{1, 0, false};
+    ScannedTextLiteral literal{.length = 1, .itemCount = 0, .isMalformed = false};
     for (;;)
     {
         // A text literal does not span lines. A literal that the end of its line or the
@@ -974,14 +1082,14 @@ static ScannedTextLiteral scanTextLiteralItems(
         //
         if (literal.length >= text.getLength())
         {
-            diagnostics.report(0, LexerDiagnosticInfos::endOfFileInLiteral);
+            reporter.report(0, LexerDiagnosticInfos::endOfFileInLiteral);
             literal.isMalformed = true;
             return literal;
         }
         const char byte = text[literal.length];
         if (isLineBreakStartByte(byte))
         {
-            diagnostics.report(0, LexerDiagnosticInfos::newlineInLiteral);
+            reporter.report(0, LexerDiagnosticInfos::newlineInLiteral);
             literal.isMalformed = true;
             return literal;
         }
@@ -995,7 +1103,7 @@ static ScannedTextLiteral scanTextLiteralItems(
         if (byte == '\\')
         {
             const ScannedEscapeSequence escapeSequence =
-                scanEscapeSequence(text, literal.length, diagnostics);
+                scanEscapeSequence(text, literal.length, reporter);
             literal.length += escapeSequence.length;
             literal.itemCount += 1;
             if (!escapeSequence.isWellFormed)
@@ -1006,7 +1114,7 @@ static ScannedTextLiteral scanTextLiteralItems(
         // Any other character is an item. We decode it so that a character outside ASCII
         // counts as one item, however many bytes it has.
         //
-        literal.length += decodeCharacter(getRest(text, literal.length)).byteCount;
+        literal.length += decodeCharacter(text.tail(literal.length)).byteCount;
         literal.itemCount += 1;
     }
 }
@@ -1015,10 +1123,18 @@ static ScannedTextLiteral scanTextLiteralItems(
 ///
 /// `text` must begin with a quotation mark.
 ///
-static ScannedLexeme scanStringLiteral(UnownedStringSlice text, const ScanDiagnostics& diagnostics)
+static ScannedLexeme scanStringLiteral(
+    UnownedStringSlice text,
+    const TextDiagnosticReporter& reporter)
 {
-    const ScannedTextLiteral literal = scanTextLiteralItems(text, '"', diagnostics);
-    return ScannedLexeme{LexemeKind::StringLiteral, text.head(literal.length), literal.isMalformed};
+    // `scanTextLiteral` quotes the productions, and a string literal can have any number
+    // of items.
+    //
+    const ScannedTextLiteral literal = scanTextLiteral(text, '"', reporter);
+    return ScannedLexeme{
+        .kind = LexemeKind::StringLiteral,
+        .spelling = text.head(literal.length),
+        .isMalformed = literal.isMalformed};
 }
 
 /// Scan the character literal at the start of `text`.
@@ -1027,7 +1143,7 @@ static ScannedLexeme scanStringLiteral(UnownedStringSlice text, const ScanDiagno
 ///
 static ScannedLexeme scanCharacterLiteral(
     UnownedStringSlice text,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The production is:
     //
@@ -1037,16 +1153,16 @@ static ScannedLexeme scanCharacterLiteral(
     // for a literal that has no other error, because another error can change the number
     // of items.
     //
-    ScannedTextLiteral literal = scanTextLiteralItems(text, '\'', diagnostics);
+    ScannedTextLiteral literal = scanTextLiteral(text, '\'', reporter);
     if (!literal.isMalformed && literal.itemCount != 1)
     {
-        diagnostics.report(0, LexerDiagnosticInfos::illegalCharacterLiteral);
+        reporter.report(0, LexerDiagnosticInfos::illegalCharacterLiteral);
         literal.isMalformed = true;
     }
     return ScannedLexeme{
-        LexemeKind::CharacterLiteral,
-        text.head(literal.length),
-        literal.isMalformed};
+        .kind = LexemeKind::CharacterLiteral,
+        .spelling = text.head(literal.length),
+        .isMalformed = literal.isMalformed};
 }
 
 //
@@ -1056,9 +1172,9 @@ static ScannedLexeme scanCharacterLiteral(
 namespace
 {
 
-/// The fixed spelling of a lexeme kind that the scanner scans by its spelling.
+/// The spelling of a lexeme kind that the scanner scans by its spelling.
 ///
-struct FixedSpelling
+struct ScannedSpelling
 {
     /// The characters of the spelling, with a NUL byte after the last of them.
     ///
@@ -1074,15 +1190,15 @@ struct FixedSpelling
 };
 
 // clang-format off
-/// The fixed spellings of the lexeme kinds that the schema
-/// `slang-remastered-lexeme-defs.lua` says the scanner scans by their spelling.
+/// The spellings of the lexeme kinds that the schema `slang-remastered-lexeme-defs.lua`
+/// says the scanner scans by their spelling.
 ///
 /// A longer spelling comes before every shorter one.
 ///
-constexpr FixedSpelling kFixedSpellings[] = {
+constexpr ScannedSpelling kScannedSpellings[] = {
 #if 0 // FIDDLE TEMPLATE:
 % local schema = require("source/slang-remastered/front-end/lexer/slang-remastered-lexeme-defs.lua")
-% for _, kind in ipairs(schema.fixedSpellings) do
+% for _, kind in ipairs(schema.kindsScannedBySpelling) do
     {"$(kind.spelling)", $(#kind.spelling), LexemeKind::$(kind.name)},
 % end
 #else // FIDDLE OUTPUT:
@@ -1096,8 +1212,9 @@ constexpr FixedSpelling kFixedSpellings[] = {
 
 /// Try to scan the punctuation or the operator at the start of `text`.
 ///
-/// Returns `true` when `text` begins with a fixed spelling, and then stores the lexeme
-/// in `outLexeme`. Returns `false` otherwise, and then leaves `outLexeme` as it was.
+/// Returns `true` when `text` begins with a spelling of `kScannedSpellings`, and then
+/// stores the lexeme in `outLexeme`. Returns `false` otherwise, and then leaves `outLexeme` as it
+/// was.
 ///
 static bool tryScanPunctuationOrOperator(UnownedStringSlice text, ScannedLexeme& outLexeme)
 {
@@ -1106,13 +1223,13 @@ static bool tryScanPunctuationOrOperator(UnownedStringSlice text, ScannedLexeme&
     // spelling comes before every shorter one in the table, so the lexeme is the first
     // spelling of the table that the text begins with.
     //
-    for (const FixedSpelling& fixedSpelling : kFixedSpellings)
+    for (const ScannedSpelling& scannedSpelling : kScannedSpellings)
     {
-        const UnownedStringSlice spelling(fixedSpelling.characters, fixedSpelling.length);
+        const UnownedStringSlice spelling(scannedSpelling.characters, scannedSpelling.length);
         if (!text.startsWith(spelling))
             continue;
 
-        outLexeme = ScannedLexeme{fixedSpelling.kind, text.head(fixedSpelling.length)};
+        outLexeme = ScannedLexeme{scannedSpelling.kind, text.head(scannedSpelling.length)};
         return true;
     }
     return false;
@@ -1135,35 +1252,173 @@ static bool isDirectiveWordByte(char byte)
     return isIdentifierContinueByte(byte);
 }
 
-/// Scan the lexeme at the start of `text` that a `#` begins and that is no language
-/// directive, and report it.
+/// Scan the invalid token at the start of `text` that a `#` begins, and report it.
 ///
 /// `text` must begin with `#`.
 ///
 static ScannedLexeme scanMisplacedNumberSign(
     UnownedStringSlice text,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
     // The language has no `#` token and no preprocessor: a `#` begins the language
     // directive, at the one place where a source unit can have it, and is an error
-    // anywhere else. The invalid lexeme covers the word that follows the `#` directly, so
-    // that a directive of another language, such as `#include`, gets one error that names
-    // it.
+    // anywhere else. The invalid token covers the identifier that follows the `#`
+    // directly, if there is one, so that a directive of another language, such as
+    // `#include`, gets one error that names it. We find that identifier as the scanner
+    // finds any other: it begins with a character that an identifier can begin with, so
+    // the `1` of `#1` is not part of the invalid token.
     //
-    const UnownedStringSlice word =
-        getRest(text, 1).head(getRunLength(getRest(text, 1), isDirectiveWordByte));
-    const UnownedStringSlice spelling = text.head(1 + word.getLength());
-    const SourceRange range = diagnostics.getRange(0, spelling.getLength());
+    Index wordLength = 0;
+    if (isIdentifierStartByte(getByteOrNUL(text, 1)))
+        wordLength = getRunLength(text.tail(1), isIdentifierContinueByte);
+    const UnownedStringSlice word = text.subString(1, wordLength);
+    const UnownedStringSlice spelling = text.head(1 + wordLength);
+    const SourceRange range = reporter.getRange(0, spelling.getLength());
 
-    if (word.getLength() == 0)
-        diagnostics.report(0, LexerDiagnosticInfos::illegalCharacterPrint, "#");
+    if (wordLength == 0)
+        reporter.report(0, LexerDiagnosticInfos::illegalCharacterPrint, "#");
     else if (word == UnownedStringSlice::fromLiteral("language"))
-        diagnostics.report(Diagnostics::MisplacedLanguageDirective{.location = range});
+        reporter.report(Diagnostics::MisplacedLanguageDirective{.location = range});
     else
-        diagnostics.report(
-            Diagnostics::UnknownPreprocessorDirective{.directive = word, .location = range});
+        reporter.report(Diagnostics::UnknownDirective{.directive = word, .location = range});
 
-    return ScannedLexeme{LexemeKind::Invalid, spelling, true};
+    return ScannedLexeme{.kind = LexemeKind::Invalid, .spelling = spelling, .isMalformed = true};
+}
+
+namespace
+{
+
+/// The words of a language directive, as `scanDirectiveWords` scanned them.
+///
+struct ScannedDirectiveWords
+{
+    /// The number of bytes from the `#` of the directive to the end of its last word.
+    ///
+    Index length;
+
+    /// The number of words of the directive.
+    ///
+    Index wordCount = 0;
+
+    /// The offsets in the text of the directive at which its first two words begin. The
+    /// offset of a word that the directive does not have is `length`.
+    ///
+    Index wordOffsets[2];
+
+    /// The first two words of the directive. A word that the directive does not have is
+    /// empty.
+    ///
+    UnownedStringSlice words[2];
+};
+
+} // namespace
+
+/// Scan the words of the language directive at the start of `text`.
+///
+/// `text` must begin with `#language`.
+///
+static ScannedDirectiveWords scanDirectiveWords(UnownedStringSlice text)
+{
+    // The productions are:
+    //
+    //     LanguageDirective => `#language` (HorizontalSpace DirectiveWord)*
+    //
+    //     DirectiveWord => [A-Za-z0-9_]+
+    //
+    // We scan the words one at a time, and keep the first two, which name the language
+    // and its version. The directive ends after the last word that horizontal whitespace
+    // precedes.
+    //
+    ScannedDirectiveWords result;
+    result.length = UnownedStringSlice::fromLiteral("#language").getLength();
+    for (;;)
+    {
+        const Index spaceLength = getRunLength(text.tail(result.length), isHorizontalSpaceByte);
+        const Index wordOffset = result.length + spaceLength;
+        const Index wordLength = getRunLength(text.tail(wordOffset), isDirectiveWordByte);
+        if (spaceLength == 0 || wordLength == 0)
+            break;
+
+        if (result.wordCount < 2)
+        {
+            result.words[result.wordCount] = text.subString(wordOffset, wordLength);
+            result.wordOffsets[result.wordCount] = wordOffset;
+        }
+        ++result.wordCount;
+        result.length = wordOffset + wordLength;
+    }
+
+    for (Index wordIndex = result.wordCount; wordIndex < 2; ++wordIndex)
+        result.wordOffsets[wordIndex] = result.length;
+    return result;
+}
+
+/// Do the words `directiveWords` of a language directive select the language and the
+/// version that this front end implements? Reports the first word that does not.
+///
+static bool checkDirectiveWords(
+    const ScannedDirectiveWords& directiveWords,
+    const TextDiagnosticReporter& reporter)
+{
+    // This front end implements one language in one version, which the words `slang` and
+    // `remastered` name. We report the first place at which the directive departs from
+    // those words, and no second one, because a directive that names another language
+    // need not name a version of this one.
+    //
+    const UnownedStringSlice expectedWords[2] = {
+        UnownedStringSlice::fromLiteral("slang"),
+        UnownedStringSlice::fromLiteral("remastered")};
+    for (Index wordIndex = 0; wordIndex < 2; ++wordIndex)
+    {
+        const UnownedStringSlice word = directiveWords.words[wordIndex];
+        if (word == expectedWords[wordIndex])
+            continue;
+
+        // A directive that lacks the word is not of the form that the specification
+        // requires.
+        //
+        const Index wordOffset = directiveWords.wordOffsets[wordIndex];
+        if (wordIndex >= directiveWords.wordCount)
+        {
+            reporter.report(Diagnostics::ExpectedTokenInPreprocessorDirective{
+                .expectedToken = expectedWords[wordIndex],
+                .directive = UnownedStringSlice::fromLiteral("language"),
+                .location = reporter.getRange(wordOffset, wordOffset)});
+            return false;
+        }
+
+        // A directive that names another language or another version is not an error of
+        // form, so we add a note that says what this front end implements.
+        //
+        const SourceRange wordRange = reporter.getRange(wordOffset, wordOffset + word.getLength());
+        if (wordIndex == 0)
+            reporter.report(Diagnostics::UnknownLanguage{.language = word, .location = wordRange});
+        else
+            reporter.report(
+                Diagnostics::UnknownLanguageVersion{.version = word, .location = wordRange});
+        reporter.report(Diagnostics::LanguageImplementedByFrontEnd{.location = wordRange});
+        return false;
+    }
+    return true;
+}
+
+/// Is `text`, which follows the second word of a language directive on its line, something
+/// that the specification allows there?
+///
+static bool isAllowedAfterDirectiveWords(UnownedStringSlice text)
+{
+    // After its two words, the line of a language directive may hold horizontal
+    // whitespace and one line comment or documentation line comment, and nothing else. A third word
+    // is part of the directive, and it is also something else on the line, so one test covers both:
+    // what follows the second word, after horizontal whitespace, has to be the end of the text, the
+    // end of the line, or the two slashes that begin a comment of either of those kinds.
+    //
+    const UnownedStringSlice rest = text.tail(getRunLength(text, isHorizontalSpaceByte));
+    if (rest.getLength() == 0)
+        return true;
+    if (isLineBreakStartByte(rest[0]))
+        return true;
+    return rest.startsWith(UnownedStringSlice::fromLiteral("//"));
 }
 
 ScannedLexeme scanLanguageDirective(
@@ -1171,98 +1426,35 @@ ScannedLexeme scanLanguageDirective(
     SourceLoc textLoc,
     DiagnosticSink* sink)
 {
-    // The productions are:
-    //
-    //     LanguageDirective => `#language` (HorizontalSpace DirectiveWord)+
-    //
-    //     DirectiveWord => [A-Za-z0-9_]+
-    //
-    // We scan the words one at a time, and keep the range of each of the first two,
-    // which name the language and its version.
-    //
     SLANG_RELEASE_ASSERT(sink);
-    const ScanDiagnostics diagnostics{textLoc, sink};
-    const UnownedStringSlice directiveName = UnownedStringSlice::fromLiteral("language");
     SLANG_RELEASE_ASSERT(text.startsWith(UnownedStringSlice::fromLiteral("#language")));
+    const TextDiagnosticReporter reporter{textLoc, sink};
 
-    Index length = 1 + directiveName.getLength();
-    Index wordCount = 0;
-    UnownedStringSlice words[2];
-    Index wordOffsets[2] = {length, length};
-    for (;;)
-    {
-        const Index spaceLength = getRunLength(getRest(text, length), isHorizontalSpaceByte);
-        const Index wordOffset = length + spaceLength;
-        const Index wordLength = getRunLength(getRest(text, wordOffset), isDirectiveWordByte);
-        if (spaceLength == 0 || wordLength == 0)
-            break;
+    const ScannedDirectiveWords directiveWords = scanDirectiveWords(text);
+    ScannedLexeme lexeme{LexemeKind::LanguageDirective, text.head(directiveWords.length)};
 
-        if (wordCount < 2)
-        {
-            words[wordCount] = text.subString(wordOffset, wordLength);
-            wordOffsets[wordCount] = wordOffset;
-        }
-        ++wordCount;
-        length = wordOffset + wordLength;
-    }
-    ScannedLexeme lexeme{LexemeKind::LanguageDirective, text.head(length)};
-
-    // This front end implements one language in one version, which the words `slang` and
-    // `remastered` name. We report the first place at which the directive departs from
-    // those words. A directive that names another language or version is not an error of
-    // form, so we add a note that says what this front end implements.
+    // The directive has two rules, and we check each, so that a directive that breaks
+    // both gets an error for each.
     //
-    const UnownedStringSlice expectedWords[2] = {
-        UnownedStringSlice::fromLiteral("slang"),
-        UnownedStringSlice::fromLiteral("remastered")};
-    for (Index wordIndex = 0; wordIndex < 2; ++wordIndex)
-    {
-        const SourceRange wordRange = diagnostics.getRange(
-            wordOffsets[wordIndex],
-            wordOffsets[wordIndex] + words[wordIndex].getLength());
-        if (wordIndex >= wordCount)
-        {
-            diagnostics.report(Diagnostics::ExpectedTokenInPreprocessorDirective{
-                .expectedToken = expectedWords[wordIndex],
-                .directive = directiveName,
-                .location = diagnostics.getRange(length, length)});
-            lexeme.isMalformed = true;
-            return lexeme;
-        }
-        if (words[wordIndex] == expectedWords[wordIndex])
-            continue;
-
-        if (wordIndex == 0)
-            diagnostics.report(
-                Diagnostics::UnknownLanguage{.language = words[0], .location = wordRange});
-        else
-            diagnostics.report(
-                Diagnostics::UnknownLanguageVersion{.version = words[1], .location = wordRange});
-        diagnostics.report(Diagnostics::LanguageImplementedByFrontEnd{.location = wordRange});
+    if (!checkDirectiveWords(directiveWords, reporter))
         lexeme.isMalformed = true;
-        return lexeme;
-    }
 
-    // After the last word, the line may hold horizontal whitespace and a line comment,
-    // and nothing else. A third word is part of the lexeme, and it is also something else
-    // on the line, so one test covers both: what follows the second word, after
-    // horizontal whitespace, has to be the end of the line or a line comment.
+    // The second rule concerns what follows the second word, so it applies only to a
+    // directive that has one.
     //
-    const Index secondWordEndOffset = wordOffsets[1] + words[1].getLength();
-    const UnownedStringSlice textAfterWords = getRest(text, secondWordEndOffset);
-    const Index restOffset = getRunLength(textAfterWords, isHorizontalSpaceByte);
-    const UnownedStringSlice rest = getRest(textAfterWords, restOffset);
-    if (rest.getLength() == 0)
+    if (directiveWords.wordCount < 2)
         return lexeme;
-    if (isLineBreakStartByte(rest[0]))
-        return lexeme;
-    if (rest.startsWith(UnownedStringSlice::fromLiteral("//")))
+    const Index secondWordEndOffset =
+        directiveWords.wordOffsets[1] + directiveWords.words[1].getLength();
+    const UnownedStringSlice textAfterWords = text.tail(secondWordEndOffset);
+    if (isAllowedAfterDirectiveWords(textAfterWords))
         return lexeme;
 
-    const Index unexpectedOffset = secondWordEndOffset + restOffset;
-    diagnostics.report(Diagnostics::UnexpectedTokensAfterDirective{
-        .directive = directiveName,
-        .location = diagnostics.getRange(unexpectedOffset, unexpectedOffset)});
+    const Index unexpectedOffset =
+        secondWordEndOffset + getRunLength(textAfterWords, isHorizontalSpaceByte);
+    reporter.report(Diagnostics::UnexpectedTokensAfterDirective{
+        .directive = UnownedStringSlice::fromLiteral("language"),
+        .location = reporter.getRange(unexpectedOffset, unexpectedOffset)});
     lexeme.isMalformed = true;
     return lexeme;
 }
@@ -1271,36 +1463,40 @@ ScannedLexeme scanLanguageDirective(
 // ## Characters That Begin No Lexeme
 //
 
-/// Scan the character at the start of `text`, which begins no lexeme of the lexical
-/// grammar, as an invalid lexeme, and report it.
+/// Scan the invalid token at the start of `text`, which begins with no lexeme of the
+/// lexical grammar, and report the character that it holds.
 ///
-/// `text` must not be empty.
+/// `text` must not be empty. The function reports nothing for an invalid token that
+/// holds bytes that are the encoding of no character.
 ///
 static ScannedLexeme scanInvalidCharacter(
     UnownedStringSlice text,
-    const ScanDiagnostics& diagnostics)
+    const TextDiagnosticReporter& reporter)
 {
-    // The invalid lexeme is one character, and no more, because the character after it
+    // The invalid token is one character, and no more, because the character after it
     // can begin a lexeme of the grammar. Bytes that are the encoding of no character make
-    // one invalid lexeme as well. We report nothing for them, because `lexSourceUnit`
-    // reports every such sequence of bytes of a source unit before it scans.
+    // one invalid token as well. The contract of `scanLexeme` leaves the report of such
+    // bytes to its caller, because they are an error wherever they stand, and not only
+    // where they begin a lexeme.
     //
     const DecodedCharacter character = decodeCharacter(text);
     const UnownedStringSlice spelling = text.head(character.byteCount);
-    const ScannedLexeme lexeme{LexemeKind::Invalid, spelling, true};
+    const ScannedLexeme lexeme{
+        .kind = LexemeKind::Invalid,
+        .spelling = spelling,
+        .isMalformed = true};
     if (!character.isWellFormed)
         return lexeme;
 
-    // A printable ASCII character can stand in the message as it is. Every other
-    // character could be invisible in the message, or could change how a terminal shows
-    // the message, so the message gives its scalar value in hexadecimal.
+    // A visible ASCII character can stand in the message as it is, and the message gives
+    // the scalar value of every other character in hexadecimal.
     //
-    if (character.scalarValue >= 0x21 && character.scalarValue <= 0x7E)
+    if (isVisibleASCIIByte(spelling[0]))
     {
-        diagnostics.report(0, LexerDiagnosticInfos::illegalCharacterPrint, spelling);
+        reporter.report(0, LexerDiagnosticInfos::illegalCharacterPrint, spelling);
         return lexeme;
     }
-    diagnostics.report(
+    reporter.report(
         0,
         LexerDiagnosticInfos::illegalCharacterHex,
         String(uint32_t(character.scalarValue), 16));
@@ -1315,16 +1511,16 @@ ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticS
 {
     SLANG_RELEASE_ASSERT(text.getLength() > 0);
     SLANG_RELEASE_ASSERT(sink);
-    const ScanDiagnostics diagnostics{textLoc, sink};
+    const TextDiagnosticReporter reporter{textLoc, sink};
 
     // We find the function from the first bytes of `text`. The tests are in the order in
     // which the lexical grammar gives the productions: trivia, identifiers, literals, and
     // then punctuation and operators.
     //
     // The order matters for one pair of tests. A text that begins with `//` or with `/*`
-    // begins with a comment, and it also begins with the fixed spelling of the operator
-    // `/`. The specification says that such a text begins with the comment, so the tests
-    // for comments come before the search for a fixed spelling.
+    // begins with a comment, and it also begins with the spelling of the operator `/`.
+    // The specification says that such a text begins with the comment, so the tests for
+    // comments come before the search for the spelling of a punctuation or an operator.
     //
     const char firstByte = text[0];
     if (isHorizontalSpaceByte(firstByte))
@@ -1334,15 +1530,15 @@ ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticS
     if (text.startsWith(UnownedStringSlice::fromLiteral("//")))
         return scanLineOrDocLineComment(text);
     if (text.startsWith(UnownedStringSlice::fromLiteral("/*")))
-        return scanBlockOrDocBlockComment(text, diagnostics);
+        return scanBlockOrDocBlockComment(text, reporter);
     if (isIdentifierStartByte(firstByte))
         return scanIdentifierOrUnderscore(text);
     if (isDecimalDigitByte(firstByte))
-        return scanNumericLiteral(text, diagnostics);
+        return scanNumericLiteral(text, reporter);
     if (firstByte == '"')
-        return scanStringLiteral(text, diagnostics);
+        return scanStringLiteral(text, reporter);
     if (firstByte == '\'')
-        return scanCharacterLiteral(text, diagnostics);
+        return scanCharacterLiteral(text, reporter);
 
     ScannedLexeme punctuationOrOperator;
     if (tryScanPunctuationOrOperator(text, punctuationOrOperator))
@@ -1353,8 +1549,8 @@ ScannedLexeme scanLexeme(UnownedStringSlice text, SourceLoc textLoc, DiagnosticS
     // of something that a programmer meant, so it has a function of its own.
     //
     if (firstByte == '#')
-        return scanMisplacedNumberSign(text, diagnostics);
-    return scanInvalidCharacter(text, diagnostics);
+        return scanMisplacedNumberSign(text, reporter);
+    return scanInvalidCharacter(text, reporter);
 }
 
 } // namespace SlangRemastered

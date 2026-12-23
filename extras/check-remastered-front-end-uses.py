@@ -246,7 +246,7 @@ class DirectoryCheck:
             for line_number, line in enumerate(text.split("\n"), start=1):
                 for description in (
                     self._describe_allowed_headers_violation(line, checked_file),
-                    self._describe_imported_names_header_violation(line, checked_file),
+                    self._describe_imported_names_headers_violation(line, checked_file),
                 ):
                     if description is not None:
                         report_lines.append(
@@ -306,7 +306,7 @@ class DirectoryCheck:
             "which is neither a checked file nor an allowed header"
         )
 
-    def _describe_imported_names_header_violation(
+    def _describe_imported_names_headers_violation(
         self, line: str, checked_file: Path
     ) -> str | None:
         """Describe how a line of a checked file breaks the rule of the
@@ -325,7 +325,10 @@ class DirectoryCheck:
         if SLANG_SCOPE_RESOLUTION_PATTERN.search(line) is None:
             return None
 
-        return "has the text `Slang::` outside the imported-names headers"
+        reported_headers = ", ".join(
+            f"`{self._get_reported_path(header)}`" for header in self.imported_names_headers
+        )
+        return f"has the text `Slang::` outside the imported-names headers ({reported_headers})"
 
     def _is_path_of_checked_file(self, path: Path) -> bool:
         """Is `path` the path of a checked file, if a file exists there?

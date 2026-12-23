@@ -62,7 +62,7 @@ TREE_ARGUMENTS = [
     "roots/allowed-directory",
 ]
 
-IMPORTED_NAMES_HEADER_ARGUMENTS = [
+IMPORTED_NAMES_HEADERS_ARGUMENTS = [
     "--imported-names-headers",
     "checked/names.h",
     "checked/more-names.h",
@@ -217,7 +217,7 @@ class TestAllowedHeaders(ScriptTestCase):
         self.assertEqual(self._run_script(TREE_ARGUMENTS), (1, [report_line]))
 
 
-class TestImportedNamesHeader(ScriptTestCase):
+class TestImportedNamesHeaders(ScriptTestCase):
     """Tests of the rule of the imported-names headers."""
 
     def setUp(self) -> None:
@@ -226,29 +226,32 @@ class TestImportedNamesHeader(ScriptTestCase):
         self._write_file("checked/names.h", header_text)
         self._write_file("checked/more-names.h", "using Slang::List;\n")
 
-    def _run_script_with_header(self) -> tuple[int, list[str]]:
+    def _run_script_with_headers(self) -> tuple[int, list[str]]:
         """Run the script on the tree, with the rule of the imported-names headers."""
-        return self._run_script(TREE_ARGUMENTS + IMPORTED_NAMES_HEADER_ARGUMENTS)
+        return self._run_script(TREE_ARGUMENTS + IMPORTED_NAMES_HEADERS_ARGUMENTS)
 
-    def test_text_outside_the_imported_names_header_is_reported(self) -> None:
+    def test_text_outside_the_imported_names_headers_is_reported(self) -> None:
         """The text `Slang::` breaks the rule in the code and in a comment of
         another checked file, and where `::` precedes it."""
         self._write_file("checked/file.cpp", "Slang::String text;\n\n// A list: ::Slang::List\n")
-        description = "has the text `Slang::` outside the imported-names headers"
+        description = (
+            "has the text `Slang::` outside the imported-names headers "
+            "(`checked/names.h`, `checked/more-names.h`)"
+        )
         report_lines = [f"checked/file.cpp:1: {description}", f"checked/file.cpp:3: {description}"]
-        self.assertEqual(self._run_script_with_header(), (1, report_lines))
+        self.assertEqual(self._run_script_with_headers(), (1, report_lines))
 
     def test_imported_names_headers_may_hold_the_text(self) -> None:
         """Each imported-names header keeps the rule whatever it holds."""
-        self.assertEqual(self._run_script_with_header(), (0, []))
+        self.assertEqual(self._run_script_with_headers(), (0, []))
 
     def test_longer_identifier_passes(self) -> None:
         """The text `Slang::` does not count where `Slang` is the end of a
         longer identifier."""
         self._write_file("checked/file.cpp", "Not_Slang::Name name;\n")
-        self.assertEqual(self._run_script_with_header(), (0, []))
+        self.assertEqual(self._run_script_with_headers(), (0, []))
 
-    def test_rule_does_not_apply_without_an_imported_names_header(self) -> None:
+    def test_rule_does_not_apply_without_imported_names_headers(self) -> None:
         """Without `--imported-names-headers`, every checked file may hold the text `Slang::`."""
         self._write_file("checked/file.cpp", "Slang::String text;\n")
         self.assertEqual(self._run_script(TREE_ARGUMENTS), (0, []))
@@ -256,12 +259,15 @@ class TestImportedNamesHeader(ScriptTestCase):
     def test_line_that_breaks_both_rules_is_two_violations(self) -> None:
         """A line that breaks both rules has a line of the report for each."""
         self._write_file("checked/file.cpp", "#include MACRO // Slang::Name\n")
-        description = "has the text `Slang::` outside the imported-names headers"
+        description = (
+            "has the text `Slang::` outside the imported-names headers "
+            "(`checked/names.h`, `checked/more-names.h`)"
+        )
         report_lines = [
             f"checked/file.cpp:1: {UNRECOGNIZED_PATH_DESCRIPTION}",
             f"checked/file.cpp:1: {description}",
         ]
-        self.assertEqual(self._run_script_with_header(), (1, report_lines))
+        self.assertEqual(self._run_script_with_headers(), (1, report_lines))
 
 
 class TestCheckedFilesAndReport(ScriptTestCase):
