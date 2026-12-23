@@ -52,12 +52,16 @@ For every kind of lexeme that the scanner scans, those rules decide the lexeme t
 The lexeme that the scanner scans is therefore a lexeme of a source unit when the text is the part of that source unit from the start of one of its lexemes to the end of the source unit.
 That property lets a caller divide a source unit: the caller gives the scanner the whole source unit first, and then, each time, the part of the source unit that follows the lexeme that the scanner scanned last.
 
-The scanner follows the chapter of the specification: the lexical grammar, production by production, and the chapter's rules for where a lexeme ends.
+The scanner follows the chapter of the specification: the lexical grammar, production by production, and the chapter's rules for where a lexeme ends and for which kind a lexeme has when the productions of two lexeme kinds both match it.
 The comment at the head of `slang-remastered-scanner.cpp` says how that file divides the work among its functions.
 
 The scanner eliminates no escaped line break, although the chapter's section "Phases" has them eliminated before lexing.
-The scanner therefore treats a backslash before a line break as it treats any other backslash: the backslash begins no lexeme that the scanner scans, and the characters of a lexeme are contiguous in the text.
+The scanner therefore treats a backslash before a line break as it treats any other backslash: the backslash begins no lexeme that the scanner scans, it does not continue a line comment or a documentation line comment onto the next line, and the characters of a lexeme are contiguous in the text.
 The new language has no escaped line breaks, so the chapter's passages about them are inherited draft, as [the fork's description of the specification](../../../../docs/remastered/README.md#the-specification) defines the term.
+
+The scanner takes a text to be in UTF-8, and the text need not be well formed: the scanner does not check it, and a caller may give the scanner any bytes.
+Inside a line comment or a documentation line comment, the scanner takes every byte but a line feed and a carriage return as part of the comment, so such a comment can hold bytes that are part of no character, and elsewhere a byte that is part of no character begins no lexeme that the scanner scans.
+The specification does not say what becomes of a source unit that is not well-formed UTF-8, and no part of the lexer reports such a source unit yet.
 
 The scanner scans the lexemes of each kind that the schema defines, and a unit test fails when the scanner scans no lexeme of some kind.
 It does not scan every lexeme of the lexical grammar yet: for a text that begins with no lexeme of those kinds, `tryScanLexeme` scans nothing and tells its caller so.

@@ -131,21 +131,78 @@ SLANG_UNIT_TEST(scannerScansLineBreaks, NoRenderApi)
     SLANG_CHECK(doesScannerScanLexemeFrom("\r\nx", LexemeKind::LineBreak, "\r\n"));
 }
 
+// The test `scannerScansLineAndDocLineComments` checks that a line comment or a
+// documentation line comment extends to the end of its line, without the line break, or
+// to the end of the text, and that the number of slashes that the comment begins with
+// decides which of the two it is.
+//
+SLANG_UNIT_TEST(scannerScansLineAndDocLineComments, NoRenderApi)
+{
+    // A line comment ends before its line break, whichever form the line break has, and
+    // at the end of the text.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("// text", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("// text\nnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("// text\r\nnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("// text\rnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("//", LexemeKind::LineComment, "//"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("//\n", LexemeKind::LineComment, "//"));
+
+    // A line comment holds every character of its line after the slashes: the text of
+    // a block comment, and a character outside ASCII, which is two bytes of the text here.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom(
+        "// caf\xC3\xA9 /* */\n",
+        LexemeKind::LineComment,
+        "// caf\xC3\xA9 /* */"));
+
+    // The scanner does not check that its text is well-formed UTF-8, so a line comment also
+    // holds bytes that are part of no character. The first text has a byte that begins
+    // no character. The second has a byte that begins a character of two bytes in
+    // well-formed UTF-8, directly before the line break: a scanner that took that byte and
+    // the next one as one character would take the line feed into the comment.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("// \x80\n", LexemeKind::LineComment, "// \x80"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("// \xC3\n", LexemeKind::LineComment, "// \xC3"));
+
+    // The scanner eliminates no escaped line break, for the reason that the section "The
+    // Scanner" of `lexer.md` gives, so a backslash at the end of a line comment does not
+    // continue the comment onto the next line.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("// a \\\nb", LexemeKind::LineComment, "// a \\"));
+
+    // Exactly three slashes begin a documentation line comment, whatever follows them: a
+    // space, the end of the text, or another character. The test does not repeat, for a
+    // documentation line comment, the checks above of where a comment ends and of what it
+    // holds, because the scanner finds the end of a comment of either kind in the same way.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("/// text\n", LexemeKind::DocLineComment, "/// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("///", LexemeKind::DocLineComment, "///"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("///text", LexemeKind::DocLineComment, "///text"));
+
+    // Four or more slashes begin a line comment, and so do exactly two slashes with three
+    // slashes later in the comment.
+    //
+    SLANG_CHECK(doesScannerScanLexemeFrom("//// text", LexemeKind::LineComment, "//// text"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("//////////\n", LexemeKind::LineComment, "//////////"));
+    SLANG_CHECK(doesScannerScanLexemeFrom("// /// text", LexemeKind::LineComment, "// /// text"));
+}
+
 // The test `scannerScansNoLexemeWhereNoneBegins` checks that the scanner scans nothing
-// from an empty text, and nothing from a text whose first character begins no lexeme
-// of a kind that the schema defines, whatever follows that character. For one text of
-// each of those two sorts, it checks as well that the scanner leaves the `ScannedLexeme`
-// that its caller passes as it was.
+// from an empty text, and nothing from a text that begins with no lexeme of a kind that
+// the schema defines. For one text of each of those two sorts, it checks as well that
+// the scanner leaves the `ScannedLexeme` that its caller passes as it was.
 //
 SLANG_UNIT_TEST(scannerScansNoLexemeWhereNoneBegins, NoRenderApi)
 {
     SLANG_CHECK(doesScannerScanNoLexemeFrom(""));
     SLANG_CHECK(doesScannerLeaveOutLexemeUnalteredFor(""));
 
-    // A backslash is such a first character, because no lexeme of the lexical grammar
-    // begins with one. The scanner eliminates no escaped line break, so a backslash
-    // begins no lexeme when a line break follows it either: a scanner that eliminated
-    // the backslash and the line feed of the last text would scan the space after them.
+    // No lexeme of the lexical grammar begins with a backslash, so the scanner scans
+    // nothing from a text that begins with one, whatever follows the backslash. The
+    // scanner eliminates no escaped line break, so that holds as well when a line break
+    // follows the backslash: a scanner that eliminated the backslash and the line feed
+    // of the last text would scan the space after them.
     //
     SLANG_CHECK(doesScannerScanNoLexemeFrom("\\"));
     SLANG_CHECK(doesScannerLeaveOutLexemeUnalteredFor("\\"));
@@ -158,11 +215,20 @@ SLANG_UNIT_TEST(scannerScansNoLexemeWhereNoneBegins, NoRenderApi)
     //
     SLANG_CHECK(doesScannerScanNoLexemeFrom("\xC2\xA0"));
     SLANG_CHECK(doesScannerScanNoLexemeFrom("\x80"));
+
+    // A slash begins a lexeme of a kind that the schema defines only when a second slash
+    // follows it directly. A change that makes the scanner scan a lexeme that begins with
+    // a slash and no second slash revises these checks.
+    //
+    SLANG_CHECK(doesScannerScanNoLexemeFrom("/"));
+    SLANG_CHECK(doesScannerScanNoLexemeFrom("/ /"));
 }
 
-// The test `scannerTakesNoAccountOfBytesAfterItsText` checks, for two texts that are the
-// start of a longer string, that the lexeme ends where the text ends, although the byte
-// that follows the text in memory would continue the lexeme.
+// The test `scannerTakesNoAccountOfBytesAfterItsText` checks, for several texts that are
+// the start of a longer string, that the scanner scans the lexeme that the text alone
+// begins with: the lexeme ends where the text ends, and it has the kind that the bytes of
+// the text give it. In each case the byte that follows the text in memory would continue
+// the lexeme, and for the texts of slashes it would change the kind of the lexeme as well.
 //
 SLANG_UNIT_TEST(scannerTakesNoAccountOfBytesAfterItsText, NoRenderApi)
 {
@@ -181,6 +247,20 @@ SLANG_UNIT_TEST(scannerTakesNoAccountOfBytesAfterItsText, NoRenderApi)
         UnownedStringSlice(carriageReturnAndLineFeed, carriageReturnAndLineFeed + 1),
         LexemeKind::LineBreak,
         "\r"));
+
+    // The text is the first two of four slashes, and then the first three: the scanner
+    // counts the slashes of the text alone, so the first text is a line comment and the
+    // second is a documentation line comment.
+    //
+    const char* const fourSlashes = "////";
+    SLANG_CHECK(doesScannerScanLexemeFrom(
+        UnownedStringSlice(fourSlashes, fourSlashes + 2),
+        LexemeKind::LineComment,
+        "//"));
+    SLANG_CHECK(doesScannerScanLexemeFrom(
+        UnownedStringSlice(fourSlashes, fourSlashes + 3),
+        LexemeKind::DocLineComment,
+        "///"));
 }
 
 // The test `scannerScansALexemeOfEachKind` checks that the scanner scans a lexeme of
@@ -198,6 +278,8 @@ SLANG_UNIT_TEST(scannerScansALexemeOfEachKind, NoRenderApi)
     const Sample samples[] = {
         {LexemeKind::HorizontalSpace, " "},
         {LexemeKind::LineBreak, "\n"},
+        {LexemeKind::LineComment, "//"},
+        {LexemeKind::DocLineComment, "///"},
     };
 
     // We note the kind of each sample that the scanner scans, whole, as one lexeme of
