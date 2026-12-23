@@ -57,5 +57,6 @@ It does not read every text yet: for a text that begins with no lexeme of those 
 - `lexeme-defs.lua` defines the lexeme kinds and the lexeme classes.
 - `slang-remastered-lexeme-kinds.h` declares `LexemeKind`, `LexemeClass`, the constants of `LexemeClasses`, and `getLexemeKindDescription`.
 - `slang-remastered-scanner.h` declares the scanner, and `slang-remastered-scanner.cpp` implements it.
+- `slang-remastered-utf8.h` declares `decodeCharacter`, which decodes one character of a text in the UTF-8 encoding, and `slang-remastered-utf8.cpp` implements it.
 
 The unit tests of the lexer are among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end), in `../../front-end-unit-test/`.
