@@ -109,4 +109,5 @@ The CTest test `slang-remastered-fiddle-rejects-macro` checks the first of the p
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`lexer/` holds [the lexer](lexer/lexer.md), whose task is to divide the text of a source unit into lexemes.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
