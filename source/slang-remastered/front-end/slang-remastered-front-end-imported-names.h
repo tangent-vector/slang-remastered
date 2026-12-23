@@ -11,11 +11,16 @@
 /// term _allowed header_, and says what the declarations of this file record and which
 /// uses of `Slang` outside this file a test reports.
 ///
-/// No file of the front end writes a name of `Slang` yet, so this file includes no header
-/// and the namespace below is empty.
-///
+
+#include "compiler-core/slang-source-loc.h"
+#include "core/slang-list.h"
+#include "core/slang-string.h"
 
 namespace SlangRemastered
 {
+
+using Slang::List;
+using Slang::SourceRange;
+using Slang::String;
 
 } // namespace SlangRemastered

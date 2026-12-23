@@ -14,6 +14,8 @@ The build also generates a `DiagnosticInfo` object for each diagnostic. The obje
 
 `slang-diagnostic-infos.h` declares the objects for code that has to refer to a diagnostic without including a header of the AST, which `slang-rich-diagnostics.h` does include.
 
+The build generates a second struct for each diagnostic as well, for the remastered front end: a struct of the namespace `SlangRemastered::Diagnostics`, which holds text and source ranges. The comment at the top of `source/slang-remastered/front-end/slang-remastered-diagnostics.h` says how the fields of such a struct follow from a definition.
+
 ## Defining Diagnostics
 
 ### Basic Syntax
