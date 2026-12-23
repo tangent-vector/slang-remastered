@@ -116,4 +116,5 @@ No test checks the second property, and none checks the third, because no header
 ## Decomposition and Ownership
 
 `slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`schema/` holds the helper that reads a node schema, the file in which the front end defines the classes of the nodes of a tree, and [its description](schema/schema.md) defines the terms.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.
