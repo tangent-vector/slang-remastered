@@ -96,6 +96,8 @@ A diagnostic reads as it does when the rest of the compiler reports it only when
 The structs hold text because the front end has no types of its own yet for the things that a diagnostic is about, such as a declaration or a type.
 A change that gives the front end such a type can make the structs hold values of that type, without a change to the code or the wording of a diagnostic.
 
+[A test](../slang-remastered.md#the-test-of-the-two-families-of-diagnostic-structs) reports diagnostics through both families with equal arguments, and checks that a diagnostic sink writes the same text for both.
+
 A binary that links the front end needs the definitions of the `DiagnosticInfo` objects.
 The remastered library has them in the common objects, and a binary without the common objects links the static library `slang-remastered-diagnostic-infos`.
 

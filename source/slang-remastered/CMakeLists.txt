@@ -1,11 +1,12 @@
 #
 # The remastered library
 #
-# This file describes how to build three things:
+# This file describes how to build four things:
 #
 # - The remastered library, which holds the remastered front end
 # - The `slangc` that links that library
 # - The executable that runs the unit tests of the front end
+# - The executable that tests that the two families of diagnostic structs agree
 #
 # `slang-remastered.md` describes the library, and `source/slang/compiler.md` defines the
 # legacy library, which the `slang` target builds.
@@ -250,6 +251,37 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
 endif()
 
 #
+# The test of the two families of diagnostic structs
+#
+# The `slang-remastered-diagnostic-families-test` target builds the source file of
+# `diagnostic-families-test` into an executable that reports diagnostics through the
+# structs of `Slang::Diagnostics` and through the structs of `SlangRemastered::Diagnostics`,
+# and compares what a diagnostic sink writes. `slang-remastered.md` says why that test has
+# an executable of its own.
+#
+# The common objects hold the first family and the front end holds the second, so the
+# executable links what the remastered library links. Its source file includes headers of
+# the compiler, so it is compiled with the arguments of the compiler's common objects.
+#
+if(SLANG_ENABLE_TESTS)
+    slang_add_target(
+        diagnostic-families-test
+        EXECUTABLE
+        TARGET_NAME slang-remastered-diagnostic-families-test
+        ${slang_build_args}
+        ${slang_link_args}
+        LINK_WITH_PRIVATE
+            slang-common-objects
+            slang-remastered-shim
+            slang-remastered-front-end
+            slang-remastered-fiddle-output
+            slang-no-embedded-core-module
+            slang-no-embedded-core-module-source
+        FOLDER remastered
+    )
+endif()
+
+#
 # Tests
 #
 # `slang-remastered.md` says why the tests of `slangc` run under CTest and not under
@@ -266,6 +298,16 @@ if(TARGET slang-remastered-front-end-unit-test)
     add_test(
         NAME slang-remastered-front-end-unit-test
         COMMAND slang-remastered-front-end-unit-test
+    )
+endif()
+
+# The test `slang-remastered-diagnostic-families-test` runs the executable of the same
+# name, which exits with code 0 when the two structs of each diagnostic that it compares
+# agree.
+if(TARGET slang-remastered-diagnostic-families-test)
+    add_test(
+        NAME slang-remastered-diagnostic-families-test
+        COMMAND slang-remastered-diagnostic-families-test
     )
 endif()
 

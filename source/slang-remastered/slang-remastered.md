@@ -6,7 +6,8 @@ This directory contains the following:
 
 - The code that the remastered library links and the legacy library does not
 - The unit tests of the remastered front end
-- The description of how to build the remastered library, its `slangc`, and the unit tests
+- The test that the two families of diagnostic structs agree
+- The description of how to build the remastered library, its `slangc`, and the tests
 
 ## Concepts
 
@@ -80,18 +81,19 @@ The remastered front end [does not read source code yet](front-end/front-end.md)
 
 ## Decomposition
 
-| Directory                           | Target                                 | Services                                                                                             |
-| ----------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end, and declare its diagnostic structs. Intended: compile a module from source code. |
-| [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end.                                |
-| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                                                 |
-| One file of `../slang/`             | `slang-remastered-diagnostic-infos`    | Define the `DiagnosticInfo` objects for a binary without the common objects.                         |
-| `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers.                                |
+| Directory                           | Target                                      | Services                                                                                             |
+| ----------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end`                | Name the front end, and declare its diagnostic structs. Intended: compile a module from source code. |
+| [Shim](shim/shim.md)                | `slang-remastered-shim`                     | Define the functions that the common objects expect from a front end.                                |
+| `front-end-unit-test/`              | `slang-remastered-front-end-unit-test`      | Run the unit tests of the front end.                                                                 |
+| `diagnostic-families-test/`         | `slang-remastered-diagnostic-families-test` | Test that the two families of diagnostic structs agree.                                              |
+| One file of `../slang/`             | `slang-remastered-diagnostic-infos`         | Define the `DiagnosticInfo` objects for a binary without the common objects.                         |
+| `tests/`                            |                                             | Provide the input files of the tests that `CMakeLists.txt` registers.                                |
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers three tests with CTest.
-`slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
+`CMakeLists.txt` in this directory registers four tests with CTest.
+`slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end), and `slang-remastered-diagnostic-families-test` runs [the test of the two families of diagnostic structs](#the-test-of-the-two-families-of-diagnostic-structs).
 The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
@@ -150,6 +152,30 @@ build/Release/bin/slang-remastered-front-end-unit-test
 The executable writes the outcome of each test to standard output.
 It exits with a nonzero code when a test fails, and when it holds no test.
 No test checks either of those exits.
+
+### The Test of the Two Families of Diagnostic Structs
+
+The build generates two families of diagnostic structs from one registry, as [the front end's description](front-end/front-end.md#diagnostics) says: the structs of `Slang::Diagnostics`, through which the rest of the compiler reports a diagnostic, and the structs of `SlangRemastered::Diagnostics`, through which the remastered front end reports it.
+A diagnostic is to read the same whichever family reports it, and separate templates generate the two families.
+The executable `slang-remastered-diagnostic-families-test` therefore reports a diagnostic through its struct of each family, with equal arguments, and fails unless both structs give a diagnostic sink the same `DiagnosticInfo` object and the sink writes the same text for both, byte for byte.
+It compares the two families with each other, and not with text that the test holds, so that it also fails when a change makes one family differ from the other.
+
+The test has an executable of its own because no other binary holds both families.
+The structs of `Slang::Diagnostics` are part of the common objects, which the executable of the unit tests does not link, and neither compiler library exports them.
+The executable therefore links the objects that the remastered library links: the common objects, the shim, and the front end.
+
+The source file of the executable, in `diagnostic-families-test/`, names the diagnostics that the test compares, and says why it compares those.
+A struct of `Slang::Diagnostics` that holds a pointer to an AST node or to an IR instruction is not among them, because the executable has no AST and no IR.
+
+CTest runs the executable as the test `slang-remastered-diagnostic-families-test`.
+A contributor can also build the executable and run it alone, with these commands, which are for the `release` preset:
+
+```bash
+cmake --build --preset release --target slang-remastered-diagnostic-families-test
+build/Release/bin/slang-remastered-diagnostic-families-test
+```
+
+The executable writes the outcome of each comparison to standard output, with both texts for a comparison that fails, and it exits with a nonzero code when a comparison fails.
 
 ## Ownership Notes
 
