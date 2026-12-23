@@ -47,6 +47,10 @@ local definitions = {
             { kind = "HorizontalSpace", description = "horizontal space" },
             { kind = "LineBreak", description = "line break" },
         },
+        { class = "Comment",
+            { kind = "LineComment", description = "line comment" },
+            { kind = "DocLineComment", description = "documentation line comment" },
+        },
     },
 }
 

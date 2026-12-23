@@ -56,6 +56,8 @@ Lexeme :
   ;
 ```
 
+In the productions of the lexical grammar, *UnicodeScalar* matches any single *character*.
+
 ### Trivia [lex.trivia]
 
 **Trivia** are *lexemes* that do not appear in the abstract syntax; they are only part of the lexical grammar.
@@ -114,12 +116,23 @@ Note: Line breaks are used as *line* separators rather than terminators; it is n
 ```.lexical
 Comment
     => LineComment
+    => DocLineComment
     => BlockComment
 ```
 
 ```.lexical
 LineComment
-    => `//` (CodePoint - LineBreak)*
+    => `//` LineCommentBody?
+    => `////` LineCommentItem*
+
+DocLineComment
+    => `///` LineCommentBody?
+
+LineCommentBody
+    => (LineCommentItem - `/`) LineCommentItem*
+
+LineCommentItem
+    => UnicodeScalar - LineBreak
 ```
 
 ```.lexical
@@ -130,8 +143,12 @@ BlockCommentContent
   => ((CodePoint - `*`) | (`*` (CodePoint - `/`)))* `*`*
 ```
 
-A **line comment** comprises two forward slashes (`/`, U+002F) followed by zero or more characters that do not contain a *line break*.
-A *line comment* extends up to, but does not include, a subsequent *line break* or the end of the *source unit*.
+A **line comment** and a **documentation line comment** each begin with two or more slashes (`/`, U+002F), and each extends up to, but does not include, the next *line break* or the end of the *source unit*.
+A comment of that form that begins with exactly three slashes is a *documentation line comment*, and every other comment of that form is a *line comment*.
+
+Note: A comment that begins with four or more slashes, such as `//////////`, is a *line comment*, so a line of slashes that divides the parts of a file is not documentation.
+
+Note: A *documentation line comment* is *trivia*, as every other *comment* is.
 
 A **block comment** begins with a forward slash (`/`, U+002F) followed by an asterisk (`*`, U+0052). 
 A *block comment* is terminated by the next instance of an asterisk followed by a forward slash (`*/`).

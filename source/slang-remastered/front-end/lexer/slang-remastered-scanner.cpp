@@ -105,6 +105,61 @@ static ScannedLexeme scanLineBreak(UnownedStringSlice text)
 }
 
 //
+// ## Comments
+//
+
+/// Is `character` a slash?
+///
+static bool isSlash(char character)
+{
+    return character == '/';
+}
+
+/// Is `character` a character that a line comment can hold?
+///
+static bool isLineCommentCharacter(char character)
+{
+    return !isLineBreakStart(character);
+}
+
+/// Read the line comment or the documentation line comment at the start of `text`.
+///
+/// `text` must begin with two slashes.
+///
+static ScannedLexeme scanLineOrDocLineComment(UnownedStringSlice text)
+{
+    // The productions are:
+    //
+    //     LineComment => `//` LineCommentBody?
+    //                 => `////` LineCommentItem*
+    //
+    //     DocLineComment => `///` LineCommentBody?
+    //
+    //     LineCommentBody => (LineCommentItem - `/`) LineCommentItem*
+    //
+    //     LineCommentItem => UnicodeScalar - LineBreak
+    //
+    // Whichever production applies, the longest lexeme that it matches runs to the first
+    // character that a line break can begin with, or to the end of the text. We can find
+    // that character one byte at a time, because in the UTF-8 encoding no byte of a
+    // character outside ASCII equals a line feed or a carriage return.
+    //
+    const Index length = getRunLength(text, isLineCommentCharacter);
+
+    // The productions differ in the number of slashes that the comment begins with: a
+    // comment that begins with exactly three slashes is a documentation line comment,
+    // and every other comment is a line comment.
+    //
+    const Index leadingSlashCount = getRunLength(text, isSlash);
+    SLANG_ASSERT(leadingSlashCount >= 2);
+    LexemeKind kind = LexemeKind::LineComment;
+    if (leadingSlashCount == 3)
+        kind = LexemeKind::DocLineComment;
+
+    return ScannedLexeme{kind, text.head(length)};
+}
+
+//
 // ## Choosing the Lexeme Kind
 //
 
@@ -128,6 +183,11 @@ bool tryScanLexeme(UnownedStringSlice text, ScannedLexeme& outLexeme)
     if (isLineBreakStart(firstCharacter))
     {
         outLexeme = scanLineBreak(text);
+        return true;
+    }
+    if (text.startsWith(UnownedStringSlice::fromLiteral("//")))
+    {
+        outLexeme = scanLineOrDocLineComment(text);
         return true;
     }
 

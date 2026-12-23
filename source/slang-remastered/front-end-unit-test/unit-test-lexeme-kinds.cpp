@@ -34,15 +34,25 @@ SLANG_UNIT_TEST(lexemeClassHoldsTheKindsOfItsRange, NoRenderApi)
 }
 
 // The test `generatedLexemeClassesHoldTheirKinds` checks that each class that the build
-// generates holds the kinds that the schema defines inside the class.
+// generates holds the kinds that the schema defines inside the class, and no kind that
+// the schema defines outside the class.
 //
 SLANG_UNIT_TEST(generatedLexemeClassesHoldTheirKinds, NoRenderApi)
 {
     SLANG_CHECK(LexemeClasses::kWhitespace.contains(LexemeKind::HorizontalSpace));
     SLANG_CHECK(LexemeClasses::kWhitespace.contains(LexemeKind::LineBreak));
+    SLANG_CHECK(!LexemeClasses::kWhitespace.contains(LexemeKind::LineComment));
+    SLANG_CHECK(!LexemeClasses::kWhitespace.contains(LexemeKind::DocLineComment));
+
+    SLANG_CHECK(LexemeClasses::kComment.contains(LexemeKind::LineComment));
+    SLANG_CHECK(LexemeClasses::kComment.contains(LexemeKind::DocLineComment));
+    SLANG_CHECK(!LexemeClasses::kComment.contains(LexemeKind::HorizontalSpace));
+    SLANG_CHECK(!LexemeClasses::kComment.contains(LexemeKind::LineBreak));
 
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::HorizontalSpace));
     SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineBreak));
+    SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::LineComment));
+    SLANG_CHECK(LexemeClasses::kTrivia.contains(LexemeKind::DocLineComment));
 }
 
 // The test `lexemeKindsHaveTheirDescriptions` checks that the description of a kind is
@@ -54,6 +64,11 @@ SLANG_UNIT_TEST(lexemeKindsHaveTheirDescriptions, NoRenderApi)
     SLANG_CHECK(
         strcmp(getLexemeKindDescription(LexemeKind::HorizontalSpace), "horizontal space") == 0);
     SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LineBreak), "line break") == 0);
+    SLANG_CHECK(strcmp(getLexemeKindDescription(LexemeKind::LineComment), "line comment") == 0);
+    SLANG_CHECK(
+        strcmp(
+            getLexemeKindDescription(LexemeKind::DocLineComment),
+            "documentation line comment") == 0);
 
     for (int kindValue = 0; kindValue < int(LexemeKind::Count); ++kindValue)
     {

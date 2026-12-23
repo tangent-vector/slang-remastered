@@ -72,6 +72,42 @@ SLANG_UNIT_TEST(scannerReadsLineBreaks, NoRenderApi)
     SLANG_CHECK(doesScannerRead("\r\nx", LexemeKind::LineBreak, "\r\n"));
 }
 
+// The test `scannerReadsLineComments` checks that a comment that begins with two
+// slashes runs to the end of its line, without the line break, or to the end of the
+// text, and that its kind follows from the number of slashes that it begins with.
+//
+SLANG_UNIT_TEST(scannerReadsLineComments, NoRenderApi)
+{
+    // A comment ends before its line break, whichever form the line break has, and at
+    // the end of the text.
+    //
+    SLANG_CHECK(doesScannerRead("// text", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerRead("// text\nnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerRead("// text\r\nnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerRead("// text\rnext", LexemeKind::LineComment, "// text"));
+    SLANG_CHECK(doesScannerRead("//", LexemeKind::LineComment, "//"));
+    SLANG_CHECK(doesScannerRead("//\n", LexemeKind::LineComment, "//"));
+
+    // A comment holds every character of its line, including a character outside ASCII,
+    // which is two bytes of the text here.
+    //
+    SLANG_CHECK(
+        doesScannerRead("// caf\xC3\xA9 /* */\n", LexemeKind::LineComment, "// caf\xC3\xA9 /* */"));
+
+    // Exactly three slashes begin a documentation line comment.
+    //
+    SLANG_CHECK(doesScannerRead("/// text\n", LexemeKind::DocLineComment, "/// text"));
+    SLANG_CHECK(doesScannerRead("///", LexemeKind::DocLineComment, "///"));
+    SLANG_CHECK(doesScannerRead("///text", LexemeKind::DocLineComment, "///text"));
+
+    // Four or more slashes begin a line comment, and so do two slashes with further
+    // slashes later in the comment.
+    //
+    SLANG_CHECK(doesScannerRead("//// text", LexemeKind::LineComment, "//// text"));
+    SLANG_CHECK(doesScannerRead("//////////\n", LexemeKind::LineComment, "//////////"));
+    SLANG_CHECK(doesScannerRead("// /// text", LexemeKind::LineComment, "// /// text"));
+}
+
 // The test `scannerReadsNoLexemeFromOtherText` checks that the scanner reads nothing
 // from an empty text, and nothing from a text whose first character begins no lexeme
 // of a kind that the schema defines, whatever follows that character.
@@ -81,4 +117,9 @@ SLANG_UNIT_TEST(scannerReadsNoLexemeFromOtherText, NoRenderApi)
     SLANG_CHECK(doesScannerReadNoLexeme(""));
     SLANG_CHECK(doesScannerReadNoLexeme("#"));
     SLANG_CHECK(doesScannerReadNoLexeme("# \n"));
+
+    // One slash begins no comment.
+    //
+    SLANG_CHECK(doesScannerReadNoLexeme("/"));
+    SLANG_CHECK(doesScannerReadNoLexeme("/ /"));
 }
