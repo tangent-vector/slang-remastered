@@ -5,8 +5,8 @@
 // so float->signed truncation of a negative value gave 0 on aarch64 (fcvtzu saturates) and signed->float
 // read the operand as unsigned on every platform.
 //
-// The helpers keep the values out of reach of constant folding, so the casts are really performed by
-// the interpreter at run time (a folded `(int)(-9.0)` prints -9 even on a broken build).
+// The helpers keep the values out of reach of constant folding, so the casts are really performed at
+// run time (a folded `(int)(-9.0)` prints -9 even on a broken build).
 int negInt(int a, int b)
 {
     return a * b;

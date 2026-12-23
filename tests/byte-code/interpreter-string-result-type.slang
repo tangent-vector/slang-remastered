@@ -1,4 +1,7 @@
-//TEST:INTERPRET(filecheck=CHECK,exit-code=1):
+// This test line is disabled because it expects error E52014, which the compiler reports only
+// when it emits byte code for the Slang VM, and `slangi` does not run a program on the
+// Slang VM.
+//DISABLE_TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
 // A function whose result type has no HostVM layout is unrepresentable even when the
 // returned value is a string literal: the literal follows the constant path and never

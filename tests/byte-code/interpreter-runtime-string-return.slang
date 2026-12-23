@@ -1,4 +1,7 @@
-//TEST:INTERPRET(filecheck=CHECK,exit-code=1):
+// This test line is disabled because it expects error E52014, which the compiler reports only
+// when it emits byte code for the Slang VM, and `slangi` does not run a program on the
+// Slang VM.
+//DISABLE_TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
 // Companion to interpreter-runtime-string-diagnostic.slang (issue #13017): a runtime
 // `String` is unrepresentable however it is materialized, not only as a ternary result.

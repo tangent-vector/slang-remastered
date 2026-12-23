@@ -1,4 +1,7 @@
-//TEST:INTERPRET(filecheck=CHECK,exit-code=1):
+// This test line is disabled because it expects error E52014, which the compiler reports only
+// when it emits byte code for the Slang VM, and `slangi` does not run a program on the
+// Slang VM.
+//DISABLE_TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
 // An array whose element type has no HostVM layout (`String[N]`) is itself unrepresentable,
 // so a runtime value of it must be diagnosed rather than allocated a 0-byte slot (issue

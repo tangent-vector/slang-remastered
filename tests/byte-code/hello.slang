@@ -1,4 +1,3 @@
-//TEST:INTERPRET(filecheck=BC): -disasm
 //TEST:INTERPRET(filecheck=CHECK):
 
 int main(int argc, NativeString* argv)
@@ -13,5 +12,3 @@ int main(int argc, NativeString* argv)
 
 // CHECK: hello world
 // CHECK: {{.*}}hello.slang
-// BC: func main
-// BC: ret

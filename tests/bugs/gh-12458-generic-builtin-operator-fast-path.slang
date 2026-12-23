@@ -42,9 +42,8 @@
 // (shader-slang/slang#13061).
 //
 // A THIRD negative case -- `vector<T,N> == vector<T,N>` specifically -- is covered separately by
-// `gh-12458-generic-vector-equality-decline.slang` (a `COMPARE_COMPUTE` test, not `INTERPRET`:
-// the `all(equal(...))` lowering this case resolves to is not yet supported by the bytecode
-// interpreter's codegen, an unrelated, pre-existing gap). `glsl.meta.slang` declares `bool
+// `gh-12458-generic-vector-equality-decline.slang` (a `COMPARE_COMPUTE` test, not `INTERPRET`).
+// `glsl.meta.slang` declares `bool
 // operator==<T:__BuiltinArithmeticType,N>(vector<T,N>, vector<T,N>)` (`[OverloadRank(15)]`,
 // `[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]` -- visible on every target, not just GLSL
 // scope) that reduces vector equality to a single `bool` via `all(equal(...))`, and real code

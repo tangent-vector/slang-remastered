@@ -10,10 +10,7 @@
 // raw per-component `vector<bool,N>` instead, which fails to coerce to `bool` and broke that test.
 //
 // This is a separate file from the main fast-path test, not an addition to it, because it uses
-// `COMPARE_COMPUTE` rather than `INTERPRET`: the `all(equal(...))` lowering this case resolves to
-// is not yet supported by the bytecode interpreter's codegen (`slangi` fails with "unimplemented:
-// VM bytecode gen for inst" on this exact shape), an unrelated, pre-existing gap in that backend,
-// not something this fix touches.
+// `COMPARE_COMPUTE` rather than `INTERPRET`.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 

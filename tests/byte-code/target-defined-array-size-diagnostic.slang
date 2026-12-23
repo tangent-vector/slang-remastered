@@ -1,9 +1,8 @@
 //TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
 // An array size of `1 << N` with `N = 32` has a target-defined value, so it is not a compile-time
-// constant. The interpreter reports error E40012 for it, as the other targets do, instead of an
-// internal error when the bytecode emitter reaches the unevaluated size.
-// `tests/byte-code/target-defined-int-ops.slang` runs the same struct with `N = 3`.
+// constant. The compiler reports error E40012 for it.
+// `tests/byte-code/target-defined-int-ops.slang` uses the same struct with `N = 3`.
 
 struct Shifted<let N : int>
 {

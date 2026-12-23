@@ -1,4 +1,7 @@
-//TEST:INTERPRET(filecheck=CHECK,exit-code=1):
+// This test line is disabled because it expects error E52013, which the compiler reports only
+// when it emits byte code for the Slang VM, and `slangi` does not run a program on the
+// Slang VM.
+//DISABLE_TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
 // A program that references a global shader parameter (here a plain uniform)
 // cannot be run by the slangi CPU interpreter. The interpreter should report a

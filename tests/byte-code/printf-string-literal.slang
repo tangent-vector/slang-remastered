@@ -1,4 +1,3 @@
-//TEST:INTERPRET(filecheck=BC): -disasm
 //TEST:INTERPRET(filecheck=CHECK):
 
 int main()
@@ -19,5 +18,3 @@ int main()
     return 0;
 }
 
-// BC: func main
-// BC: print
