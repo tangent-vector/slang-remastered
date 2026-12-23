@@ -45,6 +45,59 @@ foreach(inherited_list_variable ${inherited_list_variables})
     endif()
 endforeach()
 
+# SCAFFOLD BEGIN: a stand-in for the build rule of the stack `b0-schema`, dropped at the rebase.
+set(scaffold_fiddle_output_dir "${CMAKE_CURRENT_BINARY_DIR}/fiddle")
+file(
+    GLOB_RECURSE scaffold_fiddle_input_names
+    CONFIGURE_DEPENDS
+    RELATIVE "${slang_SOURCE_DIR}/source"
+    "front-end/*.h"
+    "front-end/*.cpp"
+    "front-end-unit-test/*.h"
+    "front-end-unit-test/*.cpp"
+)
+list(
+    TRANSFORM scaffold_fiddle_input_names
+    PREPEND "${slang_SOURCE_DIR}/source/"
+    OUTPUT_VARIABLE scaffold_fiddle_inputs
+)
+list(
+    TRANSFORM scaffold_fiddle_input_names
+    APPEND ".fiddle"
+    OUTPUT_VARIABLE scaffold_fiddle_outputs
+)
+list(
+    TRANSFORM scaffold_fiddle_outputs
+    PREPEND "${scaffold_fiddle_output_dir}/"
+)
+set(scaffold_fiddle_stamp "${scaffold_fiddle_output_dir}/.fiddle.stamp")
+add_custom_command(
+    OUTPUT ${scaffold_fiddle_stamp}
+    BYPRODUCTS ${scaffold_fiddle_outputs}
+    COMMAND
+        ${CMAKE_COMMAND} -E make_directory
+        "${scaffold_fiddle_output_dir}/slang-remastered/front-end"
+        "${scaffold_fiddle_output_dir}/slang-remastered/front-end-unit-test"
+    COMMAND
+        slang-fiddle --templates-only -i "${slang_SOURCE_DIR}/source/" -o
+        "${scaffold_fiddle_output_dir}/" ${scaffold_fiddle_input_names}
+    COMMAND ${CMAKE_COMMAND} -E touch ${scaffold_fiddle_stamp}
+    DEPENDS ${scaffold_fiddle_inputs} slang-fiddle
+    WORKING_DIRECTORY ${slang_SOURCE_DIR}
+    VERBATIM
+)
+add_library(
+    slang-remastered-fiddle-output
+    INTERFACE
+    EXCLUDE_FROM_ALL
+    ${scaffold_fiddle_stamp}
+)
+target_include_directories(
+    slang-remastered-fiddle-output
+    INTERFACE ${scaffold_fiddle_output_dir}
+)
+# SCAFFOLD END
+
 #
 # The remastered front end
 #
@@ -58,7 +111,7 @@ slang_add_target(
     STATIC
     TARGET_NAME slang-remastered-front-end
     USE_EXTRA_WARNINGS
-    LINK_WITH_PRIVATE core compiler-core
+    LINK_WITH_PRIVATE core compiler-core slang-remastered-fiddle-output
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )
