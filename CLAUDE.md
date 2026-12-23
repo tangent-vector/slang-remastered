@@ -374,7 +374,7 @@ In this fork, `slang-test` does not run the unit tests of the remastered front e
 **Writing Tests Without GPU**:
 
 - Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`
-- Use interpreter: `//TEST:INTERPRET(filecheck=CHECK):`
+- Use `slangi`, which compiles the test through LLVM and runs it on the CPU: `//TEST:INTERPRET(filecheck=CHECK):`
 - Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
 - Example test structure in `tests/language-feature/lambda/lambda-0.slang`
 

@@ -348,8 +348,7 @@ You can find an interactive sample on the Slang playground [here](https://shader
 
 This example uses GPU resource types (`RWStructuredBuffer`) and global shader
 parameters, so compile it with `slangc` to a GPU target. It cannot be run with
-the `slangi` CPU interpreter, which does not support global parameters or GPU
-resource types.
+`slangi`, which does not support global parameters or GPU resource types.
 
 ```csharp
 struct MyBufferPointer : IDifferentiablePtrType

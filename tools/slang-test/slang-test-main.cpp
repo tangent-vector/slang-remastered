@@ -32,7 +32,6 @@
 #include "render-test/slang-support.h"
 #include "slang-test-optimization-options.h"
 #include "slangc-tool.h"
-#include "slangi-tool.h"
 #include "test-context.h"
 #include "test-keyword-util.h"
 #include "test-output-path-util.h"
@@ -1279,7 +1278,7 @@ Result spawnAndWaitSharedLibrary(
         stdWriters.setWriter(SLANG_WRITER_CHANNEL_STD_OUTPUT, &stdOut);
         stdWriters.setDebugCallback(&coreDebugCallback);
 
-        if (exeName == "slangc" || exeName == "slangi")
+        if (exeName == "slangc")
         {
             stdWriters.setWriter(SLANG_WRITER_CHANNEL_DIAGNOSTIC, &stdError);
         }
@@ -1322,7 +1321,7 @@ Result spawnAndWaitProxy(
     // Get the name of the thing to execute
     String exeName = Path::getFileNameWithoutExt(inCmdLine.m_executableLocation.m_pathOrName);
 
-    if (exeName == "slangc" || exeName == "slangi")
+    if (exeName == "slangc")
     {
         // If the test is slangc there is a command line version we can just directly use
         // return spawnAndWaitExe(context, testPath, inCmdLine, outRes);
@@ -2192,7 +2191,13 @@ static SlangResult _extractTestRequirements(const CommandLine& cmdLine, TestRequ
     {
         return _extractSlangCTestRequirements(cmdLine, ioInfo);
     }
-    else if (exeName == "slangi" || exeName == "slang")
+    else if (exeName == "slangi")
+    {
+        // `slangi` compiles every program through the slang-llvm backend.
+        ioInfo->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
+        return SLANG_OK;
+    }
+    else if (exeName == "slang")
     {
         return SLANG_OK;
     }
@@ -2576,9 +2581,29 @@ String findExpectedPath(const TestInput& input, const char* postFix)
     return "";
 }
 
+/// Set the executable of `ioCmdLine` to `slangi`.
+///
+/// Returns `SLANG_E_NOT_FOUND` when `context->options.binDir` names a directory that holds no
+/// such executable, and `SLANG_OK` otherwise.
+///
 static SlangResult _initSlangInterpreter(TestContext* context, CommandLine& ioCmdLine)
 {
     ioCmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "slangi"));
+
+    // When `binDir` is empty, the location is a bare name that the operating system
+    // searches for, and we cannot tell here whether it will find the executable.
+    //
+    const auto& location = ioCmdLine.m_executableLocation;
+    if (location.m_type != ExecutableLocation::Type::Path)
+        return SLANG_OK;
+
+    // A build can leave `slangi` out, when the option `SLANG_ENABLE_SLANGI` is off, so the
+    // executable can be missing. We report that case as a failure, and do not leave it to the
+    // attempt to run the executable, so that our caller can tell it from a test that fails.
+    //
+    if (!File::exists(location.m_pathOrName))
+        return SLANG_E_NOT_FOUND;
+
     return SLANG_OK;
 }
 
@@ -3976,8 +4001,8 @@ TestResult runSimpleLineTest(TestContext* context, TestInput& input)
 
 TestResult runInterpreterTest(TestContext* context, TestInput& input)
 {
-    // need to execute the stand-alone Slang compiler on the file, and compare its output to what we
-    // expect
+    // We run `slangi` on the test file. We compare its exit code, and what it and the program in
+    // the file write to the standard output and error streams, with what the test expects.
     auto outputStem = input.outputStem;
 
     CommandLine cmdLine;
@@ -3987,9 +4012,7 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
     for (Index i = 0; i < input.testOptions->args.getCount(); i++)
     {
         auto& arg = input.testOptions->args[i];
-        if (arg == "-disasm")
-            cmdLine.addArg(arg);
-        else if (arg == "-entry")
+        if (arg == "-entry")
         {
             cmdLine.addArg(arg);
             i++;
@@ -4016,8 +4039,18 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         return TestResult::Ignored;
     }
 
+    // `slangi` runs the program of the test as machine code inside the `slangi` process. We
+    // therefore run `slangi` as a process of its own, whatever `input.spawnType` asks for,
+    // and we have two reasons:
+    //
+    // - The program prints through the C runtime library. `slang-test` cannot capture that
+    //   text from a tool that runs inside `slang-test` or inside a test server, and it can
+    //   read the standard output of a process.
+    // - A defect in the program can end the process that runs it. When `slangi` is a process
+    //   of its own, such a crash ends only that process.
+    //
     ExecuteResult exeRes;
-    TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
+    TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, SpawnType::UseExe, cmdLine, exeRes));
 
     if (context->isCollectingRequirements())
     {
@@ -8403,11 +8436,6 @@ SlangResult innerMain(int argc, char** argv)
     {
         // We can set the slangc command line tool, to just use the function defined here
         context.setInnerMainFunc("slangc", &SlangCTool::innerMain);
-    }
-
-    {
-        // We can set the slangc command line tool, to just use the function defined here
-        context.setInnerMainFunc("slangi", &SlangITool::innerMain);
     }
 
     SLANG_RETURN_ON_FAIL(

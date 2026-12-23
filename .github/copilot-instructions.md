@@ -165,7 +165,7 @@ Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for ex
 
 See `tests/language-feature/lambda/lambda-0.slang` for a full example.
 
-Or you can craft your test to run with `slangi` (byte-code interpreter), such as:
+Or you can craft your test to run with `slangi`, which compiles the test for the CPU through LLVM and runs it, such as:
 
 ```
 //TEST:INTERPRET(filecheck=CHECK):

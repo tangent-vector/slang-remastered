@@ -165,6 +165,10 @@ if(SLANG_ENABLE_SLANGI)
         slangi
         EXECUTABLE
         LINK_WITH_PRIVATE core compiler-core slang
+        # `slangi` needs the `slang-llvm` library when it runs: the compiler loads that library
+        # to emit machine code for a program, and reports an error without it. The target
+        # `slang-llvm` exists only when the build has LLVM support (`SLANG_SLANG_LLVM_FLAVOR`).
+        OPTIONAL_REQUIRES slang-llvm
         INSTALL
         EXPORT_SET_NAME SlangTargets
     )
@@ -252,6 +256,10 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             stage-dxc-headers
             copy-webgpu_dawn
             copy-slang-tint
+            # `slang-test` runs `slangi` as a process for every `INTERPRET` test. The target
+            # exists only when `SLANG_ENABLE_SLANGI` is on, and `slang-test` ignores an
+            # `INTERPRET` test without it.
+            slangi
         FOLDER test
         DEBUG_DIR ${slang_SOURCE_DIR}
     )
