@@ -26,7 +26,7 @@ const OperatorInfo kOperatorInfos[] = {
 % for _, operator in ipairs(schema.operators) do
 %     local group = operator.group
     // $(operator.kind)
-    {$(toBool(operator.isPrefix)), $(toBool(operator.isPostfix)), $(toBool(operator.isCompoundAssignment)), $(toBool(group)), InfixOperatorGroup::$(group and group.name or "Count"), $(group and group.level or 0)},
+    {$(toBool(operator.isPrefix)), $(toBool(operator.isPostfix)), $(toBool(group)), InfixOperatorGroup::$(group and group.name or "Count"), $(group and group.level or -1)},
 % end
 #else // FIDDLE OUTPUT:
 #define FIDDLE_GENERATED_OUTPUT_ID 0

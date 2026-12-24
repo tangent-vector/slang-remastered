@@ -970,14 +970,27 @@ SLANG_UNIT_TEST(parserParsesConditionalsAndCompoundAssignments, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderTerm,
         "a += b",
-        "(CompoundAssignmentTerm target:(NameTerm name:a) operatorToken:+= value:(NameTerm "
-        "name:b))");
+        "(InfixTerm left:(NameTerm name:a) operatorToken:+= right:(NameTerm name:b))");
     SLANG_CHECK_RENDERING(
         renderTerm,
         "a += b -= c",
-        "(CompoundAssignmentTerm target:(NameTerm name:a) operatorToken:+= "
-        "value:(CompoundAssignmentTerm target:(NameTerm name:b) operatorToken:-= "
-        "value:(NameTerm name:c)))");
+        "(InfixTerm left:(NameTerm name:a) operatorToken:+= right:(InfixTerm "
+        "left:(NameTerm name:b) operatorToken:-= right:(NameTerm name:c)))");
+
+    // A compound assignment operator is an infix operator that binds less tightly than
+    // every other, and it takes a whole term on its right.
+    //
+    SLANG_CHECK_RENDERING(
+        renderTerm,
+        "a += b + c",
+        "(InfixTerm left:(NameTerm name:a) operatorToken:+= right:(InfixTerm "
+        "left:(NameTerm name:b) operatorToken:+ right:(NameTerm name:c)))");
+    SLANG_CHECK_RENDERING(
+        renderTerm,
+        "a + b += c",
+        "(InfixTerm left:(InfixTerm left:(NameTerm name:a) operatorToken:+ "
+        "right:(NameTerm name:b)) operatorToken:+= right:(NameTerm name:c))");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfTerm, "a & b += c == d", "");
 
     // The productions group `a ? b : c += d` as `(a ? b : c) += d`, and C++ groups it
     // as `a ? b : (c += d)`, so the conditional needs parentheses.
@@ -1135,8 +1148,8 @@ SLANG_UNIT_TEST(parserParsesAssignmentsAndExpressionStatements, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderStatements,
         "a += 1;",
-        "(ExpressionStatement expression:(CompoundAssignmentTerm target:(NameTerm name:a) "
-        "operatorToken:+= value:(LiteralTerm literal:1)))");
+        "(ExpressionStatement expression:(InfixTerm left:(NameTerm name:a) "
+        "operatorToken:+= right:(LiteralTerm literal:1)))");
 
     // An assignment is a statement, and no part of an expression.
     //

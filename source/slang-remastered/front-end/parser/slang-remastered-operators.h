@@ -55,24 +55,18 @@ struct OperatorInfo
     ///
     bool isPostfixOperator;
 
-    /// Is a token of the kind a compound assignment operator, such as `+=`, when its
-    /// fixity is infix?
+    /// Is a token of the kind an infix operator of the grammar when its fixity is infix?
     ///
-    bool isCompoundAssignmentOperator;
+    bool isInfixOperator;
 
-    /// Is a token of the kind an infix operator of a group when its fixity is infix?
-    ///
-    bool isInfixOperatorOfGroup;
-
-    /// The group of the infix operator, when `isInfixOperatorOfGroup` is true. It is
+    /// The group of the infix operator, when `isInfixOperator` is true. It is
     /// `InfixOperatorGroup::Count` otherwise.
     ///
     InfixOperatorGroup infixGroup;
 
-    /// The level of the group of the infix operator, when `isInfixOperatorOfGroup` is
-    /// true. An operator of a higher level binds more tightly. The levels of the groups
-    /// are the integers from `kLowestInfixGroupLevel` to `kHighestInfixGroupLevel`. It
-    /// is 0, which is the level of no group, otherwise.
+    /// The level of the group of the infix operator, when `isInfixOperator` is true. An
+    /// operator of a higher level binds more tightly. No group has the level
+    /// `kConditionalLevel`. It is -1, which is the level of no group, otherwise.
     ///
     int infixLevel;
 };
@@ -80,18 +74,22 @@ struct OperatorInfo
 // clang-format off
 #if 0 // FIDDLE TEMPLATE:
 % local schema = require("source/slang-remastered/front-end/parser/slang-remastered-operator-defs.lua")
-/// The lowest level of a group of infix operators.
+/// The level of the conditional among the levels of the groups of infix operators.
 ///
-inline constexpr int kLowestInfixGroupLevel = $(schema.groups[#schema.groups].level);
-
-/// The highest level of a group of infix operators.
+/// The conditional is no application of an infix operator, and no group has its level.
+/// An infix operator of a higher level binds more tightly than the conditional, and an
+/// infix operator of a lower level binds less tightly.
 ///
-inline constexpr int kHighestInfixGroupLevel = $(schema.groups[1].level);
+inline constexpr int kConditionalLevel = $(schema.conditionalLevel);
 #else // FIDDLE OUTPUT:
 #define FIDDLE_GENERATED_OUTPUT_ID 1
 #include "slang-remastered/front-end/parser/slang-remastered-operators.h.fiddle"
 #endif // FIDDLE END
 // clang-format on
+
+/// The lowest level of an infix operator that binds more tightly than the conditional.
+///
+inline constexpr int kLowestInfixLevelAboveConditional = kConditionalLevel + 1;
 
 /// Get what the grammar of terms makes of the operator tokens of the kind `operatorKind`.
 ///

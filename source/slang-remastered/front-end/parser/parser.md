@@ -98,6 +98,9 @@ It also states which two groups need parentheses between them when an operator o
 The relation depends on that order: `a & b * c` needs parentheses, and `a * b & c` does not.
 The parser tests the relation when it makes the node of an infix operator, and it builds the tree that the levels give either way.
 
+A compound assignment operator, such as `+=`, is an infix operator of the group with the lowest level, and the tree has a node of the class `InfixTerm` for it, as for every other infix operator.
+The conditional has a level between that group and the others, so `parseTerm` applies an operator of that group to a conditional term, and gives it a whole term as its right operand.
+
 ### Limits on nesting
 
 A recursive-descent parser uses more of the stack for each construct that stands inside another, and so does every function that walks the tree by calling itself.

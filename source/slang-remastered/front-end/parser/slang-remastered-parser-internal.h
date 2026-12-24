@@ -967,22 +967,24 @@ private:
     const CSTTerm* parseConditionalTerm();
 
     /// Parse an infix term that holds no infix operator of a level below
-    /// `minimumLevel`.
+    /// `minimumLevel`, which is at least `kLowestInfixLevelAboveConditional`.
     ///
     const CSTTerm* parseInfixTerm(int minimumLevel);
 
     /// Parse the rest of an infix term that holds no infix operator of a level below
-    /// `minimumLevel`, and whose first operand is `left`.
+    /// `minimumLevel`, and whose first operand is `left`. `minimumLevel` is at least
+    /// `kLowestInfixLevelAboveConditional`.
     ///
     const CSTTerm* parseInfixTermAfter(
         const CSTTerm* left,
         const NodeStart& start,
         int minimumLevel);
 
-    /// Parse the rest of a compound assignment whose target is `target`. The next token
-    /// is the compound assignment operator.
+    /// Parse the rest of an infix term whose operator binds less tightly than the
+    /// conditional, as a compound assignment operator does, and whose left operand is
+    /// `left`. The next token is the operator.
     ///
-    const CSTTerm* parseCompoundAssignmentAfter(const CSTTerm* target, const NodeStart& start);
+    const CSTTerm* parseInfixTermBelowConditionalAfter(const CSTTerm* left, const NodeStart& start);
 
     const CSTTerm* parsePrefixTerm();
 
@@ -1074,17 +1076,18 @@ private:
     ///
     bool isNextEffectClauseOrArrow() const;
 
-    /// Is the next token a compound assignment operator?
+    /// Is the next token an infix operator that binds less tightly than the
+    /// conditional, as a compound assignment operator does?
     ///
-    bool isNextCompoundAssignmentOperator() const;
+    bool isNextInfixOperatorBelowConditional() const;
 
     /// Is the next token, which follows an operand, a postfix operator?
     ///
     bool isNextPostfixOperator() const;
 
     /// Report that a conditional needs parentheses before the operator at the next
-    /// token, which is an `=` or a compound assignment operator, when `target` is a
-    /// conditional.
+    /// token, which is an `=` or an infix operator that binds less tightly than the
+    /// conditional, when `target` is a conditional.
     ///
     void reportConditionalAsTargetIfAny(const CSTTerm* target);
 

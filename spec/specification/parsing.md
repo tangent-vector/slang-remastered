@@ -656,12 +656,12 @@ Note: Access to an element of a tuple by its position, as in `t.0`, is reserved.
 
 A `PrefixOperator` has one of the spellings `-`, `+`, `!`, `~`, `++`, `--`, `*` and `&`.
 A `PostfixOperator` has one of the spellings `++`, `--` and `*`.
-A `CompoundAssignmentOperator` is an `Operator` *token* whose *fixity* is infix, with one of the spellings `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=`.
 
-An `InfixOperator` has one of the spellings of the following table, which gives each a **precedence level** and a **group**:
+An `InfixOperator` or a `CompoundAssignmentOperator` has one of the spellings of the following table, which gives each spelling a **precedence level** and a **group**:
 
 | Level | Group | Spellings |
 |---|---|---|
+| 0 | Compound assignment | `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` |
 | 2 | Logical or | `\|\|` |
 | 3 | Logical and | `&&` |
 | 4 | Bitwise or | `\|` |
@@ -673,10 +673,15 @@ An `InfixOperator` has one of the spellings of the following table, which gives 
 | 10 | Additive | `+` `-` |
 | 11 | Multiplicative | `*` `/` `%` |
 
+A `CompoundAssignmentOperator` has a spelling of level 0, and an `InfixOperator` has a spelling of another level.
+A `CompoundAssignmentOperator` is an infix operator like any `InfixOperator`.
+The grammar names it apart because the conditional, which has level 1 and is of no *group*, stands between level 0 and the other levels.
+
 The production `InfixTerm InfixOperator InfixTerm` is ambiguous, and the *precedence levels* resolve it: an operator of a higher level binds more tightly than an operator of a lower level, and the operators of one level associate to the left.
+The productions for `ConditionalTerm` and `Term` make the conditional and a `CompoundAssignmentOperator` associate to the right.
 
 Note: `a + b * c` is matched as `a + (b * c)`, and `a - b - c` as `(a - b) - c`.
-The conditional has level 1 and a `CompoundAssignmentOperator` level 0, and the productions for `ConditionalTerm` and `Term` make both associate to the right.
+`a += b += c` is matched as `a += (b += c)`.
 
 Note: `=` is not an operator. It stands only in an `Assignment`, an `InitialValueClause`, a `DefaultValueClause` and a `TypeAliasDeclaration`.
 The language has no comma operator.
@@ -688,7 +693,7 @@ After an operand, it allows an infix operator and a postfix operator.
 It is an error for an `Operator` *token* to stand where the grammar allows no operator of its *fixity*.
 An implementation must diagnose such a *token*.
 When the *token* has one of the spellings of an operator of a *fixity* that its place allows, the implementation must go on as if the *token* had that *fixity*.
-After an operand, a *token* that has a spelling of an `InfixOperator` is then an infix operator, and any other *token* that has a spelling of a `PostfixOperator` is a postfix operator.
+After an operand, a *token* that has a spelling of an `InfixOperator` or of a `CompoundAssignmentOperator` is then an infix operator, and any other *token* that has a spelling of a `PostfixOperator` is a postfix operator.
 
 Note: In `a -b`, the `-` is a prefix operator by the space around it, and it stands where only an infix or a postfix operator can, so it is taken as an infix operator.
 In `a ++;`, the `++` is an infix operator by the space around it, and no `InfixOperator` has that spelling, so it is taken as a postfix operator.

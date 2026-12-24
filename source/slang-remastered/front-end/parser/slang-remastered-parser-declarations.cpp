@@ -835,7 +835,7 @@ const CSTWhereClause* Parser::parseWhereClause()
     }
     CSTExpressionProposition* proposition = createNode<CSTExpressionProposition>();
     proposition->expression =
-        parseInfixTermAfter(subject, propositionStart, kLowestInfixGroupLevel);
+        parseInfixTermAfter(subject, propositionStart, kLowestInfixLevelAboveConditional);
     node->proposition = finishNode(proposition, propositionStart);
     return finishNode(node, start);
 }

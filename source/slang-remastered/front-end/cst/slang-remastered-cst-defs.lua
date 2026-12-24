@@ -170,6 +170,13 @@ end
 -- cases of an enum in the list form. A generic parameter and a parameter of a lambda
 -- take no modifiers, and their classes are no members of `Declaration`.
 --
+-- The class `InfixTerm` is wider than the nonterminal of its name as well. A node of the
+-- class is the application of an infix operator to two operands, whichever operator it
+-- is. The class therefore also serves the alternative of `Term` that has a
+-- `CompoundAssignmentOperator`: a compound assignment operator is an infix operator
+-- like any other, and the grammar names it apart only because the conditional stands
+-- between its level and the levels of the other infix operators.
+--
 -- Three groups of classes stand for no nonterminal:
 --
 -- - `ErrorDeclaration`, `ErrorStatement`, `ErrorTerm` and `ErrorBindingPattern` stand
@@ -583,11 +590,6 @@ local definitions = {
                 { "left", child("Term") },
                 { "operatorToken", token("Operator") },
                 { "right", child("Term") },
-            } },
-            { class = "CompoundAssignmentTerm", description = "compound assignment", fields = {
-                { "target", child("Term") },
-                { "operatorToken", token("Operator") },
-                { "value", child("Term") },
             } },
             { class = "ConditionalTerm", description = "conditional term", fields = {
                 { "condition", child("Term") },

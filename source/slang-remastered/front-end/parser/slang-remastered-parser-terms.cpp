@@ -16,10 +16,13 @@
 //
 // | Function               | Parses                                                    |
 // |------------------------|-----------------------------------------------------------|
-// | `parseTerm`            | Lambdas, function types, compound assignments, and the    |
-// |                        | terms that begin with `throw`, `expand` or a passing mode |
+// | `parseTerm`            | Lambdas, function types, the terms that begin with        |
+// |                        | `throw`, `expand` or a passing mode, and applications of  |
+// |                        | the infix operators that bind less tightly than the       |
+// |                        | conditional, such as `+=`                                 |
 // | `parseConditionalTerm` | Conditionals                                              |
-// | `parseInfixTerm`       | Applications of the infix operators of the groups         |
+// | `parseInfixTerm`       | Applications of the infix operators that bind more        |
+// |                        | tightly than the conditional                              |
 // | `parsePrefixTerm`      | Applications of prefix operators, and of `try` and `each` |
 // | `parsePostfixTerm`     | Member accesses, calls, subscripts, and applications of   |
 // |                        | postfix operators                                         |
@@ -113,14 +116,15 @@ const CSTTerm* Parser::parseTerm()
     else
     {
         // Any other term begins with a conditional term. An infix term that a `->` or
-        // an effect clause follows is the one parameter type of a function type. A
-        // compound assignment operator makes the conditional term its target.
+        // an effect clause follows is the one parameter type of a function type. An
+        // infix operator that binds less tightly than the conditional, as a compound
+        // assignment operator does, makes the conditional term its left operand.
         //
         term = parseConditionalTerm();
         if (!is<CSTConditionalTerm>(term) && isNextEffectClauseOrArrow())
             term = parseFunctionTypeTermAfter(start, nullptr, term);
-        else if (isNextCompoundAssignmentOperator())
-            term = parseCompoundAssignmentAfter(term, start);
+        else if (isNextInfixOperatorBelowConditional())
+            term = parseInfixTermBelowConditionalAfter(term, start);
     }
 
     m_endOfLastTerm = m_cursor;
@@ -179,11 +183,14 @@ const CSTTerm* Parser::parseTermOfSyntax(const SyntaxDeclaration* syntaxDeclarat
     }
 }
 
-bool Parser::isNextCompoundAssignmentOperator() const
+bool Parser::isNextInfixOperatorBelowConditional() const
 {
     if (!LexemeClasses::kOperator.contains(peekKind()))
         return false;
-    return getOperatorInfo(peekKind()).isCompoundAssignmentOperator;
+    const OperatorInfo& operatorInfo = getOperatorInfo(peekKind());
+    if (!operatorInfo.isInfixOperator)
+        return false;
+    return operatorInfo.infixLevel < kConditionalLevel;
 }
 
 void Parser::reportConditionalAsTargetIfAny(const CSTTerm* target)
@@ -200,24 +207,27 @@ void Parser::reportConditionalAsTargetIfAny(const CSTTerm* target)
         .location = peekToken().getRange()});
 }
 
-const CSTTerm* Parser::parseCompoundAssignmentAfter(const CSTTerm* target, const NodeStart& start)
+const CSTTerm* Parser::parseInfixTermBelowConditionalAfter(
+    const CSTTerm* left,
+    const NodeStart& start)
 {
-    // The operator takes a whole term on its right, so `a += b += c` reads as
-    // `a += (b += c)`.
+    // An infix operator that binds less tightly than the conditional takes a whole term
+    // on its right, so `a += b += c` reads as `a += (b += c)`.
     //
-    reportConditionalAsTargetIfAny(target);
+    reportConditionalAsTargetIfAny(left);
     checkOperatorFixity(OperatorFixity::Infix);
-    CSTCompoundAssignmentTerm* node = createNode<CSTCompoundAssignmentTerm>();
-    node->target = target;
+    CSTInfixTerm* node = createNode<CSTInfixTerm>();
+    node->left = left;
     node->operatorToken = takeToken();
-    node->value = parseTerm();
+    node->right = parseTerm();
+    checkMixOfInfixOperators(node);
     return finishNode(node, start);
 }
 
 const CSTTerm* Parser::parseConditionalTerm()
 {
     const NodeStart start = beginNode();
-    const CSTTerm* condition = parseInfixTerm(kLowestInfixGroupLevel);
+    const CSTTerm* condition = parseInfixTerm(kLowestInfixLevelAboveConditional);
     if (!isNext(LexemeKind::QuestionMark))
         return condition;
 
@@ -267,16 +277,15 @@ const CSTTerm* Parser::parseInfixTermAfter(
     // operators of a higher level, so that operators of one level associate to the
     // left, and an operator of a higher level binds more tightly.
     //
+    // An operator that binds less tightly than the conditional does not associate to
+    // the left, so this function leaves it to `parseTerm`.
+    //
+    SLANG_ASSERT(minimumLevel >= kLowestInfixLevelAboveConditional);
     for (;;)
     {
         if (!LexemeClasses::kOperator.contains(peekKind()))
             return left;
         const OperatorInfo& operatorInfo = getOperatorInfo(peekKind());
-
-        // A compound assignment operator ends the infix term. `parseTerm` takes it.
-        //
-        if (operatorInfo.isCompoundAssignmentOperator)
-            return left;
 
         // `parsePostfixTerm` has taken each operator token after the operand that can
         // be a postfix operator there, so any other stands where only an infix
@@ -284,7 +293,7 @@ const CSTTerm* Parser::parseInfixTermAfter(
         // `!` of `a ! b`, is skipped, because the parser cannot tell what the token
         // was meant to apply to.
         //
-        if (!operatorInfo.isInfixOperatorOfGroup)
+        if (!operatorInfo.isInfixOperator)
         {
             const bool isPlacedAsPostfix = peekToken().fixity == OperatorFixity::Postfix;
             reportError(Diagnostics::NoOperatorOfFixity{
@@ -394,7 +403,7 @@ bool Parser::isNextPostfixOperator() const
     //
     if (peekToken().fixity == OperatorFixity::Postfix)
         return true;
-    return !operatorInfo.isInfixOperatorOfGroup;
+    return !operatorInfo.isInfixOperator;
 }
 
 const CSTTerm* Parser::parsePostfixTerm()
