@@ -351,10 +351,8 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
         case CompilerOptionName::RestrictiveCapabilityCheck:
         case CompilerOptionName::DisableShortCircuit:
         case CompilerOptionName::DisableNonEssentialValidations:
-        case CompilerOptionName::DisableSourceMap:
         case CompilerOptionName::UnscopedEnum:
         case CompilerOptionName::PreserveParameters:
-        case CompilerOptionName::Obfuscate:
         case CompilerOptionName::IncompleteLibrary:
         case CompilerOptionName::EnableExperimentalDynamicDispatch:
         case CompilerOptionName::GenerateWholeProgram:

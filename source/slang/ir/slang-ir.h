@@ -7,7 +7,6 @@
 //
 
 #include "compiler-core/slang-source-loc.h"
-#include "compiler-core/slang-source-map.h"
 #include "core/slang-basic.h"
 #include "core/slang-memory-arena.h"
 #include "slang-ir-insts-enum.h"
@@ -2162,15 +2161,6 @@ public:
     SLANG_FORCE_INLINE IRModuleInst* getModuleInst() const { return m_moduleInst; }
     SLANG_FORCE_INLINE MemoryArena& getMemoryArena() { return m_memoryArena; }
 
-    SLANG_FORCE_INLINE IBoxValue<SourceMap>* getObfuscatedSourceMap() const
-    {
-        return m_obfuscatedSourceMap;
-    }
-    SLANG_FORCE_INLINE void setObfuscatedSourceMap(IBoxValue<SourceMap>* sourceMap)
-    {
-        m_obfuscatedSourceMap = sourceMap;
-    }
-
     ArrayView<IRInst*> findSymbolByMangledName(const ImmutableHashedString& mangledName) const
     {
         if (auto list = m_mapMangledNameToGlobalInst.tryGetValue(mangledName))
@@ -2332,9 +2322,6 @@ private:
 
     /// Shared contexts for constructing and deduplicating the IR.
     mutable IRDeduplicationContext m_deduplicationContext;
-
-    /// Holds the obfuscated source map for this module if applicable
-    ComPtr<IBoxValue<SourceMap>> m_obfuscatedSourceMap;
 
     Dictionary<IRInst*, IRAnalysis> m_mapInstToAnalysis;
 

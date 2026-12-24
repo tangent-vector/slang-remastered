@@ -19,7 +19,6 @@ Optional dependencies for tests include
 - CUDA
 - OptiX
 - NVAPI
-- Aftermath
 - X11
 
 Other dependencies are sourced from submodules in the [./external](./external)
@@ -152,7 +151,7 @@ Other build presets are also provided for both architectures:
 - `android-x86_64-debug`
 - `android-x86_64-releaseWithDebugInfo`
 
-> Note: Android presets disable some features to reduce dependencies, including tests, slangd, LLVM, examples, xlib, CUDA, OptiX, NVAPI, and Aftermath.
+> Note: Android presets disable some features to reduce dependencies, including tests, slangd, LLVM, examples, xlib, CUDA, OptiX, and NVAPI.
 
 ## Installing
 
@@ -330,7 +329,6 @@ error if they can't be found.
 | `SLANG_ENABLE_CUDA`      | `CUDAToolkit_ROOT` `CUDA_PATH` | Enable running tests with the CUDA backend, doesn't affect the targets Slang itself supports |
 | `SLANG_ENABLE_OPTIX`     | `Optix_ROOT_DIR`               | Requires CUDA                                                                                |
 | `SLANG_ENABLE_NVAPI`     | `NVAPI_ROOT_DIR`               | Only available for builds targeting Windows                                                  |
-| `SLANG_ENABLE_AFTERMATH` | `Aftermath_ROOT_DIR`           | Add aftermath crash example to project                                                       |
 | `SLANG_ENABLE_XLIB`      |                                | Build the `tools/platform` library with Xlib to support windowed apps on Linux               |
 
 ### Advanced options

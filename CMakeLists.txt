@@ -123,11 +123,6 @@ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
 else()
     set(SLANG_ENABLE_XLIB OFF)
 endif()
-auto_option(
-    SLANG_ENABLE_AFTERMATH
-    Aftermath
-    "Add aftermath crash example to project"
-)
 advanced_option(
     SLANG_ENABLE_DX_ON_VK
     "Use dxvk and vkd3d-proton for DirectX support"

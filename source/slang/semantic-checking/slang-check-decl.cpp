@@ -3299,7 +3299,7 @@ void SemanticsDeclHeaderVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     //
     // One thing that the `NVAPIMagicModifier` is going to do is ensure
     // that `g_NvidiaExt` always gets emitted with *exactly* that name,
-    // whether or not obfuscation or other steps are enabled.
+    // whatever other steps are enabled.
     //
     // The `g_NvidiaExt` variable is declared as a:
     //

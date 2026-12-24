@@ -417,41 +417,6 @@ SLANG_UNIT_TEST(bindlessSpaceMetadataWithDescriptorHandleBeforeExplicitLayout, N
         true);
 }
 
-SLANG_UNIT_TEST(bindlessSpaceMetadataWithStrippedNameHints, NoRenderApi)
-{
-    const char* userSource = R"(
-        RWStructuredBuffer<float> gInput;
-        RWStructuredBuffer<float> gOutput;
-
-        struct P
-        {
-            Texture2D.Handle t;
-        };
-
-        ParameterBlock<P> p1;
-
-        [Shader("compute")]
-        [NumThreads(4, 1, 1)]
-        void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
-        {
-            uint tid = dispatchThreadID.x;
-            gOutput[tid] = gInput[tid] + p1.t.Load(int3(0,0,0)).x;
-        }
-    )";
-
-    slang::CompilerOptionEntry obfuscationOption = {};
-    obfuscationOption.name = slang::CompilerOptionName::Obfuscate;
-    obfuscationOption.value.kind = slang::CompilerOptionValueKind::Int;
-    obfuscationOption.value.intValue0 = 1;
-
-    _checkBindlessSpaceReflection(
-        userSource,
-        _expectReservedBindlessSpaceAt(2),
-        true,
-        &obfuscationOption,
-        1);
-}
-
 SLANG_UNIT_TEST(bindlessSpaceMetadataWithTexelPointerHeap, NoRenderApi)
 {
     // Use format id 37 (`r32ui`) so the SPIR-V texel-pointer path validates.

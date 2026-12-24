@@ -787,9 +787,6 @@ typedef uint32_t SlangSizeT;
         /* Skip code generation step, just check the code and generate layout */
         SLANG_COMPILE_FLAG_NO_CODEGEN = 1 << 4,
 
-        /* Obfuscate shader names on release products */
-        SLANG_COMPILE_FLAG_OBFUSCATE = 1 << 5,
-
         /* Deprecated flags: kept around to allow existing applications to
         compile. Note that the relevant features will still be left in
         their default state. */
@@ -1088,8 +1085,8 @@ typedef uint32_t SlangSizeT;
         DisableShortCircuit = 33,            // bool
         MinimumSlangOptimization = 34,       // bool
         DisableNonEssentialValidations = 35, // bool
-        DisableSourceMap = 36,               // bool
-        UnscopedEnum = 37,                   // bool
+        REMOVED_DisableSourceMap = 36,
+        UnscopedEnum = 37,       // bool
         PreserveParameters = 38, // bool: preserve all resource parameters in the output code.
 
         // Target
@@ -1101,7 +1098,7 @@ typedef uint32_t SlangSizeT;
         DebugInformation = 44,          // intValue0: DebugInfoLevel
         LineDirectiveMode = 45,
         Optimization = 46, // intValue0: OptimizationLevel
-        Obfuscate = 47,    // bool
+        REMOVED_Obfuscate = 47,
 
         VulkanBindShift = 48,      // intValue0 (higher 8 bits): kind; intValue0(lower bits): set;
                                    // intValue1: shift

@@ -52,9 +52,6 @@ tests/llvm/enum-bool-switch.slang
 # tests/numerics/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/numerics/codegen.slang.1
 
-# tests/obfuscate/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/obfuscate/obfuscate-phi-coalesce.slang
-
 # tests/optimization/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/optimization/buffer-load-defer-aliasing.slang
 tests/optimization/buffer-load-defer-user-pointer.slang

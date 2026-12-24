@@ -1157,13 +1157,8 @@ IRFunc* specializeIRForEntryPoint(
     IRSpecSymbol* sym = context->findSymbols(mangledName.getUnownedSlice());
     if (!sym)
     {
-        String hashedName = getHashedName(mangledName.getUnownedSlice());
-        sym = context->findSymbols(hashedName.getUnownedSlice());
-        if (!sym)
-        {
-            SLANG_UNEXPECTED("no matching IR symbol");
-            return nullptr;
-        }
+        SLANG_UNEXPECTED("no matching IR symbol");
+        return nullptr;
     }
 
     // Note: it is possible that `sym` shows multiple

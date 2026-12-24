@@ -612,18 +612,6 @@ SlangResult ArtifactContainerReader::_readFile(Index fileIndex, ComPtr<IArtifact
         return SLANG_OK;
     }
 
-    // We don't have manifest, so for now well assume if the name ends in "-obfuscated" and it's a
-    // source map it's an obfuscated one
-    if (desc.kind == ArtifactKind::Json && desc.payload == ArtifactPayload::SourceMap)
-    {
-        auto name = Path::getFileNameWithoutExt(entry.name);
-
-        if (name.endsWith(toSlice("-obfuscated")))
-        {
-            desc.style = ArtifactStyle::Obfuscated;
-        }
-    }
-
     // I guess I can just make an artifact for this
     auto artifact = ArtifactUtil::createArtifact(desc);
 

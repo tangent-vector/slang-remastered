@@ -123,7 +123,7 @@ struct Options
 
     // The extra slangc options that slang-test adds to the command line of every test that
     // invokes slangc, directly or through render-test. They come from `-g0` to `-g3`,
-    // `-obfuscate`, `-minimum-slang-optimization` and `-disable-non-essential-validations`. A
+    // `-minimum-slang-optimization` and `-disable-non-essential-validations`. A
     // nightly job uses them to run the whole suite with one more compiler option. The options
     // come before the options of the test, so an option that the test sets itself has priority.
     Slang::List<Slang::String> extraSlangArgs;

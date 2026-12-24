@@ -543,10 +543,10 @@ void initCommandOptions(CommandOptions& options)
          "-disable-non-essential-validations",
          nullptr,
          "Disable non-essential IR validations such as use of uninitialized variables."},
-        {OptionKind::DisableSourceMap,
+        {OptionKind::REMOVED_DisableSourceMap,
          "-disable-source-map",
          nullptr,
-         "Disable source mapping in the Obfuscation."},
+         "[REMOVED] Disable source mapping in the Obfuscation."},
         {OptionKind::ModuleName,
          "-module-name",
          "-module-name <name>",
@@ -913,10 +913,10 @@ void initCommandOptions(CommandOptions& options)
          "-O...",
          "-O<optimization-level>",
          "Set the optimization level."},
-        {OptionKind::Obfuscate,
+        {OptionKind::REMOVED_Obfuscate,
          "-obfuscate",
          nullptr,
-         "Remove all source file information from outputs."},
+         "[REMOVED] Remove all source file information from outputs."},
         {OptionKind::GLSLForceScalarLayout,
          "-force-glsl-scalar-layout,-fvk-use-scalar-layout",
          nullptr,
@@ -3281,9 +3281,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::RestrictiveCapabilityCheck:
         case OptionKind::MinimumSlangOptimization:
         case OptionKind::DisableNonEssentialValidations:
-        case OptionKind::DisableSourceMap:
         case OptionKind::DefaultImageFormatUnknown:
-        case OptionKind::Obfuscate:
         case OptionKind::OutputIncludes:
         case OptionKind::PreprocessorOutput:
         case OptionKind::DumpAst:
@@ -4529,11 +4527,13 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         // its option. `initCommandOptions` still adds an `Option` for the kind, which its
         // assertion on `LookupKind::Option` requires, so `findOptionByName` finds an `Option`
         // for the argument. We report the argument as an unknown command-line option.
+        case OptionKind::REMOVED_DisableSourceMap:
         case OptionKind::REMOVED_DumpRepro:
         case OptionKind::REMOVED_DumpReproOnError:
         case OptionKind::REMOVED_ExtractRepro:
         case OptionKind::REMOVED_LoadRepro:
         case OptionKind::REMOVED_LoadReproDirectory:
+        case OptionKind::REMOVED_Obfuscate:
         case OptionKind::REMOVED_ReproFallbackDirectory:
         case OptionKind::REMOVED_ReproFileSystem:
         case OptionKind::REMOVED_SerialIR:

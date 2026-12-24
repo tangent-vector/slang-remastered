@@ -172,7 +172,7 @@ Disable non-essential IR validations such as use of uninitialized variables.
 
 <a id="disable-source-map"></a>
 ### -disable-source-map
-Disable source mapping in the Obfuscation. 
+\[REMOVED\] Disable source mapping in the Obfuscation. 
 
 
 <a id="module-name"></a>
@@ -576,7 +576,7 @@ Set the optimization level.
 
 <a id="obfuscate"></a>
 ### -obfuscate
-Remove all source file information from outputs. 
+\[REMOVED\] Remove all source file information from outputs. 
 
 
 <a id="force-glsl-scalar-layout"></a>

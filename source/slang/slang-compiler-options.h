@@ -380,8 +380,6 @@ struct CompilerOptionSet
 
     bool shouldDumpIR() const { return getBoolOption(CompilerOptionName::DumpIr); }
 
-    bool shouldObfuscateCode() { return getBoolOption(CompilerOptionName::Obfuscate); }
-
     bool shouldPerformMinimumOptimizations()
     {
         return getBoolOption(CompilerOptionName::MinimumSlangOptimization);
@@ -391,8 +389,6 @@ struct CompilerOptionSet
     {
         return !getBoolOption(CompilerOptionName::DisableNonEssentialValidations);
     }
-
-    bool shouldHaveSourceMap() { return !getBoolOption(CompilerOptionName::DisableSourceMap); }
 
     bool shouldEmitSeparateDebugInfo() const
     {

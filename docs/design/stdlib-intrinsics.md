@@ -63,7 +63,7 @@ A call to the decorated function should always be folded into its use site.
 
 ## [KnownBuiltin("name")]
 
-A `[KnownBuiltin("name")]` attribute allows the compiler to identify this declaration during compilation, despite obfuscation or linkage removing optimizations
+A `[KnownBuiltin("name")]` attribute allows the compiler to identify this declaration during compilation, despite linkage removing optimizations
 
 # Intrinsics
 

@@ -245,9 +245,8 @@ enum class ArtifactStyle : uint8_t
 
     CodeLike, ///< For styles that are 'code like' such as 'kernel' or 'host'.
 
-    Kernel,     ///< Compiled as `GPU kernel` style.
-    Host,       ///< Compiled in `host` style
-    Obfuscated, ///< Holds something specific to obfuscation, such as an obfuscated source map
+    Kernel, ///< Compiled as `GPU kernel` style.
+    Host,   ///< Compiled in `host` style
 
     CountOf,
 };

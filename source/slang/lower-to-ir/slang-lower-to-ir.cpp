@@ -26,7 +26,6 @@
 #include "slang/ir-passes/slang-ir-lower-expand-type.h"
 #include "slang/ir-passes/slang-ir-mesh-output-reads.h"
 #include "slang/ir-passes/slang-ir-missing-return.h"
-#include "slang/ir-passes/slang-ir-obfuscate-loc.h"
 #include "slang/ir-passes/slang-ir-operator-shift-overflow.h"
 #include "slang/ir-passes/slang-ir-peephole.h"
 #include "slang/ir-passes/slang-ir-sccp.h"
@@ -555,20 +554,14 @@ struct SharedIRGenContext
     SharedIRGenContext(
         Session* session,
         DiagnosticSink* sink,
-        bool obfuscateCode,
         ModuleDecl* mainModuleDecl,
         Linkage* linkage)
-        : m_session(session)
-        , m_sink(sink)
-        , m_obfuscateCode(obfuscateCode)
-        , m_mainModuleDecl(mainModuleDecl)
-        , m_linkage(linkage)
+        : m_session(session), m_sink(sink), m_mainModuleDecl(mainModuleDecl), m_linkage(linkage)
     {
     }
 
     Session* m_session = nullptr;
     DiagnosticSink* m_sink = nullptr;
-    bool m_obfuscateCode = false;
     ModuleDecl* m_mainModuleDecl = nullptr;
     Linkage* m_linkage = nullptr;
 
@@ -1609,35 +1602,11 @@ static void addLinkageDecoration(
     }
 }
 
-/// Return true when the linkage decoration for `decl` will carry a hashed name rather than
-/// `decl`'s mangled name verbatim.
-///
-/// Care is needed around the core module as it is only compiled once and *without* obfuscation,
-/// so any linkage name to the core module *shouldn't* have obfuscation applied to it.
-///
-/// This is the single source of truth for that policy. `addLinkageDecoration` applies it, and
-/// `tryBorrowInterfaceFromOwningModule` consults it to decide whether the name it looks a symbol
-/// up by can match the name the linkage decoration will end up carrying.
-static bool isLinkageNameObfuscated(IRGenContext* context, Decl* decl)
-{
-    return context->shared->m_obfuscateCode && !isFromCoreModule(decl);
-}
-
 static void addLinkageDecoration(IRGenContext* context, IRInst* inst, Decl* decl)
 {
     const String mangledName = getMangledName(context->astBuilder, decl);
 
-    // Obfuscate the mangled names if necessary.
-    if (isLinkageNameObfuscated(context, decl))
-    {
-        const auto obfuscatedName = getHashedName(mangledName.getUnownedSlice());
-
-        addLinkageDecoration(context, inst, decl, obfuscatedName.getUnownedSlice());
-    }
-    else
-    {
-        addLinkageDecoration(context, inst, decl, mangledName.getUnownedSlice());
-    }
+    addLinkageDecoration(context, inst, decl, mangledName.getUnownedSlice());
 }
 
 static String getNameForNameHint(IRGenContext* context, Decl* decl)
@@ -1760,11 +1729,6 @@ static void addNameHint(IRGenContext* context, IRInst* inst, Decl* decl)
 /// Add a name hint based on a fixed string.
 static void addNameHint(IRGenContext* context, IRInst* inst, char const* text)
 {
-    if (context->shared->m_obfuscateCode)
-    {
-        return;
-    }
-
     context->irBuilder->addNameHintDecoration(inst, UnownedTerminatedStringSlice(text));
 }
 
@@ -11776,9 +11740,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     getMangledNameForConformanceWitness(context->astBuilder, subType, superType);
             }
 
-            // TODO(JS):
-            // Should the mangled name take part in obfuscation if enabled?
-
             addLinkageDecoration(
                 context,
                 irWitnessTable,
@@ -12641,11 +12602,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     /// relies on that -- and derives the interface from the AST as before. Those
     /// cases, in the order the body tests them: the interface belongs to the
     /// module being lowered, which is the common one since a module defines most
-    /// of the interfaces it mentions; the reference would be obfuscated, so the
-    /// declaration and the owning module's symbol could not be paired by name; the
-    /// decl has no owning module, or that module has no lowered IR yet; and no
-    /// interface is registered under the mangled name in a module that does have
-    /// IR.
+    /// of the interfaces it mentions; the decl has no owning module, or that
+    /// module has no lowered IR yet; and no interface is registered under the
+    /// mangled name in a module that does have IR.
     ///
     /// Deriving an interface is expensive -- every requirement's type is lowered,
     /// and each carries an expanded capability set -- and it reconstructs
@@ -12666,35 +12625,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     /// locally. The policy around it differs, and deliberately: that path lowers
     /// the function *and* registers it, gated on the force-inline attribute,
     /// while this one registers *instead of* deriving, for every cross-module
-    /// interface. It also bails out when the linkage name would be obfuscated,
-    /// which the function path does not do -- an asymmetry that is a gap there
-    /// rather than caution here. Compiling a non-core imported
-    /// `[__unsafeForceInlineEarly]` function with `-obfuscate` makes that path
-    /// index an empty symbol list, which is a pre-existing defect on the function
-    /// side and not something this function inherits.
+    /// interface.
     bool tryBorrowInterfaceFromOwningModule(InterfaceDecl* decl, LoweredValInfo& outVal)
     {
         if (!isDeclInDifferentModule(context, decl))
-            return false;
-
-        // In one combination -- obfuscating a reference to a non-core module --
-        // the declaration emitted below would carry a hashed linkage name while
-        // the name we search by is the original, so the two could not be paired.
-        // Derive from the AST instead; correctness first, and obfuscated builds
-        // are not the workload this optimises.
-        //
-        // This is an early-out rather than the only thing making obfuscation safe.
-        // When the owning module is lowered by the same obfuscating request its
-        // symbols are hashed too, so the search below finds nothing and falls
-        // through to the same place; removing this guard leaves the emitted code
-        // byte-identical for `tests/obfuscate/imported-interface-obfuscated.slang`.
-        // What the guard adds is not depending on that -- it states the condition
-        // directly instead of relying on a lookup happening to miss.
-        //
-        // The condition is read from `isLinkageNameObfuscated` rather than
-        // restated here, so it cannot drift from the copy inside
-        // `addLinkageDecoration`.
-        if (isLinkageNameObfuscated(context, decl))
             return false;
 
         auto owningModule = getModule(decl);
@@ -16146,7 +16080,7 @@ static void lowerProgramEntryPointToIR(
             existentialSlotArgs.getBuffer());
     }
 
-    stripFrontEndOnlyInstructions(builder->getModule(), IRStripOptions());
+    stripFrontEndOnlyInstructions(builder->getModule());
 }
 
 /// Ensure that `decl` and all relevant declarations under it get emitted.
@@ -16262,7 +16196,6 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     SharedIRGenContext sharedContextStorage(
         session,
         translationUnit->compileRequest->getSink(),
-        translationUnit->compileRequest->optionSet.shouldObfuscateCode(),
         translationUnit->getModuleDecl(),
         translationUnit->compileRequest->getLinkage());
     SharedIRGenContext* sharedContext = &sharedContextStorage;
@@ -16611,42 +16544,17 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // later passes.
     //
     {
-        // Because we are already stripping out undesired decorations,
-        // this is also a convenient place to remove any `IRNameHintDecoration`s
-        // in the case where we are obfuscating code. We handle this
-        // by setting up the options for the stripping pass appropriately.
-        //
-        IRStripOptions stripOptions;
-
-        stripOptions.shouldStripNameHints = linkage->m_optionSet.shouldObfuscateCode();
-
-        // If we are generating an obfuscated source map, we don't want to strip locs,
-        // we want to generate *new* locs that can be mapped (via source map)
-        // back to *actual* source.
-        //
-        // We don't do the obfuscation remapping here, because DCE and other passes may
-        // change what locs are actually needed, we need to be sure
-        // that if we have obfuscation enabled we don't forget to obfuscate.
-        stripOptions.stripSourceLocs = false;
-        stripFrontEndOnlyInstructions(module, stripOptions);
+        stripFrontEndOnlyInstructions(module);
 
         stripImportedWitnessTable(module);
 
         // Stripping out decorations could leave some dead code behind
-        // in the module, and in some cases that extra code is also
-        // undesirable (e.g., the string literals referenced by name-hint
-        // decorations are just as undesirable as the decorations themselves).
-        // To clean up after ourselves we also run a dead-code elimination
-        // pass here, but make sure to set our options so that we don't
-        // eliminate anything that has been marked for export.
+        // in the module. To clean up after ourselves we also run a
+        // dead-code elimination pass here, but make sure to set our
+        // options so that we don't eliminate anything that has been
+        // marked for export.
         //
         eliminateDeadCode(module, dceOptions);
-
-        if (stripOptions.shouldStripNameHints && linkage->m_optionSet.shouldHaveSourceMap())
-        {
-            // The obfuscated source map is stored on the module
-            obfuscateModuleLocs(module, compileRequest->getSourceManager());
-        }
     }
 
 
@@ -16697,8 +16605,7 @@ struct SpecializedComponentTypeIRGenContext : ComponentTypeVisitor
         session = linkage->getSessionImpl();
         auto option = linkage->m_optionSet;
         option.overrideWith(componentType->getOptionSet());
-        SharedIRGenContext
-            sharedContextStorage(session, sink, option.shouldObfuscateCode(), nullptr, linkage);
+        SharedIRGenContext sharedContextStorage(session, sink, nullptr, linkage);
         SharedIRGenContext* sharedContext = &sharedContextStorage;
 
         IRGenContext contextStorage(sharedContext, linkage->getASTBuilder());
@@ -16847,12 +16754,7 @@ struct TypeConformanceIRGenContext
         linkage = typeConformance->getLinkage();
         session = linkage->getSessionImpl();
 
-        SharedIRGenContext sharedContextStorage(
-            session,
-            sink,
-            linkage->m_optionSet.shouldObfuscateCode(),
-            nullptr,
-            linkage);
+        SharedIRGenContext sharedContextStorage(session, sink, nullptr, linkage);
         SharedIRGenContext* sharedContext = &sharedContextStorage;
 
         IRGenContext contextStorage(sharedContext, linkage->getASTBuilder());
@@ -17270,12 +17172,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
 
     auto session = linkage->getSessionImpl();
 
-    SharedIRGenContext sharedContextStorage(
-        session,
-        sink,
-        linkage->m_optionSet.shouldObfuscateCode(),
-        nullptr,
-        linkage);
+    SharedIRGenContext sharedContextStorage(session, sink, nullptr, linkage);
     auto sharedContext = &sharedContextStorage;
 
     ASTBuilder* astBuilder = linkage->getASTBuilder();
@@ -17401,24 +17298,6 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         builder->addLayoutDecoration(irFunc, irEntryPointLayout);
     }
 
-    // Lets strip and run DCE here
-    if (linkage->m_optionSet.shouldObfuscateCode())
-    {
-        IRStripOptions stripOptions;
-
-        stripOptions.shouldStripNameHints = true;
-        stripOptions.stripSourceLocs = true;
-        ;
-
-        stripFrontEndOnlyInstructions(irModule, stripOptions);
-
-        IRDeadCodeEliminationOptions options;
-        options.keepExportsAlive = true;
-        options.keepLayoutsAlive = true;
-
-        // Eliminate any dead code
-        eliminateDeadCode(irModule, options);
-    }
     irModule->buildMangledNameToGlobalInstMap();
     m_irModuleForLayout = irModule;
     return irModule;

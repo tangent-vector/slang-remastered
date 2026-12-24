@@ -980,18 +980,6 @@ SlangResult EndToEndCompileRequest::writeContainerToStream(Stream* stream)
     return SLANG_OK;
 }
 
-static IBoxValue<SourceMap>* _getObfuscatedSourceMap(TranslationUnitRequest* translationUnit)
-{
-    if (auto module = translationUnit->getModule())
-    {
-        if (auto irModule = module->getIRModule())
-        {
-            return irModule->getObfuscatedSourceMap();
-        }
-    }
-    return nullptr;
-}
-
 SlangResult EndToEndCompileRequest::maybeCreateContainer()
 {
     m_containerArtifact.setNull();
@@ -1076,35 +1064,6 @@ SlangResult EndToEndCompileRequest::maybeCreateContainer()
         for (IArtifact* childArtifact : artifacts)
         {
             m_containerArtifact->addChild(childArtifact);
-        }
-    }
-
-    // Get all of the source obfuscated source maps and add those
-    if (m_containerArtifact)
-    {
-        auto frontEndReq = getFrontEndReq();
-
-        for (auto translationUnit : frontEndReq->translationUnits)
-        {
-            // Hmmm do I have to therefore add a map for all translation units(!)
-            // I guess this is okay in so far as an association can always be looked up by name
-            if (auto sourceMap = _getObfuscatedSourceMap(translationUnit))
-            {
-                auto artifactDesc = ArtifactDesc::make(
-                    ArtifactKind::Json,
-                    ArtifactPayload::SourceMap,
-                    ArtifactStyle::Obfuscated);
-
-                // Create the source map artifact
-                auto sourceMapArtifact =
-                    Artifact::create(artifactDesc, sourceMap->get().m_file.getUnownedSlice());
-
-                // Add the repesentation
-                sourceMapArtifact->addRepresentation(sourceMap);
-
-                // Associate with the container
-                m_containerArtifact->addAssociated(sourceMapArtifact);
-            }
         }
     }
 
@@ -1293,8 +1252,6 @@ void EndToEndCompileRequest::setCompileFlags(SlangCompileFlags flags)
         getOptionSet().set(CompilerOptionName::NoMangle, true);
     if (flags & SLANG_COMPILE_FLAG_NO_CODEGEN)
         getOptionSet().set(CompilerOptionName::SkipCodeGen, true);
-    if (flags & SLANG_COMPILE_FLAG_OBFUSCATE)
-        getOptionSet().set(CompilerOptionName::Obfuscate, true);
 }
 
 SlangCompileFlags EndToEndCompileRequest::getCompileFlags()
@@ -1304,8 +1261,6 @@ SlangCompileFlags EndToEndCompileRequest::getCompileFlags()
         result |= SLANG_COMPILE_FLAG_NO_MANGLING;
     if (getOptionSet().getBoolOption(CompilerOptionName::SkipCodeGen))
         result |= SLANG_COMPILE_FLAG_NO_CODEGEN;
-    if (getOptionSet().shouldObfuscateCode())
-        result |= SLANG_COMPILE_FLAG_OBFUSCATE;
     return result;
 }
 
@@ -1657,71 +1612,6 @@ SlangResult _addLibraryReference(
             loadModuleLibrary(ArtifactKeep::Yes, container, path, req, libraryIntf));
 
         auto library = as<ModuleLibrary>(libraryIntf);
-
-        // Look for source maps
-        for (auto associated : container->getAssociated())
-        {
-            auto assocDesc = associated->getDesc();
-
-            // If we find an obfuscated source map load it and associate
-            if (isDerivedFrom(assocDesc.kind, ArtifactKind::Json) &&
-                isDerivedFrom(assocDesc.payload, ArtifactPayload::SourceMap) &&
-                isDerivedFrom(assocDesc.style, ArtifactStyle::Obfuscated))
-            {
-                ComPtr<ICastable> castable;
-                SLANG_RETURN_ON_FAIL(associated->getOrCreateRepresentation(
-                    SourceMap::getTypeGuid(),
-                    ArtifactKeep::Yes,
-                    castable.writeRef()));
-                auto sourceMapBox = asBoxValue<SourceMap>(castable);
-                SLANG_ASSERT(sourceMapBox);
-
-                // TODO(JS):
-                // There is perhaps (?) a risk here that we might copy the obfuscated map
-                // into some output container. Currently that only happens for source maps
-                // that are from translation units.
-                //
-                // On the other hand using "import" is a way that such source maps *would* be
-                // copied into the output, and that is something that could be a vector
-                // for leaking.
-                //
-                // That isn't a risk from -r though because, it doesn't create a translation
-                // unit(s).
-                for (auto module : library->m_modules)
-                {
-                    module->getIRModule()->setObfuscatedSourceMap(sourceMapBox);
-                }
-
-                // Look up the source file
-                auto sourceManager = req->getSink()->getSourceManager();
-
-                auto name = Path::getFileNameWithoutExt(associated->getName());
-
-                if (name.getLength())
-                {
-                    // Note(tfoley): There is a subtle requirement here, that any
-                    // source file `name` that might be searched for here *must*
-                    // have been added to the `sourceManager` already, as a
-                    // byproduct of debug source location information getting
-                    // deserialized as part of the call to `loadModuleLibrary()` above.
-                    //
-                    // The implicit dependency is frustrating, and could potentially
-                    // break if somehow the debug info chunk was stripped from a binary,
-                    // while the source map was left in (which should be valid, even if
-                    // it is unlikely to be what a user wants).
-                    //
-                    // Ideally the source map would either be made an integral part of
-                    // the debug source location chunk, so they are loaded together,
-                    // or the `SourceManager` would be adapted so that it can store
-                    // registered source maps independent of whether or not the
-                    // corresponding source file(s) have been loaded.
-
-                    auto sourceFile = sourceManager->findSourceFileByPathRecursively(name);
-                    SLANG_ASSERT(sourceFile);
-                    sourceFile->setSourceMap(sourceMapBox, SourceMapKind::Obfuscated);
-                }
-            }
-        }
 
         SLANG_RETURN_ON_FAIL(_addLibraryReference(req, library, includeEntryPoint));
         return SLANG_OK;

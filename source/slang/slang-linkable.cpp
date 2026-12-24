@@ -148,22 +148,6 @@ static ICastable* _findDiagnosticRepresentation(IArtifact* artifact)
     return nullptr;
 }
 
-static IArtifact* _findObfuscatedSourceMap(IArtifact* artifact)
-{
-    // If we find any obfuscated source maps, we are done
-    for (auto associated : artifact->getAssociated())
-    {
-        const auto desc = associated->getDesc();
-
-        if (isDerivedFrom(desc.payload, ArtifactPayload::SourceMap) &&
-            isDerivedFrom(desc.style, ArtifactStyle::Obfuscated))
-        {
-            return associated;
-        }
-    }
-    return nullptr;
-}
-
 SLANG_NO_THROW SlangResult SLANG_MCALL ComponentType::getResultAsFileSystem(
     SlangInt entryPointIndex,
     Int targetIndex,
@@ -182,10 +166,10 @@ SLANG_NO_THROW SlangResult SLANG_MCALL ComponentType::getResultAsFileSystem(
 
     // The entry point result artifact is cached in the `TargetProgram` and shared by every caller
     // that asks for the same entry point and target, possibly from different threads. We treat it
-    // as read-only here: the diagnostics and the obfuscated source maps that belong in the file
-    // system are added to a private copy, not to the cached artifact. This keeps concurrent
-    // callers from racing on the artifact's association list, and keeps the items reported by
-    // `getEntryPointCompileResult()` independent of whether `getResultAsFileSystem()` was called.
+    // as read-only here: the diagnostics that belong in the file system are added to a private
+    // copy, not to the cached artifact. This keeps concurrent callers from racing on the
+    // artifact's association list, and keeps the items reported by `getEntryPointCompileResult()`
+    // independent of whether `getResultAsFileSystem()` was called.
     IArtifact* artifact = targetProgram->getExistingEntryPointResult(entryPointIndex);
 
     // Filter the cached artifact into a copy containing the things that can be written.
@@ -193,7 +177,7 @@ SLANG_NO_THROW SlangResult SLANG_MCALL ComponentType::getResultAsFileSystem(
     SLANG_RETURN_ON_FAIL(ArtifactContainerUtil::filter(artifact, writeArtifact));
     SLANG_ASSERT(writeArtifact);
 
-    // The additions below are filtered in the same way, so that every artifact in the copy holds a
+    // The addition below is filtered in the same way, so that every artifact in the copy holds a
     // blob and can be written.
     auto addFilteredAssociated = [&](IArtifact* associated) -> SlangResult
     {
@@ -212,34 +196,6 @@ SLANG_NO_THROW SlangResult SLANG_MCALL ComponentType::getResultAsFileSystem(
         diagnosticsArtifact->addRepresentationUnknown(diagnostics);
 
         SLANG_RETURN_ON_FAIL(addFilteredAssociated(diagnosticsArtifact));
-    }
-
-    // Add obfuscated source maps
-    if (!_findObfuscatedSourceMap(artifact))
-    {
-        List<IRModule*> irModules;
-        enumerateIRModules([&](IRModule* irModule) -> void { irModules.add(irModule); });
-
-        for (auto irModule : irModules)
-        {
-            if (auto obfuscatedSourceMap = irModule->getObfuscatedSourceMap())
-            {
-                auto artifactDesc = ArtifactDesc::make(
-                    ArtifactKind::Json,
-                    ArtifactPayload::SourceMap,
-                    ArtifactStyle::Obfuscated);
-
-                // Create the source map artifact
-                auto sourceMapArtifact = Artifact::create(
-                    artifactDesc,
-                    obfuscatedSourceMap->get().m_file.getUnownedSlice());
-
-                sourceMapArtifact->addRepresentation(obfuscatedSourceMap);
-
-                // associate with the copy
-                SLANG_RETURN_ON_FAIL(addFilteredAssociated(sourceMapArtifact));
-            }
-        }
     }
 
     // Turn into a file system and return

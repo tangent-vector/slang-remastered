@@ -7,8 +7,8 @@
 namespace Slang
 {
 
-/// Should `inst` be stripped, given the current `options`?
-static bool _shouldStripInst(IRInst* inst, IRStripOptions const& options)
+/// Should `inst` be stripped?
+static bool _shouldStripInst(IRInst* inst)
 {
     switch (inst->getOp())
     {
@@ -18,24 +18,16 @@ static bool _shouldStripInst(IRInst* inst, IRStripOptions const& options)
     case kIROp_HighLevelDeclDecoration:
     case kIROp_InParamProxyVarDecoration:
         return true;
-
-    case kIROp_NameHintDecoration:
-        return options.shouldStripNameHints;
     }
 }
 
-/// Recursively strip `inst` and its children according to `options`.
-static void _stripFrontEndOnlyInstructionsRec(IRInst* inst, IRStripOptions const& options)
+/// Recursively strip `inst` and its children.
+static void _stripFrontEndOnlyInstructionsRec(IRInst* inst)
 {
-    if (_shouldStripInst(inst, options))
+    if (_shouldStripInst(inst))
     {
         inst->removeAndDeallocate();
         return;
-    }
-
-    if (options.stripSourceLocs)
-    {
-        inst->sourceLoc = SourceLoc();
     }
 
     IRInst* nextChild = nullptr;
@@ -43,13 +35,13 @@ static void _stripFrontEndOnlyInstructionsRec(IRInst* inst, IRStripOptions const
     {
         nextChild = child->getNextInst();
 
-        _stripFrontEndOnlyInstructionsRec(child, options);
+        _stripFrontEndOnlyInstructionsRec(child);
     }
 }
 
-void stripFrontEndOnlyInstructions(IRModule* module, IRStripOptions const& options)
+void stripFrontEndOnlyInstructions(IRModule* module)
 {
-    _stripFrontEndOnlyInstructionsRec(module->getModuleInst(), options);
+    _stripFrontEndOnlyInstructionsRec(module->getModuleInst());
 }
 
 void stripImportedWitnessTable(IRModule* module)

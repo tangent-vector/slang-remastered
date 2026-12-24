@@ -246,8 +246,7 @@ SLANG_HIERARCHICAL_ENUM(ArtifactPayload, SLANG_ARTIFACT_PAYLOAD, SLANG_ARTIFACT_
         x(Unknown, Base) \
         x(CodeLike, Base) \
             x(Kernel, CodeLike) \
-            x(Host, CodeLike) \
-        x(Obfuscated, Base)
+            x(Host, CodeLike)
 // clang-format on
 
 #define SLANG_ARTIFACT_STYLE_ENTRY(TYPE, PARENT) \
@@ -843,13 +842,6 @@ SlangResult ArtifactDescUtil::appendDefaultExtension(const ArtifactDesc& desc, S
             auto ext = _getPayloadExtension(desc.payload);
             if (ext.begin() != nullptr)
             {
-                // TODO(JS):
-                // Do we need to alter the extension or the name if it's an
-                // obfuscated map?
-                // if (isDerivedFrom(desc.style, ArtifactStyle::Obfuscated))
-                //{
-                //}
-
                 out << ext;
                 return SLANG_OK;
             }

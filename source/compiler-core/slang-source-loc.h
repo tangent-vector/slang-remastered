@@ -8,7 +8,6 @@
 #include "core/slang-memory-arena.h"
 #include "core/slang-string-slice-pool.h"
 #include "slang-com-ptr.h"
-#include "slang-source-map.h"
 #include "slang.h"
 
 #include <mutex>
@@ -216,17 +215,6 @@ struct SourceRange
     SourceLoc end;
 };
 
-/// Source maps associated with files are could be of different uses. We use the SourceMapKind
-/// to indicate the usage.
-///
-/// If the source map is obfuscated reasonable/desirable to ignore them on emit (if we didn't we
-/// leak information, and we don't emit into the locations in the obfuscated intermediate "file").
-enum class SourceMapKind
-{
-    Normal,     ///< A regular source map
-    Obfuscated, ///< Obfuscated source map
-};
-
 // Pre-declare
 struct SourceManager;
 
@@ -329,19 +317,6 @@ public:
     /// Get the source manager this was created on
     SourceManager* getSourceManager() const { return m_sourceManager; }
 
-    /// Get the source map associated with this file. If it's set when doing
-    /// lookup for source locations, the source map will be used
-    IBoxValue<SourceMap>* getSourceMap() const { return m_sourceMap; }
-    /// Get the source map kind
-    SourceMapKind getSourceMapKind() const { return m_sourceMapKind; }
-
-    /// Set a source map
-    void setSourceMap(IBoxValue<SourceMap>* sourceMap, SourceMapKind sourceMapKind)
-    {
-        m_sourceMap = sourceMap;
-        m_sourceMapKind = sourceMapKind;
-    }
-
     /// Set the source file as an included file
     void setIncludedFile() { m_included = true; }
 
@@ -374,12 +349,6 @@ protected:
     List<uint32_t> m_lineBreakOffsets;
     // Parallel diagnostics and backend work can lazily populate these SourceFile caches.
     std::mutex m_cacheMutex;
-
-    // If set then the locations in this file are really from locations from elsewhere,
-    // where the SourceMap specifies that mapping
-    ComPtr<IBoxValue<SourceMap>> m_sourceMap;
-    // What kind of source map it is (if  there is one)
-    SourceMapKind m_sourceMapKind = SourceMapKind::Normal;
 
     // Indicate if the source file is an included file
     bool m_included = false;
@@ -552,8 +521,6 @@ public:
 protected:
     /// Get the pathInfo from a string handle. If it's 0, it will return the _getPathInfo
     PathInfo _getPathInfoFromHandle(StringSlicePool::Handle pathHandle) const;
-
-    SlangResult _findSourceMapLoc(SourceLoc loc, SourceLocType type, HandleSourceLoc& outLoc);
 
     String m_viewPath; ///< Path to this view. If empty the path is the path to the SourceView
 

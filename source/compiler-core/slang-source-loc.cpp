@@ -216,159 +216,14 @@ void SourceView::addDefaultLineDirective(SourceLoc directiveLoc)
     m_entries.add(entry);
 }
 
-// Nominal-like types take into account line directives, and potentially source maps
+// Nominal-like types take into account line directives
 static bool _isNominalLike(SourceLocType type)
 {
     return type == SourceLocType::Nominal || type == SourceLocType::Emit;
 }
 
-static bool _canFollowSourceMap(SourceFile* sourceFile, SourceLocType type)
-{
-    // If we don't have a source map we have nothing to follow
-    if (!sourceFile->getSourceMap())
-    {
-        return false;
-    }
-
-    // If it's obfuscated we can't follow if we are emitting
-    if (sourceFile->getSourceMapKind() == SourceMapKind::Obfuscated && type == SourceLocType::Emit)
-    {
-        return false;
-    }
-
-    return _isNominalLike(type);
-}
-
-static SlangResult _findLocWithSourceMap(
-    SourceManager* lookupSourceManager,
-    SourceView* sourceView,
-    SourceLoc loc,
-    SourceLocType type,
-    HandleSourceLoc& outLoc)
-{
-    auto sourceFile = sourceView->getSourceFile();
-
-    if (!_canFollowSourceMap(sourceFile, type))
-    {
-        return SLANG_E_NOT_FOUND;
-    }
-
-    // Hold a list of sourceFiles visited so we can't end up in a loop of lookups
-    ShortList<SourceFile*, 8> sourceFiles;
-    sourceFiles.add(sourceFile);
-
-    Index entryIndex = -1;
-
-    // Do the initial lookup using the loc
-    {
-        const auto offset = sourceView->getRange().getOffset(loc);
-
-        const auto lineIndex = sourceFile->calcLineIndexFromOffset(offset);
-        const auto colIndex = sourceFile->calcColumnIndex(lineIndex, offset);
-
-        // If we are in this function the sourceFile should have a map
-        auto sourceMap = sourceFile->getSourceMap();
-        SLANG_ASSERT(sourceMap);
-
-        entryIndex = sourceMap->get().findEntry(lineIndex, colIndex);
-    }
-
-    if (entryIndex < 0)
-    {
-        return SLANG_FAIL;
-    }
-
-    // Keep searching through source maps
-    do
-    {
-        auto sourceMap = sourceFile->getSourceMap()->getPtr();
-
-        // Find the entry
-        const auto& entry = sourceMap->getEntryByIndex(entryIndex);
-        const auto sourceFileName = sourceMap->getSourceFileName(entry.sourceFileIndex);
-
-        // If we have a source name, see if it already exists in source manager
-        if (sourceFileName.getLength())
-        {
-            if (auto foundSourceFile =
-                    lookupSourceManager->findSourceFileByPathRecursively(sourceFileName))
-            {
-                // We only follow if the source file hasn't already been visisted
-                if (sourceFiles.indexOf(foundSourceFile) < 0)
-                {
-                    // Add so we don't reprocess
-                    sourceFiles.add(foundSourceFile);
-
-                    // If it has a source map, we try and look up the current location in it's
-                    // source map
-                    if (_canFollowSourceMap(foundSourceFile, type))
-                    {
-                        auto foundSourceMap = foundSourceFile->getSourceMap();
-
-                        const auto foundEntryIndex =
-                            foundSourceMap->get().findEntry(entry.sourceLine, entry.sourceColumn);
-
-                        // If we found the entry repeat the lookup
-                        if (foundEntryIndex >= 0)
-                        {
-                            sourceFile = foundSourceFile;
-                            entryIndex = foundEntryIndex;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-    } while (false);
-
-    // Generate the HandleSourceLoc
-    auto sourceMap = sourceFile->getSourceMap()->getPtr();
-    const auto& entry = sourceMap->getEntryByIndex(entryIndex);
-
-    // We need to add the pool of the originating source view/file
-    const auto originatingSourceManager = sourceView->getSourceManager();
-
-    auto& managerPool = originatingSourceManager->getStringSlicePool();
-
-    outLoc.line = entry.sourceLine + 1;
-    outLoc.column = entry.sourceColumn + 1;
-    outLoc.pathHandle = managerPool.add(sourceMap->getSourceFileName(entry.sourceFileIndex));
-
-    return SLANG_OK;
-}
-
-
-SlangResult SourceView::_findSourceMapLoc(
-    SourceLoc loc,
-    SourceLocType type,
-    HandleSourceLoc& outLoc)
-{
-    // We only do source map lookups with nominal
-    if (!_isNominalLike(type))
-    {
-        return SLANG_E_NOT_FOUND;
-    }
-
-    // TODO(JS):
-    // Ideally we'd do the lookup on the "current" source manager rather than the source manager on
-    // this view, which may be a parent to the current one.
-    auto lookupSourceManager = m_sourceFile->getSourceManager();
-
-    SLANG_RETURN_ON_FAIL(_findLocWithSourceMap(lookupSourceManager, this, loc, type, outLoc));
-
-    return SLANG_OK;
-}
-
 HandleSourceLoc SourceView::getHandleLoc(SourceLoc loc, SourceLocType type)
 {
-    {
-        HandleSourceLoc handleLoc;
-        if (SLANG_SUCCEEDED(_findSourceMapLoc(loc, type, handleLoc)))
-        {
-            return handleLoc;
-        }
-    }
-
     // Get the offset in bytes for this loc
     const int offset = m_range.getOffset(loc);
 
@@ -447,14 +302,6 @@ PathInfo SourceView::getPathInfo(SourceLoc loc, SourceLocType type)
     if (type == SourceLocType::Actual)
     {
         return getViewPathInfo();
-    }
-
-    {
-        HandleSourceLoc handleLoc;
-        if (SLANG_SUCCEEDED(_findSourceMapLoc(loc, type, handleLoc)))
-        {
-            return _getPathInfoFromHandle(handleLoc.pathHandle);
-        }
     }
 
     const int entryIndex = findEntryIndex(loc);

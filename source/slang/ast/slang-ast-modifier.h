@@ -2191,7 +2191,7 @@ class NoSideEffectAttribute : public Attribute
 };
 
 /// A `[KnownBuiltin(name)]` attribute allows the compiler to
-/// identify this declaration during compilation, despite obfuscation or
+/// identify this declaration during compilation, despite
 /// linkage removing optimizations
 ///
 FIDDLE()

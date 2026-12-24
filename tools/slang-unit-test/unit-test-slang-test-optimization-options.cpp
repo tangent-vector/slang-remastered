@@ -376,7 +376,7 @@ SLANG_UNIT_TEST(slangTestExtraSlangArgs, NoRenderApi)
 
     List<String> extraArgs;
     extraArgs.add("-g3");
-    extraArgs.add("-obfuscate");
+    extraArgs.add("-minimum-slang-optimization");
 
     // The extra options go to the front, in order, so they cannot be consumed as the argument of
     // a trailing option that a diagnostic test leaves dangling.
@@ -389,7 +389,7 @@ SLANG_UNIT_TEST(slangTestExtraSlangArgs, NoRenderApi)
 
         SLANG_CHECK(cmdLine.m_args.getCount() == 4);
         SLANG_CHECK(cmdLine.m_args[0] == "-g3");
-        SLANG_CHECK(cmdLine.m_args[1] == "-obfuscate");
+        SLANG_CHECK(cmdLine.m_args[1] == "-minimum-slang-optimization");
         SLANG_CHECK(cmdLine.m_args[2] == "test.slang");
         SLANG_CHECK(cmdLine.m_args[3] == "-target");
     }
@@ -405,7 +405,7 @@ SLANG_UNIT_TEST(slangTestExtraSlangArgs, NoRenderApi)
         SLANG_CHECK(cmdLine.m_args[0] == "-Xslang");
         SLANG_CHECK(cmdLine.m_args[1] == "-g3");
         SLANG_CHECK(cmdLine.m_args[2] == "-Xslang");
-        SLANG_CHECK(cmdLine.m_args[3] == "-obfuscate");
+        SLANG_CHECK(cmdLine.m_args[3] == "-minimum-slang-optimization");
         SLANG_CHECK(cmdLine.m_args[4] == "-vk");
     }
 }

@@ -148,10 +148,6 @@ if(SLANG_ENABLE_EXAMPLES AND SLANG_ENABLE_SLANG_RHI)
     #
     # Conditional examples
     #
-    if(SLANG_ENABLE_AFTERMATH)
-        add_subdirectory(nv-aftermath-example)
-    endif()
-
     if(TARGET slang-llvm)
         add_subdirectory(cpu-shader-llvm)
     endif()

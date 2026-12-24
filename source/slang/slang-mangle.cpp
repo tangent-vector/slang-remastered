@@ -1131,15 +1131,4 @@ String getMangledNameFromNameString(const UnownedStringSlice& name)
     return context.sb.produceString();
 }
 
-String getHashedName(const UnownedStringSlice& mangledName)
-{
-    StableHashCode64 hash = getStableHashCode64(mangledName.begin(), mangledName.getLength());
-
-    StringBuilder builder;
-    builder << "_Sh";
-    builder.append(uint64_t(hash), 16);
-
-    return builder;
-}
-
 } // namespace Slang

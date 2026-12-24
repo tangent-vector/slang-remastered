@@ -115,8 +115,7 @@
         "SLANG_ENABLE_XLIB": "OFF",
         "SLANG_ENABLE_CUDA": "OFF",
         "SLANG_ENABLE_OPTIX": "OFF",
-        "SLANG_ENABLE_NVAPI": "OFF",
-        "SLANG_ENABLE_AFTERMATH": "OFF"
+        "SLANG_ENABLE_NVAPI": "OFF"
       }
     },
     {

@@ -78,7 +78,6 @@ static bool _isSubCommand(const char* arg)
         "  -gX                            Add the slangc debug level -gX to the tests, where X\n"
         "                                 is between 0 and 3. A test that sets its own debug\n"
         "                                 level keeps it\n"
-        "  -obfuscate                     Add the slangc option -obfuscate to the tests\n"
         "  -minimum-slang-optimization    Add the slangc option -minimum-slang-optimization to\n"
         "                                 the tests\n"
         "  -disable-non-essential-validations\n"
@@ -442,7 +441,7 @@ static bool _parseBoolOperand(const char* value)
             optionsOut->extraSlangArgs.add(arg);
         }
         else if (
-            strcmp(arg, "-obfuscate") == 0 || strcmp(arg, "-minimum-slang-optimization") == 0 ||
+            strcmp(arg, "-minimum-slang-optimization") == 0 ||
             strcmp(arg, "-disable-non-essential-validations") == 0)
         {
             if (!optionsOut->extraSlangArgs.contains(String(arg)))
