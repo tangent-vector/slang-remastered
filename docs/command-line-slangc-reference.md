@@ -1355,7 +1355,6 @@ Target
 * `wgsl` : WebGPU shading language source 
 * `wgsl-spirv-asm`, `wgsl-spirv-assembly` : SPIR-V assembly via WebGPU shading language 
 * `wgsl-spirv` : SPIR-V via WebGPU shading language 
-* `slangvm`, `slang-vm` : Slang VM byte code 
 * `host-object-code` : Object code for host execution (host style) 
 * `llvm-host-ir`, `llvm-ir` : LLVM IR assembly (host style) 
 * `llvm-shader-ir` : LLVM IR assembly (shader style) 

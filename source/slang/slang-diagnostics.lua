@@ -6591,19 +6591,6 @@ err(
 )
 
 err(
-    "global-param-not-supported-by-interpreter",
-    52013,
-    "global shader parameter '~name' is not supported by the Slang interpreter (slangi), which runs on the CPU and does not support global parameters or GPU resource types; compile this program with slangc to a GPU target instead."
-)
-
-err(
-    "type-not-representable-by-interpreter",
-    52014,
-    "type has no HostVM layout; use 'NativeString' for a null-terminated string, or compile for a host target",
-    span { loc = "location", message = "'~type:IRInst' has no HostVM layout and cannot be used at runtime" }
-)
-
-err(
     "validate-with-downstream-compiler-unsupported-target",
     52015,
     "'-validate-with-downstream-compiler' cannot be used with target '~target', because no downstream compiler or validator is defined for this target"

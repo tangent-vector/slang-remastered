@@ -54,7 +54,6 @@ enum class CodeGenTarget : SlangCompileTargetIntegral
     WGSL = SLANG_WGSL,
     WGSLSPIRVAssembly = SLANG_WGSL_SPIRV_ASM,
     WGSLSPIRV = SLANG_WGSL_SPIRV,
-    HostVM = SLANG_HOST_VM,
     HostObjectCode = SLANG_HOST_OBJECT_CODE,
     HostLLVMIR = SLANG_HOST_LLVM_IR,
     ShaderLLVMIR = SLANG_SHADER_LLVM_IR,

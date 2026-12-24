@@ -1111,8 +1111,6 @@ SlangResult emitSPIRVForEntryPointsDirectly(
     CodeGenContext* codeGenContext,
     ComPtr<IArtifact>& outArtifact);
 
-SlangResult emitHostVMCode(CodeGenContext* codeGenContext, ComPtr<IArtifact>& outArtifact);
-
 SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtifact>& outArtifact);
 
 static CodeGenTarget _getIntermediateTarget(CodeGenTarget target)
@@ -1254,9 +1252,6 @@ SlangResult CodeGenContext::_emitEntryPoints(ComPtr<IArtifact>& outArtifact)
             SLANG_RETURN_ON_FAIL(emitWithDownstreamForEntryPoints(outArtifact));
         }
         return SLANG_OK;
-    case CodeGenTarget::HostVM:
-        SLANG_RETURN_ON_FAIL(emitHostVMCode(this, outArtifact));
-        return SLANG_OK;
     default:
         break;
     }
@@ -1388,7 +1383,6 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
     case CodeGenTarget::WGSLSPIRVAssembly:
-    case CodeGenTarget::HostVM:
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::HostLLVMIR:
@@ -1396,15 +1390,7 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
         {
             // Most of these targets come out of a downstream compiler already, so emitting them
             // validates them. The LLVM backend runs the LLVM verifier on its module, so it
-            // validates the LLVM targets and the CPU binary targets that it produces. Slang itself
-            // produces the VM target, and no downstream tool checks it.
-            if (shouldValidateWithDownstreamCompiler() && target == CodeGenTarget::HostVM)
-            {
-                getSink()->diagnose(Diagnostics::ValidateWithDownstreamCompilerUnsupportedTarget{
-                    .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target))});
-                return SLANG_FAIL;
-            }
-
+            // validates the LLVM targets and the CPU binary targets that it produces.
             SLANG_RETURN_ON_FAIL(_emitEntryPoints(outArtifact));
 
             maybeDumpIntermediate(outArtifact);

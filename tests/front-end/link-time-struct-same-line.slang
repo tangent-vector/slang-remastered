@@ -2,7 +2,7 @@
 // There was a bug where the parser is expecting an identifier after `struct` definition,
 // even if the struct is a link-time struct ending with a `;`.
 
-//TEST:SIMPLE: -target slangvm
+//TEST:SIMPLE:
 
 interface IFoo{}
 struct FooImpl : IFoo{}

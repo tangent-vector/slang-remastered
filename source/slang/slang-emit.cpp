@@ -13,7 +13,6 @@
 #include "slang-capability.h"
 #include "slang-mangle.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-vm-bytecode.h"
 #include "slang/ast/slang-syntax.h"
 #include "slang/ast/slang-visitor.h"
 #include "slang/emission/slang-emit-c-like.h"
@@ -23,10 +22,8 @@
 #include "slang/emission/slang-emit-hlsl.h"
 #include "slang/emission/slang-emit-llvm.h"
 #include "slang/emission/slang-emit-metal.h"
-#include "slang/emission/slang-emit-slang.h"
 #include "slang/emission/slang-emit-source-writer.h"
 #include "slang/emission/slang-emit-torch.h"
-#include "slang/emission/slang-emit-vm.h"
 #include "slang/emission/slang-emit-wgsl.h"
 #include "slang/ir-passes/slang-check-out-of-bound-access.h"
 #include "slang/ir-passes/slang-ir-any-value-inference.h"
@@ -1202,13 +1199,10 @@ Result linkAndOptimizeIR(
     // IR, then do it here, for the target-specific, but
     // un-specialized IR.
 
-    // Debug info is added by the front-end. If the target cannot express debug info, or if the user
-    // specifies -g0, we need to stripped them out now to allow more optimization and cleanups.
-    // The byte code of the Slang VM has no representation for debug info and its emitter has no
-    // case for a debug instruction, so we strip debug info for that target at every debug level.
+    // Debug info is added by the front-end. If the user specifies -g0, we need to strip it out
+    // now to allow more optimization and cleanups.
     if (requiredLoweringPassSet.debugInfo &&
-        (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None ||
-         target == CodeGenTarget::HostVM))
+        targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None)
         SLANG_PASS(stripDebugInfo);
 
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
@@ -1503,7 +1497,6 @@ Result linkAndOptimizeIR(
         switch (target)
         {
         case CodeGenTarget::HostCPPSource:
-        case CodeGenTarget::HostVM:
         case CodeGenTarget::HostLLVMIR:
         case CodeGenTarget::HostObjectCode:
         case CodeGenTarget::HostHostCallable:
@@ -1539,7 +1532,6 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::CPPHeader:
     case CodeGenTarget::CUDASource:
     case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::HostVM:
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::HostHostCallable:
@@ -2007,22 +1999,6 @@ Result linkAndOptimizeIR(
     SLANG_PASS(generateAnyValueMarshallingFunctions, targetProgram);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
-
-    // Don't need to run any further target-dependent passes if we are generating code
-    // for host vm.
-    if (target == CodeGenTarget::HostVM)
-    {
-        SLANG_PASS(performForceInlining);
-        // Autodiff can leave void differential parameters and matching call arguments, but the
-        // bytecode constants section cannot represent void values. Remove them before emission,
-        // as the later target pipelines do.
-        SLANG_PASS(cleanUpVoidType);
-        SLANG_PASS(simplifyIR, targetProgram, defaultIRSimplificationOptions, sink);
-        // The bytecode cannot represent a constant expression that can never be evaluated, such
-        // as an array size of `1 << 32`, so we report it as the other targets do below.
-        SLANG_PASS(checkUnevaluableConstExprInsts, sink);
-        return sink->getErrorCount() == 0 ? SLANG_OK : SLANG_FAIL;
-    }
 
     // After dynamic dispatch logic is resolved into ordinary function calls,
     // we can now run our stage specialization logic.
@@ -4063,49 +4039,6 @@ SlangResult emitSPIRVForEntryPointsDirectly(
     }
 
     outArtifact.swap(artifact);
-
-    return SLANG_OK;
-}
-
-SlangResult emitHostVMCode(CodeGenContext* codeGenContext, ComPtr<IArtifact>& outArtifact)
-{
-    LinkedIR linkedIR;
-    LinkingAndOptimizationOptions linkingAndOptimizationOptions;
-    SLANG_RETURN_ON_FAIL(
-        linkAndOptimizeIR(codeGenContext, linkingAndOptimizationOptions, linkedIR));
-
-    VMByteCodeBuilder byteCode;
-    SLANG_RETURN_ON_FAIL(emitVMByteCodeForEntryPoints(codeGenContext, linkedIR, byteCode));
-
-    String slangDeclaration;
-    SLANG_RETURN_ON_FAIL(
-        emitSlangDeclarationsForEntryPoints(codeGenContext, linkedIR, slangDeclaration));
-
-    slang::SessionDesc sessionDesc = {};
-    ComPtr<slang::ISession> slangSession;
-    SLANG_RETURN_ON_FAIL(
-        codeGenContext->getSession()->createSession(sessionDesc, slangSession.writeRef()));
-    auto linkage = static_cast<Linkage*>(slangSession.get());
-
-    ComPtr<ISlangBlob> diagnostics;
-    auto module = slangSession->loadModuleFromSource(
-        "kernel",
-        "kernel.slang",
-        StringBlob::create(slangDeclaration),
-        diagnostics.writeRef());
-    if (!module)
-        return SLANG_FAIL;
-    RefPtr<Module> newModule = new Module(linkage);
-    newModule->setModuleDecl(static_cast<Module*>(module)->getModuleDecl());
-    newModule->setIRModule(linkedIR.module);
-    newModule->setName("kernels");
-    SLANG_RETURN_ON_FAIL(newModule->serialize(byteCode.kernelBlob.writeRef()));
-
-    ComPtr<slang::IBlob> byteCodeBlob;
-    SLANG_RETURN_ON_FAIL(byteCode.serialize(byteCodeBlob.writeRef()));
-
-    outArtifact = ArtifactUtil::createArtifactForCompileTarget(SLANG_HOST_VM);
-    outArtifact->addRepresentationUnknown(byteCodeBlob);
 
     return SLANG_OK;
 }

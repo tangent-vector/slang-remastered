@@ -149,7 +149,6 @@ option(
 option(SLANG_ENABLE_DXIL "Enable generating DXIL with DXC" ON)
 
 option(SLANG_ENABLE_VALIDATION_IR "Enable full IR validation (SLOW!)")
-option(SLANG_ENABLE_VALIDATION_VM_BYTECODE "Enable VM bytecode validation" ON)
 option(
     SLANG_ENABLE_VALIDATION_FOSSIL
     "Enable fossil deserialization validation"

@@ -3055,7 +3055,6 @@ void OptionsParser::_resolveOutputPaths(
                 case CodeGenTarget::MetalLibAssembly:
                 case CodeGenTarget::Metal:
                 case CodeGenTarget::WGSL:
-                case CodeGenTarget::HostVM:
                 case CodeGenTarget::HostObjectCode:
                 case CodeGenTarget::ShaderObjectCode:
                 case CodeGenTarget::HostLLVMIR:

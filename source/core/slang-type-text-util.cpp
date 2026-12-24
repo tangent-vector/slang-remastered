@@ -98,7 +98,6 @@ static const TypeTextUtil::CompileTargetInfo s_compileTargetInfos[] = {
      "wgsl-spirv-asm,wgsl-spirv-assembly",
      "SPIR-V assembly via WebGPU shading language"},
     {SLANG_WGSL_SPIRV, "wgsl-spirv", "wgsl-spirv", "SPIR-V via WebGPU shading language"},
-    {SLANG_HOST_VM, "slang-vm", "slangvm,slang-vm", "Slang VM byte code"},
     {SLANG_HOST_OBJECT_CODE,
      "obj,o",
      "host-object-code",
