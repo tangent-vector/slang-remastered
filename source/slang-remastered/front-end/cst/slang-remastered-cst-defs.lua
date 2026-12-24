@@ -8,10 +8,10 @@
 -- states either. `cst.md`, beside this file, defines the terms *node*, *node class*,
 -- *member*, *contain* and *field*, and `../front-end.md` defines the term *text template*.
 --
--- A text template that loads this file gets a table with one field, `classes`, which
--- lists every node class. The list is in an order in which the classes that a class
--- contains directly follow that class, so that a class and the classes that it contains
--- are consecutive entries. An entry has the following fields:
+-- A text template that loads this file gets a table with one key, `classes`, which
+-- lists every node class. The list is in an order in which each class is directly
+-- followed by the classes that it contains, so that a class and the classes that it
+-- contains are consecutive entries. An entry is a table with the following keys:
 --
 -- - `name` is the name of the class, which begins with an upper-case letter and consists
 --   of letters and digits.
@@ -19,16 +19,20 @@
 --   one class that is a member of no class.
 -- - `isAbstract` says whether the class has members. No node has an abstract class as
 --   its class.
--- - `description` is the phrase by which a diagnostic names a node of the class. Only a
---   concrete class has one, and it consists of printable ASCII characters other than the
---   quotation mark and the backslash.
+-- - `description` is a phrase that names a node of the class in a message for a person.
+--   Only a concrete class has one, and it consists of printable ASCII characters other
+--   than the quotation mark and the backslash.
 -- - `fields` lists the fields that the class adds to those of its parent, in the order
---   in which their tokens stand in the source. `allFields` lists the fields of the
---   parent, and of its parent in turn, before them.
+--   in which their tokens stand in the source.
+-- - `allFields` lists every field of the class: the fields that it has from the classes
+--   that contain it, those of the outermost class first, and then `fields`.
 -- - `containedClassCount` is the number of classes that the class contains, without the
 --   class itself.
+-- - `alternativeFields` is `nil` for most classes. For a class with two optional fields
+--   of which a well-formed node holds exactly one, it is a table with the keys `first`
+--   and `second`, which are the positions of those two fields in `allFields`.
 --
--- A field is a table with the following fields:
+-- A field is a table with the following keys:
 --
 -- - `name` is the name of the field, which is an identifier of C++ that begins with a
 --   lower-case letter.
@@ -37,13 +41,17 @@
 --   holds.
 -- - `isOptional` says, for a field of the kind `"Token"` or `"Child"`, whether a
 --   well-formed node can lack the token or the child.
--- - `class` is the name of the class of the child, or of each child of the list.
--- - `tokens` lists the lexeme kinds and the lexeme classes of the tokens that a token
---   field, or the items of a field of the kind `"SeparatedTokens"`, can hold. Each entry
---   has the fields `name` and `isClass`.
+-- - `isNonEmpty` says, for a field of the kind `"List"` or `"SeparatedList"`, whether
+--   the list of a well-formed node holds at least one node.
+-- - `class` is the name of the class of a field that holds nodes. The child, or each
+--   child of the list, is a node of that class or of a class that it contains.
+-- - `tokens` lists the lexeme kinds and the lexeme classes that the field accepts, for
+--   the token of a token field and for each item of a field of the kind
+--   `"SeparatedTokens"`. Each entry has the keys `name` and `isClass`.
 -- - `keywords` lists the spellings that the identifier token of a token field can have,
 --   for a token field that holds a keyword.
--- - `separator` is the name of the lexeme kind of the separators of a separated list.
+-- - `separator` is the name of the lexeme kind of the separators, for a field of the
+--   kind `"SeparatedList"` or `"SeparatedTokens"`.
 -- - `hasOneSpelling` says whether every token that a token field can hold has the same
 --   spelling, as a field for a piece of punctuation or for one keyword does.
 -- - `declaringClass` is the name of the class whose definition gives the field.
@@ -54,8 +62,8 @@ local lexemeSchema = require("source/slang-remastered/front-end/lexer/slang-rema
 --
 -- ## The Kinds of Field
 --
--- The functions of this section write the fields of a class. A definition gives each
--- field as a list of its name and the result of one of these functions.
+-- A definition gives each of its fields as a pair: the name of the field, and a table
+-- that says what the field holds. Each function of this section returns such a table.
 --
 
 -- A field that holds a token of one of the lexeme kinds or lexeme classes that the
@@ -68,8 +76,9 @@ end
 -- A field that holds an identifier token that is a keyword with one of the spellings
 -- that the arguments give.
 --
--- The language reserves no word, so a keyword is an identifier that the parser found to
--- be bound to syntax at the place where the identifier stands.
+-- The language reserves no word. A keyword is an identifier that the parser took as
+-- the name of a syntax declaration at the place where the identifier stands, as
+-- `../parser/parser.md` describes.
 --
 local function keyword(...)
     return { kind = "Token", tokenNames = { "Identifier" }, keywords = { ... } }
@@ -97,6 +106,16 @@ local function list(className)
     return { kind = "List", class = className }
 end
 
+-- The field `field`, changed so that the list of a well-formed node holds at least one
+-- node.
+--
+-- `field` is the result of `list` or of `separated`.
+--
+local function nonEmpty(field)
+    field.isNonEmpty = true
+    return field
+end
+
 -- A field that holds a list of child nodes of the class `className`, with a token of
 -- the lexeme kind `separator` after each node but, optionally, the last.
 --
@@ -115,7 +134,7 @@ end
 -- ## The Definitions
 --
 -- `definitions` is the part of this file that a change to the grammar edits. Each
--- definition is a table with a field `class`, which is the name of the class:
+-- definition is a table with a key `class`, which is the name of the class:
 --
 -- - A definition with further definitions as its positional entries defines an abstract
 --   class, and those entries define its members.
@@ -124,27 +143,52 @@ end
 -- Either form can have `fields`. The fields of an abstract class are fields of every
 -- class that it contains.
 --
--- The classes follow the grammar of the specification, in `spec/specification/parsing.md`.
--- A nonterminal that only chooses among other nonterminals is an abstract class, and a
--- production with a structure of its own is a concrete class with the name of its
--- nonterminal. Where the grammar gives a nonterminal several alternatives with structure
--- and does not name them, this file names a class for each, such as `MemberTerm` and
--- `CallTerm` for two alternatives of `PostfixTerm`. The grammar's `Type` and `Expression`
--- are both `Term`, so they have no classes, and the name of a field says which of the two
--- the language expects there.
+-- A definition of a concrete class can have `exactlyOneOf`, which names two optional
+-- fields of the class. A well-formed node of the class holds exactly one of the two.
 --
--- Four groups of classes stand for no nonterminal:
+-- The classes follow the grammar of the specification, in `spec/specification/parsing.md`,
+-- by the following rules:
+--
+-- - A nonterminal whose production has a structure of its own is a concrete class. The
+--   class has the name of the nonterminal, without the suffix `Core` of a nonterminal
+--   such as `ModuleDeclarationCore`.
+-- - A nonterminal that only chooses among other nonterminals is an abstract class when
+--   a field needs it as its class, as `Statement` is. `DeclarationCore`, `StatementCore`,
+--   `SubStatement` and `ForStep` only choose, and have no class, because no field
+--   needs one.
+-- - Where the grammar gives a nonterminal several alternatives and does not name them,
+--   this file names a class for each, such as `MemberTerm` and `CallTerm` for two
+--   alternatives of `PostfixTerm`, and `ExpressionCondition` for the alternative of
+--   `Condition` that is an expression.
+-- - The grammar's `Type` and `Expression` are both `Term`, so they have no classes. The
+--   chapter says which of the two the language expects at a place, and this file does
+--   not.
+--
+-- The class `Declaration` is wider than the nonterminal of its name. It contains the
+-- class of each construct that declares something and can begin with modifiers, which
+-- adds the declarations of the head of a source unit, parameters, accessors, and the
+-- cases of an enum in the list form. A generic parameter and a parameter of a lambda
+-- take no modifiers, and their classes are no members of `Declaration`.
+--
+-- Three groups of classes stand for no nonterminal:
 --
 -- - `ErrorDeclaration`, `ErrorStatement`, `ErrorTerm` and `ErrorBindingPattern` stand
 --   where the parser found no declaration, statement, term or binding pattern. They let
---   a field that requires a child always hold one.
--- - `SwitchLabelStatement` holds a `case` or `default` label that stands outside the
---   body of a `switch`, which the parser reports.
+--   a field that requires a child of one of those four classes always hold one. A
+--   field of another abstract class, such as `Condition`, holds a node of one member of
+--   its class where the source lacks the construct, and `cst.md` says how that node
+--   shows the absence.
+-- - `SwitchLabelStatement` holds a `case` or `default` label that does not stand
+--   directly in the body of a `switch`, which the parser reports.
 -- - `DoStatement` contains the two statements that begin with `do`, which the grammar
 --   tells apart by the clause that follows their body.
--- - The grammar's `FunctionBody`, `EnumBody`, `FunctionTypeDomain` and `LambdaBody` each
---   choose between two forms that share no class. A class that has one of them holds an
---   optional field for each form, and a well-formed node holds exactly one of the two.
+--
+-- Four nonterminals that choose have no class, because the two forms that each chooses
+-- between share no class: `FunctionBody`, `EnumBody`, `FunctionTypeDomain` and
+-- `LambdaBody`. A class that has one of them holds an optional field for each form, and
+-- names the two with `exactlyOneOf`. The pairs of fields are `body` and `semicolon`,
+-- `caseListBody` and `declarationBody`, `parameterTypes` and `parameterType`, and
+-- `expressionBody` and `blockBody`.
 --
 local definitions = {
     { class = "Node",
@@ -195,34 +239,34 @@ local definitions = {
             } },
             { class = "ImplementingDeclaration", description = "'implementing' declaration", fields = {
                 { "implementingKeyword", keyword("implementing") },
-                { "module", child("ModuleReference") },
+                { "moduleReference", child("ModuleReference") },
                 { "semicolon", token("Semicolon") },
             } },
             { class = "IncludeDeclaration", description = "include declaration", fields = {
                 { "includeKeyword", keyword("include") },
-                { "module", child("ModuleReference") },
+                { "moduleReference", child("ModuleReference") },
                 { "semicolon", token("Semicolon") },
             } },
             { class = "ImportDeclaration", description = "import declaration", fields = {
                 { "importKeyword", keyword("import") },
-                { "module", child("ModuleReference") },
+                { "moduleReference", child("ModuleReference") },
                 { "semicolon", token("Semicolon") },
             } },
-            { class = "FunctionDeclaration", description = "function declaration", fields = {
+            { class = "FunctionDeclaration", description = "function declaration", exactlyOneOf = { "body", "semicolon" }, fields = {
                 { "funcKeyword", keyword("func") },
                 { "name", token("Identifier", "Operator") },
                 { "signature", child("FunctionSignature") },
                 { "body", optional(child("BlockStatement")) },
                 { "semicolon", optional(token("Semicolon")) },
             } },
-            { class = "EntryPointDeclaration", description = "entry point declaration", fields = {
+            { class = "EntryPointDeclaration", description = "entry point declaration", exactlyOneOf = { "body", "semicolon" }, fields = {
                 { "entryPointKeyword", keyword("entry_point") },
                 { "name", token("Identifier", "Operator") },
                 { "signature", child("FunctionSignature") },
                 { "body", optional(child("BlockStatement")) },
                 { "semicolon", optional(token("Semicolon")) },
             } },
-            { class = "ConstructorDeclaration", description = "constructor declaration", fields = {
+            { class = "ConstructorDeclaration", description = "constructor declaration", exactlyOneOf = { "body", "semicolon" }, fields = {
                 { "initKeyword", keyword("init") },
                 { "signature", child("FunctionSignature") },
                 { "body", optional(child("BlockStatement")) },
@@ -239,7 +283,7 @@ local definitions = {
                 { "typeAscription", child("TypeAscriptionClause") },
                 { "body", child("AccessorBody") },
             } },
-            { class = "AccessorDeclaration", description = "accessor declaration", fields = {
+            { class = "AccessorDeclaration", description = "accessor declaration", exactlyOneOf = { "body", "semicolon" }, fields = {
                 { "accessorKeyword", keyword("get", "set", "ref") },
                 { "parameters", optional(child("ParametersClause")) },
                 { "body", optional(child("BlockStatement")) },
@@ -275,7 +319,7 @@ local definitions = {
                 { "requirements", list("RequirementClause") },
                 { "body", child("DeclarationBody") },
             } },
-            { class = "EnumDeclaration", description = "enum declaration", fields = {
+            { class = "EnumDeclaration", description = "enum declaration", exactlyOneOf = { "caseListBody", "declarationBody" }, fields = {
                 { "enumKeyword", keyword("enum") },
                 { "name", token("Identifier") },
                 { "genericParameters", optional(child("GenericParametersClause")) },
@@ -370,7 +414,7 @@ local definitions = {
         } },
         { class = "AccessorBody", description = "accessor body", fields = {
             { "openBrace", token("OpenCurlyBrace") },
-            { "accessors", list("AccessorDeclaration") },
+            { "accessors", nonEmpty(list("AccessorDeclaration")) },
             { "closeBrace", token("CloseCurlyBrace") },
         } },
         { class = "EnumCaseListBody", description = "list of enum cases", fields = {
@@ -387,7 +431,7 @@ local definitions = {
         } },
         { class = "GenericParametersClause", description = "generic parameters clause", fields = {
             { "openAngleBracket", token("OpenAngleBracket") },
-            { "parameters", separated("GenericParameter", "Comma") },
+            { "parameters", nonEmpty(separated("GenericParameter", "Comma")) },
             { "closeAngleBracket", token("CloseAngleBracket") },
         } },
         { class = "ParametersClause", description = "parameters clause", fields = {
@@ -413,7 +457,7 @@ local definitions = {
         } },
         { class = "BasesClause", description = "bases clause", fields = {
             { "colon", token("Colon") },
-            { "bases", separated("Term", "Comma") },
+            { "bases", nonEmpty(separated("Term", "Comma")) },
         } },
         { class = "EffectClause",
             { class = "ThrowsClause", description = "'throws' clause", fields = {
@@ -525,7 +569,7 @@ local definitions = {
             } },
             { class = "ThrowTerm", description = "'throw' term", fields = {
                 { "throwKeyword", keyword("throw") },
-                { "error", child("Term") },
+                { "operand", child("Term") },
             } },
             { class = "ExpandTerm", description = "'expand' term", fields = {
                 { "expandKeyword", keyword("expand") },
@@ -540,6 +584,11 @@ local definitions = {
                 { "operatorToken", token("Operator") },
                 { "right", child("Term") },
             } },
+            { class = "CompoundAssignmentTerm", description = "compound assignment", fields = {
+                { "target", child("Term") },
+                { "operatorToken", token("Operator") },
+                { "value", child("Term") },
+            } },
             { class = "ConditionalTerm", description = "conditional term", fields = {
                 { "condition", child("Term") },
                 { "questionMark", token("QuestionMark") },
@@ -547,14 +596,14 @@ local definitions = {
                 { "colon", token("Colon") },
                 { "elseTerm", child("Term") },
             } },
-            { class = "FunctionTypeTerm", description = "function type", fields = {
+            { class = "FunctionTypeTerm", description = "function type", exactlyOneOf = { "parameterTypes", "parameterType" }, fields = {
                 { "parameterTypes", optional(child("ParameterTypesClause")) },
                 { "parameterType", optional(child("Term")) },
                 { "effects", list("EffectClause") },
                 { "arrow", token("Arrow") },
                 { "resultType", child("Term") },
             } },
-            { class = "LambdaTerm", description = "lambda", fields = {
+            { class = "LambdaTerm", description = "lambda", exactlyOneOf = { "expressionBody", "blockBody" }, fields = {
                 { "parameters", child("LambdaParametersClause") },
                 { "doubleArrow", token("DoubleArrow") },
                 { "expressionBody", optional(child("Term")) },
@@ -604,7 +653,7 @@ local definitions = {
                 { "cases", list("SwitchCase") },
                 { "closeBrace", token("CloseCurlyBrace") },
             } },
-            { class = "SwitchLabelStatement", description = "switch label outside a 'switch'", fields = {
+            { class = "SwitchLabelStatement", description = "switch label that is not directly in the body of a 'switch'", fields = {
                 { "label", child("SwitchLabel") },
             } },
             { class = "ForStatement",
@@ -641,7 +690,7 @@ local definitions = {
                     { "whileClause", child("DoWhileClause") },
                 } },
                 { class = "DoCatchStatement", description = "'do'-'catch' statement", fields = {
-                    { "catchClauses", list("CatchClause") },
+                    { "catchClauses", nonEmpty(list("CatchClause")) },
                 } },
             },
             { class = "ReturnStatement", description = "'return' statement", fields = {
@@ -704,7 +753,7 @@ local definitions = {
             } },
             { class = "TupleBindingPattern", description = "tuple binding pattern", fields = {
                 { "openParenthesis", token("OpenParenthesis") },
-                { "elements", separated("BindingPattern", "Comma") },
+                { "elements", nonEmpty(separated("BindingPattern", "Comma")) },
                 { "closeParenthesis", token("CloseParenthesis") },
             } },
             { class = "ErrorBindingPattern", description = "erroneous binding pattern" },
@@ -735,7 +784,7 @@ local definitions = {
             { "body", child("Statement") },
         } },
         { class = "SwitchCase", description = "switch case", fields = {
-            { "labels", list("SwitchLabel") },
+            { "labels", nonEmpty(list("SwitchLabel")) },
             { "statements", list("Statement") },
         } },
         { class = "SwitchLabel",
@@ -830,6 +879,8 @@ local function finishField(field, className)
         check(lexemeKindsByName[field.separator] ~= nil,
             "has the separator `" .. field.separator .. "`, which is not a lexeme kind")
     end
+    check(not field.isNonEmpty or field.kind == "List" or field.kind == "SeparatedList",
+        "is marked as non-empty, and is not a list of nodes")
     for _, spelling in ipairs(field.keywords or {}) do
         check(spelling:find("^[%a_][%w_]*$"), "has the keyword `" .. spelling .. "`, which is not an identifier")
     end
@@ -855,9 +906,9 @@ local classesByName = {}
 -- Add the class that `definition` defines, as a member of `parent`, and then the
 -- classes that the positional entries of `definition` define.
 --
--- The function adds a class before the classes that it contains, and adds those before
--- it returns, so a class and the classes that it contains are consecutive entries of
--- `classes`.
+-- The function adds a class to `classes`, and then calls itself for each member of the
+-- class before it returns. A class and the classes that it contains are therefore
+-- consecutive entries of `classes`.
 --
 local function addClass(definition, parent)
     local class = {
@@ -874,8 +925,12 @@ local function addClass(definition, parent)
     assert(classesByName[class.name] == nil, "two node classes have the name `" .. class.name .. "`")
     assert(class.isAbstract == (class.description == nil),
         "node class `" .. class.name .. "`: exactly the concrete classes have a description")
-    assert(class.description == nil or not class.description:find('[^ -~]') and not class.description:find('["\\]'),
-        "node class `" .. class.name .. "` has a description that a string literal cannot hold as it is")
+    if class.description then
+        local hasOnlyPrintableASCII = not class.description:find('[^ -~]')
+        local hasCharacterToEscape = class.description:find('["\\]') ~= nil
+        assert(hasOnlyPrintableASCII and not hasCharacterToEscape,
+            "node class `" .. class.name .. "` has a description that a string literal cannot hold as it is")
+    end
     classesByName[class.name] = class
 
     if parent then
@@ -889,6 +944,28 @@ local function addClass(definition, parent)
         finishField(field, class.name)
         table.insert(class.fields, field)
         table.insert(class.allFields, field)
+    end
+
+    -- The two fields that `exactlyOneOf` names are fields of the class, and each of them
+    -- is optional, because a well-formed node lacks one of them.
+    --
+    if definition.exactlyOneOf then
+        assert(not class.isAbstract and #definition.exactlyOneOf == 2,
+            "node class `" .. class.name .. "`: `exactlyOneOf` names two fields of a concrete class")
+        local positions = {}
+        for _, fieldName in ipairs(definition.exactlyOneOf) do
+            local position = nil
+            for fieldIndex, field in ipairs(class.allFields) do
+                if field.name == fieldName then
+                    position = fieldIndex
+                    assert(field.isOptional,
+                        "field `" .. class.name .. "." .. fieldName .. "` is named by `exactlyOneOf`, and is not optional")
+                end
+            end
+            assert(position, "node class `" .. class.name .. "` has no field `" .. fieldName .. "`")
+            table.insert(positions, position)
+        end
+        class.alternativeFields = { first = positions[1], second = positions[2] }
     end
 
     table.insert(classes, class)

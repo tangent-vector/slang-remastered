@@ -19,9 +19,11 @@ struct CSTDumpOptions
     /// Does the dump show every token that a node holds?
     ///
     /// Without this option the dump leaves out each token of a field whose tokens all
-    /// have one spelling, as `CSTFieldInfo::hasOneSpelling` says, because the name of
-    /// the class of the node already tells a reader that such a token is there. It also
-    /// leaves out the separators of a list.
+    /// have one spelling, as `CSTFieldInfo::hasOneSpelling` says, and the separators of
+    /// a list of nodes. For a field that is not optional, the name of the class of the
+    /// node already tells a reader that such a token is there. For an optional field,
+    /// such as the `;` of a function declaration, the dump then does not show whether
+    /// the node holds the token.
     ///
     bool shouldShowEveryToken = false;
 
@@ -47,9 +49,14 @@ struct CSTDumpOptions
 ///   shows separators. An empty list is left out.
 /// - A list of separated tokens is written as the spellings of its items and of its
 ///   separators, in the order of the source, with nothing between them, as in `a.b`.
+///   An item that the source lacks is written as `<missing>`.
 ///
-/// The spelling of a token is written as it is, so the dump of a tree with a string
-/// literal can hold a space or a parenthesis that is part of no node.
+/// A dump does not show the flag `ContainsError`, and a separator that the source lacks
+/// between two nodes or two items leaves no mark in it.
+///
+/// The spelling of a token is written as it is, so a character of a string literal, such
+/// as a space or a parenthesis, can look like punctuation of the dump. A program cannot
+/// read a dump back reliably for that reason.
 ///
 /// With `CSTDumpOptions::shouldBreakLines`, each field begins a line, indented by two
 /// spaces more than the node that it belongs to, and so does each node of a list, which

@@ -5,16 +5,30 @@
 
 //
 // This file implements `verifySyntaxTree`. The verifier walks the tree once, from the
-// root, and visits the fields of each node in their order with `visitFields`. Every
-// check is a check of one field against what the schema states about the field, or a
-// check of one node against the node above it, so the walk makes each check where it
-// meets the field or the node. The walk stops at the first problem.
+// root, and visits the fields of each node in their order with `visitFields`. It
+// checks a field against what the schema states about the field where the walk meets
+// the field, and it checks a node, by itself and against the node above it, where the
+// walk meets the node. Before the walk it checks the list of skipped ranges by itself.
+// The verifier stops at the first problem.
 //
-// The check of coverage needs a position in the token list, which the walk carries with
-// it: `m_nextToken` is the index of the first token that the walk has not yet accounted
-// for. When the walk meets a token, every token from `m_nextToken` up to that token has
-// to lie in a skipped range, because no field that the walk visits later can hold a
-// token before one that the walk has met.
+// The checks of coverage and of the tokens of a node need a position in the token list,
+// which the walk carries with it: `m_nextToken` is the index of the first token that
+// the walk has not yet accounted for. The walk accounts for a token in one of two ways.
+// It meets the token in a field, or it passes the token as a skipped token, at one of
+// three places:
+//
+// - Before a token that a field holds. No field that the walk visits later can hold a
+//   token before one that the walk has met, so every token from `m_nextToken` up to
+//   that token has to be skipped.
+// - Before the first token of a node that has tokens. The tokens of a node begin with
+//   its first token, so the tokens before it are tokens of the node above.
+// - After the last field of a node that has tokens. The tokens of a node run to its
+//   last token, so the tokens up to that one that no field held have to be skipped.
+//
+// The second and the third place make the walk check the first and the last token of
+// each node against what the node holds: a node whose range is too wide holds a token
+// that is neither in a field nor skipped, and a node that overlaps the node before it
+// begins before `m_nextToken`.
 //
 
 namespace SlangRemastered
@@ -23,7 +37,8 @@ namespace SlangRemastered
 namespace
 {
 
-/// Walks a tree and checks the properties that `verifySyntaxTree` documents.
+/// The state of one walk of a tree that checks the properties that `verifySyntaxTree`
+/// documents. An object is used for one call of `verifyTree`.
 ///
 class TreeVerifier : public CSTFieldVisitor
 {
@@ -39,21 +54,28 @@ public:
     {
         if (!verifySkippedRanges())
             return false;
-        verifyNode(m_tree.root, nullptr);
+
+        // The root holds every token of the list. The checks of the walk compare the
+        // tokens of each other node with the tokens of the node above it, so they keep
+        // every token index of the tree inside the list once the root is known to.
+        //
+        const CSTNode* root = m_tree.root;
+        if (root->firstToken != 0 || root->lastToken != m_tokens.getCount() - 1)
+        {
+            m_problem << "the root has the tokens " << root->firstToken << " to " << root->lastToken
+                      << ", and the token list has the tokens 0 to " << m_tokens.getCount() - 1;
+            return false;
+        }
+        verifyNode(root, nullptr);
         if (m_hasProblem)
             return false;
 
-        // The walk has met the last token that a field holds. What remains of the token
-        // list has to be skipped ranges, and no skipped range may be left over.
+        // The walk has accounted for every token up to the last token of the root,
+        // which is the last of the list. Each token of a skipped range was passed as a
+        // skipped token, because the walk reports a skipped token that a field holds.
         //
-        if (!accountForTokensBefore(m_tokens.getCount()))
-            return false;
-        if (m_nextSkippedRange != m_tree.skippedRanges.getCount())
-        {
-            m_problem << "a skipped range begins at token " << m_nextToken
-                      << ", after the last token of the list";
-            return false;
-        }
+        SLANG_ASSERT(m_nextToken == m_tokens.getCount());
+        SLANG_ASSERT(m_nextSkippedRange == m_tree.skippedRanges.getCount());
         return true;
     }
 
@@ -72,6 +94,7 @@ public:
                     "requires a token, and the node does not have the flag ContainsError");
             return;
         }
+        noteThatFieldHoldsSomething(field);
         verifyHeldToken(field, token);
         if (m_hasProblem)
             return;
@@ -111,17 +134,24 @@ public:
                     "requires a child, and the node does not have the flag IsMissing");
             return;
         }
+        noteThatFieldHoldsSomething(field);
         verifyHeldNode(field, child);
     }
 
     void visitList(const CSTFieldInfo& field, CSTList<CSTNode> children) override
     {
+        if (m_hasProblem)
+            return;
+        verifyCountOfList(field, children.getCount());
         for (Index index = 0; index < children.getCount() && !m_hasProblem; ++index)
             verifyHeldNode(field, children[index]);
     }
 
     void visitSeparatedList(const CSTFieldInfo& field, CSTSeparatedList<CSTNode> children) override
     {
+        if (m_hasProblem)
+            return;
+        verifyCountOfList(field, children.getCount());
         for (Index index = 0; index < children.getCount() && !m_hasProblem; ++index)
         {
             verifyHeldNode(field, children[index]);
@@ -152,6 +182,7 @@ public:
             // A separator stands before each item but the first. An item or a separator
             // that the source lacks is a syntax error.
             //
+            const bool hasError = m_node->hasFlag(CSTNodeFlag::ContainsError);
             const TokenIndex separator = tokens.getSeparatorBefore(index);
             const TokenIndex item = tokens.getItem(index);
             if (index == 0 && separator != kNoToken)
@@ -159,14 +190,19 @@ public:
                 reportProblem(field, "has a separator before its first item");
                 return;
             }
-            const bool lacksSeparator = index > 0 && separator == kNoToken;
-            if ((lacksSeparator || item == kNoToken) &&
-                !m_node->hasFlag(CSTNodeFlag::ContainsError))
+            if (index > 0 && separator == kNoToken && !hasError)
             {
                 reportProblem(
                     field,
-                    "lacks an item or a separator, and the node does not have the flag "
+                    "lacks a separator between two items, and the node does not have the flag "
                     "ContainsError");
+                return;
+            }
+            if (item == kNoToken && !hasError)
+            {
+                reportProblem(
+                    field,
+                    "lacks an item, and the node does not have the flag ContainsError");
                 return;
             }
 
@@ -189,15 +225,17 @@ private:
         TokenIndex firstAllowedToken = 0;
         for (const SkippedTokenRange& range : m_tree.skippedRanges)
         {
-            const bool isInOrder = range.firstToken >= firstAllowedToken;
-            const bool isNotEmpty = range.lastToken >= range.firstToken;
-            const bool isInList = range.lastToken < m_tokens.getCount();
-            if (!isInOrder || !isNotEmpty || !isInList)
+            const char* problem = nullptr;
+            if (range.lastToken < range.firstToken)
+                problem = "is empty";
+            else if (range.firstToken < 0 || range.lastToken >= m_tokens.getCount())
+                problem = "is outside the token list";
+            else if (range.firstToken < firstAllowedToken)
+                problem = "overlaps or directly follows the range before it";
+            if (problem != nullptr)
             {
                 m_problem << "the skipped range from token " << range.firstToken << " to token "
-                          << range.lastToken
-                          << " is empty, is outside the token list, or overlaps or directly "
-                             "follows the range before it";
+                          << range.lastToken << " " << problem;
                 return false;
             }
             firstAllowedToken = range.lastToken + 2;
@@ -205,26 +243,42 @@ private:
         return true;
     }
 
-    /// Check `node`, which a field of `parent` holds, and everything beneath it.
-    /// `parent` is null for the root.
+    /// Check `node`, which a field of `nodeAbove` holds, and everything beneath it.
+    /// `nodeAbove` is null for the root.
     ///
-    void verifyNode(const CSTNode* node, const CSTNode* parent)
+    void verifyNode(const CSTNode* node, const CSTNode* nodeAbove)
     {
         // `reportProblem` describes the node whose fields the walk is visiting, so we
         // make `node` that node before the first check of it, and restore the node
-        // above it when the checks of `node` are done.
+        // above it when the checks of `node` are done. The same holds for the record of
+        // which fields of the node hold something.
         //
         const CSTNode* const outerNode = m_node;
+        const uint64_t outerFieldsThatHoldSomething = m_fieldsThatHoldSomething;
         m_node = node;
-        verifyNodeItself(parent);
+        m_fieldsThatHoldSomething = 0;
+
+        verifyNodeItself(nodeAbove);
         if (!m_hasProblem)
             visitFields(node, *this);
+
+        // The tokens of the node that no field held, up to its last token, have to be
+        // skipped tokens. A node without tokens stands between two tokens, and the walk
+        // accounts for the tokens before it when it meets what follows.
+        //
+        if (!m_hasProblem && !node->isEmpty())
+            passSkippedTokensBefore(node->lastToken + 1, node);
+        if (!m_hasProblem)
+            verifyAlternativeFields();
+
         m_node = outerNode;
+        m_fieldsThatHoldSomething = outerFieldsThatHoldSomething;
     }
 
-    /// Check the node `m_node` against `parent`, without its fields.
+    /// Check the node `m_node` by itself and against `nodeAbove`, without its fields.
+    /// `nodeAbove` is null for the root.
     ///
-    void verifyNodeItself(const CSTNode* parent)
+    void verifyNodeItself(const CSTNode* nodeAbove)
     {
         const CSTNode* const node = m_node;
         if (getCSTClassInfo(node->nodeClass).isAbstract)
@@ -243,28 +297,93 @@ private:
         }
         if (node->hasFlag(CSTNodeFlag::IsMissing))
         {
-            if (!node->hasFlag(CSTNodeFlag::ContainsError) || !node->isEmpty())
+            if (!node->hasFlag(CSTNodeFlag::ContainsError))
             {
-                reportProblem(
-                    "has the flag IsMissing, and lacks the flag ContainsError or has tokens");
+                reportProblem("has the flag IsMissing, and does not have the flag ContainsError");
+                return;
+            }
+            if (!node->isEmpty())
+            {
+                reportProblem("has the flag IsMissing, and has tokens");
                 return;
             }
         }
-        if (parent == nullptr)
+
+        // The walk meets the nodes in the order of their tokens, so a node begins at or
+        // after the first token that the walk has not accounted for.
+        //
+        if (node->firstToken < m_nextToken)
+        {
+            reportProblem("begins before the end of the tokens of a node or a field before it");
+            return;
+        }
+        if (nodeAbove == nullptr)
             return;
 
         // The tokens of a node lie among the tokens of the node above it. For an empty
         // node the same comparison says that the node stands at a token of that node, or
         // directly after its last.
         //
-        if (node->firstToken < parent->firstToken || node->lastToken > parent->lastToken)
+        if (node->firstToken < nodeAbove->firstToken || node->lastToken > nodeAbove->lastToken)
         {
             reportProblem("has tokens outside the tokens of the node above it");
             return;
         }
         if (node->hasFlag(CSTNodeFlag::ContainsError) &&
-            !parent->hasFlag(CSTNodeFlag::ContainsError))
+            !nodeAbove->hasFlag(CSTNodeFlag::ContainsError))
+        {
             reportProblem("has the flag ContainsError, and the node above it does not");
+            return;
+        }
+
+        // The tokens between what the walk has met and the first token of the node are
+        // tokens of the node above, which no field of that node holds.
+        //
+        if (!node->isEmpty())
+            passSkippedTokensBefore(node->firstToken, nodeAbove);
+    }
+
+    /// Check that the node `m_node` holds exactly one of its two alternative fields,
+    /// when its class has such fields. The walk has visited the fields of the node.
+    ///
+    void verifyAlternativeFields()
+    {
+        const CSTClassInfo& classInfo = getCSTClassInfo(m_node->nodeClass);
+        if (!classInfo.hasAlternativeFields())
+            return;
+        const bool holdsFirst = doesFieldHoldSomething(classInfo.firstAlternativeField);
+        const bool holdsSecond = doesFieldHoldSomething(classInfo.secondAlternativeField);
+        if (holdsFirst && holdsSecond)
+        {
+            reportProblem("holds both of the two fields of which a node of its class holds one");
+            return;
+        }
+
+        // A node that holds neither lacks a construct that the grammar requires, which
+        // is a syntax error.
+        //
+        if (!holdsFirst && !holdsSecond && !m_node->hasFlag(CSTNodeFlag::ContainsError))
+            reportProblem(
+                "holds neither of the two fields of which a node of its class holds one, and "
+                "does not have the flag ContainsError");
+    }
+
+    /// Check the number of nodes, `count`, that the list field `field` of `m_node`
+    /// holds.
+    ///
+    void verifyCountOfList(const CSTFieldInfo& field, Index count)
+    {
+        if (count > 0 && m_node->hasFlag(CSTNodeFlag::IsMissing))
+        {
+            reportProblem(
+                field,
+                "holds a node, and the node that has the field has the flag IsMissing");
+            return;
+        }
+        if (count == 0 && field.isNonEmpty && !m_node->hasFlag(CSTNodeFlag::ContainsError))
+            reportProblem(
+                field,
+                "requires at least one node, and the node does not have the flag ContainsError");
     }
 
     /// Check a node that the field `field` of `m_node` holds, and everything beneath
@@ -279,27 +398,43 @@ private:
         }
         if (m_node->hasFlag(CSTNodeFlag::IsMissing))
         {
-            reportProblem(field, "holds a node, and its node has the flag IsMissing");
+            reportProblem(
+                field,
+                "holds a node, and the node that has the field has the flag IsMissing");
             return;
         }
-        if (!doesClassContain(field.childClass, heldNode->nodeClass))
+        if (!isSameOrContainedClass(heldNode->nodeClass, field.childClass))
         {
             reportProblem(
                 field,
                 "holds a node of a class that the class of the field does not contain");
             return;
         }
+
+        // A missing node stands for a construct of which the source has nothing, so
+        // nothing says which member of an abstract class it would be.
+        //
+        if (heldNode->hasFlag(CSTNodeFlag::IsMissing) && heldNode->nodeClass != field.childClass)
+        {
+            reportProblem(
+                field,
+                "holds a missing node of a class other than the class of the field");
+            return;
+        }
         verifyNode(heldNode, m_node);
     }
 
     /// Check a token that the field `field` of `m_node` holds, apart from its lexeme
-    /// kind: the token lies among the tokens of the node, and the walk meets it in order.
+    /// kind: the token lies among the tokens of the node, the walk meets it in order,
+    /// and it is no skipped token.
     ///
     void verifyHeldToken(const CSTFieldInfo& field, TokenIndex token)
     {
         if (m_node->hasFlag(CSTNodeFlag::IsMissing))
         {
-            reportProblem(field, "holds a token, and its node has the flag IsMissing");
+            reportProblem(
+                field,
+                "holds a token, and the node that has the field has the flag IsMissing");
             return;
         }
         if (token < m_node->firstToken || token > m_node->lastToken)
@@ -312,8 +447,13 @@ private:
             reportProblem(field, "holds a token that stands before a token of an earlier field");
             return;
         }
-        if (!accountForTokensBefore(token))
+        if (!passSkippedTokensBefore(token, m_node))
             return;
+        if (isNextTokenSkipped())
+        {
+            reportProblem(field, "holds a token that lies in a skipped range");
+            return;
+        }
         m_nextToken = token + 1;
     }
 
@@ -326,37 +466,80 @@ private:
             reportProblem(field, "holds a separator of the wrong lexeme kind");
     }
 
-    /// Check that the tokens from `m_nextToken` up to, but not including, `endToken`
-    /// are exactly the tokens of the skipped ranges that the walk has not yet passed
-    /// and that begin before `endToken`, and move `m_nextToken` to `endToken`.
+    /// Does the token at `m_nextToken` lie in a skipped range?
     ///
-    bool accountForTokensBefore(TokenIndex endToken)
+    bool isNextTokenSkipped() const
     {
+        // The walk has passed every skipped range that ends before `m_nextToken`, so
+        // the next range holds the token when it begins at or before it.
+        //
+        if (m_nextSkippedRange >= m_tree.skippedRanges.getCount())
+            return false;
+        return m_tree.skippedRanges[m_nextSkippedRange].firstToken <= m_nextToken;
+    }
+
+    /// Check that each token from `m_nextToken` up to, but not including, `endToken`
+    /// lies in a skipped range, and move `m_nextToken` to `endToken`.
+    ///
+    /// The tokens are tokens of `node`, which no field of it holds, so the function
+    /// also checks that `node` has the flag `ContainsError` when there is such a token.
+    /// Returns `false` when it found a problem.
+    ///
+    bool passSkippedTokensBefore(TokenIndex endToken, const CSTNode* node)
+    {
+        if (m_nextToken >= endToken)
+            return true;
+        const TokenIndex firstSkippedToken = m_nextToken;
         while (m_nextToken < endToken)
         {
-            // The token at `m_nextToken` is held by no field, so the next skipped range
-            // has to begin with it, and to end before `endToken`.
-            //
-            const bool hasRange = m_nextSkippedRange < m_tree.skippedRanges.getCount();
-            if (!hasRange || m_tree.skippedRanges[m_nextSkippedRange].firstToken != m_nextToken)
+            if (!isNextTokenSkipped())
             {
                 m_hasProblem = true;
                 m_problem << "token " << m_nextToken
                           << " is held by no field and lies in no skipped range";
                 return false;
             }
-            const SkippedTokenRange range = m_tree.skippedRanges[m_nextSkippedRange];
+
+            // A skipped range can run on past `endToken`, as when rejected tokens
+            // follow the last token of a node whose last tokens were skipped. The walk
+            // then stays in the range.
+            //
+            const SkippedTokenRange& range = m_tree.skippedRanges[m_nextSkippedRange];
             if (range.lastToken >= endToken)
             {
-                m_hasProblem = true;
-                m_problem << "token " << endToken
-                          << " is held by a field and lies in a skipped range";
-                return false;
+                m_nextToken = endToken;
+                break;
             }
             m_nextToken = range.lastToken + 1;
             ++m_nextSkippedRange;
         }
+        if (!node->hasFlag(CSTNodeFlag::ContainsError))
+        {
+            m_hasProblem = true;
+            m_problem << "a node of the class " << getCSTClassInfo(node->nodeClass).name
+                      << ", with the tokens " << node->firstToken << " to " << node->lastToken
+                      << ", has the skipped token " << firstSkippedToken
+                      << " among its tokens, and does not have the flag ContainsError";
+            return false;
+        }
         return true;
+    }
+
+    /// Record that the field `field` of `m_node` holds a token or a child.
+    ///
+    void noteThatFieldHoldsSomething(const CSTFieldInfo& field)
+    {
+        const Index fieldIndex = &field - getCSTClassInfo(m_node->nodeClass).fields;
+        SLANG_ASSERT(fieldIndex >= 0 && fieldIndex < 64);
+        m_fieldsThatHoldSomething |= uint64_t(1) << fieldIndex;
+    }
+
+    /// Does the field at `fieldIndex` among the fields of `m_node` hold a token or a
+    /// child? The walk has visited the field.
+    ///
+    bool doesFieldHoldSomething(Index fieldIndex) const
+    {
+        return (m_fieldsThatHoldSomething & (uint64_t(1) << fieldIndex)) != 0;
     }
 
     /// Record a problem with the node `m_node`.
@@ -391,13 +574,20 @@ private:
     ///
     TokenIndex m_nextToken = 0;
 
-    /// The index of the first skipped range that the walk has not yet passed.
+    /// The index of the first skipped range of which the walk has not yet passed the
+    /// last token.
     ///
     Index m_nextSkippedRange = 0;
 
     /// The node whose fields the walk is visiting.
     ///
     const CSTNode* m_node = nullptr;
+
+    /// The fields of `m_node` of the kind `Token` or `Child` that the walk has visited
+    /// and that hold a token or a child, as a set of bits: the bit for a field is the
+    /// bit at its index among the fields of the class of the node.
+    ///
+    uint64_t m_fieldsThatHoldSomething = 0;
 };
 
 } // namespace

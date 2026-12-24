@@ -4,6 +4,17 @@
 #include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
 #include "unit-test/slang-unit-test.h"
 
+//
+// This file implements the helpers of `unit-test-support.h`.
+//
+// `getDiagnosticIDs` reads the IDs from the text that a sink has written, because a
+// sink keeps no list of the diagnostics that it has reported.
+//
+// `ParsedModule` runs the lexer and the parser as a compiler does: it lexes every
+// source unit of a module first, and then parses the module as a whole, because the
+// parser needs the token lists of all the source units of a module together.
+//
+
 using Slang::PathInfo;
 
 namespace SlangRemasteredUnitTest

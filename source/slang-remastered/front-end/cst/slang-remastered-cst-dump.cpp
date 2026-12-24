@@ -17,7 +17,7 @@ namespace SlangRemastered
 namespace
 {
 
-/// Writes the dump of a node, and of the nodes beneath it, to a string builder.
+/// The state of one dump of a node, and of the nodes beneath it, to a string builder.
 ///
 class NodeDumper : public CSTFieldVisitor
 {

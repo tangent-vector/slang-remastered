@@ -68,6 +68,7 @@ const CSTFieldInfo k$(class.name)Fields[] = {
         CSTFieldKind::$(field.kind),
         $(field.isOptional and "true" or "false"),
         $(field.hasOneSpelling and "true" or "false"),
+        $(field.isNonEmpty and "true" or "false"),
         CSTNodeClass::$(field.class or "Count"),
         LexemeKind::$(field.separator or "Count"),
 %             if field.tokens then
@@ -102,13 +103,20 @@ const CSTClassInfo kClassInfos[] = {
 %     end
         $(class.isAbstract and "true" or "false"),
         $(class.containedClassCount),
-        sizeof(CST$(class.name)),
 %     if #class.allFields > 0 then
         k$(class.name)Fields,
         SLANG_COUNT_OF(k$(class.name)Fields),
 %     else
         nullptr,
         0,
+%     end
+%     -- The schema counts the fields of a class from one, and C++ counts them from zero.
+%     if class.alternativeFields then
+        $(class.alternativeFields.first - 1),
+        $(class.alternativeFields.second - 1),
+%     else
+        -1,
+        -1,
 %     end
     },
 % end
@@ -141,26 +149,35 @@ const CSTClassInfo& getCSTClassInfo(CSTNodeClass nodeClass)
     return kClassInfos[uint16_t(nodeClass)];
 }
 
-bool doesClassContain(CSTNodeClass outerClass, CSTNodeClass innerClass)
+bool isSameOrContainedClass(CSTNodeClass nodeClass, CSTNodeClass outerClass)
 {
-    // The comment in `is`, in `slang-remastered-cst-nodes.h`, explains the comparison.
-    //
-    const uint16_t classOffset = uint16_t(uint16_t(innerClass) - uint16_t(outerClass));
-    return classOffset <= getCSTClassInfo(outerClass).containedClassCount;
+    return isClassInRangeOfClass(
+        nodeClass,
+        outerClass,
+        getCSTClassInfo(outerClass).containedClassCount);
 }
 
-void visitFields(const CSTNode* node, CSTFieldVisitor& visitor)
+//
+// # Visiting the Fields of a Node
+//
+// The fields of a node are members of the struct of its class, so `visitFields` has to
+// convert the node to that struct before it can read them. The text template below
+// writes one function for each concrete class that has a field, which passes each
+// member of a node of that class to the function of the visitor for the kind of its
+// field. The template writes the members in the order of the fields of the class, which
+// is the order of the `CSTFieldInfo` table of the class.
+//
+// A walk of a tree calls `visitFields` once for each level of the tree that it is in,
+// so the stack frame of `visitFields` bounds the depth of the trees that a walk can
+// cover. The function for a class is therefore a function of its own, and not a case
+// of one `switch` in `visitFields`: a C++ compiler that does not optimize gives the
+// frame of a function room for the temporary values of every one of its cases at once.
+//
+
+namespace
 {
-    // The fields of a node are members of the struct of its class, so we convert the
-    // node to that struct, in the case for its class, and pass each member to the
-    // function of the visitor for the kind of its field. The text template writes the
-    // members of a case in the order of the fields of the class, which is the order of
-    // the `CSTFieldInfo` table of the class.
-    //
-    const CSTFieldInfo* fields = getCSTClassInfo(node->nodeClass).fields;
-    switch (node->nodeClass)
-    {
-        // clang-format off
+
+// clang-format off
 #if 0 // FIDDLE TEMPLATE:
 % local schema = require("source/slang-remastered/front-end/cst/slang-remastered-cst-defs.lua")
 % local visitFunctionNames = {
@@ -171,22 +188,48 @@ void visitFields(const CSTNode* node, CSTFieldVisitor& visitor)
 %     SeparatedTokens = "visitSeparatedTokens",
 % }
 % for _, class in ipairs(schema.classes) do
-%     if not class.isAbstract then
-    case CSTNodeClass::$(class.name):
-        {
-%         if #class.allFields > 0 then
-            const CST$(class.name)* typedNode = static_cast<const CST$(class.name)*>(node);
-%         end
+%     if not class.isAbstract and #class.allFields > 0 then
+void visitFieldsOf$(class.name)(const CST$(class.name)* node, const CSTFieldInfo* fields, CSTFieldVisitor& visitor)
+{
 %         for fieldIndex, field in ipairs(class.allFields) do
 %             local needsConversion = field.kind == "List" or field.kind == "SeparatedList"
-            visitor.$(visitFunctionNames[field.kind])(fields[$(fieldIndex - 1)], typedNode->$(field.name)$(needsConversion and ".asNodes()" or ""));
+    visitor.$(visitFunctionNames[field.kind])(fields[$(fieldIndex - 1)], node->$(field.name)$(needsConversion and ".asNodes()" or ""));
 %         end
-            return;
-        }
+}
+
 %     end
 % end
 #else // FIDDLE OUTPUT:
 #define FIDDLE_GENERATED_OUTPUT_ID 1
+#include "slang-remastered/front-end/cst/slang-remastered-cst-classes.cpp.fiddle"
+#endif // FIDDLE END
+// clang-format on
+
+} // namespace
+
+void visitFields(const CSTNode* node, CSTFieldVisitor& visitor)
+{
+    // We call the function for the class of the node, with the node as the struct of
+    // that class. A class without a field has no function, and a node of it has nothing
+    // to visit.
+    //
+    const CSTFieldInfo* fields = getCSTClassInfo(node->nodeClass).fields;
+    switch (node->nodeClass)
+    {
+        // clang-format off
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/cst/slang-remastered-cst-defs.lua")
+% for _, class in ipairs(schema.classes) do
+%     if not class.isAbstract then
+    case CSTNodeClass::$(class.name):
+%         if #class.allFields > 0 then
+        visitFieldsOf$(class.name)(static_cast<const CST$(class.name)*>(node), fields, visitor);
+%         end
+        return;
+%     end
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 2
 #include "slang-remastered/front-end/cst/slang-remastered-cst-classes.cpp.fiddle"
 #endif // FIDDLE END
        // clang-format on

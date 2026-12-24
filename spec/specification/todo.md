@@ -38,9 +38,9 @@ Slang Specification TODO List
   * At the very least, this section should be defining what a *context* is, how contexts are extended, etc.
   * Much like for the grammar stuff, we need to pick a working notation to use for expressing judgements, and then later on we need to add (custom) tooling to scrape the input files for uses of that notation and replace it with bikeshed-friendly forms (e.g., HTML tables if we want to match WGSL).
 
-* Parsing
-  * This section is more-or-less reasonable, but will probably need to be revisited over time to ensure that it is sufficiently formal to actually define/constrain the parser implementatin.
-  * The discussion of handling angle brackets in unordered mode needs to be vetted against the implementation, but is also likely to change if/when the implementation changes
+* Syntactic Structure
+  * This chapter gives the grammar that the parser of the remastered front end follows. The chapters on declarations, expressions, statements, attributes, and generics have not yet been revised to agree with it.
+  * The chapter does not yet say whether a name that a module imports keeps an identifier from being a keyword.
 
 * Execution Model
   * This section needs to be written from scratch, and it is difficult to predict how long that might take. I should look at the WGSL spec to see how much detail they end up going into. The GLSL "spec" is probably also a good point of reference.

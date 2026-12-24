@@ -5,12 +5,15 @@
 /// This file declares the nodes of the concrete syntax tree of the remastered front end:
 /// the type that every node begins with, the types of the lists that a node can hold, and
 /// a struct for each node class of the schema `slang-remastered-cst-defs.lua`. `cst.md`
-/// defines the terms *node*, *node class*, *member*, *contain* and *field*.
+/// defines the terms *node*, *node class*, *member*, *contain* and *field*. A node class
+/// is a member of another node class in the sense of that document, which is not the
+/// sense in which a C++ struct has data members.
 ///
 /// The struct of a node class has the name of the class with the prefix `CST`, as
 /// `CSTIfStatement` for `IfStatement`, and it derives from the struct of the class that
-/// the class is a member of. It has a member for each field that the schema gives the
-/// class, with the name of the field and a type that follows from the kind of the field:
+/// the class is a member of. It has a data member for each field that the schema gives
+/// the class, with the name of the field and a type that follows from the kind of the
+/// field:
 ///
 /// | Kind of field     | Type                     | Holds                                    |
 /// |-------------------|--------------------------|------------------------------------------|
@@ -22,10 +25,12 @@
 ///
 /// A node holds its tokens as indices into the token list of its source unit, and holds
 /// no trivia, because each token of that list holds its own. `cst.md` says when a field
-/// holds `kNoToken` or null.
+/// holds `kNoToken` or null: an optional field does when the source has nothing for it,
+/// and any field can after a syntax error.
 ///
 /// A node is a plain value in a memory arena. Nothing destroys a node, so the struct of a
-/// node class holds nothing that needs a destructor.
+/// node class is trivially destructible, which a `static_assert` after each struct
+/// checks.
 ///
 
 //
@@ -39,6 +44,8 @@
 #include "slang-remastered/front-end/lexer/slang-remastered-token.h"
 #include "slang-remastered/front-end/slang-remastered-imported-core-names.h"
 
+#include <type_traits>
+
 namespace SlangRemastered
 {
 
@@ -46,8 +53,8 @@ namespace SlangRemastered
 /// A node class of the concrete syntax tree.
 ///
 /// The enumerators other than `Count` are the node classes, abstract classes included.
-/// The classes that a class contains have the values that directly follow the value of
-/// that class, so a class together with the classes that it contains is a range of
+/// The value of a class is directly followed by the values of the classes that it
+/// contains, so a class together with the classes that it contains is a range of
 /// consecutive values. A client cannot rely on anything else about the value of a class.
 ///
 enum class CSTNodeClass : uint16_t
@@ -79,9 +86,10 @@ struct CSTNodeFlag
 {
     enum Enum : CSTNodeFlags
     {
-        /// The parser found a syntax error in the tokens of the node: a required token
-        /// or child of the node, or of a node beneath it, is absent, or tokens of the
-        /// node were skipped.
+        /// The parser found a syntax error in the node, or in a node beneath it.
+        /// `cst.md` lists the marks that a syntax error leaves in a tree. Some syntax
+        /// errors, such as two infix operators that need parentheses between them,
+        /// leave no mark but this flag.
         ///
         ContainsError = 1 << 0,
 
@@ -118,11 +126,11 @@ struct CSTNode
 
     /// The index of the first token of the node.
     ///
-    /// The tokens of a node are the tokens from `firstToken` to `lastToken`: the tokens
-    /// that the fields of the node and of the nodes beneath it hold, and the tokens
-    /// between them that the parser skipped. A node with no tokens has a `lastToken`
-    /// that is one less than its `firstToken`, and its `firstToken` is then the index of
-    /// the token before which the node stands.
+    /// The tokens of a node are the tokens from `firstToken` to `lastToken`. Each of
+    /// them is held by a field of the node or of a node beneath it, or is a skipped
+    /// token. A node with no tokens has a `lastToken` that is one less than its
+    /// `firstToken`, and its `firstToken` is then the index of the token before which
+    /// the node stands.
     ///
     TokenIndex firstToken = 0;
 
@@ -139,6 +147,25 @@ struct CSTNode
     bool isEmpty() const { return lastToken < firstToken; }
 };
 
+/// Is `nodeClass` the class `outerClass`, or one of the `containedClassCount` classes
+/// that `outerClass` contains?
+///
+inline bool isClassInRangeOfClass(
+    CSTNodeClass nodeClass,
+    CSTNodeClass outerClass,
+    uint16_t containedClassCount)
+{
+    // A class and the classes that it contains have consecutive values, which begin
+    // with the value of the class, so one comparison of the offset of `nodeClass` from
+    // `outerClass` tests both ends of that range. The operands of the subtraction are
+    // promoted to `int`, so the difference is negative for a class with a lower value
+    // than `outerClass`. The conversion of the difference to `uint16_t` turns such a
+    // difference into a value that is greater than every count of classes.
+    //
+    const uint16_t classOffset = uint16_t(uint16_t(nodeClass) - uint16_t(outerClass));
+    return classOffset <= containedClassCount;
+}
+
 /// Is `node` a node of the class of `T`, or of a class that the class of `T` contains?
 ///
 /// `T` is the struct of a node class, and `node` must not be null.
@@ -146,14 +173,7 @@ struct CSTNode
 template<typename T>
 bool is(const CSTNode* node)
 {
-    // A class and the classes that it contains have consecutive values, which begin
-    // with the value of the class, so one comparison of the offset of the class of the
-    // node from the class of `T` tests both ends of that range. The subtraction is
-    // unsigned, so a class with a lower value than the class of `T` gives an offset
-    // that is greater than every count of classes.
-    //
-    const uint16_t classOffset = uint16_t(uint16_t(node->nodeClass) - uint16_t(T::kClass));
-    return classOffset <= T::kContainedClassCount;
+    return isClassInRangeOfClass(node->nodeClass, T::kClass, T::kContainedClassCount);
 }
 
 /// Get `node` as a node of the class of `T`.
@@ -170,6 +190,10 @@ const T* as(const CSTNode* node)
 /// the source.
 ///
 /// `T` is the struct of the class of the nodes. No entry of the list is null.
+///
+/// A list refers to an array that it does not own, which has to exist for as long as
+/// the list is in use. The array of a list that a node of a tree holds is in the memory
+/// arena of the tree.
 ///
 template<typename T>
 class CSTList
@@ -220,6 +244,8 @@ private:
 /// separator of the last node is `kNoToken` when the list does not end with a separator,
 /// and the separator of another node is `kNoToken` only where the source lacks it, which
 /// is a syntax error.
+///
+/// A list refers to two arrays that it does not own, as a `CSTList` refers to one.
 ///
 template<typename T>
 class CSTSeparatedList
@@ -273,8 +299,10 @@ private:
 /// The tokens that a field of the kind `SeparatedTokens` holds, with the separator token
 /// before each but the first.
 ///
-/// An item or a separator is `kNoToken` only where the source lacks it, which is a syntax
-/// error.
+/// An item, or a separator before an item other than the first, is `kNoToken` only
+/// where the source lacks it, which is a syntax error.
+///
+/// A list refers to two arrays that it does not own, as a `CSTList` refers to one.
 ///
 class CSTSeparatedTokens
 {
@@ -332,7 +360,7 @@ struct CST$(class.name);
 %     end
 % end
 %
-% -- The type of the member that holds a field.
+% -- The declaration of the data member that holds a field.
 % local function getMemberDeclaration(field)
 %     if field.kind == "Token" then
 %         return "TokenIndex " .. field.name .. " = kNoToken;"
@@ -360,6 +388,7 @@ struct CST$(class.name) : CST$(class.parent.name)
     $(getMemberDeclaration(field))
 %         end
 };
+static_assert(std::is_trivially_destructible<CST$(class.name)>::value, "nothing destroys a node");
 %     end
 % end
 #else // FIDDLE OUTPUT:

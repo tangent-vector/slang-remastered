@@ -83,7 +83,7 @@ const OperatorInfo& getOperatorInfo(LexemeKind operatorKind)
     return kOperatorInfos[offset];
 }
 
-bool doInfixOperatorsNeedParentheses(InfixOperatorGroup firstGroup, InfixOperatorGroup secondGroup)
+bool doesMixNeedParentheses(InfixOperatorGroup firstGroup, InfixOperatorGroup secondGroup)
 {
     SLANG_RELEASE_ASSERT(firstGroup < InfixOperatorGroup::Count);
     SLANG_RELEASE_ASSERT(secondGroup < InfixOperatorGroup::Count);

@@ -67,7 +67,7 @@ They state aims, and the maintainer weighs them against each other where they pu
 - **Grammar before parser.**
   The maintainer settles the grammar of a construct before anyone writes parser code for the construct.
 - **Definitions in schemas.**
-  The remastered front end defines its lexemes, its tree nodes, and its diagnostics in schema files, from which a generator produces C++ code.
+  The remastered front end defines its lexemes, its tree nodes, its syntax declarations, its operators, and its diagnostics in schema files, from which a generator produces C++ code.
   No tool parses the C++ source code of the remastered front end in order to find definitions.
 - **A separable front end.**
   The remastered front end is a build target of its own, in a C++ namespace of its own.

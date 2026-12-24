@@ -24,7 +24,7 @@ const SyntaxDeclaration kSyntaxDeclarations[] = {
 #if 0 // FIDDLE TEMPLATE:
 % local schema = require("source/slang-remastered/front-end/parser/slang-remastered-syntax-declaration-defs.lua")
 % for _, declaration in ipairs(schema.declarations) do
-    {"$(declaration.name)", SyntaxClass::$(declaration.class), CSTNodeClass::$(declaration.production)},
+    {"$(declaration.name)", SyntaxClass::$(declaration.class), CSTNodeClass::$(declaration.nodeClass)},
 % end
 #else // FIDDLE OUTPUT:
 #define FIDDLE_GENERATED_OUTPUT_ID 0

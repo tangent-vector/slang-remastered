@@ -6,20 +6,22 @@
 -- This file is the schema of the operators that the grammar of terms gives a meaning. It
 -- states which operator tokens are prefix operators, postfix operators, infix operators
 -- and compound assignment operators, how the infix operators group, and which mixes of
--- infix operators need parentheses. No other file states any of these. The lexer's
--- schema, `../lexer/slang-remastered-lexeme-defs.lua`, states which operator tokens
--- there are, and the chapter `spec/specification/parsing.md` defines the rules that this
--- file encodes. `../front-end.md` defines the term *text template*.
+-- infix operators need parentheses. No other source file of the compiler states any of
+-- these. The lexer's schema, `../lexer/slang-remastered-lexeme-defs.lua`, states which
+-- operator tokens there are. The chapter `spec/specification/parsing.md` defines the
+-- rules that this file encodes, and has tables of the same operators, groups and mixes,
+-- so a change to this file changes the chapter as well. Nothing compares the two.
+-- `../front-end.md` defines the term *text template*.
 --
--- A text template that loads this file gets a table with three fields:
+-- A text template that loads this file gets a table with three keys:
 --
 -- - `groups` lists the *groups* of infix operators, from the group that binds most
---   tightly to the group that binds least tightly. Each entry has the fields `name` and
+--   tightly to the group that binds least tightly. Each entry has the keys `name` and
 --   `level`. The level of a group is its precedence: an operator of a group with a
 --   higher level binds more tightly.
 -- - `operators` lists the lexeme kinds of the class `Operator`, in the order of the
---   lexer's schema. Each entry has the field `kind`, which is the name of the lexeme
---   kind, the fields `isPrefix`, `isPostfix` and `isCompoundAssignment`, and the field
+--   lexer's schema. Each entry has the key `kind`, which is the name of the lexeme
+--   kind, the keys `isPrefix`, `isPostfix` and `isCompoundAssignment`, and the key
 --   `group`, which is the entry of the group of the operator, or `nil` for a kind that
 --   is no infix operator of a group.
 -- - `mixesNeedingParentheses` is a table that has, for the name of each group, a table
@@ -34,7 +36,9 @@ local lexemeSchema = require("source/slang-remastered/front-end/lexer/slang-rema
 --
 
 -- The groups of infix operators, from the highest level to the lowest, with the lexeme
--- kinds of the operators of each. The order is that of the language C.
+-- kinds of the operators of each. The order is that of the language C. Each definition
+-- states its level, as the table of the chapter does, and the level of a group is one
+-- less than the level of the group before it.
 --
 local groupDefinitions = {
     { name = "Multiplicative", level = 11, "Asterisk", "Slash", "Percent" },
@@ -119,8 +123,10 @@ end
 
 local groups = {}
 local groupsByName = {}
-for _, definition in ipairs(groupDefinitions) do
+for index, definition in ipairs(groupDefinitions) do
     local group = { name = definition.name, level = definition.level }
+    assert(index == 1 or group.level == groups[index - 1].level - 1,
+        "the group " .. group.name .. " does not have the level below the level of the group before it")
     table.insert(groups, group)
     groupsByName[group.name] = group
     for _, kind in ipairs(definition) do

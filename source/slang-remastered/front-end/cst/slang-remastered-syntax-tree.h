@@ -2,9 +2,9 @@
 #pragma once
 
 ///
-/// This file declares the concrete syntax tree of one source unit, as a value that the
-/// parser returns and that the services of this directory take. `cst.md` describes the
-/// tree, and defines the terms *skipped range* and *coverage*.
+/// This file declares the concrete syntax tree of one source unit: the struct
+/// `SyntaxTree`, and the skipped ranges that a tree holds. `cst.md` describes the tree,
+/// and defines the terms *skipped range* and *coverage*.
 ///
 
 #include "slang-remastered/front-end/cst/slang-remastered-cst-nodes.h"
@@ -31,8 +31,8 @@ struct SkippedTokenRange
 /// The tree covers the token list of its source unit: each token of the list is held by
 /// exactly one field of one node of the tree, or lies in exactly one skipped range.
 ///
-/// A tree does not own its nodes or its tokens. It is valid for as long as the memory
-/// arena that holds the nodes and the token list that `tokenList` points to.
+/// A tree does not own its nodes or its tokens. It is valid only while the memory arena
+/// that holds its nodes and the token list that `tokenList` points to both exist.
 ///
 struct SyntaxTree
 {

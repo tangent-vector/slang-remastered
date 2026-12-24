@@ -413,12 +413,11 @@ if(SLANG_ENABLE_TESTS)
     )
 endif()
 
-# The test `slang-remastered-parser-covers-source-files` runs the dump tool on the same
-# files. It checks that the parser finishes on each of those files without a failed
-# assertion, and that the syntax tree of each file has the properties that
-# `verifySyntaxTree` checks, of which the first is that the tree accounts for every
-# token of the file. The test does not check that the parser reports no error, for the
-# reason that the test of the lexer does not.
+# The test `slang-remastered-parser-covers-source-files` runs the dump tool on every
+# `.slang` file under `tests/` and `source/`. It checks that the parser finishes on each
+# of those files without a failed assertion, and that the syntax tree of each file has
+# the properties that `verifySyntaxTree` checks. The test ignores the diagnostics of the
+# parser, because most of those files are written in the legacy language.
 #
 if(SLANG_ENABLE_TESTS)
     add_test(

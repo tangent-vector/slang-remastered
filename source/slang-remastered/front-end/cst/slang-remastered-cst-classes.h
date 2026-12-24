@@ -3,10 +3,11 @@
 
 ///
 /// This file declares what a program can ask about the node classes of the concrete
-/// syntax tree while it runs: the name, the description and the fields of each class,
-/// and a visit of the fields of a node whose class the caller need not know.
+/// syntax tree while it runs: the name, the description and the fields of each class.
+/// It also declares `visitFields`, which passes each field of a node to a visitor, so
+/// that the caller need not know the class of the node.
 ///
-/// Code that handles nodes of one class reads the members of the struct of that class,
+/// Code that handles nodes of one class reads the data members of the struct of that class,
 /// which `slang-remastered-cst-nodes.h` declares. The declarations of this file serve
 /// code that handles a node of any class in one way, such as a dump of a tree. Such code
 /// works for a class that a later change adds to the schema, without a change of its own.
@@ -18,14 +19,28 @@ namespace SlangRemastered
 {
 
 /// The kind of a field: what the field holds. The table at the head of
-/// `slang-remastered-cst-nodes.h` gives the type of the member for each kind.
+/// `slang-remastered-cst-nodes.h` gives the type of the data member for each kind.
 ///
 enum class CSTFieldKind : uint8_t
 {
+    /// The field holds one token.
+    ///
     Token,
+
+    /// The field holds one node.
+    ///
     Child,
+
+    /// The field holds any number of nodes.
+    ///
     List,
+
+    /// The field holds any number of nodes, with a separator token after each.
+    ///
     SeparatedList,
+
+    /// The field holds one or more tokens, with a separator token between each two.
+    ///
     SeparatedTokens,
 };
 
@@ -52,9 +67,14 @@ struct CSTFieldInfo
     ///
     bool hasOneSpelling;
 
-    /// The class of the child, or of each child of the list, for a field of the kind
-    /// `Child`, `List` or `SeparatedList`. It is `CSTNodeClass::Count` for a field of
-    /// another kind.
+    /// Does the list of a well-formed node hold at least one node? Only a field of the
+    /// kind `List` or `SeparatedList` can be non-empty in this sense.
+    ///
+    bool isNonEmpty;
+
+    /// The class of the field, for a field of the kind `Child`, `List` or
+    /// `SeparatedList`: each node that the field holds is a node of this class, or of a
+    /// class that it contains. It is `CSTNodeClass::Count` for a field of another kind.
     ///
     CSTNodeClass childClass;
 
@@ -63,26 +83,27 @@ struct CSTFieldInfo
     ///
     LexemeKind separatorKind;
 
-    /// Get the sets of lexeme kinds of which a token of the field has one, for a field
-    /// of the kind `Token`, and an item of the field for a field of the kind
-    /// `SeparatedTokens`.
+    /// Get the sets of lexeme kinds that the field accepts, for a field of the kind
+    /// `Token` or `SeparatedTokens`: the lexeme kind of the token of the field, or of
+    /// each of its items, is in one of the sets. The list is empty for a field of
+    /// another kind.
     ///
     ConstArrayView<LexemeKindRange> getTokenKinds() const
     {
         return makeConstArrayView(tokenKinds, tokenKindCount);
     }
 
-    /// Get the spellings of which the token of the field has one, for a field that holds
-    /// a keyword. The list is empty for every other field.
+    /// Get the spellings that the field accepts, for a field that holds a keyword: the
+    /// token of the field has one of them. The list is empty for every other field.
     ///
     ConstArrayView<const char*> getKeywords() const
     {
         return makeConstArrayView(keywords, keywordCount);
     }
 
-    /// Can the field hold a token of the kind `kind`?
+    /// Can the field hold a token of the lexeme kind `lexemeKind`?
     ///
-    bool canHoldTokenOfKind(LexemeKind kind) const;
+    bool canHoldTokenOfKind(LexemeKind lexemeKind) const;
 
     //
     // The two lists are a pointer and a count, and not array views, so that a table of
@@ -103,7 +124,7 @@ struct CSTClassInfo
     ///
     const char* name;
 
-    /// The phrase by which a diagnostic names a node of the class, such as
+    /// A phrase that names a node of the class in a message for a person, such as
     /// `'if' statement`. It is null for an abstract class.
     ///
     const char* description;
@@ -116,21 +137,34 @@ struct CSTClassInfo
     ///
     uint16_t containedClassCount;
 
-    /// The size of the struct of the class, in bytes.
-    ///
-    size_t structSize;
-
     /// Get the fields of the class, in the order in which their tokens stand in the
-    /// source. The fields that the class has from the classes that it is a member of
-    /// come first.
+    /// source. The fields that the class has from the classes that contain it come
+    /// first.
     ///
     ConstArrayView<CSTFieldInfo> getFields() const
     {
         return makeConstArrayView(fields, fieldCount);
     }
 
+    /// Does the class have two optional fields of which a well-formed node holds
+    /// exactly one, as the declaration of a function has a body or a `;`?
+    ///
+    bool hasAlternativeFields() const { return firstAlternativeField >= 0; }
+
+    //
+    // The list of the fields is a pointer and a count, and not an array view, for the
+    // reason that the comment in `CSTFieldInfo` gives.
+    //
+
     const CSTFieldInfo* fields;
     Index fieldCount;
+
+    /// The indices, in the list that `getFields` returns, of the two fields of which a
+    /// well-formed node holds exactly one. Both are -1 when `hasAlternativeFields`
+    /// returns `false`.
+    ///
+    Index firstAlternativeField;
+    Index secondAlternativeField;
 };
 
 /// Get what the schema states about the node class `nodeClass`.
@@ -140,9 +174,9 @@ struct CSTClassInfo
 ///
 const CSTClassInfo& getCSTClassInfo(CSTNodeClass nodeClass);
 
-/// Does the class `outerClass` contain the class `innerClass`, or are the two the same?
+/// Is `nodeClass` the class `outerClass`, or a class that `outerClass` contains?
 ///
-bool doesClassContain(CSTNodeClass outerClass, CSTNodeClass innerClass);
+bool isSameOrContainedClass(CSTNodeClass nodeClass, CSTNodeClass outerClass);
 
 /// The receiver of the fields of a node, for `visitFields`.
 ///

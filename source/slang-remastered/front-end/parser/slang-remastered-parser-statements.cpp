@@ -14,9 +14,16 @@
 //
 // A statement scope differs from a declaration scope in that its statements are parsed
 // in order, in one pass: a name that a statement binds is visible from the end of that
-// statement, so the parser adds the name to the innermost `ParseScope` when the
-// statement ends. Each block has a scope, and so has each statement that is the body of
-// another statement, so that a name that the body binds does not outlive the body.
+// statement, so the parser adds the name to the innermost scope when the statement
+// ends. Each block has a scope, and so has each statement that is the body of another
+// statement, so that a name that the body binds does not outlive the body.
+//
+// Several functions of this file look a keyword up with `lookUpSyntax`, which ignores
+// the names that the source text declares. The chapter on syntactic structure makes
+// every place a syntax-only position but the start of a statement, of a term, of a
+// `Condition` and of a `ForInitializer`, so the keyword of a clause that continues a
+// statement, such as `else`, `in`, `while` and `catch`, is a keyword whatever the
+// source text declares.
 //
 
 namespace SlangRemastered
@@ -30,8 +37,18 @@ const CSTStatement* Parser::parseStatement()
 {
     StatementStart start;
     start.nodeStart = beginNode();
-    start.modifiers = parseModifiers(ModifierContext::Statement);
 
+    // Every statement that stands inside another statement is parsed by a call of this
+    // function.
+    //
+    NestedConstructScope nestedConstruct(*this);
+    if (isNestedTooDeeply())
+    {
+        reportNestingTooDeep();
+        return createErrorStatement(start);
+    }
+
+    start.modifiers = parseModifiers(ModifierContext::Statement);
     if (isNext(LexemeKind::OpenCurlyBrace))
         return parseBlockStatement(start);
 
@@ -41,15 +58,15 @@ const CSTStatement* Parser::parseStatement()
     //
     if (isNext(LexemeKind::Semicolon))
     {
-        reportErrorAndGoOn(Diagnostics::EmptyStatement{.location = peekToken().getRange()});
-        skipTokensUntil(m_cursor + 1);
-        skipRejectedTokens();
+        reportErrorWithoutRecovery(Diagnostics::EmptyStatement{.location = peekToken().getRange()});
+        skipNextToken();
         return createErrorStatement(start);
     }
 
     // We look for the keyword of a statement before we look for a label, so `default:`
-    // is a label of a `switch`, and not a statement with the label `default`. This is
-    // the one place where a name to be bound does not come first.
+    // is a label of a `switch`, and not a statement with the label `default`. In every
+    // other place, an identifier that can be the name that a construct declares is that
+    // name, whatever it spells.
     //
     if (const SyntaxDeclaration* syntaxDeclaration =
             lookUpSyntaxAtMixedPosition(SyntaxClass::StatementCore))
@@ -58,7 +75,7 @@ const CSTStatement* Parser::parseStatement()
     if (isNext(LexemeKind::Identifier) && peekKind(1) == LexemeKind::Colon)
         return parseLabeledStatement(start);
 
-    if (isDeclarationKeywordInStatementScope())
+    if (doesDeclarationBeginInStatementScope())
         return parseDeclarationInStatementScope(start);
 
     // Any other statement begins with a term. When the next token can begin none, the
@@ -75,9 +92,6 @@ const CSTStatement* Parser::parseStatement()
 
 const CSTStatement* Parser::createErrorStatement(const StatementStart& start)
 {
-    // The node holds the modifiers that the parser has taken. The caller has reported
-    // the error, and has skipped the tokens that the statement would have held.
-    //
     CSTErrorStatement* node = createNode<CSTErrorStatement>();
     node->flags |= CSTNodeFlag::ContainsError;
     return finishStatement(node, start);
@@ -93,22 +107,22 @@ const CSTStatement* Parser::parseStatementOfList()
     const TokenIndex statementBegin = m_cursor;
     const CSTStatement* statement = parseStatement();
     if (m_cursor == statementBegin)
-    {
-        skipTokensUntil(m_cursor + 1);
-        skipRejectedTokens();
-    }
+        skipNextToken();
     return statement;
 }
 
 const CSTStatement* Parser::parseSubStatement()
 {
     // The statement is the body of another statement. It has a scope of its own, so
-    // that the name of `if (c) let x = 1;` is not visible after the `if` statement.
+    // that the name of `if (c) let x = 1;` is not visible after the `if` statement. It
+    // does not stand directly in the body of a `switch` statement, whatever the
+    // statement that it is the body of does.
     //
-    ParseScope bodyScope;
-    enterScope(bodyScope);
+    LocalScope bodyScope(*this);
+    const bool wasDirectlyInSwitchBody = m_isDirectlyInSwitchBody;
+    m_isDirectlyInSwitchBody = false;
     const CSTStatement* statement = parseStatement();
-    leaveScope(bodyScope);
+    m_isDirectlyInSwitchBody = wasDirectlyInSwitchBody;
     return statement;
 }
 
@@ -116,7 +130,7 @@ const CSTStatement* Parser::parseStatementOfSyntax(
     const SyntaxDeclaration* syntaxDeclaration,
     const StatementStart& start)
 {
-    switch (syntaxDeclaration->production)
+    switch (syntaxDeclaration->nodeClass)
     {
     case CSTNodeClass::BindingStatement:
         return parseBindingStatement(start);
@@ -141,14 +155,15 @@ const CSTStatement* Parser::parseStatementOfSyntax(
     case CSTNodeClass::DeferStatement:
         return parseDeferStatement(start);
 
-    // The function that parses the body of a `switch` takes the labels that stand
-    // directly in that body, so a label that reaches this function stands elsewhere.
+    // The function that parses the body of a `switch` takes the labels that begin a
+    // case, so a label that reaches this function stands where the grammar allows
+    // none.
     //
     case CSTNodeClass::CaseLabel:
     case CSTNodeClass::DefaultLabel:
         return parseSwitchLabelStatement(syntaxDeclaration, start);
 
-    // The schema of the syntax declarations gives the class no other production.
+    // The schema of the syntax declarations gives the class no other node class.
     //
     default:
         SLANG_RELEASE_ASSERT(!"a syntax declaration of a statement has no parsing function");
@@ -156,17 +171,38 @@ const CSTStatement* Parser::parseStatementOfSyntax(
     }
 }
 
-TokenIndex Parser::expectSemicolonOfStatement()
+bool Parser::isKeywordOfClauseAfterBody(TokenIndex tokenIndex) const
+{
+    const Token& token = m_tokens[tokenIndex];
+    if (token.getKind() != LexemeKind::Identifier)
+        return false;
+    const UnownedStringSlice name = token.getSpelling();
+    if (findSyntaxDeclaration(name, SyntaxClass::ElseClause) != nullptr)
+        return true;
+    if (findSyntaxDeclaration(name, SyntaxClass::DoWhileClause) != nullptr)
+        return true;
+    return findSyntaxDeclaration(name, SyntaxClass::CatchClause) != nullptr;
+}
+
+TokenIndex Parser::takeSemicolonOfStatementOrRecover()
 {
     if (isNext(LexemeKind::Semicolon))
         return takeToken();
     reportUnexpectedToken("';'");
 
-    // The statement lacks its `;`. What follows is either the next statement, when the
-    // `;` alone is missing, or tokens that fit nowhere. The source text most often has
-    // one statement to a line, so we take a token that is the first on its line to
-    // begin the next statement, and skip the tokens before it. A `;` before such a
-    // token ends this statement after all.
+    // The statement lacks its `;`. What follows is either what would follow the `;`,
+    // when the `;` alone is missing, or tokens that fit nowhere. We skip the tokens up
+    // to the first place where the source most likely goes on as the grammar has it:
+    //
+    // - A `;` ends this statement after all.
+    // - The source text most often has one statement to a line, so a token that is the
+    //   first on its line most likely begins the next statement.
+    // - The keyword of a clause that follows the body of a statement, such as `else`,
+    //   most likely continues the statement that this statement is the body of.
+    //
+    // The tokens inside a bracket pair are part of what the pair is part of, whatever
+    // lines they stand on, so we pass over each pair in one step. A pair that begins in
+    // the region ends in it, so the loop does not pass the end of the region.
     //
     TokenIndex tokenIndex = m_cursor;
     while (tokenIndex < m_regionEnd)
@@ -174,19 +210,12 @@ TokenIndex Parser::expectSemicolonOfStatement()
         const Token& token = m_tokens[tokenIndex];
         if (token.getKind() == LexemeKind::Semicolon || token.hasFlag(TokenFlag::FirstOnLine))
             break;
-
-        // The tokens inside a bracket pair are part of what the pair is part of,
-        // whatever lines they stand on, so we pass over the pair in one step.
-        //
-        const TokenIndex indexAfterBracketPair = getIndexAfterBracketPair(tokenIndex);
-        tokenIndex = indexAfterBracketPair != kNoToken ? indexAfterBracketPair : tokenIndex + 1;
+        if (isKeywordOfClauseAfterBody(tokenIndex))
+            break;
+        tokenIndex = getIndexAfterTokenOrBracketPair(m_tokenList, tokenIndex);
     }
-
-    // A bracket pair whose closing bracket is the last token of the region ends at the
-    // end of the region.
-    //
-    skipTokensUntil(tokenIndex < m_regionEnd ? tokenIndex : m_regionEnd);
-    skipRejectedTokens();
+    SLANG_ASSERT(tokenIndex <= m_regionEnd);
+    skipTokensUntil(tokenIndex);
     return takeTokenIf(LexemeKind::Semicolon);
 }
 
@@ -203,20 +232,23 @@ const CSTBlockStatement* Parser::parseBlockStatement()
 
 const CSTBlockStatement* Parser::parseBlockStatement(const StatementStart& start)
 {
-    // Each caller has seen the `{`.
-    //
-    SLANG_ASSERT(isNext(LexemeKind::OpenCurlyBrace));
     CSTBlockStatement* node = createNode<CSTBlockStatement>();
-    node->openBrace = takeToken();
+    node->openBrace = takeToken(LexemeKind::OpenCurlyBrace);
     const TokenIndex outerRegionEnd = beginBracketRegion(node->openBrace);
 
-    ParseScope blockScope;
-    enterScope(blockScope);
-    NodeListBuilder<CSTStatement> statements;
-    while (!isAtRegionEnd())
-        statements.add(parseStatementOfList());
-    node->statements = finishList(statements);
-    leaveScope(blockScope);
+    // The block is a statement scope. Its statements do not stand directly in the body
+    // of a `switch` statement, even when the block does.
+    //
+    {
+        LocalScope blockScope(*this);
+        const bool wasDirectlyInSwitchBody = m_isDirectlyInSwitchBody;
+        m_isDirectlyInSwitchBody = false;
+        NodeListBuilder<CSTStatement> statements;
+        while (!isAtRegionEnd())
+            statements.add(parseStatementOfList());
+        node->statements = finishList(statements);
+        m_isDirectlyInSwitchBody = wasDirectlyInSwitchBody;
+    }
 
     node->closeBrace = endBracketRegion(node->openBrace, outerRegionEnd);
     return finishStatement(node, start);
@@ -231,7 +263,7 @@ const CSTStatement* Parser::parseBindingStatement(const StatementStart& start)
     CSTBindingStatement* node = createNode<CSTBindingStatement>();
     const CSTBinding* binding = parseBinding();
     node->binding = binding;
-    node->semicolon = expectSemicolonOfStatement();
+    node->semicolon = takeSemicolonOfStatementOrRecover();
 
     // The names are visible from the end of the statement, and not in the initial
     // value.
@@ -242,11 +274,9 @@ const CSTStatement* Parser::parseBindingStatement(const StatementStart& start)
 
 const CSTBinding* Parser::parseBinding()
 {
-    // The caller has seen the keyword `let` or `var`.
-    //
     const NodeStart start = beginNode();
     CSTBinding* node = createNode<CSTBinding>();
-    node->variableKeyword = takeToken();
+    node->variableKeyword = takeToken(LexemeKind::Identifier);
     node->pattern = parseBindingPattern();
     node->initialValue = parseOptionalInitialValueClause();
     return finishNode(node, start);
@@ -255,6 +285,15 @@ const CSTBinding* Parser::parseBinding()
 const CSTBindingPattern* Parser::parseBindingPattern()
 {
     const NodeStart start = beginNode();
+
+    // A tuple pattern holds patterns, for each of which this function calls itself.
+    //
+    NestedConstructScope nestedConstruct(*this);
+    if (isNestedTooDeeply())
+    {
+        reportNestingTooDeep();
+        return createErrorNode<CSTErrorBindingPattern>(start);
+    }
 
     // A name that the pattern binds is an identifier, which we take as it is, whatever
     // it spells, or a `_`, which binds nothing.
@@ -276,7 +315,7 @@ const CSTBindingPattern* Parser::parseBindingPattern()
     // and a pattern in parentheses is no pattern.
     //
     CSTTupleBindingPattern* node = createNode<CSTTupleBindingPattern>();
-    node->openParenthesis = takeToken();
+    node->openParenthesis = takeToken(LexemeKind::OpenParenthesis);
     const TokenIndex outerRegionEnd = beginBracketRegion(node->openParenthesis);
     node->elements = parseSeparatedListToRegionEnd<CSTBindingPattern>(
         [this]() { return parseBindingPattern(); });
@@ -286,8 +325,8 @@ const CSTBindingPattern* Parser::parseBindingPattern()
     }
     else if (node->elements.getCount() == 1)
     {
-        reportErrorAndGoOn(
-            Diagnostics::OneElementTuple{.location = m_tokens[node->openParenthesis].getRange()});
+        reportErrorWithoutRecovery(Diagnostics::OneElementTuplePattern{
+            .location = m_tokens[node->openParenthesis].getRange()});
     }
     node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
     return finishNode(node, start);
@@ -334,19 +373,18 @@ const CSTMatchingPattern* Parser::parseMatchingPattern()
 const CSTStatement* Parser::parseIfStatement(const StatementStart& start)
 {
     CSTIfStatement* node = createNode<CSTIfStatement>();
-    node->ifKeyword = takeToken();
+    node->ifKeyword = takeKeyword(SyntaxClass::StatementCore);
 
     // A name that the condition binds is visible in the body, and not in the `else`
     // clause.
     //
-    ParseScope conditionScope;
-    enterScope(conditionScope);
-    const CSTConditionClause* condition = parseConditionClause();
-    declareNamesOfCondition(condition);
-    node->condition = condition;
-    node->body = parseSubStatement();
-    leaveScope(conditionScope);
-
+    {
+        LocalScope conditionScope(*this);
+        const CSTConditionClause* condition = parseConditionClause();
+        declareNamesOfCondition(condition);
+        node->condition = condition;
+        node->body = parseSubStatement();
+    }
     node->elseClause = parseOptionalElseClause();
     return finishStatement(node, start);
 }
@@ -354,37 +392,45 @@ const CSTStatement* Parser::parseIfStatement(const StatementStart& start)
 const CSTConditionClause* Parser::parseConditionClause()
 {
     // A condition without its `(`, as in `if c { }`, is still the condition, so we
-    // parse what follows as one, and the clause lacks its parentheses.
+    // parse what follows as one, and the clause lacks its parentheses. When what
+    // follows can begin no condition either, as in `if { }`, the whole clause is
+    // missing. A condition begins with a term, or with a keyword, which is an
+    // identifier as a name is.
     //
+    if (!isNext(LexemeKind::OpenParenthesis) && !canBeginTerm(peekKind()))
+        return createMissingNode<CSTConditionClause>("'('");
+
     const NodeStart start = beginNode();
     CSTConditionClause* node = createNode<CSTConditionClause>();
-    node->openParenthesis = expectToken(LexemeKind::OpenParenthesis);
-    TokenIndex outerRegionEnd = m_regionEnd;
-    if (node->openParenthesis != kNoToken)
-        outerRegionEnd = beginBracketRegion(node->openParenthesis);
+    parseInParentheses(
+        node->openParenthesis,
+        node->closeParenthesis,
+        [&]() { node->condition = parseCondition(); });
+    return finishNode(node, start);
+}
 
+const CSTCondition* Parser::parseCondition()
+{
     // A condition that begins with `let` or `var` binds the value of an optional.
     //
-    const NodeStart conditionStart = beginNode();
+    const NodeStart start = beginNode();
     if (lookUpSyntaxAtMixedPosition(SyntaxClass::Condition) != nullptr)
     {
-        CSTOptionalBindingCondition* condition = createNode<CSTOptionalBindingCondition>();
-        condition->binding = parseBinding();
-        node->condition = finishNode(condition, conditionStart);
+        CSTOptionalBindingCondition* node = createNode<CSTOptionalBindingCondition>();
+        node->binding = parseBinding();
+        return finishNode(node, start);
     }
-    else
-    {
-        CSTExpressionCondition* condition = createNode<CSTExpressionCondition>();
-        condition->expression = parseTerm();
-        node->condition = finishNode(condition, conditionStart);
-    }
-    if (node->openParenthesis != kNoToken)
-        node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
+    CSTExpressionCondition* node = createNode<CSTExpressionCondition>();
+    node->expression = parseTerm();
     return finishNode(node, start);
 }
 
 void Parser::declareNamesOfCondition(const CSTConditionClause* conditionClause)
 {
+    // A clause that the source lacks holds no condition, and binds no name.
+    //
+    if (conditionClause->condition == nullptr)
+        return;
     const CSTOptionalBindingCondition* bindingCondition =
         as<CSTOptionalBindingCondition>(conditionClause->condition);
     if (bindingCondition == nullptr)
@@ -397,11 +443,11 @@ const CSTElseClause* Parser::parseOptionalElseClause()
     // The clause belongs to the `if` statement whose body the parser has just parsed,
     // which is the nearest one.
     //
-    if (lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::ElseClause) == nullptr)
+    if (lookUpSyntax(SyntaxClass::ElseClause) == nullptr)
         return nullptr;
     const NodeStart start = beginNode();
     CSTElseClause* node = createNode<CSTElseClause>();
-    node->elseKeyword = takeToken();
+    node->elseKeyword = takeKeyword(SyntaxClass::ElseClause);
     node->body = parseSubStatement();
     return finishNode(node, start);
 }
@@ -409,22 +455,11 @@ const CSTElseClause* Parser::parseOptionalElseClause()
 const CSTStatement* Parser::parseSwitchStatement(const StatementStart& start)
 {
     CSTSwitchStatement* node = createNode<CSTSwitchStatement>();
-    node->switchKeyword = takeToken();
-
-    // The subject stands between parentheses. Where the `(` is missing, the subject
-    // is whatever term follows.
-    //
-    node->openParenthesis = expectToken(LexemeKind::OpenParenthesis);
-    if (node->openParenthesis != kNoToken)
-    {
-        const TokenIndex outerRegionEnd = beginBracketRegion(node->openParenthesis);
-        node->subject = parseTerm();
-        node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
-    }
-    else
-    {
-        node->subject = parseTerm();
-    }
+    node->switchKeyword = takeKeyword(SyntaxClass::StatementCore);
+    parseInParentheses(
+        node->openParenthesis,
+        node->closeParenthesis,
+        [&]() { node->subject = parseTerm(); });
 
     node->openBrace = expectToken(LexemeKind::OpenCurlyBrace);
     if (node->openBrace != kNoToken)
@@ -442,8 +477,8 @@ const SyntaxDeclaration* Parser::lookUpSwitchLabelSyntax()
         lookUpSyntaxAtMixedPosition(SyntaxClass::StatementCore);
     if (syntaxDeclaration == nullptr)
         return nullptr;
-    const bool isLabel = syntaxDeclaration->production == CSTNodeClass::CaseLabel ||
-                         syntaxDeclaration->production == CSTNodeClass::DefaultLabel;
+    const bool isLabel = syntaxDeclaration->nodeClass == CSTNodeClass::CaseLabel ||
+                         syntaxDeclaration->nodeClass == CSTNodeClass::DefaultLabel;
     return isLabel ? syntaxDeclaration : nullptr;
 }
 
@@ -452,8 +487,9 @@ CSTList<CSTSwitchCase> Parser::parseSwitchCasesToRegionEnd()
     // The body of a `switch` is one scope, and a list of cases. A case is one or more
     // labels, and then the statements up to the next label.
     //
-    ParseScope bodyScope;
-    enterScope(bodyScope);
+    LocalScope bodyScope(*this);
+    const bool wasDirectlyInSwitchBody = m_isDirectlyInSwitchBody;
+    m_isDirectlyInSwitchBody = true;
     NodeListBuilder<CSTSwitchCase> cases;
     while (!isAtRegionEnd())
     {
@@ -478,23 +514,23 @@ CSTList<CSTSwitchCase> Parser::parseSwitchCasesToRegionEnd()
         node->statements = finishList(statements);
         cases.add(finishNode(node, start));
     }
-    leaveScope(bodyScope);
+    m_isDirectlyInSwitchBody = wasDirectlyInSwitchBody;
     return finishList(cases);
 }
 
 const CSTSwitchLabel* Parser::parseSwitchLabel(const SyntaxDeclaration* syntaxDeclaration)
 {
     const NodeStart start = beginNode();
-    if (syntaxDeclaration->production == CSTNodeClass::DefaultLabel)
+    if (syntaxDeclaration->nodeClass == CSTNodeClass::DefaultLabel)
     {
         CSTDefaultLabel* node = createNode<CSTDefaultLabel>();
-        node->defaultKeyword = takeToken();
+        node->defaultKeyword = takeKeyword(SyntaxClass::StatementCore);
         node->colon = expectToken(LexemeKind::Colon);
         return finishNode(node, start);
     }
-    SLANG_ASSERT(syntaxDeclaration->production == CSTNodeClass::CaseLabel);
+    SLANG_ASSERT(syntaxDeclaration->nodeClass == CSTNodeClass::CaseLabel);
     CSTCaseLabel* node = createNode<CSTCaseLabel>();
-    node->caseKeyword = takeToken();
+    node->caseKeyword = takeKeyword(SyntaxClass::StatementCore);
     node->pattern = parseMatchingPattern();
     node->colon = expectToken(LexemeKind::Colon);
     return finishNode(node, start);
@@ -504,15 +540,28 @@ const CSTStatement* Parser::parseSwitchLabelStatement(
     const SyntaxDeclaration* syntaxDeclaration,
     const StatementStart& start)
 {
-    // The label stands outside the body of a `switch`, as inside a block of a case. We
-    // report it, and keep it as a statement that holds the label alone, so that the
-    // statements after it are parsed as they would be without it.
+    // A label that stands directly in the body of a `switch` reaches this function
+    // when modifiers or the label of a labeled statement stand before it, as in
+    // `again: case 1:`. The label begins the next case of the body, and what the source
+    // lacks is the statement that the tokens before the label belong to. We report
+    // that, and leave the label for the function that parses the cases.
+    //
+    if (m_isDirectlyInSwitchBody)
+    {
+        reportUnexpectedToken("a statement");
+        return createErrorStatement(start);
+    }
+
+    // Any other label stands in no body of a `switch`, or inside a statement of one,
+    // as in a block of a case. We report it, and keep it as a statement that holds the
+    // label alone, so that the statements after it are parsed as they would be without
+    // it.
     //
     const SourceRange keywordRange = peekToken().getRange();
-    if (syntaxDeclaration->production == CSTNodeClass::DefaultLabel)
-        reportErrorAndGoOn(Diagnostics::DefaultOutsideSwitch{.stmt = keywordRange});
+    if (syntaxDeclaration->nodeClass == CSTNodeClass::DefaultLabel)
+        reportErrorWithoutRecovery(Diagnostics::DefaultOutsideSwitch{.stmt = keywordRange});
     else
-        reportErrorAndGoOn(Diagnostics::CaseOutsideSwitch{.stmt = keywordRange});
+        reportErrorWithoutRecovery(Diagnostics::CaseOutsideSwitch{.stmt = keywordRange});
 
     CSTSwitchLabelStatement* node = createNode<CSTSwitchLabelStatement>();
     node->label = parseSwitchLabel(syntaxDeclaration);
@@ -523,38 +572,39 @@ const CSTStatement* Parser::parseSwitchLabelStatement(
 // # Loops
 //
 
-bool Parser::doesBracketPairHoldSemicolon(TokenIndex openBracket) const
+bool Parser::doesBracketPairAtCursorHoldSemicolon() const
 {
     // An opening bracket without a match holds what follows it in the region.
     //
-    const TokenIndex closeBracket = m_tokenList.matchingBrackets[openBracket];
+    SLANG_ASSERT(LexemeClasses::kOpeningBracket.contains(peekKind()));
+    const TokenIndex closeBracket = m_tokenList.matchingBrackets[m_cursor];
     const TokenIndex end = closeBracket != kNoToken ? closeBracket : m_regionEnd;
 
     // We look only at the tokens that are directly inside the pair. A `;` inside a
     // bracket pair between them, as in a lambda with a block for a body, belongs to
     // that pair.
     //
-    TokenIndex tokenIndex = openBracket + 1;
+    TokenIndex tokenIndex = m_cursor + 1;
     while (tokenIndex < end)
     {
         if (m_tokens[tokenIndex].getKind() == LexemeKind::Semicolon)
             return true;
-        const TokenIndex indexAfterBracketPair = getIndexAfterBracketPair(tokenIndex);
-        tokenIndex = indexAfterBracketPair != kNoToken ? indexAfterBracketPair : tokenIndex + 1;
+        tokenIndex = getIndexAfterTokenOrBracketPair(m_tokenList, tokenIndex);
     }
     return false;
 }
 
 const CSTStatement* Parser::parseForStatement(const StatementStart& start)
 {
-    const TokenIndex forKeyword = takeToken();
+    const TokenIndex forKeyword = takeKeyword(SyntaxClass::StatementCore);
 
     // The two forms of the statement differ in what their parentheses hold, and only
-    // the C-style form has a `;` there. A statement without the `(` has the fields of
-    // neither form, and we keep it as a `for`-`in` statement that lacks them.
+    // the C-style form has a `;` there. A statement without the `(` does not show which
+    // form was meant. We make it a `for`-`in` statement, which then lacks its
+    // parentheses and what they hold.
     //
     const bool isCStyle =
-        isNext(LexemeKind::OpenParenthesis) && doesBracketPairHoldSemicolon(m_cursor);
+        isNext(LexemeKind::OpenParenthesis) && doesBracketPairAtCursorHoldSemicolon();
     if (isCStyle)
         return parseCStyleForStatement(start, forKeyword);
     return parseForInStatement(start, forKeyword);
@@ -566,13 +616,12 @@ const CSTStatement* Parser::parseCStyleForStatement(
 {
     CSTCStyleForStatement* node = createNode<CSTCStyleForStatement>();
     node->forKeyword = forKeyword;
-    node->openParenthesis = takeToken();
+    node->openParenthesis = takeToken(LexemeKind::OpenParenthesis);
     const TokenIndex outerRegionEnd = beginBracketRegion(node->openParenthesis);
 
     // A name that the initializer binds is visible in the rest of the statement.
     //
-    ParseScope loopScope;
-    enterScope(loopScope);
+    LocalScope loopScope(*this);
     if (!isNext(LexemeKind::Semicolon))
         node->initializer = parseForInitializer();
     node->firstSemicolon = expectToken(LexemeKind::Semicolon);
@@ -583,7 +632,6 @@ const CSTStatement* Parser::parseCStyleForStatement(
         node->step = parseForAction();
     node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
     node->body = parseSubStatement();
-    leaveScope(loopScope);
     return finishStatement(node, start);
 }
 
@@ -622,88 +670,82 @@ const CSTStatement* Parser::parseForInStatement(const StatementStart& start, Tok
 {
     CSTForInStatement* node = createNode<CSTForInStatement>();
     node->forKeyword = forKeyword;
-    node->openParenthesis = expectToken(LexemeKind::OpenParenthesis);
-    TokenIndex outerRegionEnd = m_regionEnd;
-    if (node->openParenthesis != kNoToken)
-        outerRegionEnd = beginBracketRegion(node->openParenthesis);
+    const CSTBindingPattern* pattern = nullptr;
+    parseInParentheses(
+        node->openParenthesis,
+        node->closeParenthesis,
+        [&]()
+        {
+            // The variable of the loop is declared by its name alone. A `let` or a
+            // `var` before the name is the habit of another form, so we name the rule
+            // and skip the keyword. The identifier is that keyword only when the token
+            // after it is not the `in` that would make it the name of the variable.
+            //
+            const bool isKeywordBeforePattern =
+                lookUpSyntax(SyntaxClass::ForInitializer) != nullptr &&
+                lookUpSyntax(SyntaxClass::InClause, 1) == nullptr;
+            if (isKeywordBeforePattern)
+            {
+                reportErrorWithoutRecovery(Diagnostics::ForInLoopVariableCannotHaveKeyword{
+                    .keyword = String(peekToken().getSpelling()),
+                    .location = peekToken().getRange()});
+                skipNextToken();
+            }
+            pattern = parseBindingPattern();
+            node->pattern = pattern;
 
-    // The variable of the loop is declared by its name alone. A `let` or a `var` before
-    // the name is the habit of another form, so we name the rule and skip the keyword.
-    // A name to be bound comes first, so the keyword is a keyword only when the token
-    // after it is not the `in` that would make it the name.
-    //
-    const bool isKeywordBeforePattern =
-        lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::ForInitializer) != nullptr &&
-        lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::InClause, 1) == nullptr;
-    if (isKeywordBeforePattern)
-    {
-        reportErrorAndGoOn(Diagnostics::ForInLoopVariableCannotHaveKeyword{
-            .keyword = String(peekToken().getSpelling()),
-            .location = peekToken().getRange()});
-        skipTokensUntil(m_cursor + 1);
-        skipRejectedTokens();
-    }
-    const CSTBindingPattern* pattern = parseBindingPattern();
-    node->pattern = pattern;
-
-    // Only an `in` clause can follow the pattern, so the place is a syntax-only
-    // position.
-    //
-    if (lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::InClause) != nullptr)
-    {
-        const NodeStart clauseStart = beginNode();
-        CSTInClause* inClause = createNode<CSTInClause>();
-        inClause->inKeyword = takeToken();
-        inClause->sequence = parseTerm();
-        node->inClause = finishNode(inClause, clauseStart);
-    }
-    else
-    {
-        node->inClause = createMissingNode<CSTInClause>("'in'");
-    }
-    if (node->openParenthesis != kNoToken)
-        node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
+            if (lookUpSyntax(SyntaxClass::InClause) != nullptr)
+                node->inClause = parseInClause();
+            else
+                node->inClause = createMissingNode<CSTInClause>("'in'");
+        });
 
     // The names of the pattern are visible in the body, and not in the sequence.
     //
-    ParseScope loopScope;
-    enterScope(loopScope);
+    LocalScope loopScope(*this);
     declareNamesOfBindingPattern(pattern);
     node->body = parseSubStatement();
-    leaveScope(loopScope);
     return finishStatement(node, start);
+}
+
+const CSTInClause* Parser::parseInClause()
+{
+    const NodeStart start = beginNode();
+    CSTInClause* node = createNode<CSTInClause>();
+    node->inKeyword = takeKeyword(SyntaxClass::InClause);
+    node->sequence = parseTerm();
+    return finishNode(node, start);
 }
 
 const CSTStatement* Parser::parseWhileStatement(const StatementStart& start)
 {
     CSTWhileStatement* node = createNode<CSTWhileStatement>();
-    node->whileKeyword = takeToken();
+    node->whileKeyword = takeKeyword(SyntaxClass::StatementCore);
 
-    ParseScope conditionScope;
-    enterScope(conditionScope);
+    // A name that the condition binds is visible in the body.
+    //
+    LocalScope conditionScope(*this);
     const CSTConditionClause* condition = parseConditionClause();
     declareNamesOfCondition(condition);
     node->condition = condition;
     node->body = parseSubStatement();
-    leaveScope(conditionScope);
     return finishStatement(node, start);
 }
 
 const CSTStatement* Parser::parseDoStatement(const StatementStart& start)
 {
     // What follows the body decides the class of the node, so we parse the fields that
-    // the two classes share before we create it. The place after the body is a
-    // syntax-only position for the keyword of either clause.
+    // the two classes share before we create it.
     //
-    const TokenIndex doKeyword = takeToken();
+    const TokenIndex doKeyword = takeKeyword(SyntaxClass::StatementCore);
     const CSTStatement* body = parseSubStatement();
-    if (lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::CatchClause) != nullptr)
+    if (lookUpSyntax(SyntaxClass::CatchClause) != nullptr)
     {
         CSTDoCatchStatement* node = createNode<CSTDoCatchStatement>();
         node->doKeyword = doKeyword;
         node->body = body;
         NodeListBuilder<CSTCatchClause> catchClauses;
-        while (lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::CatchClause) != nullptr)
+        while (lookUpSyntax(SyntaxClass::CatchClause) != nullptr)
             catchClauses.add(parseCatchClause());
         node->catchClauses = finishList(catchClauses);
         return finishStatement(node, start);
@@ -712,7 +754,7 @@ const CSTStatement* Parser::parseDoStatement(const StatementStart& start)
     CSTDoWhileStatement* node = createNode<CSTDoWhileStatement>();
     node->doKeyword = doKeyword;
     node->body = body;
-    if (lookUpSyntaxAtSyntaxOnlyPosition(SyntaxClass::DoWhileClause) != nullptr)
+    if (lookUpSyntax(SyntaxClass::DoWhileClause) != nullptr)
         node->whileClause = parseDoWhileClause();
     else
         node->whileClause = createMissingNode<CSTDoWhileClause>("'while' or 'catch'");
@@ -723,23 +765,16 @@ const CSTDoWhileClause* Parser::parseDoWhileClause()
 {
     const NodeStart start = beginNode();
     CSTDoWhileClause* node = createNode<CSTDoWhileClause>();
-    node->whileKeyword = takeToken();
+    node->whileKeyword = takeKeyword(SyntaxClass::DoWhileClause);
 
     // The condition is an expression between parentheses: the loop has run its body
     // by the time it tests the condition, so the condition can bind nothing for it.
     //
-    node->openParenthesis = expectToken(LexemeKind::OpenParenthesis);
-    if (node->openParenthesis != kNoToken)
-    {
-        const TokenIndex outerRegionEnd = beginBracketRegion(node->openParenthesis);
-        node->condition = parseTerm();
-        node->closeParenthesis = endBracketRegion(node->openParenthesis, outerRegionEnd);
-    }
-    else
-    {
-        node->condition = parseTerm();
-    }
-    node->semicolon = expectSemicolonOfStatement();
+    parseInParentheses(
+        node->openParenthesis,
+        node->closeParenthesis,
+        [&]() { node->condition = parseTerm(); });
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishNode(node, start);
 }
 
@@ -747,14 +782,13 @@ const CSTCatchClause* Parser::parseCatchClause()
 {
     const NodeStart start = beginNode();
     CSTCatchClause* node = createNode<CSTCatchClause>();
-    node->catchKeyword = takeToken();
+    node->catchKeyword = takeKeyword(SyntaxClass::CatchClause);
 
     // A `(` after `catch` always opens the parameters clause, so a clause without
     // parameters whose body begins with `(` needs braces. The parameters are visible
     // in the body.
     //
-    ParseScope clauseScope;
-    enterScope(clauseScope);
+    LocalScope clauseScope(*this);
     if (isNext(LexemeKind::OpenParenthesis))
     {
         const CSTParametersClause* parameters = parseParametersClause();
@@ -762,7 +796,6 @@ const CSTCatchClause* Parser::parseCatchClause()
         node->parameters = parameters;
     }
     node->body = parseSubStatement();
-    leaveScope(clauseScope);
     return finishNode(node, start);
 }
 
@@ -773,47 +806,51 @@ const CSTCatchClause* Parser::parseCatchClause()
 const CSTStatement* Parser::parseReturnStatement(const StatementStart& start)
 {
     CSTReturnStatement* node = createNode<CSTReturnStatement>();
-    node->returnKeyword = takeToken();
+    node->returnKeyword = takeKeyword(SyntaxClass::StatementCore);
 
     // A token that can begin no term leaves the statement without a value, so that a
     // statement that lacks only its `;` is reported as that.
     //
     if (canBeginTerm(peekKind()))
         node->value = parseTerm();
-    node->semicolon = expectSemicolonOfStatement();
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishStatement(node, start);
 }
 
 const CSTStatement* Parser::parseBreakStatement(const StatementStart& start)
 {
+    // The label is an identifier, which we take as it is, whatever it spells.
+    //
     CSTBreakStatement* node = createNode<CSTBreakStatement>();
-    node->breakKeyword = takeToken();
+    node->breakKeyword = takeKeyword(SyntaxClass::StatementCore);
     node->label = takeTokenIf(LexemeKind::Identifier);
-    node->semicolon = expectSemicolonOfStatement();
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishStatement(node, start);
 }
 
 const CSTStatement* Parser::parseContinueStatement(const StatementStart& start)
 {
+    // The label is an identifier, which we take as it is, whatever it spells.
+    //
     CSTContinueStatement* node = createNode<CSTContinueStatement>();
-    node->continueKeyword = takeToken();
+    node->continueKeyword = takeKeyword(SyntaxClass::StatementCore);
     node->label = takeTokenIf(LexemeKind::Identifier);
-    node->semicolon = expectSemicolonOfStatement();
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishStatement(node, start);
 }
 
 const CSTStatement* Parser::parseDiscardStatement(const StatementStart& start)
 {
     CSTDiscardStatement* node = createNode<CSTDiscardStatement>();
-    node->discardKeyword = takeToken();
-    node->semicolon = expectSemicolonOfStatement();
+    node->discardKeyword = takeKeyword(SyntaxClass::StatementCore);
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishStatement(node, start);
 }
 
 const CSTStatement* Parser::parseDeferStatement(const StatementStart& start)
 {
     CSTDeferStatement* node = createNode<CSTDeferStatement>();
-    node->deferKeyword = takeToken();
+    node->deferKeyword = takeKeyword(SyntaxClass::StatementCore);
     node->body = parseSubStatement();
     return finishStatement(node, start);
 }
@@ -824,17 +861,17 @@ const CSTStatement* Parser::parseDeferStatement(const StatementStart& start)
 
 const CSTStatement* Parser::parseLabeledStatement(const StatementStart& start)
 {
-    // The caller has seen the identifier and the `:`. The statement after the label is
-    // a statement of the scope around it, so a name that it binds is visible after it.
+    // The statement after the label is a statement of the scope around it, so a name
+    // that it binds is visible after it.
     //
     CSTLabeledStatement* node = createNode<CSTLabeledStatement>();
-    node->label = takeToken();
-    node->colon = takeToken();
+    node->label = takeToken(LexemeKind::Identifier);
+    node->colon = takeToken(LexemeKind::Colon);
     node->statement = parseStatement();
     return finishStatement(node, start);
 }
 
-bool Parser::isDeclarationKeywordInStatementScope()
+bool Parser::doesDeclarationBeginInStatementScope() const
 {
     // The grammar allows no declaration among statements but a binding, which is a
     // statement of its own. A keyword that begins another declaration is also a name
@@ -843,7 +880,15 @@ bool Parser::isDeclarationKeywordInStatementScope()
     //
     if (peekKind(1) != LexemeKind::Identifier)
         return false;
-    return lookUpSyntaxAtMixedPosition(SyntaxClass::DeclarationCore) != nullptr;
+    if (lookUpSyntax(SyntaxClass::DeclarationCore) == nullptr)
+        return false;
+
+    // The start of a statement is a mixed position, so a declaration of the source text
+    // with the name of the keyword makes the identifier an ordinary name. The grammar
+    // has no keyword of this class here, so the decision is no mixed-position use, and
+    // we record none.
+    //
+    return !isNameDeclaredInSourceText(peekToken().getSpelling());
 }
 
 const CSTStatement* Parser::parseDeclarationInStatementScope(const StatementStart& start)
@@ -853,11 +898,10 @@ const CSTStatement* Parser::parseDeclarationInStatementScope(const StatementStar
     //
     StringBuilder declarationPhrase;
     declarationPhrase << "a '" << peekToken().getSpelling() << "' declaration";
-    reportErrorAndGoOn(Diagnostics::DeclNotAllowed{
+    reportErrorWithoutRecovery(Diagnostics::DeclNotAllowed{
         .declType = declarationPhrase.produceString(),
         .location = peekToken().getRange()});
     skipTokensUntil(findDeclarationEnd(m_tokenList, m_cursor, m_regionEnd));
-    skipRejectedTokens();
     return createErrorStatement(start);
 }
 
@@ -872,30 +916,21 @@ const CSTStatement* Parser::parseTermStatement(const StatementStart& start)
     {
         CSTAssignmentStatement* node = createNode<CSTAssignmentStatement>();
         node->assignment = parseAssignmentAfter(term, termStart);
-        node->semicolon = expectSemicolonOfStatement();
+        node->semicolon = takeSemicolonOfStatementOrRecover();
         return finishStatement(node, start);
     }
     CSTExpressionStatement* node = createNode<CSTExpressionStatement>();
     node->expression = term;
-    node->semicolon = expectSemicolonOfStatement();
+    node->semicolon = takeSemicolonOfStatementOrRecover();
     return finishStatement(node, start);
 }
 
 const CSTAssignment* Parser::parseAssignmentAfter(const CSTTerm* target, const NodeStart& start)
 {
-    // The productions make a conditional the target of the assignment, where the
-    // languages that the grammar follows make the assignment part of the last operand
-    // of the conditional, so the conditional needs parentheses.
-    //
-    if (is<CSTConditionalTerm>(target))
-    {
-        reportErrorAndGoOn(Diagnostics::ConditionalNeedsParentheses{
-            .operatorSpelling = String(peekToken().getSpelling()),
-            .location = peekToken().getRange()});
-    }
+    reportConditionalAsTargetIfAny(target);
     CSTAssignment* node = createNode<CSTAssignment>();
     node->target = target;
-    node->equals = takeToken();
+    node->equals = takeToken(LexemeKind::Equals);
     node->value = parseTerm();
     return finishNode(node, start);
 }

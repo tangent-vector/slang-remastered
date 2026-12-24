@@ -28,8 +28,9 @@
 // - `-check-parser <path>...` lexes and parses each file that `-check-lexer` would
 //   check for the same paths, each as a module of one source unit, and checks that the
 //   syntax tree of each file has the properties that `verifySyntaxTree` checks. It
-//   ignores the diagnostics as well, so what the mode shows is that the parser
-//   finishes on any tokens, and that the tree that it builds then accounts for each of
+//   ignores the diagnostics of the lexer and of the parser, for the same reason. A run
+//   therefore shows, for the files that it checked, that the parser finishes on tokens
+//   that do not fit the grammar, and that it builds a tree with those properties from
 //   them.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
@@ -251,7 +252,8 @@ static bool checkLexerOnFile(const String& filePath)
 }
 
 /// Check the syntax tree of the file at `filePath`, for the mode `-check-parser`. Writes
-/// a message to standard error and returns `false` when a check fails.
+/// a message to standard error and returns `false` when the tool cannot read the file,
+/// or when the tree lacks a property that `verifySyntaxTree` checks.
 ///
 static bool checkParserOnFile(const String& filePath)
 {
@@ -275,6 +277,10 @@ static bool checkParserOnFile(const String& filePath)
 
 /// Run a mode that checks files on the paths `paths`, with `checkFile` as the check of
 /// one file. Returns the exit code of the tool.
+///
+/// `checkFile` checks the file at `filePath`. When the file fails the check, or the
+/// function cannot read it, the function writes a message to standard error and
+/// returns `false`. This function only counts the files and the failures.
 ///
 static int checkFiles(const List<String>& paths, bool (*checkFile)(const String& filePath))
 {
@@ -345,14 +351,15 @@ static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& option
         return 1;
     }
 
-    // The dump goes to standard output, and the diagnostics follow it on standard error,
-    // as in the mode `-tokens`.
-    //
     MemoryArena arena(kSyntaxTreeArenaBlockSize);
     const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     StringBuilder dump;
     dumpCSTNode(parsedSourceUnit.tree.root, file.tokenList, options, dump);
     dump << "\n";
+
+    // The dump goes to standard output, and the diagnostics follow it on standard error,
+    // as in the mode `-tokens`.
+    //
     fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
     fwrite(
         file.sink.outputBuffer.getBuffer(),

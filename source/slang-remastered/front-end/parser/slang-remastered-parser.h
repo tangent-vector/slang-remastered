@@ -14,14 +14,15 @@
 namespace SlangRemastered
 {
 
-/// A record that the parser decided, at a mixed position, whether an identifier is a
-/// keyword.
+/// A record of one use of an identifier at a mixed position, and of what the parser
+/// decided there: whether the identifier is a keyword.
 ///
 /// A *mixed position* is a place where the grammar allows a keyword of some syntax class
 /// and an ordinary name alike, such as the start of a statement. The parser decides
 /// there from the source text of the module alone, and so without the names that the
-/// module imports. An imported name can make such a decision ambiguous, and the records
-/// let the compiler find and report those decisions once it has resolved the imports.
+/// module imports. An imported name could change such a decision, and no declaration of
+/// the source text can, so the records hold what a client needs in order to check the
+/// decisions against the imports.
 ///
 struct MixedPositionUse
 {
@@ -65,10 +66,15 @@ struct ParsedSourceUnit
 /// because a name that one of them declares at module scope is visible in the others,
 /// where it can keep an identifier from being a keyword.
 ///
-/// The function accepts every token list: it reports each syntax error to `sink`, which
-/// must not be null, and goes on. The tree of a source unit covers its token list
-/// whatever the tokens are, and `../cst/cst.md` says how a tree represents a syntax
-/// error.
+/// The function accepts every token list: it reports syntax errors to `sink`, which
+/// must not be null, and goes on. It reports one diagnostic for what it takes to be
+/// one error of the source, so an error that follows from an earlier one can have no
+/// diagnostic of its own. The tree of a source unit covers its token list whatever the
+/// tokens are, and `../cst/cst.md` says how a tree represents a syntax error.
+///
+/// The function reports a construct that is nested more deeply than it allows as a
+/// syntax error, and does not parse the tokens of that construct. `parser.md` describes
+/// the two limits.
 ///
 /// The function allocates the nodes of the trees from `arena`. Each tree is valid for as
 /// long as `arena` and as the token list that it was made from.

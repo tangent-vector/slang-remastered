@@ -4,7 +4,7 @@
 ///
 /// This file declares what the parser asks about an operator token: which of the
 /// operators of the grammar of terms its lexeme kind can be, how tightly it binds as an
-/// infix operator, and which other infix operators it can stand beside without
+/// infix operator, and which other infix operators can follow it in a term without
 /// parentheses. The schema `slang-remastered-operator-defs.lua` states those facts, and
 /// the chapter `spec/specification/parsing.md` defines the rules behind them.
 ///
@@ -64,13 +64,15 @@ struct OperatorInfo
     ///
     bool isInfixOperatorOfGroup;
 
-    /// The group of the infix operator, when `isInfixOperatorOfGroup` is true.
+    /// The group of the infix operator, when `isInfixOperatorOfGroup` is true. It is
+    /// `InfixOperatorGroup::Count` otherwise.
     ///
     InfixOperatorGroup infixGroup;
 
     /// The level of the group of the infix operator, when `isInfixOperatorOfGroup` is
     /// true. An operator of a higher level binds more tightly. The levels of the groups
-    /// are the integers from `kLowestInfixGroupLevel` to `kHighestInfixGroupLevel`.
+    /// are the integers from `kLowestInfixGroupLevel` to `kHighestInfixGroupLevel`. It
+    /// is 0, which is the level of no group, otherwise.
     ///
     int infixLevel;
 };
@@ -105,6 +107,6 @@ const OperatorInfo& getOperatorInfo(LexemeKind operatorKind);
 /// operator `Q` of a term `a P b Q c` that has no parentheses. The answer for a pair of
 /// groups can differ from the answer for the same groups in the other order.
 ///
-bool doInfixOperatorsNeedParentheses(InfixOperatorGroup firstGroup, InfixOperatorGroup secondGroup);
+bool doesMixNeedParentheses(InfixOperatorGroup firstGroup, InfixOperatorGroup secondGroup);
 
 } // namespace SlangRemastered

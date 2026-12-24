@@ -1313,7 +1313,7 @@ err(
     "operators need parentheses",
     span {
         loc = "location",
-        message = "'~firstOperator' and '~secondOperator' cannot be mixed without parentheses, because programming languages disagree about which of them applies first",
+        message = "'~firstOperator' and '~secondOperator' cannot follow one another without parentheses, because programming languages disagree about what such a term means",
     }
 )
 
@@ -1338,7 +1338,10 @@ err(
     "empty-declaration",
     20203,
     "empty declaration",
-    span { loc = "location", message = "this ';' ends no declaration; a declaration that ends with '}' takes no ';'" }
+    span {
+        loc = "location",
+        message = "this ';' ends no declaration: the language has no empty declaration, and a declaration that ends with '}' takes no ';' after it",
+    }
 )
 
 err(
@@ -1439,7 +1442,17 @@ err(
     "mixed forms of enum case",
     span {
         loc = "location",
-        message = "the body of an 'enum' is either a list of cases or a body of 'case' declarations, and the first entry of this body chose the other form",
+        message = "the body of an 'enum' is either a list of cases or a body of declarations, and the first entry of this body chose the other form",
+    }
+)
+
+err(
+    "nesting-too-deep",
+    20216,
+    "nesting too deep",
+    span {
+        loc = "location",
+        message = "the construct that this token begins or continues is nested too deeply, or continues too long a chain of operators, for the compiler to parse it",
     }
 )
 
@@ -1450,6 +1463,16 @@ err(
     span {
         loc = "location",
         message = "a conditional needs parentheses to be the left operand of '~operatorSpelling', because programming languages disagree about what the operator applies to",
+    }
+)
+
+err(
+    "one-element-tuple-pattern",
+    20218,
+    "tuple pattern of one element",
+    span {
+        loc = "location",
+        message = "a tuple pattern has two or more elements, and a pattern that is not a tuple pattern takes no parentheses",
     }
 )
 

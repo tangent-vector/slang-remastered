@@ -6,17 +6,17 @@
 //
 // # The Parser
 //
-// This file and the three files beside it whose names begin with
+// This file and the four files beside it whose names begin with
 // `slang-remastered-parser-` implement the parser of the remastered front end. The
 // parser turns the token list of a source unit into a concrete syntax tree, by the
 // grammar of the chapter on syntactic structure of the specification,
 // `spec/specification/parsing.md`. `parser.md` describes the approach, and this comment
 // describes how the implementation carries it out.
 //
-// The parser is a recursive-descent parser: the class `Parser` has a function for each
-// nonterminal of the grammar that has a structure of its own, which takes the tokens of
-// that nonterminal from the token list and returns a node. The functions are spread
-// over the files by the part of the grammar that they parse:
+// The parser is a recursive-descent parser. The functions of the class `Parser` follow
+// the nonterminals of the grammar: a function that parses a nonterminal takes the
+// tokens of that nonterminal from the token list and returns a node. The functions are
+// spread over the files by the part of the grammar that they parse:
 //
 // - This file holds what every such function uses, and the function for a source unit.
 // - `slang-remastered-parser-declarations.cpp` holds the functions for declarations and
@@ -30,13 +30,15 @@
 //
 // - **Regions.** The lexer has matched the brackets of the source unit before the
 //   parser runs, and the rule for where a declaration ends reads only the brackets and
-//   two other kinds of token. The parser therefore knows the extent of a bracketed
-//   construct, and of a declaration, before it parses the construct. It makes that
-//   extent the *region* while it parses the construct, and a parsing function takes no
-//   token from outside the region. A syntax error inside a construct thus costs at most
-//   that construct.
+//   two other kinds of token. The parser therefore knows where a bracketed construct
+//   ends, and where a declaration ends, before it parses the construct. It makes the
+//   tokens of the construct the *region* while it parses the construct, and a parsing
+//   function takes no token from outside the region. A syntax error between two
+//   brackets thus changes nothing in how the parser reads the tokens after the closing
+//   bracket, and a syntax error inside a declaration does not change where the parser
+//   takes the declaration to end.
 // - **Errors.** The parser accepts every token list. Where the tokens do not fit the
-//   grammar, it reports the error, leaves a mark in the tree, and goes on.
+//   grammar, it records the error, leaves a mark in the tree, and goes on.
 // - **Nodes.** A parsing function creates its node, fills in the fields in the order of
 //   the tokens, and finishes the node, which sets the tokens and the flags of the node.
 // - **Keywords and scopes.** The language reserves no word. The parser decides whether
@@ -54,13 +56,30 @@ namespace SlangRemastered
 // A declaration scope is parsed in two passes. The first pass, which the functions of
 // this section carry out, divides the tokens of the scope into declarations, and reads
 // from the head of each the name that the declaration adds to the scope. The second
-// pass parses each declaration in full, with every name of the scope known, which is
-// what lets a declaration refer to one that stands after it.
+// pass parses each declaration in full, with every name of the scope known. It needs
+// those names because a name that the scope declares hides a keyword of the same
+// spelling in the whole scope, and so also in a declaration that stands before the
+// one that declares the name.
 //
 // The first pass creates no node and takes no token, so no token is parsed twice. It
 // needs only the token list, so its functions are not members of `Parser`, and
 // `parseModule` can run it over every source unit of a module before it parses any.
 //
+// The two passes have to divide a scope into the same declarations, and to find the
+// same name in each. The second pass skips a rejected token wherever it meets one, so
+// the first pass steps over the rejected tokens as well.
+//
+
+/// Assert that `tokenList` has the form that `lexSourceUnit` promises: it ends with the
+/// end-of-source-unit token, and it has the bracket structure of every token.
+///
+static void assertTokenListIsComplete(const TokenList& tokenList)
+{
+    const List<Token>& tokens = tokenList.tokens;
+    SLANG_RELEASE_ASSERT(tokens.getCount() > 0);
+    SLANG_RELEASE_ASSERT(tokens.getLast().getKind() == LexemeKind::EndOfSourceUnit);
+    SLANG_RELEASE_ASSERT(tokenList.matchingBrackets.getCount() == tokens.getCount());
+}
 
 bool isRejectedToken(const TokenList& tokenList, TokenIndex tokenIndex)
 {
@@ -70,6 +89,26 @@ bool isRejectedToken(const TokenList& tokenList, TokenIndex tokenIndex)
         return true;
     return LexemeClasses::kClosingBracket.contains(kind) &&
            tokenList.matchingBrackets[tokenIndex] == kNoToken;
+}
+
+TokenIndex findNextAcceptedToken(const TokenList& tokenList, TokenIndex begin, TokenIndex end)
+{
+    TokenIndex tokenIndex = begin;
+    while (tokenIndex < end && isRejectedToken(tokenList, tokenIndex))
+        ++tokenIndex;
+    return tokenIndex < end ? tokenIndex : end;
+}
+
+TokenIndex getIndexAfterTokenOrBracketPair(const TokenList& tokenList, TokenIndex tokenIndex)
+{
+    // An opening bracket that the lexer found no match for opens no pair, and the
+    // tokens after it are directly in the sequence that the bracket is in.
+    //
+    const LexemeKind kind = tokenList.tokens[tokenIndex].getKind();
+    const TokenIndex matchingBracket = tokenList.matchingBrackets[tokenIndex];
+    if (LexemeClasses::kOpeningBracket.contains(kind) && matchingBracket != kNoToken)
+        return matchingBracket + 1;
+    return tokenIndex + 1;
 }
 
 void declareName(const TokenList& tokenList, TokenIndex nameToken, ParseScope& scope)
@@ -97,7 +136,7 @@ TokenIndex findDeclarationEnd(const TokenList& tokenList, TokenIndex begin, Toke
     // in it comes before that `{`. After an `=`, a brace belongs to the initial value,
     // and the declaration runs on to its `;`. A token is directly in the declaration
     // when it is inside no bracket pair of it, so we pass over each bracket pair in one
-    // step, from the opening bracket to the token after its match.
+    // step.
     //
     bool hasSeenEquals = false;
     TokenIndex tokenIndex = begin;
@@ -109,20 +148,16 @@ TokenIndex findDeclarationEnd(const TokenList& tokenList, TokenIndex begin, Toke
         if (kind == LexemeKind::Equals)
             hasSeenEquals = true;
 
-        // An opening bracket that the lexer found no match for opens no pair, and the
-        // tokens after it are directly in the declaration.
+        // A `{` that the lexer found no match for opens no body, and the declaration
+        // runs on past it.
         //
-        const TokenIndex matchingBracket = tokenList.matchingBrackets[tokenIndex];
-        const bool opensBracketPair =
-            LexemeClasses::kOpeningBracket.contains(kind) && matchingBracket != kNoToken;
-        if (!opensBracketPair)
-        {
-            ++tokenIndex;
-            continue;
-        }
-        if (kind == LexemeKind::OpenCurlyBrace && !hasSeenEquals)
-            return matchingBracket + 1;
-        tokenIndex = matchingBracket + 1;
+        const TokenIndex indexAfterBracketPair =
+            getIndexAfterTokenOrBracketPair(tokenList, tokenIndex);
+        const bool opensBody = kind == LexemeKind::OpenCurlyBrace &&
+                               tokenList.matchingBrackets[tokenIndex] != kNoToken;
+        if (opensBody && !hasSeenEquals)
+            return indexAfterBracketPair;
+        tokenIndex = indexAfterBracketPair;
     }
 
     // The declaration has neither a `;` nor a body, so it runs to the end of the scope.
@@ -132,50 +167,65 @@ TokenIndex findDeclarationEnd(const TokenList& tokenList, TokenIndex begin, Toke
 }
 
 /// Get the index of the first token of the declaration between `begin` and `end` that
-/// is not part of a modifier.
+/// is neither a rejected token nor part of a modifier. Returns `end` when the
+/// declaration has no such token.
 ///
 static TokenIndex findTokenAfterModifiers(
     const TokenList& tokenList,
     TokenIndex begin,
     TokenIndex end)
 {
-    // A modifier is an attribute, which is a bracket pair, a rate modifier, which is an
-    // `@` and a name, or a keyword of the syntax class `Modifier`. The start of a
-    // declaration is a syntax-only position, so the lookup of the keyword needs no
-    // scope.
+    // A modifier is an attribute, a rate modifier, or a keyword of the syntax class
+    // `Modifier`. The start of a declaration is a syntax-only position, so the lookup
+    // of the keyword needs no scope. We read each modifier as `Parser::parseModifiers`
+    // does when its context is a declaration.
     //
-    TokenIndex tokenIndex = begin;
+    TokenIndex tokenIndex = findNextAcceptedToken(tokenList, begin, end);
     while (tokenIndex < end)
     {
         const Token& token = tokenList.tokens[tokenIndex];
         const LexemeKind kind = token.getKind();
-        const TokenIndex matchingBracket = tokenList.matchingBrackets[tokenIndex];
-        if (kind == LexemeKind::OpenSquareBracket && matchingBracket != kNoToken)
+        TokenIndex indexAfterModifier = tokenIndex + 1;
+        if (kind == LexemeKind::OpenSquareBracket)
         {
-            tokenIndex = matchingBracket + 1;
-            continue;
+            // An attribute is a bracket pair. A `[` that the lexer found no match for
+            // holds every token that follows it in the declaration.
+            //
+            const TokenIndex matchingBracket = tokenList.matchingBrackets[tokenIndex];
+            indexAfterModifier = matchingBracket != kNoToken ? matchingBracket + 1 : end;
         }
-        if (kind == LexemeKind::At)
+        else if (kind == LexemeKind::At)
         {
-            tokenIndex += 2;
-            continue;
+            // A rate modifier is an `@` and the identifier after it, when one follows.
+            //
+            const TokenIndex nameIndex = findNextAcceptedToken(tokenList, tokenIndex + 1, end);
+            const bool hasName =
+                nameIndex < end && tokenList.tokens[nameIndex].getKind() == LexemeKind::Identifier;
+            if (hasName)
+                indexAfterModifier = nameIndex + 1;
         }
-        const bool isKeywordModifier =
-            kind == LexemeKind::Identifier &&
-            findSyntaxDeclaration(token.getSpelling(), SyntaxClass::Modifier) != nullptr;
-        if (!isKeywordModifier)
-            break;
-        ++tokenIndex;
+        else
+        {
+            const bool isKeywordModifier =
+                kind == LexemeKind::Identifier &&
+                findSyntaxDeclaration(token.getSpelling(), SyntaxClass::Modifier) != nullptr;
+            if (!isKeywordModifier)
+                break;
+        }
+        tokenIndex = findNextAcceptedToken(tokenList, indexAfterModifier, end);
     }
     return tokenIndex;
 }
 
-/// Does a declaration whose keyword begins the production `production` add the
-/// identifier after the keyword to its declaration scope?
+/// Does a declaration whose keyword begins the production of the node class `nodeClass`
+/// add the identifier after the keyword to its declaration scope?
 ///
-static bool doesDeclarationAddNameAfterKeyword(CSTNodeClass production)
+/// `nodeClass` must be the node class of a syntax declaration of the syntax class
+/// `DeclarationCore`.
+///
+static bool doesDeclarationAddNameAfterKeyword(CSTNodeClass nodeClass)
 {
-    switch (production)
+    switch (nodeClass)
     {
     case CSTNodeClass::FunctionDeclaration:
     case CSTNodeClass::EntryPointDeclaration:
@@ -193,9 +243,52 @@ static bool doesDeclarationAddNameAfterKeyword(CSTNodeClass production)
     // A constructor and a subscript add a name that the source does not write, and an
     // extension adds none.
     //
+    case CSTNodeClass::ConstructorDeclaration:
+    case CSTNodeClass::SubscriptDeclaration:
+    case CSTNodeClass::ExtensionDeclaration:
+        return false;
+
     default:
+        SLANG_RELEASE_ASSERT(!"a keyword that begins a declaration has an unknown node class");
         return false;
     }
+}
+
+/// Add to `scope` the name that the declaration between `begin` and `end` adds to its
+/// declaration scope, when it adds one.
+///
+static void declareNameOfDeclaration(
+    const TokenList& tokenList,
+    TokenIndex begin,
+    TokenIndex end,
+    ParseScope& scope)
+{
+    // The head of a declaration is its modifiers and then its keyword, which is a
+    // keyword of the syntax class `DeclarationCore`. A declaration that has no such
+    // keyword is a syntax error, which the second pass reports, and adds no name. The
+    // keywords of the head of a source unit are of another class, and add no name
+    // either.
+    //
+    const TokenIndex keywordIndex = findTokenAfterModifiers(tokenList, begin, end);
+    if (keywordIndex >= end)
+        return;
+    const Token& keywordToken = tokenList.tokens[keywordIndex];
+    if (keywordToken.getKind() != LexemeKind::Identifier)
+        return;
+    const SyntaxDeclaration* syntaxDeclaration =
+        findSyntaxDeclaration(keywordToken.getSpelling(), SyntaxClass::DeclarationCore);
+    if (syntaxDeclaration == nullptr)
+        return;
+    if (!doesDeclarationAddNameAfterKeyword(syntaxDeclaration->nodeClass))
+        return;
+
+    // The name is the token after the keyword. `declareName` adds nothing for a token
+    // that is no identifier, such as the operator that names a function.
+    //
+    const TokenIndex nameIndex = findNextAcceptedToken(tokenList, keywordIndex + 1, end);
+    if (nameIndex >= end)
+        return;
+    declareName(tokenList, nameIndex, scope);
 }
 
 void declareNamesOfDeclarations(
@@ -204,45 +297,15 @@ void declareNamesOfDeclarations(
     TokenIndex scopeEnd,
     ParseScope& scope)
 {
-    TokenIndex declarationBegin = begin;
+    // A declaration begins at the first token after the declaration before it that is
+    // not rejected, which is where the second pass begins it.
+    //
+    TokenIndex declarationBegin = findNextAcceptedToken(tokenList, begin, scopeEnd);
     while (declarationBegin < scopeEnd)
     {
-        // The second pass skips a rejected token wherever it meets one, so a declaration
-        // begins at the first token after the declaration before it that is not
-        // rejected. We begin each declaration at the same token, so that both passes
-        // divide the scope into the same declarations.
-        //
-        if (isRejectedToken(tokenList, declarationBegin))
-        {
-            ++declarationBegin;
-            continue;
-        }
         const TokenIndex declarationEnd = findDeclarationEnd(tokenList, declarationBegin, scopeEnd);
-
-        // The head of a declaration is its modifiers and then its keyword, which is a
-        // keyword of the syntax class `DeclarationCore`. A declaration that has no such
-        // keyword is a syntax error, which the second pass reports, and adds no name.
-        // The keywords of the head of a source unit add no name either.
-        //
-        const TokenIndex keywordIndex =
-            findTokenAfterModifiers(tokenList, declarationBegin, declarationEnd);
-        const TokenIndex nameIndex = keywordIndex + 1;
-        if (nameIndex < declarationEnd)
-        {
-            const Token& keywordToken = tokenList.tokens[keywordIndex];
-            const SyntaxDeclaration* syntaxDeclaration = nullptr;
-            if (keywordToken.getKind() == LexemeKind::Identifier)
-            {
-                syntaxDeclaration =
-                    findSyntaxDeclaration(keywordToken.getSpelling(), SyntaxClass::DeclarationCore);
-            }
-            if (syntaxDeclaration != nullptr &&
-                doesDeclarationAddNameAfterKeyword(syntaxDeclaration->production))
-            {
-                declareName(tokenList, nameIndex, scope);
-            }
-        }
-        declarationBegin = declarationEnd;
+        declareNameOfDeclaration(tokenList, declarationBegin, declarationEnd, scope);
+        declarationBegin = findNextAcceptedToken(tokenList, declarationEnd, scopeEnd);
     }
 }
 
@@ -252,7 +315,7 @@ void declareNamesOfDeclarations(
 
 Parser::Parser(
     const TokenList& tokenList,
-    ParseScope& moduleScope,
+    const ParseScope& moduleScope,
     MemoryArena& arena,
     DiagnosticSink* sink)
     : m_tokenList(tokenList)
@@ -260,23 +323,34 @@ Parser::Parser(
     , m_arena(arena)
     , m_sink(sink)
     , m_endOfSourceUnit(tokenList.tokens.getCount() - 1)
-    , m_scope(&moduleScope)
+    , m_scope(&m_sourceUnitScope)
 {
-    // `lexSourceUnit` promises a list that ends with the end-of-source-unit token, and
-    // that has the bracket structure of every token.
-    //
-    SLANG_RELEASE_ASSERT(m_tokens.getCount() > 0);
-    SLANG_RELEASE_ASSERT(m_tokens.getLast().getKind() == LexemeKind::EndOfSourceUnit);
-    SLANG_RELEASE_ASSERT(tokenList.matchingBrackets.getCount() == m_tokens.getCount());
+    assertTokenListIsComplete(tokenList);
     SLANG_RELEASE_ASSERT(sink != nullptr);
+    m_sourceUnitScope.outer = &moduleScope;
+}
+
+TokenIndex Parser::getIndexOfTokenAhead(Index offset) const
+{
+    SLANG_ASSERT(offset >= 0);
+    if (isAtRegionEnd())
+        return m_regionEnd;
+
+    // The next token is not rejected, and each step goes on to the next token that is
+    // not rejected, as the parser will when it takes the tokens between.
+    //
+    TokenIndex tokenIndex = m_cursor;
+    for (Index step = 0; step < offset && tokenIndex < m_regionEnd; ++step)
+        tokenIndex = findNextAcceptedToken(m_tokenList, tokenIndex + 1, m_regionEnd);
+    return tokenIndex;
 }
 
 const Token& Parser::peekToken(Index offset) const
 {
-    SLANG_ASSERT(offset >= 0);
-    if (isRegionEndAt(offset))
+    const TokenIndex tokenIndex = getIndexOfTokenAhead(offset);
+    if (tokenIndex >= m_regionEnd)
         return m_tokens[m_endOfSourceUnit];
-    return m_tokens[m_cursor + offset];
+    return m_tokens[tokenIndex];
 }
 
 TokenIndex Parser::takeToken()
@@ -292,9 +366,27 @@ TokenIndex Parser::takeToken()
     return tokenIndex;
 }
 
+TokenIndex Parser::takeToken(LexemeKind kind)
+{
+    SLANG_ASSERT(isNext(kind));
+    SLANG_UNUSED(kind);
+    return takeToken();
+}
+
+TokenIndex Parser::takeKeyword(SyntaxClass syntaxClass)
+{
+    SLANG_ASSERT(lookUpSyntax(syntaxClass) != nullptr);
+    SLANG_UNUSED(syntaxClass);
+    return takeToken();
+}
+
 TokenIndex Parser::takeTokenIf(LexemeKind kind)
 {
-    if (!isNext(kind) || isAtRegionEnd())
+    // Past the end of the region, `isNext` sees the end-of-source-unit token, so a
+    // token of any other kind that it finds is a token of the region.
+    //
+    SLANG_ASSERT(kind != LexemeKind::EndOfSourceUnit);
+    if (!isNext(kind))
         return kNoToken;
     return takeToken();
 }
@@ -307,34 +399,9 @@ TokenIndex Parser::expectToken(LexemeKind kind)
     return tokenIndex;
 }
 
-void Parser::skipRejectedTokens()
+void Parser::moveCursorOverSkippedTokens(TokenIndex end)
 {
-    // The lexer has reported an invalid token, and a closing bracket that matches no
-    // opening bracket, so we skip both without another diagnostic. No production takes
-    // a `$` or a `$$`, which we report here, so that a parsing function never meets
-    // one.
-    //
-    while (!isAtRegionEnd() && isRejectedToken(m_tokenList, m_cursor))
-    {
-        const Token& token = m_tokens[m_cursor];
-        const LexemeKind kind = token.getKind();
-        const bool isDollarSign = kind == LexemeKind::Dollar || kind == LexemeKind::DollarDollar;
-        ++m_errorCount;
-        if (isDollarSign && !m_isRecovering)
-        {
-            m_sink->diagnose(Diagnostics::DollarSignNotAllowed{
-                .token = String(token.getSpelling()),
-                .location = token.getRange()});
-        }
-        skipTokensUntil(m_cursor + 1);
-    }
-}
-
-void Parser::skipTokensUntil(TokenIndex end)
-{
-    SLANG_ASSERT(end <= m_regionEnd);
-    if (end <= m_cursor)
-        return;
+    SLANG_ASSERT(end > m_cursor && end <= m_regionEnd);
 
     // A skipped range that directly follows the last one extends it, so that the list
     // holds no two ranges that touch.
@@ -350,6 +417,53 @@ void Parser::skipTokensUntil(TokenIndex end)
     m_cursor = end;
 }
 
+void Parser::skipRejectedTokens()
+{
+    // When the cursor has moved since this function last left it, the parser has taken
+    // a token, or skipped tokens as part of a construct, and the cursor stands after
+    // the last of those tokens. The rejected tokens that we skip from here on stand
+    // after that token, and are no part of a node that ends with it. When the cursor
+    // has not moved, as when a region has just been widened, the rejected tokens that
+    // we skip add to the ones that this function skipped last.
+    //
+    if (m_cursor != m_cursorAfterRejectedTokens)
+    {
+        m_endOfParsedTokens = m_cursor;
+        m_errorCountOfTrailingRejectedTokens = 0;
+    }
+
+    // The lexer has reported an invalid token, and a closing bracket that matches no
+    // opening bracket, so we skip both without another diagnostic. No production takes
+    // a `$` or a `$$`, which we report here, so that a parsing function never meets
+    // one.
+    //
+    while (!isAtRegionEnd() && isRejectedToken(m_tokenList, m_cursor))
+    {
+        const Token& token = m_tokens[m_cursor];
+        const LexemeKind kind = token.getKind();
+        const bool isDollarSign = kind == LexemeKind::Dollar || kind == LexemeKind::DollarDollar;
+        ++m_errorCount;
+        ++m_errorCountOfTrailingRejectedTokens;
+        if (isDollarSign && !m_isRecovering)
+        {
+            m_sink->diagnose(Diagnostics::DollarSignNotAllowed{
+                .token = String(token.getSpelling()),
+                .location = token.getRange()});
+        }
+        moveCursorOverSkippedTokens(m_cursor + 1);
+    }
+    m_cursorAfterRejectedTokens = m_cursor;
+}
+
+void Parser::skipTokensUntil(TokenIndex end)
+{
+    SLANG_ASSERT(end <= m_regionEnd);
+    if (end <= m_cursor)
+        return;
+    moveCursorOverSkippedTokens(end);
+    skipRejectedTokens();
+}
+
 void Parser::skipRestOfRegion()
 {
     if (isAtRegionEnd())
@@ -360,19 +474,19 @@ void Parser::skipRestOfRegion()
 
 TokenIndex Parser::beginRegion(TokenIndex regionEnd)
 {
+    // Narrowing the region uncovers no token, so the next token is still a token that
+    // is not rejected, or the end of the region.
+    //
     SLANG_ASSERT(regionEnd >= m_cursor && regionEnd <= m_regionEnd);
     const TokenIndex outerRegionEnd = m_regionEnd;
     m_regionEnd = regionEnd;
-
-    // The cursor can stand at the end of the outer region's last skipped tokens, so the
-    // token at the cursor has not been looked at as a token of this region.
-    //
-    skipRejectedTokens();
     return outerRegionEnd;
 }
 
 void Parser::endRegion(TokenIndex outerRegionEnd)
 {
+    // Widening the region uncovers the token after it, which can be a rejected token.
+    //
     skipRestOfRegion();
     m_regionEnd = outerRegionEnd;
     skipRejectedTokens();
@@ -415,28 +529,33 @@ TokenIndex Parser::endBracketRegion(TokenIndex openBracket, TokenIndex outerRegi
     return closeBracket;
 }
 
-TokenIndex Parser::getIndexAfterBracketPair(TokenIndex openBracket) const
+TokenIndex Parser::findTokenAfterBracketPairAtCursor() const
 {
-    const LexemeKind kind = m_tokens[openBracket].getKind();
-    const TokenIndex closeBracket = m_tokenList.matchingBrackets[openBracket];
+    if (isAtRegionEnd())
+        return kNoToken;
+    const LexemeKind kind = m_tokens[m_cursor].getKind();
+    const TokenIndex closeBracket = m_tokenList.matchingBrackets[m_cursor];
     if (!LexemeClasses::kOpeningBracket.contains(kind) || closeBracket == kNoToken)
         return kNoToken;
-    return closeBracket + 1;
+
+    // The parser skips the rejected tokens after the closing bracket when it takes the
+    // bracket, so the token that it will find there is the first that is not rejected.
+    //
+    const TokenIndex tokenIndex = findNextAcceptedToken(m_tokenList, closeBracket + 1, m_regionEnd);
+    return tokenIndex < m_regionEnd ? tokenIndex : kNoToken;
 }
 
 TokenIndex Parser::findNextCommaOrRegionEnd() const
 {
+    // A comma inside a bracket pair belongs to a list of that pair, so we pass over
+    // each pair in one step.
+    //
     TokenIndex tokenIndex = m_cursor;
     while (tokenIndex < m_regionEnd)
     {
         if (m_tokens[tokenIndex].getKind() == LexemeKind::Comma)
             return tokenIndex;
-
-        // A comma inside a bracket pair belongs to a list of that pair, so we pass over
-        // the pair in one step.
-        //
-        const TokenIndex indexAfterBracketPair = getIndexAfterBracketPair(tokenIndex);
-        tokenIndex = indexAfterBracketPair != kNoToken ? indexAfterBracketPair : tokenIndex + 1;
+        tokenIndex = getIndexAfterTokenOrBracketPair(m_tokenList, tokenIndex);
     }
     return m_regionEnd;
 }
@@ -444,22 +563,33 @@ TokenIndex Parser::findNextCommaOrRegionEnd() const
 //
 // # Errors
 //
-// A syntax error leaves one of three marks in the tree, which `../cst/cst.md`
-// describes: a field without its token, an error node or a missing node, or a skipped
-// range. Whatever the mark, the parser counts the error in `m_errorCount`, from which
-// `finishNode` tells whether a node contains an error.
+// A syntax error leaves one or more marks in the tree, which `../cst/cst.md` lists,
+// such as a field without its token, an error node, or a skipped range. Whatever the
+// marks, the parser counts the error in `m_errorCount`, from which `finishNode` tells
+// whether a node contains an error.
 //
 // One error of the source should get one diagnostic. After the parser has reported an
 // error, the tokens that follow often fit no production, through no further fault of
-// the source. The parser is therefore *recovering* from the time it reports an error
-// until it takes a token, and it reports nothing while it is recovering.
+// the source. The parser is therefore *recovering* from the time that `reportError`
+// records an error, and it reports nothing while it is recovering. A recovery ends in
+// one of two ways:
+//
+// - The parser takes a token, other than the closing bracket of a region. A token that
+//   a production takes shows that the parser has found its place in the grammar again.
+// - The parser begins the next declaration of a declaration scope, or the next accessor
+//   of an accessor body. The extent of such a construct does not depend on what came
+//   before it, so the parser reads it as it would without the earlier error.
+//
+// An error of which the parser knows what the tokens after it are starts no recovery:
+// `reportErrorWithoutRecovery` records it.
 //
 
 String Parser::describeToken(TokenIndex tokenIndex) const
 {
-    // The description of a kind with a fixed spelling is that spelling between
-    // apostrophes, which names the token fully. For any other kind we add the spelling
-    // of the token, except for the end of a source unit, whose spelling is empty.
+    // A description that begins with an apostrophe is the fixed spelling of the kind
+    // between apostrophes, which names the token fully. To any other description we
+    // add the spelling of the token, except for the end of a source unit, whose
+    // spelling is empty.
     //
     const Token& token = m_tokens[tokenIndex];
     const char* kindDescription = getLexemeKindDescription(token.getKind());
@@ -479,8 +609,8 @@ void Parser::reportUnexpectedToken(const char* expected)
     //
     const Token& actualToken = m_tokens[m_cursor];
 
-    // An `=` directly after a term is an attempt to assign where only an expression can
-    // stand, which has a diagnostic of its own.
+    // An `=` directly after a term that is not a type is an attempt to assign where
+    // only an expression can stand, which has a diagnostic of its own.
     //
     if (actualToken.getKind() == LexemeKind::Equals && m_cursor == m_endOfLastTerm)
     {
@@ -501,6 +631,59 @@ void Parser::reportUnexpectedToken(const char* expected)
         .location = actualToken.getRange()});
 }
 
+void Parser::reportNestingTooDeep()
+{
+    // The parser cannot go on with the construct, and it cannot tell where the
+    // construct ends, so it gives up the rest of the region. The functions that called
+    // down to this place find the region at its end, and each returns what it has.
+    //
+    reportError(Diagnostics::NestingTooDeep{.location = m_tokens[m_cursor].getRange()});
+    skipTokensUntil(m_regionEnd);
+}
+
+//
+// # Nodes
+//
+// The header defines the functions that create and finish a node, which are templates.
+// This section holds how the parser works out the height of each node that it finishes,
+// which the limit `kMaxHeightOfOperand` needs.
+//
+
+void Parser::recordHeightOfFinishedNode(const CSTNode* node)
+{
+    // The height of a node is one more than the greatest height of its children. The
+    // parser finishes the children of a node before the node, and after the place
+    // where the node begins, so no child begins before the first token of the node. A
+    // finished node that is no child of the node is a node that ended before the node
+    // began. Such a node begins before the first token of the node, unless it is empty
+    // and stands just there. We count such an empty node as a child, which can only
+    // make the height that we work out greater than the height of the node.
+    //
+    // `m_heightsOfParentlessNodes` therefore holds the children of the node at its
+    // end: they are the entries that begin at or after the first token of the node. We
+    // replace them by one entry for the node.
+    //
+    Index height = 1;
+    while (m_heightsOfParentlessNodes.getCount() > 0)
+    {
+        const FinishedNodeHeight& last = m_heightsOfParentlessNodes.getLast();
+        if (last.firstToken < node->firstToken)
+            break;
+        if (last.height >= height)
+            height = last.height + 1;
+        m_heightsOfParentlessNodes.removeLast();
+    }
+    m_heightsOfParentlessNodes.add(FinishedNodeHeight{node->firstToken, height});
+    m_lastFinishedNode = node;
+}
+
+bool Parser::isTooHighForFurtherOperator(const CSTNode* operand) const
+{
+    SLANG_ASSERT(operand == m_lastFinishedNode);
+    SLANG_UNUSED(operand);
+    return m_heightsOfParentlessNodes.getLast().height >= kMaxHeightOfOperand;
+}
+
 //
 // # Keywords and Scopes
 //
@@ -510,15 +693,12 @@ void Parser::reportUnexpectedToken(const char* expected)
 // the same name in the source text hides the syntax declaration, and the parser finds
 // such a declaration in the chain of `ParseScope` objects that begins at `m_scope`.
 //
-// A parsing function that parses a construct with a scope creates a `ParseScope` as a
-// local variable, enters it, and leaves it when the scope ends. A function that parses
-// something that binds a name adds the name to the innermost scope at the point from
-// which the name is visible.
+// A parsing function that parses a construct with a scope has a `LocalScope` as a
+// local variable. A function that parses something that binds a name adds the name to
+// the innermost scope at the point from which the name is visible.
 //
 
-const SyntaxDeclaration* Parser::lookUpSyntaxAtSyntaxOnlyPosition(
-    SyntaxClass syntaxClass,
-    Index offset) const
+const SyntaxDeclaration* Parser::lookUpSyntax(SyntaxClass syntaxClass, Index offset) const
 {
     const Token& token = peekToken(offset);
     if (token.getKind() != LexemeKind::Identifier)
@@ -528,7 +708,7 @@ const SyntaxDeclaration* Parser::lookUpSyntaxAtSyntaxOnlyPosition(
 
 const SyntaxDeclaration* Parser::lookUpSyntaxAtMixedPosition(SyntaxClass syntaxClass)
 {
-    const SyntaxDeclaration* syntaxDeclaration = lookUpSyntaxAtSyntaxOnlyPosition(syntaxClass);
+    const SyntaxDeclaration* syntaxDeclaration = lookUpSyntax(syntaxClass);
     if (syntaxDeclaration == nullptr)
         return nullptr;
 
@@ -540,11 +720,22 @@ const SyntaxDeclaration* Parser::lookUpSyntaxAtMixedPosition(SyntaxClass syntaxC
 
     // Two parsing functions can look the same token up for the same class, as the
     // function for a `switch` body and the function for a statement do, and the
-    // decision needs one record.
+    // decision needs one record. The cursor never moves backward, so the records of
+    // the token at the cursor are the last records, and we look for one of this class
+    // among them.
     //
-    const bool isRecorded = m_mixedPositionUses.getCount() > 0 &&
-                            m_mixedPositionUses.getLast().token == m_cursor &&
-                            m_mixedPositionUses.getLast().syntaxClass == syntaxClass;
+    bool isRecorded = false;
+    for (Index index = m_mixedPositionUses.getCount() - 1; index >= 0; --index)
+    {
+        const MixedPositionUse& use = m_mixedPositionUses[index];
+        if (use.token != m_cursor)
+            break;
+        if (use.syntaxClass == syntaxClass)
+        {
+            isRecorded = true;
+            break;
+        }
+    }
     if (!isRecorded)
         m_mixedPositionUses.add(MixedPositionUse{m_cursor, syntaxClass, isKeyword});
 
@@ -553,6 +744,7 @@ const SyntaxDeclaration* Parser::lookUpSyntaxAtMixedPosition(SyntaxClass syntaxC
 
 bool Parser::isNameDeclaredInSourceText(UnownedStringSlice name) const
 {
+    SLANG_ASSERT(hasSyntaxDeclarationWithName(name));
     for (const ParseScope* scope = m_scope; scope != nullptr; scope = scope->outer)
     {
         for (const UnownedStringSlice& declaredName : scope->names)
@@ -564,20 +756,9 @@ bool Parser::isNameDeclaredInSourceText(UnownedStringSlice name) const
     return false;
 }
 
-void Parser::enterScope(ParseScope& scope)
-{
-    scope.outer = m_scope;
-    m_scope = &scope;
-}
-
-void Parser::leaveScope(ParseScope& scope)
-{
-    SLANG_ASSERT(m_scope == &scope);
-    m_scope = scope.outer;
-}
-
 void Parser::declareNameInScope(TokenIndex nameToken)
 {
+    SLANG_ASSERT(m_scope != &m_sourceUnitScope);
     declareName(m_tokenList, nameToken, *m_scope);
 }
 
@@ -605,7 +786,7 @@ ParsedSourceUnit Parser::parseSourceUnit()
     // that one token to take it.
     //
     m_regionEnd = m_endOfSourceUnit + 1;
-    node->endOfSourceUnit = takeToken();
+    node->endOfSourceUnit = takeToken(LexemeKind::EndOfSourceUnit);
     finishNode(node, start);
 
     ParsedSourceUnit parsedSourceUnit;
@@ -631,6 +812,7 @@ List<ParsedSourceUnit> parseModule(
         // The declarations of a source unit stand after its language directive, when it
         // has one, and before its end-of-source-unit token.
         //
+        assertTokenListIsComplete(*tokenList);
         const List<Token>& tokens = tokenList->tokens;
         const bool hasLanguageDirective = tokens[0].getKind() == LexemeKind::LanguageDirective;
         const TokenIndex firstDeclarationToken = hasLanguageDirective ? 1 : 0;

@@ -3,7 +3,7 @@
 
 ///
 /// This file declares the syntax declarations of the remastered front end: the bindings
-/// of names to productions of the grammar by which the parser recognizes a keyword.
+/// of names to constructs of the grammar by which the parser recognizes a keyword.
 /// `parser.md` defines the terms *syntax declaration*, *syntax class*, *keyword* and
 /// *production*, and the schema `slang-remastered-syntax-declaration-defs.lua` states
 /// which syntax declarations there are.
@@ -21,8 +21,9 @@ namespace SlangRemastered
 {
 
 // clang-format off
-/// A syntax class: the nonterminal of the grammar at which the parser looks for a
-/// keyword.
+/// A syntax class: a set of syntax declarations that the grammar allows at the same
+/// places. Each class but `SourceUnitHeader` has the name of the nonterminal of the
+/// grammar at whose start the parser looks for a keyword of the class.
 ///
 /// The enumerators other than `Count` are the syntax classes.
 ///
@@ -44,7 +45,7 @@ enum class SyntaxClass : uint8_t
 };
 // clang-format on
 
-/// A syntax declaration: the binding of a name to a production of the grammar, for one
+/// A syntax declaration: the binding of a name to a construct of the grammar, for one
 /// syntax class.
 ///
 struct SyntaxDeclaration
@@ -57,10 +58,11 @@ struct SyntaxDeclaration
     ///
     SyntaxClass syntaxClass;
 
-    /// The node class whose production the keyword begins. It is an abstract class
-    /// where what follows the keyword decides the class of the node.
+    /// The node class of the construct that the keyword begins, apart from the
+    /// modifiers that can stand before the keyword. It is an abstract class where what
+    /// follows the keyword decides the class of the node.
     ///
-    CSTNodeClass production;
+    CSTNodeClass nodeClass;
 };
 
 /// Find the syntax declaration with the name `name` and the syntax class `syntaxClass`.
