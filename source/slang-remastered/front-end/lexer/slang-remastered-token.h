@@ -410,7 +410,7 @@ inline constexpr TokenIndex kNoToken = -1;
 
 /// The tokens of a source unit, in the order in which they stand in it.
 ///
-/// `tokens` has one entry for each token. Once `matchBrackets` has run, the other two
+/// `tokens` has one entry for each token. Once bracket matching has run, the other two
 /// lists have one entry for each token as well, and before that they are empty. The
 /// last token of a list that `lexSourceUnit` returns has the kind
 /// `LexemeKind::EndOfSourceUnit`, and no other token has that kind.

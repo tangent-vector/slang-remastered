@@ -989,8 +989,35 @@ SLANG_UNIT_TEST(lexerSplitsClosingAngleBrackets, NoRenderApi)
         "Identifier(A) OpenAngleBracket(<) OpenParenthesis(() Identifier(a) "
         "GreaterThanGreaterThan(>>) Identifier(b) CloseParenthesis()) CloseAngleBracket(>)");
 
-    // The rest keeps the trailing trivia of the token, and the flags that describe what
-    // is after the token.
+    // The characters after a closing angle bracket that the lexer split off are lexed
+    // again. The `=` that is left of a `>=` therefore joins an `=` after it, and the `>`
+    // that is left of a `>>` joins a `>` or an `=` after it where no angle bracket is
+    // innermost any more.
+    //
+    SLANG_CHECK_RENDERING(
+        renderTokens,
+        "A<B>==c",
+        "Identifier(A) OpenAngleBracket(<) Identifier(B) CloseAngleBracket(>) EqualsEquals(==) "
+        "Identifier(c)");
+    SLANG_CHECK_RENDERING(
+        renderTokens,
+        "A<B<C>>==d",
+        "Identifier(A) OpenAngleBracket(<) Identifier(B) OpenAngleBracket(<) Identifier(C) "
+        "CloseAngleBracket(>) CloseAngleBracket(>) EqualsEquals(==) Identifier(d)");
+    SLANG_CHECK_RENDERING(
+        renderTokens,
+        "A<B>>=c",
+        "Identifier(A) OpenAngleBracket(<) Identifier(B) CloseAngleBracket(>) "
+        "GreaterThanEquals(>=) Identifier(c)");
+    SLANG_CHECK_RENDERING(
+        renderTokens,
+        "A<B>>>c",
+        "Identifier(A) OpenAngleBracket(<) Identifier(B) CloseAngleBracket(>) "
+        "GreaterThanGreaterThan(>>) Identifier(c)");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfText, "A<B>==c A<B<C>>==d A<B>>=c A<B>>>c", "");
+
+    // The token after the closing angle bracket has the trivia that follow it, and the
+    // flags that describe what is after it.
     //
     SLANG_CHECK_RENDERING(
         renderTokensWithTrivia,

@@ -11,15 +11,18 @@
 // # The Lexer
 //
 // This file implements `lexSourceUnit`, which turns a source unit into the list of its
-// tokens. The function carries out the phases of lexical processing in order, and this
-// file implements the first three of them:
+// tokens. The function carries out the phases of lexical processing, and this file
+// implements the first three of them:
 //
 // - Setting the line starts of the source file
 // - Finding and reporting the bytes of the source unit that are not well-formed UTF-8
 // - Dividing the source unit into lexemes, and making tokens of them
 //
-// The two phases that follow work on the list of tokens alone, and each has a file of its
-// own: `slang-remastered-bracket-matching.cpp` and `slang-remastered-operator-fixity.cpp`.
+// The two phases that follow each have a file of their own. Bracket matching, in
+// `slang-remastered-bracket-matching.cpp`, runs along with the third phase: it takes
+// each token as soon as the token is complete, because the brackets that are open at a
+// `>` decide where the lexeme that begins with that `>` ends. The assignment of operator
+// fixity, in `slang-remastered-operator-fixity.cpp`, works on the finished list of tokens.
 //
 
 namespace SlangRemastered
@@ -155,6 +158,14 @@ static void findAndReportIllFormedUTF8(
 // trailing trivia follow it, so `TokenListBuilder` keeps the token that it is collecting
 // trailing trivia for as its *pending token*.
 //
+// A token that is complete goes to a `BracketMatcher`, which decides which `<` and `>`
+// are angle brackets. The scanner takes the longest lexeme, so it scans `>>`, `>=` or
+// `>>=` where a closing angle bracket stands directly before another `>` or before an
+// `=`. Only the matcher knows whether the first `>` of such a lexeme closes an angle
+// bracket. Where it does, the lexeme is that `>` alone, and the characters after it are
+// scanned again, so that `A<B>==c` has the tokens `>` and `==`. `scanTokens` therefore
+// asks the builder about each lexeme before it adds the lexeme.
+//
 
 namespace
 {
@@ -165,12 +176,36 @@ namespace
 class TokenListBuilder
 {
 public:
-    /// Create a builder that appends the tokens that it makes to `tokens`, with records of
-    /// `pool`.
+    /// Create a builder that adds the tokens that it makes to `bracketMatcher`, with
+    /// records of `pool`.
     ///
-    TokenListBuilder(TokenPool& pool, List<Token>& tokens)
-        : m_pool(pool), m_tokens(tokens)
+    TokenListBuilder(TokenPool& pool, BracketMatcher& bracketMatcher)
+        : m_pool(pool), m_bracketMatcher(bracketMatcher)
     {
+    }
+
+    /// Does a lexeme of the kind `kind`, which the client has scanned and is about to
+    /// add, begin with a closing angle bracket that more characters of the lexeme
+    /// follow?
+    ///
+    /// When it does, the client must add a lexeme that holds the `>` alone in its place.
+    ///
+    bool doesBeginWithClosingAngleBracketAndMore(LexemeKind kind)
+    {
+        // Only an operator can begin with a `>` and hold more.
+        //
+        if (!LexemeClasses::kOperator.contains(kind))
+            return false;
+
+        // The answer of the matcher depends on every token before the lexeme, and the
+        // matcher does not have the pending token yet. An operator is a token, and a
+        // token ends the trailing trivia of the token before it, so the pending token
+        // is complete, and `addToken` would flush it before anything else.
+        //
+        flushPendingToken();
+        return m_bracketMatcher.doesBeginWithClosingAngleBracketAndMore(
+            kind,
+            getFlagsBeforeNextToken());
     }
 
     /// Add the next lexeme of the source unit, which begins at `loc`.
@@ -276,17 +311,7 @@ private:
         //
         flushPendingToken();
 
-        // A token is preceded by space when the lexeme directly before it is trivia, or
-        // when it is the first token of its code block, for which `m_wasLastLexemeTrivia`
-        // is true as well.
-        //
-        TokenFlags flags = 0;
-        if (m_wasLastLexemeTrivia)
-            flags |= TokenFlag::PrecededBySpace;
-        if (!m_hasTokenOnLine)
-            flags |= TokenFlag::FirstOnLine;
-
-        m_pendingToken = Token{nullptr, loc, flags};
+        m_pendingToken = Token{nullptr, loc, getFlagsBeforeNextToken()};
         m_pendingRawLexeme = record;
         m_pendingLeadingTrivia.swapWith(m_leadingTrivia);
         m_leadingTrivia.clear();
@@ -296,7 +321,24 @@ private:
         m_wasLastLexemeTrivia = false;
     }
 
-    /// Append the pending token to the list, if there is one.
+    /// Get the flags that describe what is before a token that is added next:
+    /// `PrecededBySpace` and `FirstOnLine`, each of which the token has or lacks.
+    ///
+    TokenFlags getFlagsBeforeNextToken() const
+    {
+        // A token is preceded by space when the lexeme directly before it is trivia, or
+        // when it is the first token of its code block, for which `m_wasLastLexemeTrivia`
+        // is true as well.
+        //
+        TokenFlags flags = 0;
+        if (m_wasLastLexemeTrivia)
+            flags |= TokenFlag::PrecededBySpace;
+        if (!m_hasTokenOnLine)
+            flags |= TokenFlag::FirstOnLine;
+        return flags;
+    }
+
+    /// Give the pending token to the bracket matcher, if there is one.
     ///
     void flushPendingToken()
     {
@@ -307,13 +349,13 @@ private:
             m_pendingRawLexeme,
             m_pendingLeadingTrivia.getArrayView(),
             m_trailingTrivia.getArrayView());
-        m_tokens.add(m_pendingToken);
+        m_bracketMatcher.addToken(m_pendingToken);
         m_trailingTrivia.clear();
         m_hasPendingToken = false;
     }
 
     TokenPool& m_pool;
-    List<Token>& m_tokens;
+    BracketMatcher& m_bracketMatcher;
 
     /// Is there a pending token?
     ///
@@ -402,23 +444,25 @@ static Index findLanguageDirectiveOffset(const SourceUnit& sourceUnit)
     return Index(languageDirectiveLine.begin() - documentText.begin());
 }
 
-/// Divide `sourceUnit` into lexemes, and append the tokens that the lexemes make to
-/// `tokens`.
+/// Divide `sourceUnit` into lexemes, make tokens of the lexemes, and match the brackets
+/// of the tokens.
 ///
-/// `illFormedOffsets` holds the offsets in the document at which the sequences of bytes
-/// that are not well-formed UTF-8 begin, in ascending order.
+/// The function sets the three lists of `outTokenList`, as `BracketMatcher::finish`
+/// describes. `illFormedOffsets` holds the offsets in the document at which the
+/// sequences of bytes that are not well-formed UTF-8 begin, in ascending order.
 ///
 static void scanTokens(
     const SourceUnit& sourceUnit,
     const List<Index>& illFormedOffsets,
     TokenPool& pool,
     DiagnosticSink* sink,
-    List<Token>& tokens)
+    TokenList& outTokenList)
 {
     const UnownedStringSlice documentText = sourceUnit.view->getContent();
     const SourceLoc documentLoc = sourceUnit.view->getRange().begin;
     const Index languageDirectiveOffset = findLanguageDirectiveOffset(sourceUnit);
-    TokenListBuilder builder(pool, tokens);
+    BracketMatcher bracketMatcher(pool, sink);
+    TokenListBuilder builder(pool, bracketMatcher);
 
     // A lexeme that holds bytes that are not well-formed UTF-8 is malformed. We add the
     // lexemes in the order in which they stand, so one walk along `illFormedOffsets`
@@ -479,6 +523,16 @@ static void scanTokens(
             else
                 lexeme = scanLexeme(restOfCodeBlock, loc, sink);
 
+            // Where the first `>` of a longer operator closes an angle bracket, the
+            // lexeme is that `>` alone, and the next pass of the loop scans again from
+            // the character after it.
+            //
+            if (builder.doesBeginWithClosingAngleBracketAndMore(lexeme.kind))
+            {
+                lexeme.kind = LexemeKind::GreaterThan;
+                lexeme.spelling = lexeme.spelling.head(1);
+            }
+
             const Index endOffset = offset + lexeme.spelling.getLength();
             addLexeme(lexeme.kind, offset, endOffset, lexeme.isMalformed);
             offset = endOffset;
@@ -489,6 +543,7 @@ static void scanTokens(
     }
     addDocumentText(documentTextBeginOffset, documentText.getLength());
     builder.finish(documentLoc + documentText.getLength());
+    bracketMatcher.finish(outTokenList);
 }
 
 //
@@ -516,12 +571,12 @@ TokenList lexSourceUnit(const SourceUnit& sourceUnit, TokenPool& pool, Diagnosti
         sink,
         illFormedOffsets);
 
-    // Bracket matching reads the flags that scanning gives each token, and the fixity of
-    // an operator depends on which `<` and `>` bracket matching makes angle brackets.
+    // The fixity of an operator depends on which `<` and `>` bracket matching makes
+    // angle brackets, so the assignment of fixity comes after scanning, which matches
+    // the brackets as it goes.
     //
     TokenList tokenList;
-    scanTokens(sourceUnit, illFormedOffsets, pool, sink, tokenList.tokens);
-    matchBrackets(tokenList, pool, sink);
+    scanTokens(sourceUnit, illFormedOffsets, pool, sink, tokenList);
     assignOperatorFixity(tokenList, sink);
     return tokenList;
 }

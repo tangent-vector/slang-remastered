@@ -657,7 +657,7 @@ Bracket matching considers the *tokens* of a *source unit* in order, and decides
     - It is the *first token on its line*, and the innermost open *bracket* is an *angle bracket*.
 - A `>>`, `>=`, or `>>=` *token* is split if the innermost open *bracket* is an *angle bracket*, and the *token* is not *preceded by space* or is the *first token on its line*.
   Its first `>` is then a *closing bracket*, which keeps the *leading trivia* of the *token*.
-  The rest is a `>`, a `>=`, or the *punctuation* `=`, which keeps the *trailing trivia* of the *token*, and to which these rules apply in turn.
+  The rest of the *source unit*, from the *character* after that `>`, is then lexed again, and these rules apply in turn to the *tokens* that result.
 
 Every other `<` and `>`, and every other *token* that begins with `>`, is an *operator*.
 
@@ -667,7 +667,8 @@ The second condition of each of the first two rules lets a list in *angle bracke
 
 Note: In `Array<Array<Int>>` the *lexeme* `>>` is split into two *closing brackets*, and in `a >> b` and `a>>b` outside *angle brackets* it is a shift *operator*.
 
-Issue: The rest of a split *token* is not lexed again together with the *characters* after it, so `A<B>==c` has the *tokens* `>`, `=`, and `=`, and not `>` and `==`. Whether the rest should be joined with what follows it has not been decided.
+Note: In `A<B>==c` the *lexeme* `>=` is split, and the *characters* `==c` are lexed again, so the *tokens* after `B` are a *closing bracket*, `==`, and `c`.
+In `A<B>>>c` the *tokens* after `B` are a *closing bracket*, the shift *operator* `>>`, and `c`.
 
 ### Matching [lex.bracket.match]
 

@@ -43,7 +43,7 @@ An identifier is never malformed, so two identifiers are the same name exactly w
 
 ## The Phases
 
-`lexSourceUnit` runs the following phases in order:
+`lexSourceUnit` runs the following phases:
 
 1. **Line starts.**
    The lexer gives the source file the offsets at which its lines begin, by the line breaks that the chapter defines, so that the source manager computes the line and the column of a source location by the same rule.
@@ -53,7 +53,10 @@ An identifier is never malformed, so two identifiers are the same name exactly w
 3. **Scanning.**
    The lexer divides each code block into lexemes with [the scanner](#the-scanner), makes a lexeme of each passage of document text, and builds the tokens with their trivia and their flags.
 4. **Bracket matching.**
-   `matchBrackets`, which `slang-remastered-bracket-matching.h` declares, decides which `<` and `>` are angle brackets, pairs up the brackets, and computes the bracket depths.
+   A `BracketMatcher`, which `slang-remastered-bracket-matching.h` declares, decides which `<` and `>` are angle brackets, pairs up the brackets, and computes the bracket depths.
+   This phase runs along with scanning, and every other phase runs when the phase before it is done.
+   Scanning gives the matcher each token as soon as the token is complete, because of one rule of the chapter: where a `>` closes an angle bracket and the scanner has taken it together with the characters after it, as it does in `>>` and `>=`, the lexer scans again from the character after that `>`.
+   Only the matcher knows whether an angle bracket is open at such a `>`.
 5. **Operator fixity.**
    `assignOperatorFixity`, which `slang-remastered-operator-fixity.h` declares, decides whether each operator token is a prefix, an infix, or a postfix operator, from the space around it.
 

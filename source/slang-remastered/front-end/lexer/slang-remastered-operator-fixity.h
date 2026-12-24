@@ -28,7 +28,7 @@ namespace SlangRemastered
 ///   the flag `TokenFlag::PrecededBySpace`.
 /// - The flags of each token describe the space around the token, as `TokenFlag`
 ///   defines them.
-/// - `matchBrackets` has classified its tokens, because an angle bracket is not an
+/// - Bracket matching has classified its tokens, because an angle bracket is not an
 ///   operator, and because an angle bracket beside an operator bears on the fixity of
 ///   the operator.
 ///
