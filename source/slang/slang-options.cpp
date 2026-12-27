@@ -1352,7 +1352,10 @@ void initCommandOptions(CommandOptions& options)
          nullptr,
          "Compile the core module from embedded sources. "
          "Will return a failure if there is already a core module available."},
-        {OptionKind::Doc, "-doc", nullptr, "Write documentation for -compile-core-module"},
+        {OptionKind::REMOVED_Doc,
+         "-doc",
+         nullptr,
+         "[REMOVED] Write documentation for -compile-core-module"},
         {OptionKind::IrCompression,
          "-ir-compression",
          "-ir-compression <type>",
@@ -3422,15 +3425,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(CompilerOptionName::DumpIntermediatePrefix, prefix.value);
                 break;
             }
-        case OptionKind::Doc:
-            {
-                // When compiling the core module, it will write out a documentation.
-                m_compileCoreModuleFlags |= slang::CompileCoreModuleFlag::WriteDocumentation;
-
-                // Enable writing out documentation on the req
-                linkage->m_optionSet.set(CompilerOptionName::Doc, true);
-                break;
-            }
         case OptionKind::ModuleName:
             {
                 CommandLineArg moduleName;
@@ -4528,6 +4522,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         // assertion on `LookupKind::Option` requires, so `findOptionByName` finds an `Option`
         // for the argument. We report the argument as an unknown command-line option.
         case OptionKind::REMOVED_DisableSourceMap:
+        case OptionKind::REMOVED_Doc:
         case OptionKind::REMOVED_DumpRepro:
         case OptionKind::REMOVED_DumpReproOnError:
         case OptionKind::REMOVED_ExtractRepro:

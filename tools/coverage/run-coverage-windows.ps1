@@ -124,7 +124,6 @@ $SlangcExcludePatterns = @(
     '\source\slang-glslang\'
     '\tools\'
     '\source\slang\language-server\slang-language-server'
-    '\source\slang\slang-doc-markdown-writer'
     '\source\slang\slang-doc-ast'
     '\source\slang\ast\slang-ast-dump'
     '\source\slang\language-server\slang-workspace-version'

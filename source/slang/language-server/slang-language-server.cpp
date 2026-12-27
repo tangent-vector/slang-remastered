@@ -23,7 +23,6 @@
 #include "slang-workspace-version.h"
 #include "slang/ast/slang-ast-print.h"
 #include "slang/semantic-checking/slang-check-impl.h"
-#include "slang/slang-doc-markdown-writer.h"
 #include "slang/slang-mangle.h"
 
 #include <stdio.h>
@@ -434,7 +433,6 @@ String getDeclSignatureString(DeclRef<Decl> declRef, WorkspaceVersion* version)
 static String _formatDocumentation(String doc)
 {
     bool hasDoxygen = false;
-    // TODO: may want to use DocMarkdownWriter in the future to format the text.
     // For now just insert line breaks before `\param` and `\returns` markups.
     List<UnownedStringSlice> lines;
     StringUtil::split(doc.getUnownedSlice(), '\n', lines);

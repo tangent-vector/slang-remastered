@@ -863,12 +863,6 @@ SlangResult FrontEndCompileRequest::executeActionsInner()
     if (getSink()->getErrorCount() != 0)
         return SLANG_FAIL;
 
-    // After semantic checking is performed we can try and output doc information for this
-    if (optionSet.getBoolOption(CompilerOptionName::Doc))
-    {
-        // TODO: implement the logic to output generated documents to target directory/zip file.
-    }
-
     // Look up all the entry points that are expected,
     // and use them to populate the `program` member.
     //

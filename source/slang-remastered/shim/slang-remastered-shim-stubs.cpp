@@ -123,12 +123,6 @@ SLANG_DEFINE_STUB(
     bool)
 SLANG_DEFINE_STUB(ComponentType::_getOrCreateScopeForLegacyLookup, (ASTBuilder*), Scope*)
 
-// No header declares `isDeclKeyword()`: the language server defines it, and the
-// documentation writer declares it for itself in `slang-doc-markdown-writer.cpp`. The
-// signature of this stub repeats that declaration, and the C++ compiler does not compare
-// the two, because this file cannot include the declaration.
-SLANG_DEFINE_STUB(isDeclKeyword, (const UnownedStringSlice&), bool)
-
 //
 // ## Functions to Separate from the Checker
 //

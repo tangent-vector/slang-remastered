@@ -8,7 +8,6 @@
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
 #include "slang-doc-ast.h"
-#include "slang-doc-markdown-writer.h"
 #include "slang-front-end.h"
 #include "slang-options.h"
 #include "slang-rich-diagnostics.h"
@@ -476,36 +475,6 @@ SlangResult Session::getDownstreamCompilerPath(SlangPassThrough inPassThrough, I
     return pathProvider->getPath(outPath);
 }
 
-void Session::writeCoreModuleDoc(String config)
-{
-    ASTBuilder* astBuilder = getBuiltinLinkage()->getASTBuilder();
-    SourceManager* sourceManager = getBuiltinSourceManager();
-
-    DiagnosticSink sink(sourceManager, Lexer::sourceLocationLexer);
-
-    List<String> docStrings;
-
-    // For all the modules add their doc output to docStrings
-    for (Module* m : coreModules)
-    {
-        RefPtr<ASTMarkup> markup(new ASTMarkup);
-        ASTMarkupUtil::extract(m->getModuleDecl(), sourceManager, &sink, markup);
-
-        DocMarkdownWriter writer(markup, astBuilder, &sink);
-        auto rootPage = writer.writeAll(config.getUnownedSlice());
-        File::writeAllText("toc.html", writer.writeTOC());
-        rootPage->writeToDisk();
-        rootPage->writeSummary(toSlice("summary.txt"));
-    }
-    ComPtr<ISlangBlob> diagnosticBlob;
-    sink.getBlobIfNeeded(diagnosticBlob.writeRef());
-    if (diagnosticBlob && diagnosticBlob->getBufferSize() != 0)
-    {
-        // Write the diagnostic blob to stdout.
-        fprintf(stderr, "%s", (const char*)diagnosticBlob->getBufferPointer());
-    }
-}
-
 const char* getBuiltinModuleNameStr(slang::BuiltinModuleName name)
 {
     const char* result = nullptr;
@@ -580,6 +549,9 @@ SlangResult Session::compileBuiltinModule(
     slang::BuiltinModuleName moduleName,
     slang::CompileCoreModuleFlags compileFlags)
 {
+    // No flag is defined for the compilation of a builtin module.
+    SLANG_UNUSED(compileFlags);
+
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());
 
 #ifdef _DEBUG
@@ -617,23 +589,6 @@ SlangResult Session::compileBuiltinModule(
         // We need to retain this AST so that we can use it in other code
         // (Note that the `Scope` type does not retain the AST it points to)
         coreModules.add(compiledModule);
-    }
-
-    if (compileFlags & slang::CompileCoreModuleFlag::WriteDocumentation)
-    {
-        // Load config file first.
-        String configText;
-        if (SLANG_FAILED(File::readAllText("config.txt", configText)))
-        {
-            fprintf(
-                stderr,
-                "Error writing documentation: config file not found on current working "
-                "directory.\n");
-        }
-        else
-        {
-            writeCoreModuleDoc(configText);
-        }
     }
 
 #ifdef _DEBUG

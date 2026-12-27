@@ -157,7 +157,6 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL
     getDownstreamCompilerPath(SlangPassThrough passThrough, ISlangBlob** outPath) override;
 
-    void writeCoreModuleDoc(String config);
     SLANG_NO_THROW SlangResult SLANG_MCALL
     compileCoreModule(slang::CompileCoreModuleFlags flags) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL

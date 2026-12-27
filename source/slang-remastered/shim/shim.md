@@ -72,7 +72,6 @@ The functions include the following kinds:
 - Functions that inspect or build parts of the AST, such as declarations, types, witnesses, modifiers, scopes, and lookup results
 - Functions that register builtin declarations
 - Functions that describe or compose a checked program, such as the parts of `Module`, `EntryPoint`, and `ComponentType` that collect shader parameters and requirements
-- `isDeclKeyword()`, which tests whether a string is a declaration keyword, and which the language server defines
 
 A stub of this group is removed by moving the definition of its function into the common objects.
 When a helper of the definition calls the checker, the remastered library does not link once the definition has moved, because the helper has no definition.

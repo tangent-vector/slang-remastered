@@ -1076,7 +1076,7 @@ Compile the core module from embedded sources. Will return a failure if there is
 
 <a id="doc"></a>
 ### -doc
-Write documentation for [-compile-core-module](#compile-core-module) 
+\[REMOVED\] Write documentation for [-compile-core-module](#compile-core-module) 
 
 
 <a id="ir-compression"></a>

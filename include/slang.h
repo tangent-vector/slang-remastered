@@ -1165,7 +1165,7 @@ typedef uint32_t SlangSizeT;
         // Internal
         ArchiveType = 96,
         CompileCoreModule = 97,
-        Doc = 98,
+        REMOVED_Doc = 98,
 
         IrCompression = 99, // deprecated; value must never be reused
 
@@ -4151,14 +4151,11 @@ struct DeclReflection
     IteratedList getChildren() { return IteratedList{getChildrenCount(), (DeclReflection*)this}; }
 };
 
+/// Flags for the compilation of a builtin module.
+///
+/// No flag is defined, so a caller passes zero.
+///
 typedef uint32_t CompileCoreModuleFlags;
-struct CompileCoreModuleFlag
-{
-    enum Enum : CompileCoreModuleFlags
-    {
-        WriteDocumentation = 0x1,
-    };
-};
 
 typedef ISlangBlob IBlob;
 
