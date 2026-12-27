@@ -28,7 +28,6 @@ This directory contains the following:
 | Connection to the common objects    | Direct calls                        | `slang-remastered-shim`      |
 | Rest of the compiler                | `slang-common-objects`              | `slang-common-objects`       |
 | Builtin modules                     | The core module and the GLSL module | None                         |
-| Language server                     | Yes                                 | No                           |
 | Name of the front end               | `legacy`                            | `remastered`                 |
 | `slangc` target                     | `slangc`                            | `slangc-remastered`          |
 
@@ -66,7 +65,6 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 - It ends an attempt to compile a builtin module, such as `slangc -compile-core-module`, with error 137 followed by an internal error, because a global session treats a builtin module that does not compile as a defect of the compiler.
 - It ends every other use that needs the legacy front-end objects in a stub, which raises an internal error.
   A compile request that names no source code is such a use, because a compile request assembles its program with functions of the legacy front end even when it has compiled nothing.
-- It offers no language server, because the language server is part of the legacy front-end objects.
 
 ## Dependencies
 

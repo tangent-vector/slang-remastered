@@ -151,7 +151,7 @@ Other build presets are also provided for both architectures:
 - `android-x86_64-debug`
 - `android-x86_64-releaseWithDebugInfo`
 
-> Note: Android presets disable some features to reduce dependencies, including tests, slangd, LLVM, examples, xlib, CUDA, OptiX, and NVAPI.
+> Note: Android presets disable some features to reduce dependencies, including tests, LLVM, examples, xlib, CUDA, OptiX, and NVAPI.
 
 ## Installing
 
@@ -250,7 +250,6 @@ works for any given binary.
 | `SLANG_ENABLE_VALIDATION_IR`                     | `FALSE`                       | Enable full IR validation (SLOW!)                                                                                                                                                                                                  |
 | `SLANG_ENABLE_VALIDATION_FOSSIL`                 | `FALSE`                       | Enable validation when deserializing fossil-format data. Disabling skips bounds and type checks on serialized module contents.                                                                                                     |
 | `SLANG_ENABLE_IR_BREAK_ALLOC`                    | `OFF` (Release), `ON` (Debug) | Enable IR BreakAlloc functionality for debugging.                                                                                                                                                                                  |
-| `SLANG_ENABLE_SLANGD`                            | `TRUE`                        | Enable language server target                                                                                                                                                                                                      |
 | `SLANG_ENABLE_SLANGC`                            | `TRUE`                        | Enable standalone compiler target                                                                                                                                                                                                  |
 | `SLANG_ENABLE_SLANGI`                            | `TRUE`                        | Enable Slang interpreter target                                                                                                                                                                                                    |
 | `SLANG_ENABLE_SLANGRT`                           | `TRUE`                        | Enable runtime target                                                                                                                                                                                                              |

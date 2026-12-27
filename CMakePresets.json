@@ -109,7 +109,6 @@
         "ANDROID_PLATFORM": "android-31",
         "SLANG_ENABLE_SLANG_RHI": "OFF",
         "SLANG_ENABLE_TESTS": "OFF",
-        "SLANG_ENABLE_SLANGD": "OFF",
         "SLANG_SLANG_LLVM_FLAVOR": "DISABLE",
         "SLANG_ENABLE_EXAMPLES": "OFF",
         "SLANG_ENABLE_XLIB": "OFF",

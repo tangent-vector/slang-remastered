@@ -1,7 +1,6 @@
 // test-context.cpp
 #include "test-context.h"
 
-#include "compiler-core/slang-language-server-protocol.h"
 #include "core/slang-io.h"
 #include "core/slang-shared-library.h"
 #include "core/slang-string-util.h"
@@ -64,7 +63,6 @@ void TestContext::setThreadIndex(int index)
 void TestContext::setMaxTestRunnerThreadCount(int count)
 {
     m_jsonRpcConnections.setCount(count);
-    m_languageServerConnections.setCount(count);
     m_rpcRequestOrdinals.setCount(count);
     for (auto& ordinal : m_rpcRequestOrdinals)
     {
@@ -133,19 +131,6 @@ Result TestContext::init(const char* inExePath)
     SLANG_RETURN_ON_FAIL(TestToolUtil::getDllDirectoryPath(inExePath, dllDirectoryPath));
 
     return SLANG_OK;
-}
-
-TestContext::~TestContext()
-{
-    for (auto& connection : m_languageServerConnections)
-    {
-        if (connection)
-        {
-            connection->sendCall(
-                LanguageServerProtocol::ExitParams::methodName,
-                JSONValue::makeInt(0));
-        }
-    }
 }
 
 TestContext::InnerMainFunc TestContext::getInnerMainFunc(const String& dirPath, const String& name)
@@ -276,50 +261,6 @@ SlangResult TestContext::_createJSONRPCConnection(RefPtr<JSONRPCConnection>& out
     out = rpcConnection;
 
     return SLANG_OK;
-}
-
-SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCConnection>& out)
-{
-    RefPtr<Process> process;
-
-    {
-        CommandLine cmdLine;
-        cmdLine.setExecutableLocation(ExecutableLocation(exeDirectoryPath, "slangd"));
-        cmdLine.addArg("-periodic-diagnostic-update");
-        cmdLine.addArg("false");
-        SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, process));
-    }
-
-    Stream* writeStream = process->getStream(StdStreamType::In);
-    RefPtr<BufferedReadStream> readStream(
-        new BufferedReadStream(process->getStream(StdStreamType::Out)));
-
-    RefPtr<HTTPPacketConnection> connection = new HTTPPacketConnection(readStream, writeStream);
-    RefPtr<JSONRPCConnection> rpcConnection = new JSONRPCConnection;
-
-    SLANG_RETURN_ON_FAIL(
-        rpcConnection->init(connection, JSONRPCConnection::CallStyle::Object, process));
-
-    out = rpcConnection;
-
-    return SLANG_OK;
-}
-
-JSONRPCConnection* TestContext::getOrCreateLanguageServerConnection()
-{
-    auto& connection = m_languageServerConnections[slangTestThreadIndex];
-    if (!connection)
-    {
-        // Starting a process takes the lock, as every other start of a process does (see
-        // `spawnAndWaitExe`). The tests that use the server run without the lock.
-        std::lock_guard<std::mutex> lock(mutex);
-        if (SLANG_FAILED(createLanguageServerJSONRPCConnection(connection)))
-        {
-            connection = nullptr;
-            return nullptr;
-        }
-    }
-    return connection;
 }
 
 void TestContext::destroyRPCConnection()

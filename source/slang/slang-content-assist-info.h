@@ -1,5 +1,12 @@
 // slang-content-assist-info.h
 
+//
+// The records in this file carry content-assist information between the legacy front end
+// and a language server. This repository has no language server, so nothing sets the
+// inputs and nothing reads the results. The legacy front end still fills in the results
+// when a `Linkage` says that it runs in a language server.
+//
+
 #pragma once
 
 #include "slang.h"

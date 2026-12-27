@@ -214,7 +214,6 @@ option(
     "Build and install all standard modules in one shared library separate from the compiler, instead of loose module files"
     OFF
 )
-option(SLANG_ENABLE_SLANGD "Enable language server target" ON)
 option(SLANG_ENABLE_SLANGC "Enable standalone compiler target" ON)
 option(SLANG_ENABLE_SLANGI "Enable Slang interpreter target" ON)
 option(SLANG_ENABLE_SLANGRT "Enable runtime target" ON)
@@ -230,7 +229,7 @@ option(
 )
 option(
     SLANG_ENABLE_TESTS
-    "Enable test targets, some tests may require SLANG_ENABLE_SLANG_RHI, SLANG_ENABLE_SLANGD or SLANG_ENABLE_SLANGRT"
+    "Enable test targets, some tests may require SLANG_ENABLE_SLANG_RHI or SLANG_ENABLE_SLANGRT"
     ON
 )
 option(

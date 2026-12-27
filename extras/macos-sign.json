@@ -1,8 +1,7 @@
 {
   "source": [
     "./bin/macosx-*/release/libslang-compiler.dylib",
-    "./bin/macosx-*/release/slangc",
-    "./bin/macosx-*/release/slangd"
+    "./bin/macosx-*/release/slangc"
   ],
   "bundle_id": "shader-slang.slang",
   "sign": {

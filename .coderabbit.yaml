@@ -84,7 +84,7 @@ reviews:
 
     - path: "tools/**"
       instructions: >-
-        Development tools (slang-test, slangd LSP, render-test, etc.).
+        Development tools (slang-test, render-test, etc.).
         Ensure command-line interface changes are backward compatible.
 
   auto_review:

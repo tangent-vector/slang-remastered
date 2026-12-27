@@ -56,14 +56,6 @@ class SlangcExcludePatternsTests(unittest.TestCase):
     def test_tools_excluded(self):
         self.assertTrue(self._excluded("tools/slang-test/main.cpp"))
 
-    def test_language_server_excluded(self):
-        self.assertTrue(
-            self._excluded("source/slang/language-server/slang-language-server.cpp")
-        )
-        self.assertTrue(
-            self._excluded("source/slang/language-server/slang-language-server-completion.h")
-        )
-
     def test_ast_decl_headers_excluded(self):
         self.assertTrue(self._excluded("source/slang/ast/slang-ast-expr.h"))
         self.assertTrue(self._excluded("source/slang/ast/slang-ast-modifier.h"))
@@ -77,15 +69,9 @@ class SlangcExcludePatternsTests(unittest.TestCase):
         )
         self.assertFalse(self._excluded("source/core/slang-string.cpp"))
 
-    def test_compiler_core_lsp_excluded(self):
-        # source/compiler-core/ also has LSP / doc-only files that
+    def test_compiler_core_json_rpc_and_doc_excluded(self):
+        # source/compiler-core/ also has JSON-RPC / doc-only files that
         # used to leak into the slangc report; they're excluded too.
-        self.assertTrue(self._excluded(
-            "source/compiler-core/slang-language-server-protocol.cpp"
-        ))
-        self.assertTrue(self._excluded(
-            "source/compiler-core/slang-language-server-protocol.h"
-        ))
         self.assertTrue(self._excluded(
             "source/compiler-core/slang-json-rpc.cpp"
         ))

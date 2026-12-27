@@ -139,25 +139,6 @@ generator(
 )
 
 #
-# Language Server
-#
-if(SLANG_ENABLE_SLANGD)
-    slang_add_target(
-        slangd
-        EXECUTABLE
-        LINK_WITH_PRIVATE
-            core
-            compiler-core
-            slang
-            slang-fiddle-output
-            slang-capability-defs
-            Threads::Threads
-        INSTALL
-        EXPORT_SET_NAME SlangTargets
-    )
-endif()
-
-#
 # Slang Interpreter
 #
 if(SLANG_ENABLE_SLANGI)
@@ -244,7 +225,6 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             slang-reflection-test
             slang-unit-test
             # Used by some tests when they run
-            slangd
             test-server
             test-process
         OPTIONAL_REQUIRES

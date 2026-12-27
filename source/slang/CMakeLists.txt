@@ -370,7 +370,6 @@ set(slang_library_version_properties
 #
 
 set(slang_legacy_front_end_object_dirs
-    language-server
     legacy-front-end-description
     lower-to-ir
     parser

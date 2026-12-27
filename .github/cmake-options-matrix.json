@@ -18,10 +18,6 @@
       "value": "ON",
       "install_test": "true"
     },
-    {
-      "option": "SLANG_ENABLE_SLANGD",
-      "extra_cmake_flags": "-DSLANG_ENABLE_TESTS=OFF -DSLANG_ENABLE_EXAMPLES=OFF"
-    },
     { "option": "SLANG_ENABLE_SLANGC" },
     { "option": "SLANG_ENABLE_SLANGI" },
     { "option": "SLANG_ENABLE_SLANGRT" },

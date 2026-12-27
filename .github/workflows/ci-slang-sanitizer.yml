@@ -702,7 +702,7 @@ jobs:
           staging=/tmp/sanitizer-binaries
           mkdir -p "$staging/bin" "$staging/asan-runtime"
           cp -a "$lib_dir" "$staging/lib"
-          cp -a "$bin_dir/slangc" "$bin_dir/slangd" "$staging/bin/"
+          cp -a "$bin_dir/slangc" "$staging/bin/"
           cp -a include "$staging/include"
           CLANG_RUNTIME_DIR=$(clang-18 -print-runtime-dir)
           cp -a "$CLANG_RUNTIME_DIR"/libclang_rt.asan*.so* "$staging/asan-runtime/"

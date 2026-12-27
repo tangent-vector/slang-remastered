@@ -53,9 +53,9 @@
 #include "slang-translation-unit.h"
 #include "slang.h"
 #include "slang/ast/slang-syntax.h"
-#include "slang/language-server/slang-content-assist-info.h"
 #include "slang/preprocessor/slang-preprocessor.h"
 #include "slang/serialization/slang-serialize-ir-types.h"
+#include "slang/slang-content-assist-info.h"
 
 #include <chrono>
 

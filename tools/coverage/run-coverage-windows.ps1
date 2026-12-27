@@ -123,12 +123,9 @@ $SlangcExcludePatterns = @(
     '\include\'
     '\source\slang-glslang\'
     '\tools\'
-    '\source\slang\language-server\slang-language-server'
     '\source\slang\slang-doc-ast'
     '\source\slang\ast\slang-ast-dump'
-    '\source\slang\language-server\slang-workspace-version'
-    # Language-server / doc-only files that live in compiler-core.
-    '\source\compiler-core\slang-language-server-protocol'
+    # JSON-RPC and doc-only files that live in compiler-core.
     '\source\compiler-core\slang-json-rpc'
     '\source\compiler-core\slang-doc-extractor'
     '\source\slang\ast\slang-ast-expr.h'

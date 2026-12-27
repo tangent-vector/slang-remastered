@@ -22,7 +22,7 @@
 #include "slang-compiler-options.h"
 #include "slang-global-session.h"
 #include "slang/ast/slang-ast-base.h"
-#include "slang/language-server/slang-content-assist-info.h"
+#include "slang/slang-content-assist-info.h"
 
 #include <mutex>
 #include <slang.h>

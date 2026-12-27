@@ -14,7 +14,7 @@ Source locations and source views are represented by the shared infrastructure i
 - `source/compiler-core/` supplies the lexer, tokens, source manager, include resolution, and diagnostic sink used to process files and expanded tokens.
 - Compiler profiles and language-version definitions in the parent directory describe language selection recorded by directives.
 - Compiler linkage supplies the input services and configuration associated with a compilation request.
-- [Language server](../language-server/language-server.md) defines the content-assist records in which preprocessing reports macro definitions, macro invocations, and includes.
+- `slang-content-assist-info.h` in the parent directory defines the content-assist records in which preprocessing reports macro definitions, macro invocations, and includes.
 
 ## Decomposition and Ownership
 

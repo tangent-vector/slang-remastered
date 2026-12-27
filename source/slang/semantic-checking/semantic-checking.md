@@ -19,7 +19,7 @@ Declaration references and semantic values use the representation defined by the
 - [AST](../ast/ast.md) provides the program being checked, its builders, semantic values, and substitutions.
 - [Parser](../parser/parser.md) parses deferred statement bodies when checking reaches them.
 - [Emission](../emission/emission.md) supplies SPIR-V extended-instruction name lookup used to check inline assembly.
-- [Language server](../language-server/language-server.md) defines content-assist records that checking uses to report completion suggestions.
+- `slang-content-assist-info.h` in the parent directory defines content-assist records that checking uses to report completion suggestions.
 - [IR](../ir/ir.md) supplies operation identifiers used to recognize intrinsic types and analyze loops during checking.
 - [Layout and binding](../layout-and-binding/layout-and-binding.md) supplies shared parsing of semantic names such as `COLOR0` into a name and index.
 - Compiler sessions, modules, capability definitions, and profiles supply the compilation context and the rules checked for a program.
