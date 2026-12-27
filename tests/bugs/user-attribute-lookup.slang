@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // LLVM disabled due to missing texture support.
 //TEST_INPUT: Sampler:name samplerState
 

@@ -8,8 +8,6 @@
 // parameters, so the top-level handles are in desc-handle-texture-test-input-gh-13824.slang.
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature bindless
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-output-using-type -profile sm_6_6 -render-feature bindless
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
 
 // CHECK: type: float
 

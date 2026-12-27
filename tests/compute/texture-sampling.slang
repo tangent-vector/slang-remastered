@@ -1,4 +1,4 @@
-//TEST:COMPARE_RENDER_COMPUTE(targets=all-cuda-wgpu-llvm): -shaderobj -output-using-type
+//TEST:COMPARE_RENDER_COMPUTE(targets=all): -shaderobj -output-using-type
 // Not supported in LLVM: textures are not currently available
 
 

@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-wgpu):-output-using-type -render-features half
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type -render-features half
 // Not supported in WGSL: Double and other unsupported scalar types
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer

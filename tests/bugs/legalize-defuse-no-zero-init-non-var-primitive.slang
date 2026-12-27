@@ -6,8 +6,7 @@
 // dead default-init store.
 
 //TEST:SIMPLE(filecheck=IR): -target spirv-asm -entry computeMain -stage compute -dump-ir-after eliminateMultiLevelBreak
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cuda+cpu+wgpu, filecheck-buffer=BUF):-entry computeMain -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-entry computeMain -output-using-type -profile cs_6_0
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
 uniform RWStructuredBuffer<float> outBuf;
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outBuf

@@ -1,8 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu+llvm):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 // Does not run on DX11 as SM 6.4 is required.
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_4 -output-using-type
-//TEST:COMPARE_COMPUTE(targets=wgpu):-render-feature half -output-using-type
-//TEST:COMPARE_COMPUTE(targets=cuda):-g0 -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

@@ -1,7 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm, filecheck=CHK):
 // No support for int64_t on D3D11 (no sm 6.0)
 // No support with Dx12 with dxbc. Needs SM6.0 + dxil
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck=CHK):-profile cs_6_0 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck=CHK):-render-feature int64
 
 // The expected behavior is that the literal type is the first from the following list

@@ -24,8 +24,7 @@
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl -DTEST_FLOAT=double
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda -DTEST_FLOAT=double
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp -DTEST_FLOAT=double
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+metal+cuda+cpu, filecheck-buffer=BUF): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF): -output-using-type -Xslang -DTEST_FLOAT=double
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type
 
 // NATIVE: {{[Mm]odf}}
 

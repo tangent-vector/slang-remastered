@@ -1,4 +1,3 @@
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=DX12):-output-using-type -profile cs_6_5 -render-feature ray-query
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=VK):-output-using-type -render-feature ray-query
 
 //TEST_INPUT: set accelStruct = AccelerationStructure

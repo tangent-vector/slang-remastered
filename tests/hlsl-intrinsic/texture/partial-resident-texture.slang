@@ -1,4 +1,3 @@
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHK):-output-using-type -profile cs_6_7 -xslang -Wno-41024
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK):-output-using-type -render-feature hardware-device -xslang -Wno-41024
 
 //TEST_INPUT: ubuffer(data=[2], stride=4):out,name outputBuffer

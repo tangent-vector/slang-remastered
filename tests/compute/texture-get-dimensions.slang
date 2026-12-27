@@ -1,8 +1,8 @@
 // TODO: Remove `glsl` from the targets when https://github.com/shader-slang/slang/issues/14593 is fixed. The Vulkan validation layer
 // reports a cube image view that is used with a cube array image type
 // (VUID-vkCmdDispatch-viewType-07752).
-//TEST:COMPARE_COMPUTE(targets=all-vk-glsl-cuda-wgpu-llvm):
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0
+//TEST:COMPARE_COMPUTE(targets=vk):
+//TEST:COMPARE_COMPUTE(targets=vk):-profile cs_6_0
 // TODO(JS): Doesn't work on vk currently
 // TODO(JS): Doesn't work on CUDA as there aren't any CUDA functions to get dimensions.
 // Not supported in WGSL: 1D array texture not supported in WGSL

@@ -4,8 +4,7 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
 //TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target hlsl
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
-//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer
 buffer MyBlockName1

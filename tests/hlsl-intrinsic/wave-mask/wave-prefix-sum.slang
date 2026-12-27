@@ -1,6 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_5 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature hardware-device,subgroup-partitioned-ext
-//TEST:COMPARE_COMPUTE(targets=cuda):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

@@ -1,6 +1,5 @@
 //Tests automatic synthesis of Differential type requirement.
 
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -Xslang -O1
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer

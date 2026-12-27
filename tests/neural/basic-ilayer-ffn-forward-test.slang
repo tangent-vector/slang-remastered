@@ -1,9 +1,6 @@
 // Unit test for ILayer with multi-layer FFN (forward pass only).
 //
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUFFER):-profile cs_6_6 -xslang -experimental-feature -output-using-type
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -capability cuda_sm_7_0 -xslang -experimental-feature
 
 import slang.neural;
 

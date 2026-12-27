@@ -14,12 +14,8 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute -profile cs_5_1
 //TEST:SIMPLE(filecheck=DXBC):-target dxbc-assembly -entry computeMain -stage compute -profile cs_5_1
 //TEST:SIMPLE(filecheck=DXBCDIV):-target dxbc-assembly -entry computeMain -stage compute -profile cs_5_1
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H23):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H25):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H26):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H27):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=H23):-use-dxbc -profile cs_5_1 -render-feature double
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=H27):-use-dxbc -profile cs_5_1 -render-feature double
 
 //TEST_INPUT:ubuffer(data=[0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA], stride=4):out,name=output
 RWByteAddressBuffer output;

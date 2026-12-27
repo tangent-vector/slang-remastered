@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+llvm, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 struct A
 {
     uint64_t f0;

@@ -5,7 +5,7 @@
 // index, so the cause is not in the `for`-`in` loop. `for-in.slang` checks `continue` and
 // `break` in loops of their own on every target.
 
-//TEST:COMPARE_COMPUTE(targets=all-metal, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // The `for`-`in` loop is part of Slang 202c.
 #language slang 202c

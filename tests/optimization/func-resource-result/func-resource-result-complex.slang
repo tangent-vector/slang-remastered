@@ -1,6 +1,6 @@
 // func-resource-result-simple.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-wgpu-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // Not supported in WGSL: Arrays of textures or buffers
 // Not supported in LLVM: Textures
 

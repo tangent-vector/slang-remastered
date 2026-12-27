@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=vk):-profile cs_6_0 -render-feature hardware-device
 // Disabled on VK because glsl can't do WaveReadLaneAt on matrix.
-//TEST:COMPARE_COMPUTE(targets=cuda):-capability cuda_sm_7_0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

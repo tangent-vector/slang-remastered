@@ -567,10 +567,10 @@ static SlangResult _normalizeTestOutputPaths(
 
 static RenderApiType _getRenderApiFromArgs(const List<String>& args);
 
-// Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
-// and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
-// tells the author which option replaces the argument. The target of a test is
-// `TestOptions::target`.
+// Returns the first target that runs on the render API of the arguments, for example `vk` for
+// `-vk`. It returns null if the arguments have no render API, or a render API that no target runs
+// on. The function only tells the author which option replaces the argument. The target of a test
+// is `TestOptions::target`.
 static const TestTarget* _findTestTargetOfArgs(const List<String>& args)
 {
     const RenderApiType api = _getRenderApiFromArgs(args);
@@ -605,29 +605,14 @@ static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
 }
 
 // Returns the option `targets=` that replaces the arguments of the test line that choose the
-// target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
-// arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
-// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
-// arguments do not choose the target.
+// target, for example `targets=vk` for `-vk`. The arguments are a render API (`-vk`), a language
+// that implies one (`-wgsl`), or the path of the compiler to the code of the target
+// (`-emit-spirv-directly`). It returns an empty string if the arguments do not choose the target.
 static String _getTargetsOptionForArgs(const List<String>& args)
 {
-    // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
-    // do `cpu` and `llvm`.
-    static const struct
-    {
-        const char* argument;
-        const char* target;
-    } kPathArguments[] = {
-        {"-emit-spirv-directly", "vk"},
-        {"-emit-spirv-via-glsl", "glsl"},
-        {"-emit-cpu-via-cpp", "cpu"},
-        {"-emit-cpu-via-llvm", "llvm"},
-    };
-    for (const auto& path : kPathArguments)
-    {
-        if (args.contains(path.argument))
-            return String("targets=") + path.target;
-    }
+    // The path of the compiler to SPIR-V is part of the target `vk`.
+    if (args.contains("-emit-spirv-directly"))
+        return String("targets=vk");
 
     if (const TestTarget* target = _findTestTargetOfArgs(args))
     {
@@ -756,19 +741,6 @@ static SlangResult _addTestLine(
             "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
             "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
             testDetails.options.command);
-    }
-
-    // A comma ends the value of `targets=`, because it also separates the options. In
-    // `(targets=vk,cpu)` the option `cpu` is a bare option, and the test would run on `vk` only.
-    for (const auto& [key, value] : testDetails.options.commandOptions)
-    {
-        if (isTestTargetName(key.getUnownedSlice()))
-        {
-            return reportError(
-                "the list of targets has a comma. Separate the names with '+', for example "
-                "targets=vk+cpu. The unexpected option is ",
-                key);
-        }
     }
 
     TestTargetFlags targets;
@@ -5904,16 +5876,16 @@ static void _calcSynthesizedTests(
 //     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
 //
 // The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
-// each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
-// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two.
+// each target of `all`, with the arguments of that target: `... -vk -emit-spirv-directly`. A line
+// with `targets=vk` gets that one target, and a line with `targets=none` gets no test.
 //
 // A line makes the tests of all its targets. Another line of the file does not change that, even if
 // the line tests the same target. Consider these two lines:
 //
 //     //TEST:COMPARE_COMPUTE(targets=all): -option-a
-//     //TEST:COMPARE_COMPUTE(targets=cuda): -option-b
+//     //TEST:COMPARE_COMPUTE(targets=vk): -option-b
 //
-// The first line makes a `cuda` test with `-option-a`, and the second line makes a `cuda` test with
+// The first line makes a `vk` test with `-option-a`, and the second line makes a `vk` test with
 // `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test`, and
 // the APIs that the machine has, limit every line. The function sets `outTargetApis` to the APIs
 // that it made tests for.
@@ -6141,7 +6113,7 @@ static bool _canIgnore(
 // prepare the input for a line that uses an API. Consider this example:
 //
 //     //TEST:COMPILE: tests/library/library.slang -o tests/library/library.slang-module
-//     //TEST:COMPARE_COMPUTE(targets=cuda): -r tests/library/library.slang-module
+//     //TEST:COMPARE_COMPUTE(targets=vk): -r tests/library/library.slang-module
 //
 // The COMPILE line needs no API, but the COMPARE_COMPUTE line loads its output. If
 // `-compile-test false` skipped the COMPILE line, the COMPARE_COMPUTE line would fail. So when a
@@ -6261,7 +6233,7 @@ static String insertSubtestIndex(const String& testName, int index)
 // Check if a prefix specifies a subtest index (e.g., "foo.slang.1" or "foo.slang.0")
 // Returns the subtest index if found, or -1 if not a subtest prefix.
 // Returns true if an entry of `entries` is the whole name of the test, for example
-// `tests/compute/parameter-block.slang (llvm)`. An entry that is a path or a path with an index
+// `tests/compute/parameter-block.slang (vk)`. An entry that is a path or a path with an index
 // (`foo.slang.1`) selects the tests of a file or of a line, and an entry with the target selects
 // the one copy of a line for that target.
 static bool _isTestNameInList(const List<String>& entries, const UnownedStringSlice& testName)
@@ -6708,8 +6680,7 @@ static SlangResult _runTestsOnFile(
             }
         }
 
-        // A test line with `targets=` shows its target. The label tells `vk` from `glsl`,
-        // which use the same render API.
+        // The test of one target of a line with `targets=` shows its target.
         if (testDetails.options.target)
         {
             testName << " (" << getTestTarget(testDetails.options.target).label << ")";
@@ -6740,7 +6711,7 @@ static SlangResult _runTestsOnFile(
         // Per-subtest exclusion, and it has to happen HERE rather than in
         // shouldRunTest(): that runs before subtests are expanded, so it can
         // only see the source path. A synthesized variant such as
-        // `tests/compute/parameter-block.slang (llvm)` can crash the
+        // `tests/compute/parameter-block.slang (vk)` can crash the
         // worker outright, which also rules out -expected-failure-list —
         // that reclassifies a result only after the test returns, and this
         // one never does. The skip must be pre-dispatch, so it is.

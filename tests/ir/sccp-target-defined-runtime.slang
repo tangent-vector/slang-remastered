@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-wgpu-dx11-dx12, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30005
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30005
 
 // Signed `MIN / -1`, signed `MIN % -1`, and shifts whose count is negative or at least the width
 // of the shifted type have a target-defined value, so IR SCCP reports them and leaves them

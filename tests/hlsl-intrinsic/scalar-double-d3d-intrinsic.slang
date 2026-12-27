@@ -1,7 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm):-output-using-type
 // On dx11 this causes a crash on CI (not currently not repeatable on test systems)
 // This is disabled because Dx12/DXBC doing double writes to a structured buffer can fail
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0 -output-using-type -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature double
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer

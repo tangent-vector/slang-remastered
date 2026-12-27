@@ -1,4 +1,3 @@
-//DISABLE_TEST:COMPARE_COMPUTE:-cpu -shaderobj
 //DISABLE_TEST:COMPARE_COMPUTE: -shaderobj
 
 //TEST_INPUT:type AssocImpl

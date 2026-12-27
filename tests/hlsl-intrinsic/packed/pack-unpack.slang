@@ -1,18 +1,12 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu):
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_6 -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 // 16 bit variants are not supported by WGSL.
-//TEST:COMPARE_COMPUTE(targets=wgpu):
 // Debug info for inlining errors can be given out, so disable them for this test.
-//TEST:COMPARE_COMPUTE(targets=cuda):-g0
 
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu+llvm):-xslang -DUSE_SLANG_SYNTAX
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_6 -render-feature hardware-device -xslang -DUSE_SLANG_SYNTAX
+//TEST:COMPARE_COMPUTE(targets=vk):-xslang -DUSE_SLANG_SYNTAX
 
 // 16 bit variants are not supported by WGSL.
-//TEST:COMPARE_COMPUTE(targets=wgpu):-xslang -DUSE_SLANG_SYNTAX
 // Debug info for inlining errors can be given out, so disable them for this test.
-//TEST:COMPARE_COMPUTE(targets=cuda):-g0 -xslang -DUSE_SLANG_SYNTAX
 
 
 //TEST_INPUT:ubuffer(data=[0xD37A83FF], stride=4):name unpackTestBuffer

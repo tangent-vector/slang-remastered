@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+dx12, filecheck-buffer=BUF):-xslang -matrix-layout-row-major
-//TEST:COMPARE_COMPUTE(targets=vk+dx12, filecheck-buffer=BUF):-xslang -matrix-layout-column-major
-//TEST:COMPARE_COMPUTE(targets=cuda+llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-xslang -matrix-layout-column-major
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

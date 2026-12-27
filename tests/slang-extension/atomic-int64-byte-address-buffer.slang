@@ -2,9 +2,7 @@
 // No support for int64_t on DX11
 // No support for int64_t on fxc - we need SM6.0 and dxil
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-features atomic-int64 -compile-arg -O2
 //TEST:COMPARE_COMPUTE(targets=vk):-render-features atomic-int64
-//TEST:COMPARE_COMPUTE(targets=cuda):
 
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D12 path

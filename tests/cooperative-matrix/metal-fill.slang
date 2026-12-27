@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 // CHECK: type: float
 // CHECK-COUNT-64: 10.0

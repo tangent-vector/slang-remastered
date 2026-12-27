@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // ^ Due to DeviceMemoryBarrier() missing.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer

@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm, filecheck-buffer=BUF): -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -shaderobj -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

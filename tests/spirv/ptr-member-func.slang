@@ -1,8 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu, filecheck-buffer=CHECK):
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d11
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d12
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -metal
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 struct Obj
 {

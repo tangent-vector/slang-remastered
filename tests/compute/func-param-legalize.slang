@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // Not supported in LLVM: textures are not currently available
 
 struct Param

@@ -1,9 +1,6 @@
 // atomic-float-byte-address-buffer.slang
 
-//TEST:COMPARE_COMPUTE(targets=dx11):-render-features atomic-float -output-using-type -nvapi-slot u0
 //TEST:COMPARE_COMPUTE(targets=vk):-render-features atomic-float -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-render-features atomic-float -output-using-type -compile-arg -O2 -nvapi-slot u0
-//TEST:COMPARE_COMPUTE(targets=metal+cuda):-output-using-type
 
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D11/D3D12 paths

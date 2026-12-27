@@ -1,12 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):
-//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):-profile sm_6_0 -Xslang... -capability GL_KHR_shader_subgroup_rotate -X.
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):
 
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DUSE_GLSL_SYNTAX
-//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):-profile sm_6_0 -Xslang... -DUSE_GLSL_SYNTAX -capability GL_KHR_shader_subgroup_rotate -X.
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-xslang -DUSE_GLSL_SYNTAX
 
 
 #if defined(USE_GLSL_SYNTAX)

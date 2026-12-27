@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-dx11-wgpu):-Xslang... -Wno-unrecommended-implicit-conversion -X.
+//TEST:COMPARE_COMPUTE(targets=all):-Xslang... -Wno-unrecommended-implicit-conversion -X.
 
 // Test to check warning disable
 

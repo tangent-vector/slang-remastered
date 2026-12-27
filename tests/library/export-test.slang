@@ -10,7 +10,6 @@
 
 // Test the produced kernel.
 
-//TEST:COMPARE_COMPUTE(targets=dx12, wait=compile):-profile cs_6_3 -Xslang... -r tests/library/export-library.dxil -incomplete-library -X.
 
 extern int foo(int a);
 

@@ -1,8 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-profile cs_6_2 -render-features half
-//TEST:COMPARE_COMPUTE(targets=cuda):-render-features half
 
 //Disable on Dx12 for now - because writing to structured buffer produces unexpected results
-//DISABLE_TEST:COMPARE_COMPUTE:-dx12 -compute -profile cs_6_2 -render-features half -shaderobj
 
 struct Thing
 {

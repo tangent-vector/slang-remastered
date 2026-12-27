@@ -1,8 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+llvm, filecheck-buffer=CHECK):
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d11
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d12
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -metal
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 
 // Test a pointer to a struct that has only one field and is an unsized array.
 struct MeshStorage {

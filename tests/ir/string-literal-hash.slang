@@ -4,7 +4,6 @@
 // in a more correct/complete `String` and `getStringHash`
 // for that target.
 //
-//DISABLE_TEST:COMPARE_COMPUTE: -cpu
 
 
 import string_literal_module;

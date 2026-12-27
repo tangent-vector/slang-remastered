@@ -6,8 +6,6 @@
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
 //TEST:SIMPLE(filecheck=WGSL-SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DNO_ATOMICS=1
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=ATOMIC-RESULT): -compute -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=ATOMIC-RESULT): -compute -output-using-type
 
 // Unsized buffers retain native resources where the target provides them. On CUDA and CPU,

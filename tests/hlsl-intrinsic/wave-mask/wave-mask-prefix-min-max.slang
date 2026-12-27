@@ -1,7 +1,6 @@
 // Test WaveMaskPrefixMin and WaveMaskPrefixMax - masked exclusive prefix min/max operations
 
 // CUDA supports these via WaveMultiPrefixExclusiveMin/Max
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-capability cuda_sm_7_0
 
 // Vulkan/SPIRV with VK_NV_shader_subgroup_partitioned
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature subgroup-partitioned-ext

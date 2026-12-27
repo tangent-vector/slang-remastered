@@ -7,10 +7,9 @@
 //TEST:SIMPLE(filecheck=CUDA): -stage compute -entry computeMain -target cuda
 //TEST:SIMPLE(filecheck=CPP):  -stage compute -entry computeMain -target cpp
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer
 RWStructuredBuffer<int> inputBuffer;

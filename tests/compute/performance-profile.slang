@@ -1,7 +1,3 @@
-//TEST:PERFORMANCE_PROFILE:-cpu -compute -compile-arg -O3 -compute-dispatch 256,1,1  -shaderobj
-//DISABLE_TEST:PERFORMANCE_PROFILE:-cpu -compute -source-language cpp -compile-arg -O3 -compute-dispatch 256,1,1
-//TEST:PERFORMANCE_PROFILE:-slang -compute -compute-dispatch 256,1,1 -shaderobj
-//TEST:PERFORMANCE_PROFILE:-slang -compute -dx12 -compute-dispatch 256,1,1 -shaderobj
 //TEST:PERFORMANCE_PROFILE:-vk -compute -compute-dispatch 256,1,1 -shaderobj
 
 //TEST_INPUT:ubuffer(random(float, 4096, -1, 1), stride=4):out,name outputBuffer

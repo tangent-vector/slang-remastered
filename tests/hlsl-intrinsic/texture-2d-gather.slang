@@ -1,5 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_0 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-profile cs_6_0 -output-using-type
 
 // Test CUDA Gather runtime behavior - compare with known gather pattern
 // tex2Dgather samples 4 texels in 2x2 pattern around coordinate

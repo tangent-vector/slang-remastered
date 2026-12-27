@@ -3,7 +3,7 @@
 // Test that a function/method can return a value of
 // aggregate type that includes an opaque type
 
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 struct Things
 {

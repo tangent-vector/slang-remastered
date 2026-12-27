@@ -1,5 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cuda):-render-features half
-//TEST:COMPARE_COMPUTE(targets=llvm):
+//TEST:COMPARE_COMPUTE(targets=vk):-render-features half
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 //DISABLE_TEST:SIMPLE:-target ptx -stage compute -entry computeMain
 

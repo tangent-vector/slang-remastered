@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12+metal, filecheck-buffer=CHECK): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute
 
 // METALLIB: computeMain

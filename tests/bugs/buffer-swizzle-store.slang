@@ -1,5 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu-wgpu-llvm):-shaderobj -output-using-type
-//TEST:COMPARE_COMPUTE(targets=vk+metal): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk): -output-using-type
 // Not supported in WGSL: read-write storage texture with "rg16f" format
 // Disabled due to missing texture support in LLVM target.
 

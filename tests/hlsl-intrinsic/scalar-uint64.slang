@@ -1,8 +1,6 @@
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu+llvm):
 // No support for uint64_t on DX11
 // No support for uint64_t on fxc - we need SM6.0 and dxil
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature int64
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer

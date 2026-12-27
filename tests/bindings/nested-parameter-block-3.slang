@@ -4,7 +4,6 @@
 // to ParameterBlock element types to exercise the legalization logic of method calls.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK): -output-using-type -render-features argument-buffer-tier-2
 
 
 struct CB

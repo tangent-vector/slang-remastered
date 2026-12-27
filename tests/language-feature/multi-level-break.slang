@@ -1,6 +1,6 @@
 // multi-level-break.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-cpu):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 int test(int r)
 {

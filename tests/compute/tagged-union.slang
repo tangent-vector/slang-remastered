@@ -1,6 +1,5 @@
 // tagged-union.slang
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -dx12
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute
 
 

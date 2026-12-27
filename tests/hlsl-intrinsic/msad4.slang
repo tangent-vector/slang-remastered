@@ -7,7 +7,7 @@
 // The HLSL targets use the `msad4` intrinsic and every other target uses the body in the core
 // module, so the same expected values pin both to this definition.
 
-//TEST:COMPARE_COMPUTE(targets=all-metal-wgpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // Each case is seven values: `reference`, `source.x`, `source.y` and the four lanes of `accum`.
 // The inputs come from a buffer so that no compiler folds the calls into constants.

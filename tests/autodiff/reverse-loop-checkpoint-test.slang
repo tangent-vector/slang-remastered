@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-dx11):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 //TEST:SIMPLE(filecheck=CHK):-target glsl -stage compute -entry computeMain -report-checkpoint-intermediates
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer

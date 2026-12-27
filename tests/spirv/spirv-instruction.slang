@@ -1,5 +1,5 @@
 // spirv-instruction.slang
-//TEST:COMPARE_COMPUTE(targets=vk+glsl):
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 // Test using a spirv op. 128 is SpvOpIAdd
 

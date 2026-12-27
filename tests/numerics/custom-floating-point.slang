@@ -10,7 +10,7 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'int64_t'
 //TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-wide-integer-part.hlsl -experimental-feature -DTEST_INTEGER_PART -DTEST_WIDE_INTEGER_PART
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o numeric-interfaces-custom-wide-integer-part.spv -experimental-feature -DTEST_INTEGER_PART -DTEST_WIDE_INTEGER_PART
-//TEST:COMPARE_COMPUTE(targets=all-dx11-wgpu, filecheck-buffer=INTEGER): -output-using-type -Xslang -experimental-feature -Xslang -DTEST_INTEGER_PART -Xslang -DTEST_WIDE_INTEGER_PART
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=INTEGER): -output-using-type -Xslang -experimental-feature -Xslang -DTEST_INTEGER_PART -Xslang -DTEST_WIDE_INTEGER_PART
 
 import slang.numerics;
 

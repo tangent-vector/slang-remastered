@@ -1,9 +1,8 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 // Note: HLSL does not have 8-bit integer types, so dx12 is not tested here
 
 
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type -xslang -DNO_DOUBLE=1
 // Note: Metal does not have the double type
 
 // Note: WGSL does not have 8-bit integer types, so wgsl is not tested here

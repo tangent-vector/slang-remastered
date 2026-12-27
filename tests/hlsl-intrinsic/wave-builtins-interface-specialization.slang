@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_0 -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cuda, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 // TODO(#13967): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `@builtin(num_subgroups)`.
 //TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute

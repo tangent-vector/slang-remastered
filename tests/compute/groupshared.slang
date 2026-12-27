@@ -1,7 +1,7 @@
 // groupshared.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm):-shaderobj
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda):
+//TEST:COMPARE_COMPUTE(targets=all):-shaderobj
+//TEST:COMPARE_COMPUTE(targets=vk):
 // Not supported in LLVM: barriers are not currently available
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out, name=gBuffer

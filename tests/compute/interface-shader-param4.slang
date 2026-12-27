@@ -7,7 +7,6 @@
 
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -dx12 -profile sm_6_0
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute
 
 // A lot of the setup is the same as for `interface-shader-param`,

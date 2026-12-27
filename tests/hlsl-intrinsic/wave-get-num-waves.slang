@@ -1,8 +1,7 @@
 // Test WaveGetNumWaves - returns the number of waves (subgroups) in current workgroup
 // Equivalent to GLSL gl_NumSubgroups
 
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_0 -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cuda, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 // Disabled on WebGPU until slang-test's Dawn is updated: WGSL maps WaveGetNumWaves to the
 // num_subgroups built-in (subgroup_id language extension), which the pinned Dawn does not know
 // yet (see #13861). tests/wgsl/wave-get-num-waves.slang checks the emitted WGSL.

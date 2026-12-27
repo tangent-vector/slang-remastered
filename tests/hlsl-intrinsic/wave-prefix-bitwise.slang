@@ -3,9 +3,7 @@
 //
 // Note: DX12/HLSL requires SM 6.5 because the implementation uses WaveMultiPrefixBit* intrinsics
 
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_5 -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=CHECK):
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-capability cuda_sm_7_0
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

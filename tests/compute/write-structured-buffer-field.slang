@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all):
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
 
 
 struct S

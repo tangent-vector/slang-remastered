@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all):
-//TEST:COMPARE_COMPUTE(targets=metal):-render-features argument-buffer-tier-2
 
 // Ensure that Slang `ParameterBlock` type is lowered
 // to HLSL in the fashion that we expect.

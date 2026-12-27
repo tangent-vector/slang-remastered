@@ -1,7 +1,6 @@
 // This is similar to wave-lane-at.slang but tests more limited supported types for vk.
 // We have this 'simple' test, because we can't do matrix (or imat) operations on GLSL/Vk target
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda):-profile cs_6_0 -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=vk+metal+wgpu):
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

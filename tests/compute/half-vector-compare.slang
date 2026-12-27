@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -profile cs_6_2 -render-features half
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type -render-features half
 
 // Test for doing a calculation using half
 

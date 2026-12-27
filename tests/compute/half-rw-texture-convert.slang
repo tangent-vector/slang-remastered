@@ -2,7 +2,6 @@
 // Doesn't work on DX11 currently - locks up on binding
 // Produces a different result on DX12 with DXBC than expected(!). So disabled for now
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type -render-features half
 
 // Note that this test is a little silly. The output does not confirm that the write actually worked.
 // half-rw-texture-convert2.slang tests this

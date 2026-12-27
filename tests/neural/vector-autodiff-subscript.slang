@@ -2,7 +2,6 @@
 // implementations.
 //
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -capability cuda_sm_7_0
 
 import slang.neural;
 

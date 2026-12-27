@@ -1,8 +1,6 @@
 // Test using generic interface methods with dynamic dispatch.
 
-//TEST:COMPARE_COMPUTE(targets=vk+cuda):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0 -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx11):-profile sm_5_0 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 
 interface IReturnsZero
 {

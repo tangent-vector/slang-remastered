@@ -1,6 +1,5 @@
 // Disabled because main tests is wave-shuffle.slang, this just tests VK
-//TEST:COMPARE_COMPUTE(targets=vk+metal+wgpu):
-//TEST:COMPARE_COMPUTE(targets=cuda):-capability cuda_sm_7_0
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

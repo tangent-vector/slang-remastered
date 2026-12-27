@@ -2,7 +2,7 @@
 
 // Test that a function/method can return a value of an opaque type.
 
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 struct Stuff
 {

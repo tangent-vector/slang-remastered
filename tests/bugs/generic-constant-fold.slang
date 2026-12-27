@@ -1,6 +1,6 @@
 // constant-fold.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-cpu):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 struct AnotherStruct<let SomeValue : int>
 {

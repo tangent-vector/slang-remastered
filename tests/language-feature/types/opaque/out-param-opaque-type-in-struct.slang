@@ -3,7 +3,7 @@
 // Test that a function/method can have an `out` parameter of
 // aggregate type that includes an opaque type
 
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 struct Things
 {
     int first;

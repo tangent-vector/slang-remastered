@@ -1,6 +1,6 @@
 // simple-inline.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-cpu):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 [ForceInline]
 int test(int r)

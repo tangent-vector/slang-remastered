@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-metal-wgpu):
+//TEST:COMPARE_COMPUTE(targets=all):
 // Note VK output is not loop unrolled
 // Not supported in WGSL: Arrays of textures or buffers
 

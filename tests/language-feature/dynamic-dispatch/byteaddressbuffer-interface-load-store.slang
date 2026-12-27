@@ -10,8 +10,6 @@
 // but produces empty output. Disabled until the emit stage handles
 // existential types in ByteAddressBuffer Load/Store.
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-slang -compute -shaderobj -output-using-type -cpu
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cuda -compute -shaderobj -output-using-type
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -output-using-type -emit-spirv-directly
 
 [anyValueSize(8)]

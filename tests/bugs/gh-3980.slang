@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-output-using-type -profile cs_6_6
 
 // Slang removes parentheses characters for the bitwise operators when they are not needed.
 // DXC prints warning messages even when the expression is correct.

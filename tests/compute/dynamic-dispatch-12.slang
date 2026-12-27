@@ -5,10 +5,7 @@
 // doesn't work right on the shader object path for a bunch
 // of complicated reasons.
 
-//DISABLE_TEST:COMPARE_COMPUTE:-dx11
-//DISABLE_TEST:COMPARE_COMPUTE:-cpu
 //DISABLE_TEST:COMPARE_COMPUTE:-vk
-//DISABLE_TEST:COMPARE_COMPUTE:-cuda
 
 [anyValueSize(8)]
 interface IInterface

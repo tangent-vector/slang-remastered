@@ -1,5 +1,5 @@
 // We can't test on VK or metal, as currently we don't support integer matrix types
-//TEST:COMPARE_COMPUTE(targets=all-vk-metal-wgpu):
+//TEST:COMPARE_COMPUTE(targets=vk):
 // Not supported in WGSL: Integer matrices
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer

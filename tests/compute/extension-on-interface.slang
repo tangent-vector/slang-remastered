@@ -2,7 +2,6 @@
 // work the way this test assumes it does...
 
 //DISABLE_TEST:COMPARE_COMPUTE:
-//DISABLE_TEST:COMPARE_COMPUTE:-cpu
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

@@ -1,6 +1,6 @@
 // Bug related to resource specialization on unused resource typed fields.
 
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // LLVM disabled due to missing texture support.
 
 //TEST_INPUT: Texture2D(size=4, content = one):name t2D

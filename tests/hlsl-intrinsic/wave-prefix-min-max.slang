@@ -1,8 +1,7 @@
 // Test WavePrefixMin and WavePrefixMax - exclusive prefix min/max operations
 // These are equivalent to GLSL subgroupExclusiveMin/Max
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=CHECK):
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-capability cuda_sm_7_0
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

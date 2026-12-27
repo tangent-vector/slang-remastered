@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-wgpu-llvm):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature hardware-device
 
 // Doesn't work on CUDA, not clear why yet

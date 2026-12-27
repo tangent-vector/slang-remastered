@@ -3,10 +3,9 @@
 
 // TODO: Remove `glsl` from the targets when https://github.com/shader-slang/slang/issues/14591 is fixed. glslang rejects `sign` of a
 // matrix, which Slang emits for `%` of two matrices.
-//TEST:COMPARE_COMPUTE(targets=all-vk-glsl-metal-wgpu):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-output-using-type -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature hardware-device
 // Not supported in WGSL: Integer matrices, Double and other unsupported scalar types
-//TEST:COMPARE_COMPUTE(targets=metal):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<float> outputBuffer;

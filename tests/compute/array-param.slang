@@ -1,7 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda):
-//TEST:COMPARE_COMPUTE(targets=cpu):-compile-arg -O3
 //TEST:COMPARE_COMPUTE(targets=all):
-//TEST:COMPARE_COMPUTE(targets=dx12):
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 

@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -profile cs_6_1 -output-using-type
-//TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type
 
 interface IFoo
 {

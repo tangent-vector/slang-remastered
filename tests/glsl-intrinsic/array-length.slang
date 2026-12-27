@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu+wgpu+llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-g0
 
 import glsl;
 

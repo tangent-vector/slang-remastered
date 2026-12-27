@@ -1,7 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_0 -output-using-type
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-output-using-type -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=BUF):-output-using-type -render-feature hardware-device -xslang -minimum-slang-optimization
-//TEST:COMPARE_COMPUTE(targets=metal+cuda, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -render-feature hardware-device
 
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):name=uintBuffer

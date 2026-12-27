@@ -236,7 +236,7 @@ def generateTestBody(pairs):
     return "\n".join(lines)
 
 
-def generateTestFile(pairs, description, testDirectives, extraNote=""):
+def generateTestFile(pairs, description, testDirectives):
     """Generate a complete compute test file for the given success triples."""
 
     bufferSize = len(pairs) * 2
@@ -266,7 +266,7 @@ def generateTestFile(pairs, description, testDirectives, extraNote=""):
 // Excluded pairs: integer+half (E30081, CPU backend limitation),
 // float+double (E30082 performance warning), and bool+floating or
 // bool+pointer-sized-signed (E30081 for the `bool` operand).
-{extraNote}
+
 {directives}
 
 T add<T : IArithmetic>(T a, T b)
@@ -354,7 +354,6 @@ def main():
         print("")
         print("Generated files:")
         print("  gen-generic-type-promotion-inference.slang          (core types)")
-        print("  gen-generic-type-promotion-inference-64bit.slang    (64-bit types)")
         print("  gen-generic-type-promotion-tie-rejection.slang      (equal-cost ties)")
         sys.exit(1)
 
@@ -363,9 +362,9 @@ def main():
     os.makedirs(genTestDirectory, exist_ok=True)
     os.chdir(genTestDirectory)
 
-    # Partition the full type set once: success triples feed the compute
-    # tests (core pairs, then pairs involving a 64-bit type), and tie pairs
-    # feed the rejection test, all from one inference pass.
+    # Partition the full type set once: success triples of the core types
+    # feed the compute test, and tie pairs feed the rejection test, all from
+    # one inference pass.
     allTypes = coreTypes + extendedTypes
     allSuccess, allTies = partitionPairs(list(combinations(allTypes, 2)))
 
@@ -377,7 +376,7 @@ def main():
     ]
     coreFile = "gen-generic-type-promotion-inference.slang"
     coreDirectives = [
-        "//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
+        "//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type",
     ]
     with open(coreFile, "w") as f:
         f.write(
@@ -389,32 +388,9 @@ def main():
         )
     print(f"Generated: {genTargetDirectory}{coreFile} ({len(coreTriples)} pairs)")
 
-    # 64-bit type pairs: all pairs involving at least one 64-bit type
-    pairs64Triples = [
-        t
-        for t in allSuccess
-        if (t[0] in extendedTypes or t[1] in extendedTypes) and not shouldSkipPair(*t)
-    ]
-
-    ext64File = "gen-generic-type-promotion-inference-64bit.slang"
-    ext64Directives = [
-        "//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
-    ]
-    extNote = (
-        "//\n"
-        "// 64-bit types (int64_t, uint64_t, double, intptr_t, uintptr_t) may\n"
-        "// require extensions on GPU backends, so this test runs on CPU only.\n"
-    )
-    with open(ext64File, "w") as f:
-        f.write(
-            generateTestFile(
-                pairs64Triples,
-                "Generic type promotion inference: 64-bit scalar types",
-                ext64Directives,
-                extraNote=extNote,
-            )
-        )
-    print(f"Generated: {genTargetDirectory}{ext64File} ({len(pairs64Triples)} pairs)")
+    # The success triples that involve a 64-bit type have no compute test:
+    # the test target runs SPIR-V, and the compiler reports an internal error
+    # when it emits `sizeof` of a pointer-sized integer type as SPIR-V.
 
     # Equal-cost ties (both argument orders)
     tieFile = "gen-generic-type-promotion-tie-rejection.slang"

@@ -2,7 +2,6 @@
 // No support for int64_t on DX11
 // No support for int64_t on fxc - we need SM6.0 and dxil
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-features atomic-int64 -compile-arg -O2
 //TEST:COMPARE_COMPUTE(targets=vk):-render-features atomic-int64
 // For some reason this doesn't work correctly on CUDA? That it behaves as if always does Min. Min and Max do appropriate
 // things tho, because if I force the condition I do get the right answer

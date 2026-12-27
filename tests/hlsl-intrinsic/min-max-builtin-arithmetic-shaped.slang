@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-wgpu):
+//TEST:COMPARE_COMPUTE(targets=all):
 // Integer matrices are not supported in WGSL.
 //TEST:SIMPLE(filecheck=CONCRETE): -target spirv-asm -entry concreteMain -stage compute
 //TEST:SIMPLE(filecheck=GENERIC): -target spirv-asm -entry genericCodegenMain -stage compute

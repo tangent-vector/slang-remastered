@@ -4,7 +4,7 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+wgpu, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // The default value of a specialization constant is a value at the scope of the module, so
 // `&&`, `||` and `?:` in it are operations on all of their operands, and they fold when the

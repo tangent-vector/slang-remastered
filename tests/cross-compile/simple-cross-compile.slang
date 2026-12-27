@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-dx11):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 enum Color
 {

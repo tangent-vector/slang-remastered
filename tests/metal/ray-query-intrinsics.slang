@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type -render-feature ray-query
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature ray-query
 
 // MTL-DAG: get_candidate_instance_id
 // MTL-DAG: get_candidate_user_instance_id

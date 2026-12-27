@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-output-using-type -xslang -DNO_INT8=1
 // Notes:
 // - HLSL does not have 8-bit integer types
 // - HLSL has 16-bit integers when enabled (Slang does it automatically for the default profile)

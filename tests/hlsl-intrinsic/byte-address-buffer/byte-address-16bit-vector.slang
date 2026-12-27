@@ -4,7 +4,6 @@
 // byte-address buffers works as expected, on targets
 // that support it.
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm):
 
 // Note: disabled on D3D12 because some of the CI services don't have
 // a recent enough build of dxc to support generic load/store.

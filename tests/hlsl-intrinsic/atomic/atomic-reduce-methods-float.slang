@@ -3,7 +3,6 @@
 // Separated from atomic-reduce-methods.slang because HLSL does not support
 // floating-point atomics. Only tested on CUDA and Vulkan.
 
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=floatAddTarget

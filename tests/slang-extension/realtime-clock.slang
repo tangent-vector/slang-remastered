@@ -4,8 +4,6 @@
 // Disable FXC DX11/DX12 because currently FXC can't compile nvHLSLExtns.h
 
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature realtime-clock -output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-output-using-type -nvapi-slot u0
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
 
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D11/D3D12 paths

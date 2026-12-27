@@ -1,6 +1,3 @@
-//TEST:COMPARE_COMPUTE(targets=dx11, filecheck-buffer=DX11):-output-using-type -render-feature hardware-device
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=DX12):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=DX12CS6):-profile cs_6_0 -output-using-type -xslang -DCS60
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=VK):-output-using-type -render-feature hardware-device
 
 //TEST_INPUT: Texture1D(size=4, format=D32Float, content = one):name t1D

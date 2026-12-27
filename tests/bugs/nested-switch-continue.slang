@@ -2,7 +2,7 @@
 
 // Disable FXC DX11 because currently FXC can't compile with
 // "error X3708: 'continue' cannot be used in a switch"
-//TEST:COMPARE_COMPUTE(targets=all-dx11):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 int testWhile(int r) {
     int result = 0;

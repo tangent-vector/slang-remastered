@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-llvm):
+//TEST:COMPARE_COMPUTE(targets=all):
 // Not supported in LLVM: textures are not currently available
 
 //TEST_INPUT: uniform(data=[1 2 3 4]):name=C.p.c

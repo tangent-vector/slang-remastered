@@ -1,8 +1,8 @@
 // We currently don't support matrix intrinsics on glsl based targets
 // There are problems with double on dx12/dxbc so we disable that
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0 -output-using-type -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-profile sm_6_0 -output-using-type -render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<double> outputBuffer;

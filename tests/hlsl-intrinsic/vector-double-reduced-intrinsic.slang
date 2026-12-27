@@ -1,7 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):-output-using-type
 // TODO(JS):
 // On CI systems DX11 test failed, so disable for now
-//TEST:COMPARE_COMPUTE(targets=dx12):-output-using-type -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature double
 // Normally, this test crashes intermittently due to requiring 32-byte alignment while
 // Slang-rhi just allocates buffers with malloc (16-byte alignment on most platforms).

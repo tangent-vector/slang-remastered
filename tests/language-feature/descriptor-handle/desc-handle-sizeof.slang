@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-llvm, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 // LLVM/CPU backend doesn't support DescriptorHandle
 

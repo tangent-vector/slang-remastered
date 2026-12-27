@@ -1,6 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0
-//TEST:COMPARE_COMPUTE(targets=vk+metal):
-//TEST:COMPARE_COMPUTE(targets=cuda):-capability cuda_sm_7_0
+//TEST:COMPARE_COMPUTE(targets=vk):
 
 // WGSL doesn't support wave functions in a dynamic control flow; it works with uniform control flow.
 

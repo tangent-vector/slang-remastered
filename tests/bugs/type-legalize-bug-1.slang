@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-metal):
+//TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name outputBuffer
 //TEST_INPUT:type_conformance A:IFoo=0

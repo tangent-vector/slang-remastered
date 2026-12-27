@@ -2,8 +2,6 @@
 // CHECK-COUNT-3: {{.* }}= 0;
 
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -xslang -zero-initialize
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -entry computeMain -xslang -zero-initialize
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-dx12 -compute -entry computeMain -xslang -zero-initialize
 
 import glsl;
 

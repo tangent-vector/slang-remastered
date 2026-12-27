@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu, filecheck-buffer=BUF):-entry computeMain -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
 // Test that we always emit correct type for system value and insert conversion logic
 // if the declared type of the SV is different from the spec-defined type.

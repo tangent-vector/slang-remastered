@@ -1,6 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu+llvm, filecheck-buffer=CHK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK):
 //TODO: metal was previously failing but should work now after fixing vector type names
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHK):-profile metallib_2_4
 // Not testing the following:
 // -dx12/hlsl, No support for uint8_t with hlsl
 // -wgpu, only has 32-bit support

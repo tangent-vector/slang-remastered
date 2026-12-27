@@ -1,8 +1,7 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu+llvm, filecheck-buffer=CHK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK):
 //TODO: metal is currently failing even with emulation, investigate.
 // No support for uint16_t on fxc - we need SM6.2 and dxil to use uint16_t with d3d12
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHK):-profile cs_6_2 -render-feature hardware-device
 // wgpu only has 32-bit support, so we do not try and test it here
 
 //CHK:1

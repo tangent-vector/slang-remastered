@@ -73,7 +73,7 @@ tests/bugs/uav-write-index.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
-tests/compute/comma-operator.slang.2
+tests/compute/comma-operator.slang.1
 tests/compute/half-texture.slang.2
 tests/compute/logic-no-short-circuit-evaluation.slang
 tests/compute/logic-no-short-circuit-evaluation.slang.1
@@ -138,7 +138,6 @@ tests/hlsl/simple/rw-texture.hlsl
 
 # tests/ir/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
 tests/ir/dce-rw-buffer-load.slang
-tests/ir/loop-dce.slang (cpu)
 
 # tests/language-feature/descriptor-handle/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
 tests/language-feature/descriptor-handle/desc-heap-direct-index.slang.4
@@ -170,7 +169,7 @@ tests/language-feature/types/modifiers/snorm-modifier.slang
 tests/language-feature/types/modifiers/unorm-modifier.slang
 
 # tests/language-feature/unsized-buffers/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
-tests/language-feature/unsized-buffers/matrix-conversion.slang.8
+tests/language-feature/unsized-buffers/matrix-conversion.slang.3
 tests/language-feature/unsized-buffers/operations.slang.5
 tests/language-feature/unsized-buffers/special-atomics.slang.2
 

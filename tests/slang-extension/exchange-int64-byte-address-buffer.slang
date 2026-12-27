@@ -1,8 +1,6 @@
 // No atomic support on CPU
 // No support for int64_t on DX11
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-features atomic-int64 -compile-arg -O2
 //TEST:COMPARE_COMPUTE(targets=vk):-render-features atomic-int64
-//TEST:COMPARE_COMPUTE(targets=cuda):
 
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D12 path

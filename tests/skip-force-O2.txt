@@ -16,8 +16,8 @@ tests/bugs/gh-13762-forceunroll-divide.slang
 tests/bugs/gh-4111.slang
 
 # tests/compute/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/compute/byte-address-buffer-aligned.slang.4
-tests/compute/byte-address-buffer-aligned.slang.5
+tests/compute/byte-address-buffer-aligned.slang.2
+tests/compute/byte-address-buffer-aligned.slang.3
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.3
 tests/compute/unbounded-array-of-array-syntax.slang.3
 

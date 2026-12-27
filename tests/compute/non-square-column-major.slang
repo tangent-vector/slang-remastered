@@ -3,9 +3,7 @@
 // Note! This test doesn't work on CUDA or CPU targets, because both these targets ignore
 // row/column major setting, as well as they handle alignment differently.
 
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu-llvm):-output-using-type -xslang -matrix-layout-column-major
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=METAL):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=LLVM):-output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -matrix-layout-column-major
 
 // matrix<R, C>
 //TEST_INPUT:cbuffer(data=[1.0 0.0 10.0 0.0  0.0 1.0 20.0 0.0]):name matrixBuffer

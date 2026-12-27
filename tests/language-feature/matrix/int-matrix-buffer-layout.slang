@@ -3,7 +3,7 @@
 // reflection gives for a column-major matrix, so a wrong storage layout in
 // the generated code returns a different word.
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -xslang -matrix-layout-row-major
 
 struct IntMatrices

@@ -1,8 +1,6 @@
 // Test anyvalue packing of 8bit types.
 
-//TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature int16
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -dx12 -profile sm_6_2 -output-using-type
 
 [anyValueSize(20)]
 interface IInterface

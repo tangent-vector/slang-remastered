@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK_VK):
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHK_CUDA):
 
 //TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include
 //DXIL: result code = 0

@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu+llvm):
-//TEST:COMPARE_COMPUTE(targets=all-metal-wgpu):-render-feature double
+//TEST:COMPARE_COMPUTE(targets=all):-render-feature double
 // Not supported in WGSL: Double and other unsupported scalar types
 
 // inf, -inf, nan, finite

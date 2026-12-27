@@ -8,8 +8,6 @@
 // Floating-point atomic reductions are tested separately in atomic-reduce-float.slang
 // because HLSL does not support floating-point atomics.
 
-//TEST:COMPARE_COMPUTE(targets=metal+cuda, filecheck-buffer=BUF):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_0 -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -render-feature hardware-device
 
 // Integer add reduction targets

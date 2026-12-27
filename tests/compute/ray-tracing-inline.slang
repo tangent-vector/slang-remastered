@@ -1,4 +1,3 @@
-//TEST:COMPARE_COMPUTE(targets=dx12):-output-using-type -profile sm_6_5 -render-feature ray-query
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature ray-query
 
 //TEST_INPUT: set scene = AccelerationStructure

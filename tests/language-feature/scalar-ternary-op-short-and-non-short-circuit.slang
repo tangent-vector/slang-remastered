@@ -4,8 +4,7 @@
 // - The ternary conditional operator with a vector condition
 //   evaluates both branches
 //
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30056
-//TEST:COMPARE_COMPUTE(targets=all-wgpu, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30056
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30056
 //
 // See https://github.com/shader-slang/slang/issues/12173
 

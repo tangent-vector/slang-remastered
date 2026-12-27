@@ -1,5 +1,4 @@
 // byte-address-buffer-array.slang
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda, filecheck-buffer=CHECK):-profile cs_6_0 -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'

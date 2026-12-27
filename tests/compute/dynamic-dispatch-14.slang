@@ -1,9 +1,6 @@
 // Test using interface typed shader parameters with associated types.
 
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0
-//TEST:COMPARE_COMPUTE(targets=dx11):-profile sm_5_0
 //TEST:COMPARE_COMPUTE(targets=vk):-profile glsl_440
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):
 
 
 

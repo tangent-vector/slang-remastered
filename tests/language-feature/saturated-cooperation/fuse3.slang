@@ -1,5 +1,4 @@
 //DISABLE_TEST:COMPARE_COMPUTE_EX():-vk -compute -shaderobj -output-using-type -render-features wave-ops
-//DISABLE_TEST:COMPARE_COMPUTE_EX():-dx12 -profile sm_6_5 -compute -shaderobj -output-using-type -render-features wave-ops
 
 //
 // This test checks whether more than 2 adjacent calls to saturated_cooperation
