@@ -1,6 +1,5 @@
 #pragma once
 
-#include "compiler-core/slang-doc-extractor.h"
 #include "compiler-core/slang-lexer.h"
 #include "compiler-core/slang-name.h"
 #include "core/slang-basic.h"
@@ -2112,16 +2111,6 @@ FIDDLE() namespace Slang
         None,
         Forward,
         Backward
-    };
-
-    /// Represents a markup (documentation) associated with a decl.
-    FIDDLE()
-    class MarkupEntry : public RefObject
-    {
-        FIDDLE(...)
-        NodeBase* m_node; ///< The node this documentation is associated with
-        String m_markup;  ///< The raw contents of of markup associated with the decoration
-        MarkupVisibility m_visibility = MarkupVisibility::Public; ///< How visible this decl is
     };
 
     /// Get the inner most expr from an higher order expr chain, e.g. `__fwd_diff(__fwd_diff(f))`'s

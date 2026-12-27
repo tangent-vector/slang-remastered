@@ -21,7 +21,6 @@
 #include "core/slang-memory-file-system.h"
 #include "core/slang-shared-library.h"
 #include "core/slang-writer.h"
-#include "slang-doc-ast.h"
 #include "slang-mangle.h"
 #include "slang-module-library.h"
 #include "slang-options.h"

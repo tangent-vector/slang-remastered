@@ -18,11 +18,11 @@ SLANGC_IGNORE_ARGS=(
   -ignore-filename-regex='source/slang-core-module/'
   -ignore-filename-regex='source/slang-glslang/'
   -ignore-filename-regex='tools/'
-  -ignore-filename-regex='source/slang/(slang-doc-ast|ast/slang-ast-dump)[.\-]'
+  -ignore-filename-regex='source/slang/ast/slang-ast-dump[.\-]'
 
-  # JSON-RPC and doc-only files that live in compiler-core
-  # (JSON-RPC framing, doc-comment extraction).
-  -ignore-filename-regex='source/compiler-core/slang-(json-rpc|doc-extractor)[.\-]'
+  # JSON-RPC files that live in compiler-core
+  # (JSON-RPC framing).
+  -ignore-filename-regex='source/compiler-core/slang-json-rpc[.\-]'
 
   # FIDDLE-generated AST declaration headers (no executable code)
   -ignore-filename-regex='source/slang/ast/slang-ast-(expr|modifier|stmt)\.h$'

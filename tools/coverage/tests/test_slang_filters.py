@@ -69,17 +69,14 @@ class SlangcExcludePatternsTests(unittest.TestCase):
         )
         self.assertFalse(self._excluded("source/core/slang-string.cpp"))
 
-    def test_compiler_core_json_rpc_and_doc_excluded(self):
-        # source/compiler-core/ also has JSON-RPC / doc-only files that
+    def test_compiler_core_json_rpc_excluded(self):
+        # source/compiler-core/ also has JSON-RPC files that
         # used to leak into the slangc report; they're excluded too.
         self.assertTrue(self._excluded(
             "source/compiler-core/slang-json-rpc.cpp"
         ))
         self.assertTrue(self._excluded(
             "source/compiler-core/slang-json-rpc-connection.cpp"
-        ))
-        self.assertTrue(self._excluded(
-            "source/compiler-core/slang-doc-extractor.cpp"
         ))
         # General JSON helpers used by the pipeline (e.g. SPIRV
         # grammar parsing, source maps) are kept.

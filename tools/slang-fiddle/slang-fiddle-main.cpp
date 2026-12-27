@@ -7,7 +7,6 @@
 #include "slang-fiddle-template.h"
 
 #if 0
-#include "compiler-core/slang-doc-extractor.h"
 #include "compiler-core/slang-name-convention-util.h"
 #include "compiler-core/slang-name.h"
 #include "compiler-core/slang-source-loc.h"

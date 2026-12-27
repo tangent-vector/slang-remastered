@@ -771,8 +771,6 @@ public:
     FIDDLE() NameLoc nameAndLoc;
     FIDDLE() CapabilitySetVal* inferredCapabilityRequirements = nullptr;
 
-    RefPtr<MarkupEntry> markup;
-
     Name* getName() const { return nameAndLoc.name; }
     SourceLoc getNameLoc() const { return nameAndLoc.loc; }
     NameLoc getNameAndLoc() const { return nameAndLoc; }

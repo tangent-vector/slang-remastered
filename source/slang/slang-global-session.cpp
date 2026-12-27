@@ -7,7 +7,6 @@
 #include "core/slang-type-convert-util.h"
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
-#include "slang-doc-ast.h"
 #include "slang-front-end.h"
 #include "slang-options.h"
 #include "slang-rich-diagnostics.h"
@@ -1383,11 +1382,6 @@ void Session::addBuiltinSource(
     // Extract the AST for the code we just parsed
     auto module = compileRequest->translationUnits[translationUnitIndex]->getModule();
     auto moduleDecl = module->getModuleDecl();
-
-    // Extact documentation markup.
-    ASTMarkup markup;
-    ASTMarkupUtil::extract(moduleDecl, sourceManager, &sink, &markup);
-    markup.attachToAST();
 
     // Put in the loaded module map
     linkage->mapNameToLoadedModules.add(moduleName, module);

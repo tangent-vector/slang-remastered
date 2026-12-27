@@ -2771,72 +2771,6 @@ static String _calcModulePath(const TestInput& input)
     return Path::combine(directory, moduleName);
 }
 
-TestResult runDocTest(TestContext* context, TestInput& input)
-{
-    // need to execute the stand-alone Slang compiler on the file, and compare its output to what we
-    // expect
-    auto outputStem = input.outputStem;
-
-    CommandLine cmdLine;
-
-
-    cmdLine.addArg(input.filePath);
-
-    for (auto arg : input.testOptions->args)
-    {
-        cmdLine.addArg(arg);
-    }
-
-    _initSlangCompiler(context, cmdLine);
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
-    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
-
-    ExecuteResult exeRes;
-    TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
-
-    if (context->isCollectingRequirements())
-    {
-        return TestResult::Pass;
-    }
-
-    String actualOutput = getOutput(exeRes);
-
-    String expectedOutputPath = outputStem + ".expected";
-    String expectedOutput;
-
-    // TODO(JS): Might want to check the result code..
-    Slang::File::readAllText(expectedOutputPath, expectedOutput);
-
-    // If no expected output file was found, then we
-    // expect everything to be empty
-    if (expectedOutput.getLength() == 0)
-    {
-        expectedOutput = "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n";
-    }
-
-    TestResult result = TestResult::Pass;
-
-    // Otherwise we compare to the expected output
-    if (expectedOutput != actualOutput)
-    {
-        context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
-        result = TestResult::Fail;
-    }
-
-    // If the test failed, then we write the actual output to a file
-    // so that we can easily diff it from the command line and
-    // diagnose the problem.
-    if (result == TestResult::Fail)
-    {
-        String actualOutputPath = outputStem + ".actual";
-        Slang::File::writeAllText(actualOutputPath, actualOutput);
-
-        context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
-    }
-
-    return result;
-}
-
 TestResult runExecutableTest(TestContext* context, TestInput& input)
 {
     IDownstreamCompiler* compiler = context->getDefaultCompiler(SLANG_SOURCE_LANGUAGE_CPP);
@@ -5805,7 +5739,6 @@ static const TestCommandInfo s_testCommandInfos[] = {
     {"PERFORMANCE_PROFILE", &runPerformanceProfile, 0},
     {"COMPILE", &runCompile, 0},
     {"COMPILE_TARGET", &runCompileTarget, 0},
-    {"DOC", &runDocTest, 0},
     {"EXECUTABLE", &runExecutableTest, RenderApiFlag::CPU},
     {"SPVDB_DEBUGGER", &runSpvdbDebuggerTest, 0}};
 
