@@ -3300,20 +3300,6 @@ err(
 )
 
 err(
-    "invalid-barrier-semantic-flags-value",
-    31116,
-    "invalid 'BarrierSemanticFlags' value",
-    span { loc = "location", message = "unrecognized BarrierSemanticFlags value '~value:String'; expected REORDER (0x0) on its own, or any combination of GROUP_SYNC (0x1), GROUP_SCOPE (0x2), DEVICE_SCOPE (0x4)" }
-)
-
-err(
-    "invalid-barrier-memory-type-flags-value",
-    31117,
-    "invalid 'BarrierMemoryTypeFlags' value",
-    span { loc = "location", message = "unrecognized BarrierMemoryTypeFlags value '~value:String'; expected a combination of UAV_MEMORY (0x1), GROUP_SHARED_MEMORY (0x2), NODE_INPUT_MEMORY (0x4), NODE_OUTPUT_MEMORY (0x8), or ALL_MEMORY (0xf)" }
-)
-
-err(
     "allow-sparse-nodes-requires-node-output-array",
     31118,
     "invalid 'AllowSparseNodes' target",
@@ -4440,14 +4426,6 @@ err(
     30707, -- 30706 reserved for #11885 (duplicate-system-value-semantic)
     "a 'groupshared' parameter is passed by reference, so it cannot use the '~mode:ParamPassingMode' passing mode",
     span { loc = "modifier:Modifier", message = "remove this, or use 'const groupshared' for a read-only reference" }
-)
-
-err(
-    "groupshared-parameter-of-non-inlinable-function-on-hlsl",
-    30708,
-    "'~func:IRInst' cannot have the 'groupshared' parameter '~param:IRInst' when targeting HLSL, because calls to it cannot be inlined",
-    span { loc = "modifierLocation", message = "this prevents calls to the function from being inlined" },
-    span { loc = "location", message = "'groupshared' parameter declared here" }
 )
 
 -- 30709 and 30710 were warnings about thread-group-shared memory passed to an `out` or `inout`
@@ -6608,27 +6586,6 @@ err(
 )
 
 err(
-    "invalid-torch-kernel-return-type",
-    55101,
-    "invalid pytorch kernel return type",
-    span { loc = "location", message = "'~type:IRInst' is not a valid return type for a pytorch kernel function." }
-)
-
-err(
-    "invalid-torch-kernel-param-type",
-    55102,
-    "invalid pytorch kernel parameter type",
-    span { loc = "location", message = "'~type:IRInst' is not a valid parameter type for a pytorch kernel function." }
-)
-
-err(
-    "torch-entry-point-requires-body",
-    55103,
-    "'[TorchEntryPoint]' function requires a body",
-    span { loc = "location", message = "a '[TorchEntryPoint]' function must have a body; a forward declaration cannot be compiled for the torch target." }
-)
-
-err(
     "unsupported-builtin-type",
     55200,
     "unsupported builtin type",
@@ -6752,13 +6709,6 @@ err(
     55218,
     "hit attribute exceeds the OptiX attribute register limit",
     span { loc = "location", message = "the hit attribute passed to 'ReportHit' requires ~registerCount:int 32-bit attribute registers, but OptiX supports at most 8 (32 bytes)." }
-)
-
-err(
-    "unable-to-auto-map-cuda-type-to-host-type",
-    56001,
-    "CUDA type mapping failed",
-    span { loc = "location", message = "Could not automatically map '~type:IRInst' to a host type. Automatic binding generation failed for '~func:IRInst'" }
 )
 
 err(
@@ -6911,27 +6861,6 @@ err(
     56102,
     "division by matrix not supported",
     span { loc = "location", message = "division by matrix is not supported for Metal and WGSL targets." }
-)
-
-err(
-    "assign-to-ref-not-supported",
-    56104,
-    "mesh output must be assigned as whole struct",
-    span { loc = "location", message = "whole struct must be assiged to mesh output at once for Metal target." }
-)
-
-warning(
-    "multisampled-subpass-input-not-supported-on-metal",
-    56107,
-    "Metal does not support per-sample SubpassLoad; the sample index will be ignored",
-    span { loc = "location", message = "Metal framebuffer fetch does not support per-sample reads. The sample index is ignored and the resolved value is returned." }
-)
-
-err(
-    "subpass-input-used-outside-entry-point",
-    56108,
-    "SubpassInput used outside of the fragment entry point function",
-    span { loc = "location", message = "on Metal, SubpassInput can only be used from the fragment entry point or from functions that are inlined into it. If this reference is inside a helper function, ensure it is not marked [noinline]." }
 )
 
 err(

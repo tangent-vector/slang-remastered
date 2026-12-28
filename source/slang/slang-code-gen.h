@@ -61,7 +61,6 @@ struct RequiredLoweringPassSet
     bool generics;
     bool bindExistential;
     bool autodiff;
-    bool derivativePyBindWrapper;
     bool bitcast;
     bool existentialTypeLayout;
     bool bindingQuery;
@@ -82,7 +81,6 @@ struct RequiredLoweringPassSet
     bool nonVectorCompositeSelect;
     bool matrixSwizzleStore;
     bool coverageTracing;
-    bool barrierFlagValidation;
     bool appendConsumeStructuredBuffer;
     bool taggedUnion;
     bool assumeAddress;

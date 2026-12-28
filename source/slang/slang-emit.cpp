@@ -31,24 +31,18 @@
 #include "slang/ir-passes/slang-ir-check-unsupported-inst.h"
 #include "slang/ir-passes/slang-ir-cleanup-void.h"
 #include "slang/ir-passes/slang-ir-collect-global-uniforms.h"
-#include "slang/ir-passes/slang-ir-com-interface.h"
 #include "slang/ir-passes/slang-ir-coverage-instrument.h"
-#include "slang/ir-passes/slang-ir-cuda-immutable-load.h"
 #include "slang/ir-passes/slang-ir-dce.h"
 #include "slang/ir-passes/slang-ir-defer-buffer-load.h"
 #include "slang/ir-passes/slang-ir-defunctionalization.h"
 #include "slang/ir-passes/slang-ir-detect-uninitialized-resources.h"
-#include "slang/ir-passes/slang-ir-dll-export.h"
-#include "slang/ir-passes/slang-ir-dll-import.h"
 #include "slang/ir-passes/slang-ir-early-raytracing-intrinsic-simplification.h"
 #include "slang/ir-passes/slang-ir-eliminate-multilevel-break.h"
 #include "slang/ir-passes/slang-ir-eliminate-phis.h"
 #include "slang/ir-passes/slang-ir-eliminate-undefined-opaque-handles.h"
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
-#include "slang/ir-passes/slang-ir-entry-point-raw-ptr-params.h"
 #include "slang/ir-passes/slang-ir-entry-point-uniforms.h"
 #include "slang/ir-passes/slang-ir-expand-aggregate-ops.h"
-#include "slang/ir-passes/slang-ir-expand-autodiff-parameter-contexts.h"
 #include "slang/ir-passes/slang-ir-explicit-global-context.h"
 #include "slang/ir-passes/slang-ir-explicit-global-init.h"
 #include "slang/ir-passes/slang-ir-explicit-ownership.h"
@@ -59,12 +53,10 @@
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
 #include "slang/ir-passes/slang-ir-glsl-legalize.h"
 #include "slang/ir-passes/slang-ir-glsl-liveness.h"
-#include "slang/ir-passes/slang-ir-hlsl-legalize.h"
 #include "slang/ir-passes/slang-ir-inline.h"
 #include "slang/ir-passes/slang-ir-late-require-capability.h"
 #include "slang/ir-passes/slang-ir-legalize-array-return-type.h"
 #include "slang/ir-passes/slang-ir-legalize-binary-operator.h"
-#include "slang/ir-passes/slang-ir-legalize-composite-select.h"
 #include "slang/ir-passes/slang-ir-legalize-empty-array.h"
 #include "slang/ir-passes/slang-ir-legalize-global-values.h"
 #include "slang/ir-passes/slang-ir-legalize-image-subscript.h"
@@ -84,7 +76,6 @@
 #include "slang/ir-passes/slang-ir-lower-combined-texture-sampler.h"
 #include "slang/ir-passes/slang-ir-lower-conditional-type.h"
 #include "slang/ir-passes/slang-ir-lower-coopvec.h"
-#include "slang/ir-passes/slang-ir-lower-copy-logical.h"
 #include "slang/ir-passes/slang-ir-lower-cpu-resource-types.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
@@ -98,10 +89,7 @@
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
-#include "slang/ir-passes/slang-ir-metal-legalize.h"
 #include "slang/ir-passes/slang-ir-missing-return.h"
-#include "slang/ir-passes/slang-ir-optix-entry-point-uniforms.h"
-#include "slang/ir-passes/slang-ir-pytorch-cpp-binding.h"
 #include "slang/ir-passes/slang-ir-ray-tracing-legalize.h"
 #include "slang/ir-passes/slang-ir-redundancy-removal.h"
 #include "slang/ir-passes/slang-ir-resolve-texture-format.h"
@@ -109,7 +97,6 @@
 #include "slang/ir-passes/slang-ir-restructure-scoping.h"
 #include "slang/ir-passes/slang-ir-restructure.h"
 #include "slang/ir-passes/slang-ir-sccp.h"
-#include "slang/ir-passes/slang-ir-simplify-for-emit.h"
 #include "slang/ir-passes/slang-ir-specialize-address-space.h"
 #include "slang/ir-passes/slang-ir-specialize-arrays.h"
 #include "slang/ir-passes/slang-ir-specialize-buffer-load-arg.h"
@@ -123,20 +110,15 @@
 #include "slang/ir-passes/slang-ir-strip-debug-info.h"
 #include "slang/ir-passes/slang-ir-strip-default-construct.h"
 #include "slang/ir-passes/slang-ir-strip-legalization-insts.h"
-#include "slang/ir-passes/slang-ir-synthesize-active-mask.h"
 #include "slang/ir-passes/slang-ir-thread-switch-on-constant-phi.h"
 #include "slang/ir-passes/slang-ir-transform-params-to-constref.h"
 #include "slang/ir-passes/slang-ir-translate-global-varying-var.h"
 #include "slang/ir-passes/slang-ir-translate.h"
 #include "slang/ir-passes/slang-ir-typeflow-specialize.h"
-#include "slang/ir-passes/slang-ir-undo-param-copy.h"
 #include "slang/ir-passes/slang-ir-uniformity.h"
 #include "slang/ir-passes/slang-ir-user-type-hint.h"
 #include "slang/ir-passes/slang-ir-variable-scope-correction.h"
 #include "slang/ir-passes/slang-ir-vk-invert-y.h"
-#include "slang/ir-passes/slang-ir-wgsl-legalize.h"
-#include "slang/ir-passes/slang-ir-wrap-cbuffer-element.h"
-#include "slang/ir-passes/slang-ir-wrap-structured-buffers.h"
 #include "slang/ir-passes/slang-legalize-types.h"
 #include "slang/ir-passes/slang-pass-wrapper.h"
 #include "slang/ir/slang-ir-insts.h"
@@ -559,9 +541,6 @@ void calcRequiredLoweringPassSet(
     case kIROp_BitCast:
         result.bitcast = true;
         break;
-    case kIROp_AutoPyBindCudaDecoration:
-        result.derivativePyBindWrapper = true;
-        break;
     case kIROp_Param:
         if (as<IRFuncType>(inst->getDataType()))
             result.higherOrderFunc = true;
@@ -621,10 +600,6 @@ void calcRequiredLoweringPassSet(
     case kIROp_IncrementFunctionCoverageCounter:
     case kIROp_IncrementBranchCoverageCounter:
         result.coverageTracing = true;
-        break;
-    case kIROp_GetEnumBarrierMemoryTypeFlags:
-    case kIROp_GetEnumBarrierSemanticFlags:
-        result.barrierFlagValidation = true;
         break;
     case kIROp_TaggedUnionType:
     case kIROp_MakeTaggedUnion:
@@ -813,64 +788,29 @@ static void unexportNonEmbeddableIR(IRModule* irModule, CodeGenTarget target)
     }
 }
 
-// Insert a `metalTextureFence` before and after every write to a texture that Metal declares
-// `access::read_write`.
+// Remove the keep-alive and export decorations from each function that is an entry point only
+// for CUDA or for Torch.
 //
-// MSL makes a thread's write to an `access::read_write` texture visible to that thread's
-// later reads of the texture only after a `fence()` on it (MSL 4.1 section 6.13.17); HLSL,
-// SPIR-V and WGSL order these accesses implicitly. The fence after each write is that
-// specified requirement. The fence before each write is not in section 6.13.17: it keeps the
-// write from moving ahead of an earlier read of the same texel, a write-after-read failure that
-// Dawn observed on Apple M1 hardware while it already fenced after every write
-// (crbug.com/417296309).
-//
-// The pass sees every texture write because Metal texture stores in the core module lower to
-// `ImageStore` or to a texture atomic, never to an `__intrinsic_asm` string, and because it runs
-// after `legalizeImageSubscript` has turned a partial texel store such as `tex[p].x = 1` into a
-// read followed by an `ImageStore`. A write-only texture is emitted as `access::write`, which has
-// no `fence()` and cannot be read back.
-static void insertMetalTextureFences(IRModule* module)
+// A function with a `[CudaKernel]`, `[TorchEntryPoint]` or `[AutoPyBindCUDA]` attribute is kept
+// alive for a target that generates a kernel or a host binding from it. No target that we
+// support does, so we remove the decorations that would keep such a function in the module when
+// nothing else uses it.
+static void removeTorchAndCUDAEntryPoints(IRModule* module)
 {
-    IRBuilder builder(module);
     for (auto globalInst : module->getGlobalInsts())
     {
         auto func = as<IRFunc>(globalInst);
         if (!func)
             continue;
-        for (auto block : func->getBlocks())
+
+        if (func->findDecoration<IRAutoPyBindCudaDecoration>() ||
+            func->findDecoration<IRTorchEntryPointDecoration>() ||
+            func->findDecoration<IRCudaKernelDecoration>())
         {
-            for (auto inst : block->getModifiableChildren())
-            {
-                // Texture atomics other than loads also store to their texel, so they count as
-                // writes along with `ImageStore`.
-                IRInst* texture = nullptr;
-                IRImageSubscript* atomicSubscript = nullptr;
-                if (auto imageStore = as<IRImageStore>(inst))
-                    texture = imageStore->getImage();
-                else if (auto atomic = as<IRAtomicOperation>(inst);
-                         atomic && !as<IRAtomicLoad>(inst))
-                {
-                    atomicSubscript = getAtomicImageSubscript(atomic);
-                    if (atomicSubscript)
-                        texture = atomicSubscript->getImage();
-                }
-                if (!texture)
-                    continue;
-                auto textureType = as<IRTextureTypeBase>(texture->getDataType());
-                SLANG_RELEASE_ASSERT(textureType);
-                if (textureType->getAccess() == SLANG_RESOURCE_ACCESS_WRITE)
-                    continue;
-
-                // A texture atomic is emitted together with its `ImageSubscript` address, so its
-                // leading fence goes before that address rather than between the two.
-                builder.setInsertBefore(atomicSubscript ? atomicSubscript : inst);
-                builder
-                    .emitIntrinsicInst(builder.getVoidType(), kIROp_MetalTextureFence, 1, &texture);
-
-                builder.setInsertAfter(inst);
-                builder
-                    .emitIntrinsicInst(builder.getVoidType(), kIROp_MetalTextureFence, 1, &texture);
-            }
+            if (auto keepAlive = func->findDecoration<IRKeepAliveDecoration>())
+                keepAlive->removeAndDeallocate();
+            if (auto hlslExport = func->findDecoration<IRHLSLExportDecoration>())
+                hlslExport->removeAndDeallocate();
         }
     }
 }
@@ -1190,9 +1130,7 @@ Result linkAndOptimizeIR(
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
         SLANG_PASS(lowerGLSLShaderStorageBufferObjectsToStructuredBuffers, sink);
 
-    // Torch emits host bindings and does not compute shader parameter layouts.
-    if (target != CodeGenTarget::PyTorchCppBinding)
-        SLANG_PASS(translateEntryPointInParamToBorrow, sink);
+    SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
     // Replace any global constants with their values.
     //
@@ -1470,32 +1408,15 @@ Result linkAndOptimizeIR(
     // parameters of a shader entry point and move them into
     // the global scope instead.
     //
-    // TODO: We should skip this step for CUDA targets.
-    // (NM): we actually do need to do this step for OptiX based CUDA targets
-    //
     {
         CollectEntryPointUniformParamsOptions passOptions;
         passOptions.targetReq = targetRequest;
         switch (target)
         {
-        case CodeGenTarget::HostCPPSource:
         case CodeGenTarget::HostLLVMIR:
         case CodeGenTarget::HostObjectCode:
         case CodeGenTarget::HostHostCallable:
             break;
-        case CodeGenTarget::CUDASource:
-        case CodeGenTarget::CUDAHeader:
-            SLANG_PASS(collectOptiXEntryPointUniformParams);
-            validateIRModuleIfEnabled(codeGenContext, irModule);
-            break;
-
-        case CodeGenTarget::CPPSource:
-        case CodeGenTarget::CPPHeader:
-        case CodeGenTarget::ShaderLLVMIR:
-        case CodeGenTarget::ShaderObjectCode:
-        case CodeGenTarget::ShaderHostCallable:
-            passOptions.alwaysCreateCollectedParam = true;
-            [[fallthrough]];
         default:
             SLANG_PASS(collectEntryPointUniformParams, passOptions);
             validateIRModuleIfEnabled(codeGenContext, irModule);
@@ -1509,32 +1430,13 @@ Result linkAndOptimizeIR(
         SLANG_PASS(moveEntryPointUniformParamsToGlobalScope);
         validateIRModuleIfEnabled(codeGenContext, irModule);
         break;
-    case CodeGenTarget::HostCPPSource:
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::HostHostCallable:
-    case CodeGenTarget::ShaderLLVMIR:
-    case CodeGenTarget::ShaderObjectCode:
-    case CodeGenTarget::ShaderHostCallable:
-    case CodeGenTarget::PyTorchCppBinding:
         break;
     }
 
-    switch (target)
-    {
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::PyTorchCppBinding:
-        break;
-
-    default:
-        SLANG_PASS(removeTorchAndCUDAEntryPoints);
-        break;
-    }
+    SLANG_PASS(removeTorchAndCUDAEntryPoints);
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
@@ -1611,21 +1513,6 @@ Result linkAndOptimizeIR(
     // being passed to saturated_cooperation
     if (!targetProgram->getOptionSet().shouldPerformMinimumOptimizations())
         SLANG_PASS(fuseCallsToSaturatedCooperation);
-
-    switch (target)
-    {
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::PyTorchCppBinding:
-        {
-            // Generate any requested derivative wrappers
-            if (requiredLoweringPassSet.derivativePyBindWrapper)
-                SLANG_PASS(generateDerivativeWrappers, sink);
-            break;
-        }
-    default:
-        break;
-    }
 
     if (requiredLoweringPassSet.autodiff)
     {
@@ -1767,33 +1654,6 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.resultType)
         SLANG_PASS(lowerResultType, sink);
 
-    if (requiredLoweringPassSet.nonVectorCompositeSelect)
-    {
-        switch (target)
-        {
-        case CodeGenTarget::HLSL:
-            SLANG_PASS(legalizeNonVectorCompositeSelect);
-            break;
-        default:
-            break;
-        }
-    }
-
-    switch (target)
-    {
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::HostCPPSource:
-        {
-            SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
-            SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
-            SLANG_PASS(generateDllExportFuncs, sink);
-            break;
-        }
-    default:
-        break;
-    }
-
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
     // generic parameter of the calling code. The types are concrete now, and `Optional` and COM
     // interfaces are lowered, so a counted reference has one representation. We report the calls
@@ -1806,24 +1666,6 @@ Result linkAndOptimizeIR(
     }
 
     calcRequiredLoweringPassSet(requiredLoweringPassSet, codeGenContext, irModule->getModuleInst());
-
-    switch (target)
-    {
-    case CodeGenTarget::PyTorchCppBinding:
-        SLANG_PASS(generateHostFunctionsForAutoBindCuda, sink);
-        SLANG_PASS(lowerBuiltinTypesForKernelEntryPoints, sink);
-        SLANG_PASS(generatePyTorchCppBinding, sink);
-        SLANG_PASS(handleAutoBindNames);
-        break;
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-        SLANG_PASS(lowerBuiltinTypesForKernelEntryPoints, sink);
-        SLANG_PASS(removeTorchKernels);
-        SLANG_PASS(handleAutoBindNames);
-        break;
-    default:
-        break;
-    }
 
     SLANG_PASS(detectUninitializedResources, sink);
 
@@ -1965,14 +1807,6 @@ Result linkAndOptimizeIR(
         SLANG_PASS(removeUnobservableKeepAliveMarkers);
     }
 
-    // Expand captured parameters for CUDA (including PTX and OptiX) and Metal after tuple
-    // lowering, before aggregate parameters are converted to references. Keep the other target
-    // pipelines unchanged until this optimization is validated for them.
-    if (target == CodeGenTarget::CUDASource || isMetalTarget(target))
-    {
-        SLANG_PASS(expandAutodiffParameterContexts);
-    }
-
     SLANG_PASS(generateAnyValueMarshallingFunctions, targetProgram);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1989,14 +1823,6 @@ Result linkAndOptimizeIR(
     {
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
-    case CodeGenTarget::HLSL:
-        break;
-    case CodeGenTarget::CUDASource:
-        {
-            auto targetCaps = targetRequest->getTargetCaps();
-            if (!targetCaps.implies(CapabilityAtom::optix_coopvec))
-                SLANG_PASS(lowerCooperativeVectors, sink);
-        }
         break;
     default:
         SLANG_PASS(lowerCooperativeVectors, sink);
@@ -2036,11 +1862,6 @@ Result linkAndOptimizeIR(
     // selector is not yet a phi the pass finds nothing to thread and is a no-op.
     SLANG_PASS(threadSwitchOnConstantPhi);
 
-    if (target == CodeGenTarget::CUDASource || target == CodeGenTarget::CUDAHeader)
-    {
-        SLANG_PASS(legalizeOptiXReportIntersectionsForCUDA, sink);
-    }
-
     // Report checkpointing information.
     if (codeGenContext->shouldReportCheckpointIntermediates())
     {
@@ -2051,8 +1872,7 @@ Result linkAndOptimizeIR(
 
     // After specialization, inlining and simplification, an integer operation that SCCP left
     // unfolded because of a target-defined result reaches code generation. We check those
-    // operations here, before target legalization, because WGSL legalization wraps a constant shift
-    // count in a cast.
+    // operations here, before target legalization.
     SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
 
     // A constant expression with a target-defined value, such as an array size of `1 << 32` from a
@@ -2062,16 +1882,8 @@ Result linkAndOptimizeIR(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
 
-    if ((target == CodeGenTarget::HLSL || isD3DTarget(targetRequest)) &&
-        requiredLoweringPassSet.barrierFlagValidation)
-    {
-        SLANG_PASS(validateBarrierFlagsForHLSL, sink);
-        if (sink->getErrorCount() != 0)
-            return SLANG_FAIL;
-    }
-
-    // On non-HLSL targets, there isn't an implementation of `AppendStructuredBuffer`
-    // and `ConsumeStructuredBuffer` types, so we lower them into normal struct types
+    // Our targets have no implementation of the `AppendStructuredBuffer` and
+    // `ConsumeStructuredBuffer` types, so we lower them into normal struct types
     // of `RWStructuredBuffer` typed fields now.
     //
     // Gated on `appendConsumeStructuredBuffer` to skip this whole-module walk when
@@ -2083,25 +1895,15 @@ Result linkAndOptimizeIR(
     // (skip a needed lowering). The flag can only be stale-true (e.g. an unused buffer
     // dead-code-eliminated after a scan), a harmless no-op walk — so gating is
     // behavior-preserving.
-    if (target != CodeGenTarget::HLSL && requiredLoweringPassSet.appendConsumeStructuredBuffer)
+    if (requiredLoweringPassSet.appendConsumeStructuredBuffer)
     {
         SLANG_PASS(lowerAppendConsumeStructuredBuffers, targetProgram, sink);
     }
 
-    switch (target)
+    if (ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
+        requiredLoweringPassSet.combinedTextureSamplers)
     {
-    default:
-        if (!ArtifactDescUtil::isCpuLikeTarget(artifactDesc))
-            break;
-        [[fallthrough]];
-    case CodeGenTarget::HLSL:
-    case CodeGenTarget::Metal:
-    case CodeGenTarget::MetalLib:
-    case CodeGenTarget::MetalLibAssembly:
-    case CodeGenTarget::WGSL:
-        if (requiredLoweringPassSet.combinedTextureSamplers)
-            SLANG_PASS(lowerCombinedTextureSamplers, codeGenContext, sink);
-        break;
+        SLANG_PASS(lowerCombinedTextureSamplers, codeGenContext, sink);
     }
 
     if (codeGenContext->getTargetProgram()->getOptionSet().getBoolOption(
@@ -2129,24 +1931,6 @@ Result linkAndOptimizeIR(
         // Ordinary helper signatures/copies are left untouched. CPU/CUDA require no artificial
         // payload and skip this legalization block.
         SLANG_PASS(legalizeRayTracingPayloads, targetProgram);
-
-        if (isMetalTarget(targetRequest))
-        {
-            // Metal is a special target in that we want to legalize constant buffer
-            // types as if it is a bindful target, and skip legalizing parameter block
-            // types as if it is a bindless target.
-            // To achieve this, we want to ensure that all resource typed fields in parameter
-            // blocks are translated into descriptor handles first before running the resource
-            // type legalization pass for metal, so that type legalization pass won't mess
-            // around with them.
-            BufferElementTypeLoweringOptions bufferElementTypeLoweringOptions = {};
-            bufferElementTypeLoweringOptions.loweringPolicyKind =
-                BufferElementTypeLoweringPolicyKind::MetalParameterBlock;
-            SLANG_PASS(
-                lowerBufferElementTypeToStorageType,
-                targetProgram,
-                bufferElementTypeLoweringOptions);
-        }
 
         // The Slang language allows interfaces to be used like
         // ordinary types (including placing them in constant
@@ -2196,15 +1980,6 @@ Result linkAndOptimizeIR(
         //
         SLANG_PASS(legalizeResourceTypes, targetProgram, sink);
 
-        // We also need to legalize empty types for Metal targets.
-        switch (target)
-        {
-        case CodeGenTarget::Metal:
-        case CodeGenTarget::MetalLib:
-        case CodeGenTarget::MetalLibAssembly:
-            SLANG_PASS(legalizeEmptyTypes, targetProgram, sink);
-            break;
-        }
         //  Debugging output of legalization
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
@@ -2319,31 +2094,6 @@ Result linkAndOptimizeIR(
     // Some information for `static_assert` is available only after the specialization.
     checkStaticAssert(irModule->getModuleInst(), sink);
 
-    switch (target)
-    {
-    case CodeGenTarget::HLSL:
-        {
-            // For HLSL(fxc) only, we need to "wrap" any
-            // structured buffers defined over matrix types so
-            // that they instead use an intermediate `struct`.
-            // This is required to get those targets to respect
-            // the options for matrix layout set via `#pragma`
-            // or command-line options.
-            //
-            SLANG_PASS(wrapStructuredBuffersOfMatrices);
-            validateIRModuleIfEnabled(codeGenContext, irModule);
-        }
-        break;
-    case CodeGenTarget::Metal:
-    case CodeGenTarget::MetalLib:
-        // Metal does not allow `ConstantBuffer<StructuredBuffer<T>>`, so we need to create
-        // a wrapper struct for the `StructuredBuffer<T>`.
-        SLANG_PASS(wrapCBufferElementsForMetal);
-        break;
-    default:
-        break;
-    }
-
     // For all targets, we translate load/store operations
     // of aggregate types from/to byte-address buffers into
     // stores of individual scalar or vector values.
@@ -2407,58 +2157,6 @@ Result linkAndOptimizeIR(
             //
             byteAddressBufferOptions.translateToStructuredBufferOps = true;
             break;
-        case CodeGenTarget::Metal:
-        case CodeGenTarget::MetalLib:
-        case CodeGenTarget::MetalLibAssembly:
-            byteAddressBufferOptions.scalarizeVectorLoadStore = true;
-            byteAddressBufferOptions.treatGetEquivalentStructuredBufferAsGetThis = true;
-            byteAddressBufferOptions.translateToStructuredBufferOps = false;
-            byteAddressBufferOptions.lowerBasicTypeOps = true;
-            break;
-        case CodeGenTarget::WGSL:
-        case CodeGenTarget::WGSLSPIRV:
-        case CodeGenTarget::WGSLSPIRVAssembly:
-            byteAddressBufferOptions.scalarizeVectorLoadStore = true;
-            byteAddressBufferOptions.treatGetEquivalentStructuredBufferAsGetThis = true;
-            byteAddressBufferOptions.translateToStructuredBufferOps = false;
-            byteAddressBufferOptions.lowerBasicTypeOps = true;
-            byteAddressBufferOptions.useBitCastFromUInt = true;
-            byteAddressBufferOptions.minimumStoreScalarSize = 4;
-            byteAddressBufferOptions.loadHalfFrom32BitWords = true;
-            break;
-        }
-
-        // We also need to decide whether to translate
-        // any "leaf" load/store operations over to
-        // use only unsigned-integer types and then
-        // bit-cast, or if we prefer to leave them
-        // as load/store of the original type.
-        //
-        switch (target)
-        {
-        case CodeGenTarget::HLSL:
-            {
-                auto profile = getEffectiveTargetProfile(
-                    targetProgram->getTargetReq(),
-                    targetProgram->getOptionSet());
-                if (profile.getFamily() == ProfileFamily::DX)
-                {
-                    if (profile.getVersion() <= ProfileVersion::DX_5_0)
-                    {
-                        // Fxc and earlier dxc versions do not support
-                        // a templates `.Load<T>` operation on byte-address
-                        // buffers, and instead need us to emit separate
-                        // `uint` loads and then bit-cast over to
-                        // the correct type.
-                        //
-                        byteAddressBufferOptions.useBitCastFromUInt = true;
-                    }
-                }
-            }
-            break;
-
-        default:
-            break;
         }
 
         SLANG_PASS(
@@ -2486,26 +2184,6 @@ Result linkAndOptimizeIR(
     {
         bool skipFuncParamValidation = true;
         SLANG_PASS(validateAtomicOperations, skipFuncParamValidation, sink);
-    }
-
-    // For CUDA targets only, we will need to turn operations
-    // the implicitly reference the "active mask" into ones
-    // that use (and pass around) an explicit mask instead.
-    //
-    switch (target)
-    {
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::PTX:
-        {
-            SLANG_PASS(synthesizeActiveMask, codeGenContext->getSink());
-
-            validateIRModuleIfEnabled(codeGenContext, irModule);
-        }
-        break;
-
-    default:
-        break;
     }
 
     switch (target)
@@ -2554,13 +2232,6 @@ Result linkAndOptimizeIR(
             validateIRModuleIfEnabled(codeGenContext, irModule);
         }
         break;
-    case CodeGenTarget::Metal:
-    case CodeGenTarget::MetalLib:
-    case CodeGenTarget::MetalLibAssembly:
-        {
-            SLANG_PASS(legalizeIRForMetal, targetProgram, sink);
-        }
-        break;
     case CodeGenTarget::CSource:
     case CodeGenTarget::CPPSource:
     case CodeGenTarget::CPPHeader:
@@ -2582,16 +2253,6 @@ Result linkAndOptimizeIR(
         }
         break;
 
-    case CodeGenTarget::WGSL:
-    case CodeGenTarget::WGSLSPIRV:
-    case CodeGenTarget::WGSLSPIRVAssembly:
-        {
-            // WGSL, like GLSL and SPIR-V, requires an integer `switch` selector.
-            SLANG_PASS(legalizeBoolSwitchForTargetsRequiringIntSwitch);
-            SLANG_PASS(legalizeIRForWGSL, targetProgram, sink);
-        }
-        break;
-
     default:
         break;
     }
@@ -2601,8 +2262,7 @@ Result linkAndOptimizeIR(
         SLANG_PASS(floatNonUniformResourceIndex, NonUniformResourceIndexFloatMode::Textual);
     }
 
-    if (isD3DTarget(targetRequest) || isKhronosTarget(targetRequest) ||
-        isWGPUTarget(targetRequest) || isMetalTarget(targetRequest))
+    if (isKhronosTarget(targetRequest))
         SLANG_PASS(legalizeLogicalAndOr, targetProgram);
 
     // Create aliases for all dynamic resource parameters.
@@ -2612,20 +2272,10 @@ Result linkAndOptimizeIR(
     // Legalize `ImageSubscript` loads and stores.
     switch (target)
     {
-    case CodeGenTarget::MetalLibAssembly:
-    case CodeGenTarget::MetalLib:
-    case CodeGenTarget::Metal:
     case CodeGenTarget::GLSL:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
-        {
-            SLANG_PASS(legalizeImageSubscript, targetRequest, sink);
-
-            // On Metal, the texture fences go in afterwards,
-            // since the read-modify-writes that `legalizeImageSubscript` creates need them too.
-            if (isMetalTarget(targetRequest))
-                SLANG_PASS(insertMetalTextureFences);
-        }
+        SLANG_PASS(legalizeImageSubscript, targetRequest, sink);
         break;
     default:
         break;
@@ -2656,27 +2306,11 @@ Result linkAndOptimizeIR(
         if (targetProgram->getOptionSet().getBoolOption(
                 CompilerOptionName::EnableExperimentalPasses))
             SLANG_PASS(introduceExplicitGlobalContext, target);
+
+        // We transform struct and array parameters into borrows here, before
+        // `lowerBufferElementTypeToStorageType`, because the transformation changes how that
+        // lowering sees array parameters.
         SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
-        break;
-    case CodeGenTarget::Metal:
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-        // For CUDA/OptiX like targets, add our pass to replace inout parameter copies with
-        // direct pointers
-        SLANG_PASS(undoParameterCopy);
-        validateIRModuleIfEnabled(codeGenContext, irModule);
-        [[fallthrough]];
-    case CodeGenTarget::ShaderLLVMIR:
-    case CodeGenTarget::ShaderObjectCode:
-    case CodeGenTarget::ShaderHostCallable:
-        SLANG_PASS(introduceExplicitGlobalContext, target);
-        if (target == CodeGenTarget::CPPSource || target == CodeGenTarget::CPPHeader)
-        {
-            SLANG_PASS(convertEntryPointPtrParamsToRawPtrs);
-        }
-        validateIRModuleIfEnabled(codeGenContext, irModule);
         break;
     }
 
@@ -2776,15 +2410,9 @@ Result linkAndOptimizeIR(
     }
 
     BufferElementTypeLoweringOptions bufferElementTypeLoweringOptions = {};
-    if (isWGPUTarget(targetRequest))
-        bufferElementTypeLoweringOptions.loweringPolicyKind =
-            BufferElementTypeLoweringPolicyKind::WGSL;
-    else if (isKhronosTarget(targetRequest))
+    if (isKhronosTarget(targetRequest))
         bufferElementTypeLoweringOptions.loweringPolicyKind =
             BufferElementTypeLoweringPolicyKind::KhronosTarget;
-    else if (isMetalTarget(targetRequest))
-        bufferElementTypeLoweringOptions.loweringPolicyKind =
-            BufferElementTypeLoweringPolicyKind::Metal;
     else
         bufferElementTypeLoweringOptions.loweringPolicyKind =
             BufferElementTypeLoweringPolicyKind::Default;
@@ -2792,12 +2420,6 @@ Result linkAndOptimizeIR(
         lowerBufferElementTypeToStorageType,
         targetProgram,
         bufferElementTypeLoweringOptions);
-
-    // Loading a whole struct that has an int/uint/bool matrix member copies the buffer storage
-    // type into the logical type with a `CopyLogical` inst. SPIR-V has `OpCopyLogical` for it,
-    // but GLSL has no such operation, so we lower it into element-wise copies here.
-    if (target == CodeGenTarget::GLSL)
-        SLANG_PASS(lowerCopyLogical);
 
     // On SPIR-V, GLSL, WGSL and Metal, `legalizeMatrixTypes` rewrites an int/uint/bool matrix into
     // an array of row vectors, because the int/uint/bool types are not allowed as the matrix
@@ -2816,40 +2438,12 @@ Result linkAndOptimizeIR(
     // says.
     SLANG_PASS(legalizeMatrixTypes, targetProgram, sink);
 
-    // Transform struct and array parameters into borrows for better performance on Metal, C++ and
-    // CUDA. This runs after `legalizeMatrixTypes`, because the pass transforms struct and
-    // array parameters but not matrix parameters. A parameter of an int/uint/bool matrix type is
-    // an array only after `legalizeMatrixTypes`, and Metal requires an array parameter to be
-    // passed by reference. SPIR-V does the same transformation earlier, because the pass changes
-    // how `lowerBufferElementTypeToStorageType` sees array parameters. On the CUDA family the pass
-    // also passes entry-point uniform parameters to such callees by address.
-    if ((isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest)) ||
-        isCUDATarget(targetRequest) || isMetalTarget(targetRequest))
-        SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
-
     // Rewrite functions that return arrays to return them via `out` parameter,
     // since our target languages doesn't allow returning arrays. This runs after
     // `legalizeMatrixTypes`, because a function that returns an int/uint/bool matrix returns an
     // array once the matrix is lowered.
-    if (!isMetalTarget(targetRequest) && !isSPIRV(target))
+    if (!isSPIRV(target))
         SLANG_PASS(legalizeArrayReturnType);
-
-    // If we are generating code for glsl or metal, perform address space propagation now.
-    // For SPIRV, we will do that during spirv legalization that happens after
-    // `linkAndOptimizeIR`.
-    if (target == CodeGenTarget::GLSL)
-    {
-        NoOpInitialAddressSpaceAssigner addrSpaceAssigner;
-        SLANG_PASS(specializeAddressSpace, &addrSpaceAssigner);
-    }
-    else if (isMetalTarget(targetRequest))
-    {
-        SLANG_PASS(specializeAddressSpaceForMetal);
-    }
-    else if (isWGPUTarget(targetRequest))
-    {
-        SLANG_PASS(specializeAddressSpaceForWGSL);
-    }
 
     bool isTargetSPIRV = targetProgram->isTargetSPIRV();
 
@@ -2861,15 +2455,6 @@ Result linkAndOptimizeIR(
         // eliminating the case where an access chain is passed as function argument.
         // This is disallowed by SPIRV rule 2.16.1 when VariablePointer is not declared.
         SLANG_PASS(specializeFuncsForBufferLoadArgs, codeGenContext);
-    }
-
-    // If we are generating code for CUDA, we should translate all immutable buffer loads to
-    // using `__ldg` intrinsic for improved performance.
-    // For aligned loads and stores through device pointers, we will also create a wrapper struct
-    // type with an alignment decoration, and rewrite the access to go through the wrapper struct.
-    if (isCUDATarget(targetRequest))
-    {
-        SLANG_PASS(lowerImmutableOrAlignedBufferLoadForCUDA, targetProgram);
     }
 
     SLANG_PASS(performForceInlining);
@@ -2894,11 +2479,6 @@ Result linkAndOptimizeIR(
         // pipeline. Reconstruct SSA while each local's declaration still marks the start of its
         // lifetime. SPIR-V places function variables in the entry block, losing that boundary.
         SLANG_PASS(constructSSA);
-    }
-
-    if (isKhronosTarget(targetRequest) && !isTargetSPIRV)
-    {
-        SLANG_PASS(legalizeModesOfNonCopyableOpaqueTypedParamsForGLSL, codeGenContext);
     }
 
     // Required for AD 2.0 which can create empty types.
@@ -3028,73 +2608,6 @@ Result linkAndOptimizeIR(
     // Run a final round of simplifications to clean up unused things after phi-elimination.
     SLANG_PASS(simplifyNonSSAIR, targetProgram, fastIRSimplificationOptions, sink);
 
-    // Metal rejects pointer-to-pointer types in buffer pointee types (e.g.
-    // `device int* device*` as a struct field in a [[buffer(N)]] binding).
-    //
-    // Required predecessors:
-    //   (a) specializeAddressSpaceForMetal — needs real pointer types
-    //   (b) the main lowerBufferElementTypeToStorageType — matrix/bool
-    //       fields must already be lowered
-    //   (c) the main eliminatePhis — so the late eliminatePhis below
-    //       only processes phis introduced by this pass
-    //
-    // Metal buffer element types go through three lowerBufferElementTypeToStorageType
-    // invocations:
-    //   1. MetalParameterBlock (~line 1606): resource fields -> DescriptorHandle
-    //   2. Default/Khronos (~line 2225): matrix/bool -> lowered representations
-    //   3. MetalPointerLowering (here): pointer fields -> UIntPtr
-    // Each can decorate types with [PhysicalType]; pass 3 uses
-    // shouldSkipPhysicalTypes = false to re-process types from passes 1 and 2.
-    //
-    // This does not conflict with the earlier MetalParameterBlock run
-    // because they target orthogonal field kinds within the same types:
-    // that pass converts resource fields to DescriptorHandle; this one
-    // converts pointer fields to UIntPtr (shouldSkipPhysicalTypes returns
-    // false to re-process types already decorated by that earlier pass).
-    //
-    // Safety: this sequence is safe to run in every Metal compilation,
-    // even when no pointer fields are present. processModule scans all
-    // global buffer types; if needsElementLowering returns false for all
-    // of them, no types are created and no IR is modified, making the
-    // subsequent passes no-ops on unchanged IR.
-    if (isMetalTarget(targetRequest))
-    {
-        BufferElementTypeLoweringOptions metalPtrOptions;
-        metalPtrOptions.loweringPolicyKind =
-            BufferElementTypeLoweringPolicyKind::MetalPointerLowering;
-        SLANG_PASS(lowerBufferElementTypeToStorageType, targetProgram, metalPtrOptions);
-
-        // Materialize the [ForceInline] pack/unpack helpers the pass
-        // creates. This is a module-wide call, but at this point in the
-        // pipeline all prior [ForceInline] functions have already been
-        // inlined and removed by the earlier performForceInlining call.
-        // The only remaining [ForceInline] functions are the pack/unpack
-        // helpers just created above.
-        SLANG_PASS(performForceInlining);
-
-        // The loop-based pack/unpack for large arrays (>kMaxArraySizeToUnroll)
-        // introduces block parameters via emitLoopBlocks. Since the main
-        // eliminatePhis already ran, these new phis must be eliminated
-        // before emission.
-        //
-        // Liveness is disabled because liveness markers serve downstream
-        // GLSL targets via applyGLSLLiveness; Metal does not consume them,
-        // and the markers were already finalized before the main
-        // eliminatePhis. LivenessMode::Disabled skips marker insertion;
-        // it does not strip or invalidate markers placed by earlier passes.
-        PhiEliminationOptions phiEliminationOptions;
-        SLANG_PASS(eliminatePhis, LivenessMode::Disabled, phiEliminationOptions);
-
-        // Address-space specialization is not re-run here — it already
-        // executed against the original typed IR and must not see the
-        // lowered UIntPtr types. eliminateMultiLevelBreak is unnecessary
-        // because the generated loops are single-level. Full simplifyIR
-        // (which includes constructSSA) is counterproductive because
-        // eliminatePhis just took the IR out of SSA form — the emitter
-        // expects non-SSA IR at this point.
-        SLANG_PASS(simplifyNonSSAIR, targetProgram, fastIRSimplificationOptions, sink);
-    }
-
     // We include one final step to (optionally) dump the IR and validate
     // it after all of the optimization passes are complete. This should
     // reflect the IR that code is generated from as closely as possible.
@@ -3134,8 +2647,7 @@ Result linkAndOptimizeIR(
 
     {
         auto targetCaps = targetRequest->getTargetCaps();
-        if (target != CodeGenTarget::PyTorchCppBinding &&
-            targetCaps.atLeastOneSetImpliedInOther(CapabilitySet(
+        if (targetCaps.atLeastOneSetImpliedInOther(CapabilitySet(
                 CapabilityName::descriptor_handle)) == CapabilitySet::ImpliesReturnFlags::Implied)
         {
             if (!targetProgram->getOrCreateLayout(sink))
@@ -3147,8 +2659,6 @@ Result linkAndOptimizeIR(
     // We check D3D and Metal resource locals after all passes that can create mutable storage.
     // Minimum-optimization mode must still reject storage that its target cannot represent.
     SLANG_PASS(checkUnsupportedResourceLocals, codeGenContext->getTargetReq(), sink);
-    if (isD3DTarget(targetRequest))
-        SLANG_PASS(validateGroupSharedParamsForHLSL, targetRequest->getTargetCaps(), sink);
     if (!targetProgram->getOptionSet().shouldPerformMinimumOptimizations())
         SLANG_PASS(checkUnsupportedInst, codeGenContext->getTargetReq(), sink);
 

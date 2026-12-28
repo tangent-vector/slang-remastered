@@ -2287,7 +2287,7 @@ void forEachAssociatedCallee(IRInst* callee, TFunc callback)
     // allocation and a full copy on every query, and on a hot intrinsic the use
     // list holds one entry per call site. Callers that memoize the enclosing
     // query pay that once per callee; the uncached ones that remain
-    // (slang-ir-simplify-for-emit.cpp, the autodiff passes) pay it per query.
+    // (the autodiff passes) pay it per query.
     //
     // A mutating callback belongs on `traverseUsers`, not here.
     //
