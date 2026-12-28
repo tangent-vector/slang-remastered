@@ -52,23 +52,6 @@ struct IntroduceExplicitGlobalContextPass
                 addressSpaceOfLocals = AddressSpace::Function;
                 hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
                 break;
-            case CodeGenTarget::CUDASource:
-            case CodeGenTarget::CUDAHeader:
-                hoistableGlobalObjectKind = GlobalObjectKind::GlobalVar;
-
-                // One important exception is that CUDA *does* support
-                // global variables with the `__shared__` qualifer, with
-                // semantics that exactly match HLSL/Slang `groupshared`.
-                //
-                // We thus need to skip processing of global variables
-                // that were marked `groupshared`. In our current IR,
-                // this is represented as a variable with the `@GroupShared`
-                // rate on its type.
-                //
-                hoistGlobalVarOptions = HoistGlobalVarOptions(
-                    0 | (UInt)HoistGlobalVarOptions::PlainGlobal |
-                    (UInt)HoistGlobalVarOptions::RaytracingGlobal);
-                break;
             }
         }
 
@@ -102,19 +85,6 @@ struct IntroduceExplicitGlobalContextPass
                 }
             }
 
-            // Do not move specialization constants to context.
-            switch (target)
-            {
-            case CodeGenTarget::Metal:
-            case CodeGenTarget::MetalLib:
-            case CodeGenTarget::MetalLibAssembly:
-                {
-                    auto varLayout = findVarLayout(inst);
-                    if (varLayout &&
-                        varLayout->findOffsetAttr(LayoutResourceKind::SpecializationConstant))
-                        return false;
-                }
-            }
             return true;
         }
 
@@ -217,12 +187,11 @@ struct IntroduceExplicitGlobalContextPass
 
                     // One detail we need to be careful about is that as a result
                     // of legalizing the varying parameters of compute kernels to
-                    // CPU or CUDA, we can end up with global parameters for varying
-                    // parameters on CUDA (e.g., to represent `threadIdx`. We thus
-                    // skip any global-scope parameters that are varying instead of
-                    // uniform.
+                    // CPU, we can end up with global parameters for varying
+                    // parameters. We thus skip any global-scope parameters that
+                    // are varying instead of uniform.
                     //
-                    if (isCUDATarget(m_target) || isCPUTarget(m_target))
+                    if (isCPUTarget(m_target))
                     {
                         auto layoutDecor = globalParam->findDecoration<IRLayoutDecoration>();
                         SLANG_ASSERT(layoutDecor);
@@ -238,13 +207,6 @@ struct IntroduceExplicitGlobalContextPass
                     // Note: If we ever changed out mind about the representation
                     // and wanted to support multiple global parameters, we could
                     // easily generalize this code to work with a list.
-
-                    // For CUDA output, we want to leave the global uniform
-                    // parameter where it is, because it will translate to
-                    // a global `__constant__` variable.
-                    if (m_target == CodeGenTarget::CUDASource ||
-                        m_target == CodeGenTarget::CUDAHeader)
-                        continue;
 
                     GlobalParamInfo globalParamInfo;
                     globalParamInfo.globalParam = globalParam;
@@ -287,7 +249,7 @@ struct IntroduceExplicitGlobalContextPass
         }
 
         // If there are no global-scope entities that require processing,
-        // then we can completely skip the work of this pass for CUDA/Metal.
+        // then we can completely skip the work of this pass.
         //
         // Note: We cannot skip the rest of the pass for CPU, because
         // it is responsible for introducing the explicit entry-point
@@ -308,12 +270,6 @@ struct IntroduceExplicitGlobalContextPass
         // type with a name hint of `KernelContext`.
         //
         m_contextStructType = builder.createStructType();
-        if (m_target == CodeGenTarget::CPPHeader)
-        {
-            builder.addExternCppDecoration(
-                m_contextStructType,
-                UnownedTerminatedStringSlice("KernelContext"));
-        }
         builder.addNameHintDecoration(
             m_contextStructType,
             UnownedTerminatedStringSlice("KernelContext"));
@@ -447,12 +403,6 @@ struct IntroduceExplicitGlobalContextPass
         // Clone all original decorations to the new struct key.
         IRCloneEnv cloneEnv;
         cloneInstDecorationsAndChildren(&cloneEnv, m_module, originalInst, key);
-        if (m_target == CodeGenTarget::CPPHeader)
-        {
-            builder.addExternCppDecoration(
-                key,
-                originalInst->findDecoration<IRNameHintDecoration>()->getName());
-        }
 
         // We end by making note of the key that was created
         // for the instruction, so that we can use the key

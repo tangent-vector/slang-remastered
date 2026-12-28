@@ -190,11 +190,10 @@ struct ByteAddressBufferLegalizationContext
 
     void processGetEquivalentStructuredBuffer(IRInst* inst)
     {
-        // Unsized CPU/CUDA buffers reinterpret their data member through prelude
-        // methods or LLVM resource lowering. Creating another global resource would
+        // Unsized CPU buffers reinterpret their data member through LLVM resource
+        // lowering. Creating another global resource would
         // lose a local value, such as a view obtained by converting a sized buffer.
-        if (isUnsizedBufferType(inst->getDataType()) &&
-            (isCPUTarget(m_target) || isCUDATarget(m_target)))
+        if (isUnsizedBufferType(inst->getDataType()) && isCPUTarget(m_target))
             return;
 
         m_builder.setInsertBefore(inst);

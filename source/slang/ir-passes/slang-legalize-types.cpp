@@ -1305,91 +1305,74 @@ LegalType legalizeTypeImpl(TypeLegalizationContext* context, IRType* type)
         // Legalize the element type to see what we are working with.
         LegalType legalElementType;
 
-        if (isMetalTarget(context->targetProgram->getTargetReq()) &&
-            as<IRParameterBlockType>(uniformBufferType) &&
-            !context->shouldLegalizeParameterBlockElementType())
-        {
-            // On Metal, we do not need to legalize the element type of
-            // a parameter block because we can translate it directly into
-            // an argument buffer.
-            //
-            // But we do need empty type legalized for Metal, because Metal doesn't
-            // allow empty struct in argument buffer.
-            legalElementType = LegalType::simple(originalElementType);
-        }
-        else
-        {
-            // Whether this parameter group was synthesized by the compiler rather than
-            // written by the user. We read the marker *before* legalizing the element type:
-            // legalizing a struct with mixed resource/ordinary fields moves the original
-            // struct's decorations onto a new "ordinary" struct via `transferDecorationsTo`
-            // and then re-adds this marker onto the original (see the struct-splitting site
-            // above). Reading it here keeps this independent of that re-add, so we don't
-            // depend on the ordering of the nested legalization that happens inside
-            // `legalizeType` below.
-            bool isSynthesizedGroup =
-                originalElementType->findDecoration<IRSynthesizedParameterGroupDecoration>() !=
-                nullptr;
+        // Whether this parameter group was synthesized by the compiler rather than
+        // written by the user. We read the marker *before* legalizing the element type:
+        // legalizing a struct with mixed resource/ordinary fields moves the original
+        // struct's decorations onto a new "ordinary" struct via `transferDecorationsTo`
+        // and then re-adds this marker onto the original (see the struct-splitting site
+        // above). Reading it here keeps this independent of that re-add, so we don't
+        // depend on the ordering of the nested legalization that happens inside
+        // `legalizeType` below.
+        bool isSynthesizedGroup =
+            originalElementType->findDecoration<IRSynthesizedParameterGroupDecoration>() != nullptr;
 
-            legalElementType = legalizeType(context, originalElementType);
+        legalElementType = legalizeType(context, originalElementType);
 
-            // When special types leak out of a parameter group, they need to
-            // be bound differently. Warn the user when this happens.
-            //
-            // We only warn for source-authored groups. A group whose element struct
-            // carries `SynthesizedParameterGroupDecoration` was created by the compiler
-            // (e.g. by collecting entry-point `uniform`/resource parameters, or global
-            // shader parameters, into an implicit constant buffer). The user wrote a flat
-            // parameter/global list, not the grouping, so there is nothing for them to
-            // restructure and the warning is just noise (issue #11825).
-            if (legalElementType.flavor == LegalType::Flavor::pair &&
-                as<IRConstantBufferType>(type) && !isSynthesizedGroup)
+        // When special types leak out of a parameter group, they need to
+        // be bound differently. Warn the user when this happens.
+        //
+        // We only warn for source-authored groups. A group whose element struct
+        // carries `SynthesizedParameterGroupDecoration` was created by the compiler
+        // (e.g. by collecting entry-point `uniform`/resource parameters, or global
+        // shader parameters, into an implicit constant buffer). The user wrote a flat
+        // parameter/global list, not the grouping, so there is nothing for them to
+        // restructure and the warning is just noise (issue #11825).
+        if (legalElementType.flavor == LegalType::Flavor::pair && as<IRConstantBufferType>(type) &&
+            !isSynthesizedGroup)
+        {
+            // The parameter group type's source location can be empty
+            // (e.g. when it comes from a linked module). Fall back to the
+            // location of the first use so the warning always points
+            // somewhere meaningful.
+            SourceLoc groupLoc = findFirstUseLoc(type);
+
+            context->m_sink->diagnose(
+                Diagnostics::SpecialTypeLeaksFromParameterGroup{.location = groupLoc});
+
+            // indicate which elements cannot be part of the parameter group
+            auto& specialType = legalElementType.getPair()->specialType;
+            if (specialType.flavor == LegalType::Flavor::tuple)
             {
-                // The parameter group type's source location can be empty
-                // (e.g. when it comes from a linked module). Fall back to the
-                // location of the first use so the warning always points
-                // somewhere meaningful.
-                SourceLoc groupLoc = findFirstUseLoc(type);
-
-                context->m_sink->diagnose(
-                    Diagnostics::SpecialTypeLeaksFromParameterGroup{.location = groupLoc});
-
-                // indicate which elements cannot be part of the parameter group
-                auto& specialType = legalElementType.getPair()->specialType;
-                if (specialType.flavor == LegalType::Flavor::tuple)
+                auto specialTuple = specialType.getTuple();
+                for (auto specialElement : specialTuple->elements)
                 {
-                    auto specialTuple = specialType.getTuple();
-                    for (auto specialElement : specialTuple->elements)
-                    {
-                        // The member key's location may be empty; fall back to
-                        // the parameter group location computed above.
-                        SourceLoc memberLoc =
-                            specialElement.key ? specialElement.key->sourceLoc : SourceLoc();
-                        if (!memberLoc.isValid())
-                            memberLoc = groupLoc;
-                        context->m_sink->diagnose(
-                            Diagnostics::SpecialTypeMemberLeaksFromParameterGroup{
-                                .location = memberLoc});
-                    }
+                    // The member key's location may be empty; fall back to
+                    // the parameter group location computed above.
+                    SourceLoc memberLoc =
+                        specialElement.key ? specialElement.key->sourceLoc : SourceLoc();
+                    if (!memberLoc.isValid())
+                        memberLoc = groupLoc;
+                    context->m_sink->diagnose(Diagnostics::SpecialTypeMemberLeaksFromParameterGroup{
+                        .location = memberLoc});
                 }
             }
+        }
 
-            // As a bit of a corner case, if the user requested something
-            // like `ConstantBuffer<Texture2D>` the element type would
-            // legalize to a "simple" type, and that would be interpreted
-            // as an *ordinary* type, but we really need to notice the
-            // case when the element type is simple, but *special*.
+        // As a bit of a corner case, if the user requested something
+        // like `ConstantBuffer<Texture2D>` the element type would
+        // legalize to a "simple" type, and that would be interpreted
+        // as an *ordinary* type, but we really need to notice the
+        // case when the element type is simple, but *special*.
+        //
+        if (context->isSpecialType(originalElementType))
+        {
+            // Anything that has a special element type needs to
+            // be handled by the pass-specific logic in the context.
             //
-            if (context->isSpecialType(originalElementType))
-            {
-                // Anything that has a special element type needs to
-                // be handled by the pass-specific logic in the context.
-                //
-                return context->createLegalUniformBufferType(
-                    uniformBufferType->getOp(),
-                    legalElementType,
-                    uniformBufferType->getDataLayout());
-            }
+            return context->createLegalUniformBufferType(
+                uniformBufferType->getOp(),
+                legalElementType,
+                uniformBufferType->getDataLayout());
         }
 
         // Note that even when legalElementType.flavor == Simple

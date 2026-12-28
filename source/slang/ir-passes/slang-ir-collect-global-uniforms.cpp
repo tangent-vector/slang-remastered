@@ -49,7 +49,6 @@ struct CollectGlobalUniformParametersContext
     //
     IRModule* module;
     IRVarLayout* globalScopeVarLayout;
-    CodeGenTarget target = CodeGenTarget::Unknown;
 
     IRGlobalParam* _getGlobalParamFromLayoutFieldKey(IRInst* key)
     {
@@ -183,52 +182,14 @@ struct CollectGlobalUniformParametersContext
         // parameters that were present in the layout information (they are
         // represented as the fields of the global-scope `struct` layout).
         //
-        // For CUDA targets, we need to ensure unsized arrays come last to satisfy
-        // the layout constraint in slang-ir-layout.cpp
         auto fieldAttrs = globalParamsStructTypeLayout->getFieldLayoutAttrs();
-
-        // Create ordered field list - for CUDA, put unsized arrays last
-        List<IRStructFieldLayoutAttr*> orderedFields;
-
-        if (target == CodeGenTarget::CUDASource)
-        {
-            // For CUDA: separate regular and unsized array fields
-            List<IRStructFieldLayoutAttr*> regularFields;
-            List<IRStructFieldLayoutAttr*> unsizedArrayFields;
-
-            for (auto fieldLayoutAttr : fieldAttrs)
-            {
-                auto globalParam =
-                    _getGlobalParamFromLayoutFieldKey(fieldLayoutAttr->getFieldKey());
-                if (globalParam && as<IRUnsizedArrayType>(globalParam->getDataType()))
-                {
-                    unsizedArrayFields.add(fieldLayoutAttr);
-                }
-                else
-                {
-                    regularFields.add(fieldLayoutAttr);
-                }
-            }
-
-            // Add regular fields first, then unsized arrays
-            for (auto field : regularFields)
-                orderedFields.add(field);
-            for (auto field : unsizedArrayFields)
-                orderedFields.add(field);
-        }
-        else
-        {
-            // For other targets: preserve original order
-            for (auto field : fieldAttrs)
-                orderedFields.add(field);
-        }
 
         // A specialization constant that the target represents as an ordinary uniform takes its
         // value from the buffer, so its default value has no use from here on. We remove the
         // default values before we replace the uses of any parameter, because the default value
         // of one constant can use another, as in `const int b = a ? 5 : 6;`, and the field that
         // stands in for `b` cannot refer to a value loaded from the field that stands in for `a`.
-        for (auto fieldLayoutAttr : orderedFields)
+        for (auto fieldLayoutAttr : fieldAttrs)
         {
             auto typeLayout = fieldLayoutAttr->getLayout()->getTypeLayout();
             if (!typeLayout->findSizeAttr(LayoutResourceKind::Uniform))
@@ -243,7 +204,7 @@ struct CollectGlobalUniformParametersContext
             }
         }
 
-        for (auto fieldLayoutAttr : orderedFields)
+        for (auto fieldLayoutAttr : fieldAttrs)
         {
             // We expect the IR layout pass to have encoded field per-field
             // layout so that the "key" for the field is the corresponding
@@ -408,15 +369,11 @@ struct CollectGlobalUniformParametersContext
     }
 };
 
-void collectGlobalUniformParameters(
-    IRModule* module,
-    IRVarLayout* globalScopeVarLayout,
-    CodeGenTarget target)
+void collectGlobalUniformParameters(IRModule* module, IRVarLayout* globalScopeVarLayout)
 {
     CollectGlobalUniformParametersContext context;
     context.module = module;
     context.globalScopeVarLayout = globalScopeVarLayout;
-    context.target = target;
 
     context.processModule();
 }

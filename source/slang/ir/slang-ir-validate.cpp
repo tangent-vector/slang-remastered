@@ -725,19 +725,16 @@ void validateVectorsAndMatrices(
     {
         if (auto matrixType = as<IRMatrixType>(globalInst))
         {
-            // Matrices with row/col dimension 1 are only well-supported on D3D targets
-            if (!isD3DTarget(targetRequest))
-            {
-                // Verify that neither row nor col count is 1
-                auto colCount = as<IRIntLit>(matrixType->getColumnCount());
-                auto rowCount = as<IRIntLit>(matrixType->getRowCount());
+            // Matrices with row/col dimension 1 are not well-supported on our targets,
+            // so we verify that neither row nor col count is 1.
+            auto colCount = as<IRIntLit>(matrixType->getColumnCount());
+            auto rowCount = as<IRIntLit>(matrixType->getRowCount());
 
-                if ((rowCount && (rowCount->getValue() == 1)) ||
-                    (colCount && (colCount->getValue() == 1)))
-                {
-                    sink->diagnose(Diagnostics::MatrixColumnOrRowCountIsOne{
-                        .location = matrixType->sourceLoc});
-                }
+            if ((rowCount && (rowCount->getValue() == 1)) ||
+                (colCount && (colCount->getValue() == 1)))
+            {
+                sink->diagnose(
+                    Diagnostics::MatrixColumnOrRowCountIsOne{.location = matrixType->sourceLoc});
             }
 
             // Matrix element type validation removed to allow integer/bool matrices
@@ -748,11 +745,7 @@ void validateVectorsAndMatrices(
         {
             // Verify that the element type is a floating point type, or an allowed integral type
             auto elementType = vectorType->getElementType();
-            uint32_t allowedWidths = 0U;
-            if (isWGPUTarget(targetRequest))
-                allowedWidths = 32U;
-            else
-                allowedWidths = 8U | 16U | 32U | 64U;
+            uint32_t allowedWidths = 8U | 16U | 32U | 64U;
 
             validateVectorOrMatrixElementType(
                 sink,

@@ -6277,12 +6277,6 @@ err(
     "coverage counter width API option value is invalid: the `CompilerOptionName::TraceCoverageCounterByteWidth` API option accepts only `4` (uint32) or `8` (uint64), but got `~byteWidth:Int`. This is the API-path counterpart to `E45113` (the CLI parser, which validates bits 32/64 before storing the byte width here); a host setting the API option directly must pass the byte width (divide bits by 8), not the bit width."
 )
 
-warning(
-    "coverage-counter-width-capped-for-metal",
-    45115,
-    "the explicitly requested 64-bit coverage counter width is not executable on Metal targets (`metal`, `metallib`, `metallib-asm`): MSL provides no 64-bit atomic fetch-add, so counting-mode coverage counters are capped to uint32 for this compile. Pass `-trace-coverage-counter-width 32` to make the effective width explicit; uint32 counters wrap silently at 2^32 hits per slot."
-)
-
 err(
     "coverage-bindless-target-not-supported",
     45116,
@@ -6365,13 +6359,6 @@ err(
     41402,
     "static assertion condition not compile-time constant",
     span { loc = "location", message = "condition for static assertion cannot be evaluated at compile time." }
-)
-
-err(
-    "multi-sampled-texture-does-not-allow-writes",
-    41404,
-    "cannot write to multisampled texture",
-    span { loc = "location", message = "cannot write to a multisampled texture with target '~target:CodeGenTarget'." }
 )
 
 err(
@@ -6586,31 +6573,10 @@ err(
 )
 
 err(
-    "string-type-not-supported-on-kernel-target",
-    55213,
-    "'String' is not supported on this target",
-    span { loc = "location", message = "the 'String' type and its operations are not supported when generating kernel code for this target; use 'NativeString' for a null-terminated string, or compile for a host target" }
-)
-
-err(
     "class-type-not-supported-on-target",
     55219,
     "'class' is not supported on this target",
     span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
-)
-
-err(
-    "multisampled-texture-not-supported-on-target",
-    55215,
-    "multisampled texture is not supported on this target",
-    span { loc = "location", message = "'~type:IRInst' is a multisampled texture, which is not supported by the current code generation target" }
-)
-
-err(
-    "func-type-not-supported-on-target",
-    55216,
-    "function-typed value is not supported on this target",
-    span { loc = "location", message = "a function-typed value cannot be represented when generating code for the current target; it is supported only where the value can be resolved at compile time, so name the function directly at the call site (or pass it as an argument that names a function directly) instead of storing it in a variable or selecting it at runtime" }
 )
 
 err(
@@ -6774,13 +6740,6 @@ err(
     span { loc = "location", message = "metadata attached to mutable resource variable '~variable:IRInst' is referenced from outside the variable's metadata subtree; Slang cannot remove the variable without leaving that reference dangling" }
 )
 
-err(
-    "opaque-local-storage-not-supported-for-target",
-    56019,
-    "target cannot represent an opaque value in mutable local storage",
-    span { loc = "location", message = "mutable local storage contains an opaque value of type '~type:IRInst', which target '~target:CodeGenTarget' cannot represent; use or pass the resource value directly instead of assigning it to a mutable local or `static` variable" }
-)
-
 warning(
     "resource-selection-introduces-conditional-derivative",
     56020,
@@ -6801,59 +6760,10 @@ warning(
 -- Metal, WGSL or CUDA (56101-56115)
 
 err(
-    "resource-types-in-constant-buffer-in-parameter-block-not-allowed-on-metal",
-    56101,
-    "ConstantBuffer with resource types in ParameterBlock not supported on Metal",
-    span { loc = "location", message = "nesting a 'ConstantBuffer' containing resource types inside a 'ParameterBlock' is not supported on Metal, please use 'ParameterBlock' instead." }
-)
-
-err(
-    "division-by-matrix-not-supported",
-    56102,
-    "division by matrix not supported",
-    span { loc = "location", message = "division by matrix is not supported for Metal and WGSL targets." }
-)
-
-err(
-    "subpass-input-in-parameter-block-not-allowed-on-metal",
-    56109,
-    "SubpassInput in ParameterBlock not supported on Metal",
-    span { loc = "location", message = "SubpassInput cannot be placed inside a ParameterBlock on Metal; framebuffer fetch inputs must be direct entry-point parameters." }
-)
-
-err(
     "byte-address-buffer-sub-word-store-not-supported-in-wgsl",
     56112,
     "byte-address buffer stores of 8- or 16-bit values are not supported in WGSL",
     span { loc = "location", message = "storing '~type:IRInst' to a byte-address buffer writes 8- or 16-bit values; WGSL byte-address buffers are arrays of 32-bit words, so the store would have to rewrite the whole word and could lose a concurrent write to its other bytes. Use a 'RWStructuredBuffer' of the type, pack the values into 32-bit words, or use 'Atomic<uint>' operations." }
-)
-
-warning(
-    "wave-size-unsupported-on-target",
-    56113,
-    "'WaveSize' attribute is not supported on target '~target' and will be ignored",
-    span { loc = "location", message = "the target has no way to request a wave (SIMD-group) size, so the entry point runs at the size the device chooses; WaveGetLaneCount() returns it" }
-)
-
-err(
-    "wave-size-not-divisor-of-workgroup-x",
-    56114,
-    "the workgroup's x dimension (~workgroupSizeX:int) must be a multiple of the 'WaveSize' (~waveSize:int) on target '~target'",
-    span { loc = "location", message = "WGSL's '@subgroup_size' requires the x dimension of '@workgroup_size' to be a multiple of the subgroup size; otherwise pipeline creation fails" }
-)
-
-warning(
-    "wave-size-mismatch-on-target",
-    56115,
-    "'WaveSize(~waveSize:int)' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
-    span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
-)
-
-err(
-    "target-defined-value-not-supported-on-target",
-    56116,
-    "target-defined value is not supported on this target",
-    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
 -- SPIRV (57001-57008)

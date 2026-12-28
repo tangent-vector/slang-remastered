@@ -135,9 +135,6 @@ Module::precompileForTarget(SlangCompileTarget target, slang::IBlob** outDiagnos
 
         switch (targetReq->getTarget())
         {
-        case CodeGenTarget::DXIL:
-            tp.getOptionSet().add(CompilerOptionName::Profile, Profile::RawEnum::DX_Lib_6_6);
-            break;
         case CodeGenTarget::SPIRV:
             break;
         default:

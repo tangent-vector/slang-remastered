@@ -59,26 +59,11 @@ static Index getOrAddCoverageSyntheticResourceRecordIndex(ArtifactPostEmitMetada
     return metadata.m_syntheticResources.getCount() - 1;
 }
 
-// Choose the resource kind under which the coverage buffer is bound
-// for `target`. Each target family speaks a different vocabulary
-// for buffer slots, and parameter binding only routes a kind through
-// to the emitter that the emitter actually handles:
-//   - D3D / HLSL: `UnorderedAccess` (UAV register `u<N>`)
-//   - Metal: `MetalBuffer` (`[[buffer(N)]]`)
-//   - Khronos / Vulkan / SPIR-V / GLSL / WebGPU / CPU / CUDA:
-//     `DescriptorTableSlot`
-// Setting the wrong kind triggers either an "unhandled HLSL register
-// type" emit error, a SPIR-V "conflicting resource uses" assertion,
-// or — on Metal — a silent failure to assign `[[buffer(N)]]` to the
-// synthesized parameter.
-static LayoutResourceKind selectCoverageResourceKind(TargetRequest* targetRequest)
-{
-    if (isD3DTarget(targetRequest))
-        return LayoutResourceKind::UnorderedAccess;
-    if (isMetalTarget(targetRequest))
-        return LayoutResourceKind::MetalBuffer;
-    return LayoutResourceKind::DescriptorTableSlot;
-}
+// The resource kind under which the coverage buffer is bound.
+// Parameter binding only routes a kind through to the emitter
+// that the emitter actually handles, and setting the wrong kind
+// triggers a SPIR-V "conflicting resource uses" assertion.
+static const LayoutResourceKind kCoverageResourceKind = LayoutResourceKind::DescriptorTableSlot;
 
 // Locate a user-declared global parameter whose name hint matches
 // `__slang_coverage`. The IR coverage pass otherwise unconditionally
@@ -508,7 +493,7 @@ static bool shouldHonorReservedCoverageSpaces(TargetRequest* targetRequest)
 
 static bool isCoverageInstrumentationTargetSupported(TargetRequest* targetRequest)
 {
-    return !isWGPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest);
+    return !isCPUTargetViaLLVM(targetRequest);
 }
 
 // Maps the per-slot byte-width selector (`counterByteWidth`, in bytes)
@@ -641,16 +626,16 @@ static IRVarLayout* createCoverageBufferVarLayout(
     IRTypeLayout::Builder typeLayoutBuilder(&builder);
     typeLayoutBuilder.addResourceUsage(kind, 1);
     // On targets that pack global parameters into a single struct
-    // (CPU/CUDA), `collectGlobalUniformParameters` only picks up
+    // (CPU), `collectGlobalUniformParameters` only picks up
     // fields whose type layout reports `Uniform` usage. Without this
     // the synthesized buffer would skip packing and reappear as a
     // standalone kernel parameter, breaking the standard 3-arg ABI
     // (varying, entryPointParams, globalParams). Graphics targets
-    // (D3D / Khronos) reject the entire packaging step earlier and
+    // (Khronos) reject the entire packaging step earlier and
     // are unaffected.
-    if (isCPUTarget(targetRequest) || isCUDATarget(targetRequest))
+    if (isCPUTarget(targetRequest))
     {
-        // The field is a pointer. On the CPU/CUDA targets this path serves, it is
+        // The field is a pointer. On the CPU targets this path serves, it is
         // laid out at its own size and aligned to that same size.
         typeLayoutBuilder.addResourceUsage(LayoutResourceKind::Uniform, sizeof(void*));
         typeLayoutBuilder.addAlignment(LayoutResourceKind::Uniform, sizeof(void*));
@@ -696,7 +681,7 @@ static IRGlobalParam* synthesizeCoverageBuffer(
     IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
 
-    auto kind = selectCoverageResourceKind(targetRequest);
+    auto kind = kCoverageResourceKind;
 
     // Resolve `(space, binding)` before allocating any IR so a
     // failure (auto-allocator can't find a free slot) leaves no
@@ -745,12 +730,7 @@ static IRGlobalParam* synthesizeCoverageBuffer(
     auto varLayout = createCoverageBufferVarLayout(builder, targetRequest, kind, space, binding);
     builder.addLayoutDecoration(param, varLayout);
 
-    // Metadata reports `space` as -1 on targets that have no
-    // space/set dimension (Metal uses `[[buffer(N)]]` only). The IR
-    // varLayout above still carries `space = 0` for Metal because the
-    // emitter walks the layout's RegisterSpace offset; the public
-    // synthetic resource metadata should not expose a bogus 0.
-    outSpace = isMetalTarget(targetRequest) ? -1 : space;
+    outSpace = space;
     outBinding = binding;
     return param;
 }
@@ -1577,7 +1557,7 @@ static bool tryGetCoverageUniformBindingInfo(
     outUniformOffset = -1;
     outUniformStride = 0;
 
-    if (!targetRequest || !(isCPUTarget(targetRequest) || isCUDATarget(targetRequest)))
+    if (!targetRequest || !isCPUTarget(targetRequest))
         return false;
 
     if (auto fieldKey = findUniqueCoverageFieldKey(globalScopeVarLayout))
@@ -1786,7 +1766,7 @@ void instrumentCoverage(
     // unconditionally so the resulting program is well-formed.
     if (explicitSpace >= 0 && explicitBinding >= 0)
     {
-        auto kind = selectCoverageResourceKind(targetRequest);
+        auto kind = kCoverageResourceKind;
         if (auto colliding = findCollidingParam(
                 module,
                 globalScopeVarLayout,
@@ -1838,7 +1818,7 @@ void instrumentCoverage(
     // parameter; extending their scope layout can leave stale layout
     // keys behind when later resource legalization replaces the
     // synthesized parameter.
-    if (isCPUTarget(targetRequest) || isCUDATarget(targetRequest))
+    if (isCPUTarget(targetRequest))
     {
         IRBuilder builder(module);
         builder.setInsertInto(module->getModuleInst());
@@ -1925,7 +1905,7 @@ void finalizeCoverageInstrumentationMetadata(
         record.uniformOffset = uniformOffset;
         record.uniformStride = uniformStride;
     }
-    else if (targetRequest && (isCPUTarget(targetRequest) || isCUDATarget(targetRequest)))
+    else if (targetRequest && isCPUTarget(targetRequest))
     {
         if (sink)
             sink->diagnose(Diagnostics::CoverageUniformLayoutUnavailable{});

@@ -2480,56 +2480,47 @@ static IRTypeLayoutRuleName getTypeLayoutRuleNameFromOpAlways(
 
 IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRType* bufferType)
 {
-    if (bufferType->getOp() == kIROp_ParameterBlockType && isMetalTarget(target->getTargetReq()))
-    {
-        return IRTypeLayoutRuleName::MetalParameterBlock;
-    }
     auto targetReq = target->getTargetReq();
-    if (targetReq->getTarget() != CodeGenTarget::WGSL)
+    if (!isKhronosTarget(target->getTargetReq()) && !isCPUTargetViaLLVM(targetReq))
+        return IRTypeLayoutRuleName::Natural;
+
+    // If we are just emitting GLSL, we can just use the general layout rule.
+    if (!target->isTargetSPIRV() && !isCPUTargetViaLLVM(targetReq))
+        return IRTypeLayoutRuleName::Natural;
+
+    // An explicit (non-default) layout annotation on the buffer takes precedence
+    // over global compiler options such as forceScalarLayout.
     {
-        if (!isKhronosTarget(target->getTargetReq()) && !isCPUTargetViaLLVM(targetReq))
-            return IRTypeLayoutRuleName::Natural;
-
-        // If we are just emitting GLSL, we can just use the general layout rule.
-        if (!target->isTargetSPIRV() && !isCPUTargetViaLLVM(targetReq))
-            return IRTypeLayoutRuleName::Natural;
-
-        // An explicit (non-default) layout annotation on the buffer takes precedence
-        // over global compiler options such as forceScalarLayout.
+        IROp layoutTypeOp = kIROp_DefaultBufferLayoutType;
+        if (auto paramGroupType = as<IRUniformParameterGroupType>(bufferType))
         {
-            IROp layoutTypeOp = kIROp_DefaultBufferLayoutType;
-            if (auto paramGroupType = as<IRUniformParameterGroupType>(bufferType))
-            {
-                if (paramGroupType->getDataLayout())
-                    layoutTypeOp = paramGroupType->getDataLayout()->getOp();
-            }
-            else if (auto structBufferType = as<IRHLSLStructuredBufferTypeBase>(bufferType))
-            {
-                if (structBufferType->getDataLayout())
-                    layoutTypeOp = structBufferType->getDataLayout()->getOp();
-            }
-            else if (auto storageBufferType = as<IRGLSLShaderStorageBufferType>(bufferType))
-            {
-                if (storageBufferType->getDataLayout())
-                    layoutTypeOp = storageBufferType->getDataLayout()->getOp();
-            }
-            if (layoutTypeOp != kIROp_DefaultBufferLayoutType &&
-                layoutTypeOp != kIROp_DefaultPushConstantBufferLayoutType)
-            {
-                return getTypeLayoutRuleNameFromOpAlways(
-                    layoutTypeOp,
-                    IRTypeLayoutRuleName::Natural);
-            }
+            if (paramGroupType->getDataLayout())
+                layoutTypeOp = paramGroupType->getDataLayout()->getOp();
         }
-
-        // If the user specified a C-compatible buffer layout, then do that.
-        if (target->getOptionSet().shouldUseCLayout())
-            return IRTypeLayoutRuleName::C;
-
-        // If the user specified a scalar buffer layout, then just use that.
-        if (target->getOptionSet().shouldUseScalarLayout())
-            return IRTypeLayoutRuleName::Natural;
+        else if (auto structBufferType = as<IRHLSLStructuredBufferTypeBase>(bufferType))
+        {
+            if (structBufferType->getDataLayout())
+                layoutTypeOp = structBufferType->getDataLayout()->getOp();
+        }
+        else if (auto storageBufferType = as<IRGLSLShaderStorageBufferType>(bufferType))
+        {
+            if (storageBufferType->getDataLayout())
+                layoutTypeOp = storageBufferType->getDataLayout()->getOp();
+        }
+        if (layoutTypeOp != kIROp_DefaultBufferLayoutType &&
+            layoutTypeOp != kIROp_DefaultPushConstantBufferLayoutType)
+        {
+            return getTypeLayoutRuleNameFromOpAlways(layoutTypeOp, IRTypeLayoutRuleName::Natural);
+        }
     }
+
+    // If the user specified a C-compatible buffer layout, then do that.
+    if (target->getOptionSet().shouldUseCLayout())
+        return IRTypeLayoutRuleName::C;
+
+    // If the user specified a scalar buffer layout, then just use that.
+    if (target->getOptionSet().shouldUseScalarLayout())
+        return IRTypeLayoutRuleName::Natural;
 
     // The default behavior is to use std140 for constant buffers and std430 for other buffers.
     switch (bufferType->getOp())
@@ -2670,8 +2661,7 @@ struct DefaultBufferElementTypeLoweringPolicy : BufferElementTypeLoweringPolicy
         : target(inTarget), options(inOptions)
     {
         defaultMatrixLayout = (SlangMatrixLayoutMode)target->getOptionSet().getMatrixLayoutMode();
-        if ((isCPUTarget(target->getTargetReq()) || isCUDATarget(target->getTargetReq()) ||
-             isMetalTarget(target->getTargetReq())))
+        if (isCPUTarget(target->getTargetReq()))
             defaultMatrixLayout = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
         else if (defaultMatrixLayout == SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)
             defaultMatrixLayout = SLANG_MATRIX_LAYOUT_ROW_MAJOR;

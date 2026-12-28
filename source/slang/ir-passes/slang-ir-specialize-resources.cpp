@@ -47,17 +47,6 @@ static bool isWritableTextureType(IRType* type)
     }
 }
 
-/// Return whether `type` can require D3D resource-input inlining.
-//
-// Resource-global replacement and a resource local lowered from a declaration in the input program
-// can both produce the same `IRLoad` argument. D3D legality depends on that IR form rather than the
-// local's origin. We reuse the replacement pass's type contract to bound the policy without
-// extending it to unrelated parameter-group or resource forms.
-static bool isD3DResourceInputInliningCandidateType(IRType* type)
-{
-    return isResourceValueOrArrayTypeSupportedForPerInvocationReplacement(type);
-}
-
 /// Return whether following direct calls from `func` can reach `target`.
 //
 // Once we have searched every path from a function without reaching `target`, revisiting that
@@ -159,25 +148,7 @@ struct ResourceParameterSpecializationCondition : FunctionCallSpecializeConditio
         // buffers or images with format qualifiers.
         //
         if (isKhronosTarget(targetRequest))
-        {
-            if (targetProgram->isTargetSPIRV())
-                return isIllegalSPIRVParameterType(type, isArray);
-            else
-                return isIllegalGLSLParameterType(type);
-        }
-        else if (isWGPUTarget(targetRequest))
-        {
-            return isIllegalWGSLParameterType(type);
-        }
-        else if (isCUDATarget(targetRequest))
-        {
-            // A writable texture's backing `[format]` decoration is only reachable at the
-            // surface-access site through the concrete global, not through an undecorated
-            // parameter; specializing the callee to the global restores that reachability
-            // (shader-slang/slang#12737), as it already does for Khronos/WGSL.
-            if (isWritableTextureType(type))
-                return true;
-        }
+            return isIllegalSPIRVParameterType(type, isArray);
 
         // For now, we will not treat any other parameters as
         // needing specialization, even if they use resource
@@ -232,186 +203,6 @@ static bool tryInlineDirectCallsOfNonrecursiveFunction(IRFunc* func)
                 return;
             changed |= inlineCall(call);
         });
-    return changed;
-}
-
-/// Return whether `argument` is an ordinary parameter of the function that contains `call`.
-//
-// HLSL permits one function to forward a resource parameter to another function. An `IRParam` on a
-// later block has a different meaning: it merges values selected by control flow and may therefore
-// represent several resource bindings. We accept only parameters on the caller's entry block.
-static bool isResourceArgumentForwardedFromCallerParameter(IRCall* call, IRInst* argument)
-{
-    auto argumentParameter = as<IRParam>(argument);
-    if (!argumentParameter)
-        return false;
-
-    auto caller = getParentFunc(call);
-    if (!caller)
-        return false;
-
-    return argumentParameter->getParent() == caller->getFirstBlock();
-}
-
-/// Return whether `call` is eligible for an inlining attempt that may eliminate an unsupported D3D
-/// resource argument.
-//
-// Consider this example:
-//
-//     uniform uint index;
-//     static Texture2D<float4> selected;
-//
-//     float4 loadSelected()
-//     {
-//         return selected.Load(int3(0));
-//     }
-//
-//     [shader("fragment")]
-//     float4 main() : SV_Target
-//     {
-//         selected = ResourceDescriptorHeap[index];
-//         return loadSelected();
-//     }
-//
-// AST-to-IR lowering creates an `IRGlobalVar` for `selected`. `legalizeResourceGlobalVars`
-// replaces it with an entry-point `IRVar` and adds a value parameter to the read-only helper.
-// The rewritten call can still load its argument from that local before SSA simplification.
-// HLSL can pass certain resource expressions directly, including global parameters, indexed
-// global resource arrays, and descriptor-heap conversions. An `IRLoad` from the generated local
-// does not have one of those recognized forms. When that form remains, we inline `loadSelected`
-// and let SSA simplification substitute the descriptor-heap conversion at each use.
-static bool isD3DCallEligibleForResourceInputInlining(
-    CodeGenContext* codeGenContext,
-    ResourceParameterSpecializationCondition& specializationCondition,
-    Dictionary<IRFunc*, bool>& isRecursiveByCallee,
-    IRCall* call)
-{
-    auto callee = as<IRFunc>(call->getCallee());
-    if (!callee || !callee->isDefinition())
-        return false;
-
-    // A target-intrinsic decoration selects emitted code in place of the IR body. Inlining that
-    // body would silently discard the selected implementation.
-    UnownedStringSlice targetIntrinsicDefinition;
-    IRInst* targetIntrinsicInst = nullptr;
-    if (findTargetIntrinsicDefinition(
-            callee,
-            codeGenContext->getTargetReq()->getTargetCaps(),
-            targetIntrinsicDefinition,
-            targetIntrinsicInst))
-    {
-        return false;
-    }
-
-    // Generic assembly supplies the emitted implementation instead of an ordinary IR body.
-    // `inlineCall` cannot inline such a function. We leave the call unchanged so that the late
-    // check can diagnose its argument if unsupported mutable storage survives.
-    if (hasGenericAssemblyImplementation(callee))
-        return false;
-
-    UInt argumentIndex = 0;
-    for (auto parameter : callee->getParams())
-    {
-        SLANG_ASSERT(argumentIndex < call->getArgCount());
-        auto argument = call->getArg(argumentIndex++);
-
-        // D3D can pass a resource argument when it is forwarded from the caller's own parameter or
-        // when `isParamSuitableForSpecialization` recognizes its IR form. We inline only a by-value
-        // resource argument that satisfies neither condition.
-        if (!isD3DResourceInputInliningCandidateType(parameter->getDataType()))
-            continue;
-        if (specializationCondition.isParamSuitableForSpecialization(parameter, argument) ||
-            isResourceArgumentForwardedFromCallerParameter(call, argument))
-        {
-            continue;
-        }
-
-        // Inlining a recursive callee would copy another call from the same cycle. Ordinary
-        // validation diagnoses that cycle before specialization; when validation is disabled,
-        // leaving the call unchanged still guarantees that this inlining step terminates. Several
-        // calls can have the same callee. `collectD3DCallsEligibleForResourceInputInlining` passes
-        // one cache through the complete module traversal, so we compute each callee's recursion
-        // status at most once.
-        bool isRecursive;
-        if (!isRecursiveByCallee.tryGetValue(callee, isRecursive))
-        {
-            isRecursive = isFunctionRecursive(callee);
-            isRecursiveByCallee.add(callee, isRecursive);
-        }
-        return !isRecursive;
-    }
-    return false;
-}
-
-/// Collect each direct D3D call eligible for resource-input inlining.
-//
-// We collect before mutating the IR because inlining can add blocks and clone calls. The outer
-// fixed-point loop rescans the resulting module after simplification, so calls introduced by one
-// inlining step are considered on the next iteration.
-static void collectD3DCallsEligibleForResourceInputInlining(
-    CodeGenContext* codeGenContext,
-    ResourceParameterSpecializationCondition& specializationCondition,
-    Dictionary<IRFunc*, bool>& isRecursiveByCallee,
-    IRInst* inst,
-    List<IRCall*>& outCalls)
-{
-    if (auto call = as<IRCall>(inst))
-    {
-        if (isD3DCallEligibleForResourceInputInlining(
-                codeGenContext,
-                specializationCondition,
-                isRecursiveByCallee,
-                call))
-        {
-            outCalls.add(call);
-        }
-    }
-
-    for (auto child : inst->getChildren())
-    {
-        collectD3DCallsEligibleForResourceInputInlining(
-            codeGenContext,
-            specializationCondition,
-            isRecursiveByCallee,
-            child,
-            outCalls);
-    }
-}
-
-/// Try to inline eligible D3D calls whose resource arguments cannot be emitted directly as HLSL.
-//
-// We return whether at least one call was inlined. Calls that `inlineCall` cannot transform remain
-// unchanged.
-static bool tryInlineD3DCallsWithUnsupportedResourceInputs(
-    CodeGenContext* codeGenContext,
-    IRModule* module)
-{
-    if (!isD3DTarget(codeGenContext->getTargetReq()))
-        return false;
-
-    ResourceParameterSpecializationCondition specializationCondition;
-    specializationCondition.targetProgram = codeGenContext->getTargetProgram();
-    specializationCondition.targetRequest = codeGenContext->getTargetReq();
-
-    List<IRCall*> callsToInline;
-    {
-        // `isFunctionRecursive` searches the current direct-call graph. We pass one cache through
-        // the complete module traversal, which does not mutate that graph. The inner scope destroys
-        // the cache before the loop below invokes `inlineCall`, which can change the graph.
-        Dictionary<IRFunc*, bool> isRecursiveByCallee;
-        collectD3DCallsEligibleForResourceInputInlining(
-            codeGenContext,
-            specializationCondition,
-            isRecursiveByCallee,
-            module->getModuleInst(),
-            callsToInline);
-    }
-
-    bool changed = false;
-    for (auto call : callsToInline)
-    {
-        changed |= inlineCall(call);
-    }
     return changed;
 }
 
@@ -1536,15 +1327,7 @@ struct ResourceOutputSpecializationPass
 /// `out` or `inout` parameters before emission.
 static bool doesTargetRequireResourceOutputSpecialization(TargetRequest* targetRequest)
 {
-    if (isD3DTarget(targetRequest))
-        return true;
-    if (isKhronosTarget(targetRequest))
-        return true;
-    if (isWGPUTarget(targetRequest))
-        return true;
-    if (isMetalTarget(targetRequest))
-        return true;
-    return false;
+    return isKhronosTarget(targetRequest);
 }
 
 /// Try to replace resource-valued returns and `out` or `inout` parameters, and return whether any
@@ -1621,19 +1404,6 @@ bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext)
             }
         }
 
-        // After output inlining makes no progress, we try to inline the D3D calls whose resource
-        // inputs cannot be emitted directly as HLSL. We simplify each successful inlining round and
-        // then retry selection, input, and output specialization.
-        if (tryInlineD3DCallsWithUnsupportedResourceInputs(codeGenContext, irModule))
-        {
-            simplifyIR(
-                irModule,
-                codeGenContext->getTargetProgram(),
-                IRSimplificationOptions::getFast(codeGenContext->getTargetProgram()));
-            result = true;
-            continue;
-        }
-
         return result;
     }
 }
@@ -1685,70 +1455,6 @@ bool isIllegalSPIRVParameterType(IRType* type, bool isArray)
         }
     }
     return false;
-}
-
-bool isIllegalWGSLParameterType(IRType* type)
-{
-    return isIllegalGLSLParameterType(type);
-}
-
-void legalizeModesOfNonCopyableOpaqueTypedParamsForGLSL(
-    IRModule* irModule,
-    CodeGenContext* codeGenContext)
-{
-    SLANG_UNUSED(codeGenContext);
-
-    auto isNonCopyableOpaqueType = [](IRType* type) -> bool
-    {
-        type = unwrapArray(type);
-        if (as<IRRayQueryType>(type))
-            return true;
-        if (as<IRHitObjectType>(type))
-            return true;
-        return false;
-    };
-
-    for (auto globalInst : irModule->getGlobalInsts())
-    {
-        // We only care about functions.
-        //
-        auto func = as<IRFunc>(globalInst);
-        if (!func)
-            continue;
-
-        for (auto param : func->getParams())
-        {
-            // We are only interested in `out` or `inout` parameters.
-            //
-            auto paramType = param->getDataType();
-            auto paramPtrType = as<IROutParamTypeBase>(paramType);
-            if (!paramPtrType)
-                continue;
-
-            // We are only interested in parameter that use non-copyable
-            // opaque types.
-            //
-            auto paramValueType = paramPtrType->getValueType();
-            if (!isNonCopyableOpaqueType(paramValueType))
-                continue;
-
-            // Okay, we've got a parameter with a type that needs to be changed.
-            //
-            // We'll change an `out` or `inout` parameter over to a
-            // `borrow in` parameter, so that the levels of indirection
-            // in the IR stay consistent, but the downstream logic to
-            // emit GLSL won't go adding a modifier to the parameter declaration.
-            //
-            IRBuilder builder(irModule);
-            auto newParamPtrType = builder.getPtrType(
-                kIROp_BorrowInParamType,
-                paramValueType,
-                paramPtrType->getAccessQualifier(),
-                paramPtrType->getAddressSpace(),
-                paramPtrType->getDataLayout());
-            builder.setDataType(param, newParamPtrType);
-        }
-    }
 }
 
 } // namespace Slang

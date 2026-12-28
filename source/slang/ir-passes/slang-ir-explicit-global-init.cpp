@@ -96,8 +96,9 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         injectInitializersIntoEntryPoints();
     }
 
-    /// Return whether the target requires this initializer to execute inside an entry point.
-    bool isInitializerRequiredByTarget(IRGlobalVar* globalVar)
+    /// Return whether the target requires the initializer of a global variable to execute
+    /// inside an entry point.
+    bool isInitializerRequiredByTarget()
     {
         auto target = m_targetProgram->getTargetReq()->getTarget();
 
@@ -109,24 +110,7 @@ struct MoveGlobalVarInitializationToEntryPointsPass
             return false;
 
         // Kernel targets express global initialization as ordinary calls at each entry point.
-        // HLSL emission can retain declaration initializers except for the cases below.
-        if (!isHLSLBasedTarget(target))
-            return true;
-
-        auto valueType = getGlobalVarValueType(globalVar);
-
-        // Consider `uniform uint input[2]; static uint copy[2] = input;`. We must create the
-        // initializer function before array-return legalization can replace its return value with
-        // an `out` parameter.
-        if (as<IRArrayType>(valueType))
-            return true;
-
-        // DXC cannot initialize a global `CoopVector` by calling a constructor with arguments.
-        // Moving the initializer executes that constructor outside the global declaration.
-        if (as<IRCoopVectorType>(valueType))
-            return true;
-
-        return false;
+        return true;
     }
 
     /// Return whether `globalVar` is eligible and selected for extraction.
@@ -146,7 +130,7 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         if (isResourceGlobalCandidateForPerInvocationReplacement(globalVar))
             return true;
 
-        return isInitializerRequiredByTarget(globalVar);
+        return isInitializerRequiredByTarget();
     }
 
     /// Return whether every CFG path from `block` reaches an `IRReturn`, assuming each ordinary

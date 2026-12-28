@@ -27,7 +27,6 @@
 #include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-optional-none-usage.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
-#include "slang/ir-passes/slang-ir-check-shader-parameter-type.h"
 #include "slang/ir-passes/slang-ir-check-unsupported-inst.h"
 #include "slang/ir-passes/slang-ir-cleanup-void.h"
 #include "slang/ir-passes/slang-ir-collect-global-uniforms.h"
@@ -371,23 +370,7 @@ struct LinkingAndOptimizationOptions
     // Run existential and resource type legalization. It is false when the downstream
     // compiler (C/C++, NVRTC, or LLVM) handles those types.
     bool shouldLegalizeExistentialAndResourceTypes = true;
-
-    // The target can emit a global constant's initializer. If it is false, global
-    // constants are inlined. Set it with `canTargetEmitGlobalInitializers`.
-    bool targetCanEmitGlobalInitializer = true;
 };
-
-// Return true if the target can emit a global constant's initializer. It returns false for:
-// - CUDA: NVRTC rejects dynamic initialization of a `__device__` variable.
-// - CPU in kernel mode: a global constant can use global shader parameters, which
-//   cannot be emitted as constants. Host-style CPU targets do not have this problem.
-static bool canTargetEmitGlobalInitializers(CodeGenContext* codeGenContext)
-{
-    auto target = codeGenContext->getTargetFormat();
-    bool isUnsupported = target == CodeGenTarget::CUDASource ||
-                         (isCPUTarget(codeGenContext->getTargetReq()) && isKernelTarget(target));
-    return !isUnsupported;
-}
 
 // Scan the IR module and determine which lowering/legalization passes are needed based
 // on the instructions we see.
@@ -747,24 +730,7 @@ static void unexportNonEmbeddableIR(IRModule* irModule, CodeGenTarget target)
         if (inst->getOp() == kIROp_Func)
         {
             bool remove = false;
-            if (target == CodeGenTarget::HLSL)
-            {
-                // DXIL does not permit HLSLStructureBufferType in exported functions
-                // or sadly Matrices (https://github.com/shader-slang/slang/issues/4880)
-                auto type = as<IRFuncType>(inst->getFullType());
-                auto argCount = type->getOperandCount();
-                for (UInt aa = 0; aa < argCount; ++aa)
-                {
-                    auto operand = type->getOperand(aa);
-                    if (operand->getOp() == kIROp_HLSLStructuredBufferType ||
-                        operand->getOp() == kIROp_MatrixType)
-                    {
-                        remove = true;
-                        break;
-                    }
-                }
-            }
-            else if (target == CodeGenTarget::SPIRV)
+            if (target == CodeGenTarget::SPIRV)
             {
                 // SPIR-V does not allow exporting entry points
                 if (inst->findDecoration<IREntryPointDecoration>())
@@ -1112,7 +1078,7 @@ Result linkAndOptimizeIR(
 
     if (requiredLoweringPassSet.assumeAddress)
     {
-        bool validate = !isCPUTarget(targetRequest) && !isCUDATarget(targetRequest);
+        bool validate = !isCPUTarget(targetRequest);
         SLANG_PASS(validateAndRemoveAssumeAddress, validate, sink);
     }
 
@@ -1319,14 +1285,12 @@ Result linkAndOptimizeIR(
         // compiler can't see the runtime driver, so the choice is the
         // caller's responsibility.
         int counterByteWidth = kDefaultCoverageCounterByteWidth;
-        bool hasExplicitCounterByteWidth = false;
         if (auto values =
                 coverageOpts.options.tryGetValue(CompilerOptionName::TraceCoverageCounterByteWidth))
         {
             if (values->getCount() > 0)
             {
                 counterByteWidth = (int)(*values)[0].intValue;
-                hasExplicitCounterByteWidth = true;
             }
         }
         // Validate the byte width on the API path. The CLI parser
@@ -1345,34 +1309,12 @@ Result linkAndOptimizeIR(
             });
             return SLANG_FAIL;
         }
-        // Metal cannot execute 64-bit counting-mode coverage: MSL provides no
-        // 64-bit atomic fetch-add (its `_valid_fetch_add_type` constraint
-        // rejects `device atomic_ulong*`), so the Metal compiler fails every
-        // counter increment with "no matching function for call to
-        // 'atomic_fetch_add_explicit'". Cap counting-mode counters to 4 bytes
-        // for Metal targets (`metal`, `metallib`, `metallib-asm`). Unlike the
-        // validation block above, which rejects out-of-contract widths loudly
-        // because they indicate a caller bug, this cap adjusts a *valid* width
-        // to a platform limitation: the uncapped default (8) is capped
-        // silently, and an explicitly requested 8 is capped with warning
-        // E45115 so a caller who spelled out `-trace-coverage-counter-width
-        // 64` learns their choice was not honored.
-        // Boolean mode (`-trace-coverage-boolean`) is exempt: it writes plain
-        // non-atomic stores (`*slot = 1`), which MSL accepts at either width —
-        // verified against the Metal compiler — so the requested width is
-        // honored there.
         bool coverageBoolean = false;
         if (auto values =
                 coverageOpts.options.tryGetValue(CompilerOptionName::TraceCoverageBoolean))
         {
             if (values->getCount() > 0)
                 coverageBoolean = (*values)[0].intValue != 0;
-        }
-        if (isMetalTarget(targetRequest) && counterByteWidth > 4 && !coverageBoolean)
-        {
-            if (hasExplicitCounterByteWidth)
-                sink->diagnose(Diagnostics::CoverageCounterWidthCappedForMetal{});
-            counterByteWidth = 4;
         }
         SLANG_PASS(
             instrumentCoverage,
@@ -1391,7 +1333,7 @@ Result linkAndOptimizeIR(
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 
-    SLANG_PASS(collectGlobalUniformParameters, outLinkedIR.globalScopeVarLayout, target);
+    SLANG_PASS(collectGlobalUniformParameters, outLinkedIR.globalScopeVarLayout);
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
     SLANG_PASS(checkEntryPointDecorations, target, sink);
@@ -1681,11 +1623,6 @@ Result linkAndOptimizeIR(
                 SlangLanguageVersion::SLANG_LANGUAGE_VERSION_UNKNOWN,
                 target,
                 false);
-
-        // For some targets, we are more restrictive about what types are allowed
-        // to be used as shader parameters in ConstantBuffer/ParameterBlock.
-        // We will check for these restrictions here.
-        SLANG_PASS(checkForInvalidShaderParameterType, targetRequest, sink);
     }
 
     if (sink->getErrorCount() != 0)
@@ -1869,11 +1806,6 @@ Result linkAndOptimizeIR(
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
-    // After specialization, inlining and simplification, an integer operation that SCCP left
-    // unfolded because of a target-defined result reaches code generation. We check those
-    // operations here, before target legalization.
-    SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
-
     // A constant expression with a target-defined value, such as an array size of `1 << 32` from a
     // generic type argument, can never be evaluated. Later passes, such as the buffer element type
     // lowering, need the values of such expressions, so we stop here when one is reported.
@@ -1915,19 +1847,15 @@ Result linkAndOptimizeIR(
 
     SLANG_PASS(legalizeVectorTypes, sink);
 
-    if (options.shouldLegalizeExistentialAndResourceTypes ||
-        !options.targetCanEmitGlobalInitializer)
-    {
-        SLANG_PASS(inlineGlobalConstantsForLegalization, target);
-    }
+    if (options.shouldLegalizeExistentialAndResourceTypes)
+        SLANG_PASS(inlineGlobalConstantsForLegalization);
 
     // We don't need the legalize pass for C/C++ based types
     if (options.shouldLegalizeExistentialAndResourceTypes)
     {
         // Give empty ray/callable payloads physical storage at native interfaces before type
-        // legalization erases their logical values, and wrap non-struct D3D payloads and hit
-        // attributes in structs.
-        // Ordinary helper signatures/copies are left untouched. CPU/CUDA require no artificial
+        // legalization erases their logical values.
+        // Ordinary helper signatures/copies are left untouched. CPU targets require no artificial
         // payload and skip this legalization block.
         SLANG_PASS(legalizeRayTracingPayloads, targetProgram);
 
@@ -2253,7 +2181,7 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::GLSL:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
-        SLANG_PASS(legalizeImageSubscript, targetRequest, sink);
+        SLANG_PASS(legalizeImageSubscript);
         break;
     default:
         break;
@@ -2378,7 +2306,7 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.bitcast)
         SLANG_PASS(lowerBitCast, targetProgram, sink);
 
-    if (isKhronosTarget(targetRequest) || target == CodeGenTarget::HLSL)
+    if (isKhronosTarget(targetRequest))
     {
         SLANG_PASS(legalizeUniformBufferLoad);
         if (targetProgram->getOptionSet().getBoolOption(CompilerOptionName::VulkanInvertY))
@@ -2634,9 +2562,6 @@ Result linkAndOptimizeIR(
     }
     SLANG_PASS(collectMetadata, targetProgram, *metadata);
 
-    // We check D3D and Metal resource locals after all passes that can create mutable storage.
-    // Minimum-optimization mode must still reject storage that its target cannot represent.
-    SLANG_PASS(checkUnsupportedResourceLocals, codeGenContext->getTargetReq(), sink);
     if (!targetProgram->getOptionSet().shouldPerformMinimumOptimizations())
         SLANG_PASS(checkUnsupportedInst, codeGenContext->getTargetReq(), sink);
 
@@ -3265,8 +3190,6 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     LinkedIR linkedIR;
     LinkingAndOptimizationOptions linkingAndOptimizationOptions;
     linkingAndOptimizationOptions.shouldLegalizeExistentialAndResourceTypes = false;
-    linkingAndOptimizationOptions.targetCanEmitGlobalInitializer =
-        canTargetEmitGlobalInitializers(codeGenContext);
     SLANG_RETURN_ON_FAIL(
         linkAndOptimizeIR(codeGenContext, linkingAndOptimizationOptions, linkedIR));
 

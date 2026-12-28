@@ -425,9 +425,6 @@ struct SharedParameterBindingContext
     // The space to use for auto-generated bindings.
     UInt defaultSpace = 0;
 
-    // Any NVAPI slot binding information that has been generated
-    List<NVAPISlotModifier*> nvapiSlotModifiers;
-
     TargetRequest* getTargetRequest() { return targetRequest; }
     DiagnosticSink* getSink() { return m_sink; }
     Linkage* getLinkage() { return targetRequest->getLinkage(); }
@@ -989,104 +986,6 @@ static void addExplicitParameterBinding(
     }
 }
 
-static void addExplicitParameterBindings_HLSL(
-    ParameterBindingContext* context,
-    RefPtr<ParameterInfo> parameterInfo,
-    RefPtr<VarLayout> varLayout)
-{
-    // We only want to apply D3D `register` modifiers when compiling for
-    // D3D and Metal targets.
-    //
-    // TODO: Nominally, the `register` keyword allows for a shader
-    // profile to be specified, so that a given binding only
-    // applies for a specific profile:
-    //
-    //      https://docs.microsoft.com/en-us/windows/desktop/direct3dhlsl/dx-graphics-hlsl-variable-register
-    //
-    // We might want to consider supporting that syntax in the
-    // long run, in order to handle bindings for multiple targets
-    // in a more consistent fashion (whereas using `register` for D3D
-    // and `[[vk::binding(...)]]` for Vulkan creates a lot of
-    // visual noise).
-    //
-    // For now we do the filtering on target in a very direct fashion:
-    //
-    bool isMetal = isMetalTarget(context->getTargetRequest());
-    if (!isD3DTarget(context->getTargetRequest()) && !isMetal)
-        return;
-
-    auto typeLayout = varLayout->typeLayout;
-    auto varDecl = varLayout->varDecl;
-
-    // If the declaration has explicit binding modifiers, then
-    // here is where we want to extract and apply them...
-    if (auto inputAttachmentIndexLayoutAttribute =
-            varDecl.getDecl()->findModifier<GLSLInputAttachmentIndexLayoutAttribute>())
-    {
-        LayoutSemanticInfo semanticInfo;
-        semanticInfo.index = (UInt)inputAttachmentIndexLayoutAttribute->location;
-        semanticInfo.space = 0;
-        semanticInfo.kind = LayoutResourceKind::InputAttachmentIndex;
-
-        if (auto varDeclBase = varDecl.as<VarDeclBase>())
-            addExplicitParameterBinding(
-                context,
-                parameterInfo,
-                varDeclBase.getDecl(),
-                semanticInfo,
-                1);
-    }
-
-    // Look for HLSL `register` or `packoffset` semantics.
-    for (auto semantic : varDecl.getDecl()->getModifiersOfType<HLSLLayoutSemantic>())
-    {
-        // Need to extract the information encoded in the semantic
-        LayoutSemanticInfo semanticInfo = _extractLayoutSemanticInfo(context, semantic);
-        auto kind = semanticInfo.kind;
-        if (kind == LayoutResourceKind::None)
-            continue;
-
-
-        // TODO: need to special-case when this is a `c` register binding...
-
-        // Find the appropriate resource-binding information
-        // inside the type, to see if we even use any resources
-        // of the given kind.
-
-        auto typeRes = typeLayout->FindResourceInfo(kind);
-        if (isMetal && !typeRes)
-        {
-            // Metal doesn't distinguish a unordered access and a readonly/uniform buffer.
-            switch (kind)
-            {
-            case LayoutResourceKind::UnorderedAccess:
-            case LayoutResourceKind::ShaderResource:
-                semanticInfo.kind = LayoutResourceKind::MetalBuffer;
-                typeRes = typeLayout->FindResourceInfo(LayoutResourceKind::MetalBuffer);
-                break;
-            }
-        }
-
-        LayoutSize count = 0;
-        if (typeRes)
-        {
-            count = typeRes->count;
-        }
-        else
-        {
-            // TODO: warning here!
-        }
-
-        if (auto varDeclBase = varDecl.as<VarDeclBase>())
-            addExplicitParameterBinding(
-                context,
-                parameterInfo,
-                varDeclBase.getDecl(),
-                semanticInfo,
-                count);
-    }
-}
-
 static bool _maybeDiagnoseMissingVulkanLayoutModifier(
     ParameterBindingContext* context,
     DeclRef<VarDeclBase> const& varDecl)
@@ -1165,11 +1064,17 @@ static void addExplicitParameterBindings_GLSL(
     };
     ResAndSemanticInfo info[kMaxResCount] = {};
 
-    // First, we want to apply offsets of specialization constants for platforms that supports them.
-    if (!isKhronosTarget(context->getTargetRequest()) &&
-        !isWGPUTarget(context->getTargetRequest()) && !isMetalTarget(context->getTargetRequest()))
+    // We only want to apply GLSL-style layout modifers
+    // when compiling for Khronos targets.
+    //
+    // TODO: This should have some finer granularity
+    // so that we are able to distinguish between
+    // Vulkan and OpenGL as targets.
+    //
+    if (!isKhronosTarget(context->getTargetRequest()))
         return;
 
+    // First, we want to apply offsets of specialization constants.
     if (auto foundSpecializationConstant =
             typeLayout->FindResourceInfo(LayoutResourceKind::SpecializationConstant))
     {
@@ -1200,81 +1105,71 @@ static void addExplicitParameterBindings_GLSL(
             return;
     }
 
-    // For remaining cases, we only want to apply GLSL-style layout modifers
-    // when compiling for Khronos and WGSL targets.
-    //
-    // TODO: This should have some finer granularity
-    // so that we are able to distinguish between
-    // Vulkan and OpenGL as targets.
-    //
-    if (isKhronosTarget(context->getTargetRequest()) || isWGPUTarget(context->getTargetRequest()))
+    // `[[vk::location]]` is varying-only; on a descriptor-bound resource it
+    // is silently ignored, so error and point at `[[vk::binding]]`. Keying on
+    // `DescriptorTableSlot` keeps the error off varying and ray-tracing
+    // parameters, which do not consume a descriptor slot.
+    if (auto locationAttr = varDecl.getDecl()->findModifier<GLSLLocationAttribute>())
     {
-        // `[[vk::location]]` is varying-only; on a descriptor-bound resource it
-        // is silently ignored, so error and point at `[[vk::binding]]`. Keying on
-        // `DescriptorTableSlot` keeps the error off varying and ray-tracing
-        // parameters, which do not consume a descriptor slot.
-        if (auto locationAttr = varDecl.getDecl()->findModifier<GLSLLocationAttribute>())
+        if (typeLayout->FindResourceInfo(LayoutResourceKind::DescriptorTableSlot))
         {
-            if (typeLayout->FindResourceInfo(LayoutResourceKind::DescriptorTableSlot))
+            getSink(context)->diagnose(Diagnostics::VkLocationOnNonVaryingParameter{
+                .paramName = varDecl.getName(),
+                .location = locationAttr->loc});
+        }
+    }
+
+    // The catch in GLSL is that the expected resource type
+    // is implied by the parameter declaration itself, and
+    // the `layout` modifier is only allowed to adjust
+    // the index/offset/etc.
+    //
+
+    if (auto foundInputAttachmentIndex =
+            typeLayout->FindResourceInfo(LayoutResourceKind::InputAttachmentIndex))
+    {
+        foundResInfo = foundInputAttachmentIndex;
+        // Try to find `input_attachment_index`
+        if (auto glslAttachmentIndexAttr =
+                varDecl.getDecl()->findModifier<GLSLInputAttachmentIndexLayoutAttribute>())
+        {
+            info[kSubpassResInfo].resInfo = foundResInfo;
+            // Subpass fills semantic info of a descriptor and subpass
+            info[kSubpassResInfo].semanticInfo.index = (UInt)glslAttachmentIndexAttr->location;
+            info[kSubpassResInfo].semanticInfo.space = 0;
+        }
+    }
+
+    if (auto foundDescriptorTableSlot =
+            typeLayout->FindResourceInfo(LayoutResourceKind::DescriptorTableSlot))
+    {
+        foundResInfo = foundDescriptorTableSlot;
+        // Try to find `binding` and `set`
+        if (auto glslBindingAttr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
+        {
+            info[kResInfo].resInfo = foundResInfo;
+            info[kResInfo].semanticInfo.index = glslBindingAttr->binding;
+            info[kResInfo].semanticInfo.space = glslBindingAttr->set;
+        }
+    }
+    else if (
+        auto foundSubElementRegisterSpace =
+            typeLayout->FindResourceInfo(LayoutResourceKind::SubElementRegisterSpace))
+    {
+        foundResInfo = foundSubElementRegisterSpace;
+        // Try to find `set`
+        if (auto attr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
+        {
+            info[kResInfo].resInfo = foundResInfo;
+            if (attr->binding != 0)
             {
-                getSink(context)->diagnose(Diagnostics::VkLocationOnNonVaryingParameter{
+                getSink(context)->diagnose(Diagnostics::WholeSpaceParameterRequiresZeroBinding{
                     .paramName = varDecl.getName(),
-                    .location = locationAttr->loc});
+                    .binding = (int64_t)attr->binding,
+                    .location = attr->loc});
             }
-        }
-
-        // The catch in GLSL is that the expected resource type
-        // is implied by the parameter declaration itself, and
-        // the `layout` modifier is only allowed to adjust
-        // the index/offset/etc.
-        //
-
-        if (auto foundInputAttachmentIndex =
-                typeLayout->FindResourceInfo(LayoutResourceKind::InputAttachmentIndex))
-        {
-            foundResInfo = foundInputAttachmentIndex;
-            // Try to find `input_attachment_index`
-            if (auto glslAttachmentIndexAttr =
-                    varDecl.getDecl()->findModifier<GLSLInputAttachmentIndexLayoutAttribute>())
-            {
-                info[kSubpassResInfo].resInfo = foundResInfo;
-                // Subpass fills semantic info of a descriptor and subpass
-                info[kSubpassResInfo].semanticInfo.index = (UInt)glslAttachmentIndexAttr->location;
-                info[kSubpassResInfo].semanticInfo.space = 0;
-            }
-        }
-
-        if (auto foundDescriptorTableSlot =
-                typeLayout->FindResourceInfo(LayoutResourceKind::DescriptorTableSlot))
-        {
-            foundResInfo = foundDescriptorTableSlot;
-            // Try to find `binding` and `set`
-            if (auto glslBindingAttr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
-            {
-                info[kResInfo].resInfo = foundResInfo;
-                info[kResInfo].semanticInfo.index = glslBindingAttr->binding;
-                info[kResInfo].semanticInfo.space = glslBindingAttr->set;
-            }
-        }
-        else if (
-            auto foundSubElementRegisterSpace =
-                typeLayout->FindResourceInfo(LayoutResourceKind::SubElementRegisterSpace))
-        {
-            foundResInfo = foundSubElementRegisterSpace;
-            // Try to find `set`
-            if (auto attr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
-            {
-                info[kResInfo].resInfo = foundResInfo;
-                if (attr->binding != 0)
-                {
-                    getSink(context)->diagnose(Diagnostics::WholeSpaceParameterRequiresZeroBinding{
-                        .paramName = varDecl.getName(),
-                        .binding = (int64_t)attr->binding,
-                        .location = attr->loc});
-                }
-                info[kResInfo].semanticInfo.index = attr->set;
-                info[kResInfo].semanticInfo.space = 0;
-            }
+            info[kResInfo].semanticInfo.index = attr->set;
+            info[kResInfo].semanticInfo.space = 0;
         }
     }
 
@@ -1471,8 +1366,8 @@ static bool hasSupportedVkBindingOnEntryPointParameter(
 // entry-point parameter `varLayout`, returning whether any reservation was made.
 //
 // This is the entry-point analogue of the global Khronos path in
-// `_generateParameterBindings` (see the `isKhronosTarget(...) || isWGPUTarget(...)`
-// block above): `[[vk::binding(binding, set)]]` positions the descriptor-shaped
+// `_generateParameterBindings` (see `addExplicitParameterBindings_GLSL`
+// above): `[[vk::binding(binding, set)]]` positions the descriptor-shaped
 // resource (a `DescriptorTableSlot`, or the `SubElementRegisterSpace` of a
 // whole-space parameter such as a `ParameterBlock`), and `[[vk::input_attachment_index]]`
 // independently positions the `InputAttachmentIndex` of a `SubpassInput`. A
@@ -1594,16 +1489,12 @@ void _generateParameterBindings(
     // We will look for explicit binding information on the declaration.
     auto varLayout = parameterInfo->varLayout;
 
-    // Handle HLSL `register` and `packoffset` modifiers
-    addExplicitParameterBindings_HLSL(context, parameterInfo, varLayout);
-
-
     // Handle GLSL `layout` modifiers and `[vk::...]` attributes.
     //
     // TODO: We should deprecate the support for `layout` and then rename
-    // these `_HLSL` and `_GLSL` functions to be more explicit and clear
-    // about the fact that they are specific to the *target* and not to
-    // the *source language* (as they were at one point).
+    // this `_GLSL` function to be more explicit and clear
+    // about the fact that it is specific to the *target* and not to
+    // the *source language* (as it was at one point).
     //
     addExplicitParameterBindings_GLSL(context, parameterInfo, varLayout);
 }
@@ -2035,31 +1926,6 @@ static RefPtr<TypeLayout> processSimpleEntryPointParameter(
         if ((state.directionMask & kEntryPointParameterDirection_Output) &&
             (state.stage == Stage::Fragment) && (sn == "sv_target"))
         {
-            // Note: For D3D shader models 5.0 and below, each `SV_Target<N>`
-            // output conflicts with UAV register `u<N>`.
-            //
-            if (isD3DTarget(context->getTargetRequest()))
-            {
-                auto version = context->getTargetProgram()->getOptionSet().getProfileVersion();
-                if (version <= ProfileVersion::DX_5_0)
-                {
-                    // We will address the conflict here by claiming the corresponding
-                    // `u` register.
-                    //
-                    // Note: because entry point parameters get processed *before*
-                    // registers get assigned to global-scope parameters, this
-                    // allocation will prevent register `u<N>` from being auto-assigned
-                    // to any global parameter.
-                    //
-                    // TODO: construct a `ParameterInfo` we can use here so that
-                    // overlapped layout errors get reported nicely.
-                    //
-                    auto usedResourceSet = _getOrCreateUsedRangeSetForSpace(context, 0);
-                    usedResourceSet->usedResourceRanges[int(LayoutResourceKind::UnorderedAccess)]
-                        .Add(nullptr, semanticIndex, semanticIndex + semanticSlotCount);
-                }
-            }
-
             // A fragment shader output is effectively a user-defined output,
             // even if it was declared with `SV_Target`.
             //
@@ -2269,9 +2135,7 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameterDecl(
     // `location`s in declaration order coincidentally matches
     // the `SV_Target` order.
     //
-    if (decl &&
-        (isKhronosTarget(context->getTargetRequest()) ||
-         isMetalTarget(context->getTargetRequest()) || isWGPUTarget(context->getTargetRequest())))
+    if (decl && isKhronosTarget(context->getTargetRequest()))
     {
         if (auto locationAttr = decl->findModifier<GLSLLocationAttribute>())
         {
@@ -3836,14 +3700,6 @@ struct CollectParametersVisitor : ComponentTypeVisitor
 
             collectGlobalScopeParameter(m_context, shaderParamInfo, SubstitutionSet());
         }
-
-        if (auto moduleDecl = module->getModuleDecl())
-        {
-            if (auto nvapiSlotModifier = moduleDecl->findModifier<NVAPISlotModifier>())
-            {
-                m_context->shared->nvapiSlotModifiers.add(nvapiSlotModifier);
-            }
-        }
     }
 
     void visitTypeConformance(TypeConformance* conformance) SLANG_OVERRIDE
@@ -3913,21 +3769,6 @@ static bool _isCPUTarget(CodeGenTarget target)
 {
     const auto desc = ArtifactDescUtil::makeDescForCompileTarget(asExternal(target));
     return ArtifactDescUtil::isCpuLikeTarget(desc);
-}
-
-static bool _isPTXTarget(CodeGenTarget target)
-{
-    switch (target)
-    {
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::PTX:
-        {
-            return true;
-        }
-    default:
-        return false;
-    }
 }
 
 /// Keep track of the running global counter for entry points and global parameters visited.
@@ -4550,82 +4391,6 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
         addExplicitVkBindingsForEntryPointParameters(&context, entryPoint);
     }
 
-    // It is possible that code has specified an explicit location
-    // for the UAV used to communicate with NVAPI, but the code
-    // is not actually including/using the NVAPI header. We still
-    // need to ensure that user-defined shader parameters do not
-    // conflict with the location that will be used by NVAPI.
-    //
-    if (isD3DTarget(targetReq))
-    {
-        // Information about the NVAPI parameter was recorded
-        // on the AST `ModuleDecl`s during earlier stages of
-        // compilation, and there might be multiple modules
-        // as input to layout and back-end compilation.
-        //
-        // We do not take responsibility for diagnostic conflicts
-        // at this point, and simply process all of the modifiers
-        // we see.
-        //
-        for (auto nvapiSlotModifier : sharedContext.nvapiSlotModifiers)
-        {
-            // For a given modifier, we start by parsing the semantic
-            // strings that were specified, just as we would if they
-            // had been specified via a `register(...)` semantic.
-            //
-            auto info = extractHLSLLayoutSemanticInfo(
-                nvapiSlotModifier->registerName.getUnownedSlice(),
-                nvapiSlotModifier->loc,
-                nvapiSlotModifier->spaceName.getUnownedSlice(),
-                nvapiSlotModifier->loc,
-                sink);
-            auto kind = info.kind;
-            if (kind == LayoutResourceKind::None)
-                continue;
-
-            // The NVAPI parameter always uses a single register.
-            //
-            LayoutSize count = 1;
-
-            // We are going to mark the register range declared for the
-            // NVAPI parameter as used.
-            //
-            // Note: It is possible that the range has *already* been
-            // marked as used, because the `g_NvidiaExt` parameter has
-            // already been processed by the `generateParameterBindings`
-            // logic above. We don't worry about that case and do not
-            // diagnose an error.
-            //
-            // Note: It is *also* possible that some non-NVAPI parameter
-            // with an explicit binding will collide with the NVAPI
-            // parameter, and we also do not diagnose a problem in
-            // that case.
-            //
-            // TODO: We could probably make the user experience nicer
-            // here in the case of conflicts, but we are already deep
-            // into a do-what-I-mean edge case.
-            //
-            // Note: In the case where the user sets up the NVAPI
-            // register/space via the front-end (e.g., by setting a
-            // `NV_SHADER_EXTN_SLOT` macro), but doesn't actually
-            // `#include` the NVAPI header, we will *still* reserve
-            // the appropriate register so that it won't be used
-            // by user paraemter.
-            //
-            // That policy means that simply defining a particular
-            // macro can alter layout behavior, which is conceptually
-            // kind of a mess, but also seems to be the best possible
-            // answer given the constraints.
-            //
-            auto usedRangeSet = _getOrCreateUsedRangeSetForSpace(&context, info.space);
-            markSpaceUsed(&context, nullptr, info.space);
-            usedRangeSet->usedResourceRanges[(int)kind].Add(
-                nullptr,
-                info.index,
-                info.index + count);
-        }
-    }
-
     // Global constant buffer binding.
     // It's initially invalid. (kind = None).
     ParameterBindingAndKindInfo globalConstantBufferBinding;
@@ -4675,9 +4440,8 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
     //
     // On a CPU target, it's okay to have global scope parameters that use Uniform resources
     // (because on CPU all resources are 'Uniform')
-    // TODO(JS): We'll just assume the same with CUDA target for now..
     if (globalConstantBufferBinding.kind == LayoutResourceKind::None &&
-        !_isCPUTarget(targetReq->getTarget()) && !_isPTXTarget(targetReq->getTarget()))
+        !_isCPUTarget(targetReq->getTarget()))
     {
         for (auto& parameterInfo : sharedContext.parameters)
         {

@@ -10,7 +10,6 @@ namespace Slang
 {
 
 bool isCPUTarget(TargetRequest* targetReq);
-bool isCUDATarget(TargetRequest* targetReq);
 
 namespace
 { // anonymous
@@ -249,8 +248,8 @@ bool VariableScopeCorrectionContext::_isStorableType(IRType* type)
     if (!type)
         return false;
 
-    // C/CPP/CUDA can store any type.
-    if (isCPUTarget(m_targetReq) || isCUDATarget(m_targetReq))
+    // CPU targets can store any type.
+    if (isCPUTarget(m_targetReq))
         return true;
 
     if (as<IRBasicType>(type))

@@ -66,15 +66,9 @@ struct LowerCombinedSamplerContext
 
         // Type layout.
 
-        bool isWGSLTarget = codeGenTarget == CodeGenTarget::WGSL;
         LayoutResourceKind textureResourceKind =
             isMutable ? LayoutResourceKind::UnorderedAccess : LayoutResourceKind::ShaderResource;
         LayoutResourceKind samplerResourceKind = LayoutResourceKind::SamplerState;
-        if (isWGSLTarget)
-        {
-            textureResourceKind = LayoutResourceKind::DescriptorTableSlot;
-            samplerResourceKind = LayoutResourceKind::DescriptorTableSlot;
-        }
 
         IRTypeLayout::Builder textureTypeLayoutBuilder(&builder);
         textureTypeLayoutBuilder.addResourceUsage(textureResourceKind, LayoutSize(1));
@@ -89,8 +83,7 @@ struct LowerCombinedSamplerContext
         auto textureVarLayout = textureVarLayoutBuilder.build();
 
         IRVarLayout::Builder samplerVarLayoutBuilder(&builder, samplerTypeLayout);
-        samplerVarLayoutBuilder.findOrAddResourceInfo(samplerResourceKind)->offset =
-            isWGSLTarget ? 1u : 0u;
+        samplerVarLayoutBuilder.findOrAddResourceInfo(samplerResourceKind)->offset = 0;
         auto samplerVarLayout = samplerVarLayoutBuilder.build();
 
         IRStructTypeLayout::Builder layoutBuilder(&builder);

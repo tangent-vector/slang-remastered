@@ -52,25 +52,15 @@ static Index getAccessOrder(IRInst* access, Dictionary<IRInst*, Index>& order)
 
 /// Splits an eligible local resource array into one scalar variable per accessed index.
 /// Returns true if the array was split.
-static bool trySplitResourceArray(
-    IRVar* var,
-    bool useD3DStorageRules,
-    Dictionary<IRInst*, Index>& order)
+static bool trySplitResourceArray(IRVar* var, Dictionary<IRInst*, Index>& order)
 {
     auto array = as<IRArrayType>(var->getDataType()->getValueType());
     if (!array)
         return false;
     auto elementType = array->getElementType();
-    if (useD3DStorageRules)
-    {
-        // The D3D predicate also accepts nested arrays. Splitting their outer dimension
-        // would still leave an array where we need a scalar resource.
-        if (as<IRArrayTypeBase>(elementType) ||
-            !isResourceValueOrArrayTypeSupportedForPerInvocationReplacement(elementType))
-            return false;
-    }
-    // Khronos and WebGPU restrict local storage for this set of opaque element types.
-    else if (!isImageSamplerOrAccelerationStructureType(elementType))
+
+    // Khronos targets restrict local storage for this set of opaque element types.
+    if (!isImageSamplerOrAccelerationStructureType(elementType))
         return false;
 
     // A known extent lets us prove that each index denotes an actual array element.
@@ -173,10 +163,7 @@ static bool trySplitResourceArray(
 
 bool legalizeLocalResourceArrays(IRModule* module, TargetRequest* target)
 {
-    // Apply D3D storage restrictions when compiling to bytecode. HLSL source output can
-    // express the original array and leaves its lowering to the downstream compiler.
-    bool useD3DStorageRules = isD3DTarget(target) && target->getTarget() != CodeGenTarget::HLSL;
-    if (!useD3DStorageRules && !isKhronosTarget(target) && !isWGPUTarget(target))
+    if (!isKhronosTarget(target))
         return false;
     bool changed = false;
     for (auto global : module->getGlobalInsts())
@@ -199,7 +186,7 @@ bool legalizeLocalResourceArrays(IRModule* module, TargetRequest* target)
                 if (auto var = as<IRVar>(inst))
                     vars.add(var);
             for (auto var : vars)
-                changed |= trySplitResourceArray(var, useD3DStorageRules, order);
+                changed |= trySplitResourceArray(var, order);
         }
     }
     return changed;

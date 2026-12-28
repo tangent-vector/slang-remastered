@@ -374,23 +374,8 @@ void Module::_discoverEntryPointsImpl(
         if (!resolvedStageOfProfileWithEntryPoint)
         {
             // If there isn't a [shader] attribute, look for a [numthreads] attribute
-            // since that implicitly means a compute shader. We'll not do this when compiling for
-            // CUDA/Torch since [numthreads] attributes are utilized differently for those targets.
+            // since that implicitly means a compute shader.
             //
-
-            bool allTargetsCUDARelated = true;
-            for (auto target : targets)
-            {
-                if (!isCUDATarget(target) &&
-                    target->getTarget() != CodeGenTarget::PyTorchCppBinding)
-                {
-                    allTargetsCUDARelated = false;
-                    break;
-                }
-            }
-
-            if (allTargetsCUDARelated && targets.getCount() > 0)
-                continue;
 
             bool canDetermineStage = false;
             for (auto modifier : funcDecl->modifiers)

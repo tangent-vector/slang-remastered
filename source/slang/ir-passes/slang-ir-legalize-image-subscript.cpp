@@ -47,11 +47,7 @@ static IRInst* emitTexelWithComponentReplaced(
     return builder.emitMakeVector(vector4Type, components.getCount(), components.getBuffer());
 }
 
-void legalizeStore(
-    TargetRequest* target,
-    IRBuilder& builder,
-    IRInst* storeInst,
-    DiagnosticSink* sink)
+void legalizeStore(IRBuilder& builder, IRInst* storeInst)
 {
     SLANG_ASSERT(storeInst);
 
@@ -68,21 +64,9 @@ void legalizeStore(
     IRType* coordType = imageSubscript->getCoord()->getDataType();
     int coordVectorSize = getIRVectorElementSize(coordType);
 
-    bool seperateArrayCoord =
-        (isMetalTarget(target) && textureType->isArray());     // seperate array param
     bool seperateSampleCoord = (textureType->isMultisample()); // seperate sample param
 
-    if (seperateSampleCoord && isMetalTarget(target))
-    {
-        sink->diagnose(Diagnostics::MultiSampledTextureDoesNotAllowWrites{
-            .target = target->getTarget(),
-            .location = imageSubscript->getImage()->sourceLoc,
-        });
-    }
-
     IRType* indexingType = builder.getIntType();
-    if (isMetalTarget(target))
-        indexingType = builder.getUIntType();
 
     if (coordVectorSize != 1)
     {
@@ -101,7 +85,6 @@ void legalizeStore(
         legalizedCoord = builder.emitCast(coordType, legalizedCoord);
     }
 
-    const Index kCoordParamIndex = 1;
     const Index kValueParamIndex = 2;
 
     ShortList<IRInst*> loadParams;
@@ -115,33 +98,6 @@ void legalizeStore(
     storeParams.add(legalizedCoord);             // coord
     storeParams.add(nullptr);                    // value
 
-    if (seperateArrayCoord)
-    {
-
-        UInt paramIndexToFetch = coordVectorSize - 1;
-
-        auto seperatedParam =
-            builder.emitSwizzle(indexingType, legalizedCoord, 1, &paramIndexToFetch);
-        loadParams.add(seperatedParam);
-        storeParams.add(seperatedParam);
-
-        coordVectorSize -= 1;
-        ShortList<UInt> paramToFetch;
-        paramToFetch.reserveOverflowBuffer(coordVectorSize);
-        for (int i = 0; i < coordVectorSize; i++)
-        {
-            paramToFetch.add(i);
-        }
-        auto newCoord = builder.emitSwizzle(
-            builder.getVectorType(
-                indexingType,
-                builder.getIntValue(builder.getIntType(), coordVectorSize)),
-            legalizedCoord,
-            coordVectorSize,
-            paramToFetch.getArrayView().getBuffer());
-        storeParams[kCoordParamIndex] = newCoord;
-        loadParams[kCoordParamIndex] = newCoord;
-    }
     if (seperateSampleCoord)
     {
         loadParams.add(imageSubscript->getSampleCoord());
@@ -234,7 +190,7 @@ void legalizeStore(
         break;
     }
 }
-void legalizeImageSubscript(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+void legalizeImageSubscript(IRModule* module)
 {
     IRBuilder builder(module);
     for (auto globalInst : module->getModuleInst()->getChildren())
@@ -254,7 +210,7 @@ void legalizeImageSubscript(IRModule* module, TargetRequest* target, DiagnosticS
                 case kIROp_Store:
                 case kIROp_SwizzledStore:
                     if (as<IRImageSubscript>(getRootAddr(inst->getOperand(0))))
-                        legalizeStore(target, builder, inst, sink);
+                        legalizeStore(builder, inst);
                     continue;
                 }
             }

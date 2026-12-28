@@ -376,8 +376,7 @@ void removeAvailableInDownstreamModuleDecorations(IRModule* module, CodeGenTarge
         {
             if (auto dec = globalInst->findDecoration<IRAvailableInDownstreamIRDecoration>())
             {
-                if ((dec->getTarget() == CodeGenTarget::DXIL && target == CodeGenTarget::HLSL) ||
-                    (dec->getTarget() == target))
+                if (dec->getTarget() == target)
                 {
                     // Gut the function definition, turning it into a declaration
                     for (auto block : funcInst->getBlocks())

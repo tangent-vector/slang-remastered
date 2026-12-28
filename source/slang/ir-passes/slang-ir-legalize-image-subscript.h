@@ -5,7 +5,6 @@
 
 namespace Slang
 {
-class DiagnosticSink;
 
-void legalizeImageSubscript(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
+void legalizeImageSubscript(IRModule* module);
 } // namespace Slang

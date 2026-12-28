@@ -1762,12 +1762,6 @@ static SimpleLayoutInfo _getParameterGroupLayoutInfo(
     }
 }
 
-static bool isOpenGLTarget(TargetRequest*)
-{
-    // We aren't officially supporting OpenGL right now
-    return false;
-}
-
 bool isD3DTarget(CodeGenTarget target)
 {
     switch (target)
@@ -2058,7 +2052,7 @@ SourceLanguage getIntermediateSourceLanguageForTarget(TargetProgram* targetProgr
 
 bool areResourceTypesBindlessOnTarget(TargetRequest* targetReq)
 {
-    return isCPUTarget(targetReq) || isCUDATarget(targetReq) || isMetalTarget(targetReq);
+    return isCPUTarget(targetReq);
 }
 
 /// Auto-promote the descriptor_handle capability on the target when DescriptorHandle
@@ -2092,51 +2086,6 @@ static void maybePromoteDescriptorHandleCapability(TargetRequest* targetReq)
     }
 }
 
-static bool isD3D11Target(TargetRequest*)
-{
-    // We aren't officially supporting D3D11 right now
-    return false;
-}
-
-static bool isD3D12Target(TargetRequest* targetReq)
-{
-    // We are currently only officially supporting D3D12
-    return isD3DTarget(targetReq);
-}
-
-
-static bool isSM5OrEarlier(TargetRequest* targetReq)
-{
-    if (!isD3DTarget(targetReq))
-        return false;
-
-    auto profile = targetReq->getOptionSet().getProfile();
-
-    if (profile.getFamily() == ProfileFamily::DX)
-    {
-        if (profile.getVersion() <= ProfileVersion::DX_5_0)
-            return true;
-    }
-
-    return false;
-}
-
-static bool isSM5_1OrLater(TargetRequest* targetReq)
-{
-    if (!isD3DTarget(targetReq))
-        return false;
-
-    auto profile = targetReq->getOptionSet().getProfile();
-
-    if (profile.getFamily() == ProfileFamily::DX)
-    {
-        if (profile.getVersion() >= ProfileVersion::DX_5_1)
-            return true;
-    }
-
-    return false;
-}
-
 static bool isVulkanTarget(TargetRequest* targetReq)
 {
     // For right now, any Khronos-related target is assumed
@@ -2146,29 +2095,10 @@ static bool isVulkanTarget(TargetRequest* targetReq)
 
 static bool shouldAllocateRegisterSpaceForParameterBlock(TypeLayoutContext const& context)
 {
-    auto targetReq = context.targetReq;
-
-    // We *never* want to use register spaces/sets under
-    // OpenGL, D3D11, or for Shader Model 5.0 or earlier.
-    if (isOpenGLTarget(targetReq) || isD3D11Target(targetReq) || isSM5OrEarlier(targetReq))
-        return false;
-
     // If we know that we are targetting Vulkan, then
     // the only way to effectively use parameter blocks
     // is by using descriptor sets.
-    if (isVulkanTarget(targetReq) || isWGPUTarget(targetReq))
-        return true;
-
-    // If none of the above passed, then it seems like we
-    // are generating code for D3D12, and using SM5.1 or later.
-    // We will use a register space for parameter blocks *if*
-    // the target options tell us to:
-    if (isD3D12Target(targetReq) && isSM5_1OrLater(targetReq))
-    {
-        return true;
-    }
-
-    return false;
+    return isVulkanTarget(context.targetReq);
 }
 
 bool canTypeDirectlyUseRegisterSpace(TypeLayout* layout)
@@ -2565,8 +2495,7 @@ static RefPtr<TypeLayout> _createParameterGroupTypeLayout(
     //
     bool wantConstantBuffer = _usesOrdinaryData(rawElementTypeLayout) ||
                               _usesExistentialData(rawElementTypeLayout) ||
-                              isCUDATarget(context.targetReq) || isCPUTarget(context.targetReq) ||
-                              isMetalTarget(context.targetReq);
+                              isCPUTarget(context.targetReq);
     if (wantConstantBuffer)
     {
         // If there is any ordinary data, then we'll need to
@@ -2787,7 +2716,7 @@ static bool needsConstantBuffer(
     // data whatsoever.
     //
     auto targetReq = context.targetReq;
-    if (isCPUTarget(targetReq) || isCUDATarget(targetReq))
+    if (isCPUTarget(targetReq))
         return true;
 
     return false;
@@ -2990,8 +2919,7 @@ static ObjectLayoutInfo getResourceObjectLayout(
     ShaderParameterKind kind,
     Type* type)
 {
-    if (isUnsizedBufferType(type) &&
-        (isCPUTarget(context.targetReq) || isCUDATarget(context.targetReq)))
+    if (isUnsizedBufferType(type) && isCPUTarget(context.targetReq))
     {
         return context.rules->GetPointerLayout(context);
     }
@@ -4732,8 +4660,7 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
             // pointers and addressing *and* we also know of a concrete
             // type argument that the parameter will be specialized to.
             //
-            bool targetSupportsPointer =
-                isCPUTarget(context.targetReq) || isCUDATarget(context.targetReq);
+            bool targetSupportsPointer = isCPUTarget(context.targetReq);
             bool hasConcreteSpecializationArg = context.specializationArgCount != 0;
             if (!targetSupportsPointer && hasConcreteSpecializationArg)
             {

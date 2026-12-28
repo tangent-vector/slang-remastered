@@ -280,39 +280,18 @@ IRInst* GlobalInstInliningContextGeneric::maybeInlineGlobalValue(
 
 struct GlobalInstLegalizationInliningContext : public GlobalInstInliningContextGeneric
 {
-    // True if the target can emit the initializer of a global constant of a type that
-    // contains `half`. CUDA cannot: it emits a `half` literal as a `__half(...)`
-    // constructor call, which NVRTC rejects as the dynamic initializer of a `__device__`
-    // variable.
-    bool targetCanEmitGlobalInitializerForHalf;
-
-    // True if the target can emit a global initializer that computes a vector or matrix
-    // value with an operator, such as `int2(10, 7) / int2(4, 2)`. CUDA cannot: its prelude
-    // implements the vector and matrix operators as `inline __device__` functions that are
-    // not `constexpr`, so NVRTC rejects them in the initializer of a `__device__` variable.
-    bool targetCanEmitGlobalInitializerForVectorOps;
-
-    explicit GlobalInstLegalizationInliningContext(CodeGenTarget target)
-        : targetCanEmitGlobalInitializerForHalf(target != CodeGenTarget::CUDASource)
-        , targetCanEmitGlobalInitializerForVectorOps(target != CodeGenTarget::CUDASource)
-    {
-    }
-
     // Return true if a value of `type` can stay a global constant. A simple type is a
     // scalar, a vector, a matrix, an array of a simple type, or a struct whose fields
     // are all simple types.
     //
-    // A struct with a resource, pointer, or other opaque field is not simple. A type
-    // that contains `half` is not simple when `targetCanEmitGlobalInitializerForHalf` is
-    // false: CUDA emits a `half` literal as a `__half(...)` constructor call, which is a
-    // dynamic initializer that NVRTC rejects. Returning false is always safe: the value
-    // is then inlined into the functions that use it.
+    // A struct with a resource, pointer, or other opaque field is not simple. Returning
+    // false is always safe: the value is then inlined into the functions that use it.
     bool isSimpleConstantType(IRType* type)
     {
         if (!type)
             return true;
         if (as<IRBasicType>(type))
-            return targetCanEmitGlobalInitializerForHalf || type->getOp() != kIROp_HalfType;
+            return true;
         if (auto vectorType = as<IRVectorType>(type))
             return isSimpleConstantType(vectorType->getElementType());
         if (auto matrixType = as<IRMatrixType>(type))
@@ -335,44 +314,12 @@ struct GlobalInstLegalizationInliningContext : public GlobalInstInliningContextG
         // A call is never a compile-time constant, even if its result type is simple.
         // `legalizeConstantConstructorCallsForGlobalScope` folds some constructor
         // calls. A call that it does not fold (for example a user-defined constructor)
-        // must be inlined. If it stayed global, CUDA would get a dynamic initializer,
-        // which NVRTC rejects.
+        // must be inlined.
         if (as<IRCall>(inst))
             return false;
         if (!isSimpleConstantType(inst->getDataType()))
             return false;
-        if (!targetCanEmitGlobalInitializerForVectorOps && isVectorOrMatrixOperation(inst))
-            return false;
         return true;
-    }
-
-    // Return true if `inst` computes a vector or matrix value with anything other than
-    // a constructor.
-    //
-    // Consider this example:
-    //
-    //     static const int2 arr[2] = { int2(10, 7) / int2(4, 2), int2(1, 1) };
-    //
-    // The module has `div(makeVector(10, 7), makeVector(4, 2))`. No IR pass folds a vector
-    // operation, so the `div` reaches the emitter. For CUDA it becomes a call to the
-    // prelude's `operator/`, which is a dynamic initializer. A `makeVector` or
-    // `makeMatrix` of legal operands stays legal, so a constant table still stays global.
-    // Because `shouldInlineInstImpl` inlines every user of an instruction that is not
-    // legal, the `makeArray` above is also inlined, and each function that uses `arr`
-    // builds it at run time.
-    static bool isVectorOrMatrixOperation(IRInst* inst)
-    {
-        auto type = inst->getDataType();
-        if (!as<IRVectorType>(type) && !as<IRMatrixType>(type))
-            return false;
-        switch (inst->getOp())
-        {
-        case kIROp_MakeVector:
-        case kIROp_MakeMatrix:
-            return false;
-        default:
-            return true;
-        }
     }
 
     bool isInlinableGlobalInstForTarget(IRInst* /* inst */) override { return false; }
@@ -557,9 +504,9 @@ static void legalizeConstantConstructorCallsForGlobalScope(
     }
 }
 
-void inlineGlobalConstantsForLegalization(IRModule* module, CodeGenTarget target)
+void inlineGlobalConstantsForLegalization(IRModule* module)
 {
-    GlobalInstLegalizationInliningContext context(target);
+    GlobalInstLegalizationInliningContext context;
 
     legalizeConstantConstructorCallsForGlobalScope(context, module);
 
