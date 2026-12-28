@@ -55,63 +55,6 @@ namespace Slang
     return false;
 }
 
-/* static */ SlangResult TestToolUtil::getIncludePath(
-    const String& parentPath,
-    const char* path,
-    String& outIncludePath)
-{
-    String includePath;
-    SLANG_RETURN_ON_FAIL(Path::getCanonical(Path::combine(parentPath, path), includePath));
-
-    // Use forward slashes, to avoid escaping the path
-    includePath = StringUtil::calcCharReplaced(includePath, '\\', '/');
-
-    // It must exist!
-    if (!File::exists(includePath))
-    {
-        return SLANG_FAIL;
-    }
-
-    outIncludePath = includePath;
-    return SLANG_OK;
-}
-
-static SlangResult _addCPPPrelude(const String& rootPath, slang::IGlobalSession* session)
-{
-    String includePath;
-    SlangResult res = SLANG_FAIL;
-    if (SLANG_FAILED(res))
-        res = TestToolUtil::getIncludePath(
-            Path::combine(rootPath, "include"),
-            "slang-cpp-prelude.h",
-            includePath);
-    if (SLANG_FAILED(res))
-        res = TestToolUtil::getIncludePath(rootPath, "prelude/slang-cpp-prelude.h", includePath);
-    SLANG_RETURN_ON_FAIL(res);
-    StringBuilder prelude;
-    prelude << "#include \"" << includePath << "\"\n\n";
-    session->setLanguagePrelude(SLANG_SOURCE_LANGUAGE_CPP, prelude.getBuffer());
-    return SLANG_OK;
-}
-
-static SlangResult _addCUDAPrelude(const String& rootPath, slang::IGlobalSession* session)
-{
-    String includePath;
-    SlangResult res = SLANG_FAIL;
-    if (SLANG_FAILED(res))
-        res = TestToolUtil::getIncludePath(
-            Path::combine(rootPath, "include"),
-            "slang-cuda-prelude.h",
-            includePath);
-    if (SLANG_FAILED(res))
-        res = TestToolUtil::getIncludePath(rootPath, "prelude/slang-cuda-prelude.h", includePath);
-    SLANG_RETURN_ON_FAIL(res);
-    StringBuilder prelude;
-    prelude << "#include \"" << includePath << "\"\n\n";
-    session->setLanguagePrelude(SLANG_SOURCE_LANGUAGE_CUDA, prelude.getBuffer());
-    return SLANG_OK;
-}
-
 // Gets the canonical path for exePath, falling back to the operating system's executable path
 // when exePath is just a bare command name. This happens when invoked via PATH on Linux, and also
 // when a Windows .exe is launched directly through WSL interop.
@@ -169,61 +112,6 @@ static SlangResult _getCanonicalOrExecutablePath(const char* exePath, String& ou
     String binaryRootPath = Path::getParentDirectory(binPath);
     outDllDirectoryPath = Path::combine(binaryRootPath, "lib");
 #endif
-    return SLANG_OK;
-}
-
-/* static */ SlangResult TestToolUtil::getRootPath(const char* inExePath, String& outExePath)
-{
-    // Get the directory holding the exe
-    String parentPath;
-    SLANG_RETURN_ON_FAIL(getExeDirectoryPath(inExePath, parentPath));
-
-    // Work out the relative path to the root, we will search upwards until we
-    // find a directory containing 'prelude/slang-cpp-prelude.h'
-    String rootRelPath;
-    SLANG_RETURN_ON_FAIL(Path::getCanonical(parentPath, rootRelPath));
-    do
-    {
-        if (File::exists(Path::combine(rootRelPath, "include/slang-cpp-prelude.h")))
-            break;
-        if (File::exists(Path::combine(rootRelPath, "prelude/slang-cpp-prelude.h")))
-            break;
-
-        rootRelPath = Path::getParentDirectory(rootRelPath);
-        if (rootRelPath == "")
-            return SLANG_E_NOT_AVAILABLE;
-    } while (1);
-
-    outExePath = std::move(rootRelPath);
-    return SLANG_OK;
-}
-
-/* static */ SlangResult TestToolUtil::setSessionDefaultPreludeFromExePath(
-    const char* inExePath,
-    slang::IGlobalSession* session)
-{
-    String rootPath;
-    SLANG_RETURN_ON_FAIL(getRootPath(inExePath, rootPath));
-    SLANG_RETURN_ON_FAIL(setSessionDefaultPreludeFromRootPath(rootPath, session));
-    return SLANG_OK;
-}
-
-/* static */ SlangResult TestToolUtil::setSessionDefaultPreludeFromRootPath(
-    const String& rootPath,
-    slang::IGlobalSession* session)
-{
-    // Set the prelude to a path
-
-    if (SLANG_FAILED(_addCPPPrelude(rootPath, session)))
-    {
-        SLANG_ASSERT(!"Couldn't find the C++ prelude relative to the executable");
-    }
-
-    if (SLANG_FAILED(_addCUDAPrelude(rootPath, session)))
-    {
-        SLANG_ASSERT(!"Couldn't find the CUDA prelude relative to the executable");
-    }
-
     return SLANG_OK;
 }
 

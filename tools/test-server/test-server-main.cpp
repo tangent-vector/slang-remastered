@@ -335,7 +335,6 @@ slang::IGlobalSession* TestServer::getOrCreateGlobalSession()
         {
             return nullptr;
         }
-        TestToolUtil::setSessionDefaultPreludeFromExePath(m_exePath.getBuffer(), m_session);
     }
 
     return m_session;

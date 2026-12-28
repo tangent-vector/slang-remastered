@@ -484,24 +484,6 @@ static SlangResult compileProgram(
     List<char> sourceText;
     SLANG_RETURN_ON_FAIL(readSource(sourcePath, sourceText));
 
-    if (input.sourceLanguage == SLANG_SOURCE_LANGUAGE_CPP ||
-        input.sourceLanguage == SLANG_SOURCE_LANGUAGE_C)
-    {
-        // Add an include of the prelude
-        ComPtr<ISlangBlob> prelude;
-        globalSession->getLanguagePrelude(input.sourceLanguage, prelude.writeRef());
-
-        String preludeString = StringUtil::getString(prelude);
-
-        // Add the prelude
-        StringBuilder builder;
-        builder << preludeString << "\n";
-        builder << UnownedStringSlice(sourceText.getBuffer(), sourceText.getCount());
-
-        sourceText.setCount(builder.getLength());
-        memcpy(sourceText.getBuffer(), builder.getBuffer(), builder.getLength());
-    }
-
     output.sourcePath = sourcePath;
 
     auto& layout = output.layout;

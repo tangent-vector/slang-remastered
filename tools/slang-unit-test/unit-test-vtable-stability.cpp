@@ -665,7 +665,7 @@ SLANG_UNIT_TEST(vtableISlangProfiler, NoRenderApi)
 }
 
 // ---------------------------------------------------------------------------
-// IGlobalSession : ISlangUnknown  (own slots 3-32)
+// IGlobalSession : ISlangUnknown  (own slots 3-28)
 // ---------------------------------------------------------------------------
 struct IGlobalSessionProbe : IGlobalSession
 {
@@ -701,92 +701,72 @@ struct IGlobalSessionProbe : IGlobalSession
     {
         lastSlot = 5;
     }
-    SLANG_NO_THROW void SLANG_MCALL setDownstreamCompilerPrelude(SlangPassThrough, const char*)
-        SLANG_OVERRIDE
-    {
-        lastSlot = 6;
-    }
-    SLANG_NO_THROW void SLANG_MCALL getDownstreamCompilerPrelude(SlangPassThrough, ISlangBlob**)
-        SLANG_OVERRIDE
-    {
-        lastSlot = 7;
-    }
     SLANG_NO_THROW const char* SLANG_MCALL getBuildTagString() SLANG_OVERRIDE
     {
-        lastSlot = 8;
+        lastSlot = 6;
         return nullptr;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL
     setDefaultDownstreamCompiler(SlangSourceLanguage, SlangPassThrough) SLANG_OVERRIDE
     {
-        lastSlot = 9;
+        lastSlot = 7;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangPassThrough SLANG_MCALL getDefaultDownstreamCompiler(SlangSourceLanguage)
         SLANG_OVERRIDE
     {
-        lastSlot = 10;
+        lastSlot = 8;
         return SLANG_PASS_THROUGH_NONE;
-    }
-    SLANG_NO_THROW void SLANG_MCALL setLanguagePrelude(SlangSourceLanguage, const char*)
-        SLANG_OVERRIDE
-    {
-        lastSlot = 11;
-    }
-    SLANG_NO_THROW void SLANG_MCALL getLanguagePrelude(SlangSourceLanguage, ISlangBlob**)
-        SLANG_OVERRIDE
-    {
-        lastSlot = 12;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL createCompileRequest(ICompileRequest**) SLANG_OVERRIDE
     {
-        lastSlot = 13;
+        lastSlot = 9;
         return SLANG_OK;
     }
     SLANG_NO_THROW void SLANG_MCALL addBuiltins(char const*, char const*) SLANG_OVERRIDE
     {
-        lastSlot = 14;
+        lastSlot = 10;
     }
     SLANG_NO_THROW void SLANG_MCALL setSharedLibraryLoader(ISlangSharedLibraryLoader*)
         SLANG_OVERRIDE
     {
-        lastSlot = 15;
+        lastSlot = 11;
     }
     SLANG_NO_THROW ISlangSharedLibraryLoader* SLANG_MCALL getSharedLibraryLoader() SLANG_OVERRIDE
     {
-        lastSlot = 16;
+        lastSlot = 12;
         return nullptr;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL checkCompileTargetSupport(SlangCompileTarget)
         SLANG_OVERRIDE
     {
-        lastSlot = 17;
+        lastSlot = 13;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL checkPassThroughSupport(SlangPassThrough) SLANG_OVERRIDE
     {
-        lastSlot = 18;
+        lastSlot = 14;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL compileCoreModule(CompileCoreModuleFlags) SLANG_OVERRIDE
     {
-        lastSlot = 19;
+        lastSlot = 15;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL loadCoreModule(const void*, size_t) SLANG_OVERRIDE
     {
-        lastSlot = 20;
+        lastSlot = 16;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL saveCoreModule(SlangArchiveType, ISlangBlob**)
         SLANG_OVERRIDE
     {
-        lastSlot = 21;
+        lastSlot = 17;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangCapabilityID SLANG_MCALL findCapability(char const*) SLANG_OVERRIDE
     {
-        lastSlot = 22;
+        lastSlot = 18;
         return SLANG_CAPABILITY_UNKNOWN;
     }
     SLANG_NO_THROW void SLANG_MCALL setDownstreamCompilerForTransition(
@@ -794,57 +774,57 @@ struct IGlobalSessionProbe : IGlobalSession
         SlangCompileTarget,
         SlangPassThrough) SLANG_OVERRIDE
     {
-        lastSlot = 23;
+        lastSlot = 19;
     }
     SLANG_NO_THROW SlangPassThrough SLANG_MCALL
     getDownstreamCompilerForTransition(SlangCompileTarget, SlangCompileTarget) SLANG_OVERRIDE
     {
-        lastSlot = 24;
+        lastSlot = 20;
         return SLANG_PASS_THROUGH_NONE;
     }
     SLANG_NO_THROW void SLANG_MCALL getCompilerElapsedTime(double*, double*) SLANG_OVERRIDE
     {
-        lastSlot = 25;
+        lastSlot = 21;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL setSPIRVCoreGrammar(char const*) SLANG_OVERRIDE
     {
-        lastSlot = 26;
+        lastSlot = 22;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL
     parseCommandLineArguments(int, const char* const*, SessionDesc*, ISlangUnknown**) SLANG_OVERRIDE
     {
-        lastSlot = 27;
+        lastSlot = 23;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL getSessionDescDigest(SessionDesc*, ISlangBlob**)
         SLANG_OVERRIDE
     {
-        lastSlot = 28;
+        lastSlot = 24;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL
     compileBuiltinModule(BuiltinModuleName, CompileCoreModuleFlags) SLANG_OVERRIDE
     {
-        lastSlot = 29;
+        lastSlot = 25;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL loadBuiltinModule(BuiltinModuleName, const void*, size_t)
         SLANG_OVERRIDE
     {
-        lastSlot = 30;
+        lastSlot = 26;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL
     saveBuiltinModule(BuiltinModuleName, SlangArchiveType, ISlangBlob**) SLANG_OVERRIDE
     {
-        lastSlot = 31;
+        lastSlot = 27;
         return SLANG_OK;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL getDownstreamCompilerPath(SlangPassThrough, ISlangBlob**)
         SLANG_OVERRIDE
     {
-        lastSlot = 32;
+        lastSlot = 28;
         return SLANG_OK;
     }
 };
@@ -856,20 +836,20 @@ SLANG_UNIT_TEST(vtableIGlobalSession, NoRenderApi)
     SLANG_CHECK(p.lastSlot == 3); // createSession
     callSlot(&p, 4);
     SLANG_CHECK(p.lastSlot == 4); // findProfile
-    callSlot(&p, 8);
-    SLANG_CHECK(p.lastSlot == 8); // getBuildTagString
-    callSlot(&p, 13);
-    SLANG_CHECK(p.lastSlot == 13); // createCompileRequest (deprecated)
-    callSlot(&p, 16);
-    SLANG_CHECK(p.lastSlot == 16); // getSharedLibraryLoader
+    callSlot(&p, 6);
+    SLANG_CHECK(p.lastSlot == 6); // getBuildTagString
+    callSlot(&p, 9);
+    SLANG_CHECK(p.lastSlot == 9); // createCompileRequest (deprecated)
+    callSlot(&p, 12);
+    SLANG_CHECK(p.lastSlot == 12); // getSharedLibraryLoader
+    callSlot(&p, 18);
+    SLANG_CHECK(p.lastSlot == 18); // findCapability
     callSlot(&p, 22);
-    SLANG_CHECK(p.lastSlot == 22); // findCapability
-    callSlot(&p, 26);
-    SLANG_CHECK(p.lastSlot == 26); // setSPIRVCoreGrammar
-    callSlot(&p, 31);
-    SLANG_CHECK(p.lastSlot == 31); // saveBuiltinModule
-    callSlot(&p, 32);
-    SLANG_CHECK(p.lastSlot == 32); // getDownstreamCompilerPath
+    SLANG_CHECK(p.lastSlot == 22); // setSPIRVCoreGrammar
+    callSlot(&p, 27);
+    SLANG_CHECK(p.lastSlot == 27); // saveBuiltinModule
+    callSlot(&p, 28);
+    SLANG_CHECK(p.lastSlot == 28); // getDownstreamCompilerPath
 }
 
 // ---------------------------------------------------------------------------

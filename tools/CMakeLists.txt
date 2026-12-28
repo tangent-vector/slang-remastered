@@ -132,7 +132,6 @@ generator(
     LINK_WITH_PUBLIC
     slang-without-embedded-core-module
     LINK_WITH_PRIVATE
-    prelude
     slang-capability-lookup
     slang-lookup-tables
     Threads::Threads
@@ -209,7 +208,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             spvdb
             ${CMAKE_DL_LIBS}
             Threads::Threads
-        INCLUDE_FROM_PRIVATE prelude slang-rhi
+        INCLUDE_FROM_PRIVATE slang-rhi
         EXTRA_COMPILE_DEFINITIONS_PRIVATE SLANG_ENABLE_SPVDB=1
         PRECOMPILE_HEADERS ${SLANG_TOOLS_PCH}
         REQUIRES

@@ -129,16 +129,6 @@ static SlangResult _compile(SlangCompileRequest* compileRequest, int argc, const
     return res;
 }
 
-static bool shouldEmbedPrelude(const char* const* argv, int argc)
-{
-    for (int i = 0; i < argc; i++)
-    {
-        if (UnownedStringSlice(argv[i]) == "-embed-prelude")
-            return true;
-    }
-    return false;
-}
-
 /// Print the name of the front end of the compiler library that this `slangc` links, if
 /// the command line asks for it.
 ///
@@ -203,9 +193,6 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
         SLANG_RETURN_ON_FAIL(
             slang_createGlobalSessionImpl(&desc, &internalDesc, session.writeRef()));
     }
-
-    if (!shouldEmbedPrelude(argv, argc))
-        TestToolUtil::setSessionDefaultPreludeFromExePath(argv[0], session);
 
     SlangCompileRequest* compileRequest = spCreateCompileRequest(session);
     compileRequest->addSearchPath(Path::getParentDirectory(Path::getExecutablePath()).getBuffer());

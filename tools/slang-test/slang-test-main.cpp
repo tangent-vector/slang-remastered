@@ -37,18 +37,14 @@
 #include "test-reporter.h"
 #include "test-target-util.h"
 
+#include <atomic>
+#include <condition_variable>
 #include <math.h>
+#include <memory>
 #include <random>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-#define SLANG_PRELUDE_NAMESPACE CPPPrelude
-#include "slang-cpp-types.h"
-
-#include <atomic>
-#include <condition_variable>
-#include <memory>
 #include <thread>
 
 #if SLANG_UNIX_FAMILY
@@ -2571,49 +2567,6 @@ static SlangResult _initSlangCompiler(TestContext* context, CommandLine& ioCmdLi
     {
         ioCmdLine.addArg("-capability");
         ioCmdLine.addArg(capability.getBuffer());
-    }
-
-    // Look for definition of a slot
-
-    {
-        const auto prefix = toSlice("-DNV_SHADER_EXTN_SLOT=");
-
-        bool usesNVAPI = false;
-
-        for (auto& arg : ioCmdLine.m_args)
-        {
-            if (arg.startsWith(prefix))
-            {
-                // Has NVAPI prefix, meaning
-                usesNVAPI = true;
-                break;
-            }
-        }
-
-        // This is necessary because the session can be shared, and the prelude overwritten by the
-        // renderer.
-        if (usesNVAPI)
-        {
-            // We want to set the path to NVAPI
-            String rootPath;
-            SLANG_RETURN_ON_FAIL(TestToolUtil::getRootPath(context->exePath.getBuffer(), rootPath));
-            String includePath;
-            SLANG_RETURN_ON_FAIL(
-                TestToolUtil::getIncludePath(rootPath, "external/nvapi/nvHLSLExtns.h", includePath))
-
-            StringBuilder buf;
-
-            // Include the NVAPI header
-            buf << "#include ";
-
-            StringEscapeUtil::appendQuoted(
-                StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp),
-                includePath.getUnownedSlice(),
-                buf);
-            buf << "\n\n";
-
-            context->getSession()->setLanguagePrelude(SLANG_SOURCE_LANGUAGE_HLSL, buf.getBuffer());
-        }
     }
 
     return SLANG_OK;
@@ -6433,9 +6386,6 @@ SlangResult innerMain(int argc, char** argv)
     }
 
     context.setMaxTestRunnerThreadCount(options.serverCount);
-
-    // Set up the prelude/s
-    TestToolUtil::setSessionDefaultPreludeFromExePath(argv[0], context.getSession());
 
     if (options.outputMode == TestOutputMode::TeamCity)
     {

@@ -1673,48 +1673,6 @@ Result RenderTestApp::update()
     return SLANG_OK;
 }
 
-
-static SlangResult _setSessionPrelude(
-    const Options& options,
-    const char* exePath,
-    SlangSession* session)
-{
-    // Let's see if we need to set up special prelude for HLSL
-    if (options.nvapiExtnSlot.getLength())
-    {
-#if !SLANG_WINDOWS_FAMILY
-        // NVAPI is currently only available on Windows
-        return SLANG_E_NOT_AVAILABLE;
-#else
-        // We want to set the path to NVAPI
-        String rootPath;
-        SLANG_RETURN_ON_FAIL(TestToolUtil::getRootPath(exePath, rootPath));
-        String includePath;
-        SLANG_RETURN_ON_FAIL(
-            TestToolUtil::getIncludePath(rootPath, "external/nvapi/nvHLSLExtns.h", includePath))
-
-        StringBuilder buf;
-        // We have to choose a slot that NVAPI will use.
-        buf << "#define NV_SHADER_EXTN_SLOT " << options.nvapiExtnSlot << "\n";
-
-        // Include the NVAPI header
-        buf << "#include ";
-        StringEscapeUtil::appendQuoted(
-            StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp),
-            includePath.getUnownedSlice(),
-            buf);
-        buf << "\n\n";
-
-        session->setLanguagePrelude(SLANG_SOURCE_LANGUAGE_HLSL, buf.getBuffer());
-#endif
-    }
-    // When no NVAPI slot is requested, leave the session's HLSL prelude untouched (matching
-    // slang-test) rather than blanking it, so render-test emission keeps whatever prelude the
-    // session already has — normally the compiler default an ordinary slangc user gets.
-
-    return SLANG_OK;
-}
-
 } //  namespace renderer_test
 
 #if ENABLE_RENDERDOC_INTEGRATION
@@ -1952,7 +1910,7 @@ static SlangResult _innerMain(
 
     Index nvapiExtnSlot = -1;
 
-    // Let's see if we need to set up special prelude for HLSL
+    // We parse the index of the UAV register that NVAPI uses, when the options name one.
     if (options.nvapiExtnSlot.getLength() && options.nvapiExtnSlot[0] == 'u')
     {
         //
@@ -1963,13 +1921,6 @@ static SlangResult _innerMain(
         {
             nvapiExtnSlot = Index(value);
         }
-    }
-
-    // If can't set up a necessary prelude make not available (which will lead to the test being
-    // ignored)
-    if (SLANG_FAILED(_setSessionPrelude(options, argvIn[0], session)))
-    {
-        return SLANG_E_NOT_AVAILABLE;
     }
 
     if (options.compileOnly)
@@ -2273,8 +2224,6 @@ int main(int argc, char** argv)
     using namespace Slang;
 
     SlangSession* session = spCreateSession(nullptr);
-
-    TestToolUtil::setSessionDefaultPreludeFromExePath(argv[0], session);
 
     auto stdWriters = StdWriters::initDefaultSingleton();
 

@@ -35,7 +35,7 @@ Options:
     --md              Format only markdown files
     --sh              Format only shell script files
     --cmake           Format only CMake files
-    --ascii           Check only that shipped headers/preludes are pure ASCII
+    --ascii           Check only that shipped headers are pure ASCII
     --since <rev>     Only format files since Git revision <rev>
     -- file1 file2    Format only the specified files (auto-detects file types)
 
@@ -105,7 +105,7 @@ while [[ "$#" -gt 0 ]]; do
   --)
     shift
     # Strip a leading ./ from each path so the anchored path-prefix patterns
-    # below (include/*, prelude/*) match however the caller spelled the path.
+    # below (include/*) match however the caller spelled the path.
     explicit_files=("${@#./}")
     break
     ;;
@@ -236,7 +236,7 @@ if [ ${#explicit_files[@]} -gt 0 ]; then
     # Separate case: shipped files also get the ASCII check, on top of
     # whatever type-based formatter matched above (bash case is first-match).
     case "$file" in
-    include/* | prelude/*) run_ascii=1 ;;
+    include/*) run_ascii=1 ;;
     esac
   done
 fi
@@ -398,14 +398,13 @@ markdown_formatting() {
   prettier_formatting
 }
 
-# Shipped files - the public headers in include/ and the preludes in
-# prelude/ - must be pure ASCII: a non-ASCII byte makes MSVC emit C4819
-# (a /WX hard error) for consumers building with a non-UTF-8 source
-# charset.
+# Shipped files - the public headers in include/ - must be pure ASCII:
+# a non-ASCII byte makes MSVC emit C4819 (a /WX hard error) for
+# consumers building with a non-UTF-8 source charset.
 ascii_check() {
-  echo "Checking shipped headers and preludes are pure ASCII..." >&2
+  echo "Checking shipped headers are pure ASCII..." >&2
 
-  read_lines < <(list_files 'include/*' 'prelude/*')
+  read_lines < <(list_files 'include/*')
   [ ${#files[@]} -gt 0 ] || return 0
 
   local matches

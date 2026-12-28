@@ -17,7 +17,6 @@ on:
     paths:
       - "source/**"
       - "tests/**"
-      - "prelude/**"
       - "include/**"
       - "tools/**"
       - "CMakeLists.txt"

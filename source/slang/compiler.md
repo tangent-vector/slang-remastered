@@ -31,7 +31,7 @@ The [compiler overview](../../docs/design/overview.md) provides a longer explana
 - `source/compiler-core/` supplies lexing, tokens, source locations and source management, diagnostic sinks, artifacts, downstream compiler integration, and protocol infrastructure.
   These services retain their existing ownership outside this directory.
 - `include/` defines the public interfaces implemented by the compiler.
-- The standard modules and preludes supply built-in declarations and target support used during compilation.
+- The standard modules supply built-in declarations and target support used during compilation.
 
 ## Decomposition
 

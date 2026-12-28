@@ -732,7 +732,6 @@ add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
 add_subdirectory(source/slang-glslang)
 add_subdirectory(tools)
-add_subdirectory(prelude)
 add_subdirectory(source/slang-core-module)
 add_subdirectory(source/slang-glsl-module)
 add_subdirectory(source/slang)
@@ -916,7 +915,7 @@ configure_package_config_file(
 )
 
 # A STATIC build used to be excluded here because slang's internal link
-# dependencies (core, prelude, compiler-core, slang-capability-*,
+# dependencies (core, compiler-core, slang-capability-*,
 # slang-lookup-tables, SPIRV-Headers, ...) leaked onto its public link
 # interface and weren't in any export set, which made install(EXPORT ...) fail
 # (see issue #5821 / PR #6158). slang_add_target now wraps private link deps in

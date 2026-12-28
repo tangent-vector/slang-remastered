@@ -15,10 +15,6 @@
 #include "slang/serialization/slang-serialize-container.h"
 #include "slang/serialization/slang-serialize-ir.h"
 
-extern Slang::String get_slang_cuda_prelude();
-extern Slang::String get_slang_cpp_prelude();
-extern Slang::String get_slang_hlsl_prelude();
-
 namespace Slang
 {
 
@@ -120,11 +116,6 @@ void Session::init()
         m_defaultDownstreamCompilers[Index(SourceLanguage::CPP)] = PassThroughMode::GenericCCpp;
         m_defaultDownstreamCompilers[Index(SourceLanguage::CUDA)] = PassThroughMode::NVRTC;
     }
-
-    // Set up default prelude code for target languages that need a prelude
-    m_languagePreludes[Index(SourceLanguage::CUDA)] = get_slang_cuda_prelude();
-    m_languagePreludes[Index(SourceLanguage::CPP)] = get_slang_cpp_prelude();
-    m_languagePreludes[Index(SourceLanguage::HLSL)] = get_slang_hlsl_prelude();
 
     if (!spirvCoreGrammarInfo)
         spirvCoreGrammarInfo = SPIRVCoreGrammarInfo::getEmbeddedVersion();
@@ -1063,62 +1054,6 @@ Session::setDownstreamCompilerPath(SlangPassThrough inPassThrough, char const* p
         resetDownstreamCompiler(passThrough);
         // Set the path
         m_downstreamCompilerPaths[int(passThrough)] = path;
-    }
-}
-
-SLANG_NO_THROW void SLANG_MCALL
-Session::setDownstreamCompilerPrelude(SlangPassThrough inPassThrough, char const* prelude)
-{
-    PassThroughMode downstreamCompiler = PassThroughMode(inPassThrough);
-    SLANG_ASSERT(
-        int(downstreamCompiler) > int(PassThroughMode::None) &&
-        int(downstreamCompiler) < int(PassThroughMode::CountOf));
-    const SourceLanguage sourceLanguage =
-        getDefaultSourceLanguageForDownstreamCompiler(downstreamCompiler);
-    setLanguagePrelude(SlangSourceLanguage(sourceLanguage), prelude);
-}
-
-SLANG_NO_THROW void SLANG_MCALL
-Session::getDownstreamCompilerPrelude(SlangPassThrough inPassThrough, ISlangBlob** outPrelude)
-{
-    PassThroughMode downstreamCompiler = PassThroughMode(inPassThrough);
-    SLANG_ASSERT(
-        int(downstreamCompiler) > int(PassThroughMode::None) &&
-        int(downstreamCompiler) < int(PassThroughMode::CountOf));
-    const SourceLanguage sourceLanguage =
-        getDefaultSourceLanguageForDownstreamCompiler(downstreamCompiler);
-    getLanguagePrelude(SlangSourceLanguage(sourceLanguage), outPrelude);
-}
-
-SLANG_NO_THROW void SLANG_MCALL
-Session::setLanguagePrelude(SlangSourceLanguage inSourceLanguage, char const* prelude)
-{
-    SourceLanguage sourceLanguage = SourceLanguage(inSourceLanguage);
-    SLANG_ASSERT(
-        int(sourceLanguage) > int(SourceLanguage::Unknown) &&
-        int(sourceLanguage) < int(SourceLanguage::CountOf));
-
-    SLANG_ASSERT(sourceLanguage != SourceLanguage::Unknown);
-
-    if (sourceLanguage != SourceLanguage::Unknown)
-    {
-        m_languagePreludes[int(sourceLanguage)] = prelude;
-    }
-}
-
-SLANG_NO_THROW void SLANG_MCALL
-Session::getLanguagePrelude(SlangSourceLanguage inSourceLanguage, ISlangBlob** outPrelude)
-{
-    SourceLanguage sourceLanguage = SourceLanguage(inSourceLanguage);
-
-    *outPrelude = nullptr;
-    if (sourceLanguage != SourceLanguage::Unknown)
-    {
-        SLANG_ASSERT(
-            int(sourceLanguage) > int(SourceLanguage::Unknown) &&
-            int(sourceLanguage) < int(SourceLanguage::CountOf));
-        *outPrelude =
-            Slang::StringUtil::createStringBlob(m_languagePreludes[int(sourceLanguage)]).detach();
     }
 }
 

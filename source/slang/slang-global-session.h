@@ -96,9 +96,8 @@ protected:
 ///
 /// * The global session provides a scope for application-specific
 ///   injection of custom source code to be treated like a builtin
-///   module, or text to be used as the "prelude" for particular
-///   downstream languages/compilers. This functionality should be
-///   considered as a legacy and/or deprecated feature.
+///   module. This functionality should be considered as a legacy
+///   and/or deprecated feature.
 ///
 /// * The global session provides various one-off services that
 ///   are specific to the `slangc` tool or to the build process
@@ -126,21 +125,12 @@ public:
     SLANG_NO_THROW SlangProfileID SLANG_MCALL findProfile(char const* name) override;
     SLANG_NO_THROW void SLANG_MCALL
     setDownstreamCompilerPath(SlangPassThrough passThrough, char const* path) override;
-    SLANG_NO_THROW void SLANG_MCALL
-    setDownstreamCompilerPrelude(SlangPassThrough inPassThrough, char const* prelude) override;
-    SLANG_NO_THROW void SLANG_MCALL
-    getDownstreamCompilerPrelude(SlangPassThrough inPassThrough, ISlangBlob** outPrelude) override;
     SLANG_NO_THROW const char* SLANG_MCALL getBuildTagString() override;
     SLANG_NO_THROW SlangResult SLANG_MCALL setDefaultDownstreamCompiler(
         SlangSourceLanguage sourceLanguage,
         SlangPassThrough defaultCompiler) override;
     SLANG_NO_THROW SlangPassThrough SLANG_MCALL
     getDefaultDownstreamCompiler(SlangSourceLanguage sourceLanguage) override;
-
-    SLANG_NO_THROW void SLANG_MCALL
-    setLanguagePrelude(SlangSourceLanguage inSourceLanguage, char const* prelude) override;
-    SLANG_NO_THROW void SLANG_MCALL
-    getLanguagePrelude(SlangSourceLanguage inSourceLanguage, ISlangBlob** outPrelude) override;
 
     SLANG_NO_THROW SlangResult SLANG_MCALL
     createCompileRequest(slang::ICompileRequest** outCompileRequest) override;
@@ -291,12 +281,6 @@ public:
     /// Will unload the specified shared library if it's currently loaded
     void resetDownstreamCompiler(PassThroughMode type);
 
-    /// Get the prelude associated with the language
-    const String& getPreludeForLanguage(SourceLanguage language)
-    {
-        return m_languagePreludes[int(language)];
-    }
-
     /// Get the built in linkage -> handy to get the core module from
     Linkage* getBuiltinLinkage() const { return m_builtinLinkage; }
 
@@ -377,7 +361,6 @@ private:
 
     String
         m_downstreamCompilerPaths[int(PassThroughMode::CountOf)]; ///< Paths for each pass through
-    String m_languagePreludes[int(SourceLanguage::CountOf)]; ///< Prelude for each source language
     PassThroughMode m_defaultDownstreamCompilers[int(SourceLanguage::CountOf)];
 
     // Describes a conversion from one code gen target (source) to another (target)

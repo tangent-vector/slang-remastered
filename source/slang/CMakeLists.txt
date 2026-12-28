@@ -297,7 +297,6 @@ set(slang_build_args
 set(slang_link_args
     LINK_WITH_PRIVATE
     core
-    prelude
     compiler-core
     slang-capability-defs
     slang-capability-lookup
