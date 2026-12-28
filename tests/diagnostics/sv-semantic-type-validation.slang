@@ -8,17 +8,10 @@
 //TEST:SIMPLE(diag=CHECK8): -target spirv -entry vsPositionScalar -stage vertex
 //TEST:SIMPLE(filecheck=CHECK9): -target spirv -entry vsPositionFloat3 -stage vertex
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4577: Not all elements of SV_Position were written
-//TEST:SIMPLE(filecheck=CHECK10,no-downstream-validation): -target hlsl -entry vsPositionFloat2 -stage vertex
 // Tests for cross-category coercion rejection (issue #6428):
-//TEST:SIMPLE(diag=CHECK11): -target hlsl -entry vsBoolViewID -stage vertex
-//TEST:SIMPLE(diag=CHECK12): -target hlsl -entry fsIntIsFrontFace -stage fragment
-//TEST:SIMPLE(filecheck=CHECK13): -target hlsl -entry csInt3DispatchThreadID -stage compute
 // Tests for unsized-array element-type path in isSemanticTypeCompatible:
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4502: invalid output semantic 'SV_ClipDistance': Legal indices are in [0,1]
-//TEST:SIMPLE(filecheck=CHECK14,no-downstream-validation): -target hlsl -entry vsClipDistanceFloat -stage vertex
-//TEST:SIMPLE(diag=CHECK15): -target hlsl -entry vsClipDistanceInt -stage vertex
 // The Metal SV_InstanceID rewrite relies on this front-end check admitting only scalars:
-//TEST:SIMPLE(diag=CHECK16): -target metal -entry vsVectorInstanceID -stage vertex
 
 // Test type validation for system value semantics.
 // Each SV_ semantic declares its accepted types. Shape mismatches (e.g., vector for a

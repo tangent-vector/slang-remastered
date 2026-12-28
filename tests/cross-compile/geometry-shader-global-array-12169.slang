@@ -8,9 +8,7 @@
 // See https://github.com/shader-slang/slang/issues/12169
 
 //TEST:SIMPLE(filecheck=ARR_SPIRV): -profile sm_5_0 -stage geometry -entry mainArrayStruct -target spirv
-//TEST:SIMPLE(filecheck=ARR_GLSL): -profile sm_5_0 -stage geometry -entry mainArrayStruct -target glsl
 //TEST:SIMPLE(filecheck=VEC_SPIRV): -profile sm_5_0 -stage geometry -entry mainVecArray -target spirv
-//TEST:SIMPLE(filecheck=VEC_GLSL): -profile sm_5_0 -stage geometry -entry mainVecArray -target glsl
 
 struct CoarseVertex
 {

@@ -1,10 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 
 // Regression test for shader-slang/slang#12260: a `switch` on an `enum : bool`
 // value must compile and select the matching case. The CPU test checks the

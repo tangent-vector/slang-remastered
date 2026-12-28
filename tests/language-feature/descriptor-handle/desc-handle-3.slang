@@ -1,9 +1,4 @@
-//TEST:SIMPLE(filecheck=MTL): -target metal
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV_GLSL): -target spirv -entry computeMain -stage compute -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -profile cs_6_6
-//TEST:SIMPLE(filecheck=DXIL): -target dxil -entry computeMain -profile cs_6_6
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 
 // SPV_GLSL-DAG: %[[REG_GLSL:[A-Za-z_0-9]+]] = OpAccessChain{{.*}}NonUniform

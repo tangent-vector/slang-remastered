@@ -4,14 +4,6 @@
 // be able to forward its empty logical input through the same helpers without copying a dummy.
 // __ref plus noRefInline opts out of the separate reference-parameter inlining pass.
 
-//TEST:SIMPLE(filecheck=GLSL,TRACE): -entry main -stage raygeneration -target glsl -O0 -DUSE_CALLABLE=0 -DRECEIVER=0 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=GLSL,TRACE): -entry main -stage raygeneration -target glsl -O3 -DUSE_CALLABLE=0 -DRECEIVER=0 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=GLSL,CALL): -entry main -stage raygeneration -target glsl -O0 -DUSE_CALLABLE=1 -DRECEIVER=0 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=GLSL,CALL): -entry main -stage raygeneration -target glsl -O3 -DUSE_CALLABLE=1 -DRECEIVER=0 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=GLSL,TRACE,RECEIVER): -entry main -stage miss -target glsl -O0 -DUSE_CALLABLE=0 -DRECEIVER=1 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=GLSL,CALL,RECEIVER): -entry main -stage callable -target glsl -O0 -DUSE_CALLABLE=1 -DRECEIVER=1 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=NO_COPY): -entry main -stage miss -target glsl -O0 -DUSE_CALLABLE=0 -DRECEIVER=1 -line-directive-mode none -validate-ir
-//TEST:SIMPLE(filecheck=NO_COPY): -entry main -stage callable -target glsl -O0 -DUSE_CALLABLE=1 -DRECEIVER=1 -line-directive-mode none -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -stage miss -target spirv -emit-spirv-via-glsl -DUSE_CALLABLE=0 -DRECEIVER=1 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -stage callable -target spirv -emit-spirv-via-glsl -DUSE_CALLABLE=1 -DRECEIVER=1 -validate-ir
 

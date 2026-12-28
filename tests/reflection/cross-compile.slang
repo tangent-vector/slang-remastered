@@ -1,4 +1,4 @@
-//TEST:REFLECTION:-profile glsl_fragment -target glsl -no-codegen
+//TEST:REFLECTION:-profile glsl_fragment -target spirv -no-codegen
 
 // Confirm that when targetting GLSL via cross compilation,
 // we use the Vulkan layout rules instead of HLSL ones

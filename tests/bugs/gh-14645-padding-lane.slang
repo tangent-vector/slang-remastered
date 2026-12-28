@@ -4,7 +4,6 @@
 // 4-wide texel keeps the loaded value.
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 
 cbuffer Params
 {

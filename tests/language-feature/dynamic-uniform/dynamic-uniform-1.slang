@@ -1,6 +1,6 @@
 
 
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry main -profile cs_6_0 -validate-uniformity
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -profile cs_6_0 -validate-uniformity
 
 RWStructuredBuffer<int> output;
 void expectUniform(dynamic_uniform int v)

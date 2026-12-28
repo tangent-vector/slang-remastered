@@ -7,7 +7,7 @@ standard output = {
     "parameters": [
         {
             "name": "cb",
-            "binding": {"kind": "constantBuffer", "index": 0},
+            "binding": {"kind": "descriptorTableSlot", "index": 0},
             "type": {
                 "kind": "constantBuffer",
                 "elementType": {
@@ -55,10 +55,10 @@ standard output = {
                                     }
                                 ],
                                 "sizes": [
-                                    {"kind": "uniform", "value": 8, "alignment": 16}
+                                    {"kind": "uniform", "value": 16, "alignment": 16}
                                 ]
                             },
-                            "binding": {"kind": "uniform", "offset": 16, "size": 8, "elementStride": 0}
+                            "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0}
                         },
                         {
                             "name": "b",
@@ -69,7 +69,7 @@ standard output = {
                                     {"kind": "uniform", "value": 4, "alignment": 4}
                                 ]
                             },
-                            "binding": {"kind": "uniform", "offset": 24, "size": 4, "elementStride": 0}
+                            "binding": {"kind": "uniform", "offset": 32, "size": 4, "elementStride": 0}
                         },
                         {
                             "name": "c",
@@ -84,15 +84,15 @@ standard output = {
                                         "scalarType": "float32"
                                     },
                                     "sizes": [
-                                        {"kind": "uniform", "value": 8, "alignment": 4}
+                                        {"kind": "uniform", "value": 8, "alignment": 8}
                                     ]
                                 },
                                 "uniformStride": 16,
                                 "sizes": [
-                                    {"kind": "uniform", "value": 24, "alignment": 16}
+                                    {"kind": "uniform", "value": 32, "alignment": 16}
                                 ]
                             },
-                            "binding": {"kind": "uniform", "offset": 32, "size": 24, "elementStride": 16}
+                            "binding": {"kind": "uniform", "offset": 48, "size": 32, "elementStride": 16}
                         },
                         {
                             "name": "d",
@@ -103,15 +103,15 @@ standard output = {
                                     {"kind": "uniform", "value": 4, "alignment": 4}
                                 ]
                             },
-                            "binding": {"kind": "uniform", "offset": 56, "size": 4, "elementStride": 0}
+                            "binding": {"kind": "uniform", "offset": 80, "size": 4, "elementStride": 0}
                         }
                     ],
                     "sizes": [
-                        {"kind": "uniform", "value": 60, "alignment": 16}
+                        {"kind": "uniform", "value": 96, "alignment": 16}
                     ]
                 },
                 "containerVarLayout": {
-                    "binding": {"kind": "constantBuffer", "index": 0}
+                    "binding": {"kind": "descriptorTableSlot", "index": 0}
                 },
                 "elementVarLayout": {
                     "type": {
@@ -159,10 +159,10 @@ standard output = {
                                         }
                                     ],
                                     "sizes": [
-                                        {"kind": "uniform", "value": 8, "alignment": 16}
+                                        {"kind": "uniform", "value": 16, "alignment": 16}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 16, "size": 8, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0}
                             },
                             {
                                 "name": "b",
@@ -173,7 +173,7 @@ standard output = {
                                         {"kind": "uniform", "value": 4, "alignment": 4}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 24, "size": 4, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 32, "size": 4, "elementStride": 0}
                             },
                             {
                                 "name": "c",
@@ -188,15 +188,15 @@ standard output = {
                                             "scalarType": "float32"
                                         },
                                         "sizes": [
-                                            {"kind": "uniform", "value": 8, "alignment": 4}
+                                            {"kind": "uniform", "value": 8, "alignment": 8}
                                         ]
                                     },
                                     "uniformStride": 16,
                                     "sizes": [
-                                        {"kind": "uniform", "value": 24, "alignment": 16}
+                                        {"kind": "uniform", "value": 32, "alignment": 16}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 32, "size": 24, "elementStride": 16}
+                                "binding": {"kind": "uniform", "offset": 48, "size": 32, "elementStride": 16}
                             },
                             {
                                 "name": "d",
@@ -207,23 +207,23 @@ standard output = {
                                         {"kind": "uniform", "value": 4, "alignment": 4}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 56, "size": 4, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 80, "size": 4, "elementStride": 0}
                             }
                         ],
                         "sizes": [
-                            {"kind": "uniform", "value": 60, "alignment": 16}
+                            {"kind": "uniform", "value": 96, "alignment": 16}
                         ]
                     },
-                    "binding": {"kind": "uniform", "offset": 0, "size": 60, "elementStride": 0}
+                    "binding": {"kind": "uniform", "offset": 0, "size": 96, "elementStride": 0}
                 },
                 "sizes": [
-                    {"kind": "constantBuffer", "value": 1}
+                    {"kind": "descriptorTableSlot", "value": 1}
                 ]
             }
         },
         {
             "name": "sb",
-            "binding": {"kind": "unorderedAccess", "index": 0},
+            "binding": {"kind": "descriptorTableSlot", "index": 1},
             "type": {
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
@@ -302,12 +302,12 @@ standard output = {
                                         "scalarType": "float32"
                                     },
                                     "sizes": [
-                                        {"kind": "uniform", "value": 8, "alignment": 4}
+                                        {"kind": "uniform", "value": 8, "alignment": 8}
                                     ]
                                 },
                                 "uniformStride": 8,
                                 "sizes": [
-                                    {"kind": "uniform", "value": 16, "alignment": 4}
+                                    {"kind": "uniform", "value": 16, "alignment": 8}
                                 ]
                             },
                             "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 8}
@@ -325,11 +325,11 @@ standard output = {
                         }
                     ],
                     "sizes": [
-                        {"kind": "uniform", "value": 36, "alignment": 4}
+                        {"kind": "uniform", "value": 40, "alignment": 8}
                     ]
                 },
                 "sizes": [
-                    {"kind": "unorderedAccess", "value": 1}
+                    {"kind": "descriptorTableSlot", "value": 1}
                 ]
             }
         }
@@ -339,7 +339,7 @@ standard output = {
         "parameters": [
             {
                 "name": "cb",
-                "binding": {"kind": "constantBuffer", "index": 0},
+                "binding": {"kind": "descriptorTableSlot", "index": 0},
                 "type": {
                     "kind": "constantBuffer",
                     "elementType": {
@@ -387,10 +387,10 @@ standard output = {
                                         }
                                     ],
                                     "sizes": [
-                                        {"kind": "uniform", "value": 8, "alignment": 16}
+                                        {"kind": "uniform", "value": 16, "alignment": 16}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 16, "size": 8, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0}
                             },
                             {
                                 "name": "b",
@@ -401,7 +401,7 @@ standard output = {
                                         {"kind": "uniform", "value": 4, "alignment": 4}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 24, "size": 4, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 32, "size": 4, "elementStride": 0}
                             },
                             {
                                 "name": "c",
@@ -416,15 +416,15 @@ standard output = {
                                             "scalarType": "float32"
                                         },
                                         "sizes": [
-                                            {"kind": "uniform", "value": 8, "alignment": 4}
+                                            {"kind": "uniform", "value": 8, "alignment": 8}
                                         ]
                                     },
                                     "uniformStride": 16,
                                     "sizes": [
-                                        {"kind": "uniform", "value": 24, "alignment": 16}
+                                        {"kind": "uniform", "value": 32, "alignment": 16}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 32, "size": 24, "elementStride": 16}
+                                "binding": {"kind": "uniform", "offset": 48, "size": 32, "elementStride": 16}
                             },
                             {
                                 "name": "d",
@@ -435,15 +435,15 @@ standard output = {
                                         {"kind": "uniform", "value": 4, "alignment": 4}
                                     ]
                                 },
-                                "binding": {"kind": "uniform", "offset": 56, "size": 4, "elementStride": 0}
+                                "binding": {"kind": "uniform", "offset": 80, "size": 4, "elementStride": 0}
                             }
                         ],
                         "sizes": [
-                            {"kind": "uniform", "value": 60, "alignment": 16}
+                            {"kind": "uniform", "value": 96, "alignment": 16}
                         ]
                     },
                     "containerVarLayout": {
-                        "binding": {"kind": "constantBuffer", "index": 0}
+                        "binding": {"kind": "descriptorTableSlot", "index": 0}
                     },
                     "elementVarLayout": {
                         "type": {
@@ -491,10 +491,10 @@ standard output = {
                                             }
                                         ],
                                         "sizes": [
-                                            {"kind": "uniform", "value": 8, "alignment": 16}
+                                            {"kind": "uniform", "value": 16, "alignment": 16}
                                         ]
                                     },
-                                    "binding": {"kind": "uniform", "offset": 16, "size": 8, "elementStride": 0}
+                                    "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0}
                                 },
                                 {
                                     "name": "b",
@@ -505,7 +505,7 @@ standard output = {
                                             {"kind": "uniform", "value": 4, "alignment": 4}
                                         ]
                                     },
-                                    "binding": {"kind": "uniform", "offset": 24, "size": 4, "elementStride": 0}
+                                    "binding": {"kind": "uniform", "offset": 32, "size": 4, "elementStride": 0}
                                 },
                                 {
                                     "name": "c",
@@ -520,15 +520,15 @@ standard output = {
                                                 "scalarType": "float32"
                                             },
                                             "sizes": [
-                                                {"kind": "uniform", "value": 8, "alignment": 4}
+                                                {"kind": "uniform", "value": 8, "alignment": 8}
                                             ]
                                         },
                                         "uniformStride": 16,
                                         "sizes": [
-                                            {"kind": "uniform", "value": 24, "alignment": 16}
+                                            {"kind": "uniform", "value": 32, "alignment": 16}
                                         ]
                                     },
-                                    "binding": {"kind": "uniform", "offset": 32, "size": 24, "elementStride": 16}
+                                    "binding": {"kind": "uniform", "offset": 48, "size": 32, "elementStride": 16}
                                 },
                                 {
                                     "name": "d",
@@ -539,23 +539,23 @@ standard output = {
                                             {"kind": "uniform", "value": 4, "alignment": 4}
                                         ]
                                     },
-                                    "binding": {"kind": "uniform", "offset": 56, "size": 4, "elementStride": 0}
+                                    "binding": {"kind": "uniform", "offset": 80, "size": 4, "elementStride": 0}
                                 }
                             ],
                             "sizes": [
-                                {"kind": "uniform", "value": 60, "alignment": 16}
+                                {"kind": "uniform", "value": 96, "alignment": 16}
                             ]
                         },
-                        "binding": {"kind": "uniform", "offset": 0, "size": 60, "elementStride": 0}
+                        "binding": {"kind": "uniform", "offset": 0, "size": 96, "elementStride": 0}
                     },
                     "sizes": [
-                        {"kind": "constantBuffer", "value": 1}
+                        {"kind": "descriptorTableSlot", "value": 1}
                     ]
                 }
             },
             {
                 "name": "sb",
-                "binding": {"kind": "unorderedAccess", "index": 0},
+                "binding": {"kind": "descriptorTableSlot", "index": 1},
                 "type": {
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
@@ -634,12 +634,12 @@ standard output = {
                                             "scalarType": "float32"
                                         },
                                         "sizes": [
-                                            {"kind": "uniform", "value": 8, "alignment": 4}
+                                            {"kind": "uniform", "value": 8, "alignment": 8}
                                         ]
                                     },
                                     "uniformStride": 8,
                                     "sizes": [
-                                        {"kind": "uniform", "value": 16, "alignment": 4}
+                                        {"kind": "uniform", "value": 16, "alignment": 8}
                                     ]
                                 },
                                 "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 8}
@@ -657,11 +657,11 @@ standard output = {
                             }
                         ],
                         "sizes": [
-                            {"kind": "uniform", "value": 36, "alignment": 4}
+                            {"kind": "uniform", "value": 40, "alignment": 8}
                         ]
                     },
                     "sizes": [
-                        {"kind": "unorderedAccess", "value": 1}
+                        {"kind": "descriptorTableSlot", "value": 1}
                     ]
                 }
             }
@@ -710,6 +710,7 @@ standard output = {
             ],
             "threadGroupSize": [1, 1, 1]
         }
-    ]
+    ],
+    "bindlessSpaceIndex": 1
 }
 }

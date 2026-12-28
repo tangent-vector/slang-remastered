@@ -3,9 +3,8 @@
 // comparing the old value with the comparand, so the WGSL lowering retries until the exchange
 // happened or the value really differs. The pointer, comparand and value are evaluated once, before
 // the loop, so every retry uses the same operands.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry computeMain
 
 RWStructuredBuffer<Atomic<uint>> locks;
 RWStructuredBuffer<uint> outputBuffer;

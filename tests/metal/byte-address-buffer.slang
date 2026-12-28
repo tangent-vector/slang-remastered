@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -output-using-type
 
 // VK test disabled due to unhandled global inst

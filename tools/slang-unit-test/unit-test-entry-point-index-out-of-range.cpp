@@ -169,7 +169,7 @@ SLANG_UNIT_TEST(entryPointIndexOutOfRange, NoRenderApi)
     // A source target (HLSL) reaches a different emit path than SPIR-V for the same
     // out-of-range index.
     {
-        auto session = createSessionForFormat(globalSession, SLANG_HLSL, nullptr);
+        auto session = createSessionForFormat(globalSession, SLANG_SPIRV, nullptr);
         ComPtr<slang::IModule> module;
         ComPtr<slang::IEntryPoint> entryPoint;
         loadModuleWithEntryPoint(session, module, entryPoint);

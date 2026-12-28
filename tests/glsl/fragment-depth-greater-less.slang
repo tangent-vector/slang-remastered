@@ -8,13 +8,10 @@
 // DepthGreater / DepthLess SPIR-V execution mode on -emit-spirv-via-glsl.
 
 // GLSL text output gains the depth-condition layout qualifier AND the required extension.
-//TEST:SIMPLE(filecheck=GLSL_GT): -target glsl -entry FS_WriteDepthGt -stage fragment
-//TEST:SIMPLE(filecheck=GLSL_LT): -target glsl -entry FS_WriteDepthLt -stage fragment
 
 // Baseline / negative case: plain SV_Depth must NOT gain the directional qualifier or the
 // conservative-depth extension. (`gl_FragDepth` is a builtin output, so it is written but
 // not redeclared.)
-//TEST:SIMPLE(filecheck=GLSL_PLAIN): -target glsl -entry FS_WriteDepth -stage fragment
 
 // via-GLSL SPIR-V carries both DepthReplacing (spec-required) and the directional mode.
 // The entry-point operand is wildcarded ({{.*}}) because glslang renames the entry point on

@@ -1,8 +1,6 @@
 // COM interfaces only: __ref/__constref are allowed (vtable dispatch).
 // No diagnostic 52010 expected. Regular interfaces tested in diagnose-ref-regular-and-mixed.slang.
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl
-//TEST:SIMPLE(filecheck=CHECK): -target cuda
 //
 // Target support: COM is documented as "valid only on CPU target" (core.meta.slang).
 // In practice the compiler accepts COM interfaces for spirv, hlsl, and cuda; this test

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=IR):-target hlsl -entry computeMain -stage compute -dump-ir-after lowerResultType
+//TEST:SIMPLE(filecheck=IR):-target spirv -entry computeMain -stage compute -dump-ir-after lowerResultType
 
 // The path that throws fills the value field of the result with a default value. Fields of the
 // same type share one default value, so a struct that repeats a field type at every level of

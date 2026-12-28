@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=READ): -entry readOnly -target spirv-asm -O0 -validate-ir
 //TEST:SIMPLE(filecheck=WRITE): -entry snapshot -target spirv-asm -O0 -validate-ir
-//TEST:SIMPLE(filecheck=CPP): -entry mixed -target cpp -O0 -validate-ir
 
 // Check that passing an element through an unsized buffer view lets the callee
 // load just the fields it needs without copying the whole element.

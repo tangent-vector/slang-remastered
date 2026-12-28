@@ -1,6 +1,4 @@
 //TEST:INTERPRET(filecheck=CHECK):
-//TEST:SIMPLE(filecheck=CHECKCUDA):-target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECKHLSL):-target hlsl -entry computeMain -stage compute
 
 // Regression for #13233: forward-mode differentiation of a function taking an imported
 // `IDifferentiable` struct that combines an explicit `__init()` with a `no_diff` field.

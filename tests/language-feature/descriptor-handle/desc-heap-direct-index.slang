@@ -5,13 +5,10 @@
 // The emitted HLSL and GLSL are additionally sent through DXC (-target dxil) and glslang
 // (-target spirv-asm -emit-spirv-via-glsl) so downstream compilability is verified, not just text.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain -profile cs_6_6
-//TEST:SIMPLE(filecheck=DXIL): -target dxil -entry computeMain -profile cs_6_6
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage compute -entry computeMain -capability spvDescriptorHeapEXT
 //TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `binding_array`.
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -stage compute -entry computeMain
 
 RWStructuredBuffer<float> outputBuffer;
 

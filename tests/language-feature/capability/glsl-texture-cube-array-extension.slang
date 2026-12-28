@@ -1,9 +1,7 @@
 // A cube array texture needs GL_ARB_texture_cube_map_array on GLSL versions before 4.00 (#8912).
 // GLSL 4.00 includes the extension, so a profile of glsl_400 or higher needs no extension.
 
-//TEST:SIMPLE(diag=BELOW_400,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_330
-//TEST:SIMPLE(filecheck=WITH_EXTENSION): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_330+GL_ARB_texture_cube_map_array
-//TEST:SIMPLE(filecheck=CORE_400): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_400
+//TEST:SIMPLE(filecheck=CORE_400): -restrictive-capability-check -entry fragMain -stage fragment -target spirv -profile glsl_400
 
 //BELOW_400: GL_ARB_texture_cube_map_array
 

@@ -1,8 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -entry fragmentMain -stage fragment -target spirv
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -entry fragmentMain -stage fragment -target glsl
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'QuadAny'
-//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -entry fragmentMain -stage fragment -target hlsl
-//TEST:SIMPLE(filecheck=CHECK_METAL): -entry fragmentMain -stage fragment -target metal
 
 Texture2D colorTexture1;
 Texture2D colorTexture2;

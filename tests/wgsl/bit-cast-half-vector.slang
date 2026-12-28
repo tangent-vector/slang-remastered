@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=TINT): -target wgsl-spirv-asm -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-render-feature half
 
 // WGSL's `bitcast` converts directly between `vec2<f16>` and a 32-bit scalar (`u32`, `i32`,

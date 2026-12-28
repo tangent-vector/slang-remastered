@@ -1,7 +1,22 @@
 // parameter-block-explicit-space.slang
 
-//TEST:REFLECTION:-D__SLANG__ -stage fragment -entry main -profile sm_5_1 -target hlsl -no-codegen -warnings-disable 31106,31107
-//TEST:COMPARE_HLSL:-stage fragment -entry main -profile sm_5_1 -warnings-disable 31106,31107
+//TEST:SIMPLE(filecheck=SPIRV):-stage fragment -entry main -profile sm_5_1 -warnings-disable 31106,31107 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %a DescriptorSet 2
+// SPIRV-DAG: OpDecorate %a Binding 0
+// SPIRV-DAG: OpDecorate %a_as Binding 3
+// SPIRV-DAG: OpDecorate %a_as DescriptorSet 2
+// SPIRV-DAG: OpDecorate %a_at1 Binding 1
+// SPIRV-DAG: OpDecorate %a_at1 DescriptorSet 2
+// SPIRV-DAG: OpDecorate %a_at2 Binding 2
+// SPIRV-DAG: OpDecorate %a_at2 DescriptorSet 2
+// SPIRV-DAG: OpDecorate %b DescriptorSet 3
+// SPIRV-DAG: OpDecorate %b Binding 0
+// SPIRV-DAG: OpDecorate %b_bs Binding 2
+// SPIRV-DAG: OpDecorate %b_bs DescriptorSet 3
+// SPIRV-DAG: OpDecorate %b_bt Binding 1
+// SPIRV-DAG: OpDecorate %b_bt DescriptorSet 3
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 #ifdef __SLANG__
 struct A

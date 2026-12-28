@@ -1,8 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
 
 // An unsized view must preserve its source buffer's physical matrix layout. Using asymmetric
 // input and comparing both off-diagonal elements catches an accidental transpose on conversion.

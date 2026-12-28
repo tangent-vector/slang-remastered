@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // Runtime validation of three-level pointer chain (int*** -> int** -> int* -> int).

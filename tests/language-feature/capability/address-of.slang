@@ -1,4 +1,3 @@
-//TEST:SIMPLE(diag=CHECK_FAIL): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK_PASS,exit-code=0): -target spirv -entry computeMain -stage compute
 
 // Test that __getAddress correctly reports capabilities.

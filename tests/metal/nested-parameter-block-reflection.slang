@@ -1,4 +1,3 @@
-//TEST:REFLECTION(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 

@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=COVERAGE):-target cpp -stage compute -entry computeMain -trace-branch-coverage
 
 // A `defer` in a case of a `switch` runs when control leaves the case, which includes falling
 // through into the next case.

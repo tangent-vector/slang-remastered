@@ -10,7 +10,6 @@
 
 // --- Scenario 1: Direct groupshared interface variable ---
 //TEST:SIMPLE(filecheck=SPV1):-target spirv-asm -stage compute -entry scenario1
-//TEST:SIMPLE(filecheck=HLSL1):-target hlsl -stage compute -entry scenario1
 
 interface IValue
 {
@@ -48,7 +47,6 @@ void scenario1(uint3 tid : SV_DispatchThreadID)
 
 // --- Scenario 2: Groupshared array of interface-typed values ---
 //TEST:SIMPLE(filecheck=SPV2):-target spirv-asm -stage compute -entry scenario2
-//TEST:SIMPLE(filecheck=HLSL2):-target hlsl -stage compute -entry scenario2
 
 groupshared IValue sharedArray[4];
 

@@ -1,5 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -experimental-feature -entry ClosestHitStage -stage closesthit -target hlsl -no-codegen
-//TEST:SIMPLE(diag=CHECK): -experimental-feature -entry ClosestHitStage -stage closesthit -target metal -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -entry ClosestHitStage -stage closesthit -target spirv -no-codegen
 
 import slang.raytracing.portable;
 

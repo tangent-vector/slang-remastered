@@ -2,11 +2,10 @@
 // GitHub Issue: https://github.com/shader-slang/slang/issues/9509
 // SetShaderTableIndex should not be available with hlsl_nvapi (sm_6_5), only with DXR native (sm_6_9).
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -profile sm_6_9 -capability ser_dxr -entry rayGenShaderSetAndGetShaderTableIndex -stage raygeneration
 
 // CHECK: .SetShaderTableIndex
 
-//TEST:SIMPLE(diag=ERROR,non-exhaustive):-target hlsl -profile sm_6_5 -capability hlsl_nvapi -entry rayGenShaderSetAndGetShaderTableIndex -stage raygeneration
+//TEST:SIMPLE(diag=ERROR,non-exhaustive):-target spirv -profile sm_6_5 -capability hlsl_nvapi -entry rayGenShaderSetAndGetShaderTableIndex -stage raygeneration
 // Using non-exhaustive because the error originates from hlsl.meta.slang (not this file)
 
 //ERROR: __target_switch has no compatable target

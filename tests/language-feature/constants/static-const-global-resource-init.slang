@@ -1,6 +1,4 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -entry computeMain -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/14378
 // A `static const` global may alias a resource or sampler shader parameter, either

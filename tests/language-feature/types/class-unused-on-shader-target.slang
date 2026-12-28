@@ -1,6 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK):-target cpp -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage compute -entry computeMain
 
 // A class that the generated code does not use is no error on a target without class support.
 // The class and the destroy function that semantic checking adds to it are dead code, so

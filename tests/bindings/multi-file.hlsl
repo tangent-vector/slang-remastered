@@ -1,4 +1,28 @@
-//TEST:COMPARE_HLSL: -profile sm_4_0 -entry main1 -stage vertex Tests/bindings/multi-file-extra.hlsl -entry main -stage fragment
+//TEST:SIMPLE(filecheck=SPIRV):-profile sm_4_0 -entry main1 -stage vertex Tests/bindings/multi-file-extra.hlsl -entry main -stage fragment -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %sharedS Binding 7
+// SPIRV-DAG: OpDecorate %sharedS DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sharedT Binding 6
+// SPIRV-DAG: OpDecorate %sharedT DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sharedC Binding 8
+// SPIRV-DAG: OpDecorate %sharedC DescriptorSet 0
+// SPIRV-DAG: OpDecorate %vertexS Binding 1
+// SPIRV-DAG: OpDecorate %vertexS DescriptorSet 0
+// SPIRV-DAG: OpDecorate %vertexT Binding 0
+// SPIRV-DAG: OpDecorate %vertexT DescriptorSet 0
+// SPIRV-DAG: OpDecorate %vertexC Binding 2
+// SPIRV-DAG: OpDecorate %vertexC DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sharedTV Binding 9
+// SPIRV-DAG: OpDecorate %sharedTV DescriptorSet 0
+// SPIRV-DAG: OpDecorate %fragmentS Binding 4
+// SPIRV-DAG: OpDecorate %fragmentS DescriptorSet 0
+// SPIRV-DAG: OpDecorate %fragmentT Binding 3
+// SPIRV-DAG: OpDecorate %fragmentT DescriptorSet 0
+// SPIRV-DAG: OpDecorate %fragmentC Binding 5
+// SPIRV-DAG: OpDecorate %fragmentC DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sharedTF Binding 10
+// SPIRV-DAG: OpDecorate %sharedTF DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Here we are going to test that we can correctly generating bindings when we
 // are presented with a program spanning multiple input files (and multiple entry points)

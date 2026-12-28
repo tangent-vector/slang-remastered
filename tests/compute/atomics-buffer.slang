@@ -8,7 +8,6 @@
 // If the buffer was a StructuredBuffer this would work on CUDA.
 // Atomics not available on CPU currently
 // RWBuffer does not work with the GFX backend as expected with Metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 // Not supported in WGSL: Use of traditional atomics intrinsics (InterlockedXXX functions)
 // Not supported in LLVM: atomics are not currently available
 

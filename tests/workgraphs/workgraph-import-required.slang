@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage node -entry main -profile lib_6_8 -experimental-feature
 
 // Work graph APIs must be imported from the experimental workgraph module.
 

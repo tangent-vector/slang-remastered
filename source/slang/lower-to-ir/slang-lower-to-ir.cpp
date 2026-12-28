@@ -12564,8 +12564,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     /// and uses it to decide whether the conformance is lowered as a COM object at
     /// all. A declaration without it silently produces a plain reference type
     /// instead, losing the COM interface, its GUID and its vtable in the emitted
-    /// code -- which is what `tests/language-feature/dynamic-dispatch/imported-com-interface.slang`
-    /// pins.
+    /// code.
     ///
     /// The derivation path in `visitInterfaceDecl` additionally attaches a name
     /// hint, `IRAnyValueSizeDecoration`, `IRSpecializeDecoration`,

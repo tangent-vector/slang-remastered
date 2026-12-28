@@ -1,4 +1,28 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main -warnings-disable 31106,31107
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -warnings-disable 31106,31107 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %CA_sa Binding 2
+// SPIRV-DAG: OpDecorate %CA_sa DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CA_ta Binding 1
+// SPIRV-DAG: OpDecorate %CA_ta DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CB_sb Binding 6
+// SPIRV-DAG: OpDecorate %CB_sb DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CB_tbx Binding 4
+// SPIRV-DAG: OpDecorate %CB_tbx DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CC_scx Binding 9
+// SPIRV-DAG: OpDecorate %CC_scx DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CB_tby Binding 5
+// SPIRV-DAG: OpDecorate %CB_tby DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CC_scy Binding 10
+// SPIRV-DAG: OpDecorate %CC_scy DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CC_tc Binding 8
+// SPIRV-DAG: OpDecorate %CC_tc DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CA Binding 0
+// SPIRV-DAG: OpDecorate %CA DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CB Binding 3
+// SPIRV-DAG: OpDecorate %CB DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CC Binding 7
+// SPIRV-DAG: OpDecorate %CC DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Confirm that resources inside constant buffers get correct locations,
 // including the case where there are *multiple* constant buffers

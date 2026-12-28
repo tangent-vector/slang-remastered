@@ -1,4 +1,3 @@
-//TEST:SIMPLE(diag=DXIL): -Gec -target dxil -profile cs_6_0 -entry computeMain -O0 -validate-ir
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -source-language hlsl -xslang -Gec -output-using-type
 
 // With `-Gec`, the compiler gives `selectedTexture` a writable shadow. Resource-global legalization

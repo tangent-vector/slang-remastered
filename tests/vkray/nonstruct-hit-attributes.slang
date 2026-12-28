@@ -4,16 +4,6 @@
 // type's layout, so a sender and a receiver compiled separately still agree. User struct
 // attributes and the Khronos targets are unchanged.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -profile lib_6_6 -whole-program -validate-ir-detailed
-//TEST:SIMPLE(filecheck=PAQ): -target hlsl -profile lib_6_7 -whole-program -validate-ir-detailed
-//TEST:SIMPLE(filecheck=DXIL): -target dxil-asm -profile lib_6_6 -whole-program
-//TEST:SIMPLE(filecheck=DXIL): -target dxil-asm -profile lib_6_7 -whole-program
-//TEST:SIMPLE(filecheck=SEND): -target hlsl -profile lib_6_6 -entry isectVector -stage intersection
-//TEST:SIMPLE(filecheck=RECV): -target hlsl -profile lib_6_6 -entry closestHitVector -stage closesthit
-//TEST:SIMPLE(filecheck=RECV): -target hlsl -profile lib_6_6 -entry anyHitVector -stage anyhit
-//TEST:SIMPLE(filecheck=SOLOSEND): -target dxil-asm -profile lib_6_6 -entry isectVector -stage intersection
-//TEST:SIMPLE(filecheck=SOLORECV): -target dxil-asm -profile lib_6_6 -entry closestHitVector -stage closesthit
-//TEST:SIMPLE(filecheck=SOLORECV): -target dxil-asm -profile lib_6_6 -entry anyHitVector -stage anyhit
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry isectVector -stage intersection -emit-spirv-directly -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry closestHitVector -stage closesthit -emit-spirv-directly -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry anyHitVector -stage anyhit -emit-spirv-directly -validate-ir

@@ -1,4 +1,5 @@
-//TEST:COMPARE_HLSL: -profile vs_5_0
+//TEST:SIMPLE(filecheck=SPIRV):-profile vs_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
 
 // Allow (but ignore) initializer on `cbuffer` member
 

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
 
 // Test that loading from StructuredBuffer<IInterface> and RWStructuredBuffer<IInterface>
 // without -conformance flags produces a clean E50100 diagnostic instead of crashing (issue #10519).

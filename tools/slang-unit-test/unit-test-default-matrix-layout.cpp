@@ -29,7 +29,7 @@ struct DefaultMatrixLayoutTestContext
         slang::SessionDesc sessionDesc{};
         sessionDesc.targetCount = 1;
         slang::TargetDesc targetDesc{};
-        targetDesc.format = SLANG_GLSL;
+        targetDesc.format = SLANG_SPIRV_ASM;
         targetDesc.profile = slangSession->findProfile("glsl_460");
         sessionDesc.targets = &targetDesc;
         sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
@@ -66,7 +66,7 @@ struct DefaultMatrixLayoutTestContext
         SLANG_RETURN_ON_FAIL(linkedProgram->getEntryPointCode(0, 0, outCode.writeRef()));
 
         const char* code = (const char*)outCode->getBufferPointer();
-        if (strstr(code, "row_major") != nullptr)
+        if (strstr(code, "RowMajor") != nullptr)
             return SLANG_OK;
         return SLANG_FAIL;
     }

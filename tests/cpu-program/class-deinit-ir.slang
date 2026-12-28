@@ -1,15 +1,7 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
-//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
-//TEST:SIMPLE(filecheck=TEMPS):-target host-cpp -stage compute -entry computeMain -dump-ir-after materializeTempScopes
-//TEST:SIMPLE(filecheck=PACK):-target host-cpp -stage compute -entry computeMain -dump-ir-after materializeTempScopes
-//TEST:SIMPLE(filecheck=SCALARS):-target host-cpp -stage compute -entry computeMain -dump-ir-after materializeTempScopes
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
 // its destroy function does, and where a local variable is released.
-// `class-deinit.slang` checks the order of the events when the code runs.
 
 class Guard
 {

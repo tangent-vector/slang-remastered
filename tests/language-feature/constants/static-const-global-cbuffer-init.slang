@@ -1,6 +1,4 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv
-//TEST:SIMPLE(diag=CHECK):-target glsl
-//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 // Regression test for https://github.com/shader-slang/slang/issues/8279
 // A `static const` global initialized from a cbuffer/tbuffer member is a runtime

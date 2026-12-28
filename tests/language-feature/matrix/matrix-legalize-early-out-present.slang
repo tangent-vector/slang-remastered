@@ -17,7 +17,6 @@
 // tests in tests/spirv/matrix-integer-lowering.slang etc.; this is a GPU-free emission guard.
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
 
 RWStructuredBuffer<int2x2> outputBuffer;
 

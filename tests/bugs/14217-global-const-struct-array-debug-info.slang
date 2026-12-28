@@ -4,8 +4,6 @@
 // legalization copies each constant, with its constructor calls, into the function that uses it,
 // and removes the calls it left behind at module scope, which CUDA, C++ and GLSL cannot initialize.
 
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -line-directive-mode none -g
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute -line-directive-mode none -g
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute -g
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 

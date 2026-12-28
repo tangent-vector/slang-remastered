@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // Test that __ref and __constref parameters with struct types
 // containing interface members produce diagnostic errors in

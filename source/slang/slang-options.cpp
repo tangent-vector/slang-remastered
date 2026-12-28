@@ -4664,25 +4664,12 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
             inferredFormat = CodeGenTarget::SPIRV;
             break;
 
-            // For DX profile versions, we will assume that the
-            // user wants DXIL for Shader Model 6.0 and up,
-            // and DXBC for all earlier versions.
-            //
-            // Note: There is overlap where both DXBC and DXIL
-            // nominally support SM 5.1, but in general we
-            // expect users to prefer to make a clean break
-            // at SM 6.0. Anybody who cares about the overlap
-            // cases should manually specify `-target dxil`.
+            // A DX profile version implies no target, because the
+            // compiler has no target that generates code for Direct3D.
+            // We report a command line that names such a profile and
+            // no target as one that names a profile without a target.
             //
         case ProfileFamily::DX:
-            if (profileVersion >= ProfileVersion::DX_6_0)
-            {
-                inferredFormat = CodeGenTarget::DXIL;
-            }
-            else
-            {
-                inferredFormat = CodeGenTarget::DXBytecode;
-            }
             break;
         }
 
@@ -4724,9 +4711,9 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         {
             if (m_rawTargets.getCount() == 0)
             {
-                // This should only happen if there were multiple `-profile` options,
-                // so we didn't try to infer a target, or if the `-profile` option
-                // somehow didn't imply a target.
+                // This happens if there were multiple `-profile` options, so we
+                // didn't try to infer a target, or if the `-profile` option
+                // didn't imply a target, as an option for a DX profile does not.
                 //
                 m_sink->diagnose(Diagnostics::ProfileSpecificationIgnoredBecauseNoTargets{});
             }

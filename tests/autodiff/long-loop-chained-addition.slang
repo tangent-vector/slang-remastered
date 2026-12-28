@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
-//TEST:SIMPLE(filecheck=REPORT): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none -report-checkpoint-intermediates
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

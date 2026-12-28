@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage fragment -entry fragmentMain -Wno-119
 //TEST:SIMPLE(diag=CHECK_DIAG,exit-code=0): -no-codegen
 
 //CHECK_GLSL: layout(location = 0)

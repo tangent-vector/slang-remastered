@@ -3,11 +3,7 @@
 // the rest of the unused value, so only the words that are read stay in the output.
 // https://github.com/shader-slang/slang/issues/13739
 
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
-//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 
 // 17 words.

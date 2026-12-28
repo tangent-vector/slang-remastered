@@ -9,7 +9,6 @@
 //TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 // HLSL emission with NVAPI (NvRt* calls):
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
-//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -profile sm_6_5 -stage compute -entry computeMain -capability hlsl_nvapi
 
 RaytracingAccelerationStructure scene;
 RWStructuredBuffer<float> gOutput;

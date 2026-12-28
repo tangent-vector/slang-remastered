@@ -1,9 +1,7 @@
 // An interpolation mode (linear, noperspective, nointerpolation) combines with a sampling location
 // (centroid, sample), as in HLSL (`noperspective centroid` is accepted by DXC). Two sampling
 // locations still conflict: interpolation-sampling-conflict.slang.
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage fragment -entry fsMain
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage fragment -entry fsMain
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry fsMain
 
 struct PSIn
 {

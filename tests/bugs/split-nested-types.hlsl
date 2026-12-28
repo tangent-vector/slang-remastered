@@ -1,4 +1,8 @@
-//TEST:COMPARE_HLSL: -profile ps_5_0 -warnings-disable 31106,31107
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -warnings-disable 31106,31107 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 #ifdef __SLANG__
 

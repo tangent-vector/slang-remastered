@@ -4,7 +4,6 @@
 // checking rejects these declarations before lowering.
 //
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 AppendStructuredBuffer<float> outputBuffer;
 static AppendStructuredBuffer<float> cachedOutputBuffer = outputBuffer;

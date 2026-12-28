@@ -1,4 +1,4 @@
-//TEST:REFLECTION(diag=diag):-stage compute -entry main -target hlsl
+//TEST:REFLECTION(diag=diag):-stage compute -entry main -target spirv
 
 [numthreads(1, 1, 1)]
 void main(

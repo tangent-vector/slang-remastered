@@ -135,7 +135,7 @@ static String resolveFunctionReturnTypeForLanguageVersion(
     languageVersionEntry.value.intValue0 = languageVersion;
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::SessionDesc sessionDesc = {};
@@ -191,7 +191,7 @@ SLANG_UNIT_TEST(functionReflection, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -386,7 +386,7 @@ SLANG_UNIT_TEST(reflectionRefreshesChangedLanguageVersion, NoRenderApi)
     auto session = spCreateSession();
     auto request = spCreateCompileRequest(session);
 
-    spAddCodeGenTarget(request, SLANG_HLSL);
+    spAddCodeGenTarget(request, SLANG_SPIRV);
     int translationUnitIndex =
         spAddTranslationUnit(request, SLANG_SOURCE_LANGUAGE_SLANG, "reflectionVersion");
     spAddTranslationUnitSourceString(
@@ -435,7 +435,7 @@ SLANG_UNIT_TEST(functionReflectionNoDiffSpecializedReturn, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -530,7 +530,7 @@ SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams, NoRenderApi
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -594,7 +594,7 @@ SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterMod
     SLANG_CHECK_ABORT(
         slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     // The read-only and write-only reference modifiers are experimental.
@@ -709,7 +709,7 @@ SLANG_UNIT_TEST(findFunctionByNameInType, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -814,7 +814,7 @@ SLANG_UNIT_TEST(findFunctionByNameGenericOverload, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;

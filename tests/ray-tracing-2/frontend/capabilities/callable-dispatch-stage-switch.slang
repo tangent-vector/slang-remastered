@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -entry AnyHit -target hlsl -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry AnyHit -target spirv -no-codegen
 
 import slang.raytracing.portable;
 

@@ -11,7 +11,6 @@
 // The arrays are indexed by a runtime value so the literals materialize in the
 // emitted GLSL rather than being folded away.
 
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage vertex -entry main
 // Also round-trip the emitted GLSL through glslang (-emit-spirv-via-glsl) so this
 // guards validity, not just the textual form: it proves the emitted constructor
 // syntax — including the nested int[][3](...) — is accepted by glslang. A

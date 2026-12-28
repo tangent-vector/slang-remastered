@@ -1,7 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 // TODO(#13967): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `@builtin(num_subgroups)`.
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
 // Keep DX11 explicit so slang-test does not synthesize a runtime clone for
 // wave intrinsics that require SM6-era support.
 // Keep LLVM explicit so slang-test does not synthesize an LLVM runtime clone

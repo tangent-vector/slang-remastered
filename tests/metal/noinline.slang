@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -O1
+//TEST:SIMPLE(filecheck=METALLIB): -target spirv -entry computeMain -stage compute -O1
 
 // A Slang `[noinline]` request must reach the Metal compiler. Without the MSL attribute,
 // Metal is free to inline the helper even though the Slang IR retains its noInline decoration.

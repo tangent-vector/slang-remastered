@@ -6,10 +6,6 @@
 //TEST:SIMPLE(filecheck=NO-TAG): -target spirv-asm -stage fragment -entry main -DMANUAL -validate-ir -validate-ir-detailed -O1
 //TEST:SIMPLE(filecheck=NO-TAG): -target spirv-asm -stage fragment -entry main -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=NO-TAG): -target spirv-asm -stage fragment -entry main -DMANUAL -O0 -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -DMANUAL -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -O0 -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -DMANUAL -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=COUNTS): -target spirv-asm -stage fragment -entry main -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=COUNTS): -target spirv-asm -stage fragment -entry main -DMANUAL -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=COUNTS): -target spirv-asm -stage fragment -entry main -O1 -validate-ir -validate-ir-detailed

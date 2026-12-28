@@ -4,12 +4,8 @@
 //TEST:SIMPLE_EX(filecheck=UNSIZED,exit-code=2, wait=compile1): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-unsized.slang-lib -target spirv -entry main -validate-ir
 //TEST:SIMPLE_EX(filecheck=UNSIZED,exit-code=2, wait=compile1): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-unsized.slang-lib -target spirv -entry main -validate-ir -DINITIALIZED_STATIC
 //TEST:SIMPLE_EX(filecheck=UNSIZED,exit-code=2, wait=compile1): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-unsized.slang-lib -target spirv -entry main -validate-ir -Gec -DUSE_SHADOW
-//TEST:SIMPLE_EX(filecheck=UNSIZED,exit-code=2, wait=compile1): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-unsized.slang-lib -target cpp -entry main -validate-ir -Gec -DUSE_SHADOW -DDEFAULT_DATA
 //TEST:SIMPLE_EX(filecheck=OPAQUE,exit-code=2, wait=compile2): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-parameter-block.slang-lib -target spirv -entry main -validate-ir -DINITIALIZED_STATIC
 //TEST:SIMPLE_EX(filecheck=OPAQUE,exit-code=2, wait=compile2): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-parameter-block.slang-lib -target spirv -entry main -validate-ir -Gec -DUSE_SHADOW
-//TEST:COMPILE(wait=compile3): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-sized.slang-lib -target cpp -entry main -validate-ir
-//TEST:COMPILE(wait=compile3): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-sized.slang-lib -target cpp -entry main -validate-ir -DINITIALIZED_STATIC
-//TEST:COMPILE(wait=compile3): tests/bugs/13306/late-link-storage.hlsl -r tests/bugs/13306/late-link-sized.slang-lib -target cpp -entry main -validate-ir -Gec -DUSE_SHADOW -DDEFAULT_DATA
 
 // An exporting module can define `Thing` with an inherited trailing array or a `ParameterBlock`.
 // Semantic checking examines an incomplete declaration or a numeric default. Linked-type

@@ -5,10 +5,6 @@
 // those tests are made.
 
 //TEST:SIMPLE(filecheck=CHK,exit-code=2):-entry computeMain -target spirv -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=CHK,exit-code=2):-entry computeMain -target dxil -profile cs_6_0
-//TEST:SIMPLE(filecheck=CHK,exit-code=2):-entry computeMain -target dxbc
-//TEST:SIMPLE(filecheck=CHK,exit-code=2):-entry computeMain -target shader-dll
-//TEST:SIMPLE(filecheck=CHK,exit-code=2):-entry computeMain -target ptx
 
 [shader("compute")]
 [numthreads(4, 1, 1)]

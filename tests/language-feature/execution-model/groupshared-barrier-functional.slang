@@ -7,7 +7,6 @@
 // Functional test requires GPU (barriers not available on CPU target)
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 // Emission test verifiable without GPU
-//TEST:SIMPLE(filecheck=EMIT): -target hlsl -stage compute -entry computeMain
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 

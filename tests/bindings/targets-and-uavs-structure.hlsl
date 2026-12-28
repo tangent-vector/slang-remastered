@@ -1,4 +1,9 @@
-//TEST:COMPARE_HLSL: -profile ps_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %fooBuffer Binding 0
+// SPIRV-DAG: OpDecorate %fooBuffer DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main_color Location 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main_extra Location 1
 
 // Handle the case where the fragment shader output is
 // defined a structure, and the semantics are on the sub-fields

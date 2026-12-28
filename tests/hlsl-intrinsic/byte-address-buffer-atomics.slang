@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute
 
 // METALLIB: computeMain
 

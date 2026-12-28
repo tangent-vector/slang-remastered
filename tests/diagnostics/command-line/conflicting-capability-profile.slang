@@ -42,7 +42,6 @@
 // Case 5: the same conflict on the HLSL shader-model family. `atomic64`'s HLSL realization requires
 // SM 6.6 (capdef: `atomic64 = ... | _sm_6_6 | ...`), so it conflicts with the DX-family profile
 // `sm_6_0` on a D3D target. This exercises the shader-model version family, not just SPIR-V/Metal.
-//TEST:SIMPLE(diag=CHECK5,exit-code=1):-target hlsl -profile sm_6_0 -capability atomic64 -entry main -stage compute
 //CHECK5: requires a higher target version than the explicitly requested profile 'sm_6_0'
 
 // Case 6: a target-incompatible `-capability` given alongside a conflicting one must not mask the
@@ -57,7 +56,6 @@
 // Case 7: the same conflict on the GLSL version family. `GL_NV_compute_shader_derivatives`'s GLSL
 // realization requires `_GLSL_450`, so it conflicts with the GLSL-family profile `glsl_440` on a
 // GLSL target.
-//TEST:SIMPLE(diag=CHECK7,exit-code=1):-target glsl -profile glsl_440 -capability GL_NV_compute_shader_derivatives -entry main -stage compute
 //CHECK7: requires a higher target version than the explicitly requested profile 'glsl_440'
 
 
@@ -94,18 +92,15 @@
 // Control 5: a GLSL text target does not emit a SPIR-V version header, so a SPIR-V-family profile
 // pins nothing there — even a capability that requires a high SPIR-V version must not be flagged.
 // (The check gates on `isSPIRV`, not `isKhronosTarget`, so the GLSL target is excluded.)
-//TEST:SIMPLE(filecheck=OK5):-target glsl -profile spirv_1_4 -capability spvCooperativeMatrixKHR -entry main -stage compute
 //OK5-NOT: requires a higher target version
 
 // Control 6: the HLSL shader-model counterpart of Control 1 — a high-enough `sm` profile makes the
 // SM-gated capability satisfiable, so it must not be flagged. `atomic64` needs SM 6.6, and
 // `-profile sm_6_6` pins exactly that.
-//TEST:SIMPLE(filecheck=OK6):-target hlsl -profile sm_6_6 -capability atomic64 -entry main -stage compute
 //OK6-NOT: requires a higher target version
 
 // Control 7: the GLSL counterpart of Case 7 — `GL_NV_compute_shader_derivatives` needs `_GLSL_450`,
 // and `-profile glsl_450` pins exactly that, so it must not be flagged.
-//TEST:SIMPLE(filecheck=OK7):-target glsl -profile glsl_450 -capability GL_NV_compute_shader_derivatives -entry main -stage compute
 //OK7-NOT: requires a higher target version
 
 [shader("compute")]

@@ -16,13 +16,12 @@ tests/bugs/gh-13762-forceunroll-divide.slang
 tests/bugs/gh-4111.slang
 
 # tests/compute/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/compute/byte-address-buffer-aligned.slang.2
-tests/compute/byte-address-buffer-aligned.slang.3
-tests/compute/nonuniformres-nested-rwstructuredbuf.slang.3
-tests/compute/unbounded-array-of-array-syntax.slang.3
+tests/compute/byte-address-buffer-aligned.slang
+tests/compute/byte-address-buffer-aligned.slang.1
+tests/compute/nonuniformres-nested-rwstructuredbuf.slang.1
+tests/compute/unbounded-array-of-array-syntax.slang
 
 # tests/cooperative-matrix/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/cooperative-matrix/subscript.slang.2
 
 # tests/cross-compile/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/cross-compile/sign.slang
@@ -34,8 +33,8 @@ tests/debuginfo/debug-void-return.slang
 tests/glsl-intrinsic/raytracing/ray-location-multiple-operands.slang
 
 # tests/glsl/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/glsl/push-constant-export-reads-one-of-two-blocks.slang.1
-tests/glsl/push-constant-read-by-exported-function.slang.1
+tests/glsl/push-constant-export-reads-one-of-two-blocks.slang
+tests/glsl/push-constant-read-by-exported-function.slang
 
 # tests/hlsl-intrinsic/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/hlsl-intrinsic/texture-lod-shadow.slang
@@ -50,14 +49,14 @@ tests/language-feature/descriptor-handle/byte-address-buffer-handle.slang
 tests/llvm/enum-bool-switch.slang
 
 # tests/numerics/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/numerics/codegen.slang.1
+tests/numerics/codegen.slang
 
 # tests/optimization/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/optimization/buffer-load-defer-aliasing.slang
 tests/optimization/buffer-load-defer-user-pointer.slang
 tests/optimization/buffer-load-non-deferred.slang.1
 tests/optimization/buffer-load-specialize-1.slang
-tests/optimization/immutable-buffer-load.slang.1
+tests/optimization/immutable-buffer-load.slang
 
 # tests/spirv/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
 tests/spirv/array-stride-decoration-1.slang
@@ -100,7 +99,7 @@ tests/spirv/undefined-opaque-handle-ray-access.slang.2
 tests/spirv/undefined-opaque-handle-ray-access.slang.4
 
 # tests/vkray/: The test checks the code that the compiler makes at -O0. At -O2, the optimizer removes or changes that code, so the expected text does not match.
-tests/vkray/callable-empty-data.slang.2
+tests/vkray/callable-empty-data.slang
 tests/vkray/unused-incoming-payload.slang
 tests/vkray/unused-incoming-payload.slang.1
 tests/vkray/unused-incoming-payload.slang.2

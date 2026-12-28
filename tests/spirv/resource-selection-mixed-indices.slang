@@ -1,12 +1,9 @@
 //TEST:SIMPLE(filecheck=PHI): -target spirv-asm -stage fragment -entry mixedPhi -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=PHI): -target spirv-asm -stage fragment -entry mixedPhi -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry mixedPhi -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SELECT): -target spirv-asm -stage fragment -entry mixedSelect -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SELECT): -target spirv-asm -stage fragment -entry mixedSelect -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry mixedSelect -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=LOOP): -target spirv-asm -stage fragment -entry mixedLoop -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=LOOP-OPT): -target spirv-asm -stage fragment -entry mixedLoop -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry mixedLoop -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=WIDE): -target spirv-asm -stage fragment -entry mixedWidth -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=WIDE): -target spirv-asm -stage fragment -entry mixedWidth -validate-ir -validate-ir-detailed -O1
 

@@ -1,4 +1,12 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main -warnings-disable 31106,31107
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -warnings-disable 31106,31107 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C_foo_t Binding 1
+// SPIRV-DAG: OpDecorate %C_foo_t DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C_foo_s Binding 2
+// SPIRV-DAG: OpDecorate %C_foo_s DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Confirm that the `-split-mixed-types` flag works.
 

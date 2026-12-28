@@ -5,8 +5,7 @@
 // Host C++ code holds the reference in a `ComPtr`, and the other targets keep the interface type
 // of the field, so the test compiles for one target of each kind.
 
-//TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
-//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 [COM("A4D07E52-6B19-4C3F-8E7A-1D5B9F02C6E8")]
 interface ICounter

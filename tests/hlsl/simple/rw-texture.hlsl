@@ -1,6 +1,16 @@
 // rw-texture.hlsl
 
-//TEST:COMPARE_HLSL: -profile ps_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %t2 Binding 1
+// SPIRV-DAG: OpDecorate %t2 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %t2a Binding 2
+// SPIRV-DAG: OpDecorate %t2a DescriptorSet 0
+// SPIRV-DAG: OpDecorate %t3 Binding 3
+// SPIRV-DAG: OpDecorate %t3 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Ensure that we implement the `Load` operations on
 // `RWTexture*` types with the correct signature.

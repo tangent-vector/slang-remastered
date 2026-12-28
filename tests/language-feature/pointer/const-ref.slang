@@ -1,6 +1,5 @@
 // pointer-self-reference.slang
 
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER): -output-using-type -shaderobj
 // Uses barriers, so not yet supported on LLVM.
 

@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=NOLOOP): -target wgsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // On WGSL, the vector overloads of `rsqrt`, `fmod`, `f32tof16`, `f16tof32`, `isnan`, `isinf`

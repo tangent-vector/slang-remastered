@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
-//TEST:SIMPLE(filecheck=LIB):-target metallib -entry computeMain -stage compute -DMETAL
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0]):name=uintBuffer
 RWByteAddressBuffer uintBuffer;

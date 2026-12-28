@@ -2,7 +2,6 @@
 
 // We currently do not have GLSL profiles, pass in SPIRV profile instead. We need
 // to pass in a profile parameter to emit the warning.
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -stage fragment -entry fragmentMain -target glsl -profile spirv_1_3
 
 // CHECK_SPIRV: warning[E41012]
 // CHECK_SPIRV: 'spvImageGatherExtended'

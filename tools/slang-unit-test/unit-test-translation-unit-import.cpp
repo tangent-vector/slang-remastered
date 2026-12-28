@@ -47,7 +47,7 @@ SLANG_UNIT_TEST(translationUnitImport, NoRenderApi)
 
     File::writeAllText(moduleName + ".slang", fileSource);
 
-    spAddCodeGenTarget(request, SLANG_HLSL);
+    spAddCodeGenTarget(request, SLANG_SPIRV);
     int generatedTranslationUnitIndex =
         spAddTranslationUnit(request, SLANG_SOURCE_LANGUAGE_SLANG, "generatedUnit");
     spAddTranslationUnitSourceString(

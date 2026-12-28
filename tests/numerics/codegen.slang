@@ -1,18 +1,9 @@
 // Verify that numeric-interface witnesses specialize to concrete target types and operations
 // without retaining interface or witness artifacts.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=EXTREMA-HLSL): -target hlsl -entry extremaMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=EXTREMA_HLSL_NO_ARTIFACT): -target hlsl -entry extremaMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=EXTREMA-GLSL): -target glsl -entry extremaMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=EXTREMA_GLSL_NO_EXPANSION): -target glsl -entry extremaMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=EXTREMA-SPIRV): -target spirv-asm -entry extremaMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=EXTREMA_SPIRV_NO_ARTIFACT): -target spirv-asm -entry extremaMain -stage compute -experimental-feature
-//TEST:SIMPLE: -target metal -entry computeMain -stage compute -o numeric-interfaces-codegen.metal -experimental-feature
-//TEST:SIMPLE: -target cuda -entry computeMain -stage compute -o numeric-interfaces-codegen.cuda.cpp -experimental-feature
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -o numeric-interfaces-codegen.cpp -experimental-feature
-//TEST:SIMPLE: -target wgsl -entry computeMain -stage compute -o numeric-interfaces-codegen.wgsl -experimental-feature
 
 // HLSL-NOT: __numericInterface
 // HLSL-NOT: IElementaryFunctions

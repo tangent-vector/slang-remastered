@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -O0 -target cpp -entry computeMain -stage compute -validate-ir -o 13074-static-resource-all-paths-write.cpp
+//TEST:SIMPLE: -O0 -target spirv -entry computeMain -stage compute -validate-ir -o 13074-static-resource-all-paths-write.cpp
 
 // This test checks definite initialization across both branches of a helper. The C++ target can
 // represent the resulting local resource storage, so target restrictions do not mask that check.

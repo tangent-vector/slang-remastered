@@ -6,7 +6,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry fragmentMain -stage fragment
 // The fix lives in shared type legalization, so also guard the GLSL path (which previously
 // segfaulted on this shape and is buildable without a GPU via glslang).
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry fragmentMain -stage fragment
 
 struct OnlySampler2D
 {

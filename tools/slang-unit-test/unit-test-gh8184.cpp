@@ -34,7 +34,7 @@ SLANG_UNIT_TEST(gh8184, NoRenderApi)
     ComPtr<slang::ISession> session;
     {
         slang::TargetDesc targetDesc = {};
-        targetDesc.format = SLANG_WGSL;
+        targetDesc.format = SLANG_SPIRV;
 
         slang::SessionDesc sessionDesc = {};
         sessionDesc.targets = &targetDesc;

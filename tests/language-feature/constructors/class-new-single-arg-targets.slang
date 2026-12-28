@@ -1,6 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target metal -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target wgsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry computeMain
 
 // https://github.com/shader-slang/slang/issues/12485
 // The single-argument `new` passes overload resolution on a shader target, where it used to

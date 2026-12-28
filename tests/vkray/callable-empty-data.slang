@@ -2,11 +2,7 @@
 // #13106. D3D and Khronos receivers use the same one-uint physical payload as their callers.
 // The logical empty input still disappears from the body; CUDA/OptiX needs no artificial storage.
 
-//TEST:SIMPLE(filecheck=HLSL): -stage callable -entry callableMain -target hlsl -profile sm_6_7
-//TEST:SIMPLE(filecheck=DXIL): -stage callable -entry callableMain -target dxil -profile sm_6_7
 //TEST:SIMPLE(filecheck=SPIRV): -stage callable -entry callableMain -target spirv
-//TEST:SIMPLE(filecheck=GLSL): -stage callable -entry callableMain -target glsl
-//TEST:SIMPLE(filecheck=CUDA): -stage callable -entry callableMain -target cuda
 
 struct EmptyData
 {

@@ -3,9 +3,6 @@
 // when only some of the loaded words are used.
 // https://github.com/shader-slang/slang/issues/13739
 
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 
 struct S

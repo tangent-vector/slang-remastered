@@ -1,4 +1,7 @@
-//TEST:COMPARE_HLSL:-profile cs_5_0
+//TEST:SIMPLE(filecheck=SPIRV):-profile cs_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %gBuffer Binding 0
+// SPIRV-DAG: OpDecorate %gBuffer DescriptorSet 0
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm
 //TEST:SIMPLE(filecheck=VK_MEM_MODEL): -target spirv-asm -emit-spirv-directly -capability vk_mem_model
 

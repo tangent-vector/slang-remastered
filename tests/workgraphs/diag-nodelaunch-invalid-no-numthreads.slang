@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage node -entry main -profile lib_6_8 -experimental-feature
 import experimental.workgraph;
 
 // Test that an invalid NodeLaunch mode does not cascade into a missing-numthreads diagnostic.

@@ -3,7 +3,6 @@
 // Test GetAttributeAtVertex and SV_Barycentrics on struct members
 
 //TEST:SIMPLE(filecheck=CHECK-SPIRV):-target spirv -entry main -stage fragment -profile glsl_450+GL_EXT_fragment_shader_barycentric
-//TEST:SIMPLE(filecheck=CHECK-GLSL):-target glsl -entry main -stage fragment -profile glsl_450+GL_EXT_fragment_shader_barycentric
 
 // CHECK-SPIRV: OpCapability FragmentBarycentricKHR
 // CHECK-SPIRV: OpExtension "SPV_KHR_fragment_shader_barycentric"

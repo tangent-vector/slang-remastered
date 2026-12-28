@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: ubuffer(data=[2.0], stride=4):out,name outputBuffer

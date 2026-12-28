@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry main -stage compute
 
 // Test that ParameterBlock directly wrapping a resource type generates proper

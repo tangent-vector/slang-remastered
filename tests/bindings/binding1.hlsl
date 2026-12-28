@@ -1,4 +1,12 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %sB Binding 3
+// SPIRV-DAG: OpDecorate %sB DescriptorSet 0
+// SPIRV-DAG: OpDecorate %tB Binding 1
+// SPIRV-DAG: OpDecorate %tB DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C1 Binding 5
+// SPIRV-DAG: OpDecorate %C1 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // We want to make sure that the registers Slang generates
 // are used, even if there are "dead" parameter earlier in the program.

@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -entry main -stage raygeneration -target hlsl -profile sm_6_5 -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry main -stage raygeneration -target spirv -profile sm_6_5 -no-codegen
 
 // Empty payloads are ordinary source values; target legalization owns their physical storage.
 import slang.raytracing.portable;

@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain -DTYPE=int
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=int
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=uint
 

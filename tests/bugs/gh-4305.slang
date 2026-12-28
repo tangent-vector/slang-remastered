@@ -3,10 +3,6 @@
 // duplicating the shader body. An explicit source language therefore intentionally overrides this
 // file's `.slang` extension for those GLSL invocations.
 
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target glsl -DQUAD -DMODIFIER
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target glsl -DMODIFIER
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/bugs/gh-4305.slang -stage compute -entry computeMain -target glsl -DQUAD
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/bugs/gh-4305.slang -stage compute -entry computeMain -target glsl
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain -output-using-type -source-language glsl -xslang -DQUAD
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain -output-using-type -source-language glsl
 

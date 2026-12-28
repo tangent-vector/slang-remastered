@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=CHECK): -target spirv
 //CHECK: OpEntryPoint
 
 RWStructuredBuffer<int> outputBuffer;

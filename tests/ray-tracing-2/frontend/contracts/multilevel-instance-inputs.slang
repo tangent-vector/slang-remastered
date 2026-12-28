@@ -1,6 +1,6 @@
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_DEPTH=1
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_DEPTH=2
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_DEPTH=3
+//TEST:SIMPLE: -experimental-feature -target spirv -no-codegen -DTEST_DEPTH=1
+//TEST:SIMPLE: -experimental-feature -target spirv -no-codegen -DTEST_DEPTH=2
+//TEST:SIMPLE: -experimental-feature -target spirv -no-codegen -DTEST_DEPTH=3
 
 // All three hit stages can inspect the actual instance path. These checks cover only the
 // declarations; Metal must synthesize the count and per-level identifiers in a following PR.

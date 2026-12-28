@@ -5,11 +5,6 @@
 // creates the same cycle as a direct interface field.
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target glsl
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target cpp
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target metal
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target wgsl
 
 [anyValueSize(64)]
 interface INode

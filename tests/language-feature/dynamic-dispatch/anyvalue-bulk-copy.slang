@@ -5,8 +5,6 @@
 // win, and that types which are NOT byte-compatible stay on the safe per-field path.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CPP):-target cpp -stage compute -entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

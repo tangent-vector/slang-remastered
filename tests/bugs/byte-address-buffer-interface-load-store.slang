@@ -3,7 +3,6 @@
 // GitHub issue: #10376
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage compute -entry computeMain -conformance "ImplA:IFoo=1"
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=1"
 
 [anyValueSize(8)]
 interface IFoo

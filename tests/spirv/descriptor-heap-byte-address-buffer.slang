@@ -5,7 +5,6 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=RUNTIME): -output-using-type -render-feature bindless -Xslang -DRUNTIME
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute -capability spvDescriptorHeapEXT -emit-spirv-directly
 //TEST:SIMPLE(filecheck=FRAG): -target spirv-asm -entry fragmentMain -stage fragment -capability spvDescriptorHeapEXT -emit-spirv-directly
-//TEST:SIMPLE(filecheck=DXIL): -target dxil -entry hlslMain -profile cs_6_6
 
 // RUNTIME: type: uint
 // RUNTIME-NEXT: 4

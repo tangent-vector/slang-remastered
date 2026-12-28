@@ -4,7 +4,6 @@
 // function, and for a non-compute stage.
 
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry vmain -stage vertex
-//TEST:SIMPLE(diag=CHECK):-target glsl -entry vmain -stage vertex
 
 struct PC
 {

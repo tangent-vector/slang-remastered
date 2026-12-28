@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage fragment -entry main
-//TEST:SIMPLE(diag=DIAG,exit-code=0, non-exhaustive): -target metal -stage fragment -entry main
+//TEST:SIMPLE(diag=DIAG,exit-code=0, non-exhaustive): -target spirv -stage fragment -entry main
 
 // Test that SubpassInputMS emits a warning on Metal and still compiles.
 

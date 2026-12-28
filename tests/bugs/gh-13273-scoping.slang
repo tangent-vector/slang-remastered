@@ -9,11 +9,7 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 // SPV: OpEntryPoint
 
-//TEST:SIMPLE(filecheck=SRC): -target glsl -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3500: array reference cannot be used as an l-value; not natively addressable
-//TEST:SIMPLE(filecheck=SRC,no-downstream-validation): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SRC): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SRC): -target wgsl -entry computeMain -stage compute
 
 // buf[0..3] fill the arrays, and buf[4] = 1 is the branch condition, index and stack top,
 // read from the buffer so that the branches are not folded away.

@@ -1,7 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -profile cs_6_0
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK): -target cpp -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // The most negative int64_t is written as `(-9223372036854775807LL - 1LL)`, not as

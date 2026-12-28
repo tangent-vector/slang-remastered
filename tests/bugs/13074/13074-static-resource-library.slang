@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 Texture2D<float4> texture;
 static Texture2D<float4> cachedTexture = texture;

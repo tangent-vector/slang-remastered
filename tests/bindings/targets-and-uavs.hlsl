@@ -1,4 +1,8 @@
-//TEST:COMPARE_HLSL: -profile ps_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %fooBuffer Binding 0
+// SPIRV-DAG: OpDecorate %fooBuffer DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Render target outputs (`SV_Target`) and UAVs are treated
 // as sharing the same binding slots in HLSL, so we need to

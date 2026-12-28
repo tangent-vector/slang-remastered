@@ -1,6 +1,6 @@
 // Test that TensorView reports correct size (56 bytes) and alignment (8 bytes) in reflection.
 
-//TEST:REFLECTION(filecheck=CHECK):-stage compute -entry computeMain -target cuda -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-stage compute -entry computeMain -target spirv -no-codegen
 
 struct MyParams
 {

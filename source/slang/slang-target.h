@@ -60,6 +60,16 @@ enum class CodeGenTarget : SlangCompileTargetIntegral
     CountOf = SLANG_TARGET_COUNT_OF,
 };
 
+/// Is `target` one that the compiler can be asked to compile for?
+///
+/// The compiler generates code for SPIR-V, as a binary or as assembly, and for the host through
+/// LLVM, as LLVM IR, as object code or as code that the host can call. `CodeGenTarget::None`,
+/// which asks for no output, and `CodeGenTarget::Unknown` are supported as well.
+///
+/// The other enumerators of `CodeGenTarget` name targets that the compiler no longer has.
+///
+bool isSupportedCodeGenTarget(CodeGenTarget target);
+
 bool isHeterogeneousTarget(CodeGenTarget target);
 
 void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val);

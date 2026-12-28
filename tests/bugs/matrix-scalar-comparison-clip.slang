@@ -4,7 +4,6 @@
 // entry point has its own file.
 
 //TEST:SIMPLE(filecheck=CLIP): -target spirv-asm -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=CLIP): -target glsl -entry fragmentMain -stage fragment
 
 // CLIP-NOT: {{error\[E[0-9]+\]}}
 // CLIP: {{OpKill|OpTerminateInvocation|OpDemoteToHelperInvocation|discard}}

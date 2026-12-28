@@ -1,17 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK_IN_TRUE_SPV): -target spirv -entry mainTrue
-//TEST:SIMPLE(filecheck=CHECK_IN_TRUE_HLSL): -target hlsl -entry mainTrue
 //TEST:SIMPLE(filecheck=CHECK_IN_FALSE_SPV): -target spirv -entry mainFalse
-//TEST:SIMPLE(filecheck=CHECK_IN_FALSE_HLSL): -target hlsl -entry mainFalse
 //TEST:SIMPLE(filecheck=CHECK_OUT_TRUE_SPV): -target spirv -entry mainOutputTrue
-//TEST:SIMPLE(filecheck=CHECK_OUT_TRUE_HLSL): -target hlsl -entry mainOutputTrue
 //TEST:SIMPLE(filecheck=CHECK_OUT_FALSE_SPV): -target spirv -entry mainOutputFalse
-//TEST:SIMPLE(filecheck=CHECK_OUT_FALSE_HLSL): -target hlsl -entry mainOutputFalse
 //TEST:SIMPLE(filecheck=CHECK_MULTI_SPV): -target spirv -entry mainMulti
-//TEST:SIMPLE(filecheck=CHECK_MULTI_HLSL): -target hlsl -entry mainMulti
 //TEST:SIMPLE(filecheck=CHECK_LINK_TRUE_SPV): -target spirv -entry mainLinkTimeTrue
-//TEST:SIMPLE(filecheck=CHECK_LINK_TRUE_HLSL): -target hlsl -entry mainLinkTimeTrue
 //TEST:SIMPLE(filecheck=CHECK_LINK_FALSE_SPV): -target spirv -entry mainLinkTimeFalse
-//TEST:SIMPLE(filecheck=CHECK_LINK_FALSE_HLSL): -target hlsl -entry mainLinkTimeFalse
 
 extern static const bool hasInputTrue = true;
 extern static const bool hasInputFalse = false;

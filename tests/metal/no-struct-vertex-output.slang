@@ -1,7 +1,4 @@
-//TEST:SIMPLE(filecheck=METAL): -target metallib -stage vertex -entry vertexMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertexMain
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage vertex -entry vertexMain
-//TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm -stage vertex -entry vertexMain
+//TEST:SIMPLE(filecheck=WGSLSPIRV): -target spirv -stage vertex -entry vertexMain
 
 //METAL-DAG: position
 //METALLIB: @vertexMain

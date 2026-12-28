@@ -5,7 +5,6 @@
 // so the emitted literal carries the `L` suffix. With `0.1` read as a `float`, the low word of
 // the product would be `A0000000` instead of `9999999A`.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute -profile cs_5_0
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-render-feature double
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):
 

@@ -15,8 +15,6 @@
 // test post-depth-coverage-negative.slang.
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry mainAlone -stage fragment
-//TEST:SIMPLE(filecheck=GLSLPAIRED): -target glsl -entry mainPaired -stage fragment
 //TEST:SIMPLE(filecheck=DEDUP): -target spirv -entry mainPaired -stage fragment
 //TEST:SIMPLE(filecheck=EARLYONLY): -target spirv -entry mainEarlyOnly -stage fragment
 

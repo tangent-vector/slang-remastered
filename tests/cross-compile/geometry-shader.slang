@@ -1,6 +1,5 @@
 // geometry-shader.slang
 
-//TEST:SIMPLE(filecheck=CHECK): -profile sm_5_0 -stage geometry -entry main -target glsl
 //TEST:SIMPLE(filecheck=SPIRV): -profile sm_5_0 -stage geometry -entry main -target spirv
 
 struct CoarseVertex

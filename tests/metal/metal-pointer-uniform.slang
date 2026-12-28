@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):
 
 // This reproduces the specific case that was failing where uniform pointers

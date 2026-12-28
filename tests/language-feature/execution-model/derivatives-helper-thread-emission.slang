@@ -12,8 +12,6 @@
 // This test pins emission of the four documented derivative variants
 // (ddx, ddx_fine, ddy, ddy_fine) on each backend.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage fragment -entry fragmentMain
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain -emit-spirv-directly
 
 struct FragInput

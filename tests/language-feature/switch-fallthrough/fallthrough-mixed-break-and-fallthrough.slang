@@ -8,7 +8,6 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 // Verify HLSL output preserves fallthrough structure for SM 6.0
-//TEST:SIMPLE(filecheck=CHECK-HLSL): -target hlsl -profile cs_6_0 -entry computeMain -stage compute
 
 // First fallthrough chain: case 0 -> case 1
 // CHECK-HLSL: case int(0):

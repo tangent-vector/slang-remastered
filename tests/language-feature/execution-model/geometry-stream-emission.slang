@@ -2,8 +2,6 @@
 // Verifies that TriangleStream / Append / RestartStrip lower to the
 // stage's stream-output ABI.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage geometry -entry geometryMain
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage geometry -entry geometryMain
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage geometry -entry geometryMain -emit-spirv-directly
 
 struct GSIn

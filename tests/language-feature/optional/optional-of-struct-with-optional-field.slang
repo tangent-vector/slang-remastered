@@ -1,5 +1,4 @@
 //TEST:INTERPRET(filecheck=CHECK):
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry computeMain
 
 // Checks `none` of an optional type whose value type is a struct with a field of an optional
 // type. Lowering the outer `none` fills in a value of the struct, and that value holds a `none`

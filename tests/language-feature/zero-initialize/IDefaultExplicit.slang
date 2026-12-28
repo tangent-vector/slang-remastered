@@ -1,4 +1,3 @@
-//DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain
 // CHECK-COUNT-6: {{.* }}= 0U;
 
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain

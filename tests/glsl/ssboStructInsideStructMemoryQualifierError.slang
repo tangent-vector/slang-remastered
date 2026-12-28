@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL,exit-code=2): -lang glsl tests/glsl/ssboStructInsideStructMemoryQualifierError.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV,exit-code=2): -lang glsl tests/glsl/ssboStructInsideStructMemoryQualifierError.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
 
 // This code should error since memory qualifiers are only allowed inside:

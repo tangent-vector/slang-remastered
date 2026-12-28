@@ -2,16 +2,10 @@
 // If all its elements disappear, the required outgoing payload must still have a physical carrier.
 // Non-empty array controls verify that legalization does not replace ordinary payload contents.
 
-//TEST:SIMPLE(filecheck=EMPTY_GLSL): -stage raygeneration -entry callEmpty -target glsl -validate-ir
-//TEST:SIMPLE(filecheck=EMPTY_GLSL): -stage raygeneration -entry traceEmpty -target glsl -validate-ir
 //TEST:SIMPLE(filecheck=EMPTY_SPIRV): -stage raygeneration -entry callEmpty -target spirv -validate-ir
 //TEST:SIMPLE(filecheck=EMPTY_SPIRV): -stage raygeneration -entry traceEmpty -target spirv -validate-ir
-//TEST:SIMPLE(filecheck=NONEMPTY_GLSL): -stage raygeneration -entry callNonEmpty -target glsl -validate-ir
-//TEST:SIMPLE(filecheck=NONEMPTY_GLSL): -stage raygeneration -entry traceNonEmpty -target glsl -validate-ir
 //TEST:SIMPLE(filecheck=NONEMPTY_SPIRV): -stage raygeneration -entry callNonEmpty -target spirv -validate-ir
 //TEST:SIMPLE(filecheck=NONEMPTY_SPIRV): -stage raygeneration -entry traceNonEmpty -target spirv -validate-ir
-//TEST:SIMPLE(filecheck=EMPTY_HLSL): -stage raygeneration -entry traceEmpty -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry traceEmpty -target dxil -profile sm_6_7 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV_VIA_GLSL): -stage raygeneration -entry callEmpty -target spirv -emit-spirv-via-glsl -validate-ir
 
 struct Empty

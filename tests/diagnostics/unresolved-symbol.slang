@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -entry main -profile cs_6_0
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry main -profile cs_6_0
 interface IFoo
 {
     int doThing();

@@ -5,7 +5,6 @@
 // same `collect-global-uniforms` / hoisted-insts path as
 // global-interface-param-bare.slang. Tracked in #10892.
 //DISABLE_TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry computeMain
-//DISABLE_TEST:SIMPLE(filecheck=CHECK): -target hlsl -stage compute -entry computeMain
 
 [anyValueSize(16)]
 interface IFoo

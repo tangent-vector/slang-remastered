@@ -14,9 +14,6 @@
 // default layout (entry-point params take the first buffer slot), so the signature check matches
 // `buffer(` without pinning a slot number.
 
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage vertex -entry vsMain
-//TEST:SIMPLE(filecheck=METALOUT): -target metal -stage vertex -entry vsOut
-//TEST:SIMPLE(filecheck=METALCOMP): -target metal -stage compute -entry csMain
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage vertex -entry vsMain -fvk-use-entrypoint-name
 
 struct GridCfg { uint dim; };

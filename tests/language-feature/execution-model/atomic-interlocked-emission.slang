@@ -2,8 +2,6 @@
 // Verifies that InterlockedAdd / InterlockedMin / InterlockedCompareExchange
 // lower to the target's native atomic operation set.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
 
 RWStructuredBuffer<uint> outputBuffer;

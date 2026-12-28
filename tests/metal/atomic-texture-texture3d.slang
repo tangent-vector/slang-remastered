@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 
 //TEST_INPUT: RWTexture3D(format=R32Uint, size=15, content=one):name uintTexture3D

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=diag):-target dxbc -profile ps_5_0
+//TEST:SIMPLE(diag=diag):-target spirv -profile ps_5_0
 
 // Early versions of the front-end had bugs when local
 // variables were used before their definition, or

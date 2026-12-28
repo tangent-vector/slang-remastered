@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // Mutation-path: a helper that "mutates" its by-value uniform aggregate. The callee copies the

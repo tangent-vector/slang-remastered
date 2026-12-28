@@ -1,12 +1,8 @@
 // Gather with four offsets: WGSL's textureGather and Metal's gather take one offset, so component i
 // of the result is the (i0, j0) texel, component w, of a gather with offset i (the OpImageGather
 // ConstOffsets / textureGatherOffsets rule). GLSL keeps its native textureGatherOffsets.
-//TEST:SIMPLE(filecheck=WGSL): -stage compute -entry computeMain -target wgsl
-//TEST:SIMPLE(filecheck=WDOT): -stage compute -entry computeMain -target wgsl
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target wgsl-spirv-asm
-//TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal
-//TEST:SIMPLE(filecheck=GLSL): -stage compute -entry computeMain -target glsl
+//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv
 
 Texture2D<float4> colorTex;
 DepthTexture2D depthTex;

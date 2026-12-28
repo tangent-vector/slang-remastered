@@ -1,8 +1,4 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o builtin-conversions.spv -experimental-feature
-//TEST:SIMPLE: -target wgsl -entry computeMain -stage compute -o builtin-conversions.wgsl -experimental-feature
-//TEST:SIMPLE: -target metal -entry computeMain -stage compute -o builtin-conversions.metal -experimental-feature
-//TEST:SIMPLE: -target cuda -entry computeMain -stage compute -o builtin-conversions.cuda.cpp -experimental-feature
 
 // Verify representative explicit conversions between generic builtin scalar element types. The
 // matrix case also type-checks conversion of a non-default matrix layout.

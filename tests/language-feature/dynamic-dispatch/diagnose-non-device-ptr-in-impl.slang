@@ -9,7 +9,6 @@
 // in interface implementations.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -conformance "ImplGroupsharedPtr:IFoo=0" -conformance "ImplRefField:IFoo=1" -conformance "GoodImpl:IFoo=2" -conformance "GoodImplDevicePtr:IFoo=3"
-//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "ImplGroupsharedPtr:IFoo=0" -conformance "ImplRefField:IFoo=1" -conformance "GoodImpl:IFoo=2" -conformance "GoodImplDevicePtr:IFoo=3"
 
 interface IFoo
 {

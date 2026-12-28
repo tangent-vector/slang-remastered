@@ -50,7 +50,7 @@ SLANG_UNIT_TEST(geometryShader, NoRenderApi)
     globalDesc.enableGLSL = true;
     SLANG_CHECK(slang_createGlobalSession2(&globalDesc, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_DXIL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_6_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;

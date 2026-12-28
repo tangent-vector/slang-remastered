@@ -1,4 +1,4 @@
-//TEST:REFLECTION(filecheck=CHECK): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -no-codegen
+//TEST:REFLECTION(filecheck=CHECK): -target spirv -stage node -entry main -profile lib_6_8 -experimental-feature -no-codegen
 import experimental.workgraph;
 
 struct GridData

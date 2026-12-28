@@ -1,5 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -ignore-capabilities -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -ignore-capabilities -target metal -no-codegen
+//TEST:SIMPLE: -experimental-feature -ignore-capabilities -target spirv -no-codegen
 
 import slang.raytracing.portable;
 

@@ -1,6 +1,4 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry main -stage compute
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry main -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/10520
 //

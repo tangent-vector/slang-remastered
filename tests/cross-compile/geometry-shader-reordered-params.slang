@@ -15,15 +15,10 @@
 // emitted GLSL `layout(...) in;` and SPIR-V execution mode, and uses CHECK-NOT
 // to assert no *other* input topology leaks in.
 
-//TEST:SIMPLE(filecheck=TRI_GLSL): -profile sm_5_0 -stage geometry -entry mainTriangle -target glsl
 //TEST:SIMPLE(filecheck=TRI_SPIRV): -profile sm_5_0 -stage geometry -entry mainTriangle -target spirv
-//TEST:SIMPLE(filecheck=PNT_GLSL): -profile sm_5_0 -stage geometry -entry mainPoint -target glsl
 //TEST:SIMPLE(filecheck=PNT_SPIRV): -profile sm_5_0 -stage geometry -entry mainPoint -target spirv
-//TEST:SIMPLE(filecheck=LINE_GLSL): -profile sm_5_0 -stage geometry -entry mainLine -target glsl
 //TEST:SIMPLE(filecheck=LINE_SPIRV): -profile sm_5_0 -stage geometry -entry mainLine -target spirv
-//TEST:SIMPLE(filecheck=LINEADJ_GLSL): -profile sm_5_0 -stage geometry -entry mainLineAdj -target glsl
 //TEST:SIMPLE(filecheck=LINEADJ_SPIRV): -profile sm_5_0 -stage geometry -entry mainLineAdj -target spirv
-//TEST:SIMPLE(filecheck=TRIADJ_GLSL): -profile sm_5_0 -stage geometry -entry mainTriangleAdj -target glsl
 //TEST:SIMPLE(filecheck=TRIADJ_SPIRV): -profile sm_5_0 -stage geometry -entry mainTriangleAdj -target spirv
 
 struct CoarseVertex

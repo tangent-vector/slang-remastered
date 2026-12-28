@@ -1,11 +1,4 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_ARRAY):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_FOLD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
 // Checks the shape of the reference counting that the compiler produces, namely where the
 // destroy function of a class comes from, which retains and releases the ownership pass and

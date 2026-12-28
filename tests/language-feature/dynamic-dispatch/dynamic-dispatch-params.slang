@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites -conformance "FooA:IFoo=0" -conformance "FooB:IFoo=1" -conformance "BarA:IBar=0" -conformance "BarB:IBar=1" -conformance "MulCombiner:ICombiner=0" -conformance "AddCombiner:ICombiner=1"
 
 // Test for GitHub issue #9838: Dynamic Dispatch with Dynamic Dispatch Parameters
 // Interface methods that take other dynamically-typed interface parameters should work correctly.

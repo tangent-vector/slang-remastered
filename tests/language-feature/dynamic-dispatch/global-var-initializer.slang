@@ -6,9 +6,7 @@
 // below stay in the initializers in their unspecialized form, which no target can emit.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute
 
 interface IShape
 {

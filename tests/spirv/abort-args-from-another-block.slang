@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv -capability abort
 // glslang does not support the extension `GL_EXT_shader_abort` yet. Remove `no-downstream-validation` when it does.
-//TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation): -target glsl -capability abort
 
 // An argument of `abort` reaches the message when its value is computed in a basic block other
 // than the one that aborts. With a single `try`, the error is a value of the block that tests the

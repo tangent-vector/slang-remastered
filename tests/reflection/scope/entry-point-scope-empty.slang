@@ -5,7 +5,7 @@
 // with an explicit empty `"parameters": []` — the key is present, not omitted.
 // This pins the empty-scope output shape so it stays deterministic.
 
-//TEST:REFLECTION(filecheck=CHECK):-target hlsl -profile sm_5_0 -entry main -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_0 -entry main -stage compute -no-codegen
 
 [numthreads(1, 1, 1)]
 void main()

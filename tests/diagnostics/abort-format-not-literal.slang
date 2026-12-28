@@ -6,7 +6,6 @@
 // is not what this test is about.
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -capability abort
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -capability abort
 
 void doAbort(NativeString s)
 {

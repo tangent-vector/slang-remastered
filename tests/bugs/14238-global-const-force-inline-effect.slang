@@ -7,11 +7,6 @@
 // so each element call is an operand of the array. Both are read once, so each call runs once.
 // `Unused.kUnused` is never read, so its call never runs.
 
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: set counters = out ubuffer(data=[5 10], stride=4)

@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=COMPILE): -target hlsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=COMPILE): -target spirv -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -source-language hlsl -output-using-type
 // COMPILE: result code = 0

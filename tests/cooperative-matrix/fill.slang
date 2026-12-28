@@ -1,7 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-entry computeMain -Xslang -DBAB
 
-//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
 //DXIL: result code = 0
 
 // Source-output regression for shader-slang/slang#12059: the HLSL lowering of
@@ -14,7 +13,6 @@
 // default branch delegates to `fill(T(0))`), and the scalar constructor (delegates
 // to `fill`). Distinct fill values keep the three Splat sites from being merged by
 // CSE, so one SIMPLE run pins every path.
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_10 -entry checkFillPaths -DBAB
 // HLSL: = {{.*}}.Splat(
 // HLSL: = {{.*}}.Splat(
 // HLSL: = {{.*}}.Splat(

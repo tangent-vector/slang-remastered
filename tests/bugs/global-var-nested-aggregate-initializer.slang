@@ -6,8 +6,6 @@
 // The initializer of `lastInner` has that shape: an `Optional<Inner>` is a struct of an
 // `Inner` and a flag, and `none` fills the `Inner` with a placeholder value.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=CPP): -target host-cpp -entry computeMain -stage compute -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 struct Inner

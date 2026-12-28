@@ -10,8 +10,6 @@
 // The SIMPLE legs exercise the direct-emit path that ICEs pre-fix; the CPU
 // COMPARE_COMPUTE leg also validates the runtime value.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 enum XYZ : uint

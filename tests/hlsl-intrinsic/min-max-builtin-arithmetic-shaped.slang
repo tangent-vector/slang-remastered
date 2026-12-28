@@ -2,10 +2,6 @@
 // Integer matrices are not supported in WGSL.
 //TEST:SIMPLE(filecheck=CONCRETE): -target spirv-asm -entry concreteMain -stage compute
 //TEST:SIMPLE(filecheck=GENERIC): -target spirv-asm -entry genericCodegenMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry genericMatrixCodegenMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry genericMatrixCodegenMain -stage compute
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry genericMatrixCodegenMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry genericVectorCodegenMain -stage compute
 
 // Verify that min and max accept scalar, vector, and matrix operands when generic code knows only
 // that the element type belongs to the sealed builtin arithmetic domain.

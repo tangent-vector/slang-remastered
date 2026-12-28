@@ -8,7 +8,6 @@
 // their own problems with it.
 
 //TEST:SIMPLE(diag=REF):-target spirv -entry refParam -stage fragment -experimental-feature
-//TEST:SIMPLE(diag=REF):-target hlsl -entry refParam -stage fragment -experimental-feature
 //TEST:SIMPLE(diag=CONSTREF):-target spirv -entry constRefParam -stage fragment -experimental-feature
 //TEST:SIMPLE(diag=RO):-target spirv -entry readOnlyParam -stage fragment -experimental-feature
 //TEST:SIMPLE(diag=WO):-target spirv -entry writeOnlyParam -stage fragment -experimental-feature

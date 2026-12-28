@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=NO_COPY):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
 
 // The `for`-`in` loop is part of Slang 202c.

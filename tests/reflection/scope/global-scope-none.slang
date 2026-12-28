@@ -4,7 +4,7 @@
 // bind directly), no constant buffer is introduced, so the scope is unwrapped:
 // `kind: "none"`, with the resources listed as parameters.
 
-//TEST:REFLECTION(filecheck=CHECK):-target hlsl -profile sm_5_0 -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_0 -no-codegen
 
 Texture2D    gTex;
 SamplerState gSamp;

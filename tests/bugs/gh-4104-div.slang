@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=SOURCE): -stage compute -entry computeMain -target hlsl
-//TEST:SIMPLE(filecheck=SOURCE): -stage compute -entry computeMain -target glsl
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -entry computeMain -output-using-type
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer

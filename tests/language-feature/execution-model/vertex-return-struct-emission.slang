@@ -11,7 +11,6 @@
 // _createLegalVaryingVal.
 
 //TEST:SIMPLE(filecheck=CHECK_SPV):  -target spirv-asm -entry vertMain -stage vertex -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl      -entry vertMain -stage vertex
 
 struct VOut
 {

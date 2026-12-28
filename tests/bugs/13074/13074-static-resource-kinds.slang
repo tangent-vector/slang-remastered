@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry main -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=NOCACHE): -target hlsl -entry main -stage compute -validate-ir
 //TEST:SIMPLE: -target spirv -entry main -stage compute -validate-ir -o 13074-static-resource-kinds.spv
 
 //NOCACHE-NOT: cached

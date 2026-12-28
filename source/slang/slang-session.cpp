@@ -1230,6 +1230,12 @@ Expr* Linkage::parseTermString(String typeStr, Scope* scope)
 
 UInt Linkage::addTarget(CodeGenTarget target)
 {
+    // A caller must not ask for a target that the compiler does not have. The command line
+    // reports the name of such a target as unknown, and `Session::createSession` returns an
+    // error for one, so a request for one that reaches this point is a mistake of the caller.
+    //
+    SLANG_RELEASE_ASSERT(isSupportedCodeGenTarget(target));
+
     RefPtr<TargetRequest> targetReq = new TargetRequest(this, target);
 
     Index result = targets.getCount();

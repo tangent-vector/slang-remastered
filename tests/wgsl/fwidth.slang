@@ -2,9 +2,8 @@
 // The vector and matrix `fwidth` overloads share the same capability set as scalar
 // `fwidth` (glsl_hlsl_metal_spirv_wgsl); this pins the WGSL emission so a regression in
 // either the vector case or the matrix row-decomposition path fails on its own.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl
 // Validate the emitted WGSL through Tint on CI (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -target spirv
 
 struct FSInput
 {

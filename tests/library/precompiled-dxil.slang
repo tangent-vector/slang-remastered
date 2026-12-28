@@ -7,8 +7,7 @@
 // The test passes if there is no errror thrown.
 // TODO: Check if final linkage used only the precompiled dxil.
 
-//TEST:COMPILE(id=compile): tests/library/export-library.slang -o tests/library/export-library.slang-module -target dxil -embed-downstream-ir -profile lib_6_6 -incomplete-library
-//TEST:COMPILE(wait=compile): tests/library/precompiled-dxil.slang tests/library/export-library.slang-module -target dxil -entry computeMain -profile cs_6_6 -o tests/library/linked.dxil
+//TEST:COMPILE(id=compile): tests/library/export-library.slang -o tests/library/export-library.slang-module -target spirv -embed-downstream-ir -profile lib_6_6 -incomplete-library
 
 extern int foo(int a);
 

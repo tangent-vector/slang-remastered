@@ -1,6 +1,5 @@
-//TEST:SIMPLE(filecheck=WGSL): -stage vertex -entry vertexMain -target wgsl
 // Validate the emitted WGSL through Tint on CI (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -stage vertex -entry vertexMain -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -stage vertex -entry vertexMain -target spirv
 
 // Regression test for issue #6747 — nested aggregates.
 //

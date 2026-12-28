@@ -1,8 +1,7 @@
 // The fine and coarse derivatives map to WGSL's dpdxFine/dpdyFine/dpdxCoarse/dpdyCoarse and
 // fwidthFine/fwidthCoarse (core WGSL), and clip() to a conditional discard.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -target spirv
 
 struct FSInput
 {

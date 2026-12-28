@@ -1,6 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g1
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g2
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g3
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -Xslang -g2
 
 // Test that debug information does not keep a copy of a whole value that the program reads only

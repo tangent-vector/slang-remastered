@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):
 
 // METAL: (matrix<float,int(4),int(4)>{{.*}}(0) -

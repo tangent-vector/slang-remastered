@@ -1,7 +1,4 @@
 //TEST:REFLECTION(filecheck=CHECK_REFLECTION):-target spirv -stage compute -entry computeMain
-//TEST:REFLECTION(filecheck=CHECK_REFLECTION):-target hlsl -stage compute -entry computeMain -profile sm_6_6
-//TEST:REFLECTION(filecheck=CHECK_REFLECTION):-target glsl -stage compute -entry computeMain
-//TEST:REFLECTION(filecheck=CHECK_REFLECTION):-target wgsl -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK_RUNTIME):-output-using-type
 
 // Test that DescriptorHandle<T> in a structured buffer is correctly reflected

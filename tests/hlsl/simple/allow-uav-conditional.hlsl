@@ -1,5 +1,11 @@
-//TEST:COMPARE_HLSL: -profile cs_5_0
-//TEST:COMPARE_HLSL: -profile cs_5_0 -verify-debug-serial-ir
+//TEST:SIMPLE(filecheck=SPIRV0):-profile cs_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV0: OpEntryPoint
+// SPIRV0-DAG: OpDecorate %gBuffer Binding 0
+// SPIRV0-DAG: OpDecorate %gBuffer DescriptorSet 0
+//TEST:SIMPLE(filecheck=SPIRV1):-profile cs_5_0 -verify-debug-serial-ir -D __SLANG__ -target spirv-asm
+// SPIRV1: OpEntryPoint
+// SPIRV1-DAG: OpDecorate %gBuffer Binding 0
+// SPIRV1-DAG: OpDecorate %gBuffer DescriptorSet 0
 
 // Check output for `[allow_uav_conditional]`
 

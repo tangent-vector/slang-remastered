@@ -1,18 +1,9 @@
 // A fragment shader's non-struct return value keeps its system-value semantic: SV_Depth and the
 // conservative-depth forms write depth, SV_Coverage writes the sample mask, and SV_TargetN writes
 // render target N (it used to be render target 0 for all of them).
-//TEST:SIMPLE(filecheck=DEPTH): -target wgsl -stage fragment -entry depthMain
-//TEST:SIMPLE(filecheck=GE): -target wgsl -stage fragment -entry depthGreaterMain
-//TEST:SIMPLE(filecheck=LE): -target wgsl -stage fragment -entry depthLessMain
-//TEST:SIMPLE(filecheck=COV): -target wgsl -stage fragment -entry coverageMain
-//TEST:SIMPLE(filecheck=T1): -target wgsl -stage fragment -entry target1Main
-//TEST:SIMPLE(filecheck=T0): -target wgsl -stage fragment -entry target0Main
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage fragment -entry depthGreaterMain
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage fragment -entry target1Main
-//TEST:SIMPLE(filecheck=MTL-DEPTH): -target metal -stage fragment -entry depthMain
-//TEST:SIMPLE(filecheck=MTL-GE): -target metal -stage fragment -entry depthGreaterMain
-//TEST:SIMPLE(filecheck=MTL-T1): -target metal -stage fragment -entry target1Main
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage fragment -entry depthGreaterMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage fragment -entry target1Main
 
 // SPV: OpEntryPoint
 

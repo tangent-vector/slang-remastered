@@ -1,6 +1,4 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
 // Checks how the IR types a class. The `class` instruction declares the data of one instance,
 // which lives on the heap, and every value that refers to an instance has the type `ClassRef`

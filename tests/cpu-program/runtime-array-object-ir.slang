@@ -1,8 +1,4 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir -experimental-feature
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
-//TEST:SIMPLE(filecheck=IR_INT):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -experimental-feature
-//TEST:SIMPLE(filecheck=CPP_DESTROY):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
 // Checks the instructions that the compiler generates for `RuntimeArrayObject<T>`: what lowering
 // emits for its members, the destroy function that the ownership pass generates for each element

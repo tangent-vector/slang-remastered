@@ -2,7 +2,7 @@
 // has a size can still hold a value that has no packing, such as an atomic value, and
 // `lowerReinterpret` reports such a type in the same way as dynamic dispatch does.
 
-//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 struct Counter
 {

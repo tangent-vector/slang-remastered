@@ -8,8 +8,6 @@
 // negative value left (undefined before C++20).
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -line-directive-mode none -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 
 // The `uint3` shift amount keeps its type, and the `int` scalar is splat to `int3` rather than to
 // the amount's type `uint3`.

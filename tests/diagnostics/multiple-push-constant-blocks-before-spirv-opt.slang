@@ -13,7 +13,6 @@
 
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -O0
-//TEST:SIMPLE(diag=CHECK):-target glsl -entry main -stage compute
 
 struct PC
 {

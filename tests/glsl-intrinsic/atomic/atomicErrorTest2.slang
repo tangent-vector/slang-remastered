@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl-intrinsic/atomic/atomicErrorTest2.slang -stage compute -entry computeMain -target glsl -DTARGET_GLSL
 //TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl-intrinsic/atomic/atomicErrorTest2.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -DTARGET_SPIRV
 #version 430
 

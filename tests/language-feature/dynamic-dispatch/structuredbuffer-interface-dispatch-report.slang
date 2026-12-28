@@ -2,7 +2,7 @@
 // dispatch sites when dynamic dispatch occurs through buffer element
 // access (StructuredBuffer<IFoo> and RWStructuredBuffer<IFoo>).
 
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
+//TEST:SIMPLE(filecheck=REPORT):-target spirv -stage compute -entry computeMain -report-dynamic-dispatch-sites -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
 
 [anyValueSize(8)]
 interface IFoo

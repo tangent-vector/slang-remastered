@@ -1,11 +1,4 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
-//TEST:SIMPLE(filecheck=WGSL-SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=ATOMIC-RESULT): -compute -output-using-type
 
 // Unsized buffers retain native resources where the target provides them. On CUDA and CPU,

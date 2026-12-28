@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);

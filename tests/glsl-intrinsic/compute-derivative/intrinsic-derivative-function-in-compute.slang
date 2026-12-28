@@ -1,11 +1,9 @@
 #version 450 core
 #extension GL_EXT_texture_shadow_lod : enable
 
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL_QUAD_C): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage compute -entry computeMain -target glsl -DCOMPUTE -DQUAD -capability GL_NV_compute_shader_derivatives
 // CHECK_GLSL_QUAD_C: GL_NV_compute_shader_derivatives
 // CHECK_GLSL_QUAD_C: layout(derivative_group_quadsNV)
 
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL_LINEAR_C): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage compute -entry computeMain -target glsl -DCOMPUTE -DLINEAR -capability GL_NV_compute_shader_derivatives
 // CHECK_GLSL_LINEAR_C: GL_NV_compute_shader_derivatives
 // CHECK_GLSL_LINEAR_C: layout(derivative_group_linearNV)
 
@@ -21,10 +19,8 @@
 // CHECK_SPV_LINEAR_C: "SPV_KHR_compute_shader_derivatives"
 // CHECK_SPV_LINEAR_C-NOT: "SPV_KHR_compute_shader_derivatives"
 
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL_C,exit-code=2): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage compute -entry computeMain -target hlsl -DCOMPUTE
 // CHECK_HLSL_C: error[E41400]:
 
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL_F): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target glsl
 // CHECK_GLSL_F-NOT: GL_NV_compute_shader_derivatives
 
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV_QUAD_F): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target spirv -DQUAD
@@ -35,12 +31,10 @@
 // CHECK_SPV_LINEAR_F-NOT: DerivativeGroupLinear{{NV|KHR}}
 // CHECK_SPV_LINEAR_F-NOT: "SPV_KHR_compute_shader_derivatives"
 
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL_QUAD_F): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target glsl
 // CHECK_GLSL_QUAD_F-NOT: GL_NV_compute_shader_derivatives
 // CHECK_GLSL_QUAD_F-NOT: layout(derivative_group_quadsNV)
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3013: 'GetDimensions': no matching 4 parameter intrinsic method
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL_F,no-downstream-validation): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target hlsl
 // CHECK_HLSL_F: computeMain(
 
 buffer MyBlockName

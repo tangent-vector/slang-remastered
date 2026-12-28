@@ -3,7 +3,6 @@
 // Case 2: SV_GroupID (compute-only) used as input in a fragment shader.
 
 //TEST:SIMPLE(diag=CHECK1):-target spirv -entry computeMain
-//TEST:SIMPLE(diag=CHECK2):-target hlsl -entry fragMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

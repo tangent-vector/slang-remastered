@@ -7,7 +7,6 @@
 // is not specialized away by the compiler.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites -conformance "ProcessorA:IProcessor=0" -conformance "ProcessorB:IProcessor=1"
 
 interface IHandler
 {

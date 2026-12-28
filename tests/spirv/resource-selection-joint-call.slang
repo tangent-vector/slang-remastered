@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=CALL): -target spirv-asm -stage fragment -entry assignedTogether -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=COUNT): -target spirv-asm -stage fragment -entry assignedTogether -O0
-//TEST:SIMPLE(filecheck=CALL-GLSL): -target glsl -stage fragment -entry assignedTogether -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=DIRECT): -target spirv-asm -stage fragment -entry sampledDirectly -O0 -validate-ir -validate-ir-detailed
 
 // Resources that are chosen together need one branch, not one branch per resource.

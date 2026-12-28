@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv -entry main -stage vertex
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -entry main -stage vertex
 
 // CHECK_SPIRV: OpEntryPoint
 // CHECK_SPIRV: OpVariable {{.*}} Input {{.*}} Location 0

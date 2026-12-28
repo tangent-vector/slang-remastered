@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK_GENERIC): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DGENERIC
+//TEST:SIMPLE(diag=CHECK_GENERIC): -target spirv -stage node -entry main -profile lib_6_8 -experimental-feature -DGENERIC
 import experimental.workgraph;
 
 struct Record

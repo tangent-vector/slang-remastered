@@ -1,7 +1,7 @@
 // mutating-method-on-rvalue.slang
 
-//TEST:SIMPLE(diag=diag):-target hlsl -entry main
-//TEST:SIMPLE_EX(diag=diag): -lang hlsl tests/diagnostics/methods/mutating-method-on-rvalue.slang -target hlsl -entry main
+//TEST:SIMPLE(diag=diag):-target spirv -entry main
+//TEST:SIMPLE_EX(diag=diag): -lang hlsl tests/diagnostics/methods/mutating-method-on-rvalue.slang -target spirv -entry main
 
 struct Counter
 {

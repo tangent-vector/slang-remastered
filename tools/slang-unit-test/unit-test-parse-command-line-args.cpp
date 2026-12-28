@@ -36,9 +36,9 @@ struct ParseCommandLineArgsTestContext
             "-profile",
             "sm_5_0",
             "-target",
-            "dxil",
+            "spirv-asm",
             "-o",
-            "out2.dxil",
+            "out2.spv-asm",
             "-profile",
             "sm_6_0",
             "--",
@@ -104,10 +104,10 @@ struct ParseCommandLineArgsTestContext
         if (profileOption0->value.intValue0 != static_cast<int32_t>(profile_sm_5_0))
             return SLANG_FAIL;
 
-        // Verify second target is DXIL with sm_6_0
+        // Verify second target is SPIR-V assembly with sm_6_0
         const auto& target1 = sessionDesc.targets[1];
-        SLANG_CHECK(target1.format == SLANG_DXIL);
-        if (target1.format != SLANG_DXIL)
+        SLANG_CHECK(target1.format == SLANG_SPIRV_ASM);
+        if (target1.format != SLANG_SPIRV_ASM)
             return SLANG_FAIL;
 
         auto profile_sm_6_0 = slangSession->findProfile("sm_6_0");
@@ -206,34 +206,35 @@ SLANG_UNIT_TEST(parseCommandLineArgsReportsParseErrors, NoRenderApi)
 
     // These errors are reported after all arguments have been read, at the end of the parse.
     const char* optionBeforeTargets[] =
-        {"-floating-point-mode", "precise", "-target", "hlsl", "-target", "spirv"};
+        {"-floating-point-mode", "precise", "-target", "spirv-asm", "-target", "spirv"};
     checkParseFails(globalSession, SLANG_COUNT_OF(optionBeforeTargets), optionBeforeTargets);
 
-    const char* duplicateTarget[] = {"-target", "spirv", "-target", "hlsl", "-target", "spirv"};
+    const char* duplicateTarget[] =
+        {"-target", "spirv", "-target", "spirv-asm", "-target", "spirv"};
     checkParseFails(globalSession, SLANG_COUNT_OF(duplicateTarget), duplicateTarget);
 
     const char* conflictingTargetProfiles[] =
-        {"-target", "dxil", "-profile", "sm_6_0", "-profile", "sm_6_5"};
+        {"-target", "spirv-asm", "-profile", "sm_6_0", "-profile", "sm_6_5"};
     checkParseFails(
         globalSession,
         SLANG_COUNT_OF(conflictingTargetProfiles),
         conflictingTargetProfiles);
 
     const char* profileBeforeTargets[] =
-        {"-profile", "sm_5_0", "-target", "dxbc", "-profile", "glsl_450", "-target", "spirv"};
+        {"-profile", "sm_5_0", "-target", "spirv-asm", "-profile", "glsl_450", "-target", "spirv"};
     checkParseFails(globalSession, SLANG_COUNT_OF(profileBeforeTargets), profileBeforeTargets);
 
     // A session description rejects every target option given before several targets, since
     // it applies to none of them (E00045).
     const char* wholeProgramBeforeTargets[] =
-        {"-whole-program", "-target", "hlsl", "-target", "spirv"};
+        {"-whole-program", "-target", "spirv-asm", "-target", "spirv"};
     checkParseFails(
         globalSession,
         SLANG_COUNT_OF(wholeProgramBeforeTargets),
         wholeProgramBeforeTargets);
 
     const char* capabilityBeforeTargets[] =
-        {"-capability", "spirv_1_5", "-target", "spirv", "-target", "hlsl"};
+        {"-capability", "spirv_1_5", "-target", "spirv", "-target", "spirv-asm"};
     checkParseFails(
         globalSession,
         SLANG_COUNT_OF(capabilityBeforeTargets),
@@ -449,7 +450,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsAcceptsStageProfileWithoutEntryPoint, NoRend
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
 
-    const char* argv[] = {"-target", "dxil", "-profile", "cs_6_0"};
+    const char* argv[] = {"-target", "spirv-asm", "-profile", "cs_6_0"};
     slang::SessionDesc sessionDesc{};
     ComPtr<ISlangUnknown> allocation;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->parseCommandLineArguments(
@@ -458,7 +459,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsAcceptsStageProfileWithoutEntryPoint, NoRend
         &sessionDesc,
         allocation.writeRef())));
     SLANG_CHECK_ABORT(sessionDesc.targetCount == 1);
-    SLANG_CHECK(sessionDesc.targets[0].format == SLANG_DXIL);
+    SLANG_CHECK(sessionDesc.targets[0].format == SLANG_SPIRV_ASM);
     SLANG_CHECK(sessionDesc.targets[0].profile == globalSession->findProfile("sm_6_0"));
 
     ComPtr<slang::ISession> session;
@@ -482,7 +483,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsStageProfileKeepsOtherStagesUsable, NoRender
         void computeMain(uint3 id : SV_DispatchThreadID) { outputBuffer[id.x] = 1.0f; }
     )";
 
-    const char* argv[] = {"-target", "hlsl", "-profile", "ps_5_0"};
+    const char* argv[] = {"-target", "spirv-asm", "-profile", "ps_5_0"};
     slang::SessionDesc sessionDesc;
     ComPtr<ISlangUnknown> allocation;
     parseSessionDesc(globalSession, SLANG_COUNT_OF(argv), argv, sessionDesc, allocation);
@@ -490,7 +491,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsStageProfileKeepsOtherStagesUsable, NoRender
     SLANG_CHECK(sessionDesc.targets[0].profile == globalSession->findProfile("sm_5_0"));
 
     const String code = generateCodeWithSession(globalSession, sessionDesc, source, true);
-    SLANG_CHECK(code.getUnownedSlice().indexOf(toSlice("[numthreads(1, 1, 1)]")) >= 0);
+    SLANG_CHECK(code.getUnownedSlice().indexOf(toSlice("LocalSize 1 1 1")) >= 0);
 }
 
 // A session target's version-only profile keeps the explicit capabilities, from `-capability` or
@@ -612,22 +613,23 @@ SLANG_UNIT_TEST(parseCommandLineArgsIgnoresCompileOptions, NoRenderApi)
 }
 
 // Output paths only infer a target when no `-target` is given, and are not retained. An explicit
-// `-target hlsl` with a `.spv` output gives a session whose only target generates HLSL.
+// `-target spirv-asm` with a `.spv` output gives a session whose only target generates SPIR-V
+// assembly.
 SLANG_UNIT_TEST(parseCommandLineArgsOutputPathOnlyInfersTarget, NoRenderApi)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
 
-    const char* argv[] = {"-target", "hlsl", "-o", "foo.spv"};
+    const char* argv[] = {"-target", "spirv-asm", "-o", "foo.spv"};
     slang::SessionDesc sessionDesc;
     ComPtr<ISlangUnknown> allocation;
     parseSessionDesc(globalSession, SLANG_COUNT_OF(argv), argv, sessionDesc, allocation);
     SLANG_CHECK_ABORT(sessionDesc.targetCount == 1);
-    SLANG_CHECK(sessionDesc.targets[0].format == SLANG_HLSL);
+    SLANG_CHECK(sessionDesc.targets[0].format == SLANG_SPIRV_ASM);
     SLANG_CHECK(!hasWholeProgramOption(sessionDesc.targets[0]));
 
     const String code =
         generateCodeWithSession(globalSession, sessionDesc, kComputeShaderSource, true);
-    SLANG_CHECK(code.getUnownedSlice().indexOf(toSlice("[numthreads(1, 1, 1)]")) >= 0);
+    SLANG_CHECK(code.getUnownedSlice().indexOf(toSlice("LocalSize 1 1 1")) >= 0);
 }
 
 // `-o x.spv` and `-target spirv` give the same target configuration, and neither selects
@@ -694,48 +696,6 @@ SLANG_UNIT_TEST(parseCommandLineArgsOutputPathDoesNotSelectWholeProgram, NoRende
     SLANG_CHECK(hasWholeProgramOption(wholeProgramDesc.targets[0]));
 }
 
-// An explicit `-whole-program` reaches code generation: an HLSL library target emits an exported
-// function with `export` only in whole-program mode.
-SLANG_UNIT_TEST(parseCommandLineArgsWholeProgramReachesCodeGeneration, NoRenderApi)
-{
-    slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
-
-    const char* source = R"(
-        export float scaleValue(float x)
-        {
-            return (x + 1.25f) * 0.8125f;
-        }
-    )";
-
-    const char* libraryArgv[] = {"-target", "hlsl", "-profile", "lib_6_6"};
-    slang::SessionDesc libraryDesc;
-    ComPtr<ISlangUnknown> libraryAllocation;
-    parseSessionDesc(
-        globalSession,
-        SLANG_COUNT_OF(libraryArgv),
-        libraryArgv,
-        libraryDesc,
-        libraryAllocation);
-
-    const char* wholeProgramArgv[] = {"-target", "hlsl", "-profile", "lib_6_6", "-whole-program"};
-    slang::SessionDesc wholeProgramDesc;
-    ComPtr<ISlangUnknown> wholeProgramAllocation;
-    parseSessionDesc(
-        globalSession,
-        SLANG_COUNT_OF(wholeProgramArgv),
-        wholeProgramArgv,
-        wholeProgramDesc,
-        wholeProgramAllocation);
-
-    const String libraryCode = generateCodeWithSession(globalSession, libraryDesc, source, false);
-    const String wholeProgramCode =
-        generateCodeWithSession(globalSession, wholeProgramDesc, source, false);
-    SLANG_CHECK_ABORT(libraryCode.getLength() != 0);
-    SLANG_CHECK_ABORT(wholeProgramCode.getLength() != 0);
-    SLANG_CHECK(libraryCode.getUnownedSlice().indexOf(toSlice("export")) < 0);
-    SLANG_CHECK(wholeProgramCode.getUnownedSlice().indexOf(toSlice("export")) >= 0);
-}
-
 SLANG_ALLOW_DEPRECATED_BEGIN
 
 // Return the SPIR-V assembly for `kComputeShaderSource` from a compile request that parses `argv`
@@ -781,7 +741,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsCompileRequestKeepsCompileChecks, NoRenderAp
     {
         ComPtr<slang::ICompileRequest> request;
         SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->createCompileRequest(request.writeRef())));
-        const char* argv[] = {"-target", "dxil", "-profile", "cs_6_0"};
+        const char* argv[] = {"-target", "spirv-asm", "-profile", "cs_6_0"};
         SLANG_CHECK(SLANG_FAILED(request->processCommandLineArguments(argv, SLANG_COUNT_OF(argv))));
         UnownedStringSlice diagnostics(request->getDiagnosticOutput());
         SLANG_CHECK(diagnostics.indexOf(toSlice("E00033")) >= 0);
@@ -793,7 +753,7 @@ SLANG_UNIT_TEST(parseCommandLineArgsCompileRequestKeepsCompileChecks, NoRenderAp
         // command lines.
         ComPtr<slang::ICompileRequest> request;
         SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->createCompileRequest(request.writeRef())));
-        const char* argv[] = {"-whole-program", "-target", "hlsl", "-target", "spirv"};
+        const char* argv[] = {"-whole-program", "-target", "spirv-asm", "-target", "spirv"};
         SLANG_CHECK(
             SLANG_SUCCEEDED(request->processCommandLineArguments(argv, SLANG_COUNT_OF(argv))));
     }

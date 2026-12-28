@@ -2,16 +2,7 @@
 // D3D hit and miss shaders independently to verify their required payload parameters are also
 // preserved. The input-only hit attributes remain ordinary structs without payload qualifiers.
 
-//TEST:SIMPLE(filecheck=HLSL_CALLER): -stage raygeneration -entry rgen -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_CALLEE): -stage miss -entry missMain -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_HIT): -stage closesthit -entry closestHitMain -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_HIT): -stage anyhit -entry anyHitMain -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry rgen -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage miss -entry missMain -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage closesthit -entry closestHitMain -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage anyhit -entry anyHitMain -target dxil -profile sm_6_7 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry rgen -target spirv -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry rgen -target glsl -validate-ir
 
 RaytracingAccelerationStructure scene;
 

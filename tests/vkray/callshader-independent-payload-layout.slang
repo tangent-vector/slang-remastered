@@ -3,18 +3,6 @@
 // Empty, a caller that only calls with Data, and a separately compiled callable receiving Data.
 // Exercise both CallShader and TraceRay uses of Empty to cover sharing across payload roles.
 
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry caller -target hlsl -profile sm_6_7 -DEMPTY_PAYLOAD_USE=1 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry caller -target hlsl -profile sm_6_7 -DEMPTY_PAYLOAD_USE=0 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry caller -target hlsl -profile sm_6_7 -DEMPTY_PAYLOAD_USE=2 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL): -stage callable -entry callee -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry caller -target dxil -profile sm_6_7 -DEMPTY_PAYLOAD_USE=1 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry caller -target dxil -profile sm_6_7 -DEMPTY_PAYLOAD_USE=0 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry caller -target dxil -profile sm_6_7 -DEMPTY_PAYLOAD_USE=2 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage callable -entry callee -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry caller -target glsl -DEMPTY_PAYLOAD_USE=1 -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry caller -target glsl -DEMPTY_PAYLOAD_USE=0 -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry caller -target glsl -DEMPTY_PAYLOAD_USE=2 -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage callable -entry callee -target glsl -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry caller -target spirv -DEMPTY_PAYLOAD_USE=1 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry caller -target spirv -DEMPTY_PAYLOAD_USE=0 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry caller -target spirv -DEMPTY_PAYLOAD_USE=2 -validate-ir

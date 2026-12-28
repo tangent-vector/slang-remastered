@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -emit-spirv-via-glsl -stage compute -entry computeMain
 
 // Loading a whole struct that has an int matrix member makes the buffer lowering copy the storage

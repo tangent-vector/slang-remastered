@@ -2,7 +2,6 @@
 // variable: the variable keeps a constant initializer, and the target code has no branch, no
 // select and no function that computes the initial value.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 

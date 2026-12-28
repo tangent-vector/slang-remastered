@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // Generic compound types (Tuple, Optional) are checked recursively for
 // interface members, just like structs and arrays. If any type argument

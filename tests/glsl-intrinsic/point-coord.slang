@@ -1,6 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -entry main -stage fragment -target spirv
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -entry main -stage fragment -target glsl
-//TEST:SIMPLE(filecheck=CHECK_METAL): -entry main -stage fragment -target metal
 
 #version 460
 

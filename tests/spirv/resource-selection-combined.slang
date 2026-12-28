@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=PRECOMBINED): -target spirv-asm -stage fragment -entry precombined -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=PRECOMBINED): -target spirv-asm -stage fragment -entry precombined -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry precombined -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=MIXED): -target spirv-asm -stage fragment -entry mixed -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=MIXED): -target spirv-asm -stage fragment -entry mixed -validate-ir -validate-ir-detailed -O1
 //TEST:SIMPLE(filecheck=PROJECTED): -target spirv-asm -stage fragment -entry projected -O0 -validate-ir -validate-ir-detailed

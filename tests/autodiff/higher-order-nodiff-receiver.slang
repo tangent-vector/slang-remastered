@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -validate-ir
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=NUMERIC): -output-using-type
 
 // CUDA: __global__ void computeMain(

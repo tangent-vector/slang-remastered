@@ -22,7 +22,6 @@
 // so the emitted stores pin the values (a wrong ordinal or a truncated tag would
 // change them). (COMPARE_COMPUTE is not usable here: its module-load path leaves
 // the translation unit's `sourceLanguage` non-HLSL, so the gate would not fire.)
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -unscoped-enum
 
 // Negative 1: HLSL dialect but no `-unscoped-enum` -> the plain enum stays
 // scoped (no `UnscopedEnumAttribute`), so each implicit enum->scalar is rejected.

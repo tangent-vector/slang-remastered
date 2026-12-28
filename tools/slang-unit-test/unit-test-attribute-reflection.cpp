@@ -39,7 +39,7 @@ SLANG_UNIT_TEST(attributeReflection, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -97,7 +97,7 @@ SLANG_UNIT_TEST(rootSignatureAttributeReflection, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_6_6");
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;

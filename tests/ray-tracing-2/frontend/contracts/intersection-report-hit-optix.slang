@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -entry Intersection -stage intersection -target cuda -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry Intersection -stage intersection -target spirv -no-codegen
 
 // Adapter synthesis is outside this frontend slice. Successful checking for the CUDA target proves
 // that both structural `reportHit` overloads resolve for an OptiX intersection stage. Target tests

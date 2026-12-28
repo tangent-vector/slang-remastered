@@ -1,7 +1,7 @@
 // Verify that floating-point cooperative vectors compose the base fractional, elementary,
 // component-wise ordering, and real-ordering capabilities.
 
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -experimental-feature -o cooperative-vector-floating-point.cpp
+//TEST:SIMPLE: -target spirv -entry computeMain -stage compute -experimental-feature -o cooperative-vector-floating-point.cpp
 
 import slang.numerics;
 

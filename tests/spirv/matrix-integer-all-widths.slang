@@ -5,7 +5,6 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // CHECK-NOT: {{error\[E[0-9]+\]}}

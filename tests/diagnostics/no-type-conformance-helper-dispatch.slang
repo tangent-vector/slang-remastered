@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // A dynamic dispatch on an empty-existential local (`IFoo f = {}`, zero
 // conformances) inside a helper reachable from the entry point must report the

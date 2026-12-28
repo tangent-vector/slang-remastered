@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target dxil -entry computeMain -profile cs_6_3 -line-directive-mode none -source-embed-style u64 -source-embed-name hello64 
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -profile cs_6_3 -line-directive-mode none -source-embed-style u64 -source-embed-name hello64 
 
 // CHECK: const uint64_t hello64[] = 
 // CHECK: const size_t hello64_sizeInBytes =

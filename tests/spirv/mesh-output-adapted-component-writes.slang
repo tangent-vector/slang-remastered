@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry meshMain -stage mesh
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry meshMain -stage mesh
 
 // A float3 mesh SV_Position maps to the float4 gl_Position built-in. Check which lanes
 // change for scalar, swizzled, and dynamically indexed writes.

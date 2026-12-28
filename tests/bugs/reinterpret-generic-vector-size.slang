@@ -4,10 +4,7 @@
 // size as unresolved instead of dereferencing the non-literal count as an
 // integer.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry computeMain -stage compute -conformance "Impl:IReinterpreter=1"
-//TEST:SIMPLE(filecheck=CHECK_DXIL): -target dxil -profile cs_6_0 -entry computeMain -conformance "Impl:IReinterpreter=1"
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -entry computeMain -stage compute -conformance "Impl:IReinterpreter=1"
-//TEST:SIMPLE(filecheck=CHECK_CUDA): -target cuda -entry computeMain -stage compute -conformance "Impl:IReinterpreter=1"
 
 RWStructuredBuffer<float> outputBuffer;
 

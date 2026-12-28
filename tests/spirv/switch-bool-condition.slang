@@ -3,7 +3,6 @@
 // condition must be legalized to an integer switch before Khronos emit.
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry computeMain
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 

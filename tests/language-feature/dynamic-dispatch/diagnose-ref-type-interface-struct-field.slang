@@ -4,11 +4,6 @@
 // there is no stable storage address to reference across struct copies.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target cuda -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target wgsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain
 
 [anyValueSize(16)]
 interface IFoo

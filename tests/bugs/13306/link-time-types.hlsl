@@ -1,5 +1,4 @@
 //TEST:COMPILE: tests/bugs/13306/link-time-types.hlsl -Gec -no-codegen
-//TEST:COMPILE: tests/bugs/13306/link-time-types.hlsl -Gec -target hlsl -entry main -validate-ir -DRESOLVE_DEFAULT_ALIAS
 //TEST:COMPILE: tests/bugs/13306/link-time-types.hlsl -Gec -target spirv -entry main -validate-ir -DRESOLVE_DEFAULT_ALIAS
 
 // The linker can replace `Alias` or `External` with another definition. Semantic checking

@@ -1,7 +1,25 @@
 // unbounded-arrays.hlsl
 
-//TEST:COMPARE_HLSL:-profile cs_5_1 -entry main
-//TEST:REFLECTION:-profile cs_5_1 -target hlsl -no-codegen -D__SLANG__
+//TEST:SIMPLE(filecheck=SPIRV):-profile cs_5_1 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %data Binding 6
+// SPIRV-DAG: OpDecorate %data DescriptorSet 0
+// SPIRV-DAG: OpDecorate %aa Binding 3
+// SPIRV-DAG: OpDecorate %aa DescriptorSet 0
+// SPIRV-DAG: OpDecorate %bb Binding 2
+// SPIRV-DAG: OpDecorate %bb DescriptorSet 0
+// SPIRV-DAG: OpDecorate %b0 Binding 0
+// SPIRV-DAG: OpDecorate %b0 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %b1 Binding 1
+// SPIRV-DAG: OpDecorate %b1 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %cc Binding 1
+// SPIRV-DAG: OpDecorate %cc DescriptorSet 1
+// SPIRV-DAG: OpDecorate %c0 Binding 0
+// SPIRV-DAG: OpDecorate %c0 DescriptorSet 1
+// SPIRV-DAG: OpDecorate %ee_s Binding 5
+// SPIRV-DAG: OpDecorate %ee_s DescriptorSet 0
+// SPIRV-DAG: OpDecorate %ee_t Binding 4
+// SPIRV-DAG: OpDecorate %ee_t DescriptorSet 0
 
 //
 // This test is trying to make sure that we correctly compute

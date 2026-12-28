@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile sm_6_10 -entry main -stage compute -DSCALAR=half
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile sm_6_10 -entry main -stage compute -DSCALAR=float
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -profile sm_6_10 -entry main -stage compute -DSCALAR=half
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -profile sm_6_10 -entry main -stage compute -DSCALAR=float
 

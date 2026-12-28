@@ -373,9 +373,8 @@ SLANG_UNIT_TEST(entryPointCallsiteFixDoesNotRewriteCallArguments, NoRenderApi)
 // Slang permits an explicit cast to remove the read-only restriction from a `__constref` parameter.
 // After validation removes the temporary `AssumeAddress` instruction, the IR contains a store
 // directly through a `BorrowIn` parameter.
-// `tests/bugs/13074/13074-static-resource-constref-write.slang` covers that producer path. We build
-// the same IR shape directly to check the pass's interprocedural effect classification: the caller
-// needs an `inout` parameter so the write returns to its caller.
+// We build that IR shape directly to check the pass's interprocedural effect classification: the
+// caller needs an `inout` parameter so the write returns to its caller.
 SLANG_UNIT_TEST(resourceGlobalLegalizationAccountsForWritesThroughBorrowInParameters, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);

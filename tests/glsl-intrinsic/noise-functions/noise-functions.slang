@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(diag=CHECK,exit-code=0,non-exhaustive): -lang glsl tests/glsl-intrinsic/noise-functions/noise-functions.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(diag=CHECK,exit-code=0,non-exhaustive): -lang glsl tests/glsl-intrinsic/noise-functions/noise-functions.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
 #version 460
 

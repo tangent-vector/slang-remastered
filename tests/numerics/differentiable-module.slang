@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -experimental-feature -o differentiable-module.hlsl
+//TEST:SIMPLE: -target spirv -entry computeMain -stage compute -experimental-feature -o differentiable-module.hlsl
 
 import slang.numerics.differentiable;
 

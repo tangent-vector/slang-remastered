@@ -1,7 +1,6 @@
 // Regression for shader-slang/slang#12990: an explicit `row_major` on an array-of-matrix
 // cbuffer member is honored.
 
-//TEST:REFLECTION(filecheck=REFLECT):-profile cs_6_0 -target hlsl -no-codegen -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -profile cs_6_0 -entry main -matrix-layout-column-major
 
 cbuffer Params

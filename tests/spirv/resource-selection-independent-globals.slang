@@ -1,9 +1,7 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage fragment -entry main -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage fragment -entry main -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=CONDITION0): -target spirv-asm -stage fragment -entry main -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=CONDITION1): -target spirv-asm -stage fragment -entry main -O1 -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=GLSL_STORAGE): -target glsl -stage fragment -entry main -validate-ir -validate-ir-detailed
 
 // This is the example from issue #14101. Each conditional selects an independently declared
 // binding. We require conditional branches whose `SampleLevel` and `Load` operations refer directly

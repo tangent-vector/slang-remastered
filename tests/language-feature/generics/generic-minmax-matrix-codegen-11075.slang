@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
 
 // Regression test for shader-slang/slang#11075: HLSL has a native matrix `min`/`max`, and a generic

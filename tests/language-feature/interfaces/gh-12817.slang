@@ -5,9 +5,7 @@
 // the key were a method's requirement value. Two equality constraints therefore collided under
 // an empty mangled name when a generic conformance was linked.
 
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -conformance "ScalarValue:IScalar=0" -o gh-12817.hlsl
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -conformance "ScalarValue:IScalar=0" -o gh-12817.spv
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -conformance "ScalarValue:IScalar=0" -o gh-12817.cpp
 //TEST:INTERPRET(filecheck=CHECK): -entry interpretMain
 
 interface IShaped

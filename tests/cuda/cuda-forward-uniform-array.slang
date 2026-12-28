@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // A uniform array passed to a helper that takes it by borrow is passed by address, and Slang

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target cpp -std 202c
+//TEST:SIMPLE(diag=CHECK):-target spirv -std 202c
 
 // Checks the errors of the loop `for (x in sequence)`. The loop requires that the type of the
 // sequence conforms to `IEnumerable<T>` for exactly one `T`, and it reports a sequence of

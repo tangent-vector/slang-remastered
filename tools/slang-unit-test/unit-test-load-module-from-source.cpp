@@ -32,7 +32,7 @@ SLANG_UNIT_TEST(loadModuleFromSource, NoRenderApi)
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
     sessionDesc.targets = &targetDesc;
 

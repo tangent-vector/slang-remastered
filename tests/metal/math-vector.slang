@@ -1,14 +1,8 @@
-//TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal
-//TEST:SIMPLE(filecheck=GLSL): -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE(filecheck=GLSL_SPIRV): -stage compute -entry computeMain -target spirv -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIR): -stage compute -entry computeMain -target spirv -emit-spirv-directly
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint16_t'
-//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl
-//TEST:SIMPLE(filecheck=CUDA): -stage compute -entry computeMain -target cuda
-//TEST:SIMPLE(filecheck=CPP):  -stage compute -entry computeMain -target cpp
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer

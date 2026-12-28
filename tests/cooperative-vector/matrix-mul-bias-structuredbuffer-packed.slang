@@ -1,7 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
 
 // These platforms don't support these operations from structured buffers
-//DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include
 //DXIL: result code = 0
 
 // CHECK: type: int32_t

@@ -1,6 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 //TEST:SIMPLE(filecheck=SPIRV): -entry computeMain -stage compute -target spirv
-//TEST:SIMPLE(filecheck=HLSL): -entry computeMain -stage compute -target hlsl
 
 // Regression for #14066. Keep the throwing calls out of line so the test exercises extraction
 // from the physical Result<void, E> representation, rather than folding the throw into its catch.

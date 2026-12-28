@@ -6,7 +6,6 @@
 // A promise that covers the whole vector still gives a single access.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-SPV):-target spirv -entry computeMain -stage compute
 
 RWByteAddressBuffer buffer;

@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayCompute.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayCompute.slang -emit-spirv-directly -stage compute -entry computeMain -target spirv-assembly
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -source-language glsl -output-using-type -render-feature ray-query -entry computeMain

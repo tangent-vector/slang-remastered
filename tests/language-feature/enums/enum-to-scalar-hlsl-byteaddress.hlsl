@@ -10,7 +10,6 @@
 // feature. `PayloadOffset` is non-zero so the emitted-value leg pins the result.
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage fragment -unscoped-enum
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry main -stage fragment -unscoped-enum
 
 enum ByteOffset : uint
 {

@@ -2,7 +2,7 @@
 // builtin scalar, vector, and matrix types, and that user-defined conformances use the same
 // generic wrapper path.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -o numeric-interfaces.hlsl -experimental-feature
+//TEST:SIMPLE: -target spirv -entry main -stage compute -o numeric-interfaces.hlsl -experimental-feature
 
 import slang.numerics.differentiable;
 

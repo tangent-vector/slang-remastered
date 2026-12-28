@@ -6,7 +6,7 @@
 // SV_DispatchThreadID is read from the runtime; it cannot be
 // written, so declaring it as `out` is invalid.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain
 
 //CHECK: E30702
 [shader("compute")]

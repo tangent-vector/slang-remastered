@@ -2,7 +2,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -g2 -O1 -validate-ir -preserve-embedded-source
 //TEST:SIMPLE(filecheck=LOW): -target spirv -g1 -O0 -validate-ir
 //TEST:SIMPLE(filecheck=LOW): -target spirv -g0 -O0 -validate-ir
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -g2
 
 // Token-pasted declaration names have synthetic source locations. Debug metadata
 // must use the originating source for both the function scope and local variables.

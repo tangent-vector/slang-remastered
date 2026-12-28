@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -entry computeMain -target glsl -profile cs_6_5
 //TEST:SIMPLE(filecheck=CHECK_SPV): -entry computeMain -target spirv-assembly -profile cs_6_5
 
 //CHECK_GLSL:rayQueryGetIntersectionClusterIdNV

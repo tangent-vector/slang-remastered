@@ -4,7 +4,6 @@
 // Regression test for https://github.com/shader-slang/slang/issues/9258
 
 // Test 1: ObjectRayOrigin in anyhit stage (should work on CUDA)
-//TEST:SIMPLE(filecheck=CHECK_ANYHIT): -target cuda -entry anyHitMain -stage anyhit
 
 // Test 2: ObjectRayOrigin in closesthit should work on SPIRV (not CUDA)
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv -entry closestHitMain -stage closesthit

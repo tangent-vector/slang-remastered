@@ -3,10 +3,6 @@
 // entry point (shader-slang/slang#13713) must not fire.
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -profile spirv_1_5
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry onlyEntryPointUniforms -stage compute
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry onlyGlobalBlock -stage compute
-//TEST:SIMPLE(filecheck=NOERR): -target glsl -entry onlyGlobalBlock -stage compute -preserve-params
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry deadBranch -stage compute
 //TEST:SIMPLE(filecheck=FRAG): -target spirv -profile spirv_1_5 -entry discardThenRead -stage fragment
 //TEST:SIMPLE(filecheck=FRAG): -target spirv -profile spirv_1_5 -entry discardThenRead -stage fragment -O0
 

@@ -12,5 +12,4 @@
 
 // Case 2: a floating-point mode before the first `-target` when there are multiple targets.
 //
-//TEST:SIMPLE(diag=CHECK2,exit-code=1):-floating-point-mode precise -target dxbc -target spirv
 //CHECK2: when using multiple targets, any target options must follow the '-target' they apply to

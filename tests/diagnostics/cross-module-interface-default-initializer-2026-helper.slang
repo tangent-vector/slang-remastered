@@ -1,7 +1,7 @@
 // Helper module for cross-module-interface-default-initializer-2026.slang. It uses Slang 2026 and
 // never constructs `Holder`, so the error for `helper`'s initializer comes from semantic checking.
 
-//TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 #language 2026
 

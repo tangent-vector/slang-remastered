@@ -11,7 +11,6 @@
 // column against a source line, which a diagnostic with no position cannot satisfy.
 
 //TEST:COMPILE(id=compile): tests/diagnostics/func-type-unsupported-imported-module-lib.slang -o tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module
-//TEST:SIMPLE(wait=compile): -r tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module -target cpp -entry computeMain -stage compute
 
 import "func-type-unsupported-imported-module-lib";
 

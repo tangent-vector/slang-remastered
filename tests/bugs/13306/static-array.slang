@@ -1,4 +1,4 @@
-//TEST:COMPILE: tests/bugs/13306/static-array.slang -target dxil -profile cs_6_0 -entry main -validate-ir
+//TEST:COMPILE: tests/bugs/13306/static-array.slang -target spirv -profile cs_6_0 -entry main -validate-ir
 
 // `MoveGlobalVarInitializationToEntryPointsPass` must expose array-valued initialization to
 // `legalizeArrayReturnType` before HLSL emission. This also applies to ordinary `static` arrays.

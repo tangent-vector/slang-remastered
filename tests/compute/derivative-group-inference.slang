@@ -1,22 +1,13 @@
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=16 -DY=1 -DZ=1
-//TEST:SIMPLE(filecheck=LINEAR_GLSL): -target glsl -DX=16 -DY=1 -DZ=1
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=2 -DY=1 -DZ=2
-//TEST:SIMPLE(filecheck=LINEAR_GLSL): -target glsl -DX=2 -DY=1 -DZ=2
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=16 -DY=foldedY -DZ=1
-//TEST:SIMPLE(filecheck=LINEAR_GLSL): -target glsl -DX=16 -DY=foldedY -DZ=1
 //TEST:SIMPLE(filecheck=QUAD_SPV): -target spirv-asm -DX=2 -DY=2 -DZ=1
-//TEST:SIMPLE(filecheck=QUAD_GLSL): -target glsl -DX=2 -DY=2 -DZ=1
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=2 -DY=2 -DZ=1 -DEXPLICIT_LINEAR
-//TEST:SIMPLE(filecheck=LINEAR_GLSL): -target glsl -DX=2 -DY=2 -DZ=1 -DEXPLICIT_LINEAR
 //TEST:SIMPLE(filecheck=QUAD_SPV): -target spirv-asm -DX=2 -DY=specY -DZ=1
-//TEST:SIMPLE(filecheck=QUAD_GLSL): -target glsl -DX=2 -DY=specY -DZ=1
 //TEST:SIMPLE(filecheck=NONE_SPV): -target spirv-asm -DX=3 -DY=1 -DZ=1 -DNO_DERIVATIVES
-//TEST:SIMPLE(filecheck=NONE_GLSL): -target glsl -DX=3 -DY=1 -DZ=1 -DNO_DERIVATIVES
 
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=specX -DY=1 -DZ=1
-//TEST:SIMPLE(filecheck=LINEAR_GLSL): -target glsl -DX=specX -DY=1 -DZ=1
 //TEST:SIMPLE(filecheck=QUAD_SPV): -target spirv-asm -DX=2 -DY=2 -DZ=1 -DEXPLICIT_QUAD
-//TEST:SIMPLE(filecheck=QUAD_GLSL): -target glsl -DX=2 -DY=2 -DZ=1 -DEXPLICIT_QUAD
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -emit-spirv-via-glsl -DX=16 -DY=1 -DZ=1
 
 // LINEAR_SPV: OpCapability ComputeDerivativeGroupLinearKHR

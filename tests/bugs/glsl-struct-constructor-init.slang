@@ -15,7 +15,6 @@
 // the recursive path: the outer constructor takes the (reassembled) inner struct
 // value as one of its operands.
 
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage vertex -entry main
 // Also round-trip the emitted GLSL through glslang (-emit-spirv-via-glsl): this proves
 // the emitted struct-constructor syntax (including the nested outer constructor whose
 // operand is an inner struct value) is valid GLSL that glslang accepts. Note this does

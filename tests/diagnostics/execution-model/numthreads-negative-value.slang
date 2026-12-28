@@ -1,6 +1,6 @@
 // Test that negative values in [numthreads] produce errors.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry computeMain
 
 [numthreads(-1, 1, 1)]
 /*CHECK:

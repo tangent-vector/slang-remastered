@@ -1,9 +1,4 @@
-//TEST:SIMPLE(diag=HLSL,non-exhaustive): -experimental-feature -entry MetalOnlyMiss -stage miss -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry MetalOnlyMiss -stage miss -target metal -no-codegen
-//TEST:SIMPLE(diag=GENERIC_HLSL,non-exhaustive): -experimental-feature -entry GenericMiss<MetalContext> -stage miss -target hlsl -no-codegen
-//TEST:SIMPLE(diag=GENERIC_HLSL,non-exhaustive): -experimental-feature -entry GenericMiss<MetalContext>.invoke -stage miss -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GenericMiss<MissContext> -stage miss -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GenericMiss<MetalContext> -stage miss -target metal -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry GenericMiss<MissContext> -stage miss -target spirv -no-codegen
 
 import slang.raytracing.portable;
 

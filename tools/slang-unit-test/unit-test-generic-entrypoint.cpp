@@ -81,10 +81,7 @@ struct ParallelThreadResult
 
 enum class ParallelGenericEntryPointBackend
 {
-    HLSL,
-    CUDA,
     SPIRV,
-    Metal,
 };
 
 struct ParallelGenericEntryPointTarget
@@ -121,18 +118,6 @@ static void _verifyParallelGenericEntryPointCode(
 
     switch (target.backend)
     {
-    case ParallelGenericEntryPointBackend::HLSL:
-        {
-            StringBuilder expectedNumThreads;
-            expectedNumThreads << "[numthreads(" << specializationValue << ", 1, 1)]";
-            SLANG_CHECK_ABORT(codeSlice.indexOf(expectedNumThreads.getUnownedSlice()) != -1);
-            SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("SV_DispatchThreadID")) != -1);
-            break;
-        }
-    case ParallelGenericEntryPointBackend::CUDA:
-        SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("__global__ void computeMain")) != -1);
-        SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("(blockIdx * blockDim + threadIdx).x")) != -1);
-        break;
     case ParallelGenericEntryPointBackend::SPIRV:
         {
             StringBuilder expectedExecutionMode;
@@ -144,10 +129,6 @@ static void _verifyParallelGenericEntryPointCode(
             SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("OpConstant %int")) != -1);
             break;
         }
-    case ParallelGenericEntryPointBackend::Metal:
-        SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("[[kernel]] void computeMain")) != -1);
-        SLANG_CHECK_ABORT(codeSlice.indexOf(toSlice("[[thread_position_in_grid]]")) != -1);
-        break;
     }
 }
 
@@ -331,315 +312,6 @@ static void _runParallelGenericEntryPointCompileForTarget(
 
 // Test the compilation API for compiling a specialized generic entrypoint.
 
-SLANG_UNIT_TEST(genericEntryPointCompile, NoRenderApi)
-{
-    const char* userSourceBody = R"(
-            interface I { int getValue(); }
-            struct X : I { int getValue() { return 100; } }
-            float4 vertMain<T:I, int n, each U>(uniform T o) {
-                return float4(o.getValue(), countof(U), n, 1);
-            }
-        )";
-    ComPtr<slang::IGlobalSession> globalSession;
-    SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
-    slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_GLSL;
-    slang::SessionDesc sessionDesc = {};
-    sessionDesc.targetCount = 1;
-    sessionDesc.targets = &targetDesc;
-    ComPtr<slang::ISession> session;
-    SLANG_CHECK(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
-
-    ComPtr<slang::IBlob> diagnosticBlob;
-    auto module = session->loadModuleFromSourceString(
-        "m",
-        "m.slang",
-        userSourceBody,
-        diagnosticBlob.writeRef());
-    SLANG_CHECK(module != nullptr);
-
-    // Test 1: Using findAndCheckEntryPoint to supply arguments in string form.
-    {
-        ComPtr<slang::IEntryPoint> entryPoint;
-        module->findAndCheckEntryPoint(
-            "vertMain<X, 7, int, float>",
-            SLANG_STAGE_VERTEX,
-            entryPoint.writeRef(),
-            diagnosticBlob.writeRef());
-        SLANG_CHECK_ABORT(entryPoint != nullptr);
-        slang::IComponentType* componentTypes[2] = {module, entryPoint.get()};
-        ComPtr<slang::IComponentType> composedProgram;
-        session->createCompositeComponentType(
-            componentTypes,
-            2,
-            composedProgram.writeRef(),
-            diagnosticBlob.writeRef());
-
-        ComPtr<slang::IComponentType> linkedProgram;
-        composedProgram->link(linkedProgram.writeRef(), diagnosticBlob.writeRef());
-
-        ComPtr<slang::IBlob> code;
-        linkedProgram->getEntryPointCode(0, 0, code.writeRef(), diagnosticBlob.writeRef());
-
-        SLANG_CHECK(
-            UnownedStringSlice((char*)code->getBufferPointer())
-                .indexOf(toSlice("vec4(float(X_getValue_0()), 2.0, 7.0, 1.0)")) != -1);
-    }
-
-    // Test 2: Using `specialize` to supply arguments structurally with reflection types.
-    {
-        ComPtr<slang::IEntryPoint> entryPoint;
-        module->findAndCheckEntryPoint(
-            "vertMain",
-            SLANG_STAGE_VERTEX,
-            entryPoint.writeRef(),
-            diagnosticBlob.writeRef());
-        SLANG_CHECK_ABORT(entryPoint != nullptr);
-        ComPtr<slang::IComponentType> specializedEntryPoint;
-        slang::SpecializationArg args[] = {
-            slang::SpecializationArg::fromType(module->getLayout()->findTypeByName("X")),
-            slang::SpecializationArg::fromExpr("8"),
-            slang::SpecializationArg::fromType(module->getLayout()->findTypeByName("int")),
-            slang::SpecializationArg::fromType(module->getLayout()->findTypeByName("float"))};
-
-        entryPoint->specialize(args, 4, specializedEntryPoint.writeRef(), nullptr);
-        SLANG_CHECK_ABORT(specializedEntryPoint != nullptr);
-        slang::IComponentType* componentTypes[2] = {module, specializedEntryPoint.get()};
-        ComPtr<slang::IComponentType> composedProgram;
-        session->createCompositeComponentType(
-            componentTypes,
-            2,
-            composedProgram.writeRef(),
-            diagnosticBlob.writeRef());
-
-        ComPtr<slang::IComponentType> linkedProgram;
-        composedProgram->link(linkedProgram.writeRef(), diagnosticBlob.writeRef());
-
-        ComPtr<slang::IBlob> code;
-        linkedProgram->getEntryPointCode(0, 0, code.writeRef(), diagnosticBlob.writeRef());
-
-        SLANG_CHECK(
-            UnownedStringSlice((char*)code->getBufferPointer())
-                .indexOf(toSlice("vec4(float(X_getValue_0()), 2.0, 8.0, 1.0)")) != -1);
-    }
-
-    // Test 3: corner case: specialize variadic param with 0 types.
-    {
-        ComPtr<slang::IEntryPoint> entryPoint;
-        module->findAndCheckEntryPoint(
-            "vertMain",
-            SLANG_STAGE_VERTEX,
-            entryPoint.writeRef(),
-            diagnosticBlob.writeRef());
-        SLANG_CHECK_ABORT(entryPoint != nullptr);
-        ComPtr<slang::IComponentType> specializedEntryPoint;
-        slang::SpecializationArg args[] = {
-            slang::SpecializationArg::fromType(module->getLayout()->findTypeByName("X")),
-            slang::SpecializationArg::fromExpr("8")};
-
-        entryPoint->specialize(args, 2, specializedEntryPoint.writeRef(), nullptr);
-        SLANG_CHECK_ABORT(specializedEntryPoint != nullptr);
-        slang::IComponentType* componentTypes[2] = {module, specializedEntryPoint.get()};
-        ComPtr<slang::IComponentType> composedProgram;
-        session->createCompositeComponentType(
-            componentTypes,
-            2,
-            composedProgram.writeRef(),
-            diagnosticBlob.writeRef());
-
-        ComPtr<slang::IComponentType> linkedProgram;
-        composedProgram->link(linkedProgram.writeRef(), diagnosticBlob.writeRef());
-
-        ComPtr<slang::IBlob> code;
-        linkedProgram->getEntryPointCode(0, 0, code.writeRef(), diagnosticBlob.writeRef());
-
-        SLANG_CHECK(
-            UnownedStringSlice((char*)code->getBufferPointer())
-                .indexOf(toSlice("vec4(float(X_getValue_0()), 0.0, 8.0, 1.0)")) != -1);
-    }
-}
-
-SLANG_UNIT_TEST(genericEntryPointSpecializationCapabilities, NoRenderApi)
-{
-    const char* userSourceBody = R"(
-        [require(metal)]
-        struct MetalOnly { uint value; }
-        struct Plain { uint value; }
-
-        [shader("compute")]
-        [numthreads(1, 1, 1)]
-        void genericMain<T>() {}
-        )";
-
-    ComPtr<slang::IGlobalSession> globalSession;
-    SLANG_CHECK_ABORT(
-        slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
-
-    const SlangCompileTarget targets[] = {SLANG_HLSL, SLANG_METAL};
-    const char* typeNames[] = {"Plain", "MetalOnly", "Plain"};
-    const char* entryPointNames[] = {
-        "genericMain<Plain>",
-        "genericMain<MetalOnly>",
-        "genericMain<Plain>"};
-
-    for (auto target : targets)
-    {
-        slang::TargetDesc targetDesc = {};
-        targetDesc.format = target;
-        slang::SessionDesc sessionDesc = {};
-        sessionDesc.targetCount = 1;
-        sessionDesc.targets = &targetDesc;
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(
-            globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
-
-        ComPtr<slang::IBlob> diagnostics;
-        auto module = session->loadModuleFromSourceString(
-            "specializationCapabilities",
-            "specializationCapabilities.slang",
-            userSourceBody,
-            diagnostics.writeRef());
-        SLANG_CHECK_ABORT(module != nullptr);
-
-        ComPtr<slang::IEntryPoint> genericEntryPoint;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(module->findAndCheckEntryPoint(
-            "genericMain",
-            SLANG_STAGE_COMPUTE,
-            genericEntryPoint.writeRef(),
-            diagnostics.writeRef())));
-
-        slang::IComponentType* genericComponents[] = {module, genericEntryPoint.get()};
-        ComPtr<slang::IComponentType> genericProgram;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(session->createCompositeComponentType(
-            genericComponents,
-            SLANG_COUNT_OF(genericComponents),
-            genericProgram.writeRef(),
-            diagnostics.writeRef())));
-
-        // All API paths share the same function declaration. Build every specialization before
-        // generating code to catch capability requirements leaking between their entry points.
-        enum class SelectionMode
-        {
-            SpecializeEntryPoint,
-            EntryPointExpression,
-            SpecializeComposite,
-        };
-        const SelectionMode modes[] = {
-            SelectionMode::SpecializeEntryPoint,
-            SelectionMode::EntryPointExpression,
-            SelectionMode::SpecializeComposite};
-        for (auto mode : modes)
-        {
-            ComPtr<slang::IComponentType> programs[SLANG_COUNT_OF(typeNames)];
-            for (Index i = 0; i < SLANG_COUNT_OF(typeNames); i++)
-            {
-                ComPtr<slang::IComponentType> specializedComponent;
-                SlangResult result;
-                if (mode == SelectionMode::EntryPointExpression)
-                {
-                    ComPtr<slang::IEntryPoint> entryPoint;
-                    result = module->findAndCheckEntryPoint(
-                        entryPointNames[i],
-                        SLANG_STAGE_COMPUTE,
-                        entryPoint.writeRef(),
-                        diagnostics.writeRef());
-                    specializedComponent = entryPoint;
-                }
-                else
-                {
-                    auto type = module->getLayout()->findTypeByName(typeNames[i]);
-                    SLANG_CHECK_ABORT(type != nullptr);
-                    auto argument = slang::SpecializationArg::fromType(type);
-                    slang::IComponentType* genericComponent =
-                        mode == SelectionMode::SpecializeComposite ? genericProgram.get()
-                                                                   : genericEntryPoint.get();
-                    result = genericComponent->specialize(
-                        &argument,
-                        1,
-                        specializedComponent.writeRef(),
-                        diagnostics.writeRef());
-                }
-
-                if (target == SLANG_HLSL && i == 1)
-                {
-                    SLANG_CHECK(SLANG_FAILED(result));
-                    SLANG_CHECK(
-                        _blobToString(diagnostics).getUnownedSlice().indexOf(toSlice("E36107")) !=
-                        -1);
-                    continue;
-                }
-                SLANG_CHECK_ABORT(SLANG_SUCCEEDED(result));
-                SLANG_CHECK_ABORT(specializedComponent != nullptr);
-
-                ComPtr<slang::IComponentType> composite = specializedComponent;
-                if (mode != SelectionMode::SpecializeComposite)
-                {
-                    slang::IComponentType* components[] = {module, specializedComponent.get()};
-                    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(session->createCompositeComponentType(
-                        components,
-                        SLANG_COUNT_OF(components),
-                        composite.writeRef(),
-                        diagnostics.writeRef())));
-                }
-                SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-                    composite->link(programs[i].writeRef(), diagnostics.writeRef())));
-            }
-
-            for (auto& program : programs)
-            {
-                if (!program)
-                    continue;
-                ComPtr<slang::IBlob> code;
-                SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-                    program->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef())));
-                SLANG_CHECK_ABORT(code != nullptr);
-                SLANG_CHECK(code->getBufferSize() != 0);
-            }
-        }
-    }
-}
-
-SLANG_UNIT_TEST(genericEntryPointSpecializationUpgradeWarnings, NoRenderApi)
-{
-    const char* source = R"(
-        [require(sm_6_7)] struct Needs67 { uint value; }
-        [shader("compute")] [numthreads(1, 1, 1)]
-        void genericMain<T>() {}
-        )";
-    auto globalSession = unitTestContext->slangGlobalSession;
-    slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
-    targetDesc.profile = globalSession->findProfile("sm_6_6");
-    slang::SessionDesc sessionDesc = {};
-    sessionDesc.targetCount = 1;
-    sessionDesc.targets = &targetDesc;
-    ComPtr<slang::ISession> session;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(globalSession->createSession(sessionDesc, session.writeRef())));
-    ComPtr<slang::IBlob> diagnostics;
-    auto module =
-        session->loadModuleFromSourceString("m", "m.slang", source, diagnostics.writeRef());
-    SLANG_CHECK_ABORT(module != nullptr);
-    ComPtr<slang::IEntryPoint> entryPoint;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(module->findAndCheckEntryPoint(
-        "genericMain",
-        SLANG_STAGE_COMPUTE,
-        entryPoint.writeRef(),
-        diagnostics.writeRef())));
-
-    // Neither a warning nor a successful specialization may change the base requirements.
-    for (Index i = 0; i < 3; i++)
-    {
-        auto argument = slang::SpecializationArg::fromExpr(i == 1 ? "int" : "Needs67");
-        ComPtr<slang::IComponentType> specialized;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-            entryPoint->specialize(&argument, 1, specialized.writeRef(), diagnostics.writeRef())));
-        bool hasUpgradeWarning =
-            _blobToString(diagnostics).getUnownedSlice().indexOf(toSlice("warning[E41012]")) != -1;
-        SLANG_CHECK(hasUpgradeWarning == (i != 1));
-    }
-}
-
 SLANG_UNIT_TEST(genericEntryPointSpecializationExecutionModes, NoRenderApi)
 {
     const char* source = R"(
@@ -768,10 +440,7 @@ SLANG_UNIT_TEST(parallelGenericEntryPointCompile, NoRenderApi)
         slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     const ParallelGenericEntryPointTarget targets[] = {
-        {"hlsl", ParallelGenericEntryPointBackend::HLSL, SLANG_HLSL, nullptr},
-        {"cuda", ParallelGenericEntryPointBackend::CUDA, SLANG_CUDA_SOURCE, nullptr},
         {"spirv", ParallelGenericEntryPointBackend::SPIRV, SLANG_SPIRV_ASM, "spirv_1_5"},
-        {"metal", ParallelGenericEntryPointBackend::Metal, SLANG_METAL, nullptr},
     };
 
     for (const auto& target : targets)

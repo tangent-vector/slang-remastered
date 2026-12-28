@@ -1,8 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -validate-ir
 
 StructuredBuffer<uint> values;
 RWStructuredBuffer<uint> writableValues;

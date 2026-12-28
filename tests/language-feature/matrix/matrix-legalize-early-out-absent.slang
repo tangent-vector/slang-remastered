@@ -7,7 +7,6 @@
 // checks would fail.
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
 
 RWStructuredBuffer<float2x2> outputBuffer;
 

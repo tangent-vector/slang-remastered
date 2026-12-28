@@ -285,9 +285,9 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
         SLANG_CHECK(sawSharedCounter);
     };
 
-    auto cpuBundle = createMetadataBundle(SLANG_CPP_SOURCE, "sm_5_0");
-    auto* coverage = cpuBundle.coverage;
-    auto* syntheticResources = cpuBundle.syntheticResources;
+    auto lineCoverageBundle = createMetadataBundle(SLANG_SPIRV, "sm_5_0");
+    auto* coverage = lineCoverageBundle.coverage;
+    auto* syntheticResources = lineCoverageBundle.syntheticResources;
 
     // The shader has multiple instrumented statements (for loop, if,
     // else, assignments, writeback) — expect at least several slots.
@@ -369,16 +369,6 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
         // than as an element of an array, so the index reports the same
         // "not applicable" sentinel that space/binding use.
         SLANG_CHECK(info.bindlessIndex == -1);
-
-        // CPU/CUDA-style targets must expose the concrete
-        // marshaling location in the generated global params
-        // payload. Descriptor-facing binding information may
-        // also be available, but it is not the primary
-        // contract for these targets.
-        SLANG_CHECK(info.space >= -1);
-        SLANG_CHECK(info.binding >= -1);
-        SLANG_CHECK(info.uniformOffset >= 0);
-        SLANG_CHECK(info.uniformStride > 0);
 
         slang::CoverageBufferInfo bufferInfo;
         SLANG_CHECK(coverage->getBufferInfo(&bufferInfo) == SLANG_OK);
@@ -569,27 +559,8 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
         SLANG_CHECK(diagnosticText.indexOf(toSlice("must be an integer")) >= 0);
     }
 
-    // CUDA follows the same synthetic-resource marshaling contract as
-    // CPU: the coverage buffer is discoverable through a concrete
-    // uniform payload offset/stride rather than through descriptor
-    // metadata.
-    {
-        auto cudaBundle = createMetadataBundle(SLANG_CUDA_SOURCE, "sm_5_0");
-        checkLineCoverageEntries(cudaBundle.coverage);
-        auto* cudaSyntheticResources = cudaBundle.syntheticResources;
-
-        SLANG_CHECK(cudaSyntheticResources->getResourceCount() == 1);
-
-        slang::SyntheticResourceInfo info;
-        SLANG_CHECK(cudaSyntheticResources->getResourceInfo(0, &info) == SLANG_OK);
-        SLANG_CHECK(info.id != 0);
-        SLANG_CHECK(info.bindingType == slang::BindingType::MutableRawBuffer);
-        SLANG_CHECK(info.uniformOffset >= 0);
-        SLANG_CHECK(info.uniformStride > 0);
-    }
-
     // Descriptor-backed targets should expose descriptor-facing binding
-    // information while leaving CPU/CUDA uniform marshaling fields at their
+    // information while leaving the uniform marshaling fields at their
     // documented sentinel values.
     {
         auto spirvBundle = createMetadataBundle(SLANG_SPIRV, "spirv_1_5");
@@ -659,43 +630,6 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
     }
 
     {
-        auto hlslBundle = createMetadataBundle(SLANG_HLSL, "cs_5_0");
-        checkLineCoverageEntries(hlslBundle.coverage);
-        auto* hlslSyntheticResources = hlslBundle.syntheticResources;
-
-        SLANG_CHECK(hlslSyntheticResources->getResourceCount() == 1);
-
-        slang::SyntheticResourceInfo info;
-        SLANG_CHECK(hlslSyntheticResources->getResourceInfo(0, &info) == SLANG_OK);
-        SLANG_CHECK(info.binding >= 0);
-        SLANG_CHECK(info.space >= 0);
-        SLANG_CHECK(info.bindingType == slang::BindingType::MutableRawBuffer);
-        SLANG_CHECK(info.uniformOffset == -1);
-        SLANG_CHECK(info.uniformStride == 0);
-    }
-
-    {
-        auto metalBundle = createMetadataBundle(SLANG_METAL, "metal");
-        checkLineCoverageEntries(metalBundle.coverage);
-        auto* metalSyntheticResources = metalBundle.syntheticResources;
-
-        SLANG_CHECK(metalSyntheticResources->getResourceCount() == 1);
-
-        slang::SyntheticResourceInfo info;
-        SLANG_CHECK(metalSyntheticResources->getResourceInfo(0, &info) == SLANG_OK);
-        SLANG_CHECK(info.space == -1);
-        SLANG_CHECK(info.binding >= 0);
-        SLANG_CHECK(info.bindingType == slang::BindingType::MutableRawBuffer);
-        SLANG_CHECK(info.uniformOffset == -1);
-        SLANG_CHECK(info.uniformStride == 0);
-
-        slang::CoverageBufferInfo bufferInfo;
-        SLANG_CHECK(metalBundle.coverage->getBufferInfo(&bufferInfo) == SLANG_OK);
-        SLANG_CHECK(bufferInfo.space == info.space);
-        SLANG_CHECK(bufferInfo.binding == info.binding);
-    }
-
-    {
         uint32_t index = 0;
         SLANG_CHECK(syntheticResources->findResourceIndexByID(0, &index) == SLANG_E_NOT_FOUND);
         SLANG_CHECK(syntheticResources->findResourceIndexByID(1, nullptr) == SLANG_E_INVALID_ARG);
@@ -703,7 +637,7 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
     // Coverage disabled: metadata interface remains queryable, but it
     // should report no synthetic coverage bindings.
     {
-        auto noCoverageBundle = createMetadataBundle(SLANG_CPP_SOURCE, "sm_5_0", false);
+        auto noCoverageBundle = createMetadataBundle(SLANG_SPIRV, "sm_5_0", false);
         auto* noCoverageSyntheticResources = noCoverageBundle.syntheticResources;
         SLANG_CHECK(noCoverageBundle.coverage->getCounterCount() == 0);
         SLANG_CHECK(noCoverageBundle.coverage->getEntryCount() == 0);
@@ -760,8 +694,6 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
         SLANG_CHECK(!findJsonField(container, buffer, "bindless_index").isValid());
         checkJsonStringField(container, buffer, "element_type", "uint64");
         checkJsonIntField(container, buffer, "element_stride", 8);
-        SLANG_CHECK(findJsonField(container, buffer, "uniform_offset").isValid());
-        SLANG_CHECK(findJsonField(container, buffer, "uniform_stride").isValid());
 
         JSONValue entriesValue = findJsonField(container, parsed.root, "entries");
         SLANG_CHECK(entriesValue.isValid());
@@ -782,7 +714,7 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
     // enabled, so future region coverage can compose as another
     // source-entry mode instead of being forced through line probes.
     {
-        auto semanticBundle = createMetadataBundle(SLANG_CPP_SOURCE, "sm_5_0", false, true, true);
+        auto semanticBundle = createMetadataBundle(SLANG_SPIRV, "sm_5_0", false, true, true);
         auto* semanticCoverage = semanticBundle.coverage;
         SLANG_CHECK(semanticCoverage->getCounterCount() > 0);
         SLANG_CHECK(semanticCoverage->getEntryCount() > 0);
@@ -875,7 +807,7 @@ SLANG_UNIT_TEST(coverageTracingMetadata, NoRenderApi)
     // and one counter namespace. This catches mode-ordering bugs where
     // line, function, and branch producers collide on counter slots.
     {
-        auto allModesBundle = createMetadataBundle(SLANG_CPP_SOURCE, "sm_5_0", true, true, true);
+        auto allModesBundle = createMetadataBundle(SLANG_SPIRV, "sm_5_0", true, true, true);
         auto* allModesCoverage = allModesBundle.coverage;
         SLANG_CHECK(allModesCoverage->getCounterCount() > 0);
         SLANG_CHECK(allModesCoverage->getEntryCount() > 0);
@@ -1243,7 +1175,7 @@ SLANG_UNIT_TEST(coverageTracingSpecializedEntryPointMetadata, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOptions[2] = {};
@@ -1392,7 +1324,7 @@ SLANG_UNIT_TEST(coverageTracingBranchSiteIDsAreMetadataLocal, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -1585,7 +1517,7 @@ SLANG_UNIT_TEST(coverageTracingBranchSiteIDsManyFunctions, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -1756,7 +1688,7 @@ SLANG_UNIT_TEST(coverageTracingFunctionEntryMetadataForMultipleReturns, NoRender
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -1907,7 +1839,7 @@ SLANG_UNIT_TEST(coverageTracingFunctionEntryCallableKindsMetadata, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -2078,7 +2010,7 @@ SLANG_UNIT_TEST(coverageTracingSpecializedMultiEntryPointMetadata, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOptions[2] = {};
@@ -2249,7 +2181,7 @@ SLANG_UNIT_TEST(coverageTracingReservedNameFailsCodegen, NoRenderApi)
             slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
         slang::TargetDesc targetDesc = {};
-        targetDesc.format = SLANG_HLSL;
+        targetDesc.format = SLANG_SPIRV;
         targetDesc.profile = globalSession->findProfile("cs_5_0");
 
         slang::CompilerOptionEntry coverageOption = {};
@@ -2361,7 +2293,7 @@ SLANG_UNIT_TEST(coverageTracingNestedBranchSiteIDs, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -2526,7 +2458,7 @@ SLANG_UNIT_TEST(coverageTracingDoWhileBranchArmKinds, NoRenderApi)
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_CPP_SOURCE;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
     slang::CompilerOptionEntry coverageOption = {};
@@ -2670,7 +2602,7 @@ SLANG_UNIT_TEST(coverageTracingInvalidCounterWidthFailsCodegen, NoRenderApi)
             slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
         slang::TargetDesc targetDesc = {};
-        targetDesc.format = SLANG_CPP_SOURCE;
+        targetDesc.format = SLANG_SPIRV;
         targetDesc.profile = globalSession->findProfile("sm_5_0");
 
         slang::CompilerOptionEntry coverageOptions[2] = {};
@@ -2738,19 +2670,14 @@ SLANG_UNIT_TEST(coverageTracingInvalidCounterWidthFailsCodegen, NoRenderApi)
     }
 
     // The two legal byte widths must compile (positive control, so a
-    // future regression that rejects 4 or 8 is also caught). On the
-    // CPU target the choice surfaces in the emitted code as the
-    // selected prelude helper (`_slang_atomic_add_u32` for byte width
-    // 4, `_slang_atomic_add_u64` for byte width 8). Pin both
-    // directions so a future regression that wires up the API path
-    // but always emits the same width is also caught.
-    auto compileAndGetCode = [&](int counterByteWidth, String& outCode) -> SlangResult
+    // future regression that rejects 4 or 8 is also caught).
+    auto compileWithLegalCounterByteWidth = [&](int counterByteWidth) -> SlangResult
     {
         ComPtr<slang::IGlobalSession> globalSession;
         SLANG_CHECK(
             slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
         slang::TargetDesc targetDesc = {};
-        targetDesc.format = SLANG_CPP_SOURCE;
+        targetDesc.format = SLANG_SPIRV;
         targetDesc.profile = globalSession->findProfile("sm_5_0");
         slang::CompilerOptionEntry coverageOptions[2] = {};
         coverageOptions[0].name = slang::CompilerOptionName::TraceCoverage;
@@ -2782,36 +2709,11 @@ SLANG_UNIT_TEST(coverageTracingInvalidCounterWidthFailsCodegen, NoRenderApi)
         ComPtr<slang::IComponentType> linked;
         SLANG_CHECK(SLANG_SUCCEEDED(composed->link(linked.writeRef())));
         ComPtr<slang::IBlob> codeBlob;
-        SlangResult codeResult =
-            linked->getEntryPointCode(0, 0, codeBlob.writeRef(), diagnostics.writeRef());
-        if (SLANG_SUCCEEDED(codeResult) && codeBlob)
-        {
-            outCode = String(UnownedStringSlice(
-                (const char*)codeBlob->getBufferPointer(),
-                codeBlob->getBufferSize()));
-        }
-        return codeResult;
+        return linked->getEntryPointCode(0, 0, codeBlob.writeRef(), diagnostics.writeRef());
     };
 
-    // The CPP target's `getEntryPointCode` returns the prelude
-    // textually expanded (not as an `#include` directive), so a plain
-    // substring search for `_slang_atomic_add_u64` would always hit
-    // the prelude's function definition regardless of which helper
-    // the coverage pass actually calls. Distinguish the call site
-    // from the definition by matching the call pattern
-    // `<helper>((` — coverage atomic-add lowering emits the pointer
-    // operand inside an extra set of parentheses (`((&...))`), while
-    // the prelude's function signature is `<helper>(uint32_t* ptr,
-    // ...)`. The double opening paren is the call-site marker.
-    String code32;
-    SLANG_CHECK(SLANG_SUCCEEDED(compileAndGetCode(4, code32)));
-    SLANG_CHECK(code32.indexOf(toSlice("_slang_atomic_add_u32((")) != -1);
-    SLANG_CHECK(code32.indexOf(toSlice("_slang_atomic_add_u64((")) == -1);
-
-    String code64;
-    SLANG_CHECK(SLANG_SUCCEEDED(compileAndGetCode(8, code64)));
-    SLANG_CHECK(code64.indexOf(toSlice("_slang_atomic_add_u64((")) != -1);
-    SLANG_CHECK(code64.indexOf(toSlice("_slang_atomic_add_u32((")) == -1);
+    SLANG_CHECK(SLANG_SUCCEEDED(compileWithLegalCounterByteWidth(4)));
+    SLANG_CHECK(SLANG_SUCCEEDED(compileWithLegalCounterByteWidth(8)));
 }
 
 // Verify that compiling with `-trace-coverage-boolean` produces

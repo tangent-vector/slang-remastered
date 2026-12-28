@@ -4,10 +4,6 @@
 //TEST:SIMPLE(filecheck=TRIADJ):-target spirv-asm -entry triangleAdjMain -stage geometry
 //TEST:SIMPLE(filecheck=TRI):-target spirv-asm -entry triangleMain -stage geometry
 //TEST:SIMPLE(filecheck=NONEMPTY):-target spirv-asm -entry nonEmptyMain -stage geometry
-//TEST:SIMPLE(filecheck=POINTGLSL):-target glsl -entry pointMain -stage geometry
-//TEST:SIMPLE(filecheck=LINEGLSL):-target glsl -entry lineMain -stage geometry
-//TEST:SIMPLE(filecheck=LINEADJGLSL):-target glsl -entry lineAdjMain -stage geometry
-//TEST:SIMPLE(filecheck=TRIADJGLSL):-target glsl -entry triangleAdjMain -stage geometry
 
 // A geometry shader's declared input primitive topology must survive an empty input element
 // struct. Regression test for https://github.com/shader-slang/slang/issues/13193.

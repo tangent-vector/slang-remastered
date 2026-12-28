@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -O0 -validate-ir
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage fragment -entry main -validate-ir
 
 // Check that sampler and texture array selections use nonuniform indices in SPIR-V and GLSL.
 

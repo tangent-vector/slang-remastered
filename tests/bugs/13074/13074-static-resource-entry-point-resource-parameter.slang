@@ -1,5 +1,4 @@
-//TEST:SIMPLE: -target hlsl -entry main -stage fragment -g -validate-ir -verify-debug-serial-ir -o 13074-static-resource-entry-point-resource-parameter.hlsl
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry main -stage fragment -validate-ir -verify-debug-serial-ir
+//TEST:SIMPLE: -target spirv -entry main -stage fragment -g -validate-ir -verify-debug-serial-ir -o 13074-static-resource-entry-point-resource-parameter.hlsl
 
 // Entry-point legalization moves a resource parameter to module scope and records its originating
 // entry point with `IREntryPointParamDecoration`. That decoration is metadata, not another way to

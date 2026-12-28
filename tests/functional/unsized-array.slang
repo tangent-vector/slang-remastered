@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target hlsl -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target spirv -entry computeMain -stage compute -experimental-feature
 
 import slang.functional;
 

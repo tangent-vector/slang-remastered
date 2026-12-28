@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl/ssboMemberMemoryQualifierReadError.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl/ssboMemberMemoryQualifierReadError.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
 
 volatile buffer MyBlockName1

@@ -11,8 +11,6 @@
 //TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=MTL):-target metal -entry computeMain -stage compute
 
 //TEST_INPUT:cbuffer(data=[2 0 0 0]):name=Params
 cbuffer Params

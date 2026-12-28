@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -O0 -target hlsl -entry main -stage compute -validate-ir -o 13074-static-resource-conditional-write-without-read.hlsl
+//TEST:SIMPLE: -O0 -target spirv -entry main -stage compute -validate-ir -o 13074-static-resource-conditional-write-without-read.hlsl
 
 Texture2D<float4> textures[1];
 uniform bool chooseTexture;

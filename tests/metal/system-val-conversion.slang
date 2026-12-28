@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
 // Test that we always emit correct type for system value and insert conversion logic

@@ -1,6 +1,6 @@
 // Verify that floating-point cooperative vectors satisfy the differentiable fractional,
 // elementary-function, and real-ordering interfaces.
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -experimental-feature -o differentiable-cooperative-vector.cpp
+//TEST:SIMPLE: -target spirv -entry computeMain -stage compute -experimental-feature -o differentiable-cooperative-vector.cpp
 
 import slang.numerics.differentiable;
 

@@ -106,8 +106,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     //
     // A call can already target a specialization when its caller is processed because:
     // - the work list holds a callee once per call site without pointer arguments, so a caller
-    //   is processed again after its calls were rewritten (e.g. `f` called three times in
-    //   tests/wgsl/address-space-specialization-dedup.slang);
+    //   is processed again after its calls were rewritten;
     // - a caller is processed again when a callee's result address space changes;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
     //   clone.

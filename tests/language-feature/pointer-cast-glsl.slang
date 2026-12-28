@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):
 
 // Test that pointer casts in GLSL generate constructor-style casts instead of C-style casts

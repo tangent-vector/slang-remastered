@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=PRUNED): -target hlsl -entry computeMain -stage compute -dump-ir
-//TEST:SIMPLE(filecheck=KEPT): -target hlsl -entry computeMain -stage compute -dump-ir -DUSE_AUTODIFF
+//TEST:SIMPLE(filecheck=PRUNED): -target spirv -entry computeMain -stage compute -dump-ir
+//TEST:SIMPLE(filecheck=KEPT): -target spirv -entry computeMain -stage compute -dump-ir -DUSE_AUTODIFF
 
 // Regression test for auto-diff link-time pruning
 // (`IRSharedSpecContext::canPruneAutodiffLinkArtifacts` in slang-ir-link.cpp),

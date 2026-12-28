@@ -5,8 +5,6 @@
 // catches the missing conformances directly.
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target cuda -stage compute -entry computeMain
 
 [anyValueSize(16)]
 interface IFoo

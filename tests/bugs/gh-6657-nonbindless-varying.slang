@@ -1,7 +1,4 @@
 // TEST:REFLECTION(filecheck=CHECK):-target spirv -stage vertex -entry vertexMain
-// TEST:REFLECTION(filecheck=CHECK):-target hlsl -stage vertex -entry vertexMain -profile sm_6_6
-//TEST:REFLECTION(filecheck=CHECK):-target glsl -stage vertex -entry vertexMain
-//TEST:REFLECTION(filecheck=CHECK):-target wgsl -stage vertex -entry vertexMain
 
 // Test that DescriptorHandle<T> as a varying input is correctly reflected
 // on non-bindless targets (SPIRV/HLSL/GLSL/WGSL)

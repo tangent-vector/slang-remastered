@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Passing a literal through a helper is legal: `performTypeInlining` inlines
 // `h` into `main` so the surviving `getStringHash` operand is the literal

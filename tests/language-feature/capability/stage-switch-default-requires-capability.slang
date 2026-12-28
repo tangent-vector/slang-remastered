@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=COMPUTE):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=FRAGMENT):-target hlsl -stage fragment -entry fragmentMain
+//TEST:SIMPLE(filecheck=COMPUTE):-target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=FRAGMENT):-target spirv -stage fragment -entry fragmentMain
 
 // The `default` case of a `__stage_switch` stands for the stages that the other cases leave
 // over, and its body may require a capability that those stages have. The function below is

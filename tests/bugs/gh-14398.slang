@@ -7,9 +7,6 @@
 // module-scope instructions, with no function around it.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -line-directive-mode none -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CPP): -target cpp -line-directive-mode none -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 
 // Each scalar operand is splat to the type of the other operand.
 // CUDA: make_float3 (1.0f, 2.0f, 3.0f) * make_float3 (2.0f)

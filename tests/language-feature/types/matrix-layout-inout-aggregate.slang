@@ -1,7 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -Xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -Xslang -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=ASM-ROW):-target dxil-asm -entry computeMain -stage compute -matrix-layout-row-major -O3
-//TEST:SIMPLE(filecheck=ASM-COLUMN):-target dxil-asm -entry computeMain -stage compute -matrix-layout-column-major -O3
 
 // Exercise both out and inout aggregate copies with a matrix layout different from the target
 // default. The nested array also checks that the call's complete value type is considered.

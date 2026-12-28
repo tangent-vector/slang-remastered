@@ -4,22 +4,13 @@
 // float/uint/int textures must still emit a `tex*Grad<...>` call, and a generic
 // float SampleGrad wrapper must compile with no diagnostic.
 
-//TEST:SIMPLE(filecheck=H1,exit-code=2): -target cuda -entry eHalf -stage compute
-//TEST:SIMPLE(filecheck=H4,exit-code=2): -target cuda -entry eHalf4 -stage compute
-//TEST:SIMPLE(filecheck=H3D,exit-code=2): -target cuda -entry eHalf4_3D -stage compute
-//TEST:SIMPLE(filecheck=H2DA,exit-code=2): -target cuda -entry eHalf4_2DArr -stage compute
 
 // Supported texel types emit a clean call, with no diagnostic.
-//TEST:SIMPLE(filecheck=FLOAT): -target cuda -entry eFloat -stage compute
-//TEST:SIMPLE(filecheck=UINT): -target cuda -entry eUint -stage compute
-//TEST:SIMPLE(filecheck=INT): -target cuda -entry eInt -stage compute
-//TEST:SIMPLE(filecheck=FLOAT2DA): -target cuda -entry eFloat4_2DArr -stage compute
 
 // A generic float SampleGrad wrapper must compile with no diagnostic at all (an
 // exhaustive `diag` test with no annotations passes iff zero diagnostics are
 // emitted), so the guard does not fire for a symbolic T.
-//TEST:SIMPLE(diag=GEN,exit-code=0): -target cuda -entry eGenericFloat -stage compute
-//TEST:SIMPLE(filecheck=GENERIC): -target cuda -entry eGenericFloat -stage compute
+//TEST:SIMPLE(diag=GEN,exit-code=0): -target spirv -entry eGenericFloat -stage compute
 
 Sampler2D<half>        gHalf;
 Sampler2D<half4>       gHalf4;

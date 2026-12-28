@@ -4,9 +4,6 @@
 // of crashing.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
 
 #lang slang 2025
 

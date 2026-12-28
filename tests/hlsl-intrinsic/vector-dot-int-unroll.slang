@@ -11,9 +11,8 @@
 //
 // GLSL renames the compute entry point to `main`; Metal and CUDA keep `computeMain`.
 
-//TEST:SIMPLE(filecheck=CHECK_GLSL):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK_METAL):-target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK_CUDA):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK_METAL):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK_CUDA):-target spirv -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

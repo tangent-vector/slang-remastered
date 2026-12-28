@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry compute_main -stage compute
 
 // Check that we can specialize buffer loads through user pointers, and
 // do not load big struct elements into registers unnecessarily.

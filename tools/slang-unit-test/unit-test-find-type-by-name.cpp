@@ -17,7 +17,7 @@ SLANG_UNIT_TEST(findTypeByName, NoRenderApi)
                              "};";
     auto session = spCreateSession();
     auto request = spCreateCompileRequest(session);
-    spAddCodeGenTarget(request, SLANG_DXBC);
+    spAddCodeGenTarget(request, SLANG_SPIRV);
     int tuIndex = spAddTranslationUnit(request, SLANG_SOURCE_LANGUAGE_SLANG, "tu1");
     spAddTranslationUnitSourceString(request, tuIndex, "internalFile", testSource);
     spCompile(request);

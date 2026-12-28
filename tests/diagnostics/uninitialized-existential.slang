@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -o no-type-conformance.hlsl
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -o no-type-conformance.hlsl
 
 interface IFoo
 {

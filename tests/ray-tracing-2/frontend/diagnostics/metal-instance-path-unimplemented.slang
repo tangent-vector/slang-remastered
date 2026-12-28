@@ -1,5 +1,5 @@
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen
-//TEST:SIMPLE(diag=CHECK): -experimental-feature -target metal -whole-program
+//TEST:SIMPLE: -experimental-feature -target spirv -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -target spirv -whole-program
 
 import slang.raytracing.portable;
 

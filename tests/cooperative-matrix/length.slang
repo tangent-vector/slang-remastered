@@ -1,6 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK_VK):
 
-//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include
 //DXIL: result code = 0
 
 // Note the length is NOT row * column.

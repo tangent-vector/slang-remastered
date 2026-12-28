@@ -1,8 +1,7 @@
 // SV_ClipDistance as a float array maps to WGSL's clip_distances built-in (an array<f32, N>,
 // N <= 8) under `enable clip_distances;`.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage vertex -entry vsMain
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage vertex -entry vsMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage vertex -entry vsMain
 
 struct VSOut
 {

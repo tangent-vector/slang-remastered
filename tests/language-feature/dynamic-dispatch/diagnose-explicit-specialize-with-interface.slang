@@ -5,9 +5,6 @@
 // the implicit case in diagnose-generic-func-with-interface.slang.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
 
 #lang slang 2025
 

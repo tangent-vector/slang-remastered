@@ -14,7 +14,6 @@
 // point is completely silent.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry mainGlobal
-//TEST:SIMPLE(diag=CHECK,exit-code=0): -target hlsl -entry mainGlobal
 
 Texture2D<float4> gTexture;
 RWTexture2D<float4> gRwTexture;

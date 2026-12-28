@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=MTL):-target metal -entry computeMain -stage compute -DMETAL
-//TEST:SIMPLE(filecheck=LIB):-target metallib -entry computeMain -stage compute -DMETAL
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 

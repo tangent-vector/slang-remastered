@@ -9,11 +9,7 @@
 //   - CUDA (#13106): the empty payload is erased, and the variadic OptiX intrinsic expansion emits
 //     only the shader index instead of trying to reference a missing fixed `$1` operand.
 
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry rgen -target hlsl -profile sm_6_7
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry rgen -target dxil -profile sm_6_7
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry rgen -target spirv
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry rgen -target glsl
-//TEST:SIMPLE(filecheck=CUDA): -stage raygeneration -entry rgen -target cuda
 
 struct EmptyData
 {

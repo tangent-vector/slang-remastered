@@ -1,7 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl
-//TEST:SIMPLE(filecheck=CHECK_METAL): -target metal
-//TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 

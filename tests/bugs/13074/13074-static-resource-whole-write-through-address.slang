@@ -2,7 +2,6 @@
 // use stores a new resource value through that address. We treat this direct whole-value store as
 // initialization and redirect it to the generated replacement local.
 
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -o 13074-static-resource-whole-write-through-address.cpp
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -entry computeMain -output-using-type
 
 // CHECK: type: float

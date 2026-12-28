@@ -1,18 +1,6 @@
-//TEST:SIMPLE: -experimental-feature -entry AccessPayload -stage intersection -target cuda -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry AccessPayload -stage intersection -target metal -no-codegen
-//TEST:SIMPLE(diag=UNSUPPORTED,non-exhaustive): -experimental-feature -entry AccessPayload -stage intersection -target hlsl -no-codegen
-//TEST:SIMPLE(diag=UNSUPPORTED,non-exhaustive): -experimental-feature -entry AccessPayload -stage intersection -target glsl -no-codegen
 //TEST:SIMPLE(diag=UNSUPPORTED,non-exhaustive): -experimental-feature -entry AccessPayload -stage intersection -target spirv -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry ReadRecord -stage intersection -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry ReadRecord -stage intersection -target glsl -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry ReadRecord -stage intersection -target spirv -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry ReadRecord -stage intersection -target cuda -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry ReadRecord -stage intersection -target metal -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GuardedPayload -stage intersection -target hlsl -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GuardedPayload -stage intersection -target glsl -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry GuardedPayload -stage intersection -target spirv -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GuardedPayload -stage intersection -target cuda -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry GuardedPayload -stage intersection -target metal -no-codegen
 
 // Payload access is an additional target capability, not a restriction on IntersectionInput.
 // These checks cover the source contract; native adapters are outside this frontend slice.

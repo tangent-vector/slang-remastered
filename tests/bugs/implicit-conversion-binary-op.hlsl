@@ -1,5 +1,9 @@
 // implicit-conversion-binary-op.hlsl
-//TEST:COMPARE_HLSL: -profile ps_5_0
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %b Location 1
+// SPIRV-DAG: OpDecorate %a Location 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Make sure that we can pick resolve the right overload
 // to call when applying a binary operator to vectors

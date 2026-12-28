@@ -4,7 +4,6 @@
 // feeds the differentiable result, and an atomic inside a loop.
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain
 
 RWStructuredBuffer<float> floatBuffer;
 RWStructuredBuffer<uint> counters;

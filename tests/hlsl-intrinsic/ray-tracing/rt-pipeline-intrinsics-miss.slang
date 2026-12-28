@@ -1,7 +1,6 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-assembly -entry main -stage miss -emit-spirv-via-glsl -O3
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage miss -O3
 //   Motion rays not supported on HLSL impl currently, so disable with NOMOTION define:
-//TEST:SIMPLE(filecheck=DXIL):-target dxil-assembly -entry main -stage miss -profile sm_6_5 -DNOMOTION
 
 // SPIRV-NOT: OpCapability RayQueryKHR
 // SPIRV-DAG: OpCapability RayTracingKHR

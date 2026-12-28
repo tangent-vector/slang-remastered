@@ -1,6 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage fragment -entry main
 //TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -stage fragment -entry main
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage fragment -entry main
 
 bool testFragmentProcessingDerivativeFunctionsScalar()
 {

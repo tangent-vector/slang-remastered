@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv
-//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // __ref and __constref parameters with interface types are not supported
 // in dynamic dispatch contexts. This test checks that the compiler

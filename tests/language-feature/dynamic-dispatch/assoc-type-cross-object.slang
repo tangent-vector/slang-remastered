@@ -1,7 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target cpp -entry computeMain -stage compute
 
 //
 // Limitation: Cross-Object Data Passing

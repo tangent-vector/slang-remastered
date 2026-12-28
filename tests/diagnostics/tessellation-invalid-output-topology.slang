@@ -1,11 +1,5 @@
-//TEST:SIMPLE(diag=HULL): -entry hullMain_triangle -stage hull -target hlsl
 //TEST:SIMPLE(diag=HULL): -entry hullMain_triangle -stage hull -target spirv
-//TEST:SIMPLE(diag=HULL): -entry hullMain_triangle -stage hull -target glsl
-//TEST:SIMPLE(diag=HULL): -entry hullMain_triangle -stage hull -target metal
-//TEST:SIMPLE(diag=DOMAIN): -entry domainMain_triangle -stage domain -target hlsl
 //TEST:SIMPLE(diag=DOMAIN): -entry domainMain_triangle -stage domain -target spirv
-//TEST:SIMPLE(diag=DOMAIN): -entry domainMain_triangle -stage domain -target glsl
-//TEST:SIMPLE(diag=DOMAIN): -entry domainMain_triangle -stage domain -target metal
 
 struct Out
 {

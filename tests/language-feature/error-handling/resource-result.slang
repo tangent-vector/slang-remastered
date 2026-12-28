@@ -1,5 +1,4 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X8000: Invalid Bytecode: Invalid operand type for operand #3 of opcode #20
-//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute
 
 // The result of a function that `throws` has a field for the value and a field for the error.

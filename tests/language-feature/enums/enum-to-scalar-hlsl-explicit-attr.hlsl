@@ -9,7 +9,6 @@
 // checks the emitted constant, so a wrong ordinal or a truncated tag would fail.
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
 
 [UnscopedEnum]
 enum Color : uint { Red, Green = 7, Blue };

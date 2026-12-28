@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -experimental-feature -o base-module.spv
 
 import slang.numerics;

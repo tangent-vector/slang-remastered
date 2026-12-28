@@ -1,6 +1,5 @@
 //TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=CHECK): -task -output-using-type -profile sm_6_5 -render-features mesh-shader
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
-//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry meshMain -stage mesh
 //TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry taskMain -stage amplification
 
 // CHECK_SPV: OpEntryPoint

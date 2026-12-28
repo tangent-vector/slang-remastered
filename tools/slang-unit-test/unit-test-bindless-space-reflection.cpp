@@ -389,20 +389,6 @@ SLANG_UNIT_TEST(bindlessSpaceMetadataWithDeadDescriptorHandle, NoRenderApi)
         false);
 }
 
-SLANG_UNIT_TEST(bindlessSpaceMetadataWithoutReservedSpace, NoRenderApi)
-{
-    _checkBindlessSpaceReflection(
-        _getNoDescriptorHandleSource(),
-        _expectNoReservedBindlessSpace(),
-        false,
-        nullptr,
-        0,
-        SLANG_HLSL,
-        "sm_5_1",
-        nullptr,
-        true);
-}
-
 SLANG_UNIT_TEST(bindlessSpaceMetadataWithDescriptorHandleBeforeExplicitLayout, NoRenderApi)
 {
     _checkBindlessSpaceReflection(
@@ -471,30 +457,6 @@ SLANG_UNIT_TEST(bindlessSpaceMetadataWithHelperFunctionHandleUse, NoRenderApi)
     _checkBindlessSpaceReflection(userSource, _expectReservedBindlessSpaceAt(2), true);
 }
 
-SLANG_UNIT_TEST(bindlessSpaceMetadataHLSLResourceHandle, NoRenderApi)
-{
-    _checkBindlessSpaceReflection(
-        _getTextureHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_HLSL,
-        "sm_6_6");
-}
-
-SLANG_UNIT_TEST(bindlessSpaceMetadataHLSLSamplerHandle, NoRenderApi)
-{
-    _checkBindlessSpaceReflection(
-        _getSamplerHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_HLSL,
-        "sm_6_6");
-}
-
 SLANG_UNIT_TEST(bindlessSpaceMetadataSPIRVDescriptorHeapResourceAndSamplerHandles, NoRenderApi)
 {
     _checkBindlessSpaceReflection(
@@ -545,44 +507,4 @@ SLANG_UNIT_TEST(bindlessSpaceMetadataSPIRVNVResourceHandle, NoRenderApi)
         SLANG_SPIRV,
         "spirv_1_5",
         "spvBindlessTextureNV");
-}
-
-SLANG_UNIT_TEST(bindlessSpaceMetadataWGSLDynamicResourceHeap, NoRenderApi)
-{
-    _checkBindlessSpaceReflection(
-        _getTextureHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_WGSL,
-        nullptr);
-}
-
-SLANG_UNIT_TEST(bindlessSpaceMetadataNativeHandleCasts, NoRenderApi)
-{
-    _checkBindlessSpaceReflection(
-        _getTextureHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_METAL,
-        "metal");
-    _checkBindlessSpaceReflection(
-        _getTextureHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_CUDA_SOURCE,
-        nullptr);
-    _checkBindlessSpaceReflection(
-        _getTextureHandleSource(),
-        _expectAnyReservedBindlessSpace(),
-        true,
-        nullptr,
-        0,
-        SLANG_CPP_SOURCE,
-        "sm_5_0");
 }

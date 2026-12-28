@@ -6,7 +6,7 @@
 // explicit parameter block is NOT confused with the scope-level wrapper (which
 // only appears when the whole scope is gathered into a container).
 
-//TEST:REFLECTION(filecheck=CHECK):-target hlsl -profile sm_5_1 -entry main -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_1 -entry main -stage compute -no-codegen
 
 struct Material
 {

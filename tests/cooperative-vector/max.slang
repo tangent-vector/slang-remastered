@@ -1,7 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
 
-//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_9 -entry computeMain
-//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_9 -entry computeMain -DRWBAB
 //DXIL: result code = 0
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute
 //SPIRV: OpExtInst {{.*}} NMax

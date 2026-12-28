@@ -1,9 +1,13 @@
 // unorm-modifier.slang
 
-//TEST:COMPARE_HLSL:-profile cs_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile cs_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %output Binding 1
+// SPIRV-DAG: OpDecorate %output DescriptorSet 0
+// SPIRV-DAG: OpDecorate %input Binding 0
+// SPIRV-DAG: OpDecorate %input DescriptorSet 0
 
 // Check that this compiler for glsl (without using the modifiers)
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -entry main -stage compute
 // CHECK: uniform textureBuffer input_0;
 // CHECK: texelFetch((input_0)
 

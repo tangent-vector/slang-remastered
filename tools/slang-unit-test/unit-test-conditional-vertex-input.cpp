@@ -40,7 +40,7 @@ SLANG_UNIT_TEST(conditionalVertexInput, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_GLSL;
+    targetDesc.format = SLANG_SPIRV_ASM;
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
@@ -93,9 +93,9 @@ SLANG_UNIT_TEST(conditionalVertexInput, NoRenderApi)
             linkedProgram->getEntryPointCode(0, 0, code.writeRef(), diagnosticBlob.writeRef()) ==
             SLANG_OK);
         auto codeStr = Slang::UnownedStringSlice((const char*)code->getBufferPointer());
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 0)")) != -1);
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 1)")) != -1);
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 2)")) != -1);
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 0")) != -1);
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 1")) != -1);
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 2")) != -1);
     }
 
     // Check the program with `vertexHashColor = false`.
@@ -138,9 +138,9 @@ SLANG_UNIT_TEST(conditionalVertexInput, NoRenderApi)
 
         auto codeStr = Slang::UnownedStringSlice((const char*)code->getBufferPointer());
 
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 0)")) != -1);
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 1)")) != -1);
-        // Resulting code should not contain `layout(location = 1)` since `color` is not used.
-        SLANG_CHECK(codeStr.indexOf(toSlice("layout(location = 2)")) == -1);
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 0")) != -1);
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 1")) != -1);
+        // Resulting code should not contain `Location 2` since `color` is not used.
+        SLANG_CHECK(codeStr.indexOf(toSlice("Location 2")) == -1);
     }
 }

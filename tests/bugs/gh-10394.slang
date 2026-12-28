@@ -2,7 +2,7 @@
 // function compiles successfully for the CPU/C++ target.
 // See: https://github.com/shader-slang/slang/issues/10394
 
-//TEST:SIMPLE(filecheck=CHECK): -target cpp -stage compute -entry computeMain -conformance "ImplA:IFoo=0"
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry computeMain -conformance "ImplA:IFoo=0"
 
 [anyValueSize(8)]
 interface IFoo

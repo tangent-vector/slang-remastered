@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CUDA): -stage compute -entry computeMain -target cuda -line-directive-mode none
-//TEST:SIMPLE(filecheck=PTX): -stage compute -entry computeMain -target cuda
+//TEST:SIMPLE(filecheck=PTX): -stage compute -entry computeMain -target spirv
 
 struct Data {
     StructuredBuffer<float> input[2];

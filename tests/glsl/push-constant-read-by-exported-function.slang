@@ -4,9 +4,7 @@
 // is also kept under `-preserve-params`, because only a second block makes
 // glslang reject the output (shader-slang/slang#13713).
 
-//TEST:SIMPLE(filecheck=EXPORT): -target glsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=VIAGLSL): -target spirv-asm -emit-spirv-via-glsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=LONE): -target glsl -entry main -stage compute -preserve-params -DNO_EXPORT
 
 struct PC
 {

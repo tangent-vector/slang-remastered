@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // Test that we can specailize mutable parameters based on the argument

@@ -1,8 +1,4 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
 
 // Regression test for shader-slang/slang#11075: on targets with a native vector `min`/`max`, a
 // generic `IFloat`/`IInteger` `min`/`max` on a vector lowers to that vector operation, as the

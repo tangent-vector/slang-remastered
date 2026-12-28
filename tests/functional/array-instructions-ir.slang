@@ -9,9 +9,9 @@
 //   target emitter; and
 // * for an array of at most 8 elements, the loop is unrolled into one call per element.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-before lowerGenerateAndMapComposite -dump-ir-after lowerGenerateAndMapComposite
-//TEST:SIMPLE(filecheck=LOOP):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-after lowerGenerateAndMapComposite
-//TEST:SIMPLE(filecheck=EMIT):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-after checkUnsupportedInst
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature -dump-ir-before lowerGenerateAndMapComposite -dump-ir-after lowerGenerateAndMapComposite
+//TEST:SIMPLE(filecheck=LOOP):-target spirv -entry computeMain -stage compute -experimental-feature -dump-ir-after lowerGenerateAndMapComposite
+//TEST:SIMPLE(filecheck=EMIT):-target spirv -entry computeMain -stage compute -experimental-feature -dump-ir-after checkUnsupportedInst
 
 // CHECK: ### BEFORE lowerGenerateAndMapComposite:
 // CHECK-DAG: = generateComposite(

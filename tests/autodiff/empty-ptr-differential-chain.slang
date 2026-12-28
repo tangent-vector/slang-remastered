@@ -1,7 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -profile spirv_1_6 -entry main_cs -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -profile sm_6_10 -entry main_cs -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -profile spirv_1_6 -entry main_cs -stage compute -validate-ir -DNOEXTRA
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -profile sm_6_10 -entry main_cs -stage compute -validate-ir -DNOEXTRA
 
 // An empty pointer differential nested beside resource fields can become empty only after
 // resource legalization and void cleanup. The final empty-type legalization must not leave

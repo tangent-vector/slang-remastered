@@ -1,14 +1,9 @@
 //TEST:SIMPLE(filecheck=BRANCH): -target spirv-asm -stage fragment -entry branchIndex -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=BRANCH): -target spirv-asm -stage fragment -entry branchIndex -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_BRANCH): -target glsl -stage fragment -entry branchIndex -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=ARRAYS): -target spirv-asm -stage fragment -entry differentArrays -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=ARRAYS): -target spirv-asm -stage fragment -entry differentArrays -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_ARRAYS): -target glsl -stage fragment -entry differentArrays -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=GLSL_NESTED): -target glsl -stage fragment -entry nestedArrays -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SELECTED_ARRAY): -target spirv-asm -stage fragment -entry selectedArray -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SELECTED_ARRAY): -target spirv-asm -stage fragment -entry selectedArray -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_ARRAY): -target glsl -stage fragment -entry selectedArray -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=GLSL_ROW): -target glsl -stage fragment -entry selectedRow -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=HEAP): -target spirv-asm -stage fragment -entry heapOrArray -capability spvDescriptorHeapEXT -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=HEAP): -target spirv-asm -stage fragment -entry heapOrArray -capability spvDescriptorHeapEXT -validate-ir -validate-ir-detailed -O1
 

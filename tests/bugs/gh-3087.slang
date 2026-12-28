@@ -1,7 +1,5 @@
-//TEST:SIMPLE(filecheck=HLSL): -entry main -target hlsl
 // TODO(#15028): Remove `no-downstream-validation` when #15028 is fixed.
 // The GLSL uses `gl_InstanceIndex` in a pixel shader, and glslang rejects it.
-//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation): -entry main -target glsl
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -target spirv
 
 // HLSL-DAG: main

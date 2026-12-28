@@ -1,12 +1,6 @@
 // Verify that functional operations specialize their callable values before target emission.
 
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.hlsl
 //TEST:SIMPLE: -target spirv-asm -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.spv-asm
-//TEST:SIMPLE: -target glsl -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.glsl
-//TEST:SIMPLE: -target wgsl -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.wgsl
-//TEST:SIMPLE: -target metal -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.metal
-//TEST:SIMPLE: -target cpp -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.cpp
-//TEST:SIMPLE: -target cuda -entry computeMain -stage compute -experimental-feature -validate-ir -o functional.cuda.cpp
 
 import slang.functional;
 

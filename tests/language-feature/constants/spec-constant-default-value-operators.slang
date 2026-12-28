@@ -2,8 +2,6 @@
 // substituting overrides, so it rejects every `override` declaration. The `wgpu` run below compiles
 // the same WGSL.
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // The default value of a specialization constant is a value at the scope of the module, so

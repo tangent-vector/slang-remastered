@@ -20,8 +20,8 @@
 // The `-g2` lane checks that skipping debug instructions in the constructor
 // analysis doesn't make these constructors look foldable.
 
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -line-directive-mode none -g2 -O0
+//TEST:SIMPLE(filecheck=CUDA): -target spirv -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=CUDA): -target spirv -entry computeMain -stage compute -line-directive-mode none -g2 -O0
 
 struct Base
 {

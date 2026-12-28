@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 
 // A `throws` function whose value type or error type is an interface returns a `Result` that
 // holds an existential. The functions below make the value, the error, or both of them need

@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: Texture2D(size=4, format=D32Float, content = one):name texture

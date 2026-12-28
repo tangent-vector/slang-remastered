@@ -3,8 +3,6 @@
 //TEST:SIMPLE(filecheck=VPCOPY):-target spirv-asm -entry computeMain -stage compute -capability SPV_KHR_variable_pointers
 //TEST:SIMPLE(filecheck=NOVP):-target spirv-asm -entry computeMain -stage compute -g0
 //TEST:SIMPLE(filecheck=NOVP):-target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute -g0 -capability SPV_KHR_variable_pointers
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute -capability SPV_KHR_variable_pointers
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute -capability SPV_KHR_variable_pointers
 
 // On direct SPIR-V, a `[noinline]` callee with a `groupshared` parameter keeps its call boundary
 // when the target already enables `SPV_KHR_variable_pointers` (shader-slang/slang#10641). The

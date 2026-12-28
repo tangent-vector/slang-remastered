@@ -6,8 +6,6 @@
 // Verifies discard emits correctly for HLSL, GLSL, and SPIRV.
 // Also tests that discard can be used conditionally.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -entry fragmentMain -stage fragment
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -entry fragmentMain -stage fragment -emit-spirv-directly -profile spirv_1_6
 
 uniform float threshold;

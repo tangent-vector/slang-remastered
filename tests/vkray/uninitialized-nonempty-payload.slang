@@ -2,12 +2,6 @@
 // contents, its real fields are part of the shader ABI and must not be replaced by a dummy.
 // Reading the value after dispatch also keeps the callee's possible write observable.
 
-//TEST:SIMPLE(filecheck=HLSL): -entry callMain -stage raygeneration -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL): -entry traceMain -stage raygeneration -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -entry callMain -stage raygeneration -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -entry traceMain -stage raygeneration -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -entry callMain -stage raygeneration -target glsl -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -entry traceMain -stage raygeneration -target glsl -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -entry callMain -stage raygeneration -target spirv -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -entry traceMain -stage raygeneration -target spirv -validate-ir
 

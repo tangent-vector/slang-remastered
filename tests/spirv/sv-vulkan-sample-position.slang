@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK-SPIRV): -target spirv -stage fragment -entry main
-//TEST:SIMPLE(filecheck=CHECK-GLSL): -target glsl -stage fragment -entry main
 
 // Test for SV_VulkanSamplePosition support
 

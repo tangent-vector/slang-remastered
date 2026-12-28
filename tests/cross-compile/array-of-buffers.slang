@@ -1,7 +1,6 @@
 // array-of-buffers.slang
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-assembly -entry main -stage fragment
-//TEST:SIMPLE(filecheck=DXIL):-target dxil-assembly  -entry main -stage fragment -profile sm_6_0
 
 // SPIRV: OpEntryPoint
 // DXIL: define void @main()

@@ -2,7 +2,6 @@
 // interfaces and use the corresponding generic operators.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
-//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-integer.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o numeric-interfaces-custom-integer.spv -experimental-feature
 
 // CHECK: type: int32_t

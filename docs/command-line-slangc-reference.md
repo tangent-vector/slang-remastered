@@ -1326,38 +1326,11 @@ Target
 
 * `unknown` 
 * `none` 
-* `hlsl` : HLSL source code 
-* `dxbc` : DirectX shader bytecode binary 
-* `dxbc-asm`, `dxbc-assembly` : DirectX shader bytecode assembly 
-* `dxil` : DirectX Intermediate Language binary 
-* `dxil-asm`, `dxil-assembly` : DirectX Intermediate Language assembly 
-* `glsl` : GLSL(Vulkan) source code 
 * `spirv` : SPIR-V binary 
 * `spirv-asm`, `spirv-assembly` : SPIR-V assembly 
-* `c` : C source code 
-* `cpp`, `c++`, `cxx` : C++ source code 
-* `hpp` : C++ source header 
-* `torch`, `torch-binding`, `torch-cpp`, `torch-cpp-binding` : C++ for pytorch binding 
-* `host-cpp`, `host-c++`, `host-cxx` : C++ source for host execution 
-* `exe`, `executable` : Executable binary 
-* `shader-sharedlib`, `shader-sharedlibrary`, `shader-dll` : Shared library/Dll for shader kernel 
-* `sharedlib`, `sharedlibrary`, `dll` : Shared library/Dll for host execution 
-* `cuda`, `cu` : CUDA source code 
-* `cuh` : CUDA source header 
-* `ptx` : PTX assembly 
-* `cuobj`, `cubin` : CUDA binary 
-* `host-callable`, `callable` : Host callable 
-* `object-code`, `shader-object-code` : Object code for host execution (shader style) 
 * `host-host-callable` : Host callable for host execution 
-* `metal` : Metal shader source 
-* `metallib` : Metal Library Bytecode 
-* `metallib-asm` : Metal Library Bytecode assembly 
-* `wgsl` : WebGPU shading language source 
-* `wgsl-spirv-asm`, `wgsl-spirv-assembly` : SPIR-V assembly via WebGPU shading language 
-* `wgsl-spirv` : SPIR-V via WebGPU shading language 
 * `host-object-code` : Object code for host execution (host style) 
 * `llvm-host-ir`, `llvm-ir` : LLVM IR assembly (host style) 
-* `llvm-shader-ir` : LLVM IR assembly (shader style) 
 
 <a id="stage"></a>
 ## stage

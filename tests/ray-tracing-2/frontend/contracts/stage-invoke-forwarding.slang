@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -entry CallingMiss -entry SharedMiss -target hlsl -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry CallingMiss -entry SharedMiss -target spirv -no-codegen
 
 import slang.raytracing.portable;
 

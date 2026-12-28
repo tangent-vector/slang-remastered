@@ -49,7 +49,7 @@ SLANG_UNIT_TEST(genericInterfaceConformance, NoRenderApi)
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_HLSL;
+    targetDesc.format = SLANG_SPIRV_ASM;
 
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;

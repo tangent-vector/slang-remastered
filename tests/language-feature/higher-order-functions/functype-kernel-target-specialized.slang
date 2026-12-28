@@ -13,11 +13,10 @@
 // near the top of the file, ahead of the entry point -- placing the `-NOT` after a
 // `computeMain` anchor would leave it scanning a region the spelling never appears in.
 
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=LLVMIR): -target llvm-shader-ir -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CUDA): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CPP): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=METAL): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=WGSL): -target spirv -entry computeMain -stage compute
 
 int addOne(int x)
 {

@@ -15,7 +15,6 @@
 // source-based check has priority
 //
 //TEST:SIMPLE(diag=CHECK_NOT_SUPP_LANG): -std 202c -entry computeMain -stage compute -target spirv
-//TEST:SIMPLE(diag=CHECK_NOT_SUPP_LANG): -std 202c -entry computeMain -stage compute -target hlsl
 
 RWStructuredBuffer<uint> out;
 

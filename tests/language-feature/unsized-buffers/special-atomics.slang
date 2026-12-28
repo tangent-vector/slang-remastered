@@ -1,6 +1,3 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -capability cuda_sm_9_0 -validate-ir
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute -capability cuda_sm_9_0 -validate-ir
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -DFLOAT32_ONLY=1 -validate-ir
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DFLOAT32_ONLY=1
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DFLOAT32_ONLY=1 -xslang -DSIZED_BINDINGS=1
 

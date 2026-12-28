@@ -4,7 +4,6 @@
 // `RWStructuredBuffer<StructBlock>`, so reflection reports each block as a structured buffer with
 // that element type. On SPIR-V the blocks stay storage buffers and keep their plain layout.
 
-//TEST:REFLECTION(filecheck=HLSL):-stage compute -entry computeMain -target hlsl -lang glsl -no-codegen
 //TEST:REFLECTION(filecheck=SPIRV):-stage compute -entry computeMain -target spirv -lang glsl -no-codegen
 
 #version 450

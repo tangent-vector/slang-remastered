@@ -4,7 +4,7 @@
 // "did you mean" suggestion. (FileCheck, not TEST, to avoid
 // 260-column caret annotations.)
 
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv
 
 float aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 0;
 

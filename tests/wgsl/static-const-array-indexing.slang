@@ -1,8 +1,7 @@
-//TEST:SIMPLE(filecheck=WGSL): -stage vertex -entry vertexMain -target wgsl
 // This second directive hands the emitted WGSL to Tint (via wgsl-spirv-asm) so we validate that
 // the output actually compiles, not just that the keyword flipped. It is exercised on CI where
 // Tint is available, and is ignored where the downstream compiler is absent.
-//TEST:SIMPLE(filecheck=SPV): -stage vertex -entry vertexMain -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -stage vertex -entry vertexMain -target spirv
 
 // Regression test for issue #6747.
 //

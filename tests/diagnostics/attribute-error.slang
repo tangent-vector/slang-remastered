@@ -2,7 +2,7 @@
 
 // Tests reflection of user defined attributes.
 
-//TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target hlsl
+//TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target spirv
 
 [__AttributeUsage(_AttributeTargets.Struct)]
 struct MyStructAttribute

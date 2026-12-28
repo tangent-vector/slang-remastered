@@ -6,7 +6,6 @@
 
 //TEST:COMPARE_COMPUTE(targets=all):
 
-//DISABLE_TEST:SIMPLE:-target glsl -entry computeMain -stage compute -validate-ir -dump-ir
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

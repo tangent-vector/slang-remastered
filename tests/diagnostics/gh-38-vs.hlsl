@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive): -profile sm_5_0 -entry main1 -stage vertex tests/diagnostics/gh-38-fs.hlsl -entry main -stage fragment -no-codegen
+//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive): -profile sm_5_0 -target spirv -entry main1 -stage vertex tests/diagnostics/gh-38-fs.hlsl -entry main -stage fragment -no-codegen
 
 // Ensure that we catch errors with overlapping or conflicting parameter bindings.
 // CHECK: warning[E39001]

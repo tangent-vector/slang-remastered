@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4, counter=1):out,name=outputBuffer

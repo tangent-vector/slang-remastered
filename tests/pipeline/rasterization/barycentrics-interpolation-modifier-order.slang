@@ -26,24 +26,13 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -emit-spirv-via-glsl -entry fieldMain -stage fragment -DFIRST=sample -DSECOND=noperspective
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -emit-spirv-via-glsl -entry fieldMain -stage fragment -DFIRST=noperspective -DSECOND=sample
 
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry paramMain -stage fragment -DFIRST=centroid -DSECOND=noperspective
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry paramMain -stage fragment -DFIRST=noperspective -DSECOND=centroid
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry paramMain -stage fragment -DFIRST=sample -DSECOND=noperspective
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry paramMain -stage fragment -DFIRST=noperspective -DSECOND=sample
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry fieldMain -stage fragment -DFIRST=centroid -DSECOND=noperspective
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry fieldMain -stage fragment -DFIRST=noperspective -DSECOND=centroid
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry fieldMain -stage fragment -DFIRST=sample -DSECOND=noperspective
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry fieldMain -stage fragment -DFIRST=noperspective -DSECOND=sample
 
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -entry paramMain -stage fragment -DFIRST=linear -DSECOND=centroid
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -entry paramMain -stage fragment -DFIRST=sample -DSECOND=linear
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -emit-spirv-via-glsl -entry paramMain -stage fragment -DFIRST=linear -DSECOND=centroid
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -emit-spirv-via-glsl -entry paramMain -stage fragment -DFIRST=sample -DSECOND=linear
-//TEST:SIMPLE(filecheck=GLSL-PERSP):-target glsl -entry paramMain -stage fragment -DFIRST=linear -DSECOND=centroid
-//TEST:SIMPLE(filecheck=GLSL-PERSP):-target glsl -entry paramMain -stage fragment -DFIRST=sample -DSECOND=linear
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -entry fieldMain -stage fragment -DFIRST=centroid -DSECOND=linear
 //TEST:SIMPLE(filecheck=SPIRV-PERSP):-target spirv -emit-spirv-via-glsl -entry fieldMain -stage fragment -DFIRST=linear -DSECOND=sample
-//TEST:SIMPLE(filecheck=GLSL-PERSP):-target glsl -entry fieldMain -stage fragment -DFIRST=linear -DSECOND=sample
 
 // SPIRV-NOT: BuiltIn BaryCoordKHR
 // SPIRV: OpDecorate %{{.*}} BuiltIn BaryCoordNoPerspKHR

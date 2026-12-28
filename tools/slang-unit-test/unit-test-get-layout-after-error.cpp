@@ -33,7 +33,7 @@ SLANG_UNIT_TEST(getLayoutAfterError, NoRenderApi)
         slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_GLSL;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("glsl_450");
 
     slang::CompilerOptionEntry option = {};

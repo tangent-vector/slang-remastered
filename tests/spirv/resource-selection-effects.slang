@@ -2,7 +2,6 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage compute -entry main -validate-ir -validate-ir-detailed -O1
 //TEST:SIMPLE(filecheck=ATOMIC): -target spirv-asm -stage compute -entry main -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=ATOMIC): -target spirv-asm -stage compute -entry main -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry main -validate-ir -validate-ir-detailed
 
 // We evaluate the atomic coordinate calculation once and write only the selected buffer.
 // Legalization may duplicate the image store into conditional arms, but speculative stores

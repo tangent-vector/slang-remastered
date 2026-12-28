@@ -5,8 +5,7 @@
 // and parts of one: an array element, a field, and a vector or matrix component. `[noinline]`
 // keeps each callee in the dump (shader-slang/slang#10641).
 
-//TEST:SIMPLE(filecheck=CHECK):-target cuda -entry main -stage compute -o - -dump-ir
-//TEST:SIMPLE(filecheck=NOBORROW):-target cuda -entry main -stage compute -o - -dump-ir
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -o - -dump-ir
 
 struct Inner
 {

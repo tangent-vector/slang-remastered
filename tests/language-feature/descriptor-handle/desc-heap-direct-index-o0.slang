@@ -10,8 +10,6 @@
 // `SLANG_UNEXPECTED("...should have been lowered to uint")`. So this compiling at all under `-O0` is
 // the assertion: the pass ran and the type is gone.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain -profile cs_6_6 -O0
-//TEST:SIMPLE(filecheck=DXIL): -target dxil -entry computeMain -profile cs_6_6 -O0
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage compute -entry computeMain -capability spvDescriptorHeapEXT -O0
 
 RWStructuredBuffer<float> outputBuffer;

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-profile cs_5_0
+//TEST:SIMPLE(diag=CHECK):-profile cs_5_0 -target spirv
 
 // Missing opening `{` sends parser into infinite loop
 

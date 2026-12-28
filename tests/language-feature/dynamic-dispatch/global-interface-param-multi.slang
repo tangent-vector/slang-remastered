@@ -10,9 +10,7 @@
 // monomorphized (no E50102). The cross-target compile checks ensure
 // no backend crashes when both globals are present.
 
-//TEST:SIMPLE(filecheck=REPORT): -target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -conformance "ImplX:IBar=0" -report-dynamic-dispatch-sites
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -conformance "ImplX:IBar=0"
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -conformance "ImplX:IBar=0"
 
 [anyValueSize(16)]
 interface IFoo

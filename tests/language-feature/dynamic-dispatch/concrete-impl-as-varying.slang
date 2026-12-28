@@ -4,15 +4,7 @@
 // and concrete-type-implementing-interface varying (valid).
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vertexMain -stage vertex
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry vertexMain -stage vertex
-//TEST:SIMPLE(filecheck=CHECK): -target glsl -entry vertexMain -stage vertex
-//TEST:SIMPLE(filecheck=CHECK): -target metal -entry vertexMain -stage vertex
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry vertexMain -stage vertex
 //TEST:SIMPLE(filecheck=FRAG): -target spirv -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=FRAG): -target hlsl -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=FRAG): -target glsl -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=FRAG): -target metal -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=FRAG): -target wgsl -entry fragmentMain -stage fragment
 
 interface IFoo
 {

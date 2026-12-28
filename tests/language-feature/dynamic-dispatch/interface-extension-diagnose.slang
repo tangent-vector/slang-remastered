@@ -4,8 +4,6 @@
 // available because it is not part of IInterface.
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target glsl -stage compute -entry computeMain
 
 #lang slang 2025
 

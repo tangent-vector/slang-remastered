@@ -1,10 +1,4 @@
-//TEST:SIMPLE(filecheck=NATIVE): -target hlsl -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=NATIVE): -target spirv -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=NATIVE): -target glsl -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=NATIVE): -target metal -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=NATIVE): -target wgsl -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=NATIVE): -target cuda -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=NATIVE): -target cpp -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=NATIVE): -target spirv -entry computeMain -stage compute -experimental-feature -DTEST_FLOAT=half
 //TEST:SIMPLE(filecheck=NATIVE): -target spirv -entry computeMain -stage compute -experimental-feature -DTEST_FLOAT=double -DTEST_DOUBLE_PRECISION
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type -Xslang -experimental-feature

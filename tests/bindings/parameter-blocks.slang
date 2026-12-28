@@ -1,4 +1,13 @@
-//TEST:COMPARE_HLSL: -profile ps_5_1 -entry main -parameter-blocks-use-register-spaces
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_1 -entry main -parameter-blocks-use-register-spaces -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %v Location 0
+// SPIRV-DAG: OpDecorate %p_s Binding 2
+// SPIRV-DAG: OpDecorate %p_s DescriptorSet 0
+// SPIRV-DAG: OpDecorate %p_ta Binding 1
+// SPIRV-DAG: OpDecorate %p_ta DescriptorSet 0
+// SPIRV-DAG: OpDecorate %p_t Binding 0
+// SPIRV-DAG: OpDecorate %p_t DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Confirm that Slang `ParameterBlock<T>` generates
 // parameter bindings like we expect.

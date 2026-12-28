@@ -2,7 +2,7 @@
 // the interface-typed value. The temporary is local to the initializer expression: it is not
 // another global variable of the module, which would be a global shader parameter.
 
-//TEST:REFLECTION(filecheck=CHECK):-stage compute -entry computeMain -target hlsl -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-stage compute -entry computeMain -target spirv -no-codegen
 
 interface IFoo
 {

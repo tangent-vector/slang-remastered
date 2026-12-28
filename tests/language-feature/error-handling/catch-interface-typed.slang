@@ -11,7 +11,6 @@
 // A reintroduced hang surfaces as a suite/job timeout rather than a `FAILED test:` line, because
 // slang-test only bounds compile time on its `-use-test-server` path.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv -entry computeMain -stage compute
 
 interface IFace

@@ -5,7 +5,7 @@
 // The test compiles for C++, where a resource is ordinary data that has a packing, so that the
 // compiler reports the array for its missing size and not for the resources in it.
 
-//TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 interface IFoo
 {

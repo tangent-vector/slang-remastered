@@ -3,8 +3,7 @@
 // a function-local value could merge several such sources, so a later cast may no longer identify
 // which one supplied its value. The front end therefore rejects the declaration on every target.
 
-//TEST:SIMPLE(diag=CHECK): -target glsl -entry main -stage compute
-//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 __DynamicResource inputResource;
 static __DynamicResource cachedResource = inputResource;

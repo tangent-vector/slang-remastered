@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry main
 
 // SPIRV: OpDecorate %{{.*}} BuiltIn DeviceIndex
 // GLSL: gl_DeviceIndex

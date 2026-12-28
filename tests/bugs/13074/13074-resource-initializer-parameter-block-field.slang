@@ -2,7 +2,7 @@
 // block copies resource identities. It does not read resource contents or non-resource parameter
 // data, so moving either initializer to the start of each entry point preserves its behavior.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -validate-ir -o 13074-resource-initializer-parameter-block-field.hlsl
+//TEST:SIMPLE: -target spirv -entry main -stage compute -validate-ir -o 13074-resource-initializer-parameter-block-field.hlsl
 
 struct Resources
 {

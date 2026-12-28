@@ -2,10 +2,6 @@
 // successfully across all target backends.
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -stage compute -entry computeMain -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -stage compute -entry computeMain -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
-//TEST:SIMPLE(filecheck=MTL):-target metal -stage compute -entry computeMain -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -stage compute -entry computeMain -conformance "ImplA:IFoo=1" -conformance "ImplB:IFoo=2"
 
 [anyValueSize(8)]
 interface IFoo

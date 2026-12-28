@@ -1,11 +1,5 @@
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=NoMotion
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=PrimitiveMotion
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=InstanceMotion
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=NoMotion -DTEST_MULTILEVEL
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=PrimitiveMotion -DTEST_MULTILEVEL
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=InstanceMotion -DTEST_MULTILEVEL
-//TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion -DTEST_MULTILEVEL
+//TEST:SIMPLE: -experimental-feature -entry TestMiss -target spirv -profile metallib_2_4 -no-codegen -DTEST_MOTION=NoMotion
+//TEST:SIMPLE: -experimental-feature -entry TestMiss -target spirv -profile metallib_2_4 -no-codegen -DTEST_MOTION=NoMotion -DTEST_MULTILEVEL
 
 // A generic helper should be able to trace the acceleration structure chosen by its caller.
 // Both trace overloads must resolve while A is still generic; the helper does not need to

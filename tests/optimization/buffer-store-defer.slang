@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -stage compute -entry compute_main
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 
 struct Bottom

@@ -4,7 +4,7 @@
 // target: loose global uniforms are still gathered into a constant buffer whose
 // own binding is reported in `globalScope`.
 
-//TEST:REFLECTION(filecheck=CHECK):-target metal -entry main -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-target spirv -entry main -stage compute -no-codegen
 
 float4    gTint;
 Texture2D gTex;

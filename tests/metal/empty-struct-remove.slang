@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // METAL-NOT: struct emptyStruct

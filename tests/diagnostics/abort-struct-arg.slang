@@ -5,7 +5,6 @@
 // so only scalar and vector arguments are supported.
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -capability abort
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -capability abort
 
 struct Pos
 {

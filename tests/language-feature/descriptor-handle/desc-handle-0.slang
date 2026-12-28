@@ -1,7 +1,3 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=MTL): -target metallib -entry computeMain -profile cs_6_6
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -profile cs_6_6
-//TEST:SIMPLE(filecheck=DXIL): -target dxil -entry computeMain -profile cs_6_6
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 //TEST:SIMPLE(filecheck=SPVDH): -target spirv -capability spvDescriptorHeapEXT
 //TEST:SIMPLE(filecheck=SPVDHS): -target spirv -capability spvDescriptorHeapEXT -spirv-resource-heap-stride 32 -spirv-sampler-heap-stride 64

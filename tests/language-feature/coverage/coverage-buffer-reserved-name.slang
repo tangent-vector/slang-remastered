@@ -8,10 +8,10 @@
 // `instrumentCoverage` call site, or stops surfacing the diagnostic
 // through the linkage's sink).
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -trace-coverage -profile cs_5_0
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -trace-coverage -trace-coverage-binding 3 0 -profile cs_5_0
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -trace-function-coverage -profile cs_5_0
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -trace-branch-coverage -profile cs_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -trace-coverage -profile cs_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -trace-coverage -trace-coverage-binding 3 0 -profile cs_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -trace-function-coverage -profile cs_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -trace-branch-coverage -profile cs_5_0
 
 RWStructuredBuffer<uint> __slang_coverage;
 //CHECK:                 ^^^^^^^^^^^^^^^^ error E45100

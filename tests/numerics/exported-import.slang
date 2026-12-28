@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -experimental-feature -I tests/numerics -o exported-import.hlsl
+//TEST:SIMPLE: -target spirv -entry computeMain -stage compute -experimental-feature -I tests/numerics -o exported-import.hlsl
 
 import exported_import_lib;
 

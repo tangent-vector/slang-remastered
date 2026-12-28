@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry vertMain -stage vertex
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
 //TEST:SIMPLE(filecheck=CHECK): -target spirv  -emit-spirv-via-glsl
 

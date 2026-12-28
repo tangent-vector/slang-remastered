@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // A dynamic dispatch on an interface without conformances must report E50100 when the only
 // code that reaches it is the initializer of a global variable. No entry point calls

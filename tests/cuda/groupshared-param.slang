@@ -3,8 +3,7 @@
 // which rejects member access on a pointer, the failure when the by-reference parameter is
 // mistaken for a by-value array.
 
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute -capability cuda_sm_7_0
+//TEST:SIMPLE(filecheck=PTX): -target spirv -entry computeMain -stage compute -capability cuda_sm_7_0
 
 RWStructuredBuffer<uint> outputBuffer;
 

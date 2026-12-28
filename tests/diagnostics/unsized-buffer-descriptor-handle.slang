@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target hlsl -profile sm_6_6 -entry main
+//TEST:SIMPLE(diag=CHECK): -target spirv -profile sm_6_6 -entry main
 
 // A handle to an unsized buffer must be rejected when the destination requires a sized buffer.
 

@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
 
 //CHECK-DAG: txq.width.b32 %0, [%1];
 //CHECK-DAG: txq.width.b32 %0, [%2]; txq.height.b32 %1, [%2];

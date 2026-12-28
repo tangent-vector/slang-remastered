@@ -1,10 +1,4 @@
-//TEST:SIMPLE: -experimental-feature -target hlsl -no-codegen
 //TEST:SIMPLE: -experimental-feature -target spirv -no-codegen
-//TEST:SIMPLE: -experimental-feature -target cuda -no-codegen
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_MULTILEVEL_DEPTH=1
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_MULTILEVEL_DEPTH=2
-//TEST:SIMPLE: -experimental-feature -target metal -no-codegen -DTEST_MULTILEVEL_DEPTH=3
 
 // Check lookup of the shared property implementation after importing the packaged module.
 // Each concrete view must keep its native stage contract when using the generic extension.

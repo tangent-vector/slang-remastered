@@ -26,6 +26,37 @@ bool isHLSLBasedTarget(CodeGenTarget target)
     }
 }
 
+bool isSupportedCodeGenTarget(CodeGenTarget target)
+{
+    switch (target)
+    {
+    // These two are not targets of code generation: `None` asks for no output, and a
+    // `TargetRequest` has `Unknown` when nothing has chosen its target yet.
+    //
+    case CodeGenTarget::Unknown:
+    case CodeGenTarget::None:
+        return true;
+
+    // SPIR-V is the one target for shaders.
+    //
+    case CodeGenTarget::SPIRV:
+    case CodeGenTarget::SPIRVAssembly:
+        return true;
+
+    // Code for the host is generated through LLVM, in the host style.
+    //
+    case CodeGenTarget::HostLLVMIR:
+    case CodeGenTarget::HostObjectCode:
+    case CodeGenTarget::HostHostCallable:
+        return true;
+
+    // Every other enumerator names a target that the compiler no longer has.
+    //
+    default:
+        return false;
+    }
+}
+
 bool isHeterogeneousTarget(CodeGenTarget target)
 {
     return ArtifactDescUtil::makeDescForCompileTarget(asExternal(target)).style ==

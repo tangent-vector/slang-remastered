@@ -1,6 +1,6 @@
 // mutating-impl-of-non-mutating-req.slang
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main
 interface IThing
 {
     int processValue(int inValue);

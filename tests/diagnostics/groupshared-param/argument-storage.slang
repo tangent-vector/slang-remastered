@@ -5,7 +5,7 @@
 // We annotate both the `E30711` error and its argument span so any unexpected diagnostic fails
 // the test, including a diagnostic on a valid call.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 static const uint N = 8;
 groupshared uint sharedData[N];

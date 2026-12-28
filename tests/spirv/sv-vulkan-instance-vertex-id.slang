@@ -1,7 +1,4 @@
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -stage vertex -target spirv -emit-spirv-directly
-//TEST:SIMPLE(filecheck=GLSL): -entry main -stage vertex -target glsl
-//TEST:SIMPLE(filecheck=METAL): -entry main -stage vertex -target metal
-//TEST:SIMPLE(filecheck=WGSL): -entry main -stage vertex -target wgsl
 
 struct VSInput
 {

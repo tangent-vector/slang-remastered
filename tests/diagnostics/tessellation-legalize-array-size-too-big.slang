@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHK,exit-code=2):-target glsl -entry hullMain -stage hull
 //TEST:SIMPLE(filecheck=CHK,exit-code=2):-target spirv-asm -entry hullMain -stage hull
 
 // Tessllation outsie factor must be an array of size 4 or less

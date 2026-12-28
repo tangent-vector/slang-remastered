@@ -6,10 +6,7 @@
 // dispatched callees must write the group-shared array itself, with no per-invocation copy
 // (shader-slang/slang#10641).
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain -conformance "Add:IFill=0" -conformance "Mul:IFill=1"
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage compute -entry computeMain -conformance "Add:IFill=0" -conformance "Mul:IFill=1"
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry computeMain -conformance "Add:IFill=0" -conformance "Mul:IFill=1"
-//TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain -conformance "Add:IFill=0" -conformance "Mul:IFill=1"
 
 static const uint N = 8;
 groupshared uint groupSharedData[N];

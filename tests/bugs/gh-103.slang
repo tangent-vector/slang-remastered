@@ -1,4 +1,8 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Ensure that matrix-times-scalar works
 

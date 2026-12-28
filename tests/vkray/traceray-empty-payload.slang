@@ -3,10 +3,7 @@
 // payload slot must receive a target-valid object. Otherwise the emitted TraceRay call has only
 // seven arguments. The original EmptyPayload type stays empty.
 
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry main -target hlsl -profile sm_6_7
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry main -target dxil -profile sm_6_7
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry main -target spirv
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry main -target glsl
 
 RaytracingAccelerationStructure scene;
 

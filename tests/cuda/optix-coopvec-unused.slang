@@ -5,7 +5,7 @@
 // for every CUDA compile with this capability: it failed when the OptiX headers were not
 // available, and otherwise pulled OptiX symbols into the PTX.
 
-//TEST:SIMPLE(filecheck=CHECK): -target ptx -entry computeMain -stage compute -capability optix_coopvec
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -capability optix_coopvec
 
 // CHECK-NOT: {{[Oo][Pp][Tt][Ii][Xx]}}
 // CHECK: computeMain

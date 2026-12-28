@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(filecheck=CHECK,exit-code=2): -lang glsl tests/glsl-intrinsic/image/nonImageAsParamWithMemoryQualifierError.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK,exit-code=2): -lang glsl tests/glsl-intrinsic/image/nonImageAsParamWithMemoryQualifierError.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 

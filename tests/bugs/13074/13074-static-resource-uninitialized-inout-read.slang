@@ -1,5 +1,5 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
-//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -O0 -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -O0 -target spirv -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[1];
 RWStructuredBuffer<float4> output;

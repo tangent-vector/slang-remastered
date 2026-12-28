@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry fragMain -profile ps_6_0
 
 // CHECK: OpEntryPoint
 // HLSL: float4 fragMain() : SV_TARGET

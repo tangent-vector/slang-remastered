@@ -5,7 +5,6 @@
 // write of 0.125f into dataBuffer aliases outputBuffer[0] and the BUFFER
 // check fails.
 
-//TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
 
 //TEST_INPUT: set dataBuffer = ubuffer(stride=4, count=4096)

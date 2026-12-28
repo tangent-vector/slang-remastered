@@ -1,12 +1,5 @@
 //TEST:SIMPLE(diag=CAPABILITY):-target spirv -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target glsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target metal -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target wgsl -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target cuda -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CAPABILITY):-target cpp -stage compute -entry computeMain
 //TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities
-//TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain -ignore-capabilities
 //TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
 
 // An instance of a class lives on a heap and is reference counted, which only host C++ code

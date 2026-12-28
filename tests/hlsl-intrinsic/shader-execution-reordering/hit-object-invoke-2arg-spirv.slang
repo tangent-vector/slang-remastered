@@ -5,15 +5,9 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderEXT
 //TEST:SIMPLE(filecheck=NV):  -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderNV
 //TEST:SIMPLE(filecheck=EXT): -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderEXT
-//TEST:SIMPLE(filecheck=GLSL_EXT): -target glsl -entry rayGenerationMain -stage raygeneration
-//TEST:SIMPLE(filecheck=GLSL_NV): -target glsl -entry rayGenerationMain -stage raygeneration -capability GL_NV_shader_invocation_reorder
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry rayGenerationMain -stage raygeneration
-//TEST:SIMPLE(filecheck=PTX): -target ptx -Xnvrtc -I"./external/optix-dev/include/" -entry rayGenerationMain -stage raygeneration
 
 // Empty-payload entry point: when the payload type is eliminated by type legalization, the CUDA case
 // resolves the single-argument optixInvoke wrapper (never instantiated by the payload-carrying form).
-//TEST:SIMPLE(filecheck=EMPTYCUDA): -target cuda -entry rayGenEmpty -stage raygeneration
-//TEST:SIMPLE(filecheck=EMPTYPTX): -target ptx -Xnvrtc -I"./external/optix-dev/include/" -entry rayGenEmpty -stage raygeneration
 
 //TEST_INPUT: set scene = AccelerationStructure
 uniform RaytracingAccelerationStructure scene;

@@ -21,8 +21,6 @@
 // -- see the negative test's runtimeSelectorMain -- so this is not vacuous. The
 // `#line` directives naming this file use `switch-`, not `switch(`, so they do
 // not trip the check.) These need no GPU: the CUDA text is emitted on the host.
-//TEST:SIMPLE(filecheck=CUDASPLIT): -target cuda -entry splitMain -stage compute -O3
-//TEST:SIMPLE(filecheck=CUDAFUSED): -target cuda -entry fusedMain -stage compute -O3
 
 // CUDASPLIT-NOT: switch(
 

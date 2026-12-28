@@ -1,7 +1,6 @@
 //TEST:SIMPLE_EX(filecheck=SPIRV): -lang glsl tests/glsl/matrix-mul.slang -target spirv -stage vertex -entry main -emit-spirv-directly
 //TEST:SIMPLE_EX(filecheck=SPIRV): -lang glsl tests/glsl/matrix-mul.slang -target spirv -stage vertex -entry main
 // TODO(#14257): the GLSL matrix operator* has no Metal implementation.
-//DISABLE_TEST:SIMPLE_EX(filecheck=METAL): -lang glsl tests/glsl/matrix-mul.slang -target metal -stage vertex -entry main -matrix-layout-row-major
 #version 310 es
 layout(location = 0) in highp vec4 a_position;
 

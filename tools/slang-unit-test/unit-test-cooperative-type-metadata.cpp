@@ -315,17 +315,9 @@ static const char* const kSpirvCoopVecCaps[] = {"spvCooperativeVectorNV"};
 static const char* const kSpirvCoopVecTrainingCaps[] = {
     "spvCooperativeVectorNV",
     "spvCooperativeVectorTrainingNV"};
-static const char* const kCudaOptixCoopVecCaps[] = {"optix_coopvec"};
 
 static const CooperativeMetadataTargetDesc kCooperativeMatrixSubgroupTargets[] = {
     {"spirv", SLANG_SPIRV, "spirv_1_6", kSpirvCoopMatCaps, 1},
-    {"cuda", SLANG_CUDA_SOURCE, nullptr, nullptr, 0},
-};
-
-// HLSL cooperative matrix requires shader model 6.10 and does not currently support the
-// saturating-accumulation variant of `coopMatMulAdd`.
-static const CooperativeMetadataTargetDesc kCooperativeMatrixHlslTargets[] = {
-    {"hlsl", SLANG_HLSL, "sm_6_10", nullptr, 0},
 };
 
 static const CooperativeMetadataTargetDesc kCooperativeMatrixWorkgroupTargets[] = {
@@ -334,27 +326,10 @@ static const CooperativeMetadataTargetDesc kCooperativeMatrixWorkgroupTargets[] 
 
 static const CooperativeMetadataTargetDesc kCooperativeVectorTargets[] = {
     {"spirv", SLANG_SPIRV, "spirv_1_6", kSpirvCoopVecCaps, 1},
-    {"hlsl", SLANG_HLSL, "sm_6_9", nullptr, 0},
-    {"cuda_optix", SLANG_CUDA_SOURCE, nullptr, kCudaOptixCoopVecCaps, 1},
-};
-
-// OptiX rejects a transposed matrix with an int8 interpretation and `coopVecMatMulPacked` (E55204),
-// so the test that uses both runs only on the targets that support them.
-static const CooperativeMetadataTargetDesc kCooperativeVectorInt8TransposeAndPackedTargets[] = {
-    {"spirv", SLANG_SPIRV, "spirv_1_6", kSpirvCoopVecCaps, 1},
-    {"hlsl", SLANG_HLSL, "sm_6_9", nullptr, 0},
 };
 
 static const CooperativeMetadataTargetDesc kCooperativeVectorTrainingTargets[] = {
     {"spirv", SLANG_SPIRV, "spirv_1_6", kSpirvCoopVecTrainingCaps, 2},
-    {"hlsl", SLANG_HLSL, "sm_6_9", nullptr, 0},
-    {"cuda_optix", SLANG_CUDA_SOURCE, nullptr, kCudaOptixCoopVecCaps, 1},
-};
-
-// Cooperative vectors are lowered before metadata collection for plain CUDA targets.
-// See the lowerCooperativeVectors() dispatch in source/slang/slang-emit.cpp.
-static const CooperativeMetadataTargetDesc kCooperativeVectorLoweringTargets[] = {
-    {"cuda", SLANG_CUDA_SOURCE, nullptr, nullptr, 0},
 };
 
 #define COOPERATIVE_MATRIX_SUBGROUP_NON_SATURATING_OPS                                       \
@@ -391,20 +366,6 @@ void computeMain()
         CoopMat<int32_t, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse::MatrixAccumulator>(3)
     );
     dIntSat.Store<CoopMatMatrixLayout::RowMajor>(outputBufferInt, 16, 16);
-}
-)";
-
-static const char kCooperativeMatrixHlslSource[] = R"(
-using namespace linalg;
-
-RWByteAddressBuffer outputBuffer;
-RWByteAddressBuffer outputBufferInt;
-
-[shader("compute")]
-[numthreads(32,1,1)]
-void computeMain()
-{
-)" COOPERATIVE_MATRIX_SUBGROUP_NON_SATURATING_OPS R"(
 }
 )";
 
@@ -570,30 +531,6 @@ void computeMain()
     }
 }
 
-SLANG_UNIT_TEST(cooperativeMatrixHlslTypeMetadata, NoRenderApi)
-{
-    for (const auto& target : kCooperativeMatrixHlslTargets)
-    {
-        auto metadata = _compileAndGetCooperativeMetadata(
-            kCooperativeMatrixHlslSource,
-            "coopMatrixHlslTypeModule",
-            target);
-        SLANG_CHECK(metadata != nullptr);
-        if (!metadata)
-            return;
-
-        _validateMatrixMetadata(
-            metadata,
-            kExpectedCooperativeMatrixSubgroupTypes,
-            int(SLANG_COUNT_OF(kExpectedCooperativeMatrixSubgroupTypes)),
-            kExpectedCooperativeMatrixSubgroupCombinations,
-            2);
-
-        SLANG_CHECK(metadata->getCooperativeVectorTypeCount() == 0);
-        SLANG_CHECK(metadata->getCooperativeVectorCombinationCount() == 0);
-    }
-}
-
 SLANG_UNIT_TEST(cooperativeVectorTypeMetadata, NoRenderApi)
 {
     const char* source = R"(
@@ -708,7 +645,7 @@ void computeMain()
          .transpose = false},
     };
 
-    for (const auto& target : kCooperativeVectorInt8TransposeAndPackedTargets)
+    for (const auto& target : kCooperativeVectorTargets)
     {
         auto metadata = _compileAndGetCooperativeMetadata(source, "coopVectorTypeModule", target);
         SLANG_CHECK(metadata != nullptr);
@@ -852,57 +789,6 @@ void computeMain()
     }
 }
 
-SLANG_UNIT_TEST(cooperativeMetadataLoweredVectorTarget, NoRenderApi)
-{
-    const char* source = R"(
-using namespace linalg;
-
-ByteAddressBuffer input;
-RWByteAddressBuffer matrix;
-RWByteAddressBuffer bias;
-RWStructuredBuffer<float> resultBuffer;
-
-[shader("compute")]
-[numthreads(1,1,1)]
-void computeMain()
-{
-    let vec8 = coopVecLoad<8, float>(input);
-
-    let result = coopVecMatMulAdd<float, 4, 8>(
-        vec8,
-        CoopVecComponentType::Float32,
-        matrix,
-        0,
-        CoopVecComponentType::Float32,
-        bias,
-        0,
-        CoopVecComponentType::Float32,
-        CoopVecMatrixLayout::RowMajor,
-        false,
-        8);
-
-    for (int i = 0; i < result.getCount(); ++i)
-    {
-        resultBuffer[i] = result[i];
-    }
-}
-)";
-
-    for (const auto& target : kCooperativeVectorLoweringTargets)
-    {
-        auto metadata =
-            _compileAndGetCooperativeMetadata(source, "coopLoweredVectorTargetModule", target);
-        SLANG_CHECK(metadata != nullptr);
-        if (!metadata)
-            return;
-
-        SLANG_CHECK(metadata->getCooperativeMatrixTypeCount() == 0);
-        SLANG_CHECK(metadata->getCooperativeMatrixCombinationCount() == 0);
-        SLANG_CHECK(metadata->getCooperativeVectorTypeCount() == 0);
-        SLANG_CHECK(metadata->getCooperativeVectorCombinationCount() == 0);
-    }
-}
-
 SLANG_UNIT_TEST(cooperativeMetadataEmptyShader, NoRenderApi)
 {
     const char* source = R"(
@@ -918,7 +804,6 @@ void computeMain()
 
     static const CooperativeMetadataTargetDesc targets[] = {
         {"spirv", SLANG_SPIRV, "spirv_1_6", kSpirvCoopMatCaps, 1},
-        {"hlsl", SLANG_HLSL, "sm_6_9", nullptr, 0},
     };
 
     for (const auto& target : targets)

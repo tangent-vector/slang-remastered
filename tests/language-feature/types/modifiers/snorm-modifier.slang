@@ -1,6 +1,11 @@
 // snorm-modifier.slang
 
-//TEST:COMPARE_HLSL:-profile cs_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile cs_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %output Binding 1
+// SPIRV-DAG: OpDecorate %output DescriptorSet 0
+// SPIRV-DAG: OpDecorate %input Binding 0
+// SPIRV-DAG: OpDecorate %input DescriptorSet 0
 
 #ifndef __SLANG__
 #define input input_0

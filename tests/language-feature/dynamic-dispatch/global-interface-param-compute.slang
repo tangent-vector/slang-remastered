@@ -30,7 +30,6 @@
 //     naming changes.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=COMPUTE):-output-using-type
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -report-dynamic-dispatch-sites
 
 [anyValueSize(16)]
 interface IFoo

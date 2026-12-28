@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -profile cs_6_0 -entry computeMain
 
 struct MyData
 {

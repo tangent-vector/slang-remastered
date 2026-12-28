@@ -1,6 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 //TEST_INPUT:set inBuffer = ubuffer(data=[1 2 3 4], stride=4)
 RWStructuredBuffer<int> inBuffer;

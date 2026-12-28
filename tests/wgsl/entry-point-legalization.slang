@@ -1,6 +1,6 @@
 // tests/wgsl/entry-point-legalization.slang
-//TEST:SIMPLE(filecheck=CHK):-target wgsl-spirv-asm -stage vertex -entry vertexMain
-//TEST:SIMPLE(filecheck=CHK):-target wgsl-spirv-asm -stage vertex -entry vertexMain -DREPRODUCE
+//TEST:SIMPLE(filecheck=CHK):-target spirv -stage vertex -entry vertexMain
+//TEST:SIMPLE(filecheck=CHK):-target spirv -stage vertex -entry vertexMain -DREPRODUCE
 
 //CHK: %vertexMain = OpFunction
 

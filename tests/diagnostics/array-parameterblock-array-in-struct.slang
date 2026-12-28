@@ -2,7 +2,6 @@
 // and therefore cannot be used in arrays
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage compute -entry computeMain
-//DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain
 
 // Test case: struct containing array of ParameterBlock
 struct StructWithParameterBlockArray

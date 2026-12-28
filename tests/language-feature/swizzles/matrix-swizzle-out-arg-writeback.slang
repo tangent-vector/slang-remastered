@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv-asm -entry computeMain -stage compute -O1
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK_OUTPUT): -output-using-type
 

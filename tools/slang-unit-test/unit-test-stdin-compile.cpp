@@ -535,10 +535,6 @@ struct TempCoverageCliFiles
     String autoManifestPath;
     String disassemblyOutputPath;
     String disassemblyManifestPath;
-    String metalDisassemblyOutputPath;
-    String metalDisassemblyManifestPath;
-    String hlslOutputPath;
-    String wgslOutputPath;
     String explicitManifestPath;
     String explicitDebugPath;
     String reflectionPath;
@@ -553,10 +549,6 @@ struct TempCoverageCliFiles
         File::remove(autoManifestPath);
         File::remove(disassemblyOutputPath);
         File::remove(disassemblyManifestPath);
-        File::remove(metalDisassemblyOutputPath);
-        File::remove(metalDisassemblyManifestPath);
-        File::remove(hlslOutputPath);
-        File::remove(wgslOutputPath);
         File::remove(explicitManifestPath);
         File::remove(explicitDebugPath);
         File::remove(reflectionPath);
@@ -575,10 +567,6 @@ static SlangResult _createTempCoverageCliFiles(
     out.autoManifestPath = out.outputPath + ".coverage-manifest.json";
     out.disassemblyOutputPath = out.basePath + ".spv-asm";
     out.disassemblyManifestPath = out.disassemblyOutputPath + ".coverage-manifest.json";
-    out.metalDisassemblyOutputPath = out.basePath + ".metallib-asm";
-    out.metalDisassemblyManifestPath = out.metalDisassemblyOutputPath + ".coverage-manifest.json";
-    out.hlslOutputPath = out.basePath + ".hlsl";
-    out.wgslOutputPath = out.basePath + ".wgsl";
     out.explicitManifestPath = out.basePath + ".coverage-manifest.json";
     out.explicitDebugPath = out.basePath + ".explicit.dbg.spv";
     out.reflectionPath = out.basePath + ".reflection.json";
@@ -633,11 +621,7 @@ static bool _containsDiagnostic(
 // Check that the coverage manifest at `path` carries the structural fields
 // (version, counter_count, entries, buffer), the coverage variable name, and
 // all three entry kinds produced by
-// `-trace-coverage -trace-function-coverage -trace-branch-coverage`. This
-// full check applies to every target, including the metallib-asm downstream
-// path: once the Metal counter width is capped to 32-bit so the downstream
-// metal compile succeeds, its manifest contains the same complete entry set
-// as direct source targets (verified on macOS with Metal Toolchain v17.6).
+// `-trace-coverage -trace-function-coverage -trace-branch-coverage`.
 static SlangResult _checkCoverageManifest(const String& path)
 {
     if (!File::exists(path))
@@ -658,12 +642,6 @@ static SlangResult _checkCoverageManifest(const String& path)
         return SLANG_FAIL;
 
     return SLANG_OK;
-}
-
-static bool _isMetalLibDownstreamUnavailable(const ExecuteResult& result)
-{
-    return result.resultCode != 0 &&
-           _containsDiagnostic(result, "E52002", "pass-through compiler not found");
 }
 
 static SlangResult _testCoverageAutoSidecar(UnitTestContext* context)
@@ -702,32 +680,6 @@ static SlangResult _testCoverageAutoSidecarForDisassembly(UnitTestContext* conte
     if (!File::exists(files.disassemblyOutputPath))
         return SLANG_FAIL;
     return _checkCoverageManifest(files.disassemblyManifestPath);
-}
-
-static SlangResult _testCoverageAutoSidecarForMetalLibDisassembly(UnitTestContext* context)
-{
-#if SLANG_APPLE_FAMILY
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    _addCoverageCliCompileArgs(args, files.sourcePath, true, "metallib-asm");
-    args.add("-o");
-    args.add(files.metalDisassemblyOutputPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (_isMetalLibDownstreamUnavailable(result))
-        return SLANG_OK;
-    if (result.resultCode != 0)
-        return SLANG_FAIL;
-    if (!File::exists(files.metalDisassemblyOutputPath))
-        return SLANG_FAIL;
-    return _checkCoverageManifest(files.metalDisassemblyManifestPath);
-#else
-    SLANG_UNUSED(context);
-    return SLANG_OK;
-#endif
 }
 
 static SlangResult _testCoverageExplicitSidecar(UnitTestContext* context)
@@ -774,36 +726,6 @@ static SlangResult _testCoverageExplicitSidecarForDisassembly(UnitTestContext* c
     if (File::exists(files.disassemblyManifestPath))
         return SLANG_FAIL;
     return _checkCoverageManifest(files.explicitManifestPath);
-}
-
-static SlangResult _testCoverageExplicitSidecarForMetalLibDisassembly(UnitTestContext* context)
-{
-#if SLANG_APPLE_FAMILY
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    _addCoverageCliCompileArgs(args, files.sourcePath, true, "metallib-asm");
-    args.add("-coverage-manifest-output");
-    args.add(files.explicitManifestPath);
-    args.add("-o");
-    args.add(files.metalDisassemblyOutputPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (_isMetalLibDownstreamUnavailable(result))
-        return SLANG_OK;
-    if (result.resultCode != 0)
-        return SLANG_FAIL;
-    if (!File::exists(files.metalDisassemblyOutputPath))
-        return SLANG_FAIL;
-    if (File::exists(files.metalDisassemblyManifestPath))
-        return SLANG_FAIL;
-    return _checkCoverageManifest(files.explicitManifestPath);
-#else
-    SLANG_UNUSED(context);
-    return SLANG_OK;
-#endif
 }
 
 static SlangResult _testCoverageExplicitSidecarWithStdoutArtifact(UnitTestContext* context)
@@ -1305,43 +1227,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsArtifactCollision(UnitTest
     return !File::exists(files.outputPath) ? SLANG_OK : SLANG_FAIL;
 }
 
-// Verifies that a debug sidecar cannot overwrite an output from a target without debug data.
-static SlangResult _testSeparateDebugInfoOutputRejectsOtherTargetCollision(UnitTestContext* context)
-{
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    args.add(files.sourcePath);
-    args.add("-entry");
-    args.add("main");
-    args.add("-stage");
-    args.add("compute");
-    args.add("-target");
-    args.add("hlsl");
-    args.add("-o");
-    args.add(files.hlslOutputPath);
-    args.add("-target");
-    args.add("spirv");
-    args.add("-o");
-    args.add(files.outputPath);
-    args.add("-g2");
-    args.add("-emit-spirv-directly");
-    args.add("-separate-debug-info");
-    args.add("-separate-debug-info-output");
-    args.add(files.hlslOutputPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (result.resultCode == 0)
-        return SLANG_FAIL;
-    if (!_containsDiagnostic(result, "E00111", "must differ from output path"))
-        return SLANG_FAIL;
-    if (File::exists(files.hlslOutputPath) || File::exists(files.outputPath))
-        return SLANG_FAIL;
-    return SLANG_OK;
-}
-
 // Verifies that debug and coverage sidecars cannot claim the same destination.
 static SlangResult _testSeparateDebugInfoOutputRejectsCoverageManifestCollision(
     UnitTestContext* context)
@@ -1416,7 +1301,7 @@ static SlangResult _testSeparateDebugInfoOutputRejectsMultipleArtifacts(UnitTest
     args.add("-target");
     args.add("spirv");
     args.add("-target");
-    args.add("glsl");
+    args.add("spirv-asm");
     args.add("-entry");
     args.add("main");
     args.add("-stage");
@@ -1466,26 +1351,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsContainer(UnitTestContext*
     if (File::exists(files.containerOutputPath) || File::exists(files.explicitDebugPath))
         return SLANG_FAIL;
     return SLANG_OK;
-}
-
-static SlangResult _testSeparateDebugInfoOutputRejectsMissingDebugData(UnitTestContext* context)
-{
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    _addCoverageCliCompileArgs(args, files.sourcePath, false, "hlsl");
-    args.add("-separate-debug-info");
-    args.add("-separate-debug-info-output");
-    args.add(files.explicitDebugPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (result.resultCode == 0)
-        return SLANG_FAIL;
-    if (!_containsDiagnostic(result, "E00113", "did not produce separate debug information"))
-        return SLANG_FAIL;
-    return !File::exists(files.explicitDebugPath) ? SLANG_OK : SLANG_FAIL;
 }
 
 static SlangResult _testSeparateDebugInfoOutputWritesToStdout(
@@ -1671,67 +1536,6 @@ static SlangResult _testCoverageExplicitSidecarRejectsMultipleArtifacts(UnitTest
         return SLANG_FAIL;
 
     return SLANG_OK;
-}
-
-static SlangResult _testCoverageExplicitSidecarRejectsUnsupportedCoverageTarget(
-    UnitTestContext* context)
-{
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    _addCoverageCliCompileArgs(args, files.sourcePath, true, "wgsl");
-    args.add("-coverage-manifest-output");
-    args.add(files.explicitManifestPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (result.resultCode == 0)
-        return SLANG_FAIL;
-    if (!_containsDiagnostic(result, "E45112", "did not produce coverage metadata"))
-        return SLANG_FAIL;
-    if (File::exists(files.explicitManifestPath))
-        return SLANG_FAIL;
-
-    return SLANG_OK;
-}
-
-static SlangResult _testCoverageExplicitSidecarAllowsUnsupportedTargetWithSupportedTarget(
-    UnitTestContext* context)
-{
-    TempCoverageCliFiles files;
-    SLANG_RETURN_ON_FAIL(_createTempCoverageCliFiles(files));
-
-    List<String> args;
-    args.add(files.sourcePath);
-    args.add("-entry");
-    args.add("main");
-    args.add("-stage");
-    args.add("compute");
-    args.add("-trace-coverage");
-    args.add("-trace-function-coverage");
-    args.add("-trace-branch-coverage");
-    args.add("-target");
-    args.add("wgsl");
-    args.add("-o");
-    args.add(files.wgslOutputPath);
-    args.add("-target");
-    args.add("spirv");
-    args.add("-o");
-    args.add(files.outputPath);
-    args.add("-coverage-manifest-output");
-    args.add(files.explicitManifestPath);
-
-    ExecuteResult result;
-    SLANG_RETURN_ON_FAIL(_runSlangc(context, args, result));
-    if (result.resultCode != 0)
-        return SLANG_FAIL;
-    if (!File::exists(files.outputPath))
-        return SLANG_FAIL;
-    if (File::exists(files.autoManifestPath))
-        return SLANG_FAIL;
-
-    return _checkCoverageManifest(files.explicitManifestPath);
 }
 
 static SlangResult _testCoverageExplicitSidecarRequiresCoverage(UnitTestContext* context)
@@ -2092,12 +1896,9 @@ static SlangResult _testCompilerOptionHashIsInsertionOrderIndependent()
     return SLANG_OK;
 }
 
-// Fixture for the link-time-option hashing test. It has a float multiply-add so nvrtc `--fmad`
-// (fused-multiply-add contraction) actually changes the emitted PTX, and a data-dependent branch so
-// dxc `-Gfa`/`-Gfp` (flow-control strategy) actually changes the emitted DXIL; the global
-// `RWStructuredBuffer` is a resource parameter whose binding `VulkanBindGlobals` affects on SPIR-V.
-// So each option the test toggles is a genuine code-generation input for its target, not merely a
-// string that differs in the hash.
+// Fixture for the link-time-option hashing test. The global `RWStructuredBuffer` is a resource
+// parameter whose binding `VulkanBindGlobals` affects on SPIR-V. So the option the test toggles is
+// a genuine code-generation input for its target, not merely a value that differs in the hash.
 static const char* kLinkTimeOptionShader = R"(
 RWStructuredBuffer<float> outputBuffer;
 
@@ -2174,69 +1975,15 @@ static SlangResult _getLinkTimeOptionEntryPointHash(
     return outHash ? SLANG_OK : SLANG_FAIL;
 }
 
-static SlangResult _getLinkTimeDownstreamArgHash(
-    SlangCompileTarget target,
-    const char* tool,
-    const char* arg,
-    ComPtr<ISlangBlob>& outHash)
-{
-    slang::CompilerOptionEntry options[] = {
-        _makeString2CompilerOption(slang::CompilerOptionName::DownstreamArgs, tool, arg),
-    };
-    return _getLinkTimeOptionEntryPointHash(target, options, SLANG_COUNT_OF(options), outHash);
-}
-
 // getEntryPointHash is a shader-cache key that includes the linked component's own option set, so a
-// link-time option that affects code generation must change it. Three independent slices of that
-// contract are checked, each using an option that genuinely affects codegen for its target (so a
-// differing hash reflects a real codegen difference, not a spurious miss): a CUDA downstream
-// argument and a DXC/DXIL downstream argument (a second backend) -- both passed through to the
-// downstream compiler unchanged -- and a non-DownstreamArgs option (VulkanBindGlobals on SPIR-V,
-// reached via linkWithOptions), which Slang's own SPIR-V layout consumes rather than forwarding.
+// link-time option that affects code generation must change it. The test checks that contract with
+// an option that genuinely affects codegen for its target (so a differing hash reflects a real
+// codegen difference, not a spurious miss): VulkanBindGlobals on SPIR-V, reached via
+// linkWithOptions, which Slang's own SPIR-V layout consumes.
 static SlangResult _testLinkTimeOptionsAffectCompilerOptionHash()
 {
-    // 1) CUDA/PTX downstream args: --fmad toggles fused multiply-add contraction, a PTX codegen
-    // input nvrtc honors and that Slang does not inject in the default floating-point mode, so the
-    // two values must hash differently; the same argument twice must match (isolating it as the
-    // cause).
-    ComPtr<ISlangBlob> fmadOffHash;
-    SLANG_RETURN_ON_FAIL(
-        _getLinkTimeDownstreamArgHash(SLANG_PTX, "nvrtc", "--fmad=false", fmadOffHash));
-
-    ComPtr<ISlangBlob> fmadOnHash;
-    SLANG_RETURN_ON_FAIL(
-        _getLinkTimeDownstreamArgHash(SLANG_PTX, "nvrtc", "--fmad=true", fmadOnHash));
-
-    if (_blobContentEquals(fmadOffHash, fmadOnHash))
-        return SLANG_FAIL;
-
-    ComPtr<ISlangBlob> fmadOffHashRepeat;
-    SLANG_RETURN_ON_FAIL(
-        _getLinkTimeDownstreamArgHash(SLANG_PTX, "nvrtc", "--fmad=false", fmadOffHashRepeat));
-
-    if (!_blobContentEquals(fmadOffHash, fmadOffHashRepeat))
-        return SLANG_FAIL;
-
-    // 2) A second downstream backend (DXC/DXIL): -Gfa and -Gfp select opposing flow-control codegen
-    // strategies that dxc honors and that Slang does not override, so they must hash differently --
-    // the contract is not specific to NVRTC. -all_resources_bound is kept common to both to satisfy
-    // dxc's requirement for -Gfa on SM 5.1+; the argline is newline-delimited because a
-    // DownstreamArgs argline deserializes one dxc argument per line (CommandLineArgs::deserialize
-    // splits on '\n').
-    ComPtr<ISlangBlob> gfaHash;
-    SLANG_RETURN_ON_FAIL(
-        _getLinkTimeDownstreamArgHash(SLANG_DXIL, "dxc", "-Gfa\n-all_resources_bound", gfaHash));
-
-    ComPtr<ISlangBlob> gfpHash;
-    SLANG_RETURN_ON_FAIL(
-        _getLinkTimeDownstreamArgHash(SLANG_DXIL, "dxc", "-Gfp\n-all_resources_bound", gfpHash));
-
-    if (_blobContentEquals(gfaHash, gfpHash))
-        return SLANG_FAIL;
-
-    // 3) A non-DownstreamArgs link-time option: VulkanBindGlobals goes through the same
-    // CompilerOptionSet::buildHash path as downstream args, so two different binding sets on SPIR-V
-    // must hash differently.
+    // VulkanBindGlobals is a link-time option that reaches the hash through
+    // CompilerOptionSet::buildHash, so two different binding sets on SPIR-V must hash differently.
     slang::CompilerOptionEntry bindSet0[] = {
         _makeInt2CompilerOption(slang::CompilerOptionName::VulkanBindGlobals, 0, 0),
     };
@@ -2293,13 +2040,6 @@ SLANG_UNIT_TEST(SlangcReadFromStdin, NoRenderApi)
     SLANG_CHECK(SLANG_SUCCEEDED(_testLinkTimeOptionsAffectCompilerOptionHash()));
 }
 
-SLANG_UNIT_TEST(SlangcCoverageManifestOutputMetalLib, NoRenderApi)
-{
-    SLANG_CHECK(SLANG_SUCCEEDED(_testCoverageAutoSidecarForMetalLibDisassembly(unitTestContext)));
-    SLANG_CHECK(
-        SLANG_SUCCEEDED(_testCoverageExplicitSidecarForMetalLibDisassembly(unitTestContext)));
-}
-
 SLANG_UNIT_TEST(SlangcSeparateDebugInfoOutput, NoRenderApi)
 {
     SLANG_CHECK(SLANG_SUCCEEDED(
@@ -2323,8 +2063,6 @@ SLANG_UNIT_TEST(SlangcSeparateDebugInfoOutput, NoRenderApi)
         SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRequiresSeparateDebugInfo(unitTestContext)));
     SLANG_CHECK(
         SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRejectsArtifactCollision(unitTestContext)));
-    SLANG_CHECK(
-        SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRejectsOtherTargetCollision(unitTestContext)));
     SLANG_CHECK(SLANG_SUCCEEDED(
         _testSeparateDebugInfoOutputRejectsCoverageManifestCollision(unitTestContext)));
     SLANG_CHECK(SLANG_SUCCEEDED(
@@ -2334,8 +2072,6 @@ SLANG_UNIT_TEST(SlangcSeparateDebugInfoOutput, NoRenderApi)
     SLANG_CHECK(
         SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRejectsMultipleArtifacts(unitTestContext)));
     SLANG_CHECK(SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRejectsContainer(unitTestContext)));
-    SLANG_CHECK(
-        SLANG_SUCCEEDED(_testSeparateDebugInfoOutputRejectsMissingDebugData(unitTestContext)));
     SLANG_CHECK(
         SLANG_SUCCEEDED(_testSeparateDebugInfoOutputWritesToStdout(unitTestContext, false)));
     SLANG_CHECK(SLANG_SUCCEEDED(_testSeparateDebugInfoOutputWritesToStdout(unitTestContext, true)));
@@ -2372,10 +2108,6 @@ SLANG_UNIT_TEST(SlangcCoverageManifestOutput, NoRenderApi)
         _testCoverageExplicitSidecarSupportsMultiEntrySingleArtifact(unitTestContext)));
     SLANG_CHECK(
         SLANG_SUCCEEDED(_testCoverageExplicitSidecarRejectsMultipleArtifacts(unitTestContext)));
-    SLANG_CHECK(SLANG_SUCCEEDED(
-        _testCoverageExplicitSidecarRejectsUnsupportedCoverageTarget(unitTestContext)));
-    SLANG_CHECK(SLANG_SUCCEEDED(
-        _testCoverageExplicitSidecarAllowsUnsupportedTargetWithSupportedTarget(unitTestContext)));
     SLANG_CHECK(SLANG_SUCCEEDED(_testCoverageExplicitSidecarRequiresCoverage(unitTestContext)));
     SLANG_CHECK(
         SLANG_SUCCEEDED(_testCoverageExplicitSidecarRejectsContainerOutput(unitTestContext)));

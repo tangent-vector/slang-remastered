@@ -4,7 +4,6 @@
 // available on every target, so this test compiles for targets that have it.
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -stage compute -entry computeMain
 
 RWStructuredBuffer<float> floatBuffer;
 RWStructuredBuffer<Atomic<float>> accumulator;

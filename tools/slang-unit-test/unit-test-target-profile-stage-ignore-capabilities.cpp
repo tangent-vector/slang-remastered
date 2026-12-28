@@ -25,7 +25,7 @@ struct TargetSpec
     bool ignoreCapabilities;
 };
 
-// Load `kSource` in a session with HLSL targets that use the given profiles, and return the load
+// Load `kSource` in a session with SPIR-V targets that use the given profiles, and return the load
 // diagnostics. When `sessionIgnoreCapabilities` is set, IgnoreCapabilities is a session-level
 // option; otherwise it is set only on the targets that ask for it.
 String loadDiagnostics(
@@ -44,7 +44,7 @@ String loadDiagnostics(
     {
         const TargetSpec& spec = targetSpecs[i];
         slang::TargetDesc targetDesc = {};
-        targetDesc.format = SLANG_HLSL;
+        targetDesc.format = SLANG_SPIRV;
         targetDesc.profile = globalSession->findProfile(spec.profile);
         if (spec.ignoreCapabilities)
         {

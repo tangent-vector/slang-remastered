@@ -1,6 +1,5 @@
 // sv-clip-distance.slang
 
-//TEST:SIMPLE(filecheck=CHECK): -profile sm_5_0 -stage vertex -entry mainVertex -target glsl
 
 //CHECK: out float  gl_ClipDistance[2];
 //CHECK: gl_ClipDistance[0] =

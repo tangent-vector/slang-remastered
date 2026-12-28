@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=GLSL): -target glsl
-//TEST:SIMPLE(filecheck=GLSL): -target glsl
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
 

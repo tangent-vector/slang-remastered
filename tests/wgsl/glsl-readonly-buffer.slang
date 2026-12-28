@@ -1,8 +1,6 @@
-//TEST:SIMPLE(filecheck=CHECK): -lang glsl -stage compute -entry main -target wgsl
-//TEST:SIMPLE(filecheck=VERT): -lang glsl -stage vertex -entry vertMain -target wgsl
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent): a
 // vertex shader must not use read_write storage.
-//TEST:SIMPLE(filecheck=SPV): -lang glsl -stage vertex -entry vertMain -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -lang glsl -stage vertex -entry vertMain -target spirv
 
 // A GLSL `readonly buffer` is a `read` storage buffer in WGSL; other buffers stay read_write.
 

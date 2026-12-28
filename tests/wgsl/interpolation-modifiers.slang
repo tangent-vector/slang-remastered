@@ -4,11 +4,9 @@
 //   centroid / sample             -> @interpolate(perspective, centroid / sample)
 //   nointerpolation               -> @interpolate(flat)
 //   integer varyings              -> @interpolate(flat), which WGSL requires
-//TEST:SIMPLE(filecheck=VS): -target wgsl -stage vertex -entry vsMain
-//TEST:SIMPLE(filecheck=FS): -target wgsl -stage fragment -entry fsMain
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage vertex -entry vsMain
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage fragment -entry fsMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage vertex -entry vsMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage fragment -entry fsMain
 
 struct Varyings
 {

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK-SPIRV): -target spirv -stage fragment -entry main
-//TEST:SIMPLE(filecheck=CHECK-GLSL): -target glsl -stage fragment -entry main
 
 // Test for SPV_EXT_fragment_invocation_density support (SV_FragSize and SV_FragInvocationCount)
 

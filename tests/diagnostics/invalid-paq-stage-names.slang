@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 [raypayload] struct ValidRayPayload
 {

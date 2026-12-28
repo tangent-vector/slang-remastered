@@ -1,6 +1,4 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage fragment -entry fragmentMain
-//TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=WGSLSPIRV): -target spirv
 
 // Check that we don't flatten stage-input parameters that have user semantics.
 

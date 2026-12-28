@@ -5,7 +5,6 @@
 // for dual-source color blending.
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-assembly -entry main -stage fragment
-//DISABLE_TEST:SIMPLE:-target glsl
 
 // CHECK: OpDecorate %{{.*}}main_a Location 0
 // CHECK: OpDecorate %{{.*}}main_b Location 0

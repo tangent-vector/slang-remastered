@@ -1,8 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST:SIMPLE(filecheck=NATIVE): -target hlsl -entry computeMain -stage compute -validate-ir -O0
-//TEST:SIMPLE(filecheck=NATIVE): -target metal -entry computeMain -stage compute -validate-ir -O0
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0
-//TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -O0
 
 // Sized and unsized buffers remain distinct source types even when a target gives them the same
 // resource representation. The generic comparison must finish before that representation is chosen.

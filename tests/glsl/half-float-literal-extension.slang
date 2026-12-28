@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target glsl -profile glsl_450 -capability GL_EXT_shader_explicit_arithmetic_types -stage compute -entry computeMain
 // Also round-trip the emitted GLSL through glslang (-emit-spirv-via-glsl) so this guards validity,
 // not just the textual form: if the `#extension` directive were missing, glslang would reject the
 // `HF` suffix and produce no SPIR-V, failing the OpEntryPoint check below.

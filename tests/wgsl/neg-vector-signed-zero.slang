@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // Negating a float vector must flip the sign of a zero component, like scalar negation and like

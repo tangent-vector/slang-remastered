@@ -2,9 +2,6 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry computeMain -stage compute
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know that `subgroupExclusiveAdd` on `f16` needs only `enable subgroups;`.
-//TEST:SIMPLE(filecheck=CHECK_WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK_CUDA):-target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK_METAL):-target metal -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

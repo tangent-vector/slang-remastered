@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry vsMain -stage vertex -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry vsMain -stage vertex
 
 // SPIRV: OpDecorate %{{.*}} BuiltIn DrawIndex
 // GLSL: gl_DrawID

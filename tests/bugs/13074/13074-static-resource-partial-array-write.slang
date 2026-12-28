@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CPP): -O0 -target cpp -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(diag=SPIRV): -target spirv-asm -entry computeMain -stage compute -validate-ir
 
 //SPIRV: opaque type in local variable is not supported for Khronos targets

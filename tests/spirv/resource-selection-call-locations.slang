@@ -1,8 +1,6 @@
 //TEST:SIMPLE(filecheck=WRAPPED-SAMPLE): -target spirv-asm -stage fragment -entry main -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=WRAPPED-LEVEL): -target spirv-asm -stage fragment -entry main -DUNKNOWN -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=PLAIN-SAMPLE): -target spirv-asm -stage fragment -entry mainControl -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=WRAPPED-SAMPLE-GLSL): -target glsl -stage fragment -entry main -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=WRAPPED-LEVEL-GLSL): -target glsl -stage fragment -entry main -DUNKNOWN -validate-ir -validate-ir-detailed
 
 // A texture-containing struct argument makes type legalization rebuild the call to
 // `sampleWrapped` before resource selection specializes it. The rebuilt call must keep the

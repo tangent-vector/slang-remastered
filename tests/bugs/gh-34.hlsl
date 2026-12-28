@@ -1,4 +1,7 @@
-//TEST:COMPARE_HLSL: -profile gs_5_0
+//TEST:SIMPLE(filecheck=SPIRV):-profile gs_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %input_p Location 0
+// SPIRV-DAG: OpDecorate %outStream_p Location 0
 
 struct VS_OUT { float3 p : POSITION; };
 

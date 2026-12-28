@@ -3,7 +3,6 @@
 // Test that a simple mesh shader compiles
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-assembly -entry main -stage mesh -profile glsl_450+spirv_1_4
-//TEST:SIMPLE(filecheck=DXIL):-target dxil-assembly  -entry main -stage mesh -profile sm_6_6
 
 // DXIL: call void @dx.op.setMeshOutputCounts
 // DXIL: call void @dx.op.storeVertexOutput.f32

@@ -1,12 +1,9 @@
 //TEST:SIMPLE(filecheck=SHARED): -target spirv-asm -stage fragment -entry sharedChoices -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SHARED): -target spirv-asm -stage fragment -entry sharedChoices -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_SHARED): -target glsl -stage fragment -entry sharedChoices -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=LOOP0): -target spirv-asm -stage fragment -entry loop -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=LOOP1): -target spirv-asm -stage fragment -entry loop -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_LOOP): -target glsl -stage fragment -entry loop -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=INDEPENDENT): -target spirv-asm -stage fragment -entry independent -O0 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=INDEPENDENT): -target spirv-asm -stage fragment -entry independent -validate-ir -validate-ir-detailed -O1
-//TEST:SIMPLE(filecheck=GLSL_INDEPENDENT): -target glsl -stage fragment -entry independent -validate-ir -validate-ir-detailed
 
 // We exercise resource choices that are shared, nested, or carried around a loop.
 // The loop swaps two samplers and updates a third, so legalization must preserve several

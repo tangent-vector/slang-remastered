@@ -1,7 +1,7 @@
-//TEST:SIMPLE(diag=READ,exit-code=0): -target hlsl -entry main
-//TEST:SIMPLE(diag=WRITE,exit-code=2): -target hlsl -entry main -DTEST_WRITE
-//TEST:SIMPLE(diag=READ,exit-code=0): -target hlsl -entry main -DSIZED
-//TEST:SIMPLE(diag=WRITE,exit-code=2): -target hlsl -entry main -DSIZED -DTEST_WRITE
+//TEST:SIMPLE(diag=READ,exit-code=0): -target spirv -entry main
+//TEST:SIMPLE(diag=WRITE,exit-code=2): -target spirv -entry main -DTEST_WRITE
+//TEST:SIMPLE(diag=READ,exit-code=0): -target spirv -entry main -DSIZED
+//TEST:SIMPLE(diag=WRITE,exit-code=2): -target spirv -entry main -DSIZED -DTEST_WRITE
 
 // Sized and unsized structured buffers should handle float indices the same way.
 // Reads warn about conversion to int, and writes through a float index are rejected.

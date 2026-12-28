@@ -17,7 +17,6 @@
 // of `mat2x2` is outside the region, and no matrix type is ever declared there.)
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
 
 RWStructuredBuffer<float2x2> outputBuffer;
 

@@ -3,7 +3,6 @@
 // Test that generic functions can have default argument values on their parameters.
 
 //TEST:COMPARE_COMPUTE(targets=all):
-//DISABLE_TEST:SIMPLE:-target hlsl -entry computeMain -dump-ir
 
 
 interface IValue

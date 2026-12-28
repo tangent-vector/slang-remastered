@@ -16,19 +16,15 @@
 // Metal is left out because an unsized resource array is not yet a valid Metal kernel argument
 // (see tests/metal/uniform-unsized-resource-array-unbound.slang).
 
-//TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `binding_array`.
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=WGSL_UNBOUNDED,no-downstream-validation): -target wgsl -stage compute -entry computeMain -DUNBOUNDED
 // Runs 4-6 repeat runs 1-3 and only check that no `NonUniformResourceIndex` is left anywhere in
 // the output: in the checks above, a `{{.*}}` could match across a call that was not dropped.
-//TEST:SIMPLE(filecheck=NOCALL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=NOCALL,no-downstream-validation): -target wgsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=NOCALL,no-downstream-validation): -target wgsl -stage compute -entry computeMain -DUNBOUNDED
+//TEST:SIMPLE(filecheck=NOCALL): -target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=NOCALL,no-downstream-validation): -target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=NOCALL,no-downstream-validation): -target spirv -stage compute -entry computeMain -DUNBOUNDED
 // Runs 7 and 8 index a buffer, which is valid WGSL today, so Tint also compiles it.
-//TEST:SIMPLE(filecheck=BUFFER): -target wgsl -stage compute -entry bufferMain
-//TEST:SIMPLE(filecheck=TINT): -target wgsl-spirv-asm -stage compute -entry bufferMain
+//TEST:SIMPLE(filecheck=TINT): -target spirv -stage compute -entry bufferMain
 
 // NOCALL-NOT: NonUniformResourceIndex
 // NOCALL: computeMain

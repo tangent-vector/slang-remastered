@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -experimental-feature -ignore-capabilities -entry main -stage compute -target hlsl
-//TEST:SIMPLE: -experimental-feature -entry FieldMiss -entry ExtensionMiss -target hlsl -no-codegen
+//TEST:SIMPLE: -experimental-feature -entry FieldMiss -entry ExtensionMiss -target spirv -no-codegen
 
 // Both stage structs retain ordinary fields in generated code. Their copies, constructors and
 // generic helpers can supply values to compute code without calling the static stage method.

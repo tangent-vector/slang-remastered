@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK-CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK-HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-SPIRV): -target spirv -entry computeMain -stage compute
 
 import "gh-11829\rtx\utility\common.slang";

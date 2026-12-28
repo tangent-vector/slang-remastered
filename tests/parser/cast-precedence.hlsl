@@ -1,4 +1,7 @@
-//TEST:COMPARE_HLSL: -profile vs_5_0
+//TEST:SIMPLE(filecheck=SPIRV):-profile vs_5_0 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
 
 // Confirm that type-cast expressions parse with
 // the appropriate precedence.

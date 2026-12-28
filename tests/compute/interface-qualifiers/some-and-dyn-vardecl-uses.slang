@@ -5,11 +5,6 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -xslang -lang -xslang slang -xslang -std -xslang 2025
 //TEST:SIMPLE(filecheck=CHECK_COMPILE): -target spirv -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_COMPILE): -target hlsl -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_COMPILE): -target cuda -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_COMPILE): -target metal -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_COMPILE): -target wgsl -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_COMPILE): -target cpp -lang slang -std 2025 -stage compute -entry computeMain
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;

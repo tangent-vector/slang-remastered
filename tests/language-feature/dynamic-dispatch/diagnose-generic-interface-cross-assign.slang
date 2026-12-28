@@ -1,7 +1,7 @@
 // Different specializations of a generic interface are distinct types.
 // Assigning IProcessor<int> to IProcessor<float> is correctly rejected.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry computeMain
 
 interface IProcessor<T : IArithmetic>
 {

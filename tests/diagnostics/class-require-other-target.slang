@@ -1,6 +1,4 @@
-//TEST:SIMPLE(diag=HOST):-target host-cpp -stage compute -entry useCounter
-//TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry useCounter
-//TEST:SIMPLE(filecheck=NARROWED):-target host-cpp -stage compute -entry useEitherTarget
+//TEST:SIMPLE(diag=HLSL):-target spirv -stage compute -entry useCounter
 
 // Every class requires host C++, and the `[require]` attributes of a class narrow that
 // requirement. `Counter` names only HLSL, which has nothing in common with host C++, so no

@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry codegenMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry codegenMain -stage compute -experimental-feature
 
 // Verify that differentiable generic matrix extrema use the layout-preserving shaped adapters.

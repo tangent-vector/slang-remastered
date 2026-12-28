@@ -1,10 +1,5 @@
-//TEST:REFLECTION(filecheck=REFLECT):-stage compute -entry computeMain -target wgsl -no-codegen
 //TEST:SIMPLE(filecheck=SPV): -target spirv -emit-spirv-directly
 //TEST:SIMPLE(filecheck=SPV): -target spirv -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK-WGSL-SPV): -target wgsl-spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -profile cs_6_0
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 
 // CHECK: texture_storage_2d<rgba8unorm, write>
 

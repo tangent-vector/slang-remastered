@@ -1,7 +1,4 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 
 // An argument of `printf` reaches the generated code when its value is computed in a basic block
 // other than the one that prints it. With a single `try`, the error is a value of the block that

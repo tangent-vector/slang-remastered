@@ -1000,6 +1000,13 @@ Session::createSession(slang::SessionDesc const& inDesc, slang::ISession** outSe
         for (Int ii = 0; ii < targetCount; ++ii, targetDescPtr += _getStructureSize(targetDescPtr))
         {
             const auto targetDesc = makeFromSizeVersioned<slang::TargetDesc>(targetDescPtr);
+
+            // A session cannot have a target that the compiler does not have, and the format
+            // of a target comes from the application, so we report it as a bad argument.
+            //
+            if (!isSupportedCodeGenTarget(CodeGenTarget(targetDesc.format)))
+                return SLANG_E_INVALID_ARG;
+
             linkage->addTarget(targetDesc);
         }
     }

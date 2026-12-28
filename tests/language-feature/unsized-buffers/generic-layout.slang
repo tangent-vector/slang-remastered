@@ -1,11 +1,4 @@
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major -DSKIP_DIMENSIONS=1
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir -matrix-layout-row-major -DSKIP_DIMENSIONS=1
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
 
 // Element and layout types pass through generic specialization and interface witnesses.

@@ -1,6 +1,4 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl
-//TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=WGSLSPIRV): -target spirv
 
 struct NestedReturn
 {

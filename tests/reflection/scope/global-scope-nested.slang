@@ -6,7 +6,7 @@
 // parameter's own type layout carries the nested constant-buffer / parameter-block
 // structure, emitted by the existing parameter machinery the scope routine reuses.
 
-//TEST:REFLECTION(filecheck=CHECK):-target hlsl -profile sm_5_1 -entry main -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_1 -entry main -stage compute -no-codegen
 
 struct Inner
 {

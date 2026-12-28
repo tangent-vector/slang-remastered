@@ -10,7 +10,6 @@
 // (helper functions are emitted before `main`), and the anchor guards against the check
 // matching empty output when emission breaks.
 
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 
 RWStructuredBuffer<int> inBuf;

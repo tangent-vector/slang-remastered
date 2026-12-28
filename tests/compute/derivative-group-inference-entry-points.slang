@@ -1,7 +1,5 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -entry linearMain -entry quadMain -O0
 //TEST:SIMPLE(filecheck=SPV_EXCLUSIVE): -target spirv-asm -entry linearMain -entry quadMain -O0
-//TEST:SIMPLE(filecheck=GLSL_LINEAR): -target glsl -entry linearMain -O0
-//TEST:SIMPLE(filecheck=GLSL_QUAD): -target glsl -entry quadMain -O0
 
 // SPV-DAG: OpExecutionMode %linearMain DerivativeGroupLinearKHR
 // SPV-DAG: OpExecutionMode %quadMain DerivativeGroupQuadsKHR

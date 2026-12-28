@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=NOBARE): -target wgsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // WGSL template-list discovery treats `ident <` as the start of a template list when a `>` or

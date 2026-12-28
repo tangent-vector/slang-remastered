@@ -1,5 +1,3 @@
-//TEST:SIMPLE(filecheck=METAL_ERROR,exit-code=2): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB,exit-code=2): -target metallib -entry computeMain -stage compute
 // Metal currently lacks multisampled texture write support.
 // Due to this, Metal compute test is disabled
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type

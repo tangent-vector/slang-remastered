@@ -1,4 +1,7 @@
-//TEST:COMPARE_HLSL: -profile cs_5_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile cs_5_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %b Binding 0
+// SPIRV-DAG: OpDecorate %b DescriptorSet 0
 
 // Confirm that we get the typing of literal suffixes correct
 

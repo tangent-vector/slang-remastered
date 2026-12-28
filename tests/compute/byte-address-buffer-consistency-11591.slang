@@ -11,7 +11,6 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
-//TEST:SIMPLE(filecheck=CHECK-HLSL,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 
 RWByteAddressBuffer buffer;
 

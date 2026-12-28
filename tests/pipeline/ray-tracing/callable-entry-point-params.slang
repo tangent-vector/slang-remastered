@@ -2,21 +2,16 @@
 
 //TEST:SIMPLE(filecheck=SPIRV_INOUT): -target spirv-assembly -entry callableInOut -stage callable -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIRV_INOUT): -target spirv -entry callableInOut -stage callable
-//TEST:SIMPLE(filecheck=DXIL_INOUT): -target dxil-assembly -entry callableInOut -stage callable -profile sm_6_5
-//TEST:SIMPLE(filecheck=CUDA_INOUT): -target cuda -entry callableInOut -stage callable
 
 // DXC requires callable payload parameters to be `inout`, while SPIR-V and CUDA also support
 // `out`. Keep the latter cases here to cover both mutable parameter forms.
 //TEST:SIMPLE(filecheck=SPIRV_OUT): -target spirv-assembly -entry callableOut -stage callable -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIRV_OUT): -target spirv -entry callableOut -stage callable
-//TEST:SIMPLE(filecheck=CUDA_OUT): -target cuda -entry callableOut -stage callable
 
 // CUDA direct callables may also return values.
-//TEST:SIMPLE(filecheck=CUDA_RETURN): -target cuda -entry callableReturn -stage callable
 
 // Compile Callable and compute entry points together. The Callable payload must retain its pointer
 // parameter, while the compute SV_DispatchThreadID parameter must still lower to CUDA built-ins.
-//TEST:SIMPLE(filecheck=CUDA_MIXED): -target cuda
 
 struct Payload
 {

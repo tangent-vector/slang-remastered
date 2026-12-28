@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_DXIL):-target dxil -entry computeMain -profile cs_6_2
+//TEST:SIMPLE(filecheck=CHECK_DXIL):-target spirv -entry computeMain -profile cs_6_2
 //CHECK_DXIL: computeMain
 
 // This test demonstrates out parameter with a struct & resource type.

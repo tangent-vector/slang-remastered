@@ -5,7 +5,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 // The WGSL source must clamp the low end in `i32` before the conversion to `u32`.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
 // WGSL-COUNT-4: pack4xU8Clamp(vec4<u32>(max({{.*}}, vec4<i32>(0))))
 
 // Inputs are (-1, 300, 5, 0) and (INT_MIN, 255, 256, -129), which pack to 0x0005FF00 (392960)

@@ -11069,8 +11069,7 @@ T dot(vector<T, N> x, vector<T, N> y)
     // Preserve the established concrete floating-point intrinsic path. A non-forced forwarding
     // wrapper leaves a helper in textual output, while forcing the worker inline expands it early
     // enough to perturb existing CUDA caller-control-flow optimization. Keeping this overload's
-    // original target switch preserves both behaviors; `tests/cuda/vector-dot-unroll.slang`
-    // protects the emitted CUDA and C++ structure. Keep this switch and the `N == 1` rule
+    // original target switch preserves both behaviors. Keep this switch and the `N == 1` rule
     // synchronized with `__vectorDotImpl` above.
     if (N == 1)
     {

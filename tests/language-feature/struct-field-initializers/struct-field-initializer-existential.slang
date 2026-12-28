@@ -4,7 +4,6 @@
 // the declared fields.
 
 //TEST:COMPARE_COMPUTE(filecheck-buffer=BUF, targets=vk):-output-using-type
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain
 
 interface IFoo
 {

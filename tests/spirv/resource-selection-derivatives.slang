@@ -1,12 +1,8 @@
 //TEST:SIMPLE(filecheck=WARNING): -target spirv-asm -stage fragment -entry implicitSample -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=WARNING-GLSL): -target glsl -stage fragment -entry implicitSample -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=WARNING): -target spirv-asm -stage fragment -entry implicitLod -capability texture_querylod -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=WARNING-GLSL): -target glsl -stage fragment -entry implicitLod -capability texture_querylod -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SILENT): -target spirv-asm -stage fragment -entry implicitSample -Wno-56020 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=EXPLICIT): -target spirv-asm -stage fragment -entry explicitSample -O0 -warnings-as-errors 56020 -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=EXPLICIT-GLSL): -target glsl -stage fragment -entry explicitSample -warnings-as-errors 56020 -validate-ir -validate-ir-detailed
 //TEST:SIMPLE(filecheck=SAME-SPV): -target spirv-asm -stage fragment -entry sameArray -warnings-as-errors 56020 -validate-ir -validate-ir-detailed
-//TEST:SIMPLE(filecheck=SAME-GLSL): -target glsl -stage fragment -entry sameArray -warnings-as-errors 56020 -validate-ir -validate-ir-detailed
 
 // Moving a resource operation into conditional arms can make implicit derivatives undefined.
 // We require one warning per original operation, even when both its texture and sampler are

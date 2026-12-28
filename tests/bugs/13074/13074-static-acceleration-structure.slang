@@ -4,7 +4,6 @@
 // backend.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage raygeneration
-//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage raygeneration
 
 RaytracingAccelerationStructure inputScene;
 static RaytracingAccelerationStructure cachedScene = inputScene;

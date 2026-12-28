@@ -1,4 +1,3 @@
-//DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain
 // CHECK: {{.* }}= 0;
 // CHECK-NOT: {{.* }}= 0;
 

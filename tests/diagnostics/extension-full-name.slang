@@ -1,5 +1,5 @@
 // extension-full-name.slang
-//TEST:SIMPLE(diag=diag):-target hlsl
+//TEST:SIMPLE(diag=diag):-target spirv
 
 // Define a generic type with a nested struct
 struct GenericType<T>

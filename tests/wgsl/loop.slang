@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute
 
 // Verify that structured loops use WGSL's native `loop` statement while preserving conditional
 // exits, explicit breaks, and continues.

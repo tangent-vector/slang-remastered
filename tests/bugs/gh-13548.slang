@@ -3,8 +3,6 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-//TEST:SIMPLE(filecheck=SRC): -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SRC): -target glsl -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[1 0 0], stride=4):out,name=buf
 RWStructuredBuffer<uint> buf;

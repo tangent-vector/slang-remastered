@@ -3,7 +3,7 @@
 // typed struct fields. Each method call on an interface-typed field
 // should generate a dispatch report noting the possible concrete types.
 
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -report-dynamic-dispatch-sites
+//TEST:SIMPLE(filecheck=REPORT):-target spirv -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1" -report-dynamic-dispatch-sites
 
 [anyValueSize(16)]
 interface IFoo

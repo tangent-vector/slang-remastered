@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage vertex -entry main
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage vertex -entry main
 
 public enum VertexLayout : uint {
     position = 0,

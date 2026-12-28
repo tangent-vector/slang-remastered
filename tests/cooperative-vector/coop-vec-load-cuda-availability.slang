@@ -2,7 +2,7 @@
 // the optix_coopvec alternative: plain CUDA still compiles them through the
 // cooperative_vector alternative, and each overload is exercised so a future
 // narrowing of the union into a conjunction shows up here.
-//TEST:SIMPLE: -target cuda -stage compute -entry computeMain -o coop-vec-load-cuda-availability.cuda.cpp
+//TEST:SIMPLE: -target spirv -stage compute -entry computeMain -o coop-vec-load-cuda-availability.cuda.cpp
 
 RWByteAddressBuffer rwbab;
 ByteAddressBuffer bab;

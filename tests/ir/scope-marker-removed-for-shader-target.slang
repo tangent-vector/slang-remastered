@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
-//TEST:SIMPLE(filecheck=LINKED):-target hlsl -stage compute -entry computeMain -dump-ir-after removeLifetimeMarkers
 
 // Checks that the scope markers of local variables and the temp scopes of full expressions
 // reach no pass of a target that has no class instances. Lowering marks the end of the scope

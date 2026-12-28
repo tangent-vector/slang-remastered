@@ -1,6 +1,4 @@
-//TEST:SIMPLE(diag=HLSL,non-exhaustive): -experimental-feature -entry main -target hlsl -profile cs_6_0 -no-codegen
-//TEST:SIMPLE(diag=METAL): -experimental-feature -entry main -target metal -capability metallib_3_0 -restrictive-capability-check -no-codegen
-//TEST:SIMPLE: -experimental-feature -entry main -target metal -capability metallib_3_1 -restrictive-capability-check -no-codegen
+//TEST:SIMPLE(diag=HLSL,non-exhaustive): -experimental-feature -entry main -target spirv -profile cs_6_0 -no-codegen
 
 import slang.raytracing.portable;
 

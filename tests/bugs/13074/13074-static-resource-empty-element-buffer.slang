@@ -2,7 +2,7 @@
 // buffer's element type changes during that step, but the selected global remains one value for
 // resource-global replacement.
 //
-//TEST:SIMPLE: -target cpp -entry testMain -stage compute -validate-ir -o 13074-static-resource-empty-element-buffer.cpp
+//TEST:SIMPLE: -target spirv -entry testMain -stage compute -validate-ir -o 13074-static-resource-empty-element-buffer.cpp
 
 struct Empty
 {}

@@ -15,8 +15,6 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
 
 interface IShadingFunction
 {

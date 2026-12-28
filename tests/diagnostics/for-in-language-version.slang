@@ -1,5 +1,5 @@
-//TEST:SIMPLE(diag=CHECK):-target cpp
-//TEST:SIMPLE(diag=CHECK):-target cpp -std 2026
+//TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv -std 2026
 
 // Checks that the loop `for (x in sequence)` is an error before Slang 202c, and that the loop
 // reports nothing else then.

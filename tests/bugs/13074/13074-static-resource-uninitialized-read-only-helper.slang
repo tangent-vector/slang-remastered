@@ -1,5 +1,5 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
-//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -O0 -target hlsl -entry main -stage fragment -validate-ir -verify-debug-serial-ir
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -O0 -target spirv -entry main -stage fragment -validate-ir -verify-debug-serial-ir
 
 // The `initializeMain` entry point can write `cachedTexture`, so the module-wide
 // uninitialized-global analysis cannot conclude that every read is uninitialized. The `main`

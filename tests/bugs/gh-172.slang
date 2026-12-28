@@ -1,4 +1,14 @@
-//TEST:COMPARE_HLSL: -profile ps_5_0 -entry main -warnings-disable 31106,31107
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_5_0 -entry main -warnings-disable 31106,31107 -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %C Binding 0
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C_t0 Binding 1
+// SPIRV-DAG: OpDecorate %C_t0 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C_s Binding 3
+// SPIRV-DAG: OpDecorate %C_s DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C_t1 Binding 2
+// SPIRV-DAG: OpDecorate %C_t1 DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Make sure we don't crash when desugaring resource in structs,
 // when the user also declares multiple variables with a

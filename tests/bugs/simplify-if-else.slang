@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target hlsl
+//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target spirv
 //CHECK: computeMain
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name=outputBuffer

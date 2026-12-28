@@ -2,11 +2,6 @@
 // storage outside of its declaring scope.
 // https://github.com/shader-slang/slang/issues/11102
 
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL):  -target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CUDA):  -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CPP):   -target cpp -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):  -target wgsl -entry computeMain -stage compute
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-output-using-type
 

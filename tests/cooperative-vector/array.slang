@@ -1,6 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
 
-//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_9 -entry computeMain
 //DXIL: result code = 0
 
 // CHECK: type: float

@@ -34,7 +34,7 @@ SLANG_UNIT_TEST(parseCommandLineArgumentsKeepsDownstreamArgsInSession, NoRenderA
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
 
-    const char* argv[] = {"-target", "ptx", "-Xnvrtc", "--fmad=false"};
+    const char* argv[] = {"-target", "spirv", "-Xspirv-opt", "--fmad=false"};
     slang::SessionDesc sessionDesc = {};
     ComPtr<ISlangUnknown> allocation;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->parseCommandLineArguments(
@@ -198,9 +198,10 @@ SLANG_UNIT_TEST(downstreamArgsComposeSessionTargetLinkInOrder, NoRenderApi)
                               "-Xnvrtc -DTARGET -Xnvrtc --fmad=false")) != -1);
 }
 
-// Return the session-description digest for a PTX target, with an `nvrtc` `DownstreamArgs` entry
-// at the session level and at the target level; a null argument leaves that level without one.
-static ComPtr<ISlangBlob> getDigestWithNvrtcArgs(
+// Return the session-description digest for a SPIR-V target, with a `spirv-opt` `DownstreamArgs`
+// entry at the session level and at the target level; a null argument leaves that level without
+// one.
+static ComPtr<ISlangBlob> getDigestWithSpirvOptArgs(
     slang::IGlobalSession* globalSession,
     const char* sessionArg,
     const char* targetArg)
@@ -208,13 +209,13 @@ static ComPtr<ISlangBlob> getDigestWithNvrtcArgs(
     slang::CompilerOptionEntry targetEntry = {};
     targetEntry.name = slang::CompilerOptionName::DownstreamArgs;
     targetEntry.value.kind = slang::CompilerOptionValueKind::String;
-    targetEntry.value.stringValue0 = "nvrtc";
+    targetEntry.value.stringValue0 = "spirv-opt";
     targetEntry.value.stringValue1 = targetArg;
     slang::CompilerOptionEntry sessionEntry = targetEntry;
     sessionEntry.value.stringValue1 = sessionArg;
 
     slang::TargetDesc targetDesc = {};
-    targetDesc.format = SLANG_PTX;
+    targetDesc.format = SLANG_SPIRV;
     targetDesc.compilerOptionEntries = &targetEntry;
     targetDesc.compilerOptionEntryCount = targetArg ? 1 : 0;
 
@@ -243,20 +244,24 @@ SLANG_UNIT_TEST(sessionDescDigestCoversDownstreamArgsAtEachLevel, NoRenderApi)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
 
-    ComPtr<ISlangBlob> none = getDigestWithNvrtcArgs(globalSession, nullptr, nullptr);
+    ComPtr<ISlangBlob> none = getDigestWithSpirvOptArgs(globalSession, nullptr, nullptr);
     ComPtr<ISlangBlob> sessionFalse =
-        getDigestWithNvrtcArgs(globalSession, "--fmad=false", nullptr);
+        getDigestWithSpirvOptArgs(globalSession, "--fmad=false", nullptr);
     SLANG_CHECK_ABORT(none && sessionFalse);
 
-    SLANG_CHECK(
-        sameDigest(sessionFalse, getDigestWithNvrtcArgs(globalSession, "--fmad=false", nullptr)));
+    SLANG_CHECK(sameDigest(
+        sessionFalse,
+        getDigestWithSpirvOptArgs(globalSession, "--fmad=false", nullptr)));
     SLANG_CHECK(!sameDigest(none, sessionFalse));
-    SLANG_CHECK(
-        !sameDigest(sessionFalse, getDigestWithNvrtcArgs(globalSession, "--fmad=true", nullptr)));
-    SLANG_CHECK(!sameDigest(none, getDigestWithNvrtcArgs(globalSession, nullptr, "--fmad=false")));
-    SLANG_CHECK(
-        !sameDigest(sessionFalse, getDigestWithNvrtcArgs(globalSession, nullptr, "--fmad=false")));
     SLANG_CHECK(!sameDigest(
-        getDigestWithNvrtcArgs(globalSession, "--fmad=false", "--fmad=true"),
-        getDigestWithNvrtcArgs(globalSession, "--fmad=true", "--fmad=false")));
+        sessionFalse,
+        getDigestWithSpirvOptArgs(globalSession, "--fmad=true", nullptr)));
+    SLANG_CHECK(
+        !sameDigest(none, getDigestWithSpirvOptArgs(globalSession, nullptr, "--fmad=false")));
+    SLANG_CHECK(!sameDigest(
+        sessionFalse,
+        getDigestWithSpirvOptArgs(globalSession, nullptr, "--fmad=false")));
+    SLANG_CHECK(!sameDigest(
+        getDigestWithSpirvOptArgs(globalSession, "--fmad=false", "--fmad=true"),
+        getDigestWithSpirvOptArgs(globalSession, "--fmad=true", "--fmad=false")));
 }

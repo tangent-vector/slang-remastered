@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK_DXIL): -target dxil -profile sm_6_0 -entry computeMain -stage compute -DMEMBER_FUNCTION_CALL
-//TEST:SIMPLE(filecheck=CHECK_DXIL): -target dxil -profile sm_6_0 -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK_DXIL): -target spirv -profile sm_6_0 -entry computeMain -stage compute -DMEMBER_FUNCTION_CALL
+//TEST:SIMPLE(filecheck=CHECK_DXIL): -target spirv -profile sm_6_0 -entry computeMain -stage compute
 
 //CHECK_DXIL: computeMain
 

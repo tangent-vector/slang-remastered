@@ -1,6 +1,4 @@
-//TEST:COMPILE: tests/bugs/13306/type-kinds.hlsl -Gec -target hlsl -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/type-kinds.hlsl -Gec -target spirv -entry main -validate-ir
-//TEST:COMPILE: tests/bugs/13306/type-kinds.hlsl -Gec -target dxil -profile cs_6_0 -entry main -validate-ir
 
 // Matrices and enums can be copied and assigned, including through struct fields.
 enum Mode : uint { First, Second };

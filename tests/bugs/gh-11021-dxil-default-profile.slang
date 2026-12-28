@@ -1,13 +1,5 @@
-//TEST:SIMPLE(filecheck=CS,SM60): -target dxil -entry computeMain
-//TEST:SIMPLE(filecheck=CS,SM60): -target dxil-assembly -entry computeMain
-//TEST:SIMPLE(filecheck=CS,SM60): -target dxil-assembly
-//TEST:SIMPLE(filecheck=CS,SM60): -target dxil-assembly -entry computeMain -profile cs_6_0
-//TEST:SIMPLE(filecheck=CS,SM65): -target dxil-assembly -entry computeMain -profile cs_6_5
-//TEST:SIMPLE(filecheck=LIB): -target dxil-assembly -entry computeMain -profile cs_6_3 -whole-program
-//TEST:SIMPLE(filecheck=LIB): -target dxil-assembly -whole-program
-//TEST:SIMPLE(filecheck=LIB68): -target dxil-assembly -profile lib_6_8 -whole-program
-//TEST:COMPILE: tests/bugs/gh-11021-dxil-default-profile.slang -target dxil -whole-program -o tests/bugs/gh-11021-dxil-default-profile-whole-program.dxil
-//TEST:COMPILE: tests/bugs/gh-11021-dxil-default-profile.slang -target dxil -o tests/bugs/gh-11021-dxil-default-profile.dxil
+//TEST:COMPILE: tests/bugs/gh-11021-dxil-default-profile.slang -target spirv -whole-program -o tests/bugs/gh-11021-dxil-default-profile-whole-program.dxil
+//TEST:COMPILE: tests/bugs/gh-11021-dxil-default-profile.slang -target spirv -o tests/bugs/gh-11021-dxil-default-profile.dxil
 
 // CS: define void @computeMain()
 

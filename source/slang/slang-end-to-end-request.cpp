@@ -151,10 +151,6 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         auto language = inferSourceLanguage(getFrontEndReq());
         switch (language)
         {
-        case SourceLanguage::HLSL:
-            getLinkage()->addTarget(CodeGenTarget::DXBytecode);
-            break;
-
         case SourceLanguage::GLSL:
             getLinkage()->addTarget(CodeGenTarget::SPIRV);
             break;

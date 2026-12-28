@@ -1,9 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CONST): -target wgsl -entry constantOffsetMain -stage compute
-//TEST:SIMPLE(filecheck=NOERR): -target wgsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=NOERR): -target wgsl -entry constantOffsetMain -stage compute
-//TEST:SIMPLE(filecheck=TINT): -target wgsl-spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=TINT): -target wgsl-spirv-asm -entry constantOffsetMain -stage compute
+//TEST:SIMPLE(filecheck=TINT): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=TINT): -target spirv -entry constantOffsetMain -stage compute
 
 // WGSL has `f16` but no 16-bit integer types. A byte-address-buffer load of
 // `half` data (scalars, vectors, and struct fields) must be lowered through

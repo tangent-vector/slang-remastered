@@ -11,9 +11,6 @@
 // words; a vk lane cannot, because Vulkan does not require a multiplication to preserve an
 // infinity or a NaN unless the shader asks for it.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute -profile cs_5_1
-//TEST:SIMPLE(filecheck=DXBC):-target dxbc-assembly -entry computeMain -stage compute -profile cs_5_1
-//TEST:SIMPLE(filecheck=DXBCDIV):-target dxbc-assembly -entry computeMain -stage compute -profile cs_5_1
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=H23):-use-dxbc -profile cs_5_1 -render-feature double
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=H27):-use-dxbc -profile cs_5_1 -render-feature double
 

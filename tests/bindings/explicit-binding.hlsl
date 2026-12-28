@@ -1,4 +1,24 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %sa Binding 4
+// SPIRV-DAG: OpDecorate %sa DescriptorSet 0
+// SPIRV-DAG: OpDecorate %ta Binding 2
+// SPIRV-DAG: OpDecorate %ta DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CA Binding 6
+// SPIRV-DAG: OpDecorate %CA DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sb Binding 5
+// SPIRV-DAG: OpDecorate %sb DescriptorSet 0
+// SPIRV-DAG: OpDecorate %tb Binding 3
+// SPIRV-DAG: OpDecorate %tb DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CB Binding 7
+// SPIRV-DAG: OpDecorate %CB DescriptorSet 0
+// SPIRV-DAG: OpDecorate %sc Binding 1
+// SPIRV-DAG: OpDecorate %sc DescriptorSet 0
+// SPIRV-DAG: OpDecorate %tc Binding 0
+// SPIRV-DAG: OpDecorate %tc DescriptorSet 0
+// SPIRV-DAG: OpDecorate %CC Binding 9
+// SPIRV-DAG: OpDecorate %CC DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // We need to allow the user to add explicit bindings to their parameters,
 // and we can't go and auto-assign anything to use the same locations.

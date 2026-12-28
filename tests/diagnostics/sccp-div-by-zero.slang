@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry computeMain -profile cs_5_0 -target hlsl
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry computeMain -profile cs_5_0 -target spirv
 RWStructuredBuffer<uint> outputBuffer;
 
 // CHECK: divide by zero

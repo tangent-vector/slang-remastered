@@ -1,6 +1,3 @@
-//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-via-glsl -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-directly -entry computeMain -stage compute
 

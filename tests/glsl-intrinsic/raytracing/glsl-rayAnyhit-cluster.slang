@@ -1,4 +1,3 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayAnyhit-cluster.slang -stage anyhit -entry main -target glsl -capability GL_EXT_ray_tracing -capability GL_NV_cluster_acceleration_structure
 
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayAnyhit-cluster.slang -emit-spirv-directly -stage anyhit -entry main -target spirv-assembly -capability spvRayTracingKHR -capability spvRayTracingClusterAccelerationStructureNV
 

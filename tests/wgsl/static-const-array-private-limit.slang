@@ -1,7 +1,5 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=NOPRIVATE): -target wgsl -stage compute -entry computeMain
 // Validate the emitted WGSL through Tint on CI (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry computeMain
 
 // Runtime-indexed `static const` lookup tables are emitted as module-scope WGSL `const`
 // declarations, not as `var<private>`.

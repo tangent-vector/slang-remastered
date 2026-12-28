@@ -11,7 +11,6 @@
 // extension on its own and would mask a missing request on the byte-address path. The load-bearing
 // regression signal is that -emit-spirv-via-glsl compiles at all.
 
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 
 uniform RWByteAddressBuffer.Handle bindless;

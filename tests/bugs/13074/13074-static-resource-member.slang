@@ -1,5 +1,4 @@
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -validate-ir -verify-debug-serial-ir -o 13074-static-resource-member.hlsl
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry main -stage compute -validate-ir -verify-debug-serial-ir
+//TEST:SIMPLE: -target spirv -entry main -stage compute -validate-ir -verify-debug-serial-ir -o 13074-static-resource-member.hlsl
 
 // A static data member and a file- or namespace-scope `static` variable both lower to IR global
 // variables, but resource-global legalization handles only the file- or namespace-scope form. The

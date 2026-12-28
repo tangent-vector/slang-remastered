@@ -1,5 +1,4 @@
 //TEST:COMPILE(id=compile): tests/modules/type-traits-module.slang -o tests/modules/type-traits-module.slang-module
-//TEST:COMPILE(filecheck=CHECK, wait=compile): tests/modules/type-traits-module-test.slang -target hlsl
 
 import type_traits_module;
 

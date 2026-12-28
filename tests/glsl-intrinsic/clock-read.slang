@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=GLSL): -target glsl
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -emit-spirv-via-glsl
 

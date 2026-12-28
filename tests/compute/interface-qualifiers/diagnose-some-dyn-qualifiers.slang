@@ -6,11 +6,6 @@
 // Each E31201 position emits both a short summary and a detailed message.
 
 //TEST:SIMPLE(diag=CHECK):-target spirv -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target hlsl -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target cuda -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target metal -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target wgsl -lang slang -std 2025 -stage compute -entry computeMain
-//TEST:SIMPLE(diag=CHECK):-target cpp -lang slang -std 2025 -stage compute -entry computeMain
 
 interface IFoo
 {

@@ -8,7 +8,6 @@
 // reach the GLSL emitter and compilation would fail, so the CHECK lines below would not
 // match.
 
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 
 RWStructuredBuffer<int> inBuf;

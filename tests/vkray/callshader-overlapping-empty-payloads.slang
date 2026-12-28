@@ -3,16 +3,7 @@
 // must match independently compiled callable entries, and must not depend on caller source order.
 // Separate boundary carriers leave both shared logical types unchanged.
 
-//TEST:SIMPLE(filecheck=HLSL): -stage raygeneration -entry rgen -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_REVERSED): -stage raygeneration -entry rgenReversed -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry rgen -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage raygeneration -entry rgenReversed -target dxil -profile sm_6_7 -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry rgen -target spirv -validate-ir
-//TEST:SIMPLE(filecheck=GLSL): -stage raygeneration -entry rgen -target glsl -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_CALLEE): -stage callable -entry innerCallee -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=HLSL_CALLEE): -stage callable -entry outerCallee -target hlsl -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage callable -entry innerCallee -target dxil -profile sm_6_7 -validate-ir
-//TEST:SIMPLE(filecheck=DXIL): -stage callable -entry outerCallee -target dxil -profile sm_6_7 -validate-ir
 
 struct Inner
 {

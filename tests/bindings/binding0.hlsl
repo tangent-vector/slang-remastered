@@ -1,4 +1,12 @@
-//TEST:COMPARE_HLSL: -profile ps_4_0 -entry main
+//TEST:SIMPLE(filecheck=SPIRV):-profile ps_4_0 -entry main -D __SLANG__ -target spirv-asm
+// SPIRV: OpEntryPoint
+// SPIRV-DAG: OpDecorate %s Binding 1
+// SPIRV-DAG: OpDecorate %s DescriptorSet 0
+// SPIRV-DAG: OpDecorate %t Binding 0
+// SPIRV-DAG: OpDecorate %t DescriptorSet 0
+// SPIRV-DAG: OpDecorate %C Binding 2
+// SPIRV-DAG: OpDecorate %C DescriptorSet 0
+// SPIRV-DAG: OpDecorate %entryPointParam_main Location 0
 
 // Let's first confirm that Slang can reproduce what the
 // HLSL compiler would already do in the simple case (when

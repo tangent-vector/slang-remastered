@@ -1,4 +1,3 @@
-//TEST:COMPILE: tests/bugs/13306/storage-qualifiers.hlsl -Gec -target hlsl -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/storage-qualifiers.hlsl -Gec -target spirv -entry main -validate-ir
 
 // Existing global storage and constants keep their behavior. Specialization constants and

@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // Regression coverage for https://github.com/shader-slang/slang/issues/11160.

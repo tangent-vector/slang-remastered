@@ -1,7 +1,6 @@
 // `uniform` entry-point parameters of read-only buffer types are emitted as `const device`
 // pointers on Metal, like global ones (#14154). Writable ones stay pointers to mutable memory.
 
-//TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
 
 // CHECK-DAG: {{\[\[}}kernel{{\]\]}} void computeMain

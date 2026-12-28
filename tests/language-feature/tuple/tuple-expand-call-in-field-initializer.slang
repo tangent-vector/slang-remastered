@@ -3,7 +3,6 @@
 // expression: it is not another field of the `struct`.
 
 //TEST:COMPARE_COMPUTE(filecheck-buffer=BUF, targets=vk):-output-using-type
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain
 
 #lang 2026
 

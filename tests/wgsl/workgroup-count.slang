@@ -1,7 +1,6 @@
 // WorkgroupCount() maps to WGSL's num_workgroups built-in.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry computeMain
 
 RWStructuredBuffer<uint> outputBuffer;
 

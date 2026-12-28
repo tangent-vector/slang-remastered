@@ -1,9 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -experimental-feature
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -experimental-feature
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -experimental-feature
 
 // Verify that one vector IDotProduct conformance applies when the element type is known only to be
 // a builtin numeric scalar. The witness must work for floating-point, signed-integer, and

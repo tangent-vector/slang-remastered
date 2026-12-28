@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -profile vs_5_0
+//TEST:SIMPLE(diag=CHECK): -profile vs_5_0 -target spirv
 
 [[vk::binding(UNDEFINED_VK_BINDING, UNDEFINED_VK_SET)]]
 //CHECK:      ^^^^^^^^^^^^^^^^^^^^ undefined identifier

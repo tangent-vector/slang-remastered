@@ -2,7 +2,7 @@
 // no packing for such a value into the fixed-size AnyValue byte buffer used for dynamic
 // dispatch, so it reports a type that holds one.
 
-//TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 int applyTo(functype(int) -> int f, int x)
 {

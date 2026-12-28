@@ -3,7 +3,6 @@
 // declared, because the exported function is emitted and uses it, while
 // `push2` is omitted, so glslang sees one block (shader-slang/slang#13713).
 
-//TEST:SIMPLE(filecheck=CHECK): -target glsl -entry main -stage compute -preserve-params
 //TEST:SIMPLE(filecheck=VIA): -target spirv-asm -emit-spirv-via-glsl -entry main -stage compute -preserve-params
 
 struct PC { float4 a; }

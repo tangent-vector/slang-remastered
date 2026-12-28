@@ -156,24 +156,21 @@ SLANG_UNIT_TEST(artifactDescDerivedFrom, NoRenderApi)
 
 SLANG_UNIT_TEST(artifactDescGetDescFromExtension, NoRenderApi)
 {
-    auto hlsl = ArtifactDescUtil::getDescFromExtension(toSlice("hlsl"));
-    SLANG_CHECK(isDerivedFrom(hlsl.payload, ArtifactPayload::HLSL));
-    SLANG_CHECK(isDerivedFrom(hlsl.kind, ArtifactKind::Source));
-
-    auto glsl = ArtifactDescUtil::getDescFromExtension(toSlice("glsl"));
-    SLANG_CHECK(isDerivedFrom(glsl.payload, ArtifactPayload::GLSL));
-
     auto spv = ArtifactDescUtil::getDescFromExtension(toSlice("spv"));
     SLANG_CHECK(isDerivedFrom(spv.payload, ArtifactPayload::SPIRV));
+
+    auto spvAsm = ArtifactDescUtil::getDescFromExtension(toSlice("spv-asm"));
+    SLANG_CHECK(isDerivedFrom(spvAsm.payload, ArtifactPayload::SPIRV));
+    SLANG_CHECK(isDerivedFrom(spvAsm.kind, ArtifactKind::Assembly));
 }
 
 SLANG_UNIT_TEST(artifactDescGetDescFromPath, NoRenderApi)
 {
-    auto hlsl = ArtifactDescUtil::getDescFromPath(toSlice("path/to/foo.hlsl"));
-    SLANG_CHECK(isDerivedFrom(hlsl.payload, ArtifactPayload::HLSL));
+    auto spv = ArtifactDescUtil::getDescFromPath(toSlice("path/to/foo.spv"));
+    SLANG_CHECK(isDerivedFrom(spv.payload, ArtifactPayload::SPIRV));
 
-    auto glsl = ArtifactDescUtil::getDescFromPath(toSlice("foo.glsl"));
-    SLANG_CHECK(isDerivedFrom(glsl.payload, ArtifactPayload::GLSL));
+    auto spvAsm = ArtifactDescUtil::getDescFromPath(toSlice("foo.spv-asm"));
+    SLANG_CHECK(isDerivedFrom(spvAsm.payload, ArtifactPayload::SPIRV));
 }
 
 // getText must mention the payload by name so a human reading
@@ -199,19 +196,14 @@ SLANG_UNIT_TEST(artifactDescGetTextMentionsPayload, NoRenderApi)
 // have?", we should recover the (kind, payload) we started with.
 SLANG_UNIT_TEST(artifactDescAppendDefaultExtensionRoundTrips, NoRenderApi)
 {
-    auto hlslSource = makeDesc(ArtifactKind::Source, ArtifactPayload::HLSL);
-    StringBuilder hlslBuf;
-    SLANG_CHECK(SLANG_SUCCEEDED(ArtifactDescUtil::appendDefaultExtension(hlslSource, hlslBuf)));
-    SLANG_CHECK(hlslBuf.getLength() > 0);
+    auto spirvBinary = makeDesc(ArtifactKind::Executable, ArtifactPayload::SPIRV);
+    StringBuilder spirvBinaryBuf;
+    SLANG_CHECK(
+        SLANG_SUCCEEDED(ArtifactDescUtil::appendDefaultExtension(spirvBinary, spirvBinaryBuf)));
+    SLANG_CHECK(spirvBinaryBuf.getLength() > 0);
     // Round-trip: ext → desc.
-    auto recovered = ArtifactDescUtil::getDescFromExtension(hlslBuf.getUnownedSlice());
-    SLANG_CHECK(isDerivedFrom(recovered.payload, ArtifactPayload::HLSL));
-
-    auto glslSource = makeDesc(ArtifactKind::Source, ArtifactPayload::GLSL);
-    StringBuilder glslBuf;
-    SLANG_CHECK(SLANG_SUCCEEDED(ArtifactDescUtil::appendDefaultExtension(glslSource, glslBuf)));
-    auto recoveredGlsl = ArtifactDescUtil::getDescFromExtension(glslBuf.getUnownedSlice());
-    SLANG_CHECK(isDerivedFrom(recoveredGlsl.payload, ArtifactPayload::GLSL));
+    auto recovered = ArtifactDescUtil::getDescFromExtension(spirvBinaryBuf.getUnownedSlice());
+    SLANG_CHECK(isDerivedFrom(recovered.payload, ArtifactPayload::SPIRV));
 }
 
 SLANG_UNIT_TEST(artifactDescMakeDescForCompileTarget, NoRenderApi)

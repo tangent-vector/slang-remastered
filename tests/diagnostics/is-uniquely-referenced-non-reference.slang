@@ -1,4 +1,3 @@
-//TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain -experimental-feature
 //TEST:SIMPLE(diag=CAPABILITY):-target spirv -stage compute -entry computeMain -experimental-feature
 
 // `__isUniquelyReferenced<T>` reads a reference count, so `T` has to be a counted reference

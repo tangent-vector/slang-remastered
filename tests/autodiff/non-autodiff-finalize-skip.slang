@@ -6,7 +6,6 @@
 // A derivative-free module takes the skip path in linkAndOptimizeIR: the cheap
 // stripAutoDiffDecorations runs (so eliminateDeadCode can drop the core-module
 // autodiff builtins), but the whole-module finalizeAutoDiffPass is skipped.
-//TEST:SIMPLE(filecheck=PASS): -target hlsl -entry computeMain -stage compute -dump-ir-after stripAutoDiffDecorations -dump-ir-after finalizeAutoDiffPass
 // PASS-NOT: ### AFTER finalizeAutoDiffPass:
 // PASS: ### AFTER stripAutoDiffDecorations:
 // PASS-NOT: ### AFTER finalizeAutoDiffPass:

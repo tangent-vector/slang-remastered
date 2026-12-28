@@ -2,7 +2,7 @@
 // resource-initializer analysis must therefore inspect that body and accept this initializer, which
 // only copies the resource value supplied as its argument.
 //
-//TEST:SIMPLE: -target hlsl -entry main -stage fragment -validate-ir -o 13074-resource-initializer-non-applicable-target-intrinsic.hlsl
+//TEST:SIMPLE: -target spirv -entry main -stage fragment -validate-ir -o 13074-resource-initializer-non-applicable-target-intrinsic.hlsl
 
 Texture2D<float4> inputTexture;
 

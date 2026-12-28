@@ -1,5 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=REPORT):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites
 
 // Test for GitHub issue #9887: Dynamic Dispatch of Special Members
 // Verifies that property getters, subscript getters, function call operators (operator()),

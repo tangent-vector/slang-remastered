@@ -8,7 +8,6 @@
 // The load-bearing regression signal is that -emit-spirv-via-glsl compiles at all: without the
 // extension request glslang rejects the variable heap index and the run emits nothing for FileCheck.
 
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 
 uniform RWStructuredBuffer<float>.Handle bindless;

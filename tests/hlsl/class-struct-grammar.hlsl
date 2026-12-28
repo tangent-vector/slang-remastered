@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=COMPILE): -target hlsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=COMPILE): -target spirv -stage compute -entry computeMain
 // COMPILE: result code = 0
 

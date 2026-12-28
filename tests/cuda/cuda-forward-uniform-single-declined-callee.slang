@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // The only helper is one the pass does not rewrite, so no call site is rebuilt and the aggregate

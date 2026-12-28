@@ -1,29 +1,7 @@
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target spirv
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target metal
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target wgsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target spirv -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target hlsl -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target metal -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target wgsl -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda -lang hlsl
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp -lang hlsl
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target spirv -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target hlsl -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target metal -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target wgsl -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp -DTEST_FLOAT=half
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target spirv -DTEST_FLOAT=double
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target hlsl -DTEST_FLOAT=double
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl -DTEST_FLOAT=double
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda -DTEST_FLOAT=double
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp -DTEST_FLOAT=double
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type
 
 // NATIVE: {{[Mm]odf}}

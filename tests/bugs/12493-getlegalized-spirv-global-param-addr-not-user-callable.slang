@@ -5,7 +5,6 @@
 // so each target guards its own crash form. `*p` consumes the result so that a
 // reachable intrinsic reaches emit rather than being dead-code-eliminated.
 //TEST:SIMPLE(diag=CHECK):-target spirv
-//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 RWStructuredBuffer<float> gOut;
 

@@ -4,14 +4,6 @@
 // machine without the tool.
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -profile cs_6_0 -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -profile cs_5_0 -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute -validate-with-downstream-compiler
-//TEST:SIMPLE(filecheck=LLVM): -target llvm-shader-ir -entry computeMain -stage compute -validate-with-downstream-compiler
 
 //SPIRV: OpEntryPoint GLCompute %computeMain "main"
 //GLSL: void main()

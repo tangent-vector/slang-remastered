@@ -5,11 +5,6 @@
 // for unqualified interfaces are not yet implemented (SP#024, tracked by #7115).
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -lang slang -std 2026 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -lang slang -std 2026 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_OTHER): -target cuda -lang slang -std 2026 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_OTHER): -target metal -lang slang -std 2026 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_OTHER): -target wgsl -lang slang -std 2026 -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=CHECK_OTHER): -target cpp -lang slang -std 2026 -stage compute -entry computeMain
 
 interface IFoo
 {

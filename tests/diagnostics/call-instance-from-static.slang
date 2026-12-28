@@ -2,7 +2,7 @@
 
 // Test that calling an instance method from a static method is an error.
 
-//TEST:SIMPLE(diag=diag):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=diag):-target spirv -entry main -stage compute
 
 struct Test
 {

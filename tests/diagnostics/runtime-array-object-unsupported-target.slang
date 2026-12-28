@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CAPABILITY):-target spirv -stage compute -entry computeMain -experimental-feature
-//TEST:SIMPLE(diag=CAPABILITY):-target cpp -stage compute -entry computeMain -experimental-feature
 //TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities -experimental-feature
 //TEST:SIMPLE(diag=HOLDER):-target spirv -stage compute -entry readHolderMain -experimental-feature
 

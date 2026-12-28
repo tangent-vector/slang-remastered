@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(diag=DXIL):-target dxil -profile cs_6_0 -entry computeMain
 
 // Diagnose the uninitialized read at the use and the unsupported local storage at the declaration.
 

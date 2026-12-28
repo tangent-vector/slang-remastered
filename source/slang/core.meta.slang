@@ -5440,7 +5440,7 @@ semantic sv_dispatchthreadid
 {
     // uint and uint2 overloads allow convenient access for 1D/2D dispatches.
     // HLSL requires uint3, but other backends (CUDA, SPIRV) extract appropriate
-    // components. See dispatch-thread-id-extraction.slang.
+    // components.
     [require(compute)]
     [require(mesh)]
     [require(amplification)]
@@ -5464,7 +5464,7 @@ semantic sv_groupid
 {
     // uint and uint2 overloads allow convenient access for 1D/2D dispatches.
     // HLSL requires uint3, but other backends (CUDA, SPIRV) extract appropriate
-    // components. See dispatch-thread-id-extraction.slang.
+    // components.
     [require(compute)]
     [require(mesh)]
     [require(amplification)]

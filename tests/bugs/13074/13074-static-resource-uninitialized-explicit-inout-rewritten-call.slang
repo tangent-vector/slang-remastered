@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK,exit-code=0): -O0 -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -O0 -target spirv -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[1];
 RWStructuredBuffer<float4> output;

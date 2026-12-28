@@ -1,12 +1,9 @@
 // Texture Load with a texel offset. WGSL's textureLoad and Metal's read() take no offset, so the
 // offset is added to the texel coordinate (not to the array layer, the mip level or the sample index).
-//TEST:SIMPLE(filecheck=WGSL): -stage compute -entry computeMain -target wgsl
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
-//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target wgsl-spirv-asm
+//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv
 // The lowering is straight-line code: no loop anywhere in the module.
-//TEST:SIMPLE(filecheck=NOLOOP): -stage compute -entry computeMain -target wgsl
 // Metal's read() takes no offset either, so it gets the same coordinate arithmetic.
-//TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal
 
 RWStructuredBuffer<float4> outputBuffer;
 Texture1D<float4> t1D;

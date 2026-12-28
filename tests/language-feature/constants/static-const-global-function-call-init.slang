@@ -1,5 +1,4 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv
-//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 // Regression test for https://github.com/shader-slang/slang/issues/9404
 // A `static const` global initialized from a function call is a runtime value

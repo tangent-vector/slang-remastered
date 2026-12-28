@@ -1,6 +1,4 @@
-//TEST:REFLECTION:-stage fragment -target glsl -no-codegen
-//TEST:REFLECTION:-stage fragment -target hlsl -no-codegen -profile sm_5_0
-//TEST:REFLECTION:-stage fragment -target hlsl -no-codegen -profile sm_5_1
+//TEST:REFLECTION:-stage fragment -target spirv -no-codegen
 
 // Confirm that we do parameter binding correctly
 // when we have both a parameter block *and* user-defined
