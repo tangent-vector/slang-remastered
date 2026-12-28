@@ -1690,12 +1690,22 @@ private:
 
 //
 
+/// Are `rules` layout rules that the compiler can be asked to lay out a type by?
+///
+/// The compiler has the default rules of a target, with their variants for a structured buffer
+/// and for a constant buffer. `slang::LayoutRules::MetalArgumentBufferTier2` names rules that
+/// the compiler no longer has.
+///
+bool isSupportedLayoutRules(slang::LayoutRules rules);
+
 // Get an appropriate set of layout rules (packaged up
 // as a `TypeLayoutContext`) to perform type layout
 // for the given target.
 //
 // The provided `programLayout` is used to establish
 // the ordering of all global generic type paramters.
+//
+// The `rules` must be layout rules that the compiler supports.
 //
 TypeLayoutContext getInitialLayoutContextForTarget(
     TargetRequest* targetRequest,

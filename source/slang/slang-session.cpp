@@ -824,6 +824,12 @@ SLANG_NO_THROW slang::TypeLayoutReflection* SLANG_MCALL Linkage::getTypeLayout(
     if (targetIndex < 0 || targetIndex >= targets.getCount())
         return nullptr;
 
+    // We have no layout to give for rules that the compiler does not support, such as the
+    // rules of Metal argument buffers.
+    //
+    if (!isSupportedLayoutRules(rules))
+        return nullptr;
+
     auto target = targets[targetIndex];
 
     // TODO: We need a way to pass through the layout rules

@@ -1262,7 +1262,14 @@ SLANG_API SlangReflectionTypeLayout* spReflection_GetTypeLayout(
     auto type = convert(inType);
     auto targetReq = context->getTargetReq();
 
-    auto typeLayout = targetReq->getTypeLayout(type, (slang::LayoutRules)rules);
+    // We have no layout to give for rules that the compiler does not support, such as the
+    // rules of Metal argument buffers.
+    //
+    auto layoutRules = slang::LayoutRules(rules);
+    if (!isSupportedLayoutRules(layoutRules))
+        return nullptr;
+
+    auto typeLayout = targetReq->getTypeLayout(type, layoutRules);
     return convert(typeLayout);
 }
 
