@@ -5751,13 +5751,6 @@ warning(
 --
 
 err(
-    "unimplemented-system-value-semantic",
-    40006,
-    "unknown system-value semantic",
-    span { loc = "location", message = "unknown system-value semantic '~semanticName'" }
-)
-
-err(
     "unknown-system-value-semantic",
     49999,
     "unknown system-value semantic",
@@ -6628,31 +6621,10 @@ err(
 )
 
 err(
-    "system-value-attribute-not-supported",
-    55202,
-    "system value semantic not supported",
-    span { loc = "location", message = "system value semantic '~semanticName' is not supported for the current target." }
-)
-
-err(
-    "system-value-type-incompatible",
-    55203,
-    "system value type mismatch",
-    span { loc = "location", message = "system value semantic '~semanticName' should have type '~requiredType:IRInst' or be convertible to type '~requiredType:IRInst'." }
-)
-
-err(
     "unsupported-target-intrinsic",
     55204,
     "unsupported intrinsic operation",
     span { loc = "location", message = "intrinsic operation '~operation' is not supported for the current target." }
-)
-
-err(
-    "unsupported-specialization-constant-for-num-threads",
-    55205,
-    "specialization constants not supported for numthreads",
-    span { loc = "location", message = "Specialization constants are not supported in the 'numthreads' attribute for the current target." }
 )
 
 fatal(
@@ -6688,27 +6660,6 @@ err(
     55212,
     "abort is not supported in reverse-mode automatic differentiation",
     span { loc = "location", message = "'abort' cannot currently be used in a function being reverse-differentiated." }
-)
-
-err(
-    "shader-terminating-intrinsic-in-noninlinable-callee",
-    55214,
-    "shader-terminating intrinsic in non-inlinable callee",
-    span { loc = "location", message = "a shader-terminating intrinsic ('IgnoreHit' or 'AcceptHitAndEndSearch') is reachable from this ray entry point only through a call that could not be inlined (for example, recursion); mark the intervening function(s) '[ForceInline]' or call the intrinsic directly in the entry point so the ray payload is written back before the ray terminates." }
-)
-
-err(
-    "optix-hit-attribute-type-not-supported",
-    55217,
-    "unsupported hit attribute type for ReportHit on OptiX",
-    span { loc = "location", message = "the hit attribute type passed to 'ReportHit' cannot be lowered to OptiX attribute registers; each scalar field must fit in one 32-bit register ('float', 'bool', and 8/16/32-bit signed or unsigned integers, and vectors/arrays/matrices of those) — 'double', 'half', and 64-bit types are not supported." }
-)
-
-err(
-    "optix-hit-attribute-too-large",
-    55218,
-    "hit attribute exceeds the OptiX attribute register limit",
-    span { loc = "location", message = "the hit attribute passed to 'ReportHit' requires ~registerCount:int 32-bit attribute registers, but OptiX supports at most 8 (32 bytes)." }
 )
 
 err(

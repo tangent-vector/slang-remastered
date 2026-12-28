@@ -64,7 +64,6 @@
 #include "slang/ir-passes/slang-ir-legalize-mesh-outputs.h"
 #include "slang/ir-passes/slang-ir-legalize-resource-globals.h"
 #include "slang/ir-passes/slang-ir-legalize-uniform-buffer-load.h"
-#include "slang/ir-passes/slang-ir-legalize-varying-params.h"
 #include "slang/ir-passes/slang-ir-legalize-vector-types.h"
 #include "slang/ir-passes/slang-ir-link.h"
 #include "slang/ir-passes/slang-ir-liveness.h"
@@ -2232,27 +2231,6 @@ Result linkAndOptimizeIR(
             validateIRModuleIfEnabled(codeGenContext, irModule);
         }
         break;
-    case CodeGenTarget::CSource:
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::ShaderLLVMIR:
-    case CodeGenTarget::ShaderObjectCode:
-    case CodeGenTarget::ShaderHostCallable:
-        {
-            SLANG_PASS(
-                legalizeEntryPointVaryingParamsForCPU,
-                targetProgram,
-                codeGenContext->getSink());
-        }
-        break;
-
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-        {
-            SLANG_PASS(legalizeEntryPointVaryingParamsForCUDA, codeGenContext->getSink());
-        }
-        break;
-
     default:
         break;
     }

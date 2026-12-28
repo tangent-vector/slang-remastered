@@ -81,8 +81,7 @@ private:
     // Only a literal wave size is checked here. Like `[numthreads]`, `[WaveSize]` accepts a
     // link-time constant expression such as `[WaveSize(W * 2)]`, and its operand stays an
     // arithmetic instruction until `simplifyIR` folds it, which happens after this pass. The
-    // passes that inspect `[numthreads]` this early (e.g. `emitCalcGroupExtents`) likewise skip
-    // an operand that is not an `IRIntLit`, and the emitters read the folded value later.
+    // emitters read the folded value later.
     void checkWaveSizeDecoration(IRFunc* entryPoint, IRWaveSizeDecoration* decoration)
     {
         // Metal drops the attribute whatever its value is.
