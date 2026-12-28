@@ -242,15 +242,6 @@ static void reportCheckpointIntermediates(
     //   1: originalFunc - the function that the checkpoint is associated with
     //   2: storeRef - weak reference to the store/address (becomes poison if optimized out)
     TargetRequest* targetReq = codeGenContext->getTargetReq();
-    SourceManager* sourceManager = sink->getSourceManager();
-
-    SourceWriter typeWriter(sourceManager, LineDirectiveMode::None, nullptr);
-
-    CLikeSourceEmitter::Desc description;
-    description.codeGenContext = codeGenContext;
-    description.sourceWriter = &typeWriter;
-
-    CPPSourceEmitter emitter(description);
 
     // Collect all ReportCheckpointStore instructions, grouped by original function.
     struct CheckpointEntry
@@ -349,12 +340,14 @@ static void reportCheckpointIntermediates(
             IRSizeAndAlignment entrySize;
             getNaturalSizeAndAlignment(targetReq, entry.storedType, &entrySize);
 
-            typeWriter.clearContent();
-            emitter.emitType(entry.storedType);
+            // The report names the type of an entry as `getTypeNameHint` spells it.
+            //
+            StringBuilder typeName;
+            getTypeNameHint(typeName, entry.storedType);
 
             GroupKey key;
             key.loc = entry.sourceLoc;
-            key.typeName = typeWriter.getContent();
+            key.typeName = typeName.produceString();
 
             if (auto* existing = grouped.tryGetValue(key))
             {
