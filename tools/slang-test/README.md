@@ -96,7 +96,6 @@ and evictions, and the peak number of devices, when it exits.
 ### Other Options
 
 - `-generate-hlsl-baselines`: Generate HLSL test baselines
-- `-emit-spirv-via-glsl`: Emit SPIR-V through GLSL instead of directly
 - `-expected-failure-list <file>`: Specify file containing expected failures
 - `-include-list <file>`: Specify file containing the only tests to run, in the
   same format as `-exclude-list`. The file must have at least one entry.
@@ -139,7 +138,6 @@ Deprecated test types (do not create new tests of these kinds, and we need to sl
 - `COMPARE_HLSL_GLSL_RENDER`: Runs render-test to generate two images - one using -hlsl-rewrite and one using -glsl-rewrite. The test passes if the images match
 - `COMPARE_GLSL`: Runs the slangc compiler both through Slang and directly, then compares the SPIR-V assembly output
 - `HLSL_COMPUTE`: Runs render-test with "-hlsl-rewrite -compute" options and compares text file outputs
-- `CROSS_COMPILE`: Compiles using GLSL pass-through and through Slang, then compares the outputs
 
 ### Runtime test
 
@@ -188,7 +186,7 @@ Use `COMPARE_COMPUTE_EX` only for a test that must choose its own mode, for exam
 
 #### Old format: a render API argument
 
-A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`), a language that implies one (`-wgsl`), and the path of the compiler to the code of the target (`-emit-spirv-directly`). A line like this has the old format. `slang-test` runs it as one test on that target, and prints a warning. The text of the warning names the option to use. For example, the line below gets a warning that asks for `targets=vk`:
+A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`) and a language that implies one (`-wgsl`). A line like this has the old format. `slang-test` runs it as one test on that target, and prints a warning. The text of the warning names the option to use. For example, the line below gets a warning that asks for `targets=vk`:
 
 ```
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -output-using-type
@@ -208,7 +206,7 @@ The value of `targets=` is one of these names:
 
 | Name   | Arguments of `render-test` | Predefined macro |
 | ------ | -------------------------- | ---------------- |
-| `vk`   | `-vk -emit-spirv-directly` | `TARGETS_VK`     |
+| `vk`   | `-vk`                      | `TARGETS_VK`     |
 | `all`  | every target in this table |                  |
 | `none` | no target                  |                  |
 
@@ -355,7 +353,7 @@ level with `-O2`:
 slang-test tests/render*/smo* -O2
 ```
 
-Compiler-backed tests, such as `SIMPLE`, `CROSS_COMPILE`, and diagnostic tests,
+Compiler-backed tests, such as `SIMPLE` and diagnostic tests,
 can opt in to optimized output with a normal slangc option:
 
 ```text

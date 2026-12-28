@@ -1,5 +1,5 @@
-//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK_IGNORE_CAPS,exit-code=0): -target spirv -emit-spirv-directly -entry computeMain -stage compute -ignore-capabilities
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK_IGNORE_CAPS,exit-code=0): -target spirv -entry computeMain -stage compute -ignore-capabilities
 
 [require(spirv, hlsl)]
 /*CHECK:

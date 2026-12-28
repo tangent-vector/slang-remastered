@@ -1,5 +1,5 @@
-//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main2 -stage compute
-//TEST:SIMPLE(diag=CHECK_IGNORE_CAPS,exit-code=0): -target spirv -emit-spirv-directly -entry main2 -stage compute -ignore-capabilities
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main2 -stage compute
+//TEST:SIMPLE(diag=CHECK_IGNORE_CAPS,exit-code=0): -target spirv -entry main2 -stage compute -ignore-capabilities
 
 [require(spvShaderClockKHR)]
 void leafFunc1() {}

@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
-//TEST:SIMPLE(filecheck=CHECK_G2):-target spirv -g2 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK_G2):-target spirv -g2 -debug-info-include-source -preserve-embedded-source
 
 // A source file larger than the SPIR-V literal-string limit must have its embedded source
 // split across a head plus one or more `...Continued` tails. The padding below pushes this file

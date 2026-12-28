@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -profile glsl_460
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -profile glsl_460
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF, cache-device=false):
 
 // Check that when generating spirv directly, we use a loop

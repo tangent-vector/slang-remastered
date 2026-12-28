@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -stage compute -target spirv
-//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage compute -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage compute -target spirv
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'QuadReadLaneAt'
 
 RWStructuredBuffer<float> output;

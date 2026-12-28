@@ -9,10 +9,10 @@
 // IgnoreHit / AcceptHitAndEndSearch and the `RayDesc`, `RayPayload`,
 // `BuiltInTriangleIntersectionAttributes` types.
 
-//TEST:SIMPLE(filecheck=CHECK_RG_SPV): -target spirv-asm -stage raygeneration -entry rayGenMain -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_CH_SPV): -target spirv-asm -stage closesthit -entry closestHitMain -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_MISS_SPV): -target spirv-asm -stage miss -entry missMain -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_AH_SPV): -target spirv-asm -stage anyhit -entry anyHitMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_RG_SPV): -target spirv-asm -stage raygeneration -entry rayGenMain
+//TEST:SIMPLE(filecheck=CHECK_CH_SPV): -target spirv-asm -stage closesthit -entry closestHitMain
+//TEST:SIMPLE(filecheck=CHECK_MISS_SPV): -target spirv-asm -stage miss -entry missMain
+//TEST:SIMPLE(filecheck=CHECK_AH_SPV): -target spirv-asm -stage anyhit -entry anyHitMain
 
 struct Payload
 {

@@ -87,7 +87,6 @@ static bool _isSubCommand(const char* arg)
         "  -show-adapter-info             Show detailed adapter information\n"
         "  -generate-hlsl-baselines       Generate HLSL test baselines\n"
         "  -skip-reference-image-generation Skip generating reference images for render tests\n"
-        "  -emit-spirv-via-glsl           Emit SPIR-V through GLSL instead of directly\n"
         "  -expected-failure-list <file>  Specify file containing expected failures\n"
         "  -include-list <file>           Specify file containing tests to run (path prefixes)\n"
         "  -exclude-list <file>           Specify file with tests to exclude (path prefixes)\n"
@@ -586,10 +585,6 @@ static bool _parseBoolOperand(const char* value)
                 return SLANG_FAIL;
             }
             optionsOut->apiDetectionOnly = true;
-        }
-        else if (strcmp(arg, "-emit-spirv-via-glsl") == 0)
-        {
-            optionsOut->emitSPIRVDirectly = false;
         }
         else if (strcmp(arg, "-capability") == 0)
         {

@@ -13,10 +13,10 @@
 // storage. The undefined value itself may be defined inside or outside the
 // function. The vector entry point checks the same incoming value for a vector.
 
-//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly
-//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec -emit-spirv-directly
-//TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec -emit-spirv-directly -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage raygeneration -entry main
+//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage raygeneration -entry main -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec
+//TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec -minimum-slang-optimization
 
 RaytracingAccelerationStructure scene;
 RWStructuredBuffer<float> buf;

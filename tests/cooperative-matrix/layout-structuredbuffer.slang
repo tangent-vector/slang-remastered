@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly -entry computeMain -stage compute -capability cooperative_matrix -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -capability cooperative_matrix -O0
 
 // Check that cooperative matrix StructuredBuffer overloads preserve the
 // StructuredBuffer data layout on the element pointer used by load/store.

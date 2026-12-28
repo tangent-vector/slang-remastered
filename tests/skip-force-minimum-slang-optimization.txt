@@ -23,7 +23,7 @@ tests/bugs/13074/13074-static-resource-partial-array-write.slang
 tests/bugs/14238-global-const-force-inline-div-by-zero.slang
 tests/bugs/g3180-swizzle-nd-vectors.slang
 tests/bugs/g3180-swizzle-nd-vectors.slang
-tests/bugs/g3180-swizzle-nd-vectors.slang.1
+tests/bugs/g3180-swizzle-nd-vectors.slang
 tests/bugs/gh-13949.slang.1
 tests/bugs/gh-3783.slang
 tests/bugs/gh-5781.slang
@@ -77,7 +77,7 @@ tests/ir/loop-inversion.slang
 # tests/language-feature/const-eval/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
 
 # tests/language-feature/descriptor-handle/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/language-feature/descriptor-handle/desc-handle-3.slang.1
+tests/language-feature/descriptor-handle/desc-handle-3.slang
 tests/language-feature/descriptor-handle/desc-heap-direct-index.slang
 tests/language-feature/descriptor-handle/desc-heap-nonuniform-spirv.slang.3
 

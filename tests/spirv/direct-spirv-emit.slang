@@ -1,6 +1,6 @@
 // direct-spirv-emit.slang
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // Test ability to directly output SPIR-V
 

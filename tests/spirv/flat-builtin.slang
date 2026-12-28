@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly -entry main -stage fragment
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 struct PerPrimitive {
     int primitive_id : SV_PrimitiveID;
     int layer : SV_RenderTargetArrayIndex;

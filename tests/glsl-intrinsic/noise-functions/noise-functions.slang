@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(diag=CHECK,exit-code=0,non-exhaustive): -lang glsl tests/glsl-intrinsic/noise-functions/noise-functions.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
+//TEST:SIMPLE_EX(diag=CHECK,exit-code=0,non-exhaustive): -lang glsl tests/glsl-intrinsic/noise-functions/noise-functions.slang -stage compute -entry computeMain -target spirv
 #version 460
 
 buffer MyBlockName2

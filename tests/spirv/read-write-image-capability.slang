@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv
 
 // When using a read-write texture (RWTexture2D) without an explicit format,
 // both StorageImageReadWithoutFormat and StorageImageWriteWithoutFormat

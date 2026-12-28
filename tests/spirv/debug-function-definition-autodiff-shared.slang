@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -O0 -emit-spirv-directly -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -O0 -stage compute -entry computeMain
 
 // A direct call to f and reverse-mode autodiff's generated s_apply_f body can share one
 // DebugFunction record: copyDebugInfo copies the decoration without remapping its module-global

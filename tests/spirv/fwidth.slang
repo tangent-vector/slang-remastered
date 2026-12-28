@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -stage fragment -target spirv -emit-spirv-directly -entry main
+//TEST:SIMPLE(filecheck=CHECK): -stage fragment -target spirv -entry main
 
 RWStructuredBuffer<float> output;
 

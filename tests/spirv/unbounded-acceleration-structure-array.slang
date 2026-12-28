@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry rayGenMain -stage raygeneration -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry rayGenMain -stage raygeneration
 
 // Test for issue #8902: unbounded arrays of RaytracingAccelerationStructure
 // should not emit ArrayStride decoration since acceleration structures are opaque types.

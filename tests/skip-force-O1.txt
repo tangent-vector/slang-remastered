@@ -19,8 +19,6 @@ tests/cross-compile/sign.slang
 tests/glsl-intrinsic/raytracing/ray-location-multiple-operands.slang
 
 # tests/glsl/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
-tests/glsl/push-constant-export-reads-one-of-two-blocks.slang
-tests/glsl/push-constant-read-by-exported-function.slang
 
 # tests/language-feature/coverage/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
 tests/language-feature/coverage/coverage-spirv-atomics.slang

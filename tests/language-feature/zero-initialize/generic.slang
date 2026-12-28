@@ -1,5 +1,5 @@
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -xslang -zero-initialize
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -emit-spirv-directly -xslang -zero-initialize
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -xslang -zero-initialize
 
 import glsl;
 

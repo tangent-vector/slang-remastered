@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test: when a non-uniformly-indexed texture is combined with a
 // UNIFORM sampler (a single global, not indexed), only the texture path is

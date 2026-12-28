@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(diag=diag): -lang glsl tests/glsl/ssboMemoryQualifierWriteError.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
+//TEST:SIMPLE_EX(diag=diag): -lang glsl tests/glsl/ssboMemoryQualifierWriteError.slang -stage compute -entry computeMain -target spirv
 
 readonly writeonly buffer MyBlockName3
 {

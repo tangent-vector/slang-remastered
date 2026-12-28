@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2
 
 // Regression test for https://github.com/shader-slang/slang/issues/10906
 // A fragment shader with struct-typed input parameters previously caused a crash in

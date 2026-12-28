@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=SPV):-target spirv -profile glsl_450 -entry main -stage compute -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=SPV):-target spirv -profile glsl_450 -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV):-target spirv -profile glsl_450 -entry main -stage compute
 // SPV: OpMemoryModel PhysicalStorageBuffer64
 // SPV: OpEntryPoint GLCompute {{.*}} "main" {{.*}}
 // SPV: OpTypePointer PhysicalStorageBuffer

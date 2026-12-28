@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g3 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -debug-info-include-source -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g3 -debug-info-include-source -preserve-embedded-source
 
 // At `-g2` (Standard) and `-g3` (Maximal) the source is already embedded via the NonSemantic
 // `DebugSource` path, so `-debug-info-include-source` is a no-op at both levels: the NonSemantic

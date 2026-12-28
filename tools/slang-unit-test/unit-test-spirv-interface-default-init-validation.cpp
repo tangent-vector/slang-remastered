@@ -30,16 +30,9 @@ SLANG_UNIT_TEST(spirvInterfaceDefaultInitValidation, NoRenderApi)
     targetDesc.format = SLANG_SPIRV;
     targetDesc.profile = globalSession->findProfile("spirv_1_5");
 
-    slang::CompilerOptionEntry compilerOptionEntries[1] = {};
-    compilerOptionEntries[0].name = slang::CompilerOptionName::EmitSpirvDirectly;
-    compilerOptionEntries[0].value.kind = slang::CompilerOptionValueKind::Int;
-    compilerOptionEntries[0].value.intValue0 = 1;
-
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
-    sessionDesc.compilerOptionEntryCount = 1;
-    sessionDesc.compilerOptionEntries = compilerOptionEntries;
 
     ComPtr<slang::ISession> session;
     SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);

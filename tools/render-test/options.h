@@ -86,8 +86,6 @@ struct Options
 
     Slang::DownstreamArgs downstreamArgs; ///< Args to downstream tools. Here it's just slang
 
-    bool generateSPIRVDirectly = true;
-
     bool enableDebugLayers = false;
 
     bool dx12Experimental = false;

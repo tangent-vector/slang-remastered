@@ -9,7 +9,7 @@
 // `spvDescriptorHeapEXT` capability upgrade (E41012). Direct `_Texture`, `.Handle`, and non-combined
 // resource conversions are all covered here, WITHOUT spvDescriptorHeapEXT.
 
-//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -warnings-as-errors all -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -warnings-as-errors all
 
 [shader("fragment")]
 float4 main(float3 coordinate : TEXCOORD0) : SV_Target

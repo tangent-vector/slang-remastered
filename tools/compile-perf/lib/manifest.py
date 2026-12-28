@@ -7,7 +7,7 @@ slangc, and which phase timers are the primary regression signal.
 Compile modes:
 - "target"  : single-file compile to a GPU target with an entry point. Triggers
               the full pipeline incl. linkAndOptimizeIR / specializeModule /
-              autodiff lowering. Default target spirv (-emit-spirv-directly).
+              autodiff lowering. Default target spirv.
 - "module"  : compile a single file to a serialized .slang-module. Downstream-
               free; exercises only parse / sema / generateIR. Used for front-end
               buckets where a clean, tool-independent number is preferable.
@@ -99,7 +99,7 @@ class WorkloadSpec:
 # Standard target invocation avoids GPU drivers and stays comparable across
 # releases. Downstream spirv-opt may run if bundled; primary_timers are all
 # Slang-internal (measured before downstream) so localization stays clean.
-SPIRV = ["-target", "spirv", "-emit-spirv-directly"]
+SPIRV = ["-target", "spirv"]
 
 WORKLOADS = [
     # The list order is CANONICAL: it is the report's constant panel order
@@ -652,7 +652,7 @@ WORKLOADS = [
     # ---- source-target emission (the text backends spirv-directly skips) --
     # Same shader as codegen_spirv, but emitted to a textual GPU language so the
     # whole emitEntryPointsSourceFromIR path + target legalization (legalizeIRForMetal /
-    # legalizeIRForWGSL) is exercised — entirely bypassed by -emit-spirv-directly,
+    # legalizeIRForWGSL) is exercised — entirely bypassed by the SPIR-V target,
     # so no other workload covers it. Metal/WGSL emit text with no external toolchain.
     WorkloadSpec(
         name="emit_metal",
@@ -727,7 +727,7 @@ WORKLOADS = [
         gen=workloads.gen_resource_load_chain,
         default_size=320,
         mode="target",
-        extra_flags=["-target", "spirv", "-emit-spirv-directly"],
+        extra_flags=["-target", "spirv"],
         primary_timers=["compileInner", "linkAndOptimizeIR", "deferBufferLoad", "simplifyNonSSAIR"],
         sweep_sizes=[80, 160, 320, 640],
     ),
@@ -779,7 +779,7 @@ WORKLOADS = [
         gen=workloads.gen_combined_samplers,
         default_size=256,
         mode="target",
-        extra_flags=["-target", "spirv", "-emit-spirv-directly"],
+        extra_flags=["-target", "spirv"],
         primary_timers=["compileInner", "linkAndOptimizeIR", "simplifyNonSSAIR"],
         sweep_sizes=[64, 128, 256, 512],
     ),
@@ -835,7 +835,7 @@ WORKLOADS = [
         gen=workloads.gen_matrix_chain,
         default_size=512,
         mode="target",
-        extra_flags=["-target", "spirv", "-emit-spirv-directly"],
+        extra_flags=["-target", "spirv"],
         primary_timers=["compileInner", "linkAndOptimizeIR", "simplifyNonSSAIR",
                         "legalizeMatrixTypes", "specializeMatrixLayout"],
         sweep_sizes=[64, 128, 256, 512],

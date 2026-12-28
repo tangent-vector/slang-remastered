@@ -3,8 +3,7 @@
 // paths (direct and via-glsl) must carry it; the GLSL `void main()` keeps its name through glslang
 // on the via-glsl path, so both check the `%main` operand.
 
-//TEST:SIMPLE_EX(filecheck=CHECK):     -lang glsl tests/glsl/early-fragment-tests.slang -target spirv -stage fragment -entry main -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECKGLSL): -lang glsl tests/glsl/early-fragment-tests.slang -target spirv -stage fragment -entry main -emit-spirv-via-glsl
+//TEST:SIMPLE_EX(filecheck=CHECK):     -lang glsl tests/glsl/early-fragment-tests.slang -target spirv -stage fragment -entry main
 
 #version 450
 

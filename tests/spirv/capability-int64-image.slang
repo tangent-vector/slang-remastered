@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // CHECK-DAG: OpCapability Int64ImageEXT{{$}}
 // CHECK-DAG: OpCapability Int64{{$}}

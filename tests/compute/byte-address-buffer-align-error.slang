@@ -1,7 +1,7 @@
 // byte-address-buffer-align-error.slang
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(diag=LOC,non-exhaustive):-target spirv -entry computeMain -stage compute
 
 // Confirm that a non-power-of-two `alignment` for `(RW)ByteAddressBuffer` aligned load / stores is

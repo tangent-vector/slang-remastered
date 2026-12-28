@@ -5,8 +5,8 @@
 // eliminated -- leaving no `OpSwitch` in the emitted SPIR-V, matching the
 // control ("fused") form that dispatches directly in each arm.
 
-//TEST:SIMPLE(filecheck=SPLIT): -target spirv-asm -entry splitMain -stage compute -emit-spirv-directly -O3
-//TEST:SIMPLE(filecheck=FUSED): -target spirv-asm -entry fusedMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=SPLIT): -target spirv-asm -entry splitMain -stage compute -O3
+//TEST:SIMPLE(filecheck=FUSED): -target spirv-asm -entry fusedMain -stage compute -O3
 
 // The split form must no longer emit a runtime tag dispatch.
 // SPLIT-NOT: OpSwitch

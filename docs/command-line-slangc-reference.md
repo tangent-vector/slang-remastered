@@ -651,12 +651,12 @@ Enables support for legacy effect annotation syntax.
 
 <a id="emit-spirv-via-glsl"></a>
 ### -emit-spirv-via-glsl
-Generate SPIR-V output by compiling generated GLSL with glslang 
+\[REMOVED\] Generate SPIR-V output by compiling generated GLSL with glslang 
 
 
 <a id="emit-spirv-directly"></a>
 ### -emit-spirv-directly
-Generate SPIR-V output directly (default) 
+\[REMOVED\] Generate SPIR-V output directly 
 
 
 <a id="spirv-core-grammar"></a>

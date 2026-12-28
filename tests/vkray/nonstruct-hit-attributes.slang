@@ -4,9 +4,9 @@
 // type's layout, so a sender and a receiver compiled separately still agree. User struct
 // attributes and the Khronos targets are unchanged.
 
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry isectVector -stage intersection -emit-spirv-directly -validate-ir
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry closestHitVector -stage closesthit -emit-spirv-directly -validate-ir
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry anyHitVector -stage anyhit -emit-spirv-directly -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry isectVector -stage intersection -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry closestHitVector -stage closesthit -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry anyHitVector -stage anyhit -validate-ir
 
 struct UserAttributes
 {

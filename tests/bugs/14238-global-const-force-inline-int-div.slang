@@ -10,7 +10,6 @@
 // `Holder.plain` are the cases whose calls are left at module scope unless legalization removes the
 // operands it copied; the other constants are controls.
 
-//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 [__readNone]

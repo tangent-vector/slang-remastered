@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -profile glsl_460
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -profile glsl_460
 
 struct WorkData {
     float A[2048 * 2048];

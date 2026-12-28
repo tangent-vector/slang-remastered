@@ -1,7 +1,7 @@
 // The compiler should notice that View is already decorated as `Block` or
 // `BufferBlock` due to main_view; shadow_views would have an array of View,
 // which would count as nesting `Block`s and is not valid SPIR-V.
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv
 struct View {
     float foo;
 }

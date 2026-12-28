@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-builtin-variables.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -DTARGET_VK
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-builtin-variables.slang -stage compute -entry computeMain -target spirv -DTARGET_VK
 
 // missing implementation of most builtin values due to non trivial translation
 // missing implementation of most builtin values due to non trivial translation

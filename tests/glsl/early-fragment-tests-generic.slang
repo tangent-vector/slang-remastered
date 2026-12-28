@@ -5,8 +5,7 @@
 // generic entry point is separately rejected with E38014.) The operand is wildcarded because the
 // specialized entry point's SPIR-V id is an implementation detail.
 
-//TEST:SIMPLE_EX(filecheck=CHECK):     -lang glsl tests/glsl/early-fragment-tests-generic.slang -target spirv -stage fragment -entry fragMain<Red> -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECKGLSL): -lang glsl tests/glsl/early-fragment-tests-generic.slang -target spirv -stage fragment -entry fragMain<Red> -emit-spirv-via-glsl
+//TEST:SIMPLE_EX(filecheck=CHECK):     -lang glsl tests/glsl/early-fragment-tests-generic.slang -target spirv -stage fragment -entry fragMain<Red>
 
 layout(early_fragment_tests) in;
 

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test for the CastDynamicResource -> function-call specialization
 // path in slang-ir-specialize-function-call.cpp. A bindless resource obtained

@@ -7,7 +7,7 @@
 // tests in tests/diagnostics/execution-model/mesh-output-*.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage mesh -entry meshMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage mesh -entry meshMain
 // Compile the emitted HLSL through DXC: the pre-fix doubled `out` is invalid HLSL
 // that DXC rejects, so a successful dxil compile is itself a regression check.
 

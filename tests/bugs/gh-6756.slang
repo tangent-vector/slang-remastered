@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-via-glsl
+//TEST:SIMPLE(filecheck=CHECK):-target spirv
 
 // This test is to test that PartlyDiffable.Differential is synthesized
 // with correct scope. If not, the constructor for it will be wrong, and

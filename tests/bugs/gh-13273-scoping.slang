@@ -6,7 +6,6 @@
 
 // glslang rejects GLSL that names a variable outside its scope, so this line checks the GLSL
 // output without a GPU.
-//TEST:SIMPLE(filecheck=SPV): -target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 // SPV: OpEntryPoint
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3500: array reference cannot be used as an l-value; not natively addressable

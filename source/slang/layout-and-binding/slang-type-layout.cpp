@@ -3479,9 +3479,9 @@ size_t getPointerSize(TargetRequest* targetReq)
 
 SourceLanguage getIntermediateSourceLanguageForTarget(TargetProgram* targetProgram)
 {
-    // If we are emitting directly, there is no intermediate source language
-    if (targetProgram->shouldEmitSPIRVDirectly() ||
-        isCPUTargetViaLLVM(targetProgram->getTargetReq()))
+    // We emit SPIR-V and the code of an LLVM target directly, so those targets have no
+    // intermediate source language.
+    if (targetProgram->isTargetSPIRV() || isCPUTargetViaLLVM(targetProgram->getTargetReq()))
     {
         return SourceLanguage::Unknown;
     }
@@ -3489,9 +3489,6 @@ SourceLanguage getIntermediateSourceLanguageForTarget(TargetProgram* targetProgr
     switch (targetProgram->getTargetReq()->getTarget())
     {
     case CodeGenTarget::GLSL:
-        // If we aren't emitting directly we are going to output GLSL to feed to GLSLANG
-    case CodeGenTarget::SPIRV:
-    case CodeGenTarget::SPIRVAssembly:
         {
             return SourceLanguage::GLSL;
         }

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -stage fragment -entry main -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -stage fragment -entry main -target spirv
 //TEST:SIMPLE(filecheck=CHECK): -stage fragment -entry main -target spirv
 
 // CHECK: OpImageDrefGather

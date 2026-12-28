@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vertexMain -emit-spirv-directly -stage vertex
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vertexMain -stage vertex
 
 // This test verifies that DescriptorHandle is properly decomposed to uint2 for location assignment
 // and doesn't cause overlapping location assignments.

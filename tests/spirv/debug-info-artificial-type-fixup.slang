@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -g2 -O0 -emit-spirv-directly -validate-ir
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -g2 -O0 -validate-ir
 
 // Check that rebuilding the DebugFunction after the constructor's type changes keeps the
 // artificial decoration. The mutable global texture becomes an added constructor parameter.

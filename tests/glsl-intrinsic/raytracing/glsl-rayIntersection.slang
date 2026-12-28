@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayIntersection.slang -stage intersection -entry main -target spirv-assembly -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayIntersection.slang -stage intersection -entry main -target spirv-assembly
 
 layout(binding = 0) uniform accelerationStructureEXT as;
 

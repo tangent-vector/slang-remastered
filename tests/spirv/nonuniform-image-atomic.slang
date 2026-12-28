@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Test that NonUniform propagates through the image-atomic path.
 // The index and access chain must be decorated NonUniform.

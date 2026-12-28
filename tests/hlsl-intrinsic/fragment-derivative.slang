@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -stage fragment -entry main
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -stage fragment -entry main
 
 bool testFragmentProcessingDerivativeFunctionsScalar()
 {

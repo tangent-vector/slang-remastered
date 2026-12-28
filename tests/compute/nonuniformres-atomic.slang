@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK2):-target spirv -entry main -stage compute -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute
 
 RWTexture2D<uint> texArray[2];
 

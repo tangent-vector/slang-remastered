@@ -9,7 +9,7 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 //TEST:COMPARE_COMPUTE(targets=all):-xslang -DRWBAB
 
-//TEST:SIMPLE(filecheck=SPV):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV):-target spirv -entry computeMain -stage compute
 
 // Confirm cross-compilation of `ByteAddressBuffer` and `RWByteAddressBuffer`.
 

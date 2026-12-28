@@ -2,7 +2,7 @@
 // `Sampler3D.Handle(uint2(...))` and separate non-combined `Texture3D`/`SamplerState` descriptors are
 // valid, because each supplies every heap index it needs; both must compile.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT
 
 [shader("fragment")]
 float4 main(float3 coordinate : TEXCOORD0) : SV_Target

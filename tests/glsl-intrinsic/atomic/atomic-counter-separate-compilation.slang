@@ -3,7 +3,7 @@
 // storage-buffer representation before direct SPIR-V emission.
 
 //TEST:COMPILE(id=compile): -lang glsl tests/glsl-intrinsic/atomic/atomic-counter-separate-compilation-module.slang -o tests/glsl-intrinsic/atomic/atomic-counter-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/glsl-intrinsic/atomic/atomic-counter-separate-compilation-module.slang-module -target spirv-assembly -emit-spirv-directly -stage compute -entry main
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/glsl-intrinsic/atomic/atomic-counter-separate-compilation-module.slang-module -target spirv-assembly -stage compute -entry main
 
 import "atomic-counter-separate-compilation-module";
 

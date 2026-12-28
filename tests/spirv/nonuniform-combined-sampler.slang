@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression: a combined Sampler2D array indexed with NonUniformResourceIndex
 // must emit NonUniform on the consumed resource operand and the

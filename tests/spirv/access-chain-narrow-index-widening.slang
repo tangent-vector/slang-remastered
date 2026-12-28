@@ -8,14 +8,14 @@
 // SV_DispatchThreadID (dynamic, not constant-folded) so the widening appears as an explicit
 // convert whose result id is threaded into the access chain -- i.e. the checks are non-vacuous.
 
-//TEST:SIMPLE(filecheck=CHECKU): -target spirv-asm -emit-spirv-directly -entry mainU -stage compute
-//TEST:SIMPLE(filecheck=CHECKU8): -target spirv-asm -emit-spirv-directly -entry mainU8 -stage compute
-//TEST:SIMPLE(filecheck=CHECKS): -target spirv-asm -emit-spirv-directly -entry mainS -stage compute
-//TEST:SIMPLE(filecheck=CHECKW): -target spirv-asm -emit-spirv-directly -entry mainW -stage compute
-//TEST:SIMPLE(filecheck=CHECKB): -target spirv-asm -emit-spirv-directly -entry mainB -stage compute
-//TEST:SIMPLE(filecheck=CHECKR): -target spirv-asm -emit-spirv-directly -entry mainR -stage compute
-//TEST:SIMPLE(filecheck=CHECKP): -target spirv-asm -emit-spirv-directly -entry mainP -stage compute
-//TEST:SIMPLE(filecheck=CHECKN): -target spirv-asm -emit-spirv-directly -entry mainN -stage compute
+//TEST:SIMPLE(filecheck=CHECKU): -target spirv-asm -entry mainU -stage compute
+//TEST:SIMPLE(filecheck=CHECKU8): -target spirv-asm -entry mainU8 -stage compute
+//TEST:SIMPLE(filecheck=CHECKS): -target spirv-asm -entry mainS -stage compute
+//TEST:SIMPLE(filecheck=CHECKW): -target spirv-asm -entry mainW -stage compute
+//TEST:SIMPLE(filecheck=CHECKB): -target spirv-asm -entry mainB -stage compute
+//TEST:SIMPLE(filecheck=CHECKR): -target spirv-asm -entry mainR -stage compute
+//TEST:SIMPLE(filecheck=CHECKP): -target spirv-asm -entry mainP -stage compute
+//TEST:SIMPLE(filecheck=CHECKN): -target spirv-asm -entry mainN -stage compute
 
 groupshared float arr[50000];
 RWStructuredBuffer<float> outBuf;

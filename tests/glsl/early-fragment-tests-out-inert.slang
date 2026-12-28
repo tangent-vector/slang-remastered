@@ -4,8 +4,7 @@
 // second inert form in the same module would not be independently diagnosable). Checked on both
 // SPIR-V paths for parity with the positive test.
 
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-out-inert.slang -target spirv -stage fragment -entry main -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-out-inert.slang -target spirv -stage fragment -entry main -emit-spirv-via-glsl
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-out-inert.slang -target spirv -stage fragment -entry main
 
 #version 450
 

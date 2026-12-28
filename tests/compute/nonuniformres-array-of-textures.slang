@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK2):-target spirv -entry main -stage compute -emit-spirv-via-glsl
-//TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute
 
 Texture2D<float> textures[2];
 RWTexture2D<float2> outputTexture;

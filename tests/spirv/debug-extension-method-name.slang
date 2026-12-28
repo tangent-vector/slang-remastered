@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -g3 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -g3
 
 // Regression test for shader-slang/slang#11563: name hints for methods declared
 // in an `extension` must be qualified with the extended type (e.g.

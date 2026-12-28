@@ -5,8 +5,8 @@
 // Note: GetRayFlags() and SetShaderTableIndex() are EXT-only (no NV SPIRV opcodes exist)
 // and are excluded from this shared test. They are guarded by static_assert in hlsl.meta.slang.
 
-//TEST:SIMPLE(filecheck=NV):  -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderNV
-//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderEXT
+//TEST:SIMPLE(filecheck=NV):  -target spirv-asm -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderNV
+//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderEXT
 
 // NV-DAG: OpExtension "SPV_NV_shader_invocation_reorder"
 // NV-DAG: OpCapability ShaderInvocationReorderNV

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // For a non-default-layout struct-element buffer, cross-element arithmetic on the pointer
 // from `__getAddress(buf[i])` must use the buffer's own element stride, not the default —

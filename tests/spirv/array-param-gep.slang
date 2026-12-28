@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
 
 // Check that we are not generating spirv that loads a global resource array into a SSA register,
 // instead, these arrays should always be accessed via direct OpAccessChain operations to avoid

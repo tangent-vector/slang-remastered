@@ -2,7 +2,7 @@
 // broken after short circuiting expr change, leading to invalid IR being generated from lowering
 // (a block has two terminator insts).
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv
 
 // CHECK: OpEntryPoint
 

@@ -2,9 +2,9 @@
 // AccelerationStructure) must lower on SPIR-V (NV and EXT), GLSL (NV and EXT), and CUDA, emitting
 // the same shader-execution op as the 3-argument overload.
 
-//TEST:SIMPLE(filecheck=SPV): -target spirv -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderEXT
-//TEST:SIMPLE(filecheck=NV):  -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderNV
-//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -entry rayGenerationMain -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderEXT
+//TEST:SIMPLE(filecheck=SPV): -target spirv -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderEXT
+//TEST:SIMPLE(filecheck=NV):  -target spirv-asm -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderNV
+//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderEXT
 
 // Empty-payload entry point: when the payload type is eliminated by type legalization, the CUDA case
 // resolves the single-argument optixInvoke wrapper (never instantiated by the payload-carrying form).

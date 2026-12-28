@@ -3,7 +3,7 @@
 // Confirm that writing into a `RWBuffer` generates appropriate GLSL/SPIR-V.
 
 //TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly
-//TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly
 
 RWBuffer<float> buffer;
 Buffer<float> inBuffer;

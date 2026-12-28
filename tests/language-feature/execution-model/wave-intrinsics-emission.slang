@@ -6,7 +6,7 @@
 // WaveActiveBallot, and WaveReadLaneFirst emit correct target-specific code.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveIsFirstLane'
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
 RWStructuredBuffer<uint> output;
 

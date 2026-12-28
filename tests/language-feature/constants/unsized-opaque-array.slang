@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main
 
 // SPIRV-NOT: OpDecorate {{.*}} ArrayStride 8
 layout(binding = 0)

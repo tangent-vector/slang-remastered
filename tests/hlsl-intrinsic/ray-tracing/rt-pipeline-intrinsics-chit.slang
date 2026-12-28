@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=SPIRV):-target spirv-assembly -entry main -stage closesthit -emit-spirv-via-glsl -O3
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage closesthit -O3
 //   Motion rays not supported on HLSL impl currently, so disable with NOMOTION define:
 

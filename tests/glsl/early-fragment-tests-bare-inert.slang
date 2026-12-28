@@ -3,8 +3,7 @@
 // mode. Isolated in its own file so this form is independently diagnosable (the checker scans
 // every module-scope EmptyDecl). Checked on both SPIR-V paths for parity with the positive test.
 
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-bare-inert.slang -target spirv -stage fragment -entry main -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-bare-inert.slang -target spirv -stage fragment -entry main -emit-spirv-via-glsl
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/early-fragment-tests-bare-inert.slang -target spirv -stage fragment -entry main
 
 #version 450
 

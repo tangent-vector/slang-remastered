@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vertMain -entry meshMain -emit-spirv-directly -profile glsl_450+spirv_1_4
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vertMain -entry meshMain -profile glsl_450+spirv_1_4
 
 // Verify that vertex and mesh entry points get separate gl_Position variables
 // when they have different types (float4 vs float4[3]).

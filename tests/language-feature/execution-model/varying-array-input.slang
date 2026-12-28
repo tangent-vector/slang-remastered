@@ -7,7 +7,7 @@
 // The PR's other vertex/fragment tests use scalar / vector / struct
 // varyings only; array-typed varyings hit a separate recursion path.
 
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv-asm -entry vertexMain -stage vertex -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv-asm -entry vertexMain -stage vertex -O3
 
 struct VertexOutput
 {

@@ -2,7 +2,7 @@
 // Verifies that TriangleStream / Append / RestartStrip lower to the
 // stage's stream-output ABI.
 
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage geometry -entry geometryMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage geometry -entry geometryMain
 
 struct GSIn
 {

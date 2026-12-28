@@ -1,6 +1,6 @@
 // intersection.slang
 //TEST:SIMPLE(filecheck=CHECK): -profile glsl_460+GL_NV_ray_tracing -stage intersection -entry main -target spirv-assembly
-//TEST:SIMPLE(filecheck=CHECK): -emit-spirv-directly -stage intersection -entry main -target spirv-assembly
+//TEST:SIMPLE(filecheck=CHECK): -stage intersection -entry main -target spirv-assembly
 struct Sphere
 {
 	float3 position;

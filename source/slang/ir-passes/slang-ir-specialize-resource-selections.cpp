@@ -982,8 +982,7 @@ struct ResourceSelectionContext
         // example, projecting a known pair's sampler retains the actual sampler root. We therefore
         // validate the recipes reachable from consumers, rather than rejecting every intermediate
         // recipe discovered while analyzing the graph.
-        const bool emitsSPIRVDirectly =
-            codeGenContext->getTargetProgram()->shouldEmitSPIRVDirectly();
+        const bool isTargetSPIRV = codeGenContext->getTargetProgram()->isTargetSPIRV();
         List<Index> pending;
         HashSet<Index> visited;
         for (const auto& consumer : consumers)
@@ -1006,11 +1005,11 @@ struct ResourceSelectionContext
             case kIROp_CombinedTextureSamplerGetTexture:
             case kIROp_SPIRVLoadDescriptorFromHeap:
             case kIROp_ImageTexelPointer:
-                // These are direct SPIR-V constructions. GLSL's standard library represents
+                // These are SPIR-V constructions. GLSL's standard library represents
                 // its combined sampling and heap fallbacks with target intrinsics and arrays.
                 // A direct call to an internal constructor can still produce this IR, so we
                 // reject that graph before mutation instead of reaching an unsupported emitter.
-                if (!emitsSPIRVDirectly)
+                if (!isTargetSPIRV)
                     return false;
                 break;
             default:

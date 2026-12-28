@@ -128,8 +128,6 @@ struct Options
     // come before the options of the test, so an option that the test sets itself has priority.
     Slang::List<Slang::String> extraSlangArgs;
 
-    bool emitSPIRVDirectly = true;
-
     // Whether to enable RHI device caching in render-test (default: true in slang-test)
     bool cacheRhiDevice = true;
 

@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/out-builtin-block-redeclaration.slang -target spirv -stage vertex -entry main -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/out-builtin-block-redeclaration.slang -target spirv -stage vertex -entry main
 //TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/out-builtin-block-redeclaration.slang -target spirv -stage vertex -entry main
 
 #version 450 core

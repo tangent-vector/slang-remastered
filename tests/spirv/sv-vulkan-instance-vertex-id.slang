@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage vertex -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage vertex -target spirv
 
 struct VSInput
 {

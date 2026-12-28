@@ -49,7 +49,6 @@ tests/bugs/vk-structured-buffer-load.hlsl
 tests/compute/comma-operator.slang.1
 tests/compute/logic-no-short-circuit-evaluation.slang
 tests/compute/nonuniformres-as-function-parameter.slang
-tests/compute/nonuniformres-as-function-parameter.slang.1
 
 # tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 
@@ -86,7 +85,7 @@ tests/front-end/integer-literal-types.slang
 # tests/glsl/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 
 # tests/gpu-feature/texture/query/footprint/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
-tests/gpu-feature/texture/query/footprint/nv-shader-texture-footprint.slang.1
+tests/gpu-feature/texture/query/footprint/nv-shader-texture-footprint.slang
 
 # tests/hlsl-intrinsic/packed/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 
@@ -218,7 +217,6 @@ tests/spirv/explicit-context-validation-builtin-compute-hlsl.slang
 tests/spirv/geometry-shader.slang
 tests/spirv/get-address-buffer-element-param-merge.slang
 tests/spirv/get-address-buffer-element-param-merge.slang.1
-tests/spirv/get-vertex-attribute.slang.1
 tests/spirv/gh-12219-fold-global-descriptor-handle-values.slang
 tests/spirv/groupshared-param-noinline-variable-pointers.slang.2
 tests/spirv/pointer-2.slang

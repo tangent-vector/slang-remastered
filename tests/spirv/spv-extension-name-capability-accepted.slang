@@ -5,9 +5,9 @@
 // `SPV_KHR_cooperative_matrix` inherits a SPIR-V 1.6 floor and the Vulkan memory model, so both
 // spellings must produce the same module header and declare the same capability.
 
-//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -emit-spirv-directly -capability SPV_KHR_cooperative_matrix -entry main -stage compute
-//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -emit-spirv-directly -profile spirv_1_6+SPV_KHR_cooperative_matrix -entry main -stage compute
-//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -emit-spirv-directly -capability spvCooperativeMatrixKHR -entry main -stage compute
+//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -capability SPV_KHR_cooperative_matrix -entry main -stage compute
+//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -profile spirv_1_6+SPV_KHR_cooperative_matrix -entry main -stage compute
+//TEST:SIMPLE(filecheck=EXT): -target spirv-asm -capability spvCooperativeMatrixKHR -entry main -stage compute
 
 //EXT-NOT: warning
 //EXT-DAG: ; Version: 1.6

@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK1): -entry main1 -entry main2 -target spirv -fvk-use-entrypoint-name -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK2): -target spirv -fvk-use-entrypoint-name -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK1): -entry main1 -entry main2 -target spirv -fvk-use-entrypoint-name
+//TEST:SIMPLE(filecheck=CHECK2): -target spirv -fvk-use-entrypoint-name
 
 
 [shader("raygeneration")]

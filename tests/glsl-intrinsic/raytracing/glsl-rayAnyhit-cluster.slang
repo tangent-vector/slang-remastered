@@ -1,5 +1,5 @@
 
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayAnyhit-cluster.slang -emit-spirv-directly -stage anyhit -entry main -target spirv-assembly -capability spvRayTracingKHR -capability spvRayTracingClusterAccelerationStructureNV
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayAnyhit-cluster.slang -stage anyhit -entry main -target spirv-assembly -capability spvRayTracingKHR -capability spvRayTracingClusterAccelerationStructureNV
 
 // CHECK_GLSL: #extension GL_EXT_ray_tracing : require
 // CHECK_GLSL: #extension GL_NV_cluster_acceleration_structure : require

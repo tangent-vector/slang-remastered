@@ -6,7 +6,7 @@
 // different numbers of times (causing divergence), then reconverge.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveSum'
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
 RWStructuredBuffer<int> output;
 

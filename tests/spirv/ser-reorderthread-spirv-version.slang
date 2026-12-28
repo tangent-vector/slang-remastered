@@ -4,16 +4,16 @@
 // hlsl.meta.slang that declares the SER OpExtension/OpCapability directly; because that
 // block still funnels through requireSPIRVCapability, it gains the same 1.4 dependency.
 
-//TEST:SIMPLE(filecheck=NV14): -target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT14): -target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV14): -target spirv-asm -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT14): -target spirv-asm -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // Higher profiles keep their core version with no spurious PSB extension (core from 1.5).
-//TEST:SIMPLE(filecheck=NV15): -target spirv-asm -emit-spirv-directly -profile spirv_1_5 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT15): -target spirv-asm -emit-spirv-directly -profile spirv_1_5 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV15): -target spirv-asm -profile spirv_1_5 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT15): -target spirv-asm -profile spirv_1_5 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // Binary modules so CI's SLANG_RUN_SPIRV_VALIDATION=1 runs spirv-val on the real 1.4 module.
-//TEST:SIMPLE(filecheck=NV14): -target spirv -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT14): -target spirv -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV14): -target spirv -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT14): -target spirv -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // NV14: Version: 1.4
 // NV14-DAG: OpCapability ShaderInvocationReorderNV

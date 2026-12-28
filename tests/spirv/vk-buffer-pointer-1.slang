@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -O0
 
 // Note: spirv-opt will crash on the generated spirv, so use -O0 to disable it.
 

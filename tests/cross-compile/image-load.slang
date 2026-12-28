@@ -4,7 +4,7 @@
 // gets properly converted to a call to `imageLoad`
 // and not just `texelFetch` as it would for a `Texture*`.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage compute
 
 struct Params

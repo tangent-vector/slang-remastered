@@ -3,7 +3,7 @@
 // Confirm that texture `Load` operations yield the
 // expected type when compiled to SPIR-V.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-assembly -entry main -stage compute -emit-spirv-via-glsl
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-assembly -entry main -stage compute
 
 Texture2D<float2>   inputTexture;
 RWTexture2D<float2> outputTexture;

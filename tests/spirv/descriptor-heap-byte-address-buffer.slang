@@ -3,8 +3,8 @@
 // structured-buffer heap loads before target emission.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=RUNTIME): -output-using-type -render-feature bindless -Xslang -DRUNTIME
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute -capability spvDescriptorHeapEXT -emit-spirv-directly
-//TEST:SIMPLE(filecheck=FRAG): -target spirv-asm -entry fragmentMain -stage fragment -capability spvDescriptorHeapEXT -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute -capability spvDescriptorHeapEXT
+//TEST:SIMPLE(filecheck=FRAG): -target spirv-asm -entry fragmentMain -stage fragment -capability spvDescriptorHeapEXT
 
 // RUNTIME: type: uint
 // RUNTIME-NEXT: 4

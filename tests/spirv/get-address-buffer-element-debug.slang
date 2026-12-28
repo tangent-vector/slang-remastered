@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly -O0
-//TEST:SIMPLE(filecheck=CHECKDBG):-target spirv -entry computeMain -stage compute -emit-spirv-directly -g2 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -O0
+//TEST:SIMPLE(filecheck=CHECKDBG):-target spirv -entry computeMain -stage compute -g2 -O0
 
 // Regression test for shader-slang/slang#12581. The first run uses -O0 so the pointer local is
 // not optimized away; the second adds full debug info (-g2), the shape CI originally caught.

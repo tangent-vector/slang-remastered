@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK,exit-code=2): -lang glsl tests/glsl-intrinsic/atomic/invalidDest.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -DTARGET_SPIRV
+//TEST:SIMPLE_EX(filecheck=CHECK,exit-code=2): -lang glsl tests/glsl-intrinsic/atomic/invalidDest.slang -stage compute -entry computeMain -target spirv -DTARGET_SPIRV
 #version 430
 
 uint notShared;

@@ -1,6 +1,6 @@
 // scalar-buffer-packing.slang
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
-//TEST:SIMPLE(filecheck=SPIRV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -force-glsl-scalar-layout
+//TEST:SIMPLE(filecheck=SPIRV): -stage compute -entry computeMain -target spirv -force-glsl-scalar-layout
 // Test ability to directly output SPIR-V
 
 //TEST_INPUT:set Uniforms.v0 = 1

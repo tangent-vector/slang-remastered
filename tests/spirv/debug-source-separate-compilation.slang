@@ -9,7 +9,7 @@
 // block below rejects any such filename-only record (see its own comment for how).
 
 //TEST:COMPILE(id=compile): tests/spirv/debug-source-separate-compilation-module.slang -g2 -o tests/spirv/debug-source-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
 
 import "debug-source-separate-compilation-module";
 

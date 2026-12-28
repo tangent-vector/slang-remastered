@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=SPV): -target spirv -emit-spirv-directly
-//TEST:SIMPLE(filecheck=SPV): -target spirv -emit-spirv-via-glsl
+//TEST:SIMPLE(filecheck=SPV): -target spirv
 
 // CHECK: texture_storage_2d<rgba8unorm, write>
 

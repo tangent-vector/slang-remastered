@@ -6,8 +6,8 @@
 // 16-bit type intact (or correctly widens via the documented
 // rules) instead of crashing or silently dropping.
 
-//TEST:SIMPLE(filecheck=CHECK_VERT): -target spirv-asm -entry vertMain -stage vertex -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_FRAG): -target spirv-asm -entry fragMain -stage fragment -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_VERT): -target spirv-asm -entry vertMain -stage vertex
+//TEST:SIMPLE(filecheck=CHECK_FRAG): -target spirv-asm -entry fragMain -stage fragment
 
 struct VOut
 {

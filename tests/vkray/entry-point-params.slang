@@ -4,7 +4,7 @@
 // shaders properly map to the "shader record" in SPIR-V output.
 
 //TEST:SIMPLE(filecheck=CHECK): -profile glsl_460+spirv_1_4 -stage raygeneration -entry main -target spirv-assembly
-//TEST:SIMPLE(filecheck=CHECK): -stage raygeneration -entry main -target spirv-assembly -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -stage raygeneration -entry main -target spirv-assembly
 
 RWStructuredBuffer<float> buffer;
 

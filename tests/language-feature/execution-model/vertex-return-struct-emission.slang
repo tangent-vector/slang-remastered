@@ -10,7 +10,7 @@
 // and GLSL paths which take different code through
 // _createLegalVaryingVal.
 
-//TEST:SIMPLE(filecheck=CHECK_SPV):  -target spirv-asm -entry vertMain -stage vertex -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPV):  -target spirv-asm -entry vertMain -stage vertex
 
 struct VOut
 {

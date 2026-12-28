@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -g2 -O1 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -g2 -O1
 
 // Check that an inlined constructor retains its artificial flag and inline scope.
 // A runtime initializer keeps the constructor's inline variable metadata live.

@@ -1,5 +1,5 @@
 
-//TEST:SIMPLE(filecheck=SPIRV): -stage fragment -entry main -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -stage fragment -entry main -target spirv
 
 // SPIRV: OpMemberDecorate %{{.*}} 0 Offset 0
 // SPIRV: OpMemberDecorate %{{.*}} 1 Offset 16

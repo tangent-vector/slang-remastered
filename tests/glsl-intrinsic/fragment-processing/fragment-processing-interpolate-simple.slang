@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/fragment-processing/fragment-processing-interpolate-simple.slang -target spirv -emit-spirv-directly -stage fragment -entry main
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/fragment-processing/fragment-processing-interpolate-simple.slang -target spirv -stage fragment -entry main
 #version 450
 // CHECK_SPV-DAG: OpEntryPoint
 // CHECK_GLSL-DAG: void main(

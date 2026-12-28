@@ -1,4 +1,12 @@
-//TEST:CROSS_COMPILE: -profile glsl_460+GL_NV_ray_tracing -entry HitMain -stage closesthit -target spirv-assembly -O3
+//TEST:SIMPLE(filecheck=SPIRV):-profile glsl_460+GL_NV_ray_tracing -entry HitMain -stage closesthit -target spirv-asm -O3
+// SPIRV-DAG: OpCapability RayTracingKHR
+// SPIRV-DAG: OpCapability Shader
+// SPIRV-DAG: OpExtension "SPV_KHR_storage_buffer_storage_class"
+// SPIRV-DAG: OpExtension "SPV_KHR_ray_tracing"
+// SPIRV: OpEntryPoint ClosestHitKHR %HitMain "main"
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn RayTmaxKHR
+// SPIRV-DAG: OpDecorate %gParamBlock_sbuf Binding 1
+// SPIRV-DAG: OpDecorate %gParamBlock_sbuf DescriptorSet 0
 //TEST:SIMPLE(filecheck=SPV): -target spirv -O3
 
 // DXIL: define void @

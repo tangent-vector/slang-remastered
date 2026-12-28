@@ -1467,14 +1467,14 @@ struct PeepholeContext : InstPassBase
                 // two values, so that the folds above extract them like the parts of any other
                 // combined value, and every extraction of the texture sees the same texture.
                 //
-                // Only direct SPIR-V emission constructs a combined value from its parts. Other
+                // Only SPIR-V emission constructs a combined value from its parts. Other
                 // targets either lower a combined value to a structure, in
                 // `lowerCombinedTextureSamplers`, or keep it as one opaque value, and they have no
                 // lowering for `makeCombinedTextureSampler`. Extractions from the structure of an
                 // uninitialized value already see one texture.
                 if (!targetProgram)
                     break;
-                if (!targetProgram->shouldEmitSPIRVDirectly())
+                if (!targetProgram->isTargetSPIRV())
                     break;
                 auto combinedType = as<IRTextureTypeBase>(inst->getDataType());
                 if (!combinedType)

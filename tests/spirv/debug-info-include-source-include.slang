@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -preserve-embedded-source
 
 // With an #include, the module has multiple IRDebugSource insts. At -g1 the option embeds every
 // source file via its own core OpSource (File + Source), matching the -g2/-g3 NonSemantic

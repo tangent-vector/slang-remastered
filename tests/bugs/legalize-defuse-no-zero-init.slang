@@ -27,7 +27,7 @@
 // The fix avoids emitting that dead default-init store when hoisting.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
-//TEST:SIMPLE(filecheck=SPV):   -target spirv-asm -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV):   -target spirv-asm -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
 static const int N = 8;

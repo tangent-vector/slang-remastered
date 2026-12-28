@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2
 
 // Regression guard for shader-slang/slang#11982 (the #include sub-case). Three physical source
 // files participate here: this entry-point file, the module it `import`s

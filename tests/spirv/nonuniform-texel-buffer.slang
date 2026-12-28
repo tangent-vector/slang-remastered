@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Test that NonUniform decorations and texel buffer capabilities are emitted
 // for non-uniformly indexed Buffer<T> and RWBuffer<T> arrays.

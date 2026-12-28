@@ -6,7 +6,6 @@
 //TEST:SIMPLE(filecheck=EMPTY_SPIRV): -stage raygeneration -entry traceEmpty -target spirv -validate-ir
 //TEST:SIMPLE(filecheck=NONEMPTY_SPIRV): -stage raygeneration -entry callNonEmpty -target spirv -validate-ir
 //TEST:SIMPLE(filecheck=NONEMPTY_SPIRV): -stage raygeneration -entry traceNonEmpty -target spirv -validate-ir
-//TEST:SIMPLE(filecheck=SPIRV_VIA_GLSL): -stage raygeneration -entry callEmpty -target spirv -emit-spirv-via-glsl -validate-ir
 
 struct Empty
 {

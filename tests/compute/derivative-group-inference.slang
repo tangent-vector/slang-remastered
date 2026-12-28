@@ -8,7 +8,6 @@
 
 //TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -DX=specX -DY=1 -DZ=1
 //TEST:SIMPLE(filecheck=QUAD_SPV): -target spirv-asm -DX=2 -DY=2 -DZ=1 -DEXPLICIT_QUAD
-//TEST:SIMPLE(filecheck=LINEAR_SPV): -target spirv-asm -emit-spirv-via-glsl -DX=16 -DY=1 -DZ=1
 
 // LINEAR_SPV: OpCapability ComputeDerivativeGroupLinearKHR
 // LINEAR_SPV: OpExecutionMode %main DerivativeGroupLinearKHR

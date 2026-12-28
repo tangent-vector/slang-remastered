@@ -232,26 +232,6 @@ static SlangResult _compileProgramImpl(
     sessionTargetDesc.format = input.target;
     if (input.profile.getLength()) // do not set profile unless requested
         sessionTargetDesc.profile = globalSession->findProfile(input.profile.getBuffer());
-    if (options.generateSPIRVDirectly)
-        sessionTargetDesc.flags |= SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY;
-    else
-        sessionTargetDesc.flags = 0;
-
-    {
-        slang::CompilerOptionEntry entry;
-        entry.value.kind = slang::CompilerOptionValueKind::Int;
-        if (options.generateSPIRVDirectly)
-        {
-            entry.name = slang::CompilerOptionName::EmitSpirvDirectly;
-            entry.value.intValue0 = int(options.generateSPIRVDirectly);
-        }
-        else
-        {
-            entry.name = slang::CompilerOptionName::EmitSpirvViaGLSL;
-            entry.value.intValue0 = int(!options.generateSPIRVDirectly);
-        }
-        sessionOptionEntries.add(entry);
-    }
 
     // Not expecting argument parsing to have added any targets
     SLANG_ASSERT(sessionDesc.targetCount == 0);
@@ -259,7 +239,6 @@ static SlangResult _compileProgramImpl(
     sessionDesc.targets = &sessionTargetDesc;
 
     sessionDesc.skipSPIRVValidation = options.skipSPIRVValidation;
-    if (options.generateSPIRVDirectly)
     {
         slang::CompilerOptionEntry entry;
         entry.name = slang::CompilerOptionName::DebugInformation;

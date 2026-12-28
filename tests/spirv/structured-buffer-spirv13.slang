@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -profile spirv_1_3 -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -profile spirv_1_3 -entry computeMain -stage compute
 
 // Ordinary StructuredBuffer indexing also lowers through RWStructuredBufferGetElementPtr,
 // but should remain valid before SPIR-V 1.4 because it emits OpAccessChain, not OpPtrAccessChain.

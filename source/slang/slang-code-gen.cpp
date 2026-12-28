@@ -1221,12 +1221,8 @@ SlangResult CodeGenContext::_emitEntryPoints(ComPtr<IArtifact>& outArtifact)
             return SLANG_OK;
         }
     case CodeGenTarget::SPIRV:
-        if (getTargetProgram()->getOptionSet().shouldEmitSPIRVDirectly())
-        {
-            SLANG_RETURN_ON_FAIL(emitSPIRVForEntryPointsDirectly(this, outArtifact));
-            return SLANG_OK;
-        }
-        [[fallthrough]];
+        SLANG_RETURN_ON_FAIL(emitSPIRVForEntryPointsDirectly(this, outArtifact));
+        return SLANG_OK;
     case CodeGenTarget::DXIL:
     case CodeGenTarget::DXBytecode:
     case CodeGenTarget::MetalLib:

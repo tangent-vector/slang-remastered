@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -stage vertex -entry main
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage vertex -entry main
 
 // Regression test for SPIR-V dominance error with conditionally assigned variables.
 // The load-store redundancy-removal pass saw that `result` is assigned from an immutable

@@ -8,7 +8,7 @@
 // Currently, only CUDA supports atomicAdd on half. So we can only test fp16 on CUDA.
 
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -shaderobj -output-using-type -emit-spirv-directly -xslang -experimental-feature -xslang -DTEST_HALF=0
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -shaderobj -output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0
 
 import slang.neural;
 

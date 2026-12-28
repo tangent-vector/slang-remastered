@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // Check that SPIR-V type instructions are memoized by both their encoded
 // operands and layout-sensitive decorations emitted separately from the type.

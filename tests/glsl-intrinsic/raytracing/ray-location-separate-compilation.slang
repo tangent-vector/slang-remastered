@@ -3,7 +3,7 @@
 // linked global carrying `layout(location = 2)`.
 
 //TEST:COMPILE(id=compile): -lang glsl tests/glsl-intrinsic/raytracing/ray-location-separate-compilation-module.slang -o tests/glsl-intrinsic/raytracing/ray-location-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/glsl-intrinsic/raytracing/ray-location-separate-compilation-module.slang-module -target spirv-assembly -emit-spirv-directly -stage raygeneration -entry main
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/glsl-intrinsic/raytracing/ray-location-separate-compilation-module.slang-module -target spirv-assembly -stage raygeneration -entry main
 
 import "ray-location-separate-compilation-module";
 

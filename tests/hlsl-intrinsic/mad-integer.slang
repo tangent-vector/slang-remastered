@@ -12,9 +12,7 @@
 // matrix row loops emit unrelated `OpIAdd`s. The matrix calls are lowered row by row, so they
 // show up as the `%v2int` and `%v2uint` pairs.
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SPV):-target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV_OPS):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SPV_OPS):-target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 // SPV: OpEntryPoint
 // SPV-NOT: OpExtInst %{{[uv0-9]*(int|long|short|char)}} %{{[A-Za-z0-9_]+}} Fma
 // SPV_OPS-DAG: %[[MUL_U32:[A-Za-z0-9_]+]] = OpIMul %uint

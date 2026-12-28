@@ -1,5 +1,5 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'EvaluateAttributeAtCentroid'
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -stage fragment -entry main
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -stage fragment -entry main
 
 struct VertexOut
 {

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly -entry main -stage geometry
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage geometry
 
 // Make sure InputPoints always appears before OutputVertices and OutputTriangleStrip,
 // otherwise, the shader won't work correctly.

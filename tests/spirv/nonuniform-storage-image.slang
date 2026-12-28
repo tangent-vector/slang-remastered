@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Test that NonUniform decorations propagate through to storage image writes
 // and that StorageImageArrayNonUniformIndexing capability is emitted.

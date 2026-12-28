@@ -22,23 +22,6 @@ void CompilerOptionSet::load(uint32_t count, const slang::CompilerOptionEntry* e
             value.stringValue2 = entries[i].value.stringValue1;
         }
         add(entries[i].name, value);
-
-        // When we see option EmitSpirvDirectly or EmitSpirvViaGLSL, we will need to
-        // translate them to EmitSpirvMethod.
-        if (entries[i].name == slang::CompilerOptionName::EmitSpirvDirectly)
-        {
-            set(slang::CompilerOptionName::EmitSpirvMethod,
-                value.intValue != 0 ? SLANG_EMIT_SPIRV_DIRECTLY : SLANG_EMIT_SPIRV_VIA_GLSL);
-        }
-        else if (entries[i].name == slang::CompilerOptionName::EmitSpirvViaGLSL)
-        {
-            SlangEmitSpirvMethod current =
-                getEnumOption<SlangEmitSpirvMethod>(slang::CompilerOptionName::EmitSpirvMethod);
-            if (current == SLANG_EMIT_SPIRV_DEFAULT && value.intValue)
-            {
-                set(CompilerOptionName::EmitSpirvMethod, SLANG_EMIT_SPIRV_VIA_GLSL);
-            }
-        }
     }
 }
 
@@ -47,9 +30,9 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
     for (auto& option : options)
     {
         // Most emitted options resolve their flag name from the command-option catalog; a few keys
-        // that are not registered as their own command option (e.g. DebugInformationFormat,
-        // EmitSpirvMethod) build the flag inline in their case below, so a missing registration is
-        // not itself a reason to skip.
+        // that are not registered as their own command option (e.g. DebugInformationFormat)
+        // build the flag inline in their case below, so a missing registration is not itself a
+        // reason to skip.
         UnownedStringSlice name;
         if (auto optionInfoIndex = globalSession->m_commandOptions.findOptionByUserValue(
                 CommandOptions::UserValue(option.key));
@@ -278,17 +261,6 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
             for (auto v : option.value)
             {
                 sb << " " << name << " " << v.stringValue;
-            }
-            break;
-        case CompilerOptionName::EmitSpirvMethod:
-            // `-emit-spirv-directly` / `-emit-spirv-via-glsl` parse into this derived enum, so map
-            // the stored value back to whichever source flag produced it (the default is implicit).
-            for (auto v : option.value)
-            {
-                if (v.intValue == SLANG_EMIT_SPIRV_DIRECTLY)
-                    sb << " -emit-spirv-directly";
-                else if (v.intValue == SLANG_EMIT_SPIRV_VIA_GLSL)
-                    sb << " -emit-spirv-via-glsl";
             }
             break;
         case CompilerOptionName::EmitCPUMethod:
@@ -531,18 +503,6 @@ void CompilerOptionSet::setTargetFlags(SlangTargetFlags flags)
     set(CompilerOptionName::GenerateWholeProgram,
         (flags & SLANG_TARGET_FLAG_GENERATE_WHOLE_PROGRAM) != 0);
 
-    if ((flags & SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY) != 0)
-        set(CompilerOptionName::EmitSpirvMethod, SLANG_EMIT_SPIRV_DIRECTLY);
-    else
-    {
-        // We allow to set this flag only when users are not setting the
-        // the spirv emit method via CompilerOptionName.
-        SlangEmitSpirvMethod current =
-            getEnumOption<SlangEmitSpirvMethod>(CompilerOptionName::EmitSpirvMethod);
-        if (current != SLANG_EMIT_SPIRV_DIRECTLY)
-            set(CompilerOptionName::EmitSpirvMethod, SLANG_EMIT_SPIRV_VIA_GLSL);
-    }
-
     set(CompilerOptionName::ParameterBlocksUseRegisterSpaces,
         (flags & SLANG_TARGET_FLAG_PARAMETER_BLOCKS_USE_REGISTER_SPACES) != 0);
 }
@@ -554,9 +514,6 @@ void CompilerOptionSet::addTargetFlags(SlangTargetFlags flags)
 
     if ((flags & SLANG_TARGET_FLAG_GENERATE_WHOLE_PROGRAM) != 0)
         set(CompilerOptionName::GenerateWholeProgram, true);
-
-    if ((flags & SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY) != 0)
-        set(CompilerOptionName::EmitSpirvMethod, SLANG_EMIT_SPIRV_DIRECTLY);
 
     if ((flags & SLANG_TARGET_FLAG_PARAMETER_BLOCKS_USE_REGISTER_SPACES) != 0)
         set(CompilerOptionName::ParameterBlocksUseRegisterSpaces, true);

@@ -2,7 +2,7 @@
 // Verifies that InterlockedAdd / InterlockedMin / InterlockedCompareExchange
 // lower to the target's native atomic operation set.
 
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
 RWStructuredBuffer<uint> outputBuffer;
 groupshared uint sharedCounter;

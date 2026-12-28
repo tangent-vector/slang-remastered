@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-assembly -entry main -stage fragment -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-assembly -entry main -stage fragment
 
 // Verify that the integral subgroup input builtins used by WaveGetLaneIndex and
 // WaveGetLaneCount receive the Flat decoration required for fragment shaders.

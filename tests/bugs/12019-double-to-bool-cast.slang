@@ -1,6 +1,5 @@
 // 12019-double-to-bool-cast.slang
-// Test that casting a floating-point value to `bool` produces valid SPIR-V
-// when emitting directly (`-emit-spirv-directly`).
+// Test that casting a floating-point value to `bool` produces valid SPIR-V.
 // https://github.com/shader-slang/slang/issues/12019
 //
 // A float-to-bool cast lowers to `x != 0`, i.e. an `OpFUnordNotEqual`
@@ -19,9 +18,9 @@
 // Inputs are read from buffers (not literals) so the cast cannot be
 // constant-folded away, guaranteeing the comparison against zero survives.
 
-//TEST:SIMPLE(filecheck=DOUBLE): -target spirv-asm -stage compute -entry computeMainDouble -emit-spirv-directly
-//TEST:SIMPLE(filecheck=FLOAT): -target spirv-asm -stage compute -entry computeMainFloat -emit-spirv-directly
-//TEST:SIMPLE(filecheck=HALF): -target spirv-asm -stage compute -entry computeMainHalf -emit-spirv-directly
+//TEST:SIMPLE(filecheck=DOUBLE): -target spirv-asm -stage compute -entry computeMainDouble
+//TEST:SIMPLE(filecheck=FLOAT): -target spirv-asm -stage compute -entry computeMainFloat
+//TEST:SIMPLE(filecheck=HALF): -target spirv-asm -stage compute -entry computeMainHalf
 
 RWStructuredBuffer<uint> outputBuffer;
 StructuredBuffer<double> inputDouble;

@@ -2009,13 +2009,6 @@ static SlangResult _innerMain(
         case SLANG_SHADER_HOST_CALLABLE:
             input.target = SLANG_CPP_SOURCE;
             break;
-        case SLANG_SPIRV:
-            // When not generating SPIRV directly, remap to GLSL to avoid
-            // needing glslang. This exercises the GLSL emitter rather than
-            // the SPIRV emitter for these tests.
-            if (!options.generateSPIRVDirectly)
-                input.target = SLANG_GLSL;
-            break;
         default:
             break;
         }
@@ -2073,10 +2066,6 @@ static SlangResult _innerMain(
         desc.enableValidation = options.enableDebugLayers;
 
         desc.slang.lineDirectiveMode = SLANG_LINE_DIRECTIVE_MODE_NONE;
-        if (options.generateSPIRVDirectly)
-            desc.slang.targetFlags = SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY;
-        else
-            desc.slang.targetFlags = 0;
 
         List<rhi::Feature> requiredFeatureList;
         for (auto& name : options.renderFeatures)

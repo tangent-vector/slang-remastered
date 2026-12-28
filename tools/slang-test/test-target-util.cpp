@@ -5,10 +5,8 @@
 namespace Slang
 {
 
-// `vk` has the path of the Slang compiler to SPIR-V in its arguments, so a run that changes the
-// default path of the suite (`-emit-spirv-via-glsl`) does not change the test.
 static const TestTarget kTestTargets[] = {
-    {TestTargetFlag::Vk, "vk", RenderApiType::Vulkan, {"-vk", "-emit-spirv-directly", nullptr}},
+    {TestTargetFlag::Vk, "vk", RenderApiType::Vulkan, {"-vk", nullptr}},
 };
 
 Index getTestTargetCount()

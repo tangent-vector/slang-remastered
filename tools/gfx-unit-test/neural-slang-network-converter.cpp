@@ -385,12 +385,6 @@ static Slang::ComPtr<IDevice> createDeviceWithExperimentalFeature(
 
     std::vector<slang::CompilerOptionEntry> compilerOptions;
 
-    slang::CompilerOptionEntry emitSpirvDirectly = {};
-    emitSpirvDirectly.name = slang::CompilerOptionName::EmitSpirvDirectly;
-    emitSpirvDirectly.value.kind = slang::CompilerOptionValueKind::Int;
-    emitSpirvDirectly.value.intValue0 = 1;
-    compilerOptions.push_back(emitSpirvDirectly);
-
     slang::CompilerOptionEntry experimentalFeature = {};
     experimentalFeature.name = slang::CompilerOptionName::ExperimentalFeature;
     experimentalFeature.value.kind = slang::CompilerOptionValueKind::Int;

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main
 
 // CHECK: BuiltIn ShadingRateKHR
 [shader("fragment")]

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3120: invalid type for index - index must be a scalar, or a vector with the correct number of dimensions
 
 //CHECK_SPV: OpEntryPoint

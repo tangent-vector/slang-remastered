@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -profile glsl_460
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -profile glsl_460
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF, cache-device=false):-output-using-type -xslang -g0
 
 // Check that when generating spirv directly, we do not load the entire big array

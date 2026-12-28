@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv
 
 namespace foo::bar::baz {}
 namespace foo::bar {} // <- leaving this out "fixes" the issue

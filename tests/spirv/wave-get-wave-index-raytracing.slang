@@ -10,7 +10,7 @@
 // stage restriction so the misuse is caught by the capability system at compile
 // time on both targets. See issue #11303.
 
-//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target spirv -entry main -stage raygeneration -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target spirv -entry main -stage raygeneration
 
 RWStructuredBuffer<uint> output;
 

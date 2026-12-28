@@ -8,7 +8,14 @@
 // confirm that the generated SPIR-V (and by extension DXIL/DXBC)
 // doesn't include a subroutine defintion/call for `operator,`
 
-//TEST:CROSS_COMPILE:-target spirv-assembly -entry computeMain -stage compute -Wno-41024
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute -Wno-41024
+// SPIRV-DAG: OpCapability Shader
+// SPIRV-DAG: OpExtension "SPV_KHR_storage_buffer_storage_class"
+// SPIRV: OpEntryPoint GLCompute %computeMain "main"
+// SPIRV-DAG: OpExecutionMode %computeMain LocalSize 4 1 1
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn GlobalInvocationId
+// SPIRV-DAG: OpDecorate %outputBuffer Binding 0
+// SPIRV-DAG: OpDecorate %outputBuffer DescriptorSet 0
 
 int test(int inVal)
 {

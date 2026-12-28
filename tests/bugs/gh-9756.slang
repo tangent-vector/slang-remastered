@@ -1,7 +1,7 @@
 // Test for issues #9756 and #9936: SER NV/EXT capability hierarchy fix.
 // Verify that using EXT capability emits EXT instructions and NOT NV instructions.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -emit-spirv-directly -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration -line-directive-mode none
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration -line-directive-mode none
 
 struct Payload
 {

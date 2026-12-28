@@ -74,9 +74,7 @@ void computeMain()
     outputBuffer[8] = roundTrip(0x00000001u);
     outputBuffer[9] = roundTrip(0x80000000u);
     // A vector bit cast is split per element, and each constant lane keeps its bits. Checked by
-    // VEC at compile time only: CI also runs the Vulkan lanes through GLSL
-    // (`-emit-spirv-via-glsl`), and the GLSL emitter writes every NaN constant as `0.0 / 0.0`,
-    // so there these elements read back 0x7FC00000.
+    // VEC at compile time only.
     float2 v = bit_cast<float2>(uint2(0xFF800003u, 0x7FA00000u));
     outputBuffer[10] = asuint(v.x);
     outputBuffer[11] = asuint(v.y);

@@ -493,7 +493,6 @@ CompiledShader compileShader(const CompileOptions& options)
         e.value.intValue0 = 1;
         optionEntries.push_back(e);
     };
-    pushBool(slang::CompilerOptionName::EmitSpirvDirectly);
     if (options.enableCoverage)
     {
         pushBool(slang::CompilerOptionName::TraceCoverage);

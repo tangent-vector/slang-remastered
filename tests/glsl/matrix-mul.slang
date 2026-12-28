@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=SPIRV): -lang glsl tests/glsl/matrix-mul.slang -target spirv -stage vertex -entry main -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=SPIRV): -lang glsl tests/glsl/matrix-mul.slang -target spirv -stage vertex -entry main
 //TEST:SIMPLE_EX(filecheck=SPIRV): -lang glsl tests/glsl/matrix-mul.slang -target spirv -stage vertex -entry main
 // TODO(#14257): the GLSL matrix operator* has no Metal implementation.
 #version 310 es

@@ -4,7 +4,7 @@
 // operations is supported by Slang
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
-//TEST:SIMPLE(filecheck=CHECK):-emit-spirv-directly -target spirv -entry main -stage fragment
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage fragment
 
 
 // CHECK: OpCapability FragmentShaderPixelInterlockEXT

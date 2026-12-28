@@ -12,7 +12,7 @@
 // This test pins emission of the four documented derivative variants
 // (ddx, ddx_fine, ddy, ddy_fine) on each backend.
 
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain
 
 struct FragInput
 {

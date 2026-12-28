@@ -6,7 +6,7 @@
 // thread group, so the SPIRV emission must use OpMemoryBarrier
 // (without OpControlBarrier).
 
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
 RWStructuredBuffer<int> outputBuffer;
 groupshared int sharedData[4];

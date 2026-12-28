@@ -980,14 +980,14 @@ void initCommandOptions(CommandOptions& options)
          "-enable-effect-annotations",
          nullptr,
          "Enables support for legacy effect annotation syntax."},
-        {OptionKind::EmitSpirvViaGLSL,
+        {OptionKind::REMOVED_EmitSpirvViaGLSL,
          "-emit-spirv-via-glsl",
          nullptr,
-         "Generate SPIR-V output by compiling generated GLSL with glslang"},
+         "[REMOVED] Generate SPIR-V output by compiling generated GLSL with glslang"},
         {OptionKind::EmitSpirvDirectly,
          "-emit-spirv-directly",
          nullptr,
-         "Generate SPIR-V output directly (default)"},
+         "[REMOVED] Generate SPIR-V output directly"},
         {OptionKind::SPIRVCoreGrammarJSON,
          "-spirv-core-grammar",
          nullptr,
@@ -3066,17 +3066,8 @@ void OptionsParser::_resolveOutputPaths(
                     break;
                 case CodeGenTarget::SPIRV:
                 case CodeGenTarget::SPIRVAssembly:
-                    if (getCurrentTarget()->optionSet.shouldEmitSPIRVDirectly())
-                    {
-                        rawOutput.isWholeProgram = true;
-                        break;
-                    }
-                    else if (m_rawEntryPoints.getCount() != 0)
-                    {
-                        rawOutput.entryPointIndex = (int)m_rawEntryPoints.getCount() - 1;
-                        break;
-                    }
-                    [[fallthrough]];
+                    rawOutput.isWholeProgram = true;
+                    break;
                 default:
                     if (rawOutput.path.getLength() != 0)
                     {
@@ -4093,25 +4084,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 SLANG_RETURN_ON_FAIL(_parseHelp(arg));
                 return SLANG_OK;
             }
-        case OptionKind::EmitSpirvViaGLSL:
-        case OptionKind::EmitSpirvDirectly:
-            {
-                SlangEmitSpirvMethod selectMethod = (optionKind == OptionKind::EmitSpirvViaGLSL)
-                                                        ? SLANG_EMIT_SPIRV_VIA_GLSL
-                                                        : SLANG_EMIT_SPIRV_DIRECTLY;
-
-                SlangEmitSpirvMethod currentMethod =
-                    getCurrentTarget()->optionSet.getEnumOption<SlangEmitSpirvMethod>(
-                        OptionKind::EmitSpirvMethod);
-                // When both flag turns on, spirv-direcly mode will always take higher priority.
-                // By default (value 0), spirv-via-glsl mode is used, and any input flag can
-                // override the default value.
-                if (selectMethod > currentMethod)
-                {
-                    getCurrentTarget()->optionSet.set(OptionKind::EmitSpirvMethod, selectMethod);
-                }
-            }
-            break;
         case OptionKind::SPIRVCoreGrammarJSON:
             {
                 CommandLineArg path;
@@ -4517,14 +4489,20 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(CompilerOptionName::LLVMFeatures, features.value);
                 break;
             }
-        // Each option kind below is named `REMOVED_<Name>`, because the compiler no longer has
-        // its option. `initCommandOptions` still adds an `Option` for the kind, which its
-        // assertion on `LookupKind::Option` requires, so `findOptionByName` finds an `Option`
-        // for the argument. We report the argument as an unknown command-line option.
+        // The command line no longer has the option of any option kind below.
+        // `initCommandOptions` still adds an `Option` for the kind, which its assertion on
+        // `LookupKind::Option` requires, so `findOptionByName` finds an `Option` for the
+        // argument. We report the argument as an unknown command-line option.
+        //
+        // Each of these kinds is named `REMOVED_<Name>`, with one exception. `EmitSpirvDirectly`
+        // keeps its name, because a session may still set that option through the API, where
+        // the compiler ignores it.
+        case OptionKind::EmitSpirvDirectly:
         case OptionKind::REMOVED_DisableSourceMap:
         case OptionKind::REMOVED_Doc:
         case OptionKind::REMOVED_DumpRepro:
         case OptionKind::REMOVED_DumpReproOnError:
+        case OptionKind::REMOVED_EmitSpirvViaGLSL:
         case OptionKind::REMOVED_ExtractRepro:
         case OptionKind::REMOVED_LoadRepro:
         case OptionKind::REMOVED_LoadReproDirectory:

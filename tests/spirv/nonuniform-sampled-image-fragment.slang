@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
 // Fragment-stage companion to nonuniform-sampled-image.slang. Issue #10525
 // originally surfaced in a fragment shader, so cover the fragment stage

@@ -2,11 +2,11 @@
 // Empty payloads use synthesized globals; nonempty parameters become ordinary global parameters.
 // Both carry an entry-point DependsOn decoration that direct SPIR-V emission must honor.
 
-//TEST:SIMPLE(filecheck=RAY): -entry emptyMiss -target spirv -emit-spirv-directly -fvk-use-entrypoint-name -validate-ir
-//TEST:SIMPLE(filecheck=RAY): -entry nonemptyMiss -target spirv -emit-spirv-directly -fvk-use-entrypoint-name -validate-ir
-//TEST:SIMPLE(filecheck=CALLABLE): -entry emptyCallable -target spirv -emit-spirv-directly -fvk-use-entrypoint-name -validate-ir
-//TEST:SIMPLE(filecheck=CALLABLE): -entry nonemptyCallable -target spirv -emit-spirv-directly -fvk-use-entrypoint-name -validate-ir
-//TEST:SIMPLE(filecheck=MULTI): -entry emptyMiss -entry nonemptyCallable -target spirv -emit-spirv-directly -fvk-use-entrypoint-name -validate-ir
+//TEST:SIMPLE(filecheck=RAY): -entry emptyMiss -target spirv -fvk-use-entrypoint-name -validate-ir
+//TEST:SIMPLE(filecheck=RAY): -entry nonemptyMiss -target spirv -fvk-use-entrypoint-name -validate-ir
+//TEST:SIMPLE(filecheck=CALLABLE): -entry emptyCallable -target spirv -fvk-use-entrypoint-name -validate-ir
+//TEST:SIMPLE(filecheck=CALLABLE): -entry nonemptyCallable -target spirv -fvk-use-entrypoint-name -validate-ir
+//TEST:SIMPLE(filecheck=MULTI): -entry emptyMiss -entry nonemptyCallable -target spirv -fvk-use-entrypoint-name -validate-ir
 
 struct EmptyPayload
 {

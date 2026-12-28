@@ -6,7 +6,7 @@
 // to avoid descriptor type conflicts.
 //
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm
 
 // Struct containing only resource handles (no uniform data)
 struct Texture2DHandleBuffer

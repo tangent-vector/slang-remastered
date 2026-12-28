@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute -matrix-layout-row-major
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage compute -matrix-layout-row-major
 
 // HLSL/Slang column_major is equivalent to SPIR-V RowMajor
 // CHECK: OpMemberDecorate {{.*}} RowMajor

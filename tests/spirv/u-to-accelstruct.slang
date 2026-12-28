@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-via-glsl
 
 uniform uint64_t accelStructAddr;
 RWStructuredBuffer<int> output;

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
 // Coverage: a SubpassInput array indexed with NonUniformResourceIndex must emit
 // InputAttachmentArrayNonUniformIndexing and decorate the access chain and

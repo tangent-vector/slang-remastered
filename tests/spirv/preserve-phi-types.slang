@@ -1,7 +1,7 @@
-//TEST:SIMPLE(filecheck=VECTOR):-target spirv-asm -entry attributedVector -stage compute -emit-spirv-directly -O0 -validate-ir
-//TEST:SIMPLE(filecheck=VECTOR):-target spirv-asm -entry attributedVector -stage compute -emit-spirv-directly -O0 -validate-ir -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=AGGREGATE):-target spirv-asm -entry aggregate -stage compute -emit-spirv-directly -O0 -validate-ir
-//TEST:SIMPLE(filecheck=AGGREGATE):-target spirv-asm -entry aggregate -stage compute -emit-spirv-directly -O0 -validate-ir -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=VECTOR):-target spirv-asm -entry attributedVector -stage compute -O0 -validate-ir
+//TEST:SIMPLE(filecheck=VECTOR):-target spirv-asm -entry attributedVector -stage compute -O0 -validate-ir -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=AGGREGATE):-target spirv-asm -entry aggregate -stage compute -O0 -validate-ir
+//TEST:SIMPLE(filecheck=AGGREGATE):-target spirv-asm -entry aggregate -stage compute -O0 -validate-ir -minimum-slang-optimization
 
 // The texture's unorm attribute survives on both loop and conditional-merge parameters.
 // It does not change the underlying vector type or prevent direct OpPhi emission.

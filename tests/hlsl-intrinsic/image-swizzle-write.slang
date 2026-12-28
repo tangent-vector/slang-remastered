@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -entry computeMain -stage compute -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -entry computeMain -stage compute -target spirv
 //TEST:SIMPLE(filecheck=CHECK): -entry computeMain -stage compute -target spirv
 // TODO(#12627): Remove `no-downstream-validation` when #12627 is fixed.
 // A partial write such as `tex[p].x = v` emits `CUsurfObject[p]`, and NVRTC rejects it.

@@ -10,7 +10,7 @@
 // 1. gl_FragDepth is declared as a scalar float pointer, not an array
 // 2. The generated SPIR-V passes spirv-val validation
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage fragment -entry ps_main -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage fragment -entry ps_main
 
 // CHECK: %_ptr_Output_float = OpTypePointer Output %float
 // CHECK: %gl_FragDepth = OpVariable %_ptr_Output_float Output

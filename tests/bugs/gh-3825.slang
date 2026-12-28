@@ -1,7 +1,7 @@
 
 // Emit 0xFFFF as the stride value for the unsized array
 
-//TEST:SIMPLE(filecheck=CHECK): -entry fragment -stage fragment -emit-spirv-directly -target spirv-assembly -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -entry fragment -stage fragment -target spirv-assembly
 struct Descriptors {
   uint count;
   uint4 array[];

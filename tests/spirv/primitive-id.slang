@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -entry main -stage mesh
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage mesh
 struct PerVertex {
     float4 pos : SV_Position;
 };

@@ -1,6 +1,6 @@
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -emit-spirv-directly -entry computeMain -stage compute -profile spirv_1_3
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -profile spirv_1_3
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveIsFirstLane'
-//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS): -target spirv -emit-spirv-directly -entry computeMain -stage compute  -profile spirv_1_3 -ignore-capabilities
+//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS): -target spirv -entry computeMain -stage compute  -profile spirv_1_3 -ignore-capabilities
 
 
 // CHECK_IGNORE_CAPS-NOT: E41012

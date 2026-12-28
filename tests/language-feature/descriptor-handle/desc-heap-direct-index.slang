@@ -2,11 +2,8 @@
 // Allow HLSL SM6.6 ResourceDescriptorHeap[i] / SamplerDescriptorHeap[i] directly in Slang source.
 // The resource type is recovered from the assignment target via implicit conversion from the
 // untyped heap handle, then rides the existing DescriptorHandle<T> lowering on every gated target.
-// The emitted HLSL and GLSL are additionally sent through DXC (-target dxil) and glslang
-// (-target spirv-asm -emit-spirv-via-glsl) so downstream compilability is verified, not just text.
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage compute -entry computeMain -capability spvDescriptorHeapEXT
-//TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `binding_array`.
 
@@ -46,13 +43,6 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // SPV: BuiltIn SamplerHeapEXT
 // SPV: OpUntypedAccessChainKHR{{.*}}%slang_resourceHeap
 // SPV: OpUntypedAccessChainKHR{{.*}}%slang_samplerHeap
-
-// The emitted GLSL is compiled through glslang (-target spirv-asm -emit-spirv-via-glsl), so the
-// resulting SPIR-V both proves glslang accepted the GLSL and shows the heap access-chain / load /
-// sample sequence the descriptor-handle path lowers to.
-// GLSLSPV: OpAccessChain
-// GLSLSPV: OpLoad
-// GLSLSPV: OpImageSampleExplicitLod
 
 // WGSL stays a text-emit check (no downstream WGSL compiler here): it must declare a
 // `_slang_resource_heap` array and index it with the scalar thread component (a 1-D

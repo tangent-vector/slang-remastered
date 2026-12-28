@@ -6,7 +6,6 @@
 // `OpEntryPoint` anchor fails the rows when compilation fails, which glslang does when the GLSL
 // path emits `abs` of an unsigned value.
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SPV):-target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV_SIGNED):-target spirv-asm -entry computeMain -stage compute
 // SPV: OpEntryPoint
 // SPV-NOT: OpExtInst %{{(u|v[0-9]u)}}{{[a-z0-9]*}} %{{[A-Za-z0-9_]+}} SAbs

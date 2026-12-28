@@ -13,43 +13,43 @@
 // Carets align to the columns of the preceding source line.
 
 // Plain generic parameter.
-//TEST:SIMPLE(diag=PARAM,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage vertex
+//TEST:SIMPLE(diag=PARAM,non-exhaustive): -target spirv -entry main -stage vertex
 // Generic parameter nested inside a builtin wrapper (array).
-//TEST:SIMPLE(diag=ARR,non-exhaustive): -target spirv -emit-spirv-directly -entry mainArr -stage vertex
+//TEST:SIMPLE(diag=ARR,non-exhaustive): -target spirv -entry mainArr -stage vertex
 // Multiple contributing generic structs.
-//TEST:SIMPLE(diag=MULTI,non-exhaustive): -target spirv -emit-spirv-directly -entry mainMulti -stage vertex
+//TEST:SIMPLE(diag=MULTI,non-exhaustive): -target spirv -entry mainMulti -stage vertex
 // Generic return type.
-//TEST:SIMPLE(diag=RET,non-exhaustive): -target spirv -emit-spirv-directly -entry mainRet -stage vertex
+//TEST:SIMPLE(diag=RET,non-exhaustive): -target spirv -entry mainRet -stage vertex
 // Same generic struct on two parameters: both use sites must be reported (the
 // hash-consed `Val` for `Foo<int>` must not collapse to a single note).
-//TEST:SIMPLE(diag=DUP,non-exhaustive): -target spirv -emit-spirv-directly -entry mainDup -stage vertex
+//TEST:SIMPLE(diag=DUP,non-exhaustive): -target spirv -entry mainDup -stage vertex
 // Generic struct nested inside a builtin generic wrapper (`ConstantBuffer<...>`).
-//TEST:SIMPLE(diag=CB,non-exhaustive): -target spirv -emit-spirv-directly -entry mainCB -stage vertex
+//TEST:SIMPLE(diag=CB,non-exhaustive): -target spirv -entry mainCB -stage vertex
 // Generic struct nested inside `Optional<...>`.
-//TEST:SIMPLE(diag=OPT,non-exhaustive): -target spirv -emit-spirv-directly -entry mainOpt -stage vertex
+//TEST:SIMPLE(diag=OPT,non-exhaustive): -target spirv -entry mainOpt -stage vertex
 // Generic struct used only as a generic *argument* of a non-requiring user
 // wrapper (`Wrap<Foo<int>>`): the requirement comes solely from the inner `Foo`,
 // exercising the generic-arg recursion path.
-//TEST:SIMPLE(diag=NEST,non-exhaustive): -target spirv -emit-spirv-directly -entry mainNest -stage vertex
+//TEST:SIMPLE(diag=NEST,non-exhaustive): -target spirv -entry mainNest -stage vertex
 // Generic struct reached only via a substituted *field* of a non-requiring user
 // wrapper (`struct Field<T> { Foo<T> f; }` used as `Field<int>`): exercises the
 // field-substitution recursion path.
-//TEST:SIMPLE(diag=FIELD,non-exhaustive): -target spirv -emit-spirv-directly -entry mainField -stage vertex
+//TEST:SIMPLE(diag=FIELD,non-exhaustive): -target spirv -entry mainField -stage vertex
 // Non-generic wrapper whose field is a generic requiring struct
 // (`struct NonGenField { Foo<int> f; }`): also reached via field substitution.
-//TEST:SIMPLE(diag=NGFIELD,non-exhaustive): -target spirv -emit-spirv-directly -entry mainNgField -stage vertex
+//TEST:SIMPLE(diag=NGFIELD,non-exhaustive): -target spirv -entry mainNgField -stage vertex
 // `out` parameter direction must be checked the same as `in`.
-//TEST:SIMPLE(diag=OUT,non-exhaustive): -target spirv -emit-spirv-directly -entry mainOut -stage vertex
+//TEST:SIMPLE(diag=OUT,non-exhaustive): -target spirv -entry mainOut -stage vertex
 // `inout` parameter direction must be checked the same as `in`/`out`.
-//TEST:SIMPLE(diag=INOUT,non-exhaustive): -target spirv -emit-spirv-directly -entry mainInOut -stage vertex
+//TEST:SIMPLE(diag=INOUT,non-exhaustive): -target spirv -entry mainInOut -stage vertex
 // Multi-level wrapper nesting (`Wrap<Wrap<Foo<int>>>`): both recursion arms must
 // keep descending and the depth guard must not fire too early.
-//TEST:SIMPLE(diag=DEEP,non-exhaustive): -target spirv -emit-spirv-directly -entry mainDeep -stage vertex
+//TEST:SIMPLE(diag=DEEP,non-exhaustive): -target spirv -entry mainDeep -stage vertex
 // Scoping invariant: a *non-entry-point* function taking a requiring generic
 // struct must NOT be diagnosed (only entry-point signatures are checked). Here
 // `mainScope`'s own signature is clean and it calls `helper(Foo<int>)` in its
 // body; no E36107 must fire.
-//TEST:SIMPLE(diag=SCOPE,non-exhaustive): -target spirv -emit-spirv-directly -entry mainScope -stage vertex
+//TEST:SIMPLE(diag=SCOPE,non-exhaustive): -target spirv -entry mainScope -stage vertex
 //SCOPE-NOT: E36107
 // Positive case: the cpp requirement is satisfied for the cpp target, so the same
 // code must compile. We assert no E36107 *and* that compilation reaches code

@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=SPIRV): -entry VertexMain -stage vertex -target spirv -preserve-params
-//TEST:SIMPLE(filecheck=SPIRV): -entry VertexMain -stage vertex -target spirv -emit-spirv-directly -preserve-params
+//TEST:SIMPLE(filecheck=SPIRV): -entry VertexMain -stage vertex -target spirv -preserve-params
 
 // Test for https://github.com/shader-slang/slang/issues/7689
 // SV_VertexID combined with -preserve-params should not crash

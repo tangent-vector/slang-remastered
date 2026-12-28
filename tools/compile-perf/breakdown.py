@@ -11,7 +11,7 @@ slangc's -report-perf-benchmark timers are nested:
 
   On a SOURCE target (metal/wgsl/hlsl/glsl/cuda) `emitEntryPointsSourceFromIR`
   sits BETWEEN generateOutput and linkAndOptimizeIR -- it calls it. With
-  `-emit-spirv-directly` there is no such timer and linkAndOptimizeIR hangs
+  `-target spirv` there is no such timer and linkAndOptimizeIR hangs
   directly off generateOutput. lib/buckets.tree_for picks the shape per run.
 
 A parent's time is usually larger than the sum of its named children; the gap is

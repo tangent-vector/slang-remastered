@@ -1036,14 +1036,13 @@ bool performMandatoryEarlyInlining(IRModule* module, HashSet<IRInst*>* modifiedF
 }
 
 // Return whether a call to `callee` may keep its `groupshared` parameters, which are `Workgroup`
-// pointers, across the call boundary instead of being inlined away. Direct SPIR-V allows such a
+// pointers, across the call boundary instead of being inlined away. SPIR-V allows such a
 // pointer parameter under the `VariablePointers` capability, so we keep the boundary for a
 // `[noinline]` callee when the target already enables `SPV_KHR_variable_pointers`. We never enable
 // the extension only to keep a boundary.
 static bool canKeepGroupSharedParamsAcrossCall(TargetProgram* targetProgram, IRFunc* callee)
 {
-    return targetProgram->shouldEmitSPIRVDirectly() &&
-           callee->findDecoration<IRNoInlineDecoration>() &&
+    return targetProgram->isTargetSPIRV() && callee->findDecoration<IRNoInlineDecoration>() &&
            targetProgram->getTargetReq()->getTargetCaps().implies(
                CapabilityAtom::SPV_KHR_variable_pointers);
 }
@@ -1064,7 +1063,7 @@ struct TypeInliningPass : InliningPassBase
     TypeInliningPass(IRModule* module, TargetProgram* inTargetProgram)
         : Super(module), targetProgram(inTargetProgram)
     {
-        if (targetProgram->shouldEmitSPIRVDirectly())
+        if (targetProgram->isTargetSPIRV())
         {
             shouldInlineBorrowRefTypesForSPIRV = true;
         }

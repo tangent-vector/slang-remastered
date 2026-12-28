@@ -7,7 +7,7 @@
 // own DebugCompilationUnit — not the consumer entry point's — proving the operand round-trips.
 
 //TEST:COMPILE(id=compile): tests/spirv/debug-function-scope-separate-compilation-module.slang -g2 -o tests/spirv/debug-function-scope-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
 
 import "debug-function-scope-separate-compilation-module";
 

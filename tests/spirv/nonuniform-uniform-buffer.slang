@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test: a ConstantBuffer (uniform buffer) array indexed with
 // NonUniformResourceIndex must emit UniformBufferArrayNonUniformIndexing. By the

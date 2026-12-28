@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl-intrinsic/image/imageAsParamWithMemoryQualifiersError.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
+//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/glsl-intrinsic/image/imageAsParamWithMemoryQualifiersError.slang -stage compute -entry computeMain -target spirv
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 buffer MyBlockName2
 {

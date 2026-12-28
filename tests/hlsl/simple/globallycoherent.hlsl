@@ -3,7 +3,7 @@
 // SPIRV-DAG: OpDecorate %gBuffer Binding 0
 // SPIRV-DAG: OpDecorate %gBuffer DescriptorSet 0
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm
-//TEST:SIMPLE(filecheck=VK_MEM_MODEL): -target spirv-asm -emit-spirv-directly -capability vk_mem_model
+//TEST:SIMPLE(filecheck=VK_MEM_MODEL): -target spirv-asm -capability vk_mem_model
 
 // Check output for `globallycoherent`
 

@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_Inclusive.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -DTARGET_SPIRV
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_Inclusive.slang -stage compute -entry computeMain -target spirv -DTARGET_SPIRV
 // TODO(#14249): not testing hlsl: some subgroup functions have no HLSL implementation
 // TODO(#14249): not testing cuda: some subgroup functions have no CUDA implementation
 

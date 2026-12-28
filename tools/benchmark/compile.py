@@ -19,8 +19,7 @@ clear_mkdir('targets')
 clear_mkdir('targets/generated')
 
 target_choices = [
-    'spirv',         # SPIRV directly
-    'spirv-glsl',    # SPIRV through synthesized GLSL
+    'spirv',         # SPIRV
     'dxil',          # DXIL with HLSL and DXC
     'dxil-embedded'  # DXIL with precompiled modules
 ]
@@ -37,11 +36,6 @@ target = args.target
 samples = args.samples
 
 if target == 'spirv':
-    target = 'spirv -emit-spirv-directly'
-    target_ext = 'spirv'
-    embed = False
-elif target == 'spirv-glsl':
-    target = 'spirv -emit-spirv-via-glsl'
     target_ext = 'spirv'
     embed = False
 elif target == 'dxil-embedded':

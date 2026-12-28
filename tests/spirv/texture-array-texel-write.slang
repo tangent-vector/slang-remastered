@@ -3,7 +3,7 @@
 // each callee still loads its element and writes through it, with no extra copy of the array.
 // (shader-slang/slang#13771)
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
 
 RWTexture2D<float4> colors[];
 RWTexture2D<uint> counters[];

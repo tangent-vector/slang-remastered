@@ -111,10 +111,9 @@ public:
         return m_targetReq->getHLSLToVulkanLayoutOptions();
     }
 
-    bool shouldEmitSPIRVDirectly()
-    {
-        return isSPIRV(m_targetReq->getTarget()) && getOptionSet().shouldEmitSPIRVDirectly();
-    }
+    /// Is the target of this program SPIR-V, as a binary or as assembly?
+    ///
+    bool isTargetSPIRV() { return isSPIRV(m_targetReq->getTarget()); }
 
 private:
     RefPtr<IRModule> createIRModuleForLayout(DiagnosticSink* sink);

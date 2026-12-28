@@ -12,9 +12,9 @@
 // This test pins HLSL, GLSL, and SPIRV emission of the full pipeline.
 
 // TODO(#15021): Remove `no-downstream-validation` when #15021 is fixed. The patch constant function returns a struct but ends with `return;`.
-//TEST:SIMPLE(filecheck=CHECK_HULL_SPV): -target spirv-asm -stage hull -entry hullMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_HULL_SPV): -target spirv-asm -stage hull -entry hullMain
 // TODO(#15022): Remove `no-downstream-validation` when #15022 is fixed. The input array has the size of the patch, and glslang requires `gl_MaxPatchVertices` or no size.
-//TEST:SIMPLE(filecheck=CHECK_DOMAIN_SPV): -target spirv-asm -stage domain -entry domainMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_DOMAIN_SPV): -target spirv-asm -stage domain -entry domainMain
 
 struct HSPerVertex
 {

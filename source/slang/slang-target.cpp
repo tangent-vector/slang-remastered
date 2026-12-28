@@ -168,7 +168,6 @@ CapabilitySet TargetRequest::getTargetCaps()
         break;
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
-        if (getOptionSet().shouldEmitSPIRVDirectly())
         {
             // Default to SPIRV 1.5 if the user has not specified a target version.
             bool hasTargetVersionAtom = false;
@@ -205,12 +204,6 @@ CapabilitySet TargetRequest::getTargetCaps()
                     }
                 }
             }
-        }
-        else
-        {
-            isGLSLTarget = true;
-            atoms.add(CapabilityName::glsl);
-            profileCaps.addSpirvVersionFromOtherAsGlslSpirvVersion(profileCaps);
         }
         break;
 

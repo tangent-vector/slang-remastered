@@ -1,6 +1,5 @@
 // binding-spv-storage-class.slang
 
-//TEST:SIMPLE(filecheck=GL-SPIRV): -stage anyhit -entry main -target spirv-assembly -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIRV): -stage anyhit -entry main -target spirv
 
 // This test checks that the only the resource with Uniform, Storage or UniformConstant storage class can be decorated by binding or descriptor set.

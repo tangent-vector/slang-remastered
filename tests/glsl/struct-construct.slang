@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/struct-construct.slang -target spirv -stage vertex -entry main -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/struct-construct.slang -target spirv -stage vertex -entry main
 //TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/struct-construct.slang -target spirv -stage vertex -entry main
 
 #version 310 es

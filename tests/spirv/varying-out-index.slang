@@ -1,6 +1,6 @@
 // Test that explicit binding of varying output works.
 
-//TEST:SIMPLE(filecheck=CHECK): -stage fragment -entry MainPS -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -stage fragment -entry MainPS -target spirv
 
 struct PS_OUTPUT 
 {

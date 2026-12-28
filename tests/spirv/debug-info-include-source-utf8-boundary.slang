@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -preserve-embedded-source
 
 // Regression for UTF-8-safe chunking of the embedded source across the SPIR-V string limit.
 // A 2-byte UTF-8 code point (U+00E9) is positioned so that its two bytes straddle the split
@@ -965,7 +965,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // pad 0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
 // pad 0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
 // pad 0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
-// straddle xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé
+// straddle xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé
 // UTF8_TAIL_MARKER_q1w2e3   (past the split boundary)
 
 // The embedded source is split across OpSource + OpSourceContinued at the byte limit. With a

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // Check that explicit layout lowering preserves a large SPIR-V ArrayStride
 // unsigned 32-bit literal instead of interpreting it as a signed integer or

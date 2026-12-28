@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -entry main -stage compute
 // non-exhaustive: cascading notes for capability errors
 
 // Test that capability diagnostics for constructors print "TypeName.init"

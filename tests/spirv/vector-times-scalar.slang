@@ -1,6 +1,6 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry computeMain
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<float> output;

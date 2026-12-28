@@ -285,15 +285,12 @@ struct BitCastLoweringContext
         IRSizeAndAlignment fromTypeSize;
         getNaturalSizeAndAlignment(targetProgram->getTargetReq(), fromType, &fromTypeSize);
 
-        // Check if the target is directly emitted SPIRV and if the target is SPIRV 1.5 or later
-        bool isDirectSpirv = false;
+        // Check if the target is SPIRV and if the target is SPIRV 1.5 or later
+        bool isSpirv = false;
         bool isSpirv15OrLater = false;
         if (auto targetReq = targetProgram->getTargetReq())
         {
-            auto target = targetReq->getTarget();
-            isDirectSpirv =
-                (target == CodeGenTarget::SPIRV || target == CodeGenTarget::SPIRVAssembly) &&
-                targetProgram->shouldEmitSPIRVDirectly();
+            isSpirv = targetProgram->isTargetSPIRV();
             isSpirv15OrLater = targetReq->getTargetCaps().implies(CapabilityAtom::_spirv_1_5);
         }
 
@@ -318,7 +315,7 @@ struct BitCastLoweringContext
         // Skip lowering bitcasts that can be directly handled by SPIR-V OpBitcast
         // The SPIR-V spec requires that OpBitcast's operand and result have the same size and
         // different types
-        if (isDirectSpirv && fromTypeSize.size == toTypeSize.size)
+        if (isSpirv && fromTypeSize.size == toTypeSize.size)
         {
             auto fromPtrType = as<IRPtrTypeBase>(fromType);
             auto toPtrType = as<IRPtrTypeBase>(toType);

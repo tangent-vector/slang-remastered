@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/input-language-override.slang -entry main -stage compute -target spirv -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/input-language-override.slang -entry main -stage compute -target spirv
 
 #version 450
 

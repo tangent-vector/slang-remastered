@@ -1,5 +1,5 @@
 // TODO(#15040): Remove `no-downstream-validation` when #15040 is fixed. The GLSL has the memory qualifiers of the block twice, and glslang rejects them.
-//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl/ssboMemberMemoryQualifier.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl/ssboMemberMemoryQualifier.slang -stage compute -entry computeMain -target spirv
 
 // due to implementation limitations (slang-check-expr.cpp, `void visitMemberExpr()`) we are unable to
 // implement and use .length with glsl vectors to test `readonly writeonly`

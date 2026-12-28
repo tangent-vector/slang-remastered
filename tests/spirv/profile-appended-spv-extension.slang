@@ -8,13 +8,13 @@
 
 // Control: without the extension in the profile, the profile is implicitly upgraded (E41012)
 // to include the `spvImageGatherExtended` capability that `GatherRed` with an offset needs.
-//TEST:SIMPLE(filecheck=WARN): -target spirv-asm -emit-spirv-directly -profile spirv_1_5 -entry main -stage compute
+//TEST:SIMPLE(filecheck=WARN): -target spirv-asm -profile spirv_1_5 -entry main -stage compute
 //WARN: E41012
 //WARN: spvImageGatherExtended
 
 // With the extension appended, it is pulled into the target caps up front, so no upgrade warning
 // is emitted and the module compiles at 1.5.
-//TEST:SIMPLE(filecheck=OK): -target spirv-asm -emit-spirv-directly -profile spirv_1_5+spvImageGatherExtended -entry main -stage compute
+//TEST:SIMPLE(filecheck=OK): -target spirv-asm -profile spirv_1_5+spvImageGatherExtended -entry main -stage compute
 //OK-NOT: E41012
 //OK: ; Version: 1.5
 

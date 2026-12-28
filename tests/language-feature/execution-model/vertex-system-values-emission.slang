@@ -2,7 +2,7 @@
 // SV_Position output. Each must lower to the target's built-in
 // vertex-stage input/output.
 
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage vertex -entry vertexMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage vertex -entry vertexMain
 
 struct VOut
 {

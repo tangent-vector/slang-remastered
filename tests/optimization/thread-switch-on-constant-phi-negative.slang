@@ -7,7 +7,7 @@
 
 // A switch whose selector is a genuine runtime value (from buffer input): the
 // selector is not a per-edge constant, so the pass must leave the switch alone.
-//TEST:SIMPLE(filecheck=RUNTIME): -target spirv-asm -entry runtimeSelectorMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=RUNTIME): -target spirv-asm -entry runtimeSelectorMain -stage compute -O3
 // RUNTIME: OpSwitch
 
 // A switch whose selector IS a per-edge constant (so it would otherwise thread),
@@ -15,7 +15,7 @@
 // that store's effect relative to the case bodies, so the pass must decline and
 // the switch must survive. (Removing the store lets this exact shape thread, so
 // this pins the side-effect gate specifically.)
-//TEST:SIMPLE(filecheck=SIDEFX): -target spirv-asm -entry headerSideEffectMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=SIDEFX): -target spirv-asm -entry headerSideEffectMain -stage compute -O3
 // SIDEFX: OpSwitch
 
 // A switch whose constant tags arrive on a loop's `break` edges, so its header
@@ -23,33 +23,33 @@
 // work across that boundary, so the pass must decline and the switch survives.
 // (The same cascade without the loop threads to zero switches -- see the plain
 // cascade in the positive test -- so this pins the region-boundary gate.)
-//TEST:SIMPLE(filecheck=LOOPBREAK): -target spirv-asm -entry loopBreakMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=LOOPBREAK): -target spirv-asm -entry loopBreakMain -stage compute -O3
 // LOOPBREAK: OpSwitch
 
 // A source-level `switch` with no explicit default still threads (there is no
 // per-edge value the pass must preserve on a default arm), so no OpSwitch remains.
-//TEST:SIMPLE(filecheck=NODEF): -target spirv-asm -entry noDefaultMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=NODEF): -target spirv-asm -entry noDefaultMain -stage compute -O3
 // NODEF-NOT: OpSwitch
 
 // The selector IS a per-edge constant, but the tag is also read after the switch,
 // so the selector phi has a consumer besides the switch. Threading would drop
 // that live use, so the escaping-use gate (`paramIsUsedOnlyBy`) must fire and the
 // switch must survive.
-//TEST:SIMPLE(filecheck=ESCAPE): -target spirv-asm -entry escapingSelectorMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=ESCAPE): -target spirv-asm -entry escapingSelectorMain -stage compute -O3
 // ESCAPE: OpSwitch
 
 // One arm supplies a per-edge constant that matches no case and routes to a real
 // `default`. Threading requires every reaching value to hit a real case (so the
 // switch becomes fully dead); a surviving default edge keeps it live, so the
 // default-edge gate (`isDefault`) must fire and the switch must survive.
-//TEST:SIMPLE(filecheck=DEFEDGE): -target spirv-asm -entry defaultEdgeMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=DEFEDGE): -target spirv-asm -entry defaultEdgeMain -stage compute -O3
 // DEFEDGE: OpSwitch
 
 // The switch produces two live results (two variables assigned per case, both
 // read afterward), so its common merge carries two phi parameters. The apply
 // step only retypes/forwards a single result, so the multi-result-merge gate
 // (`mergeParam->getNextParam()`) must fire and the switch must survive.
-//TEST:SIMPLE(filecheck=MULTIRES): -target spirv-asm -entry multiResultMain -stage compute -emit-spirv-directly -O3
+//TEST:SIMPLE(filecheck=MULTIRES): -target spirv-asm -entry multiResultMain -stage compute -O3
 // MULTIRES: OpSwitch
 
 // End-to-end correctness on the CPU target for the loop-break and defaultless

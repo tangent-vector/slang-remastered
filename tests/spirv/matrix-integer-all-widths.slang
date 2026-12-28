@@ -4,7 +4,6 @@
 // integer matrix types crashed slangc ("Unhandled type passed to getIntTypeWidth").
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute -emit-spirv-via-glsl
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // CHECK-NOT: {{error\[E[0-9]+\]}}

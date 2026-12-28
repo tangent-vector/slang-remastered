@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=SPV_GLSL): -target spirv -entry computeMain -stage compute -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 
 // SPV_GLSL-DAG: %[[REG_GLSL:[A-Za-z_0-9]+]] = OpAccessChain{{.*}}NonUniform

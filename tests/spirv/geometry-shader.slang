@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-entry gsMain -stage geometry -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-entry gsMain -stage geometry -target spirv
 
 struct GsOut
 {

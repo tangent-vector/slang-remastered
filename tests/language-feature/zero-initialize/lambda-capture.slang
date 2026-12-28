@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -emit-spirv-directly -zero-initialize
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -zero-initialize
 
 // CHECK: OpEntryPoint GLCompute %computeMain
 // CHECK: OpStore

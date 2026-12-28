@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -emit-spirv-directly -preserve-embedded-source
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g1 -debug-info-include-source -preserve-embedded-source
 
 // At -g1 (Minimal), -debug-info-include-source embeds the shader source via the core SPIR-V
 // OpSource File+Source operands, without pulling in the NonSemantic debug extension.

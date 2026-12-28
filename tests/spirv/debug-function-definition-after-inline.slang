@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -O0 -emit-spirv-directly -stage compute -entry computeMain -fvk-use-entrypoint-name
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -g2 -O0 -stage compute -entry computeMain -fvk-use-entrypoint-name
 //
 // A function that inlines a [ForceInline] callee and declares a local AFTER the inlined call
 // must still emit a DebugFunctionDefinition binding its OpFunction body to its DebugFunction

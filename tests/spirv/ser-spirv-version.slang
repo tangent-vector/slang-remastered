@@ -4,18 +4,18 @@
 
 // A SER capability at -profile spirv_1_4 must stay at 1.4 and declare the KHR
 // physical-storage-buffer extension so the module is valid at 1.4.
-//TEST:SIMPLE(filecheck=NV14): -target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT14): -target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV14): -target spirv-asm -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT14): -target spirv-asm -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // A higher profile keeps its core version and must NOT gain a spurious PSB extension
 // (physical_storage_buffer is core from 1.5).
-//TEST:SIMPLE(filecheck=NV15): -target spirv-asm -emit-spirv-directly -profile spirv_1_5 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT15): -target spirv-asm -emit-spirv-directly -profile spirv_1_5 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV15): -target spirv-asm -profile spirv_1_5 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT15): -target spirv-asm -profile spirv_1_5 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // Also compile to a binary SPIR-V module so CI's SLANG_RUN_SPIRV_VALIDATION=1 runs
 // spirv-val against the real 1.4 module — a clean slangc exit alone is insufficient.
-//TEST:SIMPLE(filecheck=NV14): -target spirv -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
-//TEST:SIMPLE(filecheck=EXT14): -target spirv -emit-spirv-directly -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=NV14): -target spirv -profile spirv_1_4 -capability spvShaderInvocationReorderNV -entry main -stage raygeneration
+//TEST:SIMPLE(filecheck=EXT14): -target spirv -profile spirv_1_4 -capability spvShaderInvocationReorderEXT -entry main -stage raygeneration
 
 // The 1.4 module keeps the logical addressing model; the PSB dependency needs the
 // extension declared, not PhysicalStorageBuffer64 addressing.

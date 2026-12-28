@@ -815,12 +815,10 @@ typedef uint32_t SlangSizeT;
         /* When set, will dump out the IR between intermediate compilation steps.*/
         SLANG_TARGET_FLAG_DUMP_IR = 1 << 9,
 
-        /* When set, will generate SPIRV directly rather than via glslang. */
-        // This flag will be deprecated, use CompilerOption instead.
-        SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY = 1 << 10,
+        /* The compiler always generates SPIR-V directly, and ignores this flag. */
+        SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY_DEPRECATED = 1 << 10,
     };
-    inline constexpr SlangTargetFlags kDefaultTargetFlags =
-        SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY;
+    inline constexpr SlangTargetFlags kDefaultTargetFlags = 0;
 
     /*!
     @brief Options to control floating-point precision guarantees for a target.
@@ -992,13 +990,6 @@ typedef uint32_t SlangSizeT;
                                                    tradeoffs */
     };
 
-    enum SlangEmitSpirvMethod
-    {
-        SLANG_EMIT_SPIRV_DEFAULT = 0,
-        SLANG_EMIT_SPIRV_VIA_GLSL = 1,
-        SLANG_EMIT_SPIRV_DIRECTLY = 2,
-    };
-
     enum SlangEmitCPUMethod
     {
         SLANG_EMIT_CPU_DEFAULT = 0,
@@ -1112,8 +1103,8 @@ typedef uint32_t SlangSizeT;
         GLSLForceScalarLayout = 55,   // bool
         EnableEffectAnnotations = 56, // bool
 
-        EmitSpirvViaGLSL = 57,     // bool (will be deprecated)
-        EmitSpirvDirectly = 58,    // bool (will be deprecated)
+        REMOVED_EmitSpirvViaGLSL = 57,
+        EmitSpirvDirectly = 58,    // bool (ignored: the compiler always generates SPIR-V directly)
         SPIRVCoreGrammarJSON = 59, // stringValue0: json path
         IncompleteLibrary = 60, // bool, when set, will not issue an error when the linked program
                                 // has unresolved extern function symbols.
@@ -1199,8 +1190,7 @@ typedef uint32_t SlangSizeT;
         EmbedDownstreamIR = 116,       // bool
         ForceDXLayout = 117,           // bool
 
-        // Setting of EmitSpirvDirectly or EmitSpirvViaGLSL will turn into this option internally.
-        EmitSpirvMethod = 118, // enum SlangEmitSpirvMethod (derived; no direct CLI flag)
+        REMOVED_EmitSpirvMethod = 118,
 
         SaveGLSLModuleBinSource = 119,
 

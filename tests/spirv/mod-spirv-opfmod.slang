@@ -6,9 +6,9 @@
 // Slang source imports the `glsl` module explicitly. This is a GPU-free check of
 // the emitted SPIR-V assembly, covering all three `mod()` overloads.
 
-//TEST:SIMPLE(filecheck=SCALAR): -stage compute -entry scalarMain -target spirv-asm -emit-spirv-directly
-//TEST:SIMPLE(filecheck=VECVEC): -stage compute -entry vecVecMain -target spirv-asm -emit-spirv-directly
-//TEST:SIMPLE(filecheck=VECSCALAR): -stage compute -entry vecScalarMain -target spirv-asm -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SCALAR): -stage compute -entry scalarMain -target spirv-asm
+//TEST:SIMPLE(filecheck=VECVEC): -stage compute -entry vecVecMain -target spirv-asm
+//TEST:SIMPLE(filecheck=VECSCALAR): -stage compute -entry vecScalarMain -target spirv-asm
 
 import glsl;
 

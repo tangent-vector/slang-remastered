@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -profile spirv_1_6 -emit-spirv-directly -stage compute -entry cs_main
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -profile spirv_1_6 -stage compute -entry cs_main
 
 // This calls the core module's [__unsafeForceInlineEarly] vector<T, N> float
 // constructor. Since that constructor is imported, lowering queues its definition

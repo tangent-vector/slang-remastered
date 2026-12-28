@@ -1,6 +1,6 @@
 import "glsl";
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=OUTPUT):
 //CHECK: OpExecutionMode %computeMain LocalSize 1 2 3
 

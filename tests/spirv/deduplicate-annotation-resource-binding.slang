@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-emit-spirv-directly -target spirv-asm -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain -stage compute
 
 // Check that the Binding and DescriptorSet decorations emitted from
 // [[vk::binding]] and repeated by spirv_asm appear only once for outputBuffer.

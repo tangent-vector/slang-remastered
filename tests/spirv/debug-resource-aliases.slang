@@ -8,7 +8,7 @@
 // real `= OpString "<name>"` (closing quote right after the name, which the source-blob
 // OpString cannot satisfy) and on DebugLocalVariable / DebugValue lines, never on bare words.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry debugResourceAliases -stage compute -g2 -O0 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry debugResourceAliases -stage compute -g2 -O0
 
 [[vk::binding(0)]]
 Texture2D<float4> inputTexture;

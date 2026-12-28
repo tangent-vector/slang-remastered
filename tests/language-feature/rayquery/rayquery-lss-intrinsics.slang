@@ -4,9 +4,8 @@
 
 // Direct SPIR-V via slang's own backend (disassembled so the Intersection
 // operand is checkable as text):
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage compute -entry computeMain
 // GLSL path actually compiled through glslang into SPIR-V:
-//TEST:SIMPLE(filecheck=GLSLSPV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-via-glsl
 // HLSL emission with NVAPI (NvRt* calls):
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
 

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry main -stage compute -O1
-//TEST:SIMPLE(filecheck=CHECK_GLSL_SPV):-target spirv -entry main -stage compute -emit-spirv-via-glsl -O1
 RWStructuredBuffer<uint> globalBuffer[] : register(u0, space1);
 RWStructuredBuffer<uint3> outputBuffer;
 

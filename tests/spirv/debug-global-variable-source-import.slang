@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly
-//TEST:SIMPLE(filecheck=DUP):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2
+//TEST:SIMPLE(filecheck=DUP):-target spirv -entry main -stage fragment -g2
 
 // Test that DebugGlobalVariable and DebugCompilationUnit reference the correct source file
 // (this main file) when using import syntax instead of #include.

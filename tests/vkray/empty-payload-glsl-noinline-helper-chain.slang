@@ -4,8 +4,8 @@
 // be able to forward its empty logical input through the same helpers without copying a dummy.
 // __ref plus noRefInline opts out of the separate reference-parameter inlining pass.
 
-//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage miss -target spirv -emit-spirv-via-glsl -DUSE_CALLABLE=0 -DRECEIVER=1 -validate-ir
-//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage callable -target spirv -emit-spirv-via-glsl -DUSE_CALLABLE=1 -DRECEIVER=1 -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage miss -target spirv -DUSE_CALLABLE=0 -DRECEIVER=1 -validate-ir
+//TEST:SIMPLE(filecheck=SPIRV): -entry main -stage callable -target spirv -DUSE_CALLABLE=1 -DRECEIVER=1 -validate-ir
 
 struct Empty
 {

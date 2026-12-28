@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2 -emit-spirv-directly -capability cooperative_vector -capability cooperative_matrix
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2 -capability cooperative_vector -capability cooperative_matrix
 
 // The linalg cooperative/tensor-addressing types are opaque builtins. This test instantiates each as
 // [noinline] function parameters — a simple fixture that forces distinct instantiations to be

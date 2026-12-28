@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 
 // Check that structured-buffer element pointers preserve layout-derived
 // ArrayStride decorations, including the default StructuredBuffer layout.

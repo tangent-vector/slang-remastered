@@ -5,7 +5,7 @@
 // targets. Default SPIR-V and GLSL read a single native combined descriptor and are exercised as a
 // positive case in desc-heap-combined-sampler-default-model-gh-13085.slang.
 
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT
 
 [shader("fragment")]
 float4 main(float3 coordinate : TEXCOORD0) : SV_Target

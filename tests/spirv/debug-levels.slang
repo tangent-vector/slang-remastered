@@ -1,7 +1,7 @@
-// TEST:SIMPLE(filecheck=CHECK_NONE): -target spirv -g0 -emit-spirv-directly
-// TEST:SIMPLE(filecheck=CHECK_MINIMAL): -target spirv -g1 -emit-spirv-directly
-// TEST:SIMPLE(filecheck=CHECK_STANDARD): -target spirv -g2 -emit-spirv-directly
-// TEST:SIMPLE(filecheck=CHECK_MAXIMAL): -target spirv -g3 -emit-spirv-directly
+// TEST:SIMPLE(filecheck=CHECK_NONE): -target spirv -g0
+// TEST:SIMPLE(filecheck=CHECK_MINIMAL): -target spirv -g1
+// TEST:SIMPLE(filecheck=CHECK_STANDARD): -target spirv -g2
+// TEST:SIMPLE(filecheck=CHECK_MAXIMAL): -target spirv -g3
 
 // Test that verifies different debug information levels generate appropriate debug info:
 // - g0/none: No debug info at all

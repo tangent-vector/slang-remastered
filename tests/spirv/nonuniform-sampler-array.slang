@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression: a separate SamplerState array indexed with NonUniformResourceIndex
 // must emit SampledImageArrayNonUniformIndexing (Vulkan has no separate sampler

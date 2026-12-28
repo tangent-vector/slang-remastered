@@ -1,11 +1,9 @@
 // Check that callable entry-point parameters are lowered correctly for each backend.
 
-//TEST:SIMPLE(filecheck=SPIRV_INOUT): -target spirv-assembly -entry callableInOut -stage callable -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIRV_INOUT): -target spirv -entry callableInOut -stage callable
 
 // DXC requires callable payload parameters to be `inout`, while SPIR-V and CUDA also support
 // `out`. Keep the latter cases here to cover both mutable parameter forms.
-//TEST:SIMPLE(filecheck=SPIRV_OUT): -target spirv-assembly -entry callableOut -stage callable -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIRV_OUT): -target spirv -entry callableOut -stage callable
 
 // CUDA direct callables may also return values.

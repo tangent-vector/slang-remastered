@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -emit-spirv-via-glsl
 
 // GLSL: GL_ARB_shader_clock : require
 // GLSL: GL_ARB_gpu_shader_int64 : require

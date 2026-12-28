@@ -359,13 +359,6 @@ struct CompilerOptionSet
 
     void addSearchPath(String path) { add(CompilerOptionName::Include, String(path)); }
 
-    bool shouldEmitSPIRVDirectly()
-    {
-        SlangEmitSpirvMethod emitSpvMethod =
-            getEnumOption<SlangEmitSpirvMethod>(CompilerOptionName::EmitSpirvMethod);
-
-        return (emitSpvMethod != SlangEmitSpirvMethod::SLANG_EMIT_SPIRV_VIA_GLSL);
-    }
 
     bool shouldUseScalarLayout()
     {

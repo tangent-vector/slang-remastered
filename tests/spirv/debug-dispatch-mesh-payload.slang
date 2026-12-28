@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage amplification -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage amplification -g2
 
 // Test that the global variable created for DispatchMesh payload has a meaningful name
 // in the SPIR-V debuginfo output.

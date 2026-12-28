@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly
-//TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly -emit-spirv-via-glsl
 
 // Ensure that we can lower to `imageAtomicAdd` correctly.
 

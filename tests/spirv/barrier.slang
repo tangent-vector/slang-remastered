@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-via-glsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK):-target spirv
 
 RWStructuredBuffer<float> output;
 

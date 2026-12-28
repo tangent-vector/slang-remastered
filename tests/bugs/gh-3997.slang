@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -g
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -g
 
 //CHECK: OpEntryPoint
 

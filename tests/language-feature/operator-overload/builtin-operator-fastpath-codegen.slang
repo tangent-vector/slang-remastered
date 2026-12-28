@@ -6,8 +6,8 @@
 //    OpMatrixTimesMatrix is emitted (that is the GLSL-only semantics, which the fast path
 //    bails on).
 
-//TEST:SIMPLE(filecheck=VTS):-target spirv -entry computeMain -stage compute -emit-spirv-directly
-//TEST:SIMPLE(filecheck=NOMATMUL):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=VTS):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=NOMATMUL):-target spirv -entry computeMain -stage compute
 
 //TEST_INPUT: set o = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<float> o;

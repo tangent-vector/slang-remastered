@@ -3,7 +3,7 @@
 // type, because `OpConvertPtrToU` requires an unsigned result type
 // (https://github.com/shader-slang/slang/issues/14087).
 
-//TEST:SIMPLE(filecheck=SPIRV):-target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: set q = ubuffer(data=[3 7 11 13], stride=4);

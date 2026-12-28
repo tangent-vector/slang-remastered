@@ -41,7 +41,7 @@ struct TestTarget
     RenderApiType api;
 
     // The arguments that select the target in `render-test`. The list ends with a null pointer.
-    const char* renderTestArgs[3];
+    const char* renderTestArgs[2];
 };
 
 // Returns the number of targets, and the target at `index`. The targets have the order of the bits.

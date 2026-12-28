@@ -4,7 +4,7 @@
 // part of the execution model's wave/quad classification.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'QuadReadAcrossX'
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain
 
 [shader("fragment")]
 float4 fragmentMain(float4 pos : SV_Position) : SV_Target

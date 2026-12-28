@@ -1,6 +1,6 @@
 // vk-sampler-getdimension.slang
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
 //  Input to the fragment shader.
 struct PSin

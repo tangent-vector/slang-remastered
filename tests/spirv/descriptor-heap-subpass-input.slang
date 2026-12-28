@@ -1,7 +1,7 @@
 // Regression test for shader-slang/slang#12680: SubpassInput indexed from a descriptor heap under
 // spvDescriptorHeapEXT must lower to a subpass-data image descriptor fetched from the resource heap.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -capability spvDescriptorHeapEXT
 
 struct Push { uint colorIndex; uint depthIndex; };
 [[vk::push_constant]] ConstantBuffer<Push> push;

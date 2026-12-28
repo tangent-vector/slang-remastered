@@ -61,8 +61,8 @@ _FRONT_END = ("frontEndExecute", [
     ("generateIR", []),
 ])
 
-# Shape A — a target compiled straight to a binary (`-target spirv
-# -emit-spirv-directly`, and the downstream targets). linkAndOptimizeIR is
+# Shape A — a target compiled straight to a binary (`-target spirv`, and the
+# downstream targets). linkAndOptimizeIR is
 # called from `emitSPIRVForEntryPointsDirectly`, which has no timer of its own,
 # so everything it does lands in `generateOutput (self)` — including the
 # bundled spirv-opt, which is most of it on a large shader.

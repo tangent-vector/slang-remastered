@@ -38,8 +38,6 @@
 // downstream tool and must not affect a `-target spirv` compile. `-Xglslang --strip-debug` must
 // therefore be a no-op here -- the debug names survive and the compile succeeds, rather than the
 // flag being misrouted into the optimizer (which would strip the names or fail as an unknown flag).
-// (This exercises the direct-SPIR-V arg routing; the `SLANG_PASS_THROUGH_SPIRV_OPT` instance gate
-// itself only matters on the `-emit-spirv-via-glsl` path, which is out of scope -- see the docs.)
 //TEST:SIMPLE(filecheck=XGLSLANG): -target spirv-asm -entry computeMain -stage compute -O1 -Xglslang --strip-debug
 
 // At `-O1` the preset keeps the debug names and inlines the call.

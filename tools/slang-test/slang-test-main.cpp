@@ -214,7 +214,7 @@ static void _addRenderTestOptions(
 // `foo.slang.1.expected.txt` for the line at index 1. It does not read the file of its position in
 // the test list. That position is not an index that the author wrote, and it can be the index of
 // another line. For example, in a file with a `COMPARE_COMPUTE` line at index 0 and a
-// `CROSS_COMPILE` line at index 1, the test of a target of the line 0 is at position 2, and it must
+// `SIMPLE` line at index 1, the test of a target of the line 0 is at position 2, and it must
 // not read `foo.slang.2.expected`, which belongs to the line at index 2.
 static SlangResult _readTestFile(const TestInput& input, const String& suffix, String& out)
 {
@@ -605,15 +605,10 @@ static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
 }
 
 // Returns the option `targets=` that replaces the arguments of the test line that choose the
-// target, for example `targets=vk` for `-vk`. The arguments are a render API (`-vk`), a language
-// that implies one (`-wgsl`), or the path of the compiler to the code of the target
-// (`-emit-spirv-directly`). It returns an empty string if the arguments do not choose the target.
+// target, for example `targets=vk` for `-vk`. The arguments are a render API (`-vk`) or a language
+// that implies one (`-wgsl`). It returns an empty string if the arguments do not choose the target.
 static String _getTargetsOptionForArgs(const List<String>& args)
 {
-    // The path of the compiler to SPIR-V is part of the target `vk`.
-    if (args.contains("-emit-spirv-directly"))
-        return String("targets=vk");
-
     if (const TestTarget* target = _findTestTargetOfArgs(args))
     {
         StringBuilder option;
@@ -3824,217 +3819,6 @@ static TestResult runCPPCompilerExecute(TestContext* context, TestInput& input)
     return TestResult::Pass;
 }
 
-// Returns TestResult::Ignored if we don't have the capability to run the passthrough compiler
-// Returns TestResult::Fail if we can't write the expected output debug file
-// Otherwise return TestResult::Pass and if we are not just collecting
-// requirements, writes the output into the `expectedOutput` parameter
-static TestResult generateExpectedOutput(
-    TestContext* const context,
-    const TestInput& input,
-    String& expectedOutput)
-{
-    auto filePath = input.filePath;
-    auto outputStem = input.outputStem;
-
-    CommandLine expectedCmdLine;
-
-    _initSlangCompiler(context, expectedCmdLine);
-
-    const auto& args = input.testOptions->args;
-
-    const Index targetIndex = args.indexOf("-target");
-    if (targetIndex != Index(-1) && targetIndex + 1 < args.getCount())
-    {
-        const SlangCompileTarget target =
-            TypeTextUtil::findCompileTargetFromName(args[targetIndex + 1].getUnownedSlice());
-
-        // Check the session supports it. If not we ignore it
-        if (SLANG_FAILED(context->getSession()->checkCompileTargetSupport(target)))
-        {
-            return TestResult::Ignored;
-        }
-
-        switch (target)
-        {
-        case SLANG_DXIL:
-        case SLANG_DXIL_ASM:
-            {
-                expectedCmdLine.addArg(filePath + ".hlsl");
-                expectedCmdLine.addArg("-pass-through");
-                expectedCmdLine.addArg("dxc");
-                break;
-            }
-        case SLANG_DXBC:
-        case SLANG_DXBC_ASM:
-            {
-                expectedCmdLine.addArg(filePath + ".hlsl");
-                expectedCmdLine.addArg("-pass-through");
-                expectedCmdLine.addArg("fxc");
-                break;
-            }
-        default:
-            {
-                expectedCmdLine.addArg(filePath + ".glsl");
-                expectedCmdLine.addArg("-emit-spirv-via-glsl");
-                expectedCmdLine.addArg("-pass-through");
-                expectedCmdLine.addArg("glslang");
-                break;
-            }
-        }
-    }
-
-    for (auto arg : args)
-    {
-        expectedCmdLine.addArg(arg);
-    }
-    SlangTest::addDefaultSlangOptimization(
-        expectedCmdLine,
-        context->options.defaultOptimizationLevel);
-    SlangTest::addExtraSlangArgs(expectedCmdLine, context->options.extraSlangArgs);
-
-    ExecuteResult expectedExeRes;
-    TEST_RETURN_ON_DONE(
-        spawnAndWait(context, outputStem, input.spawnType, expectedCmdLine, expectedExeRes));
-
-    if (context->isCollectingRequirements())
-    {
-        return TestResult::Pass;
-    }
-
-    expectedOutput = getOutput(expectedExeRes);
-    String expectedOutputPath = outputStem + ".expected";
-
-    if (SLANG_FAILED(Slang::File::writeAllText(expectedOutputPath, expectedOutput)))
-    {
-        context->getTestReporter()->messageFormat(
-            TestMessageType::TestFailure,
-            "Failed to write test expected output to %s",
-            expectedOutputPath.getBuffer());
-        return TestResult::Fail;
-    }
-
-    return TestResult::Pass;
-}
-
-// Returns TestResult::Fail if compilation fails
-// Otherwise return TestResult::Pass and if we are not just collecting
-// requirements, writes the output into the `expectedOutput` parameter
-TestResult generateActualOutput(
-    TestContext* const context,
-    const TestInput& input,
-    String& actualOutput)
-{
-    auto filePath = input.filePath;
-
-    CommandLine actualCmdLine;
-    _initSlangCompiler(context, actualCmdLine);
-    actualCmdLine.addArg(filePath);
-    actualCmdLine.addArg("-emit-spirv-via-glsl");
-
-    const auto& args = input.testOptions->args;
-
-    for (auto arg : input.testOptions->args)
-    {
-        actualCmdLine.addArg(arg);
-    }
-    SlangTest::addDefaultSlangOptimization(
-        actualCmdLine,
-        context->options.defaultOptimizationLevel);
-    SlangTest::addExtraSlangArgs(actualCmdLine, context->options.extraSlangArgs);
-
-    ExecuteResult actualExeRes;
-    TEST_RETURN_ON_DONE(
-        spawnAndWait(context, input.outputStem, input.spawnType, actualCmdLine, actualExeRes));
-
-    // Early out if we're just collecting requirements
-    if (context->isCollectingRequirements())
-    {
-        return TestResult::Pass;
-    }
-
-    actualOutput = getOutput(actualExeRes);
-
-    // Always fail if the compilation produced a failure, just
-    // to catch situations where, e.g., command-line options parsing
-    // caused the same error in both the Slang and glslang cases.
-    //
-    if (actualExeRes.resultCode != 0)
-    {
-        return TestResult::Fail;
-    }
-
-    return TestResult::Pass;
-}
-
-TestResult runCrossCompilerTest(TestContext* context, TestInput& input)
-{
-    // Need to execute the stand-alone Slang compiler on the file
-    // then on the same file + `.glsl` and compare output
-    //
-    // Or, in the case of a filecheck test, instead of comparing against the
-    // +".glsl" version, we run some filecheck rules on it
-
-    String fileCheckPrefix;
-    const bool isFileCheckTest = input.testOptions->getFileCheckPrefix(fileCheckPrefix);
-
-    String actualOutput;
-    if (TestResult r = generateActualOutput(context, input, actualOutput); r != TestResult::Pass)
-    {
-        return r;
-    }
-
-    // Only generate the expected output if this is a comparison against some
-    // known-good glsl/hlsl input
-    String expectedOutput;
-    if (!isFileCheckTest)
-    {
-        if (TestResult r = generateExpectedOutput(context, input, expectedOutput);
-            r != TestResult::Pass)
-        {
-            return r;
-        }
-    }
-
-    // Early out if we're just collecting requirements
-    if (context->isCollectingRequirements())
-    {
-        return TestResult::Pass;
-    }
-
-    TestResult result = TestResult::Pass;
-
-    if (isFileCheckTest)
-    {
-        result = _fileCheckTest(*context, input.filePath, fileCheckPrefix, actualOutput);
-        // TODO: It might be a good idea to sanity check any expected output
-        // source files against the filecheck rules if they're applicable.
-        //
-        // Something like:
-        // fileCheckTest(context, prefix="HLSL", input, filePath + ".hlsl");
-    }
-    else
-    {
-        if (!StringUtil::areLinesEqual(
-                actualOutput.getUnownedSlice(),
-                expectedOutput.getUnownedSlice()))
-        {
-            result = TestResult::Fail;
-            context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
-        }
-    }
-
-    // If the test failed, then we write the actual output to a file
-    // so that we can easily inspect it from the command line and
-    // diagnose the problem.
-    if (result == TestResult::Fail)
-    {
-        String actualOutputPath = input.outputStem + ".actual";
-        Slang::File::writeAllText(actualOutputPath, actualOutput);
-    }
-
-    return result;
-}
-
 TestResult generateHLSLBaseline(
     TestContext* context,
     TestInput& input,
@@ -4303,11 +4087,6 @@ static void _addRenderTestOptions(
     CommandLine& ioCmdLine,
     bool allowCacheRHI)
 {
-    if (!options.emitSPIRVDirectly)
-    {
-        ioCmdLine.addArg("-emit-spirv-via-glsl");
-    }
-
     for (auto capability : options.capabilities)
     {
         ioCmdLine.addArg("-capability");
@@ -5704,7 +5483,6 @@ static const TestCommandInfo s_testCommandInfos[] = {
     {"HLSL_COMPUTE", &runHLSLComputeTest, 0},
     {"COMPARE_RENDER_COMPUTE", &runSlangRenderComputeComparisonTest, 0},
     {"COMPARE_GLSL", &runGLSLComparisonTest, 0},
-    {"CROSS_COMPILE", &runCrossCompilerTest, 0},
     {"CPP_COMPILER_EXECUTE", &runCPPCompilerExecute, RenderApiFlag::CPU},
     {"CPP_COMPILER_SHARED_LIBRARY", &runCPPCompilerSharedLibrary, RenderApiFlag::CPU},
     {"CPP_COMPILER_COMPILE", &runCPPCompilerCompile, RenderApiFlag::CPU},
@@ -5876,7 +5654,7 @@ static void _calcSynthesizedTests(
 //     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
 //
 // The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
-// each target of `all`, with the arguments of that target: `... -vk -emit-spirv-directly`. A line
+// each target of `all`, with the arguments of that target: `... -vk`. A line
 // with `targets=vk` gets that one target, and a line with `targets=none` gets no test.
 //
 // A line makes the tests of all its targets. Another line of the file does not change that, even if

@@ -1,7 +1,6 @@
 // sv-coverage.slang
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -emit-spirv-via-glsl
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
 float4 main(
 	in float4 color : COLOR,

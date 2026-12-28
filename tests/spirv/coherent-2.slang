@@ -1,7 +1,7 @@
 // Test that globallycoherent works on arrays of uavs.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry main -emit-spirv-directly
-//TEST:SIMPLE(filecheck=VK_MEM_MODEL): -target spirv -stage compute -entry main -emit-spirv-directly -capability vk_mem_model
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry main
+//TEST:SIMPLE(filecheck=VK_MEM_MODEL): -target spirv -stage compute -entry main -capability vk_mem_model
 
 globallycoherent RWByteAddressBuffer buffer[];
 

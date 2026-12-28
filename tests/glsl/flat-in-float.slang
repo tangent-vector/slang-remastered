@@ -1,4 +1,4 @@
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/flat-in-float.slang -target spirv -stage fragment -entry main -emit-spirv-directly
+//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/flat-in-float.slang -target spirv -stage fragment -entry main
 //TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/glsl/flat-in-float.slang -target spirv -stage fragment -entry main
 
 #version 310 es

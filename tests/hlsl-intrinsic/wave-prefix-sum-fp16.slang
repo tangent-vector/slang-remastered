@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv -entry computeMain -stage compute
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know that `subgroupExclusiveAdd` on `f16` needs only `enable subgroups;`.

@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -emit-spirv-directly -stage fragment -entry main
-//TEST:SIMPLE(filecheck=NOCAP):-target spirv -emit-spirv-directly -stage fragment -entry main
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage fragment -entry main
+//TEST:SIMPLE(filecheck=NOCAP):-target spirv -stage fragment -entry main
 
 // A shader whose only unformatted image accesses are subpass loads must not
 // require StorageImageReadWithoutFormat: Dim=SubpassData is excluded from that

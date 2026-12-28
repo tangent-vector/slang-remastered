@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPIRV):-stage compute -entry main -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV):-stage compute -entry main -target spirv
 
 // CHECK_SPIRV: OpExtInstImport "NonSemantic.DebugBreak"
 // CHECK_SPIRV: OpExtInst %void {{%[0-9]+}} 1

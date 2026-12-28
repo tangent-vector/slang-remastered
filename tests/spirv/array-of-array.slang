@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv -entry main -stage compute
 
 Texture2D texArray[3][4][5];
 RWStructuredBuffer<float4> outputBuffer;

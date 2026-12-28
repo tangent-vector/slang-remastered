@@ -6,8 +6,8 @@
 // This pins the supported stage set so a future change that re-tightens
 // `subgroup_workgroup_index` to compute-only would fail CI.
 
-//TEST:SIMPLE(filecheck=MESH): -target spirv-asm -entry meshMain -stage mesh -emit-spirv-directly
-//TEST:SIMPLE(filecheck=AMP): -target spirv-asm -entry ampMain -stage amplification -emit-spirv-directly
+//TEST:SIMPLE(filecheck=MESH): -target spirv-asm -entry meshMain -stage mesh
+//TEST:SIMPLE(filecheck=AMP): -target spirv-asm -entry ampMain -stage amplification
 
 RWStructuredBuffer<uint> output;
 

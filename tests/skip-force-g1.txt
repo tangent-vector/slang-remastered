@@ -40,7 +40,6 @@ tests/bugs/vk-structured-buffer-load.hlsl
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
 tests/compute/comma-operator.slang.1
 tests/compute/logic-no-short-circuit-evaluation.slang
-tests/compute/nonuniformres-as-function-parameter.slang.1
 
 # tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
 

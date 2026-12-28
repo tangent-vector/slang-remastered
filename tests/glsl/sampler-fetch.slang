@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry testMain -emit-spirv-via-glsl
+//TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry testMain
 
 // We shouldn't be using GL_EXT_samplerless_texture_functions extension.
 // CHECK-NOT: GL_EXT_samplerless_texture_functions

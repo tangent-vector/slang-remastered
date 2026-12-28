@@ -160,7 +160,7 @@ struct ResourceParameterSpecializationCondition : FunctionCallSpecializeConditio
         //
         if (isKhronosTarget(targetRequest))
         {
-            if (targetProgram->getOptionSet().shouldEmitSPIRVDirectly())
+            if (targetProgram->isTargetSPIRV())
                 return isIllegalSPIRVParameterType(type, isArray);
             else
                 return isIllegalGLSLParameterType(type);

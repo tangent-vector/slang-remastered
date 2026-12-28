@@ -7,7 +7,7 @@
 // type is OpTypeSampledImage); the guard matches by type, so an OpSampledImage result is covered
 // equally. The debug variable is left without a current location rather than binding such a value.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute -g2 -O0 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute -g2 -O0
 
 [[vk::binding(0)]]
 Sampler2D<float4> combinedGlobal;

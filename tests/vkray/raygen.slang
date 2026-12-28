@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV): -emit-spirv-directly -stage raygeneration -entry main -target spirv-assembly
+//TEST:SIMPLE(filecheck=CHECK_SPV): -stage raygeneration -entry main -target spirv-assembly
 
 #define TRACING_EPSILON 1e-6
 

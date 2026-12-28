@@ -2,7 +2,19 @@
 
 // Test that we can ingest hlsl mesh output syntax
 
-//TEST:CROSS_COMPILE:-target spirv -profile sm_6_5 -entry main -stage mesh
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -profile sm_6_5 -entry main -stage mesh
+// SPIRV-DAG: OpCapability MeshShadingEXT
+// SPIRV-DAG: OpCapability Shader
+// SPIRV-DAG: OpExtension "SPV_EXT_mesh_shader"
+// SPIRV: OpEntryPoint MeshEXT %main "main"
+// SPIRV-DAG: OpExecutionMode %main OutputPrimitivesEXT 1
+// SPIRV-DAG: OpExecutionMode %main OutputVertices 3
+// SPIRV-DAG: OpExecutionMode %main LocalSize 3 1 1
+// SPIRV-DAG: OpExecutionMode %main OutputTrianglesEXT
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn LocalInvocationIndex
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn Position
+// SPIRV-DAG: OpDecorate %verts_color Location 0
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn PrimitiveTriangleIndicesEXT
 
 const static float2 positions[3] = {
   float2(0.0, -0.5),

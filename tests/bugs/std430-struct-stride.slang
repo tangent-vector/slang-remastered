@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -emit-spirv-directly -profile spirv_1_5 -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -profile spirv_1_5 -entry main -stage compute
 
 // Test that std430 struct stride is rounded up to alignment.
 // A struct ending at byte 28 with alignment 8 (due to uint64_t) must have stride 32.

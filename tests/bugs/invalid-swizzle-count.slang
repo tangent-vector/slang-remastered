@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain
 RWStructuredBuffer<float> outputBuffer;
 
 [numthreads(1,1,1)]

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=SPIRV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -fspv-reflect
+//TEST:SIMPLE(filecheck=SPIRV): -stage compute -entry computeMain -target spirv -fspv-reflect
 
 // Test ability to directly output SPIR-V reflection info on parameters.
 

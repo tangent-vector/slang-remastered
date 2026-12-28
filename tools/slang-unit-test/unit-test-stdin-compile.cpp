@@ -1009,7 +1009,6 @@ static SlangResult _testCoverageExplicitSidecarCannotOverwriteDebugArtifact(
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, true);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-o");
     args.add(files.outputPath);
@@ -1041,7 +1040,6 @@ static SlangResult _testCoverageExplicitSidecarCannotOverwriteDebugArtifact(
     args.clear();
     _addCoverageCliCompileArgs(args, files.sourcePath, true);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-coverage-manifest-output");
     args.add(debugArtifactPath);
@@ -1076,7 +1074,6 @@ static SlangResult _testSeparateDebugInfoStdoutFailsWithoutWritingSidecar(
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     if (useExplicitStdout)
     {
@@ -1118,7 +1115,6 @@ static SlangResult _testSeparateDebugInfoStdoutWholeProgramFailsWithoutWritingSi
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-whole-program");
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     if (useExplicitStdout)
     {
@@ -1159,7 +1155,6 @@ static SlangResult _testSeparateDebugInfoStdoutWritesExplicitSidecar(
     if (wholeProgram)
         args.add("-whole-program");
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(files.explicitDebugPath);
@@ -1211,7 +1206,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsArtifactCollision(UnitTest
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(files.outputPath);
@@ -1237,7 +1231,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsCoverageManifestCollision(
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, true);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(files.explicitManifestPath);
@@ -1269,7 +1262,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsAuxiliaryOutputCollision(
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(collisionPath);
@@ -1311,7 +1303,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsMultipleArtifacts(UnitTest
     args.add("-stage");
     args.add("compute");
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(files.explicitDebugPath);
@@ -1335,7 +1326,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsContainer(UnitTestContext*
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add(files.explicitDebugPath);
@@ -1365,7 +1355,6 @@ static SlangResult _testSeparateDebugInfoOutputWritesToStdout(
     if (wholeProgram)
         args.add("-whole-program");
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add("-");
@@ -1394,7 +1383,6 @@ static SlangResult _testSeparateDebugInfoOutputRejectsStdoutCollision(
     List<String> args;
     _addCoverageCliCompileArgs(args, files.sourcePath, false);
     args.add("-g2");
-    args.add("-emit-spirv-directly");
     args.add("-separate-debug-info");
     args.add("-separate-debug-info-output");
     args.add("-");

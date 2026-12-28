@@ -198,14 +198,6 @@ static rhi::DeviceType _toRenderType(Slang::RenderApiType apiType)
         {
             outOptions.skipSPIRVValidation = true;
         }
-        else if (argValue == "-emit-spirv-directly")
-        {
-            outOptions.generateSPIRVDirectly = true;
-        }
-        else if (argValue == "-emit-spirv-via-glsl")
-        {
-            outOptions.generateSPIRVDirectly = false;
-        }
         else if (argValue == "-capability" || argValue == "-capabilities")
         {
             String capabilities;

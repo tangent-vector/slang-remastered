@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -emit-spirv-directly -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS): -target spirv -emit-spirv-directly -entry computeMain -stage compute -ignore-capabilities
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS): -target spirv -entry computeMain -stage compute -ignore-capabilities
 // CHECK_IGNORE_CAPS-NOT: E36113
 // CHECK: warning[E36113]
 // CHECK: _GL_NV_ray_tracing_motion_blur

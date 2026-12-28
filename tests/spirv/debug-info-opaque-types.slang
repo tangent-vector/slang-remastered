@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly
-//TEST:SIMPLE(filecheck=SEPARATE):-target spirv -entry main -stage fragment -g2 -emit-spirv-directly -separate-debug-info -separate-debug-info-output debug-info-opaque-types.dbg.spv
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2
+//TEST:SIMPLE(filecheck=SEPARATE):-target spirv -entry main -stage fragment -g2 -separate-debug-info -separate-debug-info-output debug-info-opaque-types.dbg.spv
 
 Texture2D texture;
 SamplerState sampler;

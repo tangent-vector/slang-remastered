@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/10525
 // Ensure NonUniform decorations are placed on the actual resource operands

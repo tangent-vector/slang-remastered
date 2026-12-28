@@ -102,12 +102,10 @@ SLANG_UNIT_TEST(slangTestTargetLabels, NoRenderApi)
 
 SLANG_UNIT_TEST(slangTestTargetArgs, NoRenderApi)
 {
-    // `vk` names its path of the compiler, so the default path of the suite does not change it.
     List<String> args;
     appendTestTargetArgs(getTestTarget(TestTargetFlag::Vk), args);
-    SLANG_CHECK_ABORT(args.getCount() == 2);
+    SLANG_CHECK_ABORT(args.getCount() == 1);
     SLANG_CHECK(args[0] == "-vk");
-    SLANG_CHECK(args[1] == "-emit-spirv-directly");
 }
 
 SLANG_UNIT_TEST(slangTestTargetDefinition, NoRenderApi)

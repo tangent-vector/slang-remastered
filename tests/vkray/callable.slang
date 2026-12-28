@@ -1,6 +1,5 @@
 // callable.slang
 
-//TEST:SIMPLE(filecheck=CHECK): -stage callable -entry main -target spirv-assembly -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=CHECK): -stage callable -entry main -target spirv
 
 import callable_shared;

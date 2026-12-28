@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression: a combined Sampler2DShadow array indexed with
 // NonUniformResourceIndex, exercising the OpImageSampleDrefExplicitLod path

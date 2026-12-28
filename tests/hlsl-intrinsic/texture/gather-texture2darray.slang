@@ -1,6 +1,6 @@
 // gather-texture2darray.slang
 
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -stage compute
 
 // Test gathering from a `Texture2DArray`

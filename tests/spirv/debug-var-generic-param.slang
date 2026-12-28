@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2
 
 // Test for debug variable handling with generic parameters and structs containing resources
 // This test ensures that structs containing StructuredBuffer fields don't get invalid DebugVar instructions

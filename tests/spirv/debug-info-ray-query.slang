@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2 -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -g2
 
 // RayQuery is an opaque builtin. This test uses two [noinline] function parameters as a simple
 // fixture that forces each distinct instantiation to be retained and emitted into debug info.

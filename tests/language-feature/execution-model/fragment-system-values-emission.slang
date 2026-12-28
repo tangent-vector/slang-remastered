@@ -4,7 +4,7 @@
 // stages.
 
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4576: Non system-generated input signature parameter () cannot appear after a system generated value.
-//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain
 
 struct FragInput
 {

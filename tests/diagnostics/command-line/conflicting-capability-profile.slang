@@ -21,22 +21,22 @@
 // would not by itself raise the emitted version and is unnecessary here.)
 
 // Case 1: `-profile` then `-capability`.
-//TEST:SIMPLE(diag=CHECK1,exit-code=1):-target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvCooperativeMatrixKHR -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK1,exit-code=1):-target spirv-asm -profile spirv_1_4 -capability spvCooperativeMatrixKHR -entry main -stage compute
 //CHECK1: requires a higher target version than the explicitly requested profile 'spirv_1_4'
 
 // Case 2: `-capability` before `-profile` (order-independent).
-//TEST:SIMPLE(diag=CHECK2,exit-code=1):-target spirv-asm -emit-spirv-directly -capability spvCooperativeMatrixKHR -profile spirv_1_4 -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK2,exit-code=1):-target spirv-asm -capability spvCooperativeMatrixKHR -profile spirv_1_4 -entry main -stage compute
 //CHECK2: requires a higher target version than the explicitly requested profile 'spirv_1_4'
 
 // Case 3: appended `-profile <profile>+<capability>` form.
-//TEST:SIMPLE(diag=CHECK3,exit-code=1):-target spirv-asm -emit-spirv-directly -profile spirv_1_4+spvCooperativeMatrixKHR -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK3,exit-code=1):-target spirv-asm -profile spirv_1_4+spvCooperativeMatrixKHR -entry main -stage compute
 //CHECK3: requires a higher target version than the explicitly requested profile 'spirv_1_4'
 
 // Case 4: a GLSL-facing alias whose SPIR-V realization requires a higher version. Its GLSL
 // realization carries no SPIR-V version atom, but the target-scoped join folds only its SPIR-V
 // realization (`spvCooperativeVectorNV`, which needs 1.6) into the SPIR-V target, so it must
 // conflict too rather than the GLSL side silently masking the requirement.
-//TEST:SIMPLE(diag=CHECK4,exit-code=1):-target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability GL_NV_cooperative_vector -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK4,exit-code=1):-target spirv-asm -profile spirv_1_4 -capability GL_NV_cooperative_vector -entry main -stage compute
 //CHECK4: requires a higher target version than the explicitly requested profile 'spirv_1_4'
 
 // Case 5: the same conflict on the HLSL shader-model family. `atomic64`'s HLSL realization requires
@@ -50,7 +50,7 @@
 // raises the version to 1.6 and must still conflict with `-profile spirv_1_4`. (Regression guard:
 // pre-joining all `-capability` atoms into one set before the check let the incompatible `hlsl`
 // atom invalidate the combined set and silently drop the conflict.)
-//TEST:SIMPLE(diag=CHECK6,exit-code=1):-target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvCooperativeMatrixKHR -capability hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK6,exit-code=1):-target spirv-asm -profile spirv_1_4 -capability spvCooperativeMatrixKHR -capability hlsl -entry main -stage compute
 //CHECK6: requires a higher target version than the explicitly requested profile 'spirv_1_4'
 
 // Case 7: the same conflict on the GLSL version family. `GL_NV_compute_shader_derivatives`'s GLSL
@@ -62,14 +62,14 @@
 // Control 1: the same capability at a profile that provides a high enough version is NOT a conflict.
 // `SPV_KHR_cooperative_matrix` requires SPIR-V 1.6, and `-profile spirv_1_6` selects exactly 1.6, so
 // this must compile with no conflict diagnostic and emit a 1.6 module.
-//TEST:SIMPLE(filecheck=OK):-target spirv-asm -emit-spirv-directly -profile spirv_1_6 -capability spvCooperativeMatrixKHR -entry main -stage compute
+//TEST:SIMPLE(filecheck=OK):-target spirv-asm -profile spirv_1_6 -capability spvCooperativeMatrixKHR -entry main -stage compute
 //OK-NOT: requires a higher target version
 //OK: ; Version: 1.6
 
 // Control 2: a capability that is satisfiable at the requested version must not be rejected.
 // `SPV_KHR_ray_tracing` requires exactly SPIR-V 1.4 (capdef: `SPV_KHR_ray_tracing : _spirv_1_4`),
 // so pairing it with `-profile spirv_1_4` is on the boundary and must still compile at 1.4.
-//TEST:SIMPLE(filecheck=OK2):-target spirv-asm -emit-spirv-directly -profile spirv_1_4 -capability spvRayTracingKHR -entry main -stage compute
+//TEST:SIMPLE(filecheck=OK2):-target spirv-asm -profile spirv_1_4 -capability spvRayTracingKHR -entry main -stage compute
 //OK2-NOT: requires a higher target version
 //OK2: ; Version: 1.4
 
@@ -80,13 +80,13 @@
 // any SPIR-V version atom in the profile caps, misreading glsl_450's implied 1.3 floor as a pin and
 // wrongly rejecting this common, valid combination — which broke pre-existing tests such as
 // tests/spirv/spirv-version-option.slang and tests/pipeline/rasterization/mesh/hello.slang.)
-//TEST:SIMPLE(filecheck=OK3):-target spirv-asm -emit-spirv-directly -profile glsl_450+spirv_1_4 -entry main -stage compute
+//TEST:SIMPLE(filecheck=OK3):-target spirv-asm -profile glsl_450+spirv_1_4 -entry main -stage compute
 //OK3-NOT: requires a higher target version
 //OK3: ; Version: 1.4
 
 // Control 4: a profile that pins no target version of the target's family (`sm_6_0` is a DX-family
 // profile) must not trigger the check, even with a capability that requires a high SPIR-V version.
-//TEST:SIMPLE(filecheck=OK4):-target spirv-asm -emit-spirv-directly -profile sm_6_0 -capability spvCooperativeMatrixKHR -entry main -stage compute
+//TEST:SIMPLE(filecheck=OK4):-target spirv-asm -profile sm_6_0 -capability spvCooperativeMatrixKHR -entry main -stage compute
 //OK4-NOT: requires a higher target version
 
 // Control 5: a GLSL text target does not emit a SPIR-V version header, so a SPIR-V-family profile

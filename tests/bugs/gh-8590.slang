@@ -4,7 +4,7 @@
 // CUDA/OptiX needs no artificial payload storage. The logical RayPayload type stays unchanged.
 
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
-//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry rayGenShaderMakeQueryInvokeNOP -stage raygeneration -emit-spirv-directly -capability spvShaderInvocationReorderNV
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry rayGenShaderMakeQueryInvokeNOP -stage raygeneration -capability spvShaderInvocationReorderNV
 
 [raypayload]
 struct RayPayload

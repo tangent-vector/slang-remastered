@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vs_main -entry mesh_main -entry ps_main -emit-spirv-directly -profile glsl_450+spirv_1_4
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry vs_main -entry mesh_main -entry ps_main -profile glsl_450+spirv_1_4
 
 // Regression test for https://github.com/shader-slang/slang/issues/10872
 // A single shared struct with SV_Position used across vertex, mesh, and pixel

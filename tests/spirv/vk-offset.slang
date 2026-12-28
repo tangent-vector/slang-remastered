@@ -1,5 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -entry vertexMain -stage vertex
-//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-via-glsl -entry vertexMain -stage vertex
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -entry vertexMain -stage vertex
 
 struct S1
 {

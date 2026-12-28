@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=SPIRV): -stage compute -target spirv -emit-spirv-directly -entry main
+//TEST:SIMPLE(filecheck=SPIRV): -stage compute -target spirv -entry main
 //TEST:SIMPLE(filecheck=SPIRV): -stage compute -target spirv -entry main
 // Confirm that all HLSL barrier operations can be used when cross-compiling.
 

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -lang slang -D__spirv__ -emit-spirv-directly -profile ds_6_5 -entry main
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -lang slang -D__spirv__ -profile ds_6_5 -entry main
 
 // CHECK: OpEntryPoint
 

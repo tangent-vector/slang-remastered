@@ -2,7 +2,7 @@
 // The empty logical payload is erased, but the native dispatch still needs a separate physical
 // payload variable. Check its type, storage class, and use rather than padding the source Payload.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -emit-spirv-directly -capability spvShaderInvocationReorderNV -entry main -stage raygeneration -validate-ir
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -capability spvShaderInvocationReorderNV -entry main -stage raygeneration -validate-ir
 
 struct Payload{};
 

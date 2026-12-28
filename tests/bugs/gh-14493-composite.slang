@@ -6,12 +6,12 @@
 // Keep the aggregate phi and its undefined incoming in both optimization modes.
 // The undefined value itself can be defined inside or outside the function.
 
-//TEST:SIMPLE(filecheck=STRUCT): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=0
-//TEST:SIMPLE(filecheck=STRUCT): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=0 -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=ARRAY): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=1
-//TEST:SIMPLE(filecheck=ARRAY): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=1 -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=MATRIX): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=2
-//TEST:SIMPLE(filecheck=MATRIX): -target spirv-asm -stage raygeneration -entry main -emit-spirv-directly -validate-ir -O0 -DRESULT_KIND=2 -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=STRUCT): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=0
+//TEST:SIMPLE(filecheck=STRUCT): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=0 -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=ARRAY): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=1
+//TEST:SIMPLE(filecheck=ARRAY): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=1 -minimum-slang-optimization
+//TEST:SIMPLE(filecheck=MATRIX): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=2
+//TEST:SIMPLE(filecheck=MATRIX): -target spirv-asm -stage raygeneration -entry main -validate-ir -O0 -DRESULT_KIND=2 -minimum-slang-optimization
 
 #if RESULT_KIND == 0
 struct Result

@@ -1,5 +1,5 @@
 // rayquery-compute.slang
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry main -target spirv-assembly -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry main -target spirv-assembly
 
 RaytracingAccelerationStructure accelerationStructure;
 

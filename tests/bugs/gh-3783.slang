@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 RWStructuredBuffer<float> outputBuffer;
 

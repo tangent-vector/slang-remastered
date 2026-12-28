@@ -1,5 +1,5 @@
 // atomic-image-access.slang
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
 
 // The executable test is disabled because it somehow doesn't work. Might be a gfx issue.
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type

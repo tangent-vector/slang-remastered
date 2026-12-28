@@ -1,5 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-via-glsl -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // This test tests that assigning to a subscript of a unary swizzle works
 

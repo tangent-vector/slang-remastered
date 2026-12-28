@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK_SPV):-stage fragment -entry main -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK_SPV):-stage fragment -entry main -target spirv
 
 // CHECK_SPV: OpDecorate %x NonWritable
 StructuredBuffer<uint> x;

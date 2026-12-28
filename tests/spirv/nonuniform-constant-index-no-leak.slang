@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test: a non-uniform nested access arr[NonUniformResourceIndex(i)][0]
 // decorates the access chain, and its inner index is the constant 0. Integer

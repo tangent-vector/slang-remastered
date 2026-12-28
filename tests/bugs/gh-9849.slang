@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/9849
 // Ensure NonUniform decoration is applied to the index used in OpAccessChain.

@@ -1,7 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -g2 -emit-spirv-directly -O0
-//TEST:SIMPLE(filecheck=THIS):-target spirv-asm -g2 -emit-spirv-directly -O0
-//TEST:SIMPLE(filecheck=LINES):-target spirv-asm -g2 -emit-spirv-directly -O0
-//TEST:SIMPLE(filecheck=MINIMAL):-target spirv-asm -g1 -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -g2 -O0
+//TEST:SIMPLE(filecheck=THIS):-target spirv-asm -g2 -O0
+//TEST:SIMPLE(filecheck=LINES):-target spirv-asm -g2 -O0
+//TEST:SIMPLE(filecheck=MINIMAL):-target spirv-asm -g1 -O0
 
 // Check that generated constructors retain source locations and carry FlagArtificial,
 // while user-written constructors remain unflagged. This metadata lets consumers

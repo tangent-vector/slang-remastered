@@ -2,7 +2,18 @@
 
 // This tests that writing to individual components of the output struct works
 
-//TEST:CROSS_COMPILE:-target spirv -profile sm_6_5 -entry main -stage mesh
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -profile sm_6_5 -entry main -stage mesh
+// SPIRV-DAG: OpCapability MeshShadingEXT
+// SPIRV-DAG: OpCapability Shader
+// SPIRV-DAG: OpExtension "SPV_EXT_mesh_shader"
+// SPIRV: OpEntryPoint MeshEXT %main "main"
+// SPIRV-DAG: OpExecutionMode %main OutputPrimitivesEXT 1
+// SPIRV-DAG: OpExecutionMode %main OutputVertices 3
+// SPIRV-DAG: OpExecutionMode %main LocalSize 3 1 1
+// SPIRV-DAG: OpExecutionMode %main OutputTrianglesEXT
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn LocalInvocationIndex
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn Position
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn PrimitiveTriangleIndicesEXT
 
 const static uint MAX_VERTS = 3;
 const static uint MAX_PRIMS = 1;

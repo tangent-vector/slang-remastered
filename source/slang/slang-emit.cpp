@@ -2718,8 +2718,7 @@ Result linkAndOptimizeIR(
     // insts because our code-gen will not have any way to emit them.
     //
     case CodeGenTarget::SPIRV:
-        if (targetProgram->shouldEmitSPIRVDirectly())
-            SLANG_PASS(removeRawDefaultConstructors);
+        SLANG_PASS(removeRawDefaultConstructors);
         break;
     case CodeGenTarget::ShaderLLVMIR:
     case CodeGenTarget::HostLLVMIR:
@@ -2879,11 +2878,11 @@ Result linkAndOptimizeIR(
         SLANG_PASS(specializeAddressSpaceForWGSL);
     }
 
-    bool emitSpirvDirectly = targetProgram->shouldEmitSPIRVDirectly();
+    bool isTargetSPIRV = targetProgram->isTargetSPIRV();
 
-    if (isKhronosTarget(targetRequest) && emitSpirvDirectly)
+    if (isTargetSPIRV)
     {
-        // If we are emitting SPIR-V directly, we should try to specialize function calls
+        // If we are emitting SPIR-V, we should try to specialize function calls
         // whose argument is an access chain into a global variable/buffer directly after
         // lowerBufferElementTypeToStorageType, so that we can be more SPIRV conformant by
         // eliminating the case where an access chain is passed as function argument.
@@ -2902,7 +2901,7 @@ Result linkAndOptimizeIR(
 
     SLANG_PASS(performForceInlining);
 
-    if (emitSpirvDirectly)
+    if (isTargetSPIRV)
     {
         SLANG_PASS(performIntrinsicFunctionInlining);
         SLANG_PASS(eliminateUndefinedOpaqueHandles, codeGenContext);
@@ -2916,7 +2915,7 @@ Result linkAndOptimizeIR(
         simplificationOptions.cfgOptions.removeTrivialSingleIterationLoops = true;
         SLANG_PASS(simplifyIR, targetProgram, simplificationOptions, sink);
     }
-    else if (isKhronosTarget(targetRequest) && emitSpirvDirectly)
+    else if (isTargetSPIRV)
     {
         // Multi-level break lowering introduces local variables even in the minimum-optimization
         // pipeline. Reconstruct SSA while each local's declaration still marks the start of its
@@ -2924,7 +2923,7 @@ Result linkAndOptimizeIR(
         SLANG_PASS(constructSSA);
     }
 
-    if (isKhronosTarget(targetRequest) && !emitSpirvDirectly)
+    if (isKhronosTarget(targetRequest) && !isTargetSPIRV)
     {
         SLANG_PASS(legalizeModesOfNonCopyableOpaqueTypedParamsForGLSL, codeGenContext);
     }
@@ -2984,7 +2983,7 @@ Result linkAndOptimizeIR(
 
         // We only want to accumulate locations if liveness tracking is enabled.
         PhiEliminationOptions phiEliminationOptions;
-        if (isKhronosTarget(targetRequest) && emitSpirvDirectly)
+        if (isTargetSPIRV)
         {
             // Consider an inlined search inside a ray-generation loop:
             //
@@ -3046,8 +3045,7 @@ Result linkAndOptimizeIR(
         }
     }
 
-    if (isKhronosTarget(targetRequest) && emitSpirvDirectly &&
-        requiredLoweringPassSet.rayTracingLocationOperand)
+    if (isTargetSPIRV && requiredLoweringPassSet.rayTracingLocationOperand)
     {
         SLANG_PASS(replaceLocationIntrinsicsWithRaytracingObject, sink);
     }

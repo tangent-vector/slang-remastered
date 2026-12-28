@@ -4,7 +4,7 @@
 // `value / value` fold that produces the constant below only runs once the
 // SPIR-V optimizer does, i.e. above -O0.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -emit-spirv-directly -O1
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -O1
 
 StructuredBuffer<float3> input;
 RWStructuredBuffer<float3> output;

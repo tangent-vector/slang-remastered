@@ -4,7 +4,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature int16 -output-using-type
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SPV):-target spirv-asm -emit-spirv-via-glsl -entry computeMain -stage compute
 // SPV: OpEntryPoint
 // SPV-NOT: OpExtInst %{{(u|v[0-9]u)}}{{[a-z0-9]*}} %{{[A-Za-z0-9_]+}} SAbs
 

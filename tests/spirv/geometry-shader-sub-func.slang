@@ -1,6 +1,6 @@
 // geometry-shader-sub-func.slang
 
-//TEST:SIMPLE(filecheck=SPIRV): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv
 
 struct CoarseVertex
 {

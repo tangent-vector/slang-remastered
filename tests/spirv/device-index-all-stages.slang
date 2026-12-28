@@ -4,8 +4,8 @@
 //TEST:SIMPLE(filecheck=HULL): -target spirv -entry hullMain -stage hull
 //TEST:SIMPLE(filecheck=DOMAIN): -target spirv -entry domainMain -stage domain
 //TEST:SIMPLE(filecheck=COMP): -target spirv -entry compMain -stage compute
-//TEST:SIMPLE(filecheck=MESH): -target spirv -emit-spirv-directly -entry meshMain
-//TEST:SIMPLE(filecheck=AMPL): -target spirv -emit-spirv-directly -entry ampMain
+//TEST:SIMPLE(filecheck=MESH): -target spirv -entry meshMain
+//TEST:SIMPLE(filecheck=AMPL): -target spirv -entry ampMain
 
 // Test that SV_DeviceIndex is valid as input in all shader stages (per SPIR-V spec).
 

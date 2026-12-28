@@ -233,10 +233,6 @@ Slang::ComPtr<IDevice> createTestingDevice(
     std::vector<slang::PreprocessorMacroDesc> preprocessorMacros;
     std::vector<slang::CompilerOptionEntry> compilerOptions;
 
-    slang::CompilerOptionEntry emitSpirvDirectlyEntry;
-    emitSpirvDirectlyEntry.name = slang::CompilerOptionName::EmitSpirvDirectly;
-    emitSpirvDirectlyEntry.value.intValue0 = 1;
-    compilerOptions.push_back(emitSpirvDirectlyEntry);
 #if DEBUG_SPIRV
     slang::CompilerOptionEntry debugLevelCompilerOptionEntry = {};
     debugLevelCompilerOptionEntry.name = slang::CompilerOptionName::DebugInformation;

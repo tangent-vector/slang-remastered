@@ -1,5 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-entry computeMain -stage compute -target spirv-asm -emit-spirv-directly -O0 -loop-inversion -g2
-//TEST:SIMPLE(filecheck=CHECK):-entry computeMain -stage compute -target spirv-asm -emit-spirv-directly -O0 -loop-inversion -g3
+//TEST:SIMPLE(filecheck=CHECK):-entry computeMain -stage compute -target spirv-asm -O0 -loop-inversion -g2
+//TEST:SIMPLE(filecheck=CHECK):-entry computeMain -stage compute -target spirv-asm -O0 -loop-inversion -g3
 
 // These loops differ only by a variable observed through debug information and its update
 // before the break. Without the update, the break branch is trivial and inversion moves

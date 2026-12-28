@@ -2,7 +2,7 @@
 
 // Test direct SPIR-V emit on arrays of buffers.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
 // Note: we can't run this test at the moment because gfx doesn't support allocating shader objects with unsized arrays.

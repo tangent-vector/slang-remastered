@@ -3,7 +3,19 @@
 // This tests that writing to individual components nested structs works for
 // mesh shader outputs.
 
-//TEST:CROSS_COMPILE:-target spirv -profile glsl_450+GL_EXT_mesh_shader -entry main -stage mesh
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -profile glsl_450+GL_EXT_mesh_shader -entry main -stage mesh
+// SPIRV-DAG: OpCapability MeshShadingEXT
+// SPIRV-DAG: OpCapability Shader
+// SPIRV-DAG: OpExtension "SPV_EXT_mesh_shader"
+// SPIRV: OpEntryPoint MeshEXT %main "main"
+// SPIRV-DAG: OpExecutionMode %main OutputPrimitivesEXT 1
+// SPIRV-DAG: OpExecutionMode %main OutputVertices 3
+// SPIRV-DAG: OpExecutionMode %main LocalSize 3 1 1
+// SPIRV-DAG: OpExecutionMode %main OutputTrianglesEXT
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn LocalInvocationIndex
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn Position
+// SPIRV-DAG: OpDecorate %verts_foo_bar_baz_color Location 0
+// SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn PrimitiveTriangleIndicesEXT
 
 struct Foo
 {

@@ -1,5 +1,5 @@
 
-//TEST:SIMPLE(diag=CHECK): -stage compute -entry main -target spirv -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK): -stage compute -entry main -target spirv
 
 void main()
 {

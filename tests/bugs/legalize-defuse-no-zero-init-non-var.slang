@@ -4,7 +4,7 @@
 // control flow, so legalization needs to handle a non-`IRVar` value that
 // crosses multi-level break/continue rewrites.
 
-//TEST:SIMPLE(filecheck=SPV):  -target spirv-asm -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV):  -target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=IR):   -target spirv-asm -entry computeMain -stage compute -dump-ir-after eliminateMultiLevelBreak
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 

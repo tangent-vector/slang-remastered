@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -target spirv -emit-spirv-directly -entry main
+//TEST:SIMPLE(filecheck=CHECK): -stage compute -target spirv -entry main
 
 RWStructuredBuffer<float> output;
 static const int vmin = min(1,2);

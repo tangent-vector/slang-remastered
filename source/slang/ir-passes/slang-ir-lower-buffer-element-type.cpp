@@ -2491,7 +2491,7 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
             return IRTypeLayoutRuleName::Natural;
 
         // If we are just emitting GLSL, we can just use the general layout rule.
-        if (!target->shouldEmitSPIRVDirectly() && !isCPUTargetViaLLVM(targetReq))
+        if (!target->isTargetSPIRV() && !isCPUTargetViaLLVM(targetReq))
             return IRTypeLayoutRuleName::Natural;
 
         // An explicit (non-default) layout annotation on the buffer takes precedence
@@ -2596,8 +2596,7 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
         // SPIR-V storage-buffer pointers inherit the same std430 default as
         // GLSLShaderStorageBuffer when no explicit data layout is attached, so stride
         // computations match the ArrayStride decorations emitted later.
-        if (target->shouldEmitSPIRVDirectly() &&
-            ptrType->getAddressSpace() == AddressSpace::StorageBuffer)
+        if (target->isTargetSPIRV() && ptrType->getAddressSpace() == AddressSpace::StorageBuffer)
             defaultRule = IRTypeLayoutRuleName::Std430;
         if (isCPUTargetViaLLVM(targetReq))
             defaultRule = IRTypeLayoutRuleName::LLVM;
@@ -2994,7 +2993,7 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
         // parameter, we always want to wrap it in a struct.
         // Matrices within uniform and storage buffers are already members in the overall buffer
         // struct type, hence do not need to be lowered.
-        if (target->shouldEmitSPIRVDirectly())
+        if (target->isTargetSPIRV())
         {
             switch (config.addressSpace)
             {
@@ -3018,7 +3017,7 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
         //
         // Additionally, `buffer` blocks do not work correctly unless lowered when targeting
         // GLSL.
-        return target->shouldEmitSPIRVDirectly() && config.addressSpace != AddressSpace::Input;
+        return target->isTargetSPIRV() && config.addressSpace != AddressSpace::Input;
     }
 
     // Return the integer type that stores a `bool` in a buffer. Bool is an abstract type in SPIRV,
@@ -3043,7 +3042,7 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
 
     IRType* getMatrixStorageElementType(IRType* elementType, TypeLoweringConfig config) override
     {
-        if (target->shouldEmitSPIRVDirectly() && as<IRBoolType>(elementType))
+        if (target->isTargetSPIRV() && as<IRBoolType>(elementType))
         {
             IRBuilder builder(elementType);
             builder.setInsertBefore(elementType);
@@ -3056,7 +3055,7 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
 
     LoweredElementTypeInfo lowerLeafLogicalType(IRType* type, TypeLoweringConfig config) override
     {
-        if (target->shouldEmitSPIRVDirectly())
+        if (target->isTargetSPIRV())
         {
             LoweredElementTypeInfo info = {};
             info.originalType = type;
