@@ -49,24 +49,6 @@ struct DownstreamCompilerInfo
 };
 
 
-// Combination of a downstream compiler type (pass through) and
-// a match version.
-struct DownstreamCompilerMatchVersion
-{
-    DownstreamCompilerMatchVersion(SlangPassThrough inType, MatchSemanticVersion inMatchVersion)
-        : type(inType), matchVersion(inMatchVersion)
-    {
-    }
-
-    DownstreamCompilerMatchVersion()
-        : type(SLANG_PASS_THROUGH_NONE)
-    {
-    }
-
-    SlangPassThrough type;             ///< The type of the compiler
-    MatchSemanticVersion matchVersion; ///< The match version
-};
-
 struct DownstreamCompilerUtil : public DownstreamCompilerUtilBase
 {
     enum class MatchType
@@ -93,24 +75,6 @@ struct DownstreamCompilerUtil : public DownstreamCompilerUtilBase
     static IDownstreamCompiler* findCompiler(
         const List<IDownstreamCompiler*>& compilers,
         const DownstreamCompilerDesc& desc);
-
-    /// Find all the compilers with the version
-    static void findVersions(
-        const List<IDownstreamCompiler*>& compilers,
-        SlangPassThrough compiler,
-        List<SemanticVersion>& versions);
-
-
-    /// Find the compiler closest to the desc
-    static IDownstreamCompiler* findClosestCompiler(
-        const List<IDownstreamCompiler*>& compilers,
-        const DownstreamCompilerMatchVersion& version);
-    static IDownstreamCompiler* findClosestCompiler(
-        const DownstreamCompilerSet* set,
-        const DownstreamCompilerMatchVersion& version);
-
-    /// Get the information on the compiler used to compile this source
-    static DownstreamCompilerMatchVersion getCompiledVersion();
 
     static void updateDefault(DownstreamCompilerSet* set, SlangSourceLanguage sourceLanguage);
     static void updateDefaults(DownstreamCompilerSet* set);

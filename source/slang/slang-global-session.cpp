@@ -114,7 +114,6 @@ void Session::init()
         }
         m_defaultDownstreamCompilers[Index(SourceLanguage::C)] = PassThroughMode::GenericCCpp;
         m_defaultDownstreamCompilers[Index(SourceLanguage::CPP)] = PassThroughMode::GenericCCpp;
-        m_defaultDownstreamCompilers[Index(SourceLanguage::CUDA)] = PassThroughMode::NVRTC;
     }
 
     if (!spirvCoreGrammarInfo)
@@ -169,59 +168,8 @@ void Session::_initCodeGenTransitionMap()
     // TODO(JS): There currently isn't a 'downstream compiler' for direct spirv output. If we did
     // it would presumably a transition from SlangIR to SPIRV.
 
-    // For C and C++ we default to use the 'genericCCpp' compiler
-    {
-        const CodeGenTarget sources[] = {
-            CodeGenTarget::CSource,
-            CodeGenTarget::CPPSource,
-            CodeGenTarget::CPPHeader};
-        for (auto source : sources)
-        {
-            // We *don't* add a default for host callable, as we will determine what is suitable
-            // depending on what is available. We prefer LLVM if that's available. If it's not we
-            // can use generic C/C++ compiler
-
-            map.addTransition(
-                source,
-                CodeGenTarget::ShaderSharedLibrary,
-                PassThroughMode::GenericCCpp);
-            map.addTransition(
-                source,
-                CodeGenTarget::HostSharedLibrary,
-                PassThroughMode::GenericCCpp);
-            map.addTransition(source, CodeGenTarget::HostExecutable, PassThroughMode::GenericCCpp);
-            map.addTransition(
-                source,
-                CodeGenTarget::ShaderObjectCode,
-                PassThroughMode::GenericCCpp);
-        }
-    }
-
-
-    // Add all the straightforward transitions
-    map.addTransition(CodeGenTarget::CUDASource, CodeGenTarget::PTX, PassThroughMode::NVRTC);
-    map.addTransition(CodeGenTarget::CUDAHeader, CodeGenTarget::PTX, PassThroughMode::NVRTC);
-    map.addTransition(CodeGenTarget::HLSL, CodeGenTarget::DXBytecode, PassThroughMode::Fxc);
-    map.addTransition(CodeGenTarget::HLSL, CodeGenTarget::DXIL, PassThroughMode::Dxc);
-    map.addTransition(CodeGenTarget::GLSL, CodeGenTarget::SPIRV, PassThroughMode::Glslang);
-    map.addTransition(CodeGenTarget::Metal, CodeGenTarget::MetalLib, PassThroughMode::MetalC);
-    map.addTransition(CodeGenTarget::WGSL, CodeGenTarget::WGSLSPIRV, PassThroughMode::Tint);
-    // To assembly
-    map.addTransition(CodeGenTarget::SPIRV, CodeGenTarget::SPIRVAssembly, PassThroughMode::Glslang);
     // We use glslang to turn SPIR-V into SPIR-V assembly.
-    map.addTransition(
-        CodeGenTarget::WGSLSPIRV,
-        CodeGenTarget::WGSLSPIRVAssembly,
-        PassThroughMode::Glslang);
-    map.addTransition(CodeGenTarget::DXIL, CodeGenTarget::DXILAssembly, PassThroughMode::Dxc);
-    map.addTransition(
-        CodeGenTarget::DXBytecode,
-        CodeGenTarget::DXBytecodeAssembly,
-        PassThroughMode::Fxc);
-    map.addTransition(
-        CodeGenTarget::MetalLib,
-        CodeGenTarget::MetalLibAssembly,
-        PassThroughMode::MetalC);
+    map.addTransition(CodeGenTarget::SPIRV, CodeGenTarget::SPIRVAssembly, PassThroughMode::Glslang);
 }
 
 void Session::addBuiltins(char const* sourcePath, char const* source)
@@ -327,10 +275,7 @@ IDownstreamCompiler* Session::getOrLoadDownstreamCompiler(
 
     if (type == PassThroughMode::GenericCCpp)
     {
-        // try testing for availability on all C/C++ compilers
-        getOrLoadDownstreamCompiler(PassThroughMode::Clang, nullptr);
-        getOrLoadDownstreamCompiler(PassThroughMode::Gcc, nullptr);
-        getOrLoadDownstreamCompiler(PassThroughMode::VisualStudio, nullptr);
+        // The Clang compiler of `slang-llvm` is the only compiler of C and C++ that we can load.
         getOrLoadDownstreamCompiler(PassThroughMode::LLVM, nullptr);
     }
 

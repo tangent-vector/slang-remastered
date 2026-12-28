@@ -12,16 +12,6 @@ slang_add_target(
     PRECOMPILE_HEADERS
         ${slang_SOURCE_DIR}/source/core/slang-basic.h
 )
-if(NOT MSVC)
-    # This is necessary to compile the DXC headers.
-    # Also skip PCH for this file since -fms-extensions conflicts with PCH.
-    set_source_files_properties(
-        slang-dxc-compiler.cpp
-        PROPERTIES COMPILE_OPTIONS "-fms-extensions" SKIP_PRECOMPILE_HEADERS ON
-        DIRECTORY ${slang_SOURCE_DIR}
-    )
-endif()
-
 # `slang-fiddle` uses the lexer in `compiler-core`. We check in the generated
 # definitions so `compiler-core` can build before `slang-fiddle`.
 add_custom_target(

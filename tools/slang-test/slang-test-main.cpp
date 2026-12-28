@@ -23,7 +23,6 @@
 
 #include "compiler-core/slang-artifact-associated-impl.h"
 #include "compiler-core/slang-downstream-compiler.h"
-#include "compiler-core/slang-nvrtc-compiler.h"
 #include "diagnostic-annotation-util.h"
 #include "directory-util.h"
 #include "options.h"

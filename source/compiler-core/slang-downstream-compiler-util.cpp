@@ -9,20 +9,8 @@
 #include "core/slang-string-util.h"
 #include "core/slang-type-text-util.h"
 #include "slang-com-helper.h"
-
-#if SLANG_VC
-#include "windows/slang-win-visual-studio-util.h"
-#endif
-
-#include "slang-dxc-compiler.h"
-#include "slang-fxc-compiler.h"
-#include "slang-gcc-compiler-util.h"
 #include "slang-glslang-compiler.h"
 #include "slang-llvm-compiler.h"
-#include "slang-metal-compiler.h"
-#include "slang-nvrtc-compiler.h"
-#include "slang-tint-compiler.h"
-#include "slang-visual-studio-compiler-util.h"
 
 namespace Slang
 {
@@ -44,19 +32,9 @@ struct DownstreamCompilerInfos
 
     DownstreamCompilerInfos infos;
 
-    infos.infos[int(SLANG_PASS_THROUGH_CLANG)] =
-        Info(SourceLanguageFlag::CPP | SourceLanguageFlag::C);
-    infos.infos[int(SLANG_PASS_THROUGH_VISUAL_STUDIO)] =
-        Info(SourceLanguageFlag::CPP | SourceLanguageFlag::C);
-    infos.infos[int(SLANG_PASS_THROUGH_GCC)] =
-        Info(SourceLanguageFlag::CPP | SourceLanguageFlag::C);
     infos.infos[int(SLANG_PASS_THROUGH_LLVM)] =
         Info(SourceLanguageFlag::CPP | SourceLanguageFlag::C);
 
-    infos.infos[int(SLANG_PASS_THROUGH_NVRTC)] = Info(SourceLanguageFlag::CUDA);
-
-    infos.infos[int(SLANG_PASS_THROUGH_DXC)] = Info(SourceLanguageFlag::HLSL);
-    infos.infos[int(SLANG_PASS_THROUGH_FXC)] = Info(SourceLanguageFlag::HLSL);
     infos.infos[int(SLANG_PASS_THROUGH_GLSLANG)] = Info(SourceLanguageFlag::GLSL);
     infos.infos[int(SLANG_PASS_THROUGH_SPIRV_OPT)] = Info(SourceLanguageFlag::SPIRV);
 
@@ -83,34 +61,6 @@ struct DownstreamCompilerInfos
 }
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!! DownstreamCompilerUtil !!!!!!!!!!!!!!!!!!!!!!*/
-
-static DownstreamCompilerMatchVersion _calcCompiledVersion()
-{
-    DownstreamCompilerMatchVersion matchVersion;
-
-#if SLANG_VC
-    matchVersion = WinVisualStudioUtil::getCompiledVersion();
-#elif SLANG_CLANG
-    matchVersion.type = SLANG_PASS_THROUGH_CLANG;
-    matchVersion.matchVersion.set(Index(__clang_major__), Index(__clang_minor__));
-#elif SLANG_GCC
-    matchVersion.type = SLANG_PASS_THROUGH_GCC;
-    matchVersion.matchVersion.set(Index(__GNUC__), Index(__GNUC_MINOR__));
-#else
-    // TODO(JS): Hmmm None is not quite the same as unknown. It works for now, but we might want to
-    // have a distinct enum for unknown.
-    matchVersion.type = SLANG_PASS_THROUGH_NONE;
-#endif
-
-    return matchVersion;
-}
-
-
-DownstreamCompilerMatchVersion DownstreamCompilerUtil::getCompiledVersion()
-{
-    static DownstreamCompilerMatchVersion s_version = _calcCompiledVersion();
-    return s_version;
-}
 
 /* static */ IDownstreamCompiler* DownstreamCompilerUtil::findCompiler(
     const DownstreamCompilerSet* set,
@@ -220,97 +170,6 @@ DownstreamCompilerMatchVersion DownstreamCompilerUtil::getCompiledVersion()
     return findCompiler(compilers, desc);
 }
 
-/* static */ void DownstreamCompilerUtil::findVersions(
-    const List<IDownstreamCompiler*>& compilers,
-    SlangPassThrough type,
-    List<SemanticVersion>& outVersions)
-{
-    for (auto compiler : compilers)
-    {
-        auto desc = compiler->getDesc();
-
-        if (desc.type == type)
-        {
-            outVersions.add(desc.version);
-        }
-    }
-}
-
-/* static */ IDownstreamCompiler* DownstreamCompilerUtil::findClosestCompiler(
-    const List<IDownstreamCompiler*>& compilers,
-    const DownstreamCompilerMatchVersion& matchVersion)
-{
-    List<SemanticVersion> versions;
-
-    findVersions(compilers, matchVersion.type, versions);
-
-    if (versions.getCount() > 0)
-    {
-        if (versions.getCount() == 1)
-        {
-            // Must be that one
-            return findCompiler(compilers, matchVersion.type, versions[0]);
-        }
-
-        // Okay lets find the best one
-        auto bestVersion = MatchSemanticVersion::findAnyBest(
-            versions.getBuffer(),
-            versions.getCount(),
-            matchVersion.matchVersion);
-
-        // If one is found use it
-        if (bestVersion.isSet())
-        {
-            return findCompiler(compilers, matchVersion.type, bestVersion);
-        }
-    }
-
-    {
-        // TODO(JS):
-        // NOTE! This may not really be appropriate, because LLVM is *not* interchangable with
-        // a 'normal' C++ compiler as cannot access standard libraries/headers.
-        // So `slang-llvm` can't be used for 'host' code.
-
-        // These compilers should be usable interchangably. The order is important, as the first one
-        // that matches will be used, so LLVM is used before CLANG or GCC if appropriate
-        const SlangPassThrough compatiblePassThroughs[] = {
-            SLANG_PASS_THROUGH_LLVM,
-            SLANG_PASS_THROUGH_CLANG,
-            SLANG_PASS_THROUGH_GCC,
-        };
-
-        // Check the version is one of the compatible types
-        if (makeConstArrayView(compatiblePassThroughs).indexOf(matchVersion.type) >= 0)
-        {
-            // Try each compatible type in turn
-            for (auto passThrough : compatiblePassThroughs)
-            {
-                versions.clear();
-                findVersions(compilers, passThrough, versions);
-
-                if (versions.getCount() > 0)
-                {
-                    // Get the latest version (as we have no way to really compare)
-                    auto latestVersion =
-                        SemanticVersion::getLatest(versions.getBuffer(), versions.getCount());
-                    return findCompiler(compilers, matchVersion.type, latestVersion);
-                }
-            }
-        }
-    }
-
-    return nullptr;
-}
-
-/* static */ IDownstreamCompiler* DownstreamCompilerUtil::findClosestCompiler(
-    const DownstreamCompilerSet* set,
-    const DownstreamCompilerMatchVersion& matchVersion)
-{
-    List<IDownstreamCompiler*> compilers;
-    set->getCompilers(compilers);
-    return findClosestCompiler(compilers, matchVersion);
-}
-
 /* static */ void DownstreamCompilerUtil::updateDefault(
     DownstreamCompilerSet* set,
     SlangSourceLanguage sourceLanguage)
@@ -322,17 +181,9 @@ DownstreamCompilerMatchVersion DownstreamCompilerUtil::getCompiledVersion()
     case SLANG_SOURCE_LANGUAGE_CPP:
     case SLANG_SOURCE_LANGUAGE_C:
         {
-            // Find the compiler closest to the compiler this was compiled with
-            if (!compiler)
-            {
-                compiler = findClosestCompiler(set, getCompiledVersion());
-            }
-            break;
-        }
-    case SLANG_SOURCE_LANGUAGE_CUDA:
-        {
+            // The Clang compiler of `slang-llvm` is the only compiler of C and C++ that we have.
             DownstreamCompilerDesc desc;
-            desc.type = SLANG_PASS_THROUGH_NVRTC;
+            desc.type = SLANG_PASS_THROUGH_LLVM;
             compiler = findCompiler(set, MatchType::Newest, desc);
             break;
         }
@@ -354,18 +205,10 @@ DownstreamCompilerMatchVersion DownstreamCompilerUtil::getCompiledVersion()
 /* static */ void DownstreamCompilerUtil::setDefaultLocators(
     DownstreamCompilerLocatorFunc outFuncs[int(SLANG_PASS_THROUGH_COUNT_OF)])
 {
-    outFuncs[int(SLANG_PASS_THROUGH_VISUAL_STUDIO)] = &VisualStudioCompilerUtil::locateCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_CLANG)] = &GCCDownstreamCompilerUtil::locateClangCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_GCC)] = &GCCDownstreamCompilerUtil::locateGCCCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_NVRTC)] = &NVRTCDownstreamCompilerUtil::locateCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_DXC)] = &DXCDownstreamCompilerUtil::locateCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_FXC)] = &FXCDownstreamCompilerUtil::locateCompilers;
     outFuncs[int(SLANG_PASS_THROUGH_GLSLANG)] = &GlslangDownstreamCompilerUtil::locateCompilers;
     outFuncs[int(SLANG_PASS_THROUGH_SPIRV_OPT)] = &SpirvOptDownstreamCompilerUtil::locateCompilers;
     outFuncs[int(SLANG_PASS_THROUGH_LLVM)] = &LLVMDownstreamCompilerUtil::locateCompilers;
     outFuncs[int(SLANG_PASS_THROUGH_SPIRV_DIS)] = &SpirvDisDownstreamCompilerUtil::locateCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_METAL)] = &MetalDownstreamCompilerUtil::locateCompilers;
-    outFuncs[int(SLANG_PASS_THROUGH_TINT)] = &TintDownstreamCompilerUtil::locateCompilers;
 }
 
 static String _getParentPath(const String& path)
