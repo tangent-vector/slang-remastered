@@ -365,7 +365,6 @@ struct CompilerOptionSet
         return getBoolOption(CompilerOptionName::GLSLForceScalarLayout);
     }
 
-    bool shouldUseDXLayout() { return getBoolOption(CompilerOptionName::ForceDXLayout); }
 
     bool shouldUseCLayout() { return getBoolOption(CompilerOptionName::ForceCLayout); }
 

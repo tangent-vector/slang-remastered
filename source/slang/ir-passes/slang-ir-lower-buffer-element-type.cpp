@@ -2531,16 +2531,6 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
             return IRTypeLayoutRuleName::Natural;
     }
 
-    if (target->getOptionSet().shouldUseDXLayout())
-    {
-        if (as<IRUniformParameterGroupType>(bufferType))
-        {
-            return IRTypeLayoutRuleName::D3DConstantBuffer;
-        }
-        else
-            return IRTypeLayoutRuleName::Natural;
-    }
-
     // The default behavior is to use std140 for constant buffers and std430 for other buffers.
     switch (bufferType->getOp())
     {

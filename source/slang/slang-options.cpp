@@ -923,10 +923,10 @@ void initCommandOptions(CommandOptions& options)
          "Make data accessed through ConstantBuffer, ParameterBlock, StructuredBuffer, "
          "ByteAddressBuffer and general pointers follow the 'scalar' layout when targeting GLSL or "
          "SPIRV."},
-        {OptionKind::ForceDXLayout,
+        {OptionKind::REMOVED_ForceDXLayout,
          "-fvk-use-dx-layout",
          nullptr,
-         "Pack members using FXCs member packing rules when targeting GLSL or SPIRV."},
+         "[REMOVED] Pack members using FXCs member packing rules when targeting GLSL or SPIRV."},
         {OptionKind::ForceCLayout,
          "-fvk-use-c-layout",
          nullptr,
@@ -3732,11 +3732,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 getCurrentTarget()->optionSet.add(CompilerOptionName::GLSLForceScalarLayout, true);
                 break;
             }
-        case OptionKind::ForceDXLayout:
-            {
-                getCurrentTarget()->optionSet.add(CompilerOptionName::ForceDXLayout, true);
-                break;
-            }
         case OptionKind::ForceCLayout:
             {
                 getCurrentTarget()->optionSet.add(CompilerOptionName::ForceCLayout, true);
@@ -4412,6 +4407,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::REMOVED_EmitCPUViaLLVM:
         case OptionKind::REMOVED_EmitSpirvViaGLSL:
         case OptionKind::REMOVED_ExtractRepro:
+        case OptionKind::REMOVED_ForceDXLayout:
         case OptionKind::REMOVED_LoadRepro:
         case OptionKind::REMOVED_LoadReproDirectory:
         case OptionKind::REMOVED_Obfuscate:
@@ -4768,11 +4764,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         if (rawTarget.optionSet.shouldUseScalarLayout())
         {
             m_compileRequest->setTargetForceGLSLScalarBufferLayout(targetID, true);
-        }
-
-        if (rawTarget.optionSet.shouldUseDXLayout())
-        {
-            m_compileRequest->setTargetForceDXLayout(targetID, true);
         }
 
         if (rawTarget.optionSet.shouldUseCLayout())

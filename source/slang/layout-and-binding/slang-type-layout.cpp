@@ -611,12 +611,6 @@ struct HLSLConstantBufferLayoutRulesImpl : DefaultLayoutRulesImpl
     }
 };
 
-/// GLSL fvk-use-dx-layout for `ShaderResource`
-struct FXCShaderResourceLayoutRulesImpl : DefaultLayoutRulesImpl
-{
-    // Currently this FXC layout is equal to how we compute 'DefaultLayoutRulesImpl'
-};
-
 /* CPU layout requires that all sizes are a multiple of alignment.
  */
 struct CPULayoutRulesImpl : DefaultLayoutRulesImpl
@@ -1317,7 +1311,6 @@ struct CUDARayTracingLayoutRulesImpl : DefaultVaryingLayoutRulesImpl
 DefaultLayoutRulesImpl kDefaultLayoutRulesImpl;
 Std140LayoutRulesImpl kStd140LayoutRulesImpl;
 Std430LayoutRulesImpl kStd430LayoutRulesImpl;
-FXCShaderResourceLayoutRulesImpl kFXCShaderResourceLayoutRulesImpl;
 HLSLConstantBufferLayoutRulesImpl kHLSLConstantBufferLayoutRulesImpl;
 HLSLStructuredBufferLayoutRulesImpl kHLSLStructuredBufferLayoutRulesImpl;
 
@@ -1860,18 +1853,6 @@ LayoutRulesImpl kScalarLayoutRulesImpl_ = {
     &kGLSLObjectLayoutRulesImpl,
 };
 
-LayoutRulesImpl kFXCShaderResourceLayoutRulesFamilyImpl = {
-    &kGLSLLayoutRulesFamilyImpl,
-    &kFXCShaderResourceLayoutRulesImpl,
-    &kGLSLObjectLayoutRulesImpl,
-};
-
-LayoutRulesImpl kFXCConstantBufferLayoutRulesFamilyImpl = {
-    &kGLSLLayoutRulesFamilyImpl,
-    &kHLSLConstantBufferLayoutRulesImpl,
-    &kGLSLObjectLayoutRulesImpl,
-};
-
 LayoutRulesImpl kGLSLAnyValueLayoutRulesImpl_ = {
     &kGLSLLayoutRulesFamilyImpl,
     &kDefaultLayoutRulesImpl,
@@ -2065,8 +2046,6 @@ LayoutRulesImpl* GLSLLayoutRulesFamilyImpl::getConstantBufferRules(
         return &kScalarLayoutRulesImpl_;
     else if (compilerOptions.shouldUseCLayout())
         return &kCLayoutRulesImpl_;
-    else if (compilerOptions.shouldUseDXLayout())
-        return &kFXCConstantBufferLayoutRulesFamilyImpl;
     // When no global option is set, use the default for each layout type.
     if (auto cbufferType = as<ConstantBufferType>(containerType))
     {
@@ -2084,8 +2063,6 @@ LayoutRulesImpl* GLSLLayoutRulesFamilyImpl::getParameterBlockRules(
         return &kScalarLayoutRulesImpl_;
     else if (compilerOptions.shouldUseCLayout())
         return &kCLayoutRulesImpl_;
-    else if (compilerOptions.shouldUseDXLayout())
-        return &kFXCConstantBufferLayoutRulesFamilyImpl;
 
     return &kStd140LayoutRulesImpl_;
 }
@@ -2112,8 +2089,6 @@ LayoutRulesImpl* GLSLLayoutRulesFamilyImpl::getTextureBufferRules(
         return &kScalarLayoutRulesImpl_;
     else if (compilerOptions.shouldUseCLayout())
         return &kCLayoutRulesImpl_;
-    else if (compilerOptions.shouldUseDXLayout())
-        return &kFXCConstantBufferLayoutRulesFamilyImpl;
 
     return &kStd430LayoutRulesImpl_;
 }
@@ -2140,8 +2115,6 @@ LayoutRulesImpl* GLSLLayoutRulesFamilyImpl::getShaderStorageBufferRules(
         return &kScalarLayoutRulesImpl_;
     else if (compilerOptions.shouldUseCLayout())
         return &kCLayoutRulesImpl_;
-    else if (compilerOptions.shouldUseDXLayout())
-        return &kFXCShaderResourceLayoutRulesFamilyImpl;
 
     return &kStd430LayoutRulesImpl_;
 }
@@ -2168,8 +2141,6 @@ LayoutRulesImpl* GLSLLayoutRulesFamilyImpl::getStructuredBufferRules(
         return &kScalarLayoutRulesImpl_;
     else if (compilerOptions.shouldUseCLayout())
         return &kCLayoutRulesImpl_;
-    else if (compilerOptions.shouldUseDXLayout())
-        return &kFXCShaderResourceLayoutRulesFamilyImpl;
 
     return &kGLSLStructuredBufferLayoutRulesImpl_;
 }

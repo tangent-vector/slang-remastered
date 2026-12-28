@@ -284,7 +284,6 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
                 break;
             }
         case CompilerOptionName::GLSLForceScalarLayout:
-        case CompilerOptionName::ForceDXLayout:
         case CompilerOptionName::ForceCLayout:
         case CompilerOptionName::MatrixLayoutRow:
         case CompilerOptionName::MatrixLayoutColumn:

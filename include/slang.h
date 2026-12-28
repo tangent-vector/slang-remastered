@@ -1181,7 +1181,7 @@ typedef uint32_t SlangSizeT;
         UseUpToDateBinaryModule = 115, // bool, when set, will only load precompiled modules
                                        // if up-to-date with source. (API-only; no direct CLI flag)
         EmbedDownstreamIR = 116,       // bool
-        ForceDXLayout = 117,           // bool
+        REMOVED_ForceDXLayout = 117,
 
         REMOVED_EmitSpirvMethod = 118,
 
@@ -4339,12 +4339,11 @@ struct IGlobalSession : public ISlangUnknown
      *     `-o` paths, or else from a `-profile` that implies a target.
      *   - The target options given after a `-target`, in that target's `compilerOptionEntries`.
      *     Target options are `-profile`, `-capability`, `-fp-mode`, `-whole-program`,
-     *     `-embed-downstream-ir`, the layout options `-fvk-use-scalar-layout`, `-fvk-use-dx-layout`
-     *     and `-fvk-use-c-layout`, and the `-emit-spirv-*` and `-emit-cpu-*` options. The
-     *     profile's version is also stored in `TargetDesc::profile`. A stage that the profile
-     *     names (for example the compute stage of `cs_6_0`) is not kept, because entry points
-     *     supply their own stages. Each target's `compilerOptionEntries` also repeat the session
-     *     options other than `-X...`.
+     *     `-embed-downstream-ir`, and the layout options `-fvk-use-scalar-layout` and
+     *     `-fvk-use-c-layout`. The profile's version is also stored in `TargetDesc::profile`. A
+     *     stage that the profile names (for example the compute stage of `cs_6_0`) is not kept,
+     *     because entry points supply their own stages. Each target's `compilerOptionEntries` also
+     *     repeat the session options other than `-X...`.
      *   - Target options given before the first `-target`. With a single target, declared or
      *     inferred, they apply to it. With no target, they become session options for the targets
      *     added to the session, except that a `-profile` fails the call. With several targets

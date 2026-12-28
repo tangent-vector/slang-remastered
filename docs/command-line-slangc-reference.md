@@ -586,7 +586,7 @@ Make data accessed through ConstantBuffer, ParameterBlock, StructuredBuffer, Byt
 
 <a id="fvk-use-dx-layout"></a>
 ### -fvk-use-dx-layout
-Pack members using FXCs member packing rules when targeting GLSL or SPIRV. 
+\[REMOVED\] Pack members using FXCs member packing rules when targeting GLSL or SPIRV. 
 
 
 <a id="fvk-use-c-layout"></a>
