@@ -139,13 +139,8 @@ public:
     {
     }
 
-    CodeGenContext(
-        CodeGenContext* base,
-        CodeGenTarget targetFormat,
-        ExtensionTracker* extensionTracker = nullptr)
-        : m_shared(base->m_shared)
-        , m_targetFormat(targetFormat)
-        , m_extensionTracker(extensionTracker)
+    CodeGenContext(CodeGenContext* base, CodeGenTarget targetFormat)
+        : m_shared(base->m_shared), m_targetFormat(targetFormat)
     {
     }
 
@@ -157,8 +152,6 @@ public:
     EntryPointIndices const& getEntryPointIndices() { return m_shared->entryPointIndices; }
 
     CodeGenTarget getTargetFormat() { return m_targetFormat; }
-
-    ExtensionTracker* getExtensionTracker() { return m_extensionTracker; }
 
     TargetRequest* getTargetReq() { return getTargetProgram()->getTargetReq(); }
 
@@ -210,7 +203,6 @@ public:
     bool isSpecializationDisabled();
 
     bool shouldSkipSPIRVValidation();
-    bool shouldValidateWithDownstreamCompiler();
 
     //
 
@@ -219,10 +211,6 @@ public:
     SlangResult emitPrecompiledDownstreamIR(ComPtr<IArtifact>& outArtifact);
 
     void maybeDumpIntermediate(IArtifact* artifact);
-
-    // Used to cause instructions available in precompiled blobs to be
-    // removed between IR linking and target source generation.
-    bool removeAvailableInDownstreamIR = false;
 
     // Determines if program level compilation like getTargetCode() or getEntryPointCode()
     // should return a fully linked downstream program or just the glue SPIR-V/DXIL that
@@ -235,7 +223,6 @@ public:
 protected:
     CodeGenTarget m_targetFormat = CodeGenTarget::Unknown;
     Profile m_targetProfile;
-    ExtensionTracker* m_extensionTracker = nullptr;
 
     // To improve the performance of our backend, we will try to avoid running
     // passes related to features not used in the user code.
@@ -254,45 +241,6 @@ protected:
 
     void _dumpIntermediate(IArtifact* artifact);
     void _dumpIntermediate(const ArtifactDesc& desc, void const* data, size_t size);
-
-    /* Emits entry point source. Uses 'targetFormat' to determine the target (not targetReq) */
-    SlangResult emitEntryPointsSource(ComPtr<IArtifact>& outArtifact);
-
-    SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
-
-    /* The source code that a downstream compiler compiles, with what the code that produced it
-    knows about it. The source is the code that Slang emitted. `extensionTracker` holds what the
-    emitter learned about the code, such as the CUDA shader model that it needs. */
-    struct DownstreamCompileInput
-    {
-        ComPtr<IArtifact> artifact;
-        SourceLanguage language = SourceLanguage::Unknown;
-        RefPtr<ExtensionTracker> extensionTracker;
-    };
-
-    /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target
-    format. */
-    SlangResult findDownstreamCompiler(
-        CodeGenTarget sourceTarget,
-        PassThroughMode& outCompilerType,
-        IDownstreamCompiler*& outCompiler);
-
-    /* Compiles `input` to the target format with `compiler`. It does not emit source code. */
-    SlangResult compileSourceWithDownstream(
-        const DownstreamCompileInput& input,
-        PassThroughMode compilerType,
-        IDownstreamCompiler* compiler,
-        ComPtr<IArtifact>& outArtifact);
-
-    /* Gets the source code for the downstream compiler, and compiles it to the target format. */
-    SlangResult emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& outArtifact);
-
-    /* Compiles `emittedSource`, which was emitted with `emittedSourceTracker` for `sourceTarget`,
-    with the downstream compiler of the target, and discards the result. */
-    SlangResult validateEmittedSourceWithDownstream(
-        CodeGenTarget sourceTarget,
-        IArtifact* emittedSource,
-        ExtensionTracker* emittedSourceTracker);
 
     SlangResult _emitEntryPoints(ComPtr<IArtifact>& outArtifact);
 

@@ -1,13 +1,12 @@
 # Emission
 
 Emission produces target code from the program representations prepared by the compiler.
-It provides concrete emitters for textual languages and binary forms, together with shared services for writing code, expanding intrinsic definitions, and recording required target extensions.
+It provides the emitters for SPIR-V and for LLVM, together with shared services for writing code and recording required target extensions.
 
 ## Concepts
 
 A _target emitter_ translates the representation accepted by that emitter into the requested output form.
 A _source writer_ manages emitted text and its mapping to input source locations.
-An _intrinsic expansion_ supplies target code for an operation using its target-specific definition.
 The [IR design](../../../docs/design/ir.md) describes the principal program representation consumed by target emitters.
 
 ## Dependencies
@@ -22,8 +21,8 @@ The [IR design](../../../docs/design/ir.md) describes the principal program repr
 
 ## Decomposition and Ownership
 
-The `slang-emit-*` files in this directory implement the concrete emitters and their shared support, including base emitters, precedence, and source writing.
-`slang-intrinsic-expand.*` and `slang-extension-tracker.*` provide intrinsic expansion and target-extension tracking used by those emitters.
+The `slang-emit-*` files in this directory implement the concrete emitters and their shared support, including the base emitter and source writing.
+`slang-extension-tracker.*` provides the tracking of target extensions that the legalization of entry points for SPIR-V uses.
 `slang-ir-spirv-snippet.*` parses and represents the embedded SPIR-V intrinsic templates used by SPIR-V emission.
 `slang-lookup-spirv.h` declares lookup of SPIR-V extended-instruction names and includes shared SPIR-V definitions.
 The parser and semantic checker also use that header; its location here preserves an existing coupling between recognition of SPIR-V operations and their emission.

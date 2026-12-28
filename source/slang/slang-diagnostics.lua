@@ -569,12 +569,6 @@ err("cannot-access-as-blob", 98, "cannot access as a blob")
 
 err("failed-to-load-downstream-compiler", 100, "failed to load downstream compiler '~compiler'")
 
-err(
-    "downstream-compiler-doesnt-support-whole-program-compilation",
-    101,
-    "downstream compiler '~compiler' doesn't support whole program compilation"
-)
-
 standalone_note("downstream-compile-time", 102, "downstream compile time: ~time")
 
 standalone_note("performance-benchmark-result", 103, "compiler performance benchmark:\\n~benchmarkOutput")
@@ -6544,13 +6538,6 @@ err(
 )
 
 err(
-    "compiler-not-defined-for-transition",
-    52006,
-    "compiler not defined for transition",
-    span { loc = "location", message = "compiler not defined for transition '~sourceTarget' to '~destTarget'." }
-)
-
-err(
     "dynamic-dispatch-on-specialize-only-interface",
     52008,
     "dynamic dispatch on specialize-only type",
@@ -6576,12 +6563,6 @@ err(
     52012,
     "ref accessor incompatible with dynamic dispatch",
     span { loc = "location", message = "'ref' accessor returning type '~valueType:Type' is incompatible with dynamic dispatch because interface types require AnyValue marshalling." }
-)
-
-err(
-    "validate-with-downstream-compiler-unsupported-target",
-    52015,
-    "'-validate-with-downstream-compiler' cannot be used with target '~target', because no downstream compiler or validator is defined for this target"
 )
 
 warning(
@@ -6732,20 +6713,6 @@ fatal(
 )
 
 err(
-    "unsupported-coop-mat-element-type-for-hlsl",
-    55208,
-    "unsupported cooperative matrix element type for HLSL",
-    span { loc = "location", message = "element type '~typeName' is not supported for cooperative matrix in HLSL." }
-)
-
-err(
-    "unsupported-coop-mat-scope-for-hlsl",
-    55209,
-    "unsupported cooperative matrix scope for HLSL",
-    span { loc = "location", message = "memory scope value '~scopeVal:int' is not supported for cooperative matrix in HLSL." }
-)
-
-err(
     "abort-format-must-be-string-literal",
     55210,
     "abort format string must be a string literal",
@@ -6813,13 +6780,6 @@ err(
     56004,
     "opaque type in local variable is not supported for Khronos targets",
     span { loc = "location", message = "a resource or other opaque-typed value ('~type:IRInst') cannot be placed in a function-local variable for Khronos targets (SPIR-V/GLSL) or WGSL; this usually comes from selecting a resource with control flow (e.g. a '?:' or 'if'/'else') or returning one from a function" }
-)
-
-warning(
-    "precise-qualifier-unsupported-on-target",
-    56005,
-    "'precise' qualifier is not supported on target '~target' and will be ignored; Slang does not currently preserve it in generated code, so the value may be optimized with fused/contracted arithmetic",
-    span { loc = "location" }
 )
 
 err(
@@ -6954,31 +6914,10 @@ err(
 )
 
 err(
-    "int16-not-supported-in-wgsl",
-    56103,
-    "16-bit integers not supported in WGSL",
-    span { loc = "location", message = "16-bit integer type '~typeName' is not supported by the WGSL backend." }
-)
-
-err(
     "assign-to-ref-not-supported",
     56104,
     "mesh output must be assigned as whole struct",
     span { loc = "location", message = "whole struct must be assiged to mesh output at once for Metal target." }
-)
-
-err(
-    "array-of-resource-type-not-supported-in-wgsl",
-    56105,
-    "array of resource types not supported in WGSL",
-    span { loc = "location", message = "arrays of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer') are not supported in WGSL." }
-)
-
-err(
-    "storage-texture-access-mode-not-supported-in-wgsl",
-    56106,
-    "texture format '~format' does not support '~accessMode' access for storage textures in WGSL",
-    span { loc = "location" }  -- No span message: source location is not available at emit time
 )
 
 warning(
@@ -7221,13 +7160,6 @@ internal(
 
 -- 40100 - Entry point renaming warning
 
-warning(
-    "main-entry-point-renamed",
-    40100,
-    "entry point '~oldName' has been renamed to '~newName'",
-    span { loc = "location" }
-)
-
 --
 -- Ray tracing (40000-40001)
 --
@@ -7249,27 +7181,6 @@ err(
 --
 -- Cooperative Matrix (50000, 51701)
 --
-
-err(
-    "cooperative-matrix-unsupported-element-type",
-    50000,
-    "unsupported element type for cooperative matrix",
-    span { loc = "location", message = "Element type '~elementType' is not supported for matrix '~matrixUse'." }
-)
-
-err(
-    "cooperative-matrix-invalid-shape",
-    50001,
-    "invalid shape for cooperative matrix",
-    span { loc = "location", message = "Invalid shape ['~rowCount', '~colCount'] for cooperative matrix '~matrixUse'." }
-)
-
-err(
-    "cooperative-matrix-invalid-mma-type-combination",
-    50002,
-    "invalid type combination for cooperative matrix multiply-add",
-    span { loc = "location", message = "Invalid (A, B, C, D) element-type combination for cooperative matrix multiply-add: A='~aType', B='~bType', C='~cType', D='~dType'. The CUDA backend requires A and B to share the same element type and the accumulator family to match the input family (half -> half/float, bfloat16 -> float, int8/uint8 -> int, FloatE4M3/FloatE5M2 -> half/float)." }
-)
 
 fatal(
     "cooperative-matrix-unsupported-capture",

@@ -2001,7 +2001,7 @@ static SlangResult _innerMain(
 
         // Force target code generation so the emit pipeline is exercised.
         // compileWithLayout only links the program; without this call the
-        // backend emit code (slang-emit-hlsl, slang-emit-spirv, etc.) would
+        // backend emit code (slang-emit-spirv, etc.) would
         // never run and would not appear in coverage data.
         //
         // This is best-effort: some configurations (incomplete libraries,

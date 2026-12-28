@@ -15,16 +15,9 @@
 #include "slang-rich-diagnostics.h"
 #include "slang/ast/slang-syntax.h"
 #include "slang/ast/slang-visitor.h"
-#include "slang/emission/slang-emit-c-like.h"
-#include "slang/emission/slang-emit-cpp.h"
-#include "slang/emission/slang-emit-cuda.h"
-#include "slang/emission/slang-emit-glsl.h"
-#include "slang/emission/slang-emit-hlsl.h"
 #include "slang/emission/slang-emit-llvm.h"
-#include "slang/emission/slang-emit-metal.h"
 #include "slang/emission/slang-emit-source-writer.h"
-#include "slang/emission/slang-emit-torch.h"
-#include "slang/emission/slang-emit-wgsl.h"
+#include "slang/emission/slang-extension-tracker.h"
 #include "slang/ir-passes/slang-check-out-of-bound-access.h"
 #include "slang/ir-passes/slang-ir-any-value-inference.h"
 #include "slang/ir-passes/slang-ir-any-value-marshalling.h"
@@ -153,8 +146,6 @@
 #include "slang/lower-to-ir/slang-lower-to-ir.h"
 
 #include <limits>
-Slang::String get_slang_cpp_host_prelude();
-Slang::String get_slang_torch_prelude();
 
 namespace Slang
 {
@@ -403,8 +394,6 @@ struct LinkingAndOptimizationOptions
     // The target can emit a global constant's initializer. If it is false, global
     // constants are inlined. Set it with `canTargetEmitGlobalInitializers`.
     bool targetCanEmitGlobalInitializer = true;
-
-    CLikeSourceEmitter* sourceEmitter = nullptr;
 };
 
 // Return true if the target can emit a global constant's initializer. It returns false for:
@@ -1838,11 +1827,6 @@ Result linkAndOptimizeIR(
 
     SLANG_PASS(detectUninitializedResources, sink);
 
-    if (codeGenContext->removeAvailableInDownstreamIR)
-    {
-        SLANG_PASS(removeAvailableInDownstreamModuleDecorations, target);
-    }
-
     if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
     {
         SLANG_PASS(checkForRecursiveTypes, sink);
@@ -2555,17 +2539,13 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::SPIRVAssembly:
         {
             ShaderExtensionTracker glslExtensionTracker;
-            ShaderExtensionTracker* glslExtensionTrackerPtr =
-                options.sourceEmitter
-                    ? as<ShaderExtensionTracker>(options.sourceEmitter->getExtensionTracker())
-                    : &glslExtensionTracker;
 
             SLANG_PASS(
                 legalizeEntryPointsForGLSL,
                 session,
                 irEntryPoints,
                 codeGenContext,
-                glslExtensionTrackerPtr);
+                &glslExtensionTracker);
 
             // GLSL and SPIR-V both require an integer `switch` selector; a `switch` on a
             // `bool` reaches here unchanged, so rewrite it to an integer switch.
@@ -3175,258 +3155,6 @@ Result linkAndOptimizeIR(
     return sink->getErrorCount() == 0 ? SLANG_OK : SLANG_FAIL;
 
 #undef SLANG_PASS
-}
-
-SlangResult CodeGenContext::emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact)
-{
-    SLANG_PROFILE;
-
-    outArtifact.setNull();
-
-    auto session = getSession();
-    auto sink = getSink();
-    auto sourceManager = getSourceManager();
-    auto target = getTargetFormat();
-    auto targetRequest = getTargetReq();
-    auto targetProgram = getTargetProgram();
-
-    auto lineDirectiveMode = targetProgram->getOptionSet().getLineDirectiveMode();
-    // We will generally use C-style line directives in order to give the user good
-    // source locations on error messages from downstream compilers, but there are
-    // a few exceptions.
-    if (lineDirectiveMode == LineDirectiveMode::Default)
-    {
-
-        switch (targetRequest->getTarget())
-        {
-
-        case CodeGenTarget::GLSL:
-            // We want to maximize compatibility with downstream tools.
-            lineDirectiveMode = LineDirectiveMode::GLSL;
-            break;
-
-        case CodeGenTarget::WGSLSPIRVAssembly:
-        case CodeGenTarget::WGSLSPIRV:
-        case CodeGenTarget::WGSL:
-            // WGSL doesn't support line directives.
-            // See https://github.com/gpuweb/gpuweb/issues/606.
-            lineDirectiveMode = LineDirectiveMode::None;
-            break;
-        }
-    }
-
-    ComPtr<IBoxValue<SourceMap>> sourceMap;
-
-    // If SourceMap is enabled, we create one and associate it with the sourceWriter
-    if (lineDirectiveMode == LineDirectiveMode::SourceMap)
-    {
-        sourceMap = new BoxValue<SourceMap>;
-    }
-
-    SourceWriter sourceWriter(sourceManager, lineDirectiveMode, sourceMap);
-
-    CLikeSourceEmitter::Desc desc;
-
-    desc.codeGenContext = this;
-
-    if (getEntryPointCount() == 1)
-    {
-        auto entryPoint = getEntryPoint(getSingleEntryPointIndex());
-        desc.entryPointStage = entryPoint->getStage();
-        desc.effectiveProfile = getEffectiveProfile(entryPoint, targetRequest);
-    }
-    else
-    {
-        desc.entryPointStage = Stage::Unknown;
-        desc.effectiveProfile =
-            getEffectiveTargetProfile(targetRequest, targetProgram->getOptionSet());
-    }
-    desc.sourceWriter = &sourceWriter;
-
-    // Define here, because must be in scope longer than the sourceEmitter, as sourceEmitter might
-    // reference items in the linkedIR module
-    LinkedIR linkedIR;
-
-    RefPtr<CLikeSourceEmitter> sourceEmitter;
-    SourceLanguage sourceLanguage = CLikeSourceEmitter::getSourceLanguage(target);
-
-    switch (target)
-    {
-    default:
-        switch (sourceLanguage)
-        {
-        case SourceLanguage::CPP:
-            {
-                sourceEmitter = new CPPSourceEmitter(desc);
-                break;
-            }
-        case SourceLanguage::GLSL:
-            {
-                sourceEmitter = new GLSLSourceEmitter(desc);
-                break;
-            }
-        case SourceLanguage::HLSL:
-            {
-                sourceEmitter = new HLSLSourceEmitter(desc);
-                break;
-            }
-        case SourceLanguage::CUDA:
-            {
-                sourceEmitter = new CUDASourceEmitter(desc);
-                break;
-            }
-        case SourceLanguage::Metal:
-            {
-                sourceEmitter = new MetalSourceEmitter(desc);
-                break;
-            }
-        case SourceLanguage::WGSL:
-            {
-                sourceEmitter = new WGSLSourceEmitter(desc);
-                break;
-            }
-        default:
-            break;
-        }
-        break;
-    case CodeGenTarget::PyTorchCppBinding:
-        sourceEmitter = new TorchCppSourceEmitter(desc);
-        break;
-    }
-
-    if (!sourceEmitter)
-    {
-        sink->diagnose(Diagnostics::UnableToGenerateCodeForTarget{
-            .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target))});
-        return SLANG_FAIL;
-    }
-
-    SLANG_RETURN_ON_FAIL(sourceEmitter->init());
-
-    ComPtr<IArtifactPostEmitMetadata> metadata;
-    {
-        LinkingAndOptimizationOptions linkingAndOptimizationOptions;
-
-        linkingAndOptimizationOptions.sourceEmitter = sourceEmitter;
-        linkingAndOptimizationOptions.targetCanEmitGlobalInitializer =
-            canTargetEmitGlobalInitializers(this);
-
-        switch (sourceLanguage)
-        {
-        default:
-            break;
-
-        case SourceLanguage::CPP:
-        case SourceLanguage::C:
-        case SourceLanguage::CUDA:
-            linkingAndOptimizationOptions.shouldLegalizeExistentialAndResourceTypes = false;
-            break;
-        }
-
-        SLANG_RETURN_ON_FAIL(linkAndOptimizeIR(this, linkingAndOptimizationOptions, linkedIR));
-
-        auto irModule = linkedIR.module;
-
-        // Perform final simplifications to help emit logic to generate more compact code.
-        simplifyForEmit(irModule, targetRequest);
-
-        metadata = linkedIR.metadata;
-
-        // After all of the required optimization and legalization
-        // passes have been performed, we can emit target code from
-        // the IR module.
-        //
-        const Index errorCountBeforeEmit = sink->getErrorCount();
-        sourceEmitter->emitModule(irModule, sink);
-        if (sink->getErrorCount() > errorCountBeforeEmit)
-            return SLANG_FAIL;
-    }
-
-    String code = sourceWriter.getContent();
-    sourceWriter.clearContent();
-
-    // Now that we've emitted the code for all the declarations in the file,
-    // it is time to stitch together the final output.
-
-    // There may be global-scope modifiers that we should emit now
-    // Supress emitting line directives when emitting preprocessor directives since
-    // these preprocessor directives may be required to appear in the first line
-    // of the output. An example is that the "#version" line in a GLSL source must
-    // appear before anything else.
-    sourceWriter.supressLineDirective();
-
-    // When emitting front matter we can emit the target-language-specific directives
-    // needed to get the default matrix layout to match what was requested
-    // for the given target.
-    //
-    // Note: we do not rely on the defaults for the target language,
-    // because a user could take the HLSL/GLSL generated by Slang and pass
-    // it to another compiler with non-default options specified on
-    // the command line, leading to all kinds of trouble.
-    //
-    // TODO: We need an approach to "global" layout directives that will work
-    // in the presence of multiple modules. If modules A and B were each
-    // compiled with different assumptions about how layout is performed,
-    // then types/variables defined in those modules should be emitted in
-    // a way that is consistent with that layout...
-
-    // Emit any front matter
-    sourceEmitter->emitFrontMatter(targetRequest);
-
-    switch (target)
-    {
-    case CodeGenTarget::PyTorchCppBinding:
-        sourceWriter.emit(get_slang_torch_prelude());
-        break;
-    default:
-        if (isHeterogeneousTarget(target))
-        {
-            sourceWriter.emit(get_slang_cpp_host_prelude());
-        }
-        else
-        {
-            // Get the prelude
-            String prelude = session->getPreludeForLanguage(sourceLanguage);
-            sourceWriter.emit(prelude);
-        }
-        break;
-    }
-
-    // Emit anything that goes before the contents of the code generated for the module
-    sourceEmitter->emitPreModule();
-
-    sourceWriter.resumeLineDirective();
-
-    // Get the content built so far from the front matter/prelude/preModule
-    // By getting in this way, the content is no longer referenced by the sourceWriter.
-    String finalResult = sourceWriter.getContentAndClear();
-
-    // Append the modules output code
-    finalResult.append(code);
-
-    finalResult.append(sourceWriter.getContentAndClear());
-
-    // Write out the result
-
-    auto artifact = ArtifactUtil::createArtifactForCompileTarget(asExternal(target));
-    artifact->addRepresentationUnknown(StringBlob::moveCreate(finalResult));
-
-    ArtifactUtil::addAssociated(artifact, metadata);
-
-    if (sourceMap)
-    {
-        auto sourceMapArtifact = ArtifactUtil::createArtifact(ArtifactDesc::make(
-            ArtifactKind::Json,
-            ArtifactPayload::SourceMap,
-            ArtifactStyle::None));
-
-        sourceMapArtifact->addRepresentation(sourceMap);
-
-        artifact->addAssociated(sourceMapArtifact);
-    }
-
-    outArtifact.swap(artifact);
-    return SLANG_OK;
 }
 
 SlangResult emitSPIRVFromIR(
