@@ -246,14 +246,6 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
                           toSlice("latest"));
             }
             break;
-        case CompilerOptionName::PassThrough:
-            for (auto v : option.value)
-            {
-                if (v.intValue != SLANG_PASS_THROUGH_NONE)
-                    sb << " " << name << " "
-                       << TypeTextUtil::getPassThroughName((SlangPassThrough)v.intValue);
-            }
-            break;
         case CompilerOptionName::TypeConformance:
         case CompilerOptionName::LLVMTargetTriple:
         case CompilerOptionName::LLVMCPU:

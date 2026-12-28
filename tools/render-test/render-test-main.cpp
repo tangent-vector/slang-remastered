@@ -1837,7 +1837,6 @@ static SlangResult _innerMain(
     input.target = SLANG_TARGET_NONE;
 
     SlangSourceLanguage nativeLanguage = SLANG_SOURCE_LANGUAGE_UNKNOWN;
-    SlangPassThrough slangPassThrough = SLANG_PASS_THROUGH_NONE;
     char const* profileName = "";
     switch (options.deviceType)
     {
@@ -1845,7 +1844,6 @@ static SlangResult _innerMain(
         input.target = SLANG_DXBC;
         input.profile = "sm_5_0";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_HLSL;
-        slangPassThrough = SLANG_PASS_THROUGH_FXC;
 
         break;
 
@@ -1853,13 +1851,11 @@ static SlangResult _innerMain(
         input.target = SLANG_DXIL;
         input.profile = "sm_6_5";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_HLSL;
-        slangPassThrough = SLANG_PASS_THROUGH_DXC;
 
         if (options.useDXBC)
         {
             input.target = SLANG_DXBC;
             input.profile = "sm_5_0";
-            slangPassThrough = SLANG_PASS_THROUGH_FXC;
         }
         break;
 
@@ -1867,13 +1863,11 @@ static SlangResult _innerMain(
         input.target = SLANG_SPIRV;
         input.profile = "";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_GLSL;
-        slangPassThrough = SLANG_PASS_THROUGH_GLSLANG;
         break;
     case DeviceType::Metal:
         input.target = SLANG_METAL_LIB;
         input.profile = "";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_METAL;
-        slangPassThrough = SLANG_PASS_THROUGH_METAL;
         break;
     case DeviceType::CPU:
         input.target = SLANG_SHADER_HOST_CALLABLE;
@@ -1881,25 +1875,21 @@ static SlangResult _innerMain(
         if (options.useLLVMDirectly)
         {
             nativeLanguage = SLANG_SOURCE_LANGUAGE_LLVM;
-            slangPassThrough = SLANG_PASS_THROUGH_NONE;
         }
         else
         {
             nativeLanguage = SLANG_SOURCE_LANGUAGE_CPP;
-            slangPassThrough = SLANG_PASS_THROUGH_GENERIC_C_CPP;
         }
         break;
     case DeviceType::CUDA:
         input.target = SLANG_PTX;
         input.profile = "";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_CUDA;
-        slangPassThrough = SLANG_PASS_THROUGH_NVRTC;
         break;
     case DeviceType::WGPU:
         input.target = SLANG_WGSL;
         input.profile = "";
         nativeLanguage = SLANG_SOURCE_LANGUAGE_WGSL;
-        slangPassThrough = SLANG_PASS_THROUGH_NONE;
         break;
 
     default:
@@ -1911,12 +1901,10 @@ static SlangResult _innerMain(
     {
     case Options::InputLanguageID::Slang:
         input.sourceLanguage = SLANG_SOURCE_LANGUAGE_SLANG;
-        input.passThrough = SLANG_PASS_THROUGH_NONE;
         break;
 
     case Options::InputLanguageID::Native:
         input.sourceLanguage = nativeLanguage;
-        input.passThrough = slangPassThrough;
         break;
 
     default:
@@ -1926,12 +1914,6 @@ static SlangResult _innerMain(
     if (options.sourceLanguage != SLANG_SOURCE_LANGUAGE_UNKNOWN)
     {
         input.sourceLanguage = options.sourceLanguage;
-
-        if (input.sourceLanguage == SLANG_SOURCE_LANGUAGE_C ||
-            input.sourceLanguage == SLANG_SOURCE_LANGUAGE_CPP)
-        {
-            input.passThrough = SLANG_PASS_THROUGH_GENERIC_C_CPP;
-        }
     }
 
     // Use the profile name set on options if set
@@ -2012,7 +1994,6 @@ static SlangResult _innerMain(
         default:
             break;
         }
-        input.passThrough = SLANG_PASS_THROUGH_NONE;
 
         ShaderCompilerUtil::OutputAndLayout output;
         SLANG_RETURN_ON_FAIL(

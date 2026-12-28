@@ -35,15 +35,6 @@ RefPtr<EntryPoint> EntryPoint::create(
     return entryPoint;
 }
 
-RefPtr<EntryPoint> EntryPoint::createDummyForPassThrough(
-    Linkage* linkage,
-    Name* name,
-    Profile profile)
-{
-    RefPtr<EntryPoint> entryPoint = new EntryPoint(linkage, name, profile, DeclRef<FuncDecl>());
-    return entryPoint;
-}
-
 RefPtr<EntryPoint> EntryPoint::createDummyForDeserialize(
     Linkage* linkage,
     Name* name,

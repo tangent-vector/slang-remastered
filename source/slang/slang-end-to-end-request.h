@@ -110,8 +110,6 @@ public:
         SLANG_OVERRIDE;
     virtual SLANG_NO_THROW void SLANG_MCALL setOutputContainerFormat(SlangContainerFormat format)
         SLANG_OVERRIDE;
-    virtual SLANG_NO_THROW void SLANG_MCALL setPassThrough(SlangPassThrough passThrough)
-        SLANG_OVERRIDE;
     virtual SLANG_NO_THROW void SLANG_MCALL
     setDiagnosticCallback(SlangDiagnosticCallback callback, void const* userData) SLANG_OVERRIDE;
     virtual SLANG_NO_THROW void SLANG_MCALL
@@ -268,9 +266,6 @@ public:
 
     // Path to output container to
     String m_containerOutputPath;
-
-    // Should we just pass the input to another compiler?
-    PassThroughMode m_passThrough = PassThroughMode::None;
 
     /// If output should be source embedded, define the style of the embedding
     SourceEmbedUtil::Style m_sourceEmbedStyle = SourceEmbedUtil::Style::None;

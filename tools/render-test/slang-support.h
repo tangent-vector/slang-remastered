@@ -193,7 +193,6 @@ struct ShaderCompilerUtil
     {
         SlangCompileTarget target;
         SlangSourceLanguage sourceLanguage;
-        SlangPassThrough passThrough;
         Slang::String profile;
     };
 

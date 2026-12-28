@@ -797,9 +797,7 @@ Pass arguments to downstream [&lt;compiler&gt;](#compiler). Just [-X&lt;compiler
 
 **-pass-through &lt;[compiler](#compiler)&gt;**
 
-Pass the input through mostly unmodified to the existing compiler [&lt;compiler&gt;](#compiler). 
-
-These are intended for debugging/testing purposes, when you want to be able to see what these existing compilers do with the "same" input and options 
+\[REMOVED\] Pass the input through mostly unmodified to the existing compiler [&lt;compiler&gt;](#compiler). 
 
 
 

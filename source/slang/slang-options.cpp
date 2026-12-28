@@ -1129,13 +1129,10 @@ void initCommandOptions(CommandOptions& options)
          "Pass arguments to downstream <compiler>. Just -X<compiler> passes just the next argument "
          "to the downstream compiler. -X<compiler>... options -X. will pass *all* of the options "
          "inbetween the opening -X and -X. to the downstream compiler."},
-        {OptionKind::PassThrough,
+        {OptionKind::REMOVED_PassThrough,
          "-pass-through",
          "-pass-through <compiler>",
-         "Pass the input through mostly unmodified to the "
-         "existing compiler <compiler>.\n"
-         "These are intended for debugging/testing purposes, when you want to be able to see what "
-         "these existing compilers do with the \"same\" input and options"},
+         "[REMOVED] Pass the input through mostly unmodified to the existing compiler <compiler>."},
     };
 
     _addOptions(makeConstArrayView(downstreamOpts), options);
@@ -2230,23 +2227,6 @@ void OptionsParser::setFloatingPointMode(RawTarget* rawTarget, FloatingPointMode
     rawTarget->optionSet.set(CompilerOptionName::FloatingPointMode, mode);
 }
 
-/* static */ bool OptionsParser::_passThroughRequiresStage(PassThroughMode passThrough)
-{
-    switch (passThrough)
-    {
-    case PassThroughMode::Glslang:
-    case PassThroughMode::Dxc:
-    case PassThroughMode::Fxc:
-        {
-            return true;
-        }
-    default:
-        {
-            return false;
-        }
-    }
-}
-
 SlangResult OptionsParser::_dumpDiagnostics(Severity originalSeverity)
 {
     // Get the diagnostics and dump them
@@ -2879,23 +2859,6 @@ SlangResult OptionsParser::_resolveEntryPoints()
                     .entryPoint = rawEntryPoint.name,
                     .specifiedStage = getStageName(rawEntryPoint.stage),
                     .impliedStage = getStageName(rawTranslationUnit.impliedStage)});
-            }
-        }
-    }
-
-    // If the user is requesting code generation via pass-through,
-    // then any entry points they specify need to have a stage set,
-    // because fxc/dxc/glslang don't have a facility for taking
-    // a named entry point and pulling its stage from an attribute.
-    //
-    if (_passThroughRequiresStage(m_requestImpl->m_passThrough))
-    {
-        for (auto& rawEntryPoint : m_rawEntryPoints)
-        {
-            if (rawEntryPoint.stage == Stage::Unknown)
-            {
-                m_sink->diagnose(Diagnostics::NoStageSpecifiedInPassThroughMode{
-                    .entryPoint = rawEntryPoint.name});
             }
         }
     }
@@ -3876,24 +3839,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.add(CompilerOptionName::Language, (int)sourceLanguage);
                 break;
             }
-        case OptionKind::PassThrough:
-            {
-                CommandLineArg name;
-                SLANG_RETURN_ON_FAIL(m_reader.expectArg(name));
-
-                SlangPassThrough passThrough = SLANG_PASS_THROUGH_NONE;
-                if (SLANG_FAILED(
-                        TypeTextUtil::findPassThrough(name.value.getUnownedSlice(), passThrough)))
-                {
-                    m_sink->diagnose(Diagnostics::UnknownPassThroughTarget{
-                        .target = name.value,
-                        .location = name.loc});
-                    return SLANG_FAIL;
-                }
-
-                m_compileRequest->setPassThrough(passThrough);
-                break;
-            }
         case OptionKind::MacroDefine:
             {
                 // The value to be defined might be part of the same option, as in:
@@ -4507,6 +4452,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::REMOVED_LoadRepro:
         case OptionKind::REMOVED_LoadReproDirectory:
         case OptionKind::REMOVED_Obfuscate:
+        case OptionKind::REMOVED_PassThrough:
         case OptionKind::REMOVED_ReproFallbackDirectory:
         case OptionKind::REMOVED_ReproFileSystem:
         case OptionKind::REMOVED_SerialIR:

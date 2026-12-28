@@ -165,7 +165,6 @@ jobs:
           # Build common slang-test arguments
           slang_test_args=(
             "-expected-failure-list" "tests/expected-failure-github.txt"
-            "-skip-reference-image-generation"
             "-show-adapter-info"
             "-enable-debug-layers" "$enable_debug_layers"
           )

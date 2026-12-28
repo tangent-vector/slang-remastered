@@ -161,9 +161,6 @@ extern "C"
         SlangCompileRequest* request,
         SlangContainerFormat format);
 
-    /*! @see slang::ICompileRequest::setPassThrough */
-    SLANG_API void spSetPassThrough(SlangCompileRequest* request, SlangPassThrough passThrough);
-
     /*! @see slang::ICompileRequest::setDiagnosticCallback */
     SLANG_API void spSetDiagnosticCallback(
         SlangCompileRequest* request,
@@ -1166,8 +1163,6 @@ struct ICompileRequest : public ISlangUnknown
     */
     virtual SLANG_NO_THROW void SLANG_MCALL
     setOutputContainerFormat(SlangContainerFormat format) = 0;
-
-    virtual SLANG_NO_THROW void SLANG_MCALL setPassThrough(SlangPassThrough passThrough) = 0;
 
 
     virtual SLANG_NO_THROW void SLANG_MCALL

@@ -85,8 +85,6 @@ static bool _isSubCommand(const char* arg)
         "-disable-non-essential-validations\n"
         "                                 to the tests\n"
         "  -show-adapter-info             Show detailed adapter information\n"
-        "  -generate-hlsl-baselines       Generate HLSL test baselines\n"
-        "  -skip-reference-image-generation Skip generating reference images for render tests\n"
         "  -expected-failure-list <file>  Specify file containing expected failures\n"
         "  -include-list <file>           Specify file containing tests to run (path prefixes)\n"
         "  -exclude-list <file>           Specify file with tests to exclude (path prefixes)\n"
@@ -336,10 +334,6 @@ static bool _parseBoolOperand(const char* value)
         else if (strcmp(arg, "-verbose-paths") == 0)
         {
             optionsOut->verbosePaths = true;
-        }
-        else if (strcmp(arg, "-generate-hlsl-baselines") == 0)
-        {
-            optionsOut->generateHLSLBaselines = true;
         }
         else if (strcmp(arg, "-shuffle-tests") == 0)
         {
@@ -684,10 +678,6 @@ static bool _parseBoolOperand(const char* value)
         else if (strcmp(arg, "-show-adapter-info") == 0)
         {
             optionsOut->showAdapterInfo = true;
-        }
-        else if (strcmp(arg, "-skip-reference-image-generation") == 0)
-        {
-            optionsOut->skipReferenceImageGeneration = true;
         }
         else if (strcmp(arg, "-enable-debug-layers") == 0)
         {

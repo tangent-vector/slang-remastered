@@ -261,12 +261,6 @@ public:
     List<SourceFile*> const& getFileDependencies()
         SLANG_OVERRIDE; // { return getModule()->getFileDependencies(); }
 
-    /// Create a dummy `EntryPoint` that is only usable for pass-through compilation.
-    static RefPtr<EntryPoint> createDummyForPassThrough(
-        Linkage* linkage,
-        Name* name,
-        Profile profile);
-
     /// Create a dummy `EntryPoint` that stands in for a serialized entry point
     static RefPtr<EntryPoint> createDummyForDeserialize(
         Linkage* linkage,

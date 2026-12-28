@@ -68,12 +68,6 @@ struct Options
     // Use verbose paths
     bool verbosePaths = false;
 
-    // force generation of baselines for HLSL tests
-    bool generateHLSLBaselines = false;
-
-    // Skip generation of reference images for render tests, assume they already exist
-    bool skipReferenceImageGeneration = false;
-
     // Whether to skip the step of creating test devices to check if an API is actually available.
     bool skipApiDetection = false;
 

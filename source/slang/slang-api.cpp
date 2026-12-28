@@ -600,12 +600,6 @@ SLANG_API void spSetOutputContainerFormat(
     request->setOutputContainerFormat(format);
 }
 
-SLANG_API void spSetPassThrough(slang::ICompileRequest* request, SlangPassThrough passThrough)
-{
-    SLANG_ASSERT(request);
-    request->setPassThrough(passThrough);
-}
-
 SLANG_API void spSetDiagnosticCallback(
     slang::ICompileRequest* request,
     SlangDiagnosticCallback callback,

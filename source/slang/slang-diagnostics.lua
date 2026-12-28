@@ -452,12 +452,6 @@ err(
 )
 
 err(
-    "no-stage-specified-in-pass-through-mode",
-    35,
-    "no stage was specified for entry point '~entryPoint'; when using the '-pass-through' option, stages must be fully specified on the command line"
-)
-
-err(
     "expecting-an-integer",
     36,
     "expecting an integer value",
@@ -6254,12 +6248,6 @@ err(
     "coverage-binding-exhausted",
     45103,
     "could not allocate a free binding slot for `__slang_coverage` — existing global parameters occupy too many slots in space 0"
-)
-
-err(
-    "coverage-pass-through-incompatible",
-    45104,
-    "coverage tracing options (`-trace-coverage`, `-trace-function-coverage`, `-trace-branch-coverage`) cannot be combined with `-pass-through`; pass-through bypasses the Slang IR pipeline and cannot emit coverage instrumentation"
 )
 
 err(

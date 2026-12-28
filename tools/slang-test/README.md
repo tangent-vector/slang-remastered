@@ -95,7 +95,6 @@ and evictions, and the peak number of devices, when it exits.
 
 ### Other Options
 
-- `-generate-hlsl-baselines`: Generate HLSL test baselines
 - `-expected-failure-list <file>`: Specify file containing expected failures
 - `-include-list <file>`: Specify file containing the only tests to run, in the
   same format as `-exclude-list`. The file must have at least one entry.
@@ -132,11 +131,6 @@ Available test types:
 
 Deprecated test types (do not create new tests of these kinds, and we need to slowly migrate existing tests to use SIMPLE, COMPARE_COMPUTE(\_EX) or COMPARE_RENDER_COMPUTE instead):
 
-- `COMPARE_HLSL`: Runs the slangc compiler with forced DXBC output and compares with a file having the '.expected' extension
-- `COMPARE_HLSL_RENDER`: Runs render-test to generate two images - one using HLSL (expected) and one using Slang, saving both as .png files. The test passes if the images match
-- `COMPARE_HLSL_CROSS_COMPILE_RENDER`: Runs render-test to generate two images - one using Slang and one using -glsl-cross. The test passes if the images match
-- `COMPARE_HLSL_GLSL_RENDER`: Runs render-test to generate two images - one using -hlsl-rewrite and one using -glsl-rewrite. The test passes if the images match
-- `COMPARE_GLSL`: Runs the slangc compiler both through Slang and directly, then compares the SPIR-V assembly output
 - `HLSL_COMPUTE`: Runs render-test with "-hlsl-rewrite -compute" options and compares text file outputs
 
 ### Runtime test

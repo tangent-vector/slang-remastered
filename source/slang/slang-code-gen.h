@@ -179,8 +179,6 @@ public:
 
     EndToEndCompileRequest* isEndToEndCompile() { return m_shared->endToEndReq; }
 
-    EndToEndCompileRequest* isPassThroughEnabled();
-
     Count getEntryPointCount() { return getEntryPointIndices().getCount(); }
 
     EntryPoint* getEntryPoint(Index index) { return getProgram()->getEntryPoint(index); }
@@ -213,8 +211,6 @@ public:
 
     bool shouldSkipSPIRVValidation();
     bool shouldValidateWithDownstreamCompiler();
-
-    SlangResult requireTranslationUnitSourceFiles();
 
     //
 
@@ -259,28 +255,23 @@ protected:
     void _dumpIntermediate(IArtifact* artifact);
     void _dumpIntermediate(const ArtifactDesc& desc, void const* data, size_t size);
 
-    /* Emits entry point source taking into account if a pass-through or not. Uses 'targetFormat' to
-    determine the target (not targetReq) */
+    /* Emits entry point source. Uses 'targetFormat' to determine the target (not targetReq) */
     SlangResult emitEntryPointsSource(ComPtr<IArtifact>& outArtifact);
 
     SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
 
     /* The source code that a downstream compiler compiles, with what the code that produced it
-    knows about it. With pass-through, the source is the original source of the user. Otherwise it
-    is the code that Slang emitted. `extensionTracker` holds what the emitter learned about the
-    code, such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths`
-    are only for pass-through. */
+    knows about it. The source is the code that Slang emitted. `extensionTracker` holds what the
+    emitter learned about the code, such as the CUDA shader model that it needs. */
     struct DownstreamCompileInput
     {
         ComPtr<IArtifact> artifact;
         SourceLanguage language = SourceLanguage::Unknown;
         RefPtr<ExtensionTracker> extensionTracker;
-        Dictionary<String, String> preprocessorDefinitions;
-        List<String> includePaths;
     };
 
     /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target
-    format. With pass-through, `sourceTarget` is not used. */
+    format. */
     SlangResult findDownstreamCompiler(
         CodeGenTarget sourceTarget,
         PassThroughMode& outCompilerType,
@@ -302,18 +293,6 @@ protected:
         CodeGenTarget sourceTarget,
         IArtifact* emittedSource,
         ExtensionTracker* emittedSourceTracker);
-
-    /* Determines a suitable filename to identify the input for a given entry point being compiled.
-    If the end-to-end compile is a pass-through case, will attempt to find the (unique) source file
-    pathname for the translation unit containing the entry point at `entryPointIndex.
-    If the compilation is not in a pass-through case, then always returns `"slang-generated"`.
-    @param endToEndReq The end-to-end compile request which might be using pass-through compilation
-    @param entryPointIndex The index of the entry point to compute a filename for.
-    @return the appropriate source filename */
-    String calcSourcePathForEntryPoints();
-
-    TranslationUnitRequest* findPassThroughTranslationUnit(Int entryPointIndex);
-
 
     SlangResult _emitEntryPoints(ComPtr<IArtifact>& outArtifact);
 

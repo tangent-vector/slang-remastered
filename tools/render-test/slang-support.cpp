@@ -212,14 +212,6 @@ static SlangResult _compileProgramImpl(
         sessionOptionEntries.add(entry);
     }
 
-    {
-        slang::CompilerOptionEntry entry;
-        entry.name = slang::CompilerOptionName::PassThrough;
-        entry.value.kind = slang::CompilerOptionValueKind::Int;
-        entry.value.intValue0 = int(input.passThrough);
-        sessionOptionEntries.add(entry);
-    }
-
     if (options.useLLVMDirectly)
     {
         slang::CompilerOptionEntry entry;
@@ -489,12 +481,9 @@ static SlangResult _compileProgramImpl(
         }
     }
 
-    if (input.passThrough == SLANG_PASS_THROUGH_NONE)
-    {
-        componentsRawPtr.add(specializedModule);
-        for (auto& specializedEntryPoint : specializedEntryPoints)
-            componentsRawPtr.add(specializedEntryPoint);
-    }
+    componentsRawPtr.add(specializedModule);
+    for (auto& specializedEntryPoint : specializedEntryPoints)
+        componentsRawPtr.add(specializedEntryPoint);
 
     // This list just makes sure that the components get released
     List<ComPtr<slang::ITypeConformance>> typeConformanceComponents;
@@ -568,59 +557,7 @@ static SlangResult compileProgram(
     const ShaderCompileRequest& request,
     ShaderCompilerUtil::Output& out)
 {
-    if (input.passThrough == SLANG_PASS_THROUGH_NONE)
-    {
-        return _compileProgramImpl(globalSession, options, input, request, out);
-    }
-    else
-    {
-        bool canUseSlangForPrecompile = false;
-        switch (input.passThrough)
-        {
-        case SLANG_PASS_THROUGH_DXC:
-        case SLANG_PASS_THROUGH_FXC:
-            canUseSlangForPrecompile = true;
-            break;
-        default:
-            break;
-        }
-        // If we are doing a HLSL pass-through compilation, then we can't rely
-        // on the downstream compiler for the reflection information that
-        // will drive all of our parameter binding. As such, we will first
-        // compile with Slang to get reflection information, and then
-        // compile in another pass using the desired downstream compiler
-        // so that we can get the refleciton information we need.
-        //
-        ShaderCompilerUtil::Output slangOutput;
-        if (canUseSlangForPrecompile)
-        {
-            ShaderCompilerUtil::Input slangInput = input;
-            slangInput.sourceLanguage = SLANG_SOURCE_LANGUAGE_SLANG;
-            slangInput.passThrough = SLANG_PASS_THROUGH_NONE;
-            // TODO: we want to pass along a flag to skip codegen...
-
-
-            SLANG_RETURN_ON_FAIL(
-                _compileProgramImpl(globalSession, options, slangInput, request, slangOutput));
-        }
-
-        // Now we have what we need to be able to do the downstream compile better.
-        //
-        // TODO: We should be able to use the output from the Slang compilation
-        // to fill in the actual entry points to be used for this compilation,
-        // so that discovery of entry points via `[shader(...)]` attributes will work.
-        //
-        SLANG_RETURN_ON_FAIL(_compileProgramImpl(globalSession, options, input, request, out));
-
-        out.m_session = slangOutput.m_session;
-        // slangOutput.desc.slangGlobalScope and slangOutput.slangProgram are the same object,
-        // but the latter is a ComPtr while the former isn't. Therefore we need to detach so
-        // that the object doesn't get destroyed.
-        SLANG_ASSERT(slangOutput.desc.slangGlobalScope == slangOutput.slangProgram.get());
-        out.desc.slangGlobalScope = slangOutput.slangProgram.detach();
-        slangOutput.m_session = nullptr;
-        return SLANG_OK;
-    }
+    return _compileProgramImpl(globalSession, options, input, request, out);
 }
 
 // Helper for compileWithLayout

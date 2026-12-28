@@ -1114,7 +1114,7 @@ typedef uint32_t SlangSizeT;
         DefaultDownstreamCompiler = 62,
         DownstreamArgs = 63, // stringValue0: downstream compiler name. stringValue1: argument list,
                              // one per line.
-        PassThrough = 64,
+        REMOVED_PassThrough = 64,
 
         // Repro
         REMOVED_DumpRepro = 65,

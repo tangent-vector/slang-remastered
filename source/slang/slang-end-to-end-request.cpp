@@ -165,19 +165,8 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         target->getOptionSet().inheritFrom(getOptionSet());
     m_frontEndReq->optionSet = getOptionSet();
 
-    // `-pass-through` bypasses the IR pipeline that emits coverage
-    // instrumentation, so the two flags are mutually exclusive.
-    // The check lives here (not in `OptionsParser::_parse`) so that
-    // C++ API callers using `setPassThrough()` are also covered —
-    // OptionsParser only runs for the slangc CLI path.
     auto& optionSet = getOptionSet();
     const bool coverageTracingEnabled = _isCoverageTracingEnabled(optionSet);
-
-    if (m_passThrough != PassThroughMode::None && coverageTracingEnabled)
-    {
-        getSink()->diagnose(Diagnostics::CoveragePassThroughIncompatible{});
-        return SLANG_FAIL;
-    }
 
     const bool hasExplicitCoverageManifestPath = _hasExplicitCoverageManifestPath();
     if (hasExplicitCoverageManifestPath && !coverageTracingEnabled)
@@ -203,13 +192,7 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         return SLANG_FAIL;
     }
 
-    // We only do parsing and semantic checking if we *aren't* doing
-    // a pass-through compilation.
-    //
-    if (m_passThrough == PassThroughMode::None)
-    {
-        SLANG_RETURN_ON_FAIL(getFrontEndReq()->executeActionsInner());
-    }
+    SLANG_RETURN_ON_FAIL(getFrontEndReq()->executeActionsInner());
 
     if (getOptionSet().getBoolOption(CompilerOptionName::PreprocessorOutput))
     {
@@ -221,7 +204,6 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
     // `-entry main -specialize MetalOnly -target hlsl -no-codegen` must reject that argument.
     // These calls record the checked arguments in component types. The post-link IR specialization
     // pass runs later during code generation.
-    if (m_passThrough == PassThroughMode::None)
     {
         // Checking the specialization arguments runs semantic analysis, which allocates
         // nodes through the thread-local "current" AST builder. The front-end's own
@@ -245,16 +227,7 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
     //
     if (getOptionSet().getBoolOption(CompilerOptionName::SkipCodeGen))
     {
-        // Keep the checked specialization available for reflection. Pass-through requests have
-        // no Slang specialization to check and retain their front-end components.
-        if (m_passThrough != PassThroughMode::None)
-        {
-            m_specializedGlobalComponentType = getUnspecializedGlobalComponentType();
-            m_specializedGlobalAndEntryPointsComponentType =
-                getUnspecializedGlobalAndEntryPointsComponentType();
-            m_specializedEntryPoints = getFrontEndReq()->getUnspecializedEntryPoints();
-        }
-
+        // The checked specialization stays available for reflection.
         SLANG_RETURN_ON_FAIL(maybeCreateContainer());
 
         SLANG_RETURN_ON_FAIL(maybeWriteContainer(m_containerOutputPath));
@@ -297,45 +270,18 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         }
     }
 
-    if (m_passThrough == PassThroughMode::None)
+    // For each code generation target, we will generate specialized
+    // parameter binding information (taking global generic
+    // arguments into account at this time).
+    //
+    for (auto targetReq : getLinkage()->targets)
     {
-        // For each code generation target, we will generate specialized
-        // parameter binding information (taking global generic
-        // arguments into account at this time).
-        //
-        for (auto targetReq : getLinkage()->targets)
-        {
-            auto targetProgram =
-                m_specializedGlobalAndEntryPointsComponentType->getTargetProgram(targetReq);
-            targetProgram->getOrCreateLayout(getSink());
-        }
-        if (getSink()->getErrorCount() != 0)
-            return SLANG_FAIL;
+        auto targetProgram =
+            m_specializedGlobalAndEntryPointsComponentType->getTargetProgram(targetReq);
+        targetProgram->getOrCreateLayout(getSink());
     }
-    else
-    {
-        // We need to create dummy `EntryPoint` objects
-        // to make sure that the logic in `generateOutput`
-        // sees something worth processing.
-        //
-        List<RefPtr<ComponentType>> dummyEntryPoints;
-        for (auto entryPointReq : getFrontEndReq()->getEntryPointReqs())
-        {
-            RefPtr<EntryPoint> dummyEntryPoint = EntryPoint::createDummyForPassThrough(
-                getLinkage(),
-                entryPointReq->getName(),
-                entryPointReq->getProfile());
-
-            dummyEntryPoints.add(dummyEntryPoint);
-        }
-
-        RefPtr<ComponentType> composedProgram =
-            CompositeComponentType::create(getLinkage(), dummyEntryPoints);
-
-        m_specializedGlobalComponentType = getUnspecializedGlobalComponentType();
-        m_specializedGlobalAndEntryPointsComponentType = composedProgram;
-        m_specializedEntryPoints = getFrontEndReq()->getUnspecializedEntryPoints();
-    }
+    if (getSink()->getErrorCount() != 0)
+        return SLANG_FAIL;
 
     // Generate output code, in whatever format was requested
     generateOutput();
@@ -1444,11 +1390,6 @@ void EndToEndCompileRequest::setOptimizationLevel(SlangOptimizationLevel level)
 void EndToEndCompileRequest::setOutputContainerFormat(SlangContainerFormat format)
 {
     m_containerFormat = ContainerFormat(format);
-}
-
-void EndToEndCompileRequest::setPassThrough(SlangPassThrough inPassThrough)
-{
-    m_passThrough = PassThroughMode(inPassThrough);
 }
 
 void EndToEndCompileRequest::setReportDownstreamTime(bool value)
