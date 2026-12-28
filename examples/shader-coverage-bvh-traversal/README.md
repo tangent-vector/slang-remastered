@@ -153,10 +153,7 @@ single coverage resource and creates storage buffers. Program creation, binding,
 dispatch and readback stay visible in `main.cpp`. With `--no-coverage`, the host
 omits the extension and coverage buffer entirely.
 
-For integration **without slang-rhi**, see
-[`shader-coverage-backends`](../shader-coverage-backends/), which retains direct
-CPU, CUDA, Vulkan and Metal binding. RHI synthetic bindings currently support
-Vulkan and CUDA; these two larger workflow examples select Vulkan explicitly.
+These two larger workflow examples select Vulkan explicitly.
 
 ### Explicit binding
 

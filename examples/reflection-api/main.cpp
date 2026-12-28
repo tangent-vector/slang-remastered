@@ -48,7 +48,6 @@ static const struct
     SlangCompileTarget format;
     const char* profile;
 } kTargets[] = {
-    {SLANG_DXIL, "sm_6_0"},
     {SLANG_SPIRV, "sm_6_0"},
 };
 static const int kTargetCount = SLANG_COUNT_OF(kTargets);

@@ -10,7 +10,6 @@
 // (Windows TDR / VK_ERROR_DEVICE_LOST) under coverage instrumentation.
 //
 // The host uses slang-rhi synthetic bindings for the hidden coverage buffer.
-// For direct CPU/CUDA/Vulkan/Metal binding, see shader-coverage-backends.
 
 #include "shader-coverage-common/coverage-counters.h"
 #include "shader-coverage-common/coverage-rhi.h"

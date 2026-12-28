@@ -89,9 +89,6 @@ if(SLANG_ENABLE_EXAMPLES)
         COMMENT "meta target which depends on all examples"
     )
     set_target_properties(all-examples PROPERTIES FOLDER examples)
-
-    # Native coverage integration does not require slang-rhi.
-    add_subdirectory(shader-coverage-backends)
 endif()
 
 if(SLANG_ENABLE_EXAMPLES AND SLANG_ENABLE_SLANG_RHI)
@@ -129,8 +126,6 @@ if(SLANG_ENABLE_EXAMPLES AND SLANG_ENABLE_SLANG_RHI)
     # Add individual examples as subdirectories
     #
     add_subdirectory(autodiff-texture)
-    add_subdirectory(cpu-com-example)
-    add_subdirectory(cpu-hello-world)
     add_subdirectory(gpu-printing)
     add_subdirectory(hello-world)
     add_subdirectory(model-viewer)
@@ -148,10 +143,6 @@ if(SLANG_ENABLE_EXAMPLES AND SLANG_ENABLE_SLANG_RHI)
     #
     # Conditional examples
     #
-    if(TARGET slang-llvm)
-        add_subdirectory(cpu-shader-llvm)
-    endif()
-
     if(SLANG_ENABLE_SLANG_RHI)
         add_subdirectory(mlp-training)
         add_subdirectory(mlp-training-coopvec)

@@ -194,8 +194,6 @@ sample_commands=(
   'reflection-api'
   'hello-world'
   'gpu-printing'
-  'cpu-hello-world'
-  'cpu-com-example'
 )
 
 for sample_command in "${sample_commands[@]}"; do
