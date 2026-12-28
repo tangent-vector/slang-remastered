@@ -1,19 +1,20 @@
 # Emission
 
 Emission produces target code from the program representations prepared by the compiler.
-It provides the emitters for SPIR-V and for LLVM, together with shared services for writing code and recording required target extensions.
+It provides the emitters for SPIR-V and for LLVM, together with a writer of source text and the recording of required target extensions.
 
 ## Concepts
 
 A _target emitter_ translates the representation accepted by that emitter into the requested output form.
 A _source writer_ manages emitted text and its mapping to input source locations.
+Neither emitter writes source text: the AST dump and the output of the preprocessor are what use the source writer.
 The [IR design](../../../docs/design/ir.md) describes the principal program representation consumed by target emitters.
 
 ## Dependencies
 
-- [IR](../ir/ir.md) provides the instructions and decorations inspected by most emitters.
+- [IR](../ir/ir.md) provides the instructions and decorations inspected by the emitters.
 - [AST](../ast/ast.md) provides shared support types, including names paired with source locations.
-- [IR passes](../ir-passes/ir-passes.md) provide control-flow restructuring and other services used during emission.
+- [IR passes](../ir-passes/ir-passes.md) provide services used during emission.
 - [Layout and binding](../layout-and-binding/layout-and-binding.md) supplies layout information used to emit parameter locations and storage declarations.
 - Compiler targets, profiles, capabilities, and options control the output form and target requirements.
 - `source/compiler-core/` supplies artifacts, source maps, downstream compiler interfaces, and target grammar information.

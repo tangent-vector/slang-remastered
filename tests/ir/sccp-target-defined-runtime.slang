@@ -4,9 +4,7 @@
 // of the shifted type have a target-defined value, so IR SCCP reports them and leaves them
 // unfolded. This test runs such operations on the targets that accept them, to check that each
 // target compiles and runs them. The values are not checked, because they depend on the target;
-// the last value is well defined and confirms that the shader ran. WGSL and D3D reject these
-// operations with E56116, so the test does not run on WebGPU, D3D11 or D3D12;
-// `tests/diagnostics/target-defined-value-not-supported-on-target.slang` covers the error.
+// the last value is well defined and confirms that the shader ran.
 //
 // The operands are local variables initialized with constants, which the front end does not fold,
 // so the operations reach SCCP with constant operands. The test disables the target-defined value

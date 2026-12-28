@@ -22,7 +22,7 @@ struct TestTargetFlag
     enum Enum
     {
         Vk = 1 << 0,
-        AllOf = (1 << 1) - 1, ///< All bits set
+        AllOf = Vk, ///< The bit of every target
     };
 };
 typedef uint32_t TestTargetFlags;
@@ -73,16 +73,18 @@ String getTestTargetDefinition(const TestTarget& target);
 
 // Turns the value of a `targets=` option into a set of targets.
 //
-// The value is one of these names:
+// The function ignores white space around the value. The value is one of these:
 //
-//   all     every target;
-//   none    no target, so the line makes no test;
-//   <name>  the target with that label.
+//   all      every target;
+//   none     no target, so the line makes no test;
+//   <label>  the target with that label.
 //
-// The result of `none` is 0, and it is a valid result.
+// On success, the function returns `SLANG_OK` and sets `outTargets` to the set. The set of `none`
+// is empty, and it is a valid set.
 //
-// Returns `SLANG_E_INVALID_ARG` and sets `outError` for any other value. A name that is wrong
-// must be an error, because a silent skip would leave out a test that the author wants.
+// For any other value, the function returns `SLANG_E_INVALID_ARG`, sets `outError`, and leaves
+// `outTargets` empty. A value that is wrong must be an error, because a silent skip would leave
+// out a test that the author wants.
 SlangResult parseTestTargets(
     const UnownedStringSlice& value,
     TestTargetFlags& outTargets,

@@ -273,9 +273,6 @@ struct CollectEntryPointUniformParams : PerEntryPointPass
         IRBuilder builderStorage(m_module);
         auto builder = &builderStorage;
 
-        if (m_options.alwaysCreateCollectedParam)
-            ensureCollectedParamAndTypeHaveBeenCreated();
-
         IRStructTypeLayout::Builder structLayoutBuilder(builder);
 
         // We will be removing any uniform parameters we run into, so we
@@ -651,30 +648,10 @@ struct MoveEntryPointUniformParametersToGlobalScope : PerEntryPointPass
 
             param->transferDecorationsTo(globalParam);
 
-            // We also decorate the parameter for the entry-point parameters
-            // so that we can find it again in downstream passes (like emit
-            // for CPU/CUDA) that might want to treat entry-point parameters
-            // different from other cases.
-            //
-            // We need a way to associate these per-entry-point parameters
-            // more closely with the original entry point. The two current
-            // methods are:
-            //
-            // 1. Don't move the new aggregate parameter to the global scope
-            // on those targets, and instead keep it as a parameter of the
-            // entry point. This is used for CPU/CUDA targets.
-            //
-            // 2. Use a decoration on the global param itself to point at the
-            // entry point for its per-entry-point parameter data, without moving
-            // the parameter to the global scope. This is used for Metal targets, as
-            // Metal does not have global parameters at the global scope.
-            //
-            // Method (1) is not used because Metal contains shading language concepts
-            // such as binding offets, similar to other shading language targets.
-            // We want to reuse code from other shading language targets for Metal, hence
-            // we move parameters to the global scope, and then move the parameters back to
-            // the entry points that they originate from. The originating entry points are
-            // tracked through this decoration.
+            // We also decorate the global parameter with the entry point that
+            // its data belongs to, so that later passes can find the
+            // per-entry-point parameters of an entry point after the
+            // parameters have moved to the global scope.
             //
             builder->addEntryPointParamDecoration(globalParam, entryPointFunc);
 

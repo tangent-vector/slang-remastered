@@ -406,8 +406,8 @@ struct AnyValueMarshallingContext
         case AnyValueMarshallingKind::DescriptorHandle:
             {
                 // DescriptorHandle<T> representation depends on target:
-                // - Non-bindless (HLSL, GLSL/SPIRV): uint2 (8 bytes)
-                // - Bindless (CUDA, CPU, Metal): same as T (variable size)
+                // - Non-bindless (SPIR-V): uint2 (8 bytes)
+                // - Bindless (CPU): same as T (variable size)
                 auto targetReq = context->targetProgram->getTargetReq();
                 bool bindless = areResourceTypesBindlessOnTarget(targetReq);
 

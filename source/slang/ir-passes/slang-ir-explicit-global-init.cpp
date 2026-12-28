@@ -10,8 +10,7 @@ namespace Slang
 
 // A global variable may contain both its storage declaration and the IR body that computes its
 // initial value. `MoveGlobalVarInitializationToEntryPointsPass` separates those two roles when
-// initialization must execute inside an entry point. For example, for shader C++ emission it
-// changes:
+// initialization must execute inside an entry point. For example, it changes:
 //
 //      static int counter = 1;
 //
@@ -36,15 +35,16 @@ namespace Slang
 //
 // We perform that transformation in three steps. We first choose the globals whose initializer
 // bodies must move. We then move each selected body into a zero-argument function. Finally, we
-// insert equivalent initialization at the start of each defined module-scope shader entry point
-// and CUDA kernel. A non-trivial body is evaluated by calling its new function; a body that only
+// insert equivalent initialization at the start of each defined module-scope shader entry point.
+// A non-trivial body is evaluated by calling its new function; a body that only
 // returns a module-scope value needs just a store.
 //
-// We select initializer bodies that the target cannot represent at module scope and initializers
-// of the marked resource globals that `legalizeResourceGlobalVars` will replace. A marked global
+// On a kernel target we select every initializer body, apart from those of `ActualGlobal`
+// variables. On every target we select the initializers of the marked resource globals that
+// `legalizeResourceGlobalVars` will replace. A marked global
 // represents either a mutable resource variable declared by the programmer at file or namespace
 // scope, or a mutable uniform-parameter shadow synthesized for `-Gec`. The selected initializers
-// execute in module order at shader and CUDA kernel launches. We move a resource initializer only
+// execute in module order at each shader entry point. We move a resource initializer only
 // after proving that the initializer and every function it can call return normally for all
 // possible inputs. We also reject externally observable side effects and reads of preexisting
 // mutable storage, resource contents, or non-resource data from an explicit parameter group. Those
@@ -96,21 +96,15 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         injectInitializersIntoEntryPoints();
     }
 
-    /// Return whether the target requires the initializer of a global variable to execute
-    /// inside an entry point.
-    bool isInitializerRequiredByTarget()
+    /// Return whether the target requires the initializers of global variables to execute inside
+    /// an entry point.
+    bool doesTargetRequireInitializationInEntryPoints()
     {
-        auto target = m_targetProgram->getTargetReq()->getTarget();
-
-        // Native host targets initialize namespace storage once, rather than at each shader
-        // invocation. For example, `generateDllImportFuncs` creates a null-initialized function
-        // pointer that caches a resolved symbol across calls. Moving that initializer into an
-        // entry point would reset the persistent cache each time the entry point is called.
-        if (!isKernelTarget(target))
-            return false;
-
         // Kernel targets express global initialization as ordinary calls at each entry point.
-        return true;
+        // Native host targets initialize namespace storage once, rather than at each call of an
+        // entry point, so their initializers stay at module scope.
+        //
+        return isKernelTarget(m_targetProgram->getTargetReq()->getTarget());
     }
 
     /// Return whether `globalVar` is eligible and selected for extraction.
@@ -130,7 +124,7 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         if (isResourceGlobalCandidateForPerInvocationReplacement(globalVar))
             return true;
 
-        return isInitializerRequiredByTarget();
+        return doesTargetRequireInitializationInEntryPoints();
     }
 
     /// Return whether every CFG path from `block` reaches an `IRReturn`, assuming each ordinary

@@ -1366,8 +1366,8 @@ LayoutRulesImpl* LLVMLayoutRulesFamilyImpl::getConstantBufferRules(
     // ConstantBuffer, which in turn enforces that all uniforms must use the
     // same layout :/
     //
-    // The top-level ConstantBuffer uses the C layout for compatibility with the
-    // C++ target, so uniforms within it cannot be Std140.
+    // The top-level ConstantBuffer uses the C layout, so uniforms within it
+    // cannot be Std140.
     return &kLLVMCLayoutRulesImpl_;
 }
 
@@ -1547,11 +1547,10 @@ bool isSupportedLayoutRules(slang::LayoutRules rules)
     case slang::LayoutRules::DefaultConstantBuffer:
         return true;
 
-    // Metal is not a target of the compiler, so we have no rules for its argument buffers.
+    // Metal is not a target of the compiler, so we have no rules for its argument buffers. An
+    // application can also pass a value that names no enumerator.
     //
     case slang::LayoutRules::MetalArgumentBufferTier2:
-        return false;
-
     default:
         return false;
     }
@@ -1564,8 +1563,9 @@ TypeLayoutContext getInitialLayoutContextForTarget(
 {
     auto astBuilder = targetReq->getLinkage()->getASTBuilder();
 
-    // Each kind of layout rules that we support chooses among the rules of the family for the
-    // target.
+    // A caller checks `isSupportedLayoutRules` before it asks for a context. Every value of
+    // `rules` that passes that check selects one member of the default family of the target, so
+    // we need no other family.
     //
     SLANG_ASSERT(isSupportedLayoutRules(rules));
     LayoutRulesFamilyImpl* rulesFamily = getDefaultLayoutRulesFamilyForTarget(targetReq);
@@ -2095,9 +2095,10 @@ static bool isVulkanTarget(TargetRequest* targetReq)
 
 static bool shouldAllocateRegisterSpaceForParameterBlock(TypeLayoutContext const& context)
 {
-    // If we know that we are targetting Vulkan, then
-    // the only way to effectively use parameter blocks
-    // is by using descriptor sets.
+    // When we are targeting Vulkan, the only way to effectively use parameter blocks
+    // is by using descriptor sets, and a descriptor set is what a register space is
+    // there. A host target represents a parameter block as a pointer, and needs no
+    // register space.
     return isVulkanTarget(context.targetReq);
 }
 
@@ -2483,7 +2484,7 @@ static RefPtr<TypeLayout> _createParameterGroupTypeLayout(
     // can't retroactively change whether or not `U` needed
     // a constant buffer).
     //
-    // Note: On CUDA and CPU targets, where we have true pointers,
+    // Note: On CPU targets, where we have true pointers,
     // we always want to create an actual indirection for a parameter
     // group, since otherwise the layout of a constant buffer would
     // depend on its contents (in particular, whether or not
@@ -2912,8 +2913,8 @@ static RefPtr<VarLayout> createStructuredBufferContentVarLayout(
 /// Computes the storage occupied by a resource reference, including its sizedness.
 ///
 /// Consider `struct Views { __UnsizedStructuredBuffer<float> data; uint count; }`.
-/// On CUDA, `data` occupies one pointer. Both the resource's reported size and the
-/// placement of `count` must use that same size to match the one-pointer prelude struct.
+/// On a CPU target, `data` occupies one pointer. Both the resource's reported size and the
+/// placement of `count` must use that same size.
 static ObjectLayoutInfo getResourceObjectLayout(
     TypeLayoutContext const& context,
     ShaderParameterKind kind,

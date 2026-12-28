@@ -45,9 +45,6 @@ class SlangcExcludePatternsTests(unittest.TestCase):
     def test_external_excluded(self):
         self.assertTrue(self._excluded("external/cmark/src/blocks.c"))
 
-    def test_build_prelude_excluded(self):
-        self.assertTrue(self._excluded("build/prelude/slang-cpp-prelude.h.cpp"))
-
     def test_build_fiddle_excluded(self):
         self.assertTrue(self._excluded(
             "build/source/slang/fiddle/slang-rich-diagnostics.h.fiddle"
@@ -70,8 +67,8 @@ class SlangcExcludePatternsTests(unittest.TestCase):
         self.assertFalse(self._excluded("source/core/slang-string.cpp"))
 
     def test_compiler_core_json_rpc_excluded(self):
-        # source/compiler-core/ also has JSON-RPC files that
-        # used to leak into the slangc report; they're excluded too.
+        # The JSON-RPC files of source/compiler-core/ serve the test
+        # tools, and the compiler does not use them, so they are excluded.
         self.assertTrue(self._excluded(
             "source/compiler-core/slang-json-rpc.cpp"
         ))

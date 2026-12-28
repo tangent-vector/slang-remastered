@@ -76,15 +76,8 @@ Index EntryPoint::getRequirementCount()
     // entry points nested under the same type can share the storage
     // for parameters at that scope).
 
-    // Note: the defensive coding is here because the
-    // "dummy" entry points we create for pass-through
-    // compilation will not have an associated module.
-    //
-    if (const auto module = getModule(); module)
-    {
-        return 1;
-    }
-    return 0;
+    SLANG_ASSERT(getModule());
+    return 1;
 }
 
 RefPtr<ComponentType> EntryPoint::getRequirement(Index index)
@@ -127,20 +120,20 @@ void EntryPoint::buildHash(DigestBuilder<SHA1>& builder)
 
 List<Module*> const& EntryPoint::getModuleDependencies()
 {
-    if (auto module = getModule())
-        return module->getModuleDependencies();
-
-    static List<Module*> empty;
-    return empty;
+    // Every entry point has a declaration, and a module contains that declaration.
+    //
+    auto module = getModule();
+    SLANG_ASSERT(module);
+    return module->getModuleDependencies();
 }
 
 List<SourceFile*> const& EntryPoint::getFileDependencies()
 {
-    if (const auto module = getModule())
-        return module->getFileDependencies();
-
-    static List<SourceFile*> empty;
-    return empty;
+    // Every entry point has a declaration, and a module contains that declaration.
+    //
+    auto module = getModule();
+    SLANG_ASSERT(module);
+    return module->getFileDependencies();
 }
 
 } // namespace Slang

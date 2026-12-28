@@ -311,10 +311,11 @@ struct GlobalInstLegalizationInliningContext : public GlobalInstInliningContextG
     }
     bool isLegalGlobalInstForTarget(IRInst* inst) override
     {
-        // A call is never a compile-time constant, even if its result type is simple.
+        // A call cannot stay at module scope, even if its result type is simple, because
+        // SPIR-V can evaluate a call only inside a function.
         // `legalizeConstantConstructorCallsForGlobalScope` folds some constructor
-        // calls. A call that it does not fold (for example a user-defined constructor)
-        // must be inlined.
+        // calls into constants. We inline a call that it does not fold (for example, a call
+        // to a user-defined constructor) into the functions that use it.
         if (as<IRCall>(inst))
             return false;
         if (!isSimpleConstantType(inst->getDataType()))

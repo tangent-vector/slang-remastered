@@ -388,9 +388,9 @@ SLANG_UNIT_TEST(resourceGlobalLegalizationAccountsForWritesThroughBorrowInParame
     builder.addNameHintDecoration(resourceGlobal, UnownedStringSlice("resourceGlobal"));
     builder.addDecoration(resourceGlobal, kIROp_FileOrNamespaceScopeMutableVarDecoration);
 
-    // `writer` models the lowered body of `replaceThroughConstRef` from the regression test named
-    // above. Its store demonstrates why the declared parameter direction alone does not describe
-    // the body's effects.
+    // `writer` models the lowered body of a function that casts away the read-only restriction
+    // of its `__constref` parameter and stores through it. Its store demonstrates why the declared
+    // parameter direction alone does not describe the body's effects.
     auto borrowInType = builder.getBorrowInParamType(resourceType, AddressSpace::Generic);
     IRType* writerParamTypes[] = {borrowInType};
     auto writerType = builder.getFuncType(1, writerParamTypes, builder.getVoidType());

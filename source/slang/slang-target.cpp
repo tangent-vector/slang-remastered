@@ -9,23 +9,6 @@
 namespace Slang
 {
 
-bool isHLSLBasedTarget(CodeGenTarget target)
-{
-    // We identify targets that require the HLSL emission rules. DXBC and DXIL compilation,
-    // including their assembly variants, passes emitted HLSL to a downstream compiler.
-    switch (target)
-    {
-    case CodeGenTarget::HLSL:
-    case CodeGenTarget::DXBytecode:
-    case CodeGenTarget::DXBytecodeAssembly:
-    case CodeGenTarget::DXIL:
-    case CodeGenTarget::DXILAssembly:
-        return true;
-    default:
-        return false;
-    }
-}
-
 bool isSupportedCodeGenTarget(CodeGenTarget target)
 {
     switch (target)
@@ -50,17 +33,11 @@ bool isSupportedCodeGenTarget(CodeGenTarget target)
     case CodeGenTarget::HostHostCallable:
         return true;
 
-    // Every other enumerator names a target that the compiler no longer has.
+    // Every other enumerator names a target that the compiler does not have.
     //
     default:
         return false;
     }
-}
-
-bool isHeterogeneousTarget(CodeGenTarget target)
-{
-    return ArtifactDescUtil::makeDescForCompileTarget(asExternal(target)).style ==
-           ArtifactStyle::Host;
 }
 
 bool doesTargetSupportClassInstances(TargetRequest* targetReq)
@@ -71,9 +48,6 @@ bool doesTargetSupportClassInstances(TargetRequest* targetReq)
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
         return true;
-    case CodeGenTarget::HostHostCallable:
-        // A host callable is built from host C++ unless the user asks for LLVM.
-        return !isCPUTargetViaLLVM(targetReq);
     default:
         return false;
     }

@@ -464,7 +464,7 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
                 return SLANG_OK;
             }
 
-            // Check for bindless targets (CPU, CUDA, Metal)
+            // Check for bindless targets (the CPU targets)
             if (areResourceTypesBindlessOnTarget(targetReq))
             {
                 // On bindless targets, DescriptorHandle<T> has the layout of T
@@ -530,7 +530,8 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
         break;
     }
 
-    // Unsized CPU buffers contain only their data pointer.
+    // An unsized buffer contains only its data pointer on a CPU target, and has the default
+    // resource size of 8 bytes on other targets.
     if (isUnsizedBufferType(type))
     {
         auto size = targetReq && isCPUTarget(targetReq) ? builtinTypeInfo.genericPointerSize : 8;
@@ -548,7 +549,7 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
             *outSizeAndAlignment = IRSizeAndAlignment(16, 8);
             return SLANG_OK;
         }
-        // On other targets, use default resource size (8 bytes)
+        // Other targets give it the default resource size of 8 bytes.
         *outSizeAndAlignment = IRSizeAndAlignment(8, 8);
         return SLANG_OK;
     }

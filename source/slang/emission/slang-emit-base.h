@@ -3,7 +3,6 @@
 #define SLANG_EMIT_BASE_H
 
 #include "core/slang-basic.h"
-#include "slang/ir-passes/slang-ir-restructure.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 

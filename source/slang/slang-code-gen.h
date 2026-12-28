@@ -131,9 +131,7 @@ public:
     };
 
     CodeGenContext(Shared* shared)
-        : m_shared(shared)
-        , m_targetFormat(shared->targetProgram->getTargetReq()->getTarget())
-        , m_targetProfile(shared->targetProgram->getOptionSet().getProfile())
+        : m_shared(shared), m_targetFormat(shared->targetProgram->getTargetReq()->getTarget())
     {
     }
 
@@ -174,12 +172,6 @@ public:
 
     EntryPoint* getEntryPoint(Index index) { return getProgram()->getEntryPoint(index); }
 
-    Index getSingleEntryPointIndex()
-    {
-        SLANG_ASSERT(getEntryPointCount() == 1);
-        return getEntryPointIndices()[0];
-    }
-
     //
 
     IRDumpOptions getIRDumpOptions();
@@ -195,8 +187,6 @@ public:
 
     bool shouldDumpIntermediates();
     String getIntermediateDumpPrefix();
-
-    bool getUseUnknownImageFormatAsDefault();
 
     bool isSpecializationDisabled();
 
@@ -220,7 +210,6 @@ public:
 
 protected:
     CodeGenTarget m_targetFormat = CodeGenTarget::Unknown;
-    Profile m_targetProfile;
 
     // To improve the performance of our backend, we will try to avoid running
     // passes related to features not used in the user code.

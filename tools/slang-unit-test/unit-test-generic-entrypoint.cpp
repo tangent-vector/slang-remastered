@@ -310,7 +310,8 @@ static void _runParallelGenericEntryPointCompileForTarget(
 
 } // namespace
 
-// Test the compilation API for compiling a specialized generic entrypoint.
+// Test that the requirements of one specialization of a generic entry point do not appear among
+// the execution modes of another specialization.
 
 SLANG_UNIT_TEST(genericEntryPointSpecializationExecutionModes, NoRenderApi)
 {

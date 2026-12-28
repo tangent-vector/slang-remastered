@@ -80,7 +80,7 @@ SlangResult parseTestTargets(
     outTargets = 0;
     const UnownedStringSlice name = value.trim();
 
-    // `none` selects no target, and the empty set is the result that the caller expects for it.
+    // `none` selects no target, so we leave `outTargets` empty.
     if (name == "none")
         return SLANG_OK;
 

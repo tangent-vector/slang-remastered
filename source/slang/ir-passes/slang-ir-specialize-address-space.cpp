@@ -689,14 +689,12 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         // through derived pointer ops, phi/block parameters, calls, and returns via the
         // existing machinery, rather than leaving stale `Device` types on the users.
         //
-        // Gated to the SPIR-V path (the only caller that passes a `sink`). This pre-pass — and
+        // The pre-pass runs only for a caller that passes a `sink`. This pre-pass — and
         // its `InconsistentPointerAddressSpace` conflict diagnostic — targets the logical-
         // `StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's split of logical
-        // and physical pointers makes ill-typed. The other callers (Metal/WGSL/GLSL legalization)
-        // pass no sink; their targets do not model that split, so retyping slots there would be a
-        // silent, undiagnosed change to their address-space handling with no correctness benefit.
-        // A caller that wants slot reconciliation (and the conflict diagnostic) must opt in with a
-        // sink.
+        // and physical pointers makes ill-typed. A target that does not model that split gains
+        // nothing from retyping slots, so a caller that wants slot reconciliation (and the
+        // conflict diagnostic) must opt in with a sink.
         if (sink)
             reconcilePointerSlots();
 
@@ -809,21 +807,6 @@ void propagateAddressSpaceFromInsts(List<IRInst*>&& workList)
             }
         }
     }
-}
-
-AddressSpace NoOpInitialAddressSpaceAssigner::getAddressSpaceFromVarType(IRInst* type)
-{
-    if (auto ptrType = as<IRPtrTypeBase>(type))
-    {
-        if (ptrType->hasAddressSpace())
-            return ptrType->getAddressSpace();
-    }
-    return AddressSpace::Generic;
-}
-
-AddressSpace NoOpInitialAddressSpaceAssigner::getLeafInstAddressSpace(IRInst*)
-{
-    return AddressSpace::Generic;
 }
 
 } // namespace Slang

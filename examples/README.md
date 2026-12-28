@@ -14,8 +14,7 @@ Most examples use `slang-rhi` to manage GPU resources and dispatch shaders.
 
 | Your host                             | Start here                                        | Binding demonstrated                                                     |
 | ------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------ |
-| Uses slang-rhi                        | [Image pipeline](shader-coverage-image-pipeline/) | Compiler-assigned placement, registered with RHI before program creation |
-| Uses slang-rhi and needs a fixed slot | [BVH traversal](shader-coverage-bvh-traversal/)   | Explicit placement, registered and bound through the same RHI API        |
+| Accepts the slot the compiler assigns | [Image pipeline](shader-coverage-image-pipeline/) | Compiler-assigned placement, registered with RHI before program creation |
+| Needs a fixed slot                    | [BVH traversal](shader-coverage-bvh-traversal/)   | Explicit placement, registered and bound through the same RHI API        |
 
-Both RHI examples run on Vulkan. Automatic versus explicit placement is
-independent of whether the host uses RHI.
+Both examples use `slang-rhi` and run on Vulkan.

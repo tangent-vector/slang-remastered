@@ -32,10 +32,4 @@ void checkForMultiplePushConstantBlocksPerEntryPoint(
     bool (*isPushConstantBlock)(IRInst* globalParam),
     DiagnosticSink* sink);
 
-/// Return true if `globalParam` is bound as a push-constant block by its var layout. The GLSL
-/// emitter declares such a parameter with `layout(push_constant)`, and SPIR-V legalization gives it
-/// the `PushConstant` address space, because both test the container var layout for a
-/// `PushConstantBuffer` resource.
-bool isPushConstantBlockByLayout(IRInst* globalParam);
-
 } // namespace Slang

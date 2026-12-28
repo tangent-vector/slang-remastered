@@ -818,6 +818,7 @@ typedef uint32_t SlangSizeT;
         /* The compiler always generates SPIR-V directly, and ignores this flag. */
         SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY_DEPRECATED = 1 << 10,
     };
+    /* The flags that a target has by default: no flag is set. */
     inline constexpr SlangTargetFlags kDefaultTargetFlags = 0;
 
     /*!
@@ -4173,6 +4174,9 @@ struct IGlobalSession : public ISlangUnknown
     SLANG_COM_INTERFACE(0xc140b5fd, 0xc78, 0x452e, {0xba, 0x7c, 0x1a, 0x1e, 0x70, 0xc7, 0xf7, 0x1c})
 
     /** Create a new session for loading and compiling code.
+
+    Returns `SLANG_E_INVALID_ARG` if `desc` has a target whose format the compiler cannot generate
+    code for.
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     createSession(SessionDesc const& desc, ISession** outSession) = 0;
@@ -4271,7 +4275,7 @@ struct IGlobalSession : public ISlangUnknown
     /** Compile from (embedded source) the core module on the session.
     Will return a failure if there is already a core module available
     NOTE! API is experimental and not ready for production code
-    @param flags to control compilation
+    @param flags Zero, because no flag is defined.
     */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     compileCoreModule(CompileCoreModuleFlags flags) = 0;
@@ -4349,18 +4353,17 @@ struct IGlobalSession : public ISlangUnknown
      *     added to the session, except that a `-profile` fails the call. With several targets
      *     they are rejected.
      *   - All other options, wherever they appear (for example `-I`, `-D`, `-O`, `-g`,
-     *     `-matrix-layout-row-major`, `-r`, `-X...`), as session options.
+     *     `-matrix-layout-row-major`, `-X...`), as session options.
      *
      *   Options that configure a compilation rather than a session are accepted and ignored, for
      *   example positional input paths (source files, `.slang-module` and `.slang-lib` files, and
      *   the stdin path `-` after `--`, none of which are read), `-entry`, `-stage`, `-specialize`,
-     *   `-module-name` and `-depfile`. A module given with `-r` is instead loaded during the call
-     *   and kept as a session option. Output paths are used only to infer a target from their
-     *   extension when no `-target` is given, and are not retained, so `-target hlsl -o foo.spv`
-     *   yields only the HLSL target. Only an explicit `-whole-program` selects whole-program code
-     *   generation for a target. Neither an output path nor the implicit output that slangc gives
-     *   a single target with no `-o` (for example `-target spirv`, `-target metal` or
-     *   `-target cuda`) selects it. Because the session receives no entry points or output paths,
+     *   `-module-name` and `-depfile`. Output paths are used only to infer a target from their
+     *   extension when no `-target` is given, and are not retained, so
+     *   `-target spirv-asm -o foo.spv` yields only the SPIR-V assembly target. Only an explicit
+     *   `-whole-program` selects whole-program code generation for a target. Neither an output
+     *   path nor the implicit output that slangc gives a single target with no `-o` (for example
+     *   `-target spirv`) selects it. Because the session receives no entry points or output paths,
      *   the slangc checks on them, such as the error for a `-stage` with no `-entry`, are not
      *   made.
      *
@@ -4376,7 +4379,7 @@ struct IGlobalSession : public ISlangUnknown
      *   @return SLANG_OK on success. A failure result if `outSessionDesc->structureSize` is too
      *   small, or if the parser reports an error, for example:
      *   - a malformed argument: an unknown option, a missing option value, an unknown target,
-     *     profile, capability, stage or option value, or a `-r` module that cannot be loaded;
+     *     profile, capability, stage or option value;
      *   - conflicting settings: a target repeated after a different `-target`, conflicting
      *     profiles for a target, a `-profile` with no `-target` that implies no target, a profile
      *     or target option given before several targets, a capability that the profile cannot
@@ -4400,7 +4403,7 @@ struct IGlobalSession : public ISlangUnknown
     Will return a failure if there is already a builtin module available.
     NOTE! API is experimental and not ready for production code.
     @param module The builtin module name.
-    @param flags to control compilation
+    @param flags Zero, because no flag is defined.
     */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     compileBuiltinModule(BuiltinModuleName module, CompileCoreModuleFlags flags) = 0;
@@ -4429,26 +4432,25 @@ struct IGlobalSession : public ISlangUnknown
     /** Get the on-disk path of the downstream/pass-through compiler that Slang will actually load
     and use for `passThrough`, applying the same lazy discovery and library search order used
     during compilation. This lets a client locate the exact library Slang selected - for example,
-    the specific NVRTC that will compile CUDA - and load it itself to query capabilities (such as
-    the supported architectures) directly.
+    the specific `slang-llvm` that will generate host code - and load it itself to query its
+    capabilities directly.
 
     This is not a cheap accessor: the first call for a given `passThrough` performs discovery and
     loads the downstream library into the process (then memoizes it for subsequent calls).
 
     The path is recovered from the loaded shared library, so it is available for the shared-library
-    pass-throughs (e.g. NVRTC, DXC, FXC, glslang). A pass-through backed by an executable located
-    on `PATH` (e.g. Clang/GCC/VS) or a target without shared-library introspection (e.g. WASM) has
-    no such path and returns SLANG_E_NOT_AVAILABLE, which the client must keep distinct from
-    SLANG_E_NOT_FOUND (the compiler was not located at all).
-    @param passThrough The downstream compiler to query (e.g. SLANG_PASS_THROUGH_NVRTC).
+    pass-throughs (e.g. glslang, `slang-llvm`). A pass-through that is not backed by a shared
+    library, or a platform without shared-library introspection (e.g. WASM), has no such path and
+    returns SLANG_E_NOT_AVAILABLE, which the client must keep distinct from SLANG_E_NOT_FOUND (the
+    compiler was not located at all).
+    @param passThrough The downstream compiler to query (e.g. SLANG_PASS_THROUGH_GLSLANG).
     @param outPath Must be non-null. On SLANG_OK receives the resolved library path as a blob; left
     untouched on any failure return.
     @return SLANG_OK if the compiler was located, loaded, and its path recovered.
     SLANG_E_NOT_FOUND if the compiler could not be located or loaded (and likewise for
     SLANG_PASS_THROUGH_NONE or an out-of-range value). SLANG_E_NOT_AVAILABLE if the compiler was
-    loaded but has no recoverable on-disk path -- it is not backed by a shared library (an
-    executable-based command-line compiler such as Clang/GCC/VS, or Metal) or the platform has no
-    shared-library introspection (e.g. WASM). */
+    loaded but has no recoverable on-disk path -- it is not backed by a shared library, or the
+    platform has no shared-library introspection (e.g. WASM). */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     getDownstreamCompilerPath(SlangPassThrough passThrough, ISlangBlob** outPath) = 0;
 };
@@ -4681,6 +4683,9 @@ struct ISession : public ISlangUnknown
 
 
     /** Get the layout `type` on the chosen `target`.
+
+    Returns null for `LayoutRules::MetalArgumentBufferTier2`, because the compiler has no layout
+    rules for Metal.
      */
     virtual SLANG_NO_THROW TypeLayoutReflection* SLANG_MCALL getTypeLayout(
         TypeReflection* type,

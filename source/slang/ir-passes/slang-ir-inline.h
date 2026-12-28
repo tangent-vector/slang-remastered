@@ -14,7 +14,7 @@ class TargetProgram;
 struct IRInst;
 
 /// Inline calls whose parameter or result types require it on the selected target, including
-/// strings, references, and HLSL output aggregates containing matrices with non-default layouts.
+/// strings and references.
 Result performTypeInlining(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
 
 /// Inline any call sites to functions marked `[unsafeForceInlineEarly]`

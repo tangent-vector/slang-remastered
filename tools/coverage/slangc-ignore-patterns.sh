@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # Filename patterns to exclude for slangc compiler-only coverage.
 # These are files compiled into libslang but not part of the compiler pipeline:
-#   - Generated code (prelude, capability defs, FIDDLE, lookup tables, core module meta)
+#   - Generated code (capability defs, FIDDLE, lookup tables, core module meta)
 #   - External/third-party code, public API headers
 #   - Core module embedding, GLSLANG bridge
-#   - Language server, documentation generator, unmaintained debug features
+#   - Code that only the test tools use, unmaintained debug features
 #
 # Shared by run-coverage.sh and nightly-slang-coverage-test.yml to keep the filter
 # definition in a single place.
 
 SLANGC_IGNORE_ARGS=(
-  -ignore-filename-regex='build/prelude/'
   -ignore-filename-regex='build/source/slang/(capability|fiddle|slang-lookup-tables)/'
   -ignore-filename-regex='build/source/slang-core-module/'
   -ignore-filename-regex='external/'
@@ -20,8 +19,8 @@ SLANGC_IGNORE_ARGS=(
   -ignore-filename-regex='tools/'
   -ignore-filename-regex='source/slang/ast/slang-ast-dump[.\-]'
 
-  # JSON-RPC files that live in compiler-core
-  # (JSON-RPC framing).
+  # The JSON-RPC files of compiler-core serve the test tools, and the compiler
+  # does not use them.
   -ignore-filename-regex='source/compiler-core/slang-json-rpc[.\-]'
 
   # FIDDLE-generated AST declaration headers (no executable code)

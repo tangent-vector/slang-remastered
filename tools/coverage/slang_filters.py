@@ -38,7 +38,6 @@ SLANG_CI_STRIP_PREFIXES: Tuple[str, ...] = (
 # an unanchored substring match — those are test fixtures, not
 # top-level non-pipeline source segments.
 SLANGC_EXCLUDE_PATTERNS: Tuple[str, ...] = (
-    r"^build/prelude/",
     r"^build/source/slang/(capability|fiddle|slang-lookup-tables)/",
     r"^build/source/slang-core-module/",
     r"^external/",
@@ -47,8 +46,8 @@ SLANGC_EXCLUDE_PATTERNS: Tuple[str, ...] = (
     r"^source/slang-glslang/",
     r"^tools/",
     r"^source/slang/ast/slang-ast-dump[.\-]",
-    # JSON-RPC files that live in compiler-core
-    # (JSON-RPC framing).
+    # The JSON-RPC files of compiler-core serve the test tools, and the
+    # compiler does not use them.
     r"^source/compiler-core/slang-json-rpc[.\-]",
     r"^source/slang/ast/slang-ast-(expr|modifier|stmt)\.h$",
 )

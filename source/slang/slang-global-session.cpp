@@ -276,6 +276,8 @@ IDownstreamCompiler* Session::getOrLoadDownstreamCompiler(
     if (type == PassThroughMode::GenericCCpp)
     {
         // The Clang compiler of `slang-llvm` is the only compiler of C and C++ that we can load.
+        // Loading it adds it to the set of compilers from which we choose the default compiler
+        // of C and C++ below.
         getOrLoadDownstreamCompiler(PassThroughMode::LLVM, nullptr);
     }
 
@@ -365,6 +367,11 @@ ISlangSharedLibraryLoader* Session::getSharedLibraryLoader()
 SlangResult Session::checkCompileTargetSupport(SlangCompileTarget inTarget)
 {
     auto target = CodeGenTarget(inTarget);
+
+    // The compiler implements no code generation for a target that it does not have.
+    //
+    if (!isSupportedCodeGenTarget(target))
+        return SLANG_E_NOT_IMPLEMENTED;
 
     const PassThroughMode mode = getDownstreamCompilerRequiredForTarget(target);
     return (mode != PassThroughMode::None) ? checkPassThroughSupport(SlangPassThrough(mode))
@@ -484,7 +491,8 @@ SlangResult Session::compileBuiltinModule(
     slang::BuiltinModuleName moduleName,
     slang::CompileCoreModuleFlags compileFlags)
 {
-    // No flag is defined for the compilation of a builtin module.
+    // No flag is defined for the compilation of a builtin module, so a caller passes zero.
+    SLANG_ASSERT(compileFlags == 0);
     SLANG_UNUSED(compileFlags);
 
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());

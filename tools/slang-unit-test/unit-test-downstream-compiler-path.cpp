@@ -9,7 +9,7 @@ using namespace Slang;
 // only needs the downstream shared library to load, not a device. Availability of any given
 // pass-through varies by machine, so the glslang case below is gated the same way the codegen
 // tests gate their pass-throughs.
-SLANG_UNIT_TEST(getDownstreamCompilerPath, AllOf)
+SLANG_UNIT_TEST(getDownstreamCompilerPath, NoRenderApi)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
 

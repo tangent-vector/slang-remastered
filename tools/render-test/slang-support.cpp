@@ -4,7 +4,6 @@
 
 #include "slang-support.h"
 
-#include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
 #include "options.h"
 

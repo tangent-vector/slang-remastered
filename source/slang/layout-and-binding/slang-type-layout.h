@@ -1692,9 +1692,10 @@ private:
 
 /// Are `rules` layout rules that the compiler can be asked to lay out a type by?
 ///
-/// The compiler has the default rules of a target, with their variants for a structured buffer
-/// and for a constant buffer. `slang::LayoutRules::MetalArgumentBufferTier2` names rules that
-/// the compiler no longer has.
+/// The compiler has the rules that `slang::LayoutRules::Default`, `DefaultStructuredBuffer` and
+/// `DefaultConstantBuffer` name: the default rules of a target, and their variants for a
+/// structured buffer and for a constant buffer. It has no rules for
+/// `slang::LayoutRules::MetalArgumentBufferTier2`.
 ///
 bool isSupportedLayoutRules(slang::LayoutRules rules);
 

@@ -1,9 +1,6 @@
 // slang-code-gen.cpp
 #include "slang-code-gen.h"
 
-#include "compiler-core/slang-slice-allocator.h"
-#include "core/slang-type-convert-util.h"
-#include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
 #include "slang-rich-diagnostics.h"
 
@@ -52,7 +49,7 @@ SlangResult CodeGenContext::_emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     {
     case CodeGenTarget::SPIRVAssembly:
         {
-            // First compile to the binary format that the assembly spells out.
+            // First compile to a SPIR-V binary.
             CodeGenContext intermediateContext(this, CodeGenTarget::SPIRV);
 
             ComPtr<IArtifact> intermediateArtifact;
@@ -321,12 +318,6 @@ String CodeGenContext::getIntermediateDumpPrefix()
 {
     return getTargetProgram()->getOptionSet().getStringOption(
         CompilerOptionName::DumpIntermediatePrefix);
-}
-
-bool CodeGenContext::getUseUnknownImageFormatAsDefault()
-{
-    return getTargetProgram()->getOptionSet().getBoolOption(
-        CompilerOptionName::DefaultImageFormatUnknown);
 }
 
 bool CodeGenContext::isSpecializationDisabled()

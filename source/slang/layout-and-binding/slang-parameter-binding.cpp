@@ -937,7 +937,7 @@ static void addExplicitParameterBinding(
             // this branch with a placeholder `space == 0`: `VaryingInput`/`VaryingOutput` (with
             // an explicit `[[vk::location]]`) and `SpecializationConstant` (with
             // `[[vk::constant_id]]`) arrive here the same way via
-            // `addExplicitParameterBindings_GLSL`, so they share the latent false-set-0 pattern.
+            // `addExplicitParameterBindings`, so they share the latent false-set-0 pattern.
             // Widening the guard to those (or replacing it with a shared "does this kind occupy a
             // descriptor space?" predicate) has broader, untested blast radius and is deliberately
             // left as a separate change rather than folded into this fix.
@@ -1036,7 +1036,7 @@ static bool _maybeDiagnoseMissingVulkanLayoutModifier(
     return false;
 }
 
-static void addExplicitParameterBindings_GLSL(
+static void addExplicitParameterBindings(
     ParameterBindingContext* context,
     RefPtr<ParameterInfo> parameterInfo,
     RefPtr<VarLayout> varLayout)
@@ -1064,12 +1064,9 @@ static void addExplicitParameterBindings_GLSL(
     };
     ResAndSemanticInfo info[kMaxResCount] = {};
 
-    // We only want to apply GLSL-style layout modifers
-    // when compiling for Khronos targets.
-    //
-    // TODO: This should have some finer granularity
-    // so that we are able to distinguish between
-    // Vulkan and OpenGL as targets.
+    // Every explicit binding that this function reads applies only to Khronos targets:
+    // the GLSL-style layout modifiers, the `[[vk::...]]` attributes, and the Vulkan
+    // binding that we infer from an HLSL `register` semantic.
     //
     if (!isKhronosTarget(context->getTargetRequest()))
         return;
@@ -1106,7 +1103,8 @@ static void addExplicitParameterBindings_GLSL(
     }
 
     // `[[vk::location]]` is varying-only; on a descriptor-bound resource it
-    // is silently ignored, so error and point at `[[vk::binding]]`. Keying on
+    // would have no effect, so we report an error that points the user to
+    // `[[vk::binding]]`. Keying on
     // `DescriptorTableSlot` keeps the error off varying and ray-tracing
     // parameters, which do not consume a descriptor slot.
     if (auto locationAttr = varDecl.getDecl()->findModifier<GLSLLocationAttribute>())
@@ -1365,9 +1363,8 @@ static bool hasSupportedVkBindingOnEntryPointParameter(
 // Reserve the explicit bindings requested by the annotations on a single
 // entry-point parameter `varLayout`, returning whether any reservation was made.
 //
-// This is the entry-point analogue of the global Khronos path in
-// `_generateParameterBindings` (see `addExplicitParameterBindings_GLSL`
-// above): `[[vk::binding(binding, set)]]` positions the descriptor-shaped
+// This is the entry-point analogue of `addExplicitParameterBindings`
+// above: `[[vk::binding(binding, set)]]` positions the descriptor-shaped
 // resource (a `DescriptorTableSlot`, or the `SubElementRegisterSpace` of a
 // whole-space parameter such as a `ParameterBlock`), and `[[vk::input_attachment_index]]`
 // independently positions the `InputAttachmentIndex` of a `SubpassInput`. A
@@ -1489,14 +1486,9 @@ void _generateParameterBindings(
     // We will look for explicit binding information on the declaration.
     auto varLayout = parameterInfo->varLayout;
 
-    // Handle GLSL `layout` modifiers and `[vk::...]` attributes.
+    // Handle GLSL `layout` modifiers, `[vk::...]` attributes, and HLSL `register` semantics.
     //
-    // TODO: We should deprecate the support for `layout` and then rename
-    // this `_GLSL` function to be more explicit and clear
-    // about the fact that it is specific to the *target* and not to
-    // the *source language* (as it was at one point).
-    //
-    addExplicitParameterBindings_GLSL(context, parameterInfo, varLayout);
+    addExplicitParameterBindings(context, parameterInfo, varLayout);
 }
 
 // Generate the binding information for a shader parameter.
@@ -3302,9 +3294,8 @@ static RefPtr<EntryPointLayout> collectEntryPointParameters(
     //
     TypeLayoutContext layoutContext = context->layoutContext;
 
-    // Use entry point parameter layout rules for target-specific cases,
-    // such as CUDA, where cuLaunchKernel expects an unpadded entry point parameter buffer size
-    // so we do not add trailing padding to parameter structs
+    // Use the entry point parameter layout rules of the target, which can differ from
+    // its other rules.
     layoutContext =
         layoutContext.with(layoutContext.getRulesFamily()->getEntryPointParameterRules());
 
@@ -4372,7 +4363,7 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
     // Along the way we will issue diagnostics if there appear to
     // be overlapping, conflicting, or inconsistent explicit bindings.
     //
-    // Entry-point parameters also support `[[vk::binding(...)]]` for Khronos and WGPU targets.
+    // Entry-point parameters also support `[[vk::binding(...)]]` for Khronos targets.
     // Those bindings are reserved here, before automatic allocation, for the same reason global
     // parameter bindings are reserved here: later automatic allocation must not claim an explicitly
     // requested binding range.

@@ -55,7 +55,7 @@ All are directly under `source/slang/`; this initial organization does not intro
 ## Ownership Notes
 
 The files directly in this directory retain compiler services whose decomposition has not been introduced here.
-They include public API implementation, compilation requests and sessions, module and component composition, compiler options, capabilities and profiles, reflection, diagnostics, built-in module construction, and documentation generation.
+They include public API implementation, compilation requests and sessions, module and component composition, compiler options, capabilities and profiles, reflection, diagnostics, and built-in module construction.
 Their location does not make those responsibilities a single additional concern.
 
 Some files at this level also coordinate several children.

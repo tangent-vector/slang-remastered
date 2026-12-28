@@ -24,11 +24,10 @@ static constexpr int kDefaultCoverageCounterByteWidth = 8;
 // `RWStructuredBuffer<uint64_t> __slang_coverage` `IRGlobalParam`
 // (or `RWStructuredBuffer<uint>` if the caller opts down via
 // `counterByteWidth`; see below) directly in the linked IR module,
-// attaches a target-appropriate layout decoration (UAV register for
-// D3D, descriptor binding for Khronos), extends the program-scope var
-// layout so the buffer participates in
+// attaches a layout decoration with a descriptor binding, extends the
+// program-scope var layout so the buffer participates in
 // `collectGlobalUniformParameters` packaging on targets that need it
-// (CPU, CUDA), and rewrites coverage marker ops into atomic adds. The
+// (CPU), and rewrites coverage marker ops into atomic adds. The
 // line producer coalesces markers that provably execute together onto
 // one counter slot and one runtime probe, so counter count is never
 // larger than entry count, and smaller whenever a straight-line region
@@ -110,7 +109,7 @@ void instrumentCoverage(
     ArtifactPostEmitMetadata& outMetadata);
 
 // Finalize coverage-related synthetic resource metadata after global
-// and entry-point uniform packing has run. This updates CPU/CUDA
+// and entry-point uniform packing has run. This updates CPU
 // uniform-marshaling fields that can only be determined from the
 // final post-packing IR layout.
 void finalizeCoverageInstrumentationMetadata(

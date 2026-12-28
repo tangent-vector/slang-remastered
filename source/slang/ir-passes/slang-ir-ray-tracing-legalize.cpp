@@ -287,17 +287,20 @@ struct RayTracingPayloadLegalizationContext
             return;
         }
 
-        Count payloadParamCount = 0;
+        // We give storage to the payload of a function only when the function has payload
+        // parameters and every one of them is empty.
+        //
+        bool hasPayloadParam = false;
         bool allEmpty = true;
         for (auto param : func->getParams())
         {
             auto ptrType = as<IROutParamTypeBase>(param->getDataType());
             if (!ptrType)
                 continue;
-            payloadParamCount++;
+            hasPayloadParam = true;
             allEmpty &= isEmptyType(ptrType->getValueType());
         }
-        if (payloadParamCount == 0 || !allEmpty)
+        if (!hasPayloadParam || !allEmpty)
             return;
 
         auto type = getOrCreateDummyPayloadType(isRayPayload);
@@ -325,11 +328,11 @@ void legalizeRayTracingPayloads(IRModule* module, TargetProgram* targetProgram)
     RayTracingPayloadLegalizationContext context;
     context.module = module;
 
-    // Prepare Khronos bindings before rewriting location queries. Walk directly instead of
-    // collecting every global/function into temporary lists: this pass creates types/globals but
-    // never removes or reorders existing globals/functions. Advance before transforming; physical
-    // globals inserted before the current logical global do not need another visit, and appended
-    // types/keys are ignored by the global-variable test.
+    // We prepare Khronos bindings before rewriting location queries. We walk the globals directly
+    // instead of collecting every global/function into temporary lists, because this pass creates
+    // types/globals but never removes or reorders existing globals/functions. We advance before
+    // transforming; physical globals inserted before the current logical global do not need
+    // another visit, and appended types/keys are ignored by the global-variable test.
     for (auto inst = module->getModuleInst()->getFirstChild(); inst;)
     {
         auto current = inst;

@@ -654,7 +654,6 @@ static void validateVectorOrMatrixElementType(
     DiagnosticSink* sink,
     SourceLoc sourceLoc,
     IRType* elementType,
-    uint32_t allowedWidths,
     TargetRequest* targetRequest)
 {
     auto emitDisallowedTypeError = [&]()
@@ -668,26 +667,18 @@ static void validateVectorOrMatrixElementType(
     {
         if (isIntegralType(elementType))
         {
+            // An integral element type must have a width of 8, 16, 32 or 64 bits.
             IntInfo info = getIntTypeInfo(targetRequest, elementType);
-            if (allowedWidths == 0U)
+            switch (info.width)
             {
+            case 8:
+            case 16:
+            case 32:
+            case 64:
+                break;
+            default:
                 emitDisallowedTypeError();
-            }
-            else
-            {
-                bool widthAllowed = false;
-                SLANG_ASSERT((allowedWidths & ~(0xfU << 3)) == 0U);
-                for (uint32_t p = 3U; p <= 6U; p++)
-                {
-                    uint32_t width = 1U << p;
-                    if (!(allowedWidths & width))
-                        continue;
-                    widthAllowed = widthAllowed || (info.width == width);
-                }
-                if (!widthAllowed)
-                {
-                    emitDisallowedTypeError();
-                }
+                break;
             }
         }
         else if (!as<IRBoolType>(elementType))
@@ -725,8 +716,8 @@ void validateVectorsAndMatrices(
     {
         if (auto matrixType = as<IRMatrixType>(globalInst))
         {
-            // Matrices with row/col dimension 1 are not well-supported on our targets,
-            // so we verify that neither row nor col count is 1.
+            // SPIR-V has no matrix type with a row or column count of 1, and we apply the same
+            // rule to every target, so we verify that neither row nor col count is 1.
             auto colCount = as<IRIntLit>(matrixType->getColumnCount());
             auto rowCount = as<IRIntLit>(matrixType->getRowCount());
 
@@ -745,13 +736,11 @@ void validateVectorsAndMatrices(
         {
             // Verify that the element type is a floating point type, or an allowed integral type
             auto elementType = vectorType->getElementType();
-            uint32_t allowedWidths = 8U | 16U | 32U | 64U;
 
             validateVectorOrMatrixElementType(
                 sink,
                 vectorType->sourceLoc,
                 elementType,
-                allowedWidths,
                 targetRequest);
 
             validateVectorElementCount(sink, vectorType);

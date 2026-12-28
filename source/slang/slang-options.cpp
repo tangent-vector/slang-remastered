@@ -417,10 +417,6 @@ void initCommandOptions(CommandOptions& options)
 
         const CommandOptions::ValuePair pairs[] = {
             {"hlsl,fx", "hlsl"},
-            {"dxbc", nullptr},
-            {"dxbc-asm", "dxbc-assembly"},
-            {"dxil", nullptr},
-            {"dxil-asm", "dxil-assembly"},
             {"glsl", nullptr},
             {"vert", "glsl (vertex)"},
             {"frag", "glsl (fragment)"},
@@ -435,12 +431,7 @@ void initCommandOptions(CommandOptions& options)
             {"spv-asm", "SPIR-V assembly"},
             {"c", nullptr},
             {"cpp,c++,cxx", "C++"},
-            {"hpp", "C++ Header"},
-            {"exe", "executable"},
-            {"dll,so", "sharedlibrary/dll"},
             {"cu", "CUDA"},
-            {"cuh", "CUDA Header"},
-            {"ptx", "PTX"},
             {"obj,o", "object-code"},
             {"zip", "container"},
             {"slang-module,slang-library", "Slang Module/Library"},
@@ -708,7 +699,7 @@ void initCommandOptions(CommandOptions& options)
          "compiled output: a host that keys a shader cache on that output must "
          "derive <index> from a stable shader identity rather than from load "
          "order, or an unchanged shader recompiles whenever that order shifts. "
-         "SPIR-V and GLSL only. Implies `-trace-coverage`."},
+         "SPIR-V only. Implies `-trace-coverage`."},
         {OptionKind::TraceCoverageReservedSpace,
          "-trace-coverage-reserved-space",
          "-trace-coverage-reserved-space <space>",
@@ -735,10 +726,7 @@ void initCommandOptions(CommandOptions& options)
          "within any practical run; uint32 counters wrap silently at 2^32 hits per "
          "slot. Use `32` when targeting a runtime driver that does not support "
          "64-bit shader atomic add (notably MoltenVK on Apple Silicon, which "
-         "exposes `shaderBufferInt64Atomics = false`). Metal targets (`metal`, "
-         "`metallib`, `metallib-asm`): MSL provides no 64-bit atomic fetch-add, so "
-         "counting-mode counters are capped to 32 bits; an explicitly requested "
-         "`64` is capped with warning E45115. Boolean coverage "
+         "exposes `shaderBufferInt64Atomics = false`). Boolean coverage "
          "(`-trace-coverage-boolean`) writes plain non-atomic stores and honors "
          "the requested width on all targets. "
          "Implies `-trace-coverage` is meaningful; ignored when no coverage mode "
@@ -757,15 +745,11 @@ void initCommandOptions(CommandOptions& options)
         {OptionKind::ValidateWithDownstreamCompiler,
          "-validate-with-downstream-compiler",
          nullptr,
-         "After emitting code, compile or validate it with the downstream compiler that matches "
-         "the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for "
-         "`hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for "
-         "`wgsl`, NVRTC for `cuda`, the C++ compiler for `cpp`, and the LLVM verifier in "
-         "`slang-llvm` for `llvm-ir` and `llvm-shader-ir`, and for the CPU targets that use LLVM. "
+         "After emitting code, validate it with the downstream tool that matches the target: the "
+         "SPIR-V validator for `spirv`, and the LLVM verifier in `slang-llvm` for `llvm-ir` and "
+         "for the other host targets. "
          "The exit code is not 0 if the downstream tool is not available, cannot run, or reports "
-         "an error, or if the target has no downstream tool. "
-         "NVRTC compiles only device code, so a `cuda` shader with host code, such as a "
-         "function with the `CudaHost` attribute, fails with this option."},
+         "an error."},
         {OptionKind::SourceEmbedStyle,
          "-source-embed-style",
          "-source-embed-style <source-embed-style>",
@@ -887,7 +871,7 @@ void initCommandOptions(CommandOptions& options)
         {OptionKind::DenormalModeFp32,
          "-denorm-mode-fp32",
          "-denorm-mode-fp32 <fp-denormal-mode>",
-         "Control handling of 32-bit denormal floating point values in SPIR-V and DXIL (any, "
+         "Control handling of 32-bit denormal floating point values in SPIR-V (any, "
          "preserve, ftz)"},
         {OptionKind::DenormalModeFp64,
          "-denorm-mode-fp64",
@@ -921,8 +905,8 @@ void initCommandOptions(CommandOptions& options)
          "-force-glsl-scalar-layout,-fvk-use-scalar-layout",
          nullptr,
          "Make data accessed through ConstantBuffer, ParameterBlock, StructuredBuffer, "
-         "ByteAddressBuffer and general pointers follow the 'scalar' layout when targeting GLSL or "
-         "SPIRV."},
+         "ByteAddressBuffer and general pointers follow the 'scalar' layout when targeting "
+         "SPIR-V."},
         {OptionKind::REMOVED_ForceDXLayout,
          "-fvk-use-dx-layout",
          nullptr,
@@ -1584,8 +1568,6 @@ struct OptionsParser
     void _resolveOutputPaths(const Dictionary<CodeGenTarget, int>& mapFormatToTargetIndex);
     void _bindOutputsToTargets();
 
-    static bool _passThroughRequiresStage(PassThroughMode passThrough);
-
     // Pass Severity::Disabled to allow any original severity
     SlangResult _overrideDiagnostics(
         const UnownedStringSlice& identifierList,
@@ -1687,7 +1669,6 @@ struct OptionsParser
 
     bool m_stdinConsumed = false;
     bool m_compileCoreModule = false;
-    slang::CompileCoreModuleFlags m_compileCoreModuleFlags = 0;
     List<PendingBuiltinModuleSave> m_pendingBuiltinModuleSaves;
 
     SlangArchiveType m_archiveType = SLANG_ARCHIVE_TYPE_RIFF_LZ4;
@@ -2122,9 +2103,7 @@ SlangResult OptionsParser::writePendingBuiltinModuleSaves()
             m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef());
         if (SLANG_FAILED(saveResult))
         {
-            SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(
-                save.moduleName,
-                save.moduleName == slang::BuiltinModuleName::Core ? m_compileCoreModuleFlags : 0));
+            SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(save.moduleName, 0));
             SLANG_RETURN_ON_FAIL(
                 m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef()));
         }
@@ -4390,7 +4369,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(CompilerOptionName::LLVMFeatures, features.value);
                 break;
             }
-        // The command line no longer has the option of any option kind below.
+        // The command line does not accept the option of any kind below.
         // `initCommandOptions` still adds an `Option` for the kind, which its assertion on
         // `LookupKind::Option` requires, so `findOptionByName` finds an `Option` for the
         // argument. We report the argument as an unknown command-line option.
@@ -4453,7 +4432,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
 
     if (m_compileCoreModule)
     {
-        SLANG_RETURN_ON_FAIL(m_session->compileCoreModule(m_compileCoreModuleFlags));
+        SLANG_RETURN_ON_FAIL(m_session->compileCoreModule(0));
     }
     SLANG_RETURN_ON_FAIL(writePendingBuiltinModuleSaves());
 
@@ -4550,8 +4529,8 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
 
             // A DX profile version implies no target, because the
             // compiler has no target that generates code for Direct3D.
-            // We report a command line that names such a profile and
-            // no target as one that names a profile without a target.
+            // A command line that names such a profile and no target
+            // gets `ProfileSpecificationIgnoredBecauseNoTargets` below.
             //
         case ProfileFamily::DX:
             break;
@@ -4597,7 +4576,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
             {
                 // This happens if there were multiple `-profile` options, so we
                 // didn't try to infer a target, or if the `-profile` option
-                // didn't imply a target, as an option for a DX profile does not.
+                // named a profile that implies no target, such as a DX profile.
                 //
                 m_sink->diagnose(Diagnostics::ProfileSpecificationIgnoredBecauseNoTargets{});
             }

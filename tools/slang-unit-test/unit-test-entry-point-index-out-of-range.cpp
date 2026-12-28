@@ -166,25 +166,6 @@ SLANG_UNIT_TEST(entryPointIndexOutOfRange, NoRenderApi)
         checkAllApisRejectIndex(linked, 0);
     }
 
-    // A source target (HLSL) reaches a different emit path than SPIR-V for the same
-    // out-of-range index.
-    {
-        auto session = createSessionForFormat(globalSession, SLANG_SPIRV, nullptr);
-        ComPtr<slang::IModule> module;
-        ComPtr<slang::IEntryPoint> entryPoint;
-        loadModuleWithEntryPoint(session, module, entryPoint);
-
-        slang::IComponentType* components[] = {module.get()};
-        auto linked = composeAndLink(session, components, 1);
-
-        ComPtr<slang::IBlob> code;
-        ComPtr<slang::IBlob> diagnostics;
-        auto result = linked->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef());
-        SLANG_CHECK(result == SLANG_E_INVALID_ARG);
-        SLANG_CHECK(code == nullptr);
-        SLANG_CHECK(blobReportsIndexOutOfRange(diagnostics));
-    }
-
     // Index 1 into a 1-entry-point program: the bound is the entry-point count, not emptiness.
     {
         auto session = createSessionForFormat(globalSession, SLANG_SPIRV, "spirv_1_5");

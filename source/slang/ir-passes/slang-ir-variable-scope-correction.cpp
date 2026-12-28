@@ -5,11 +5,10 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
+#include "slang/slang-target.h"
 
 namespace Slang
 {
-
-bool isCPUTarget(TargetRequest* targetReq);
 
 namespace
 { // anonymous

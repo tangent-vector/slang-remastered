@@ -8,7 +8,6 @@ struct IRBuilder;
 struct IRCloneEnv;
 struct IRInst;
 struct IRModule;
-enum class CodeGenTarget;
 
 struct GlobalInstInliningContextGeneric
 {
@@ -53,6 +52,7 @@ struct GlobalInstInliningContextGeneric
 //
 // Module-scope calls to member-wise synthesized constructors are first folded into
 // `makeStruct`, so that a `static const` struct table can stay a global constant.
+// Every other module-scope call is inlined into the functions that use its result.
 void inlineGlobalConstantsForLegalization(IRModule* module);
 
 

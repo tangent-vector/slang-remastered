@@ -17,7 +17,7 @@ class IModuleLibrary : public IArtifactRepresentation
         {0xbf, 0x6b, 0xd2, 0xae, 0x96, 0xbe, 0xb6, 0xde});
 };
 
-// Class to hold information serialized in from a slang-lib/slang-module
+/// The modules loaded from a `.slang-module` or `.slang-lib` file.
 class ModuleLibrary : public ComBaseObject, public IModuleLibrary
 {
 public:

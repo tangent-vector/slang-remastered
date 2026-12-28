@@ -998,17 +998,16 @@ struct ResourceSelectionContext
             switch (key.op)
             {
             case kIROp_CombinedTextureSamplerGetSampler:
-                // Neither Khronos path can extract a separately addressable sampler from a
+                // SPIR-V cannot extract a separately addressable sampler from a
                 // precombined binding. Only projection normalization can support this operation.
                 return false;
             case kIROp_MakeCombinedTextureSampler:
             case kIROp_CombinedTextureSamplerGetTexture:
             case kIROp_SPIRVLoadDescriptorFromHeap:
             case kIROp_ImageTexelPointer:
-                // These are SPIR-V constructions. GLSL's standard library represents
-                // its combined sampling and heap fallbacks with target intrinsics and arrays.
-                // A direct call to an internal constructor can still produce this IR, so we
-                // reject that graph before mutation instead of reaching an unsupported emitter.
+                // These are SPIR-V constructions. A direct call to an internal constructor can
+                // produce this IR for any target, so we reject that graph before mutation
+                // instead of reaching an emitter that does not support it.
                 if (!isTargetSPIRV)
                     return false;
                 break;
@@ -2709,7 +2708,6 @@ bool mergeUndefinedResources(IRFunc* func)
 bool specializeResourceSelections(CodeGenContext* codeGenContext, IRModule* module)
 {
     // Resource-array indexing and the emitted reconstruction operations obey Khronos rules.
-    // WGSL requires separate validation of its resource-array and uniformity restrictions.
     if (!isKhronosTarget(codeGenContext->getTargetReq()))
         return false;
     bool changed = false;

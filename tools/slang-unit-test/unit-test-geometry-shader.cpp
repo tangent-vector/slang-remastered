@@ -11,9 +11,7 @@
 
 using namespace Slang;
 
-// Test the compilation API for compiling geometry shaders to DXIL.
-
-#if SLANG_WINDOWS_FAMILY && SLANG_ENABLE_DXIL_SUPPORT
+// Test the compilation API for compiling geometry shaders to SPIR-V.
 
 SLANG_UNIT_TEST(geometryShader, NoRenderApi)
 {
@@ -89,5 +87,3 @@ SLANG_UNIT_TEST(geometryShader, NoRenderApi)
 
     SLANG_CHECK(code != nullptr);
 }
-
-#endif

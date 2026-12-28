@@ -153,8 +153,6 @@ single coverage resource and creates storage buffers. Program creation, binding,
 dispatch and readback stay visible in `main.cpp`. With `--no-coverage`, the host
 omits the extension and coverage buffer entirely.
 
-These two larger workflow examples select Vulkan explicitly.
-
 ### Explicit binding
 
 This demo uses the **explicit placement** approach: the host

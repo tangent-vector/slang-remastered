@@ -304,6 +304,9 @@ public:
         DiagnosticSink* sink);
 
     /// Add a new target and return its index.
+    ///
+    /// `target` must satisfy `isSupportedCodeGenTarget`.
+    ///
     UInt addTarget(CodeGenTarget target);
 
     /// "Bottleneck" routine for loading a module.

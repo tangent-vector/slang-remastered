@@ -355,7 +355,7 @@ set(slang_library_version_properties
 # sets are these:
 #
 # - `slang-legacy-front-end-objects` contains the legacy front-end objects: the legacy
-#   front end, the language server, and the description of the legacy front end.
+#   front end and the description of the legacy front end.
 #
 # - `slang-common-objects` contains the common objects: every other part of the compiler.
 #

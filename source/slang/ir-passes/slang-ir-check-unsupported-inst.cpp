@@ -1,6 +1,5 @@
 #include "slang-ir-check-unsupported-inst.h"
 
-#include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -182,14 +181,19 @@ void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
 
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)
 {
-    // We scan the instructions of the function once. We diagnose `GetArrayLength`, and opaque
-    // local storage and default construction on Khronos targets. For every other instruction,
-    // we diagnose a constant expression that constant folding did not evaluate.
-
+    // We diagnose these instructions of the function:
+    //
+    // - A `GetArrayLength` that is still here, which queries the size of an unsized array
+    // - On Khronos targets, a local variable that holds an opaque handle
+    // - On Khronos targets, a default-constructed value that holds an opaque handle
+    // - Any other instruction that is a constant expression that constant folding did not
+    //   evaluate
+    //
     // Resource specialization and SSA simplification run before this check. A resource value may
     // remain as an SSA instruction, which needs no local storage, or phi elimination may place it
-    // in an `IRVar`. SPIR-V cannot represent particular resource types in that local storage.
-    const bool shouldUseKhronosOpaqueDiagnostic = isKhronosTarget(target);
+    // in an `IRVar`. SPIR-V cannot store an image, a sampler or an acceleration structure in such
+    // a variable.
+    const bool shouldDiagnoseStoredOpaqueHandles = isKhronosTarget(target);
 
     for (auto block : func->getBlocks())
     {
@@ -202,7 +206,7 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                     Diagnostics::AttemptToQuerySizeOfUnsizedArray{.location = inst->sourceLoc});
                 break;
             case kIROp_Var:
-                if (shouldUseKhronosOpaqueDiagnostic)
+                if (shouldDiagnoseStoredOpaqueHandles)
                 {
                     auto pointerType = as<IRPtrTypeBase>(unwrapAttributedType(inst->getDataType()));
                     SLANG_RELEASE_ASSERT(pointerType);
@@ -222,12 +226,12 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                 }
                 break;
             case kIROp_DefaultConstruct:
-                if (shouldUseKhronosOpaqueDiagnostic)
+                if (shouldDiagnoseStoredOpaqueHandles)
                 {
                     // There is no default/zero value for an opaque handle (an
                     // image/sampler/subpass/acceleration-structure has no bit
                     // pattern we can materialize), so a `defaultConstruct` of such
-                    // a type is invalid output for Khronos. This typically
+                    // a type is invalid output for SPIR-V. This typically
                     // arises from `Optional<Texture2D>` being lowered when a
                     // generic wrapper is instantiated with a resource type and a
                     // `none` payload is default-constructed (issue #7878); the

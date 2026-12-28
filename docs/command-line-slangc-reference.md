@@ -365,7 +365,7 @@ Bind the synthesized `__slang_coverage` buffer at an explicit (register index, s
 
 **-trace-coverage-bindless-index &lt;index&gt;**
 
-Synthesize `__slang_coverage` as an unbounded descriptor array of structured buffers rather than a single buffer, and index it with &lt;index&gt;: `__slang_coverage\[&lt;index&gt;\]\[slot\]`. Many separately compiled shaders sharing one pipeline then occupy a single descriptor binding rather than one binding each, and each shader's buffer is sized independently by the host. Place the array with `-trace-coverage-binding &lt;index&gt; &lt;space&gt;`, or leave it to auto-allocation. If the host declares the descriptor array with a VARIABLE descriptor count, Vulkan requires it to be the highest-numbered binding in its set; a fixed descriptor count carries no such restriction. That is the host's layout to satisfy, and the compiler cannot see it. &lt;index&gt; is a compile-time constant and so becomes part of the compiled output: a host that keys a shader cache on that output must derive &lt;index&gt; from a stable shader identity rather than from load order, or an unchanged shader recompiles whenever that order shifts. SPIR-V and GLSL only. Implies `-trace-coverage`. 
+Synthesize `__slang_coverage` as an unbounded descriptor array of structured buffers rather than a single buffer, and index it with &lt;index&gt;: `__slang_coverage\[&lt;index&gt;\]\[slot\]`. Many separately compiled shaders sharing one pipeline then occupy a single descriptor binding rather than one binding each, and each shader's buffer is sized independently by the host. Place the array with `-trace-coverage-binding &lt;index&gt; &lt;space&gt;`, or leave it to auto-allocation. If the host declares the descriptor array with a VARIABLE descriptor count, Vulkan requires it to be the highest-numbered binding in its set; a fixed descriptor count carries no such restriction. That is the host's layout to satisfy, and the compiler cannot see it. &lt;index&gt; is a compile-time constant and so becomes part of the compiled output: a host that keys a shader cache on that output must derive &lt;index&gt; from a stable shader identity rather than from load order, or an unchanged shader recompiles whenever that order shifts. SPIR-V only. Implies `-trace-coverage`. 
 
 
 <a id="trace-coverage-reserved-space"></a>
@@ -389,7 +389,7 @@ Write shader coverage manifest metadata to an explicit JSON sidecar path. Use th
 
 **-trace-coverage-counter-width &lt;bits&gt;**
 
-Per-slot bit width of the synthesized `__slang_coverage` buffer. Accepts `64` (default) or `32`. uint64 counters effectively cannot wrap within any practical run; uint32 counters wrap silently at 2^32 hits per slot. Use `32` when targeting a runtime driver that does not support 64-bit shader atomic add (notably MoltenVK on Apple Silicon, which exposes `shaderBufferInt64Atomics = false`). Metal targets (`metal`, `metallib`, `metallib-asm`): MSL provides no 64-bit atomic fetch-add, so counting-mode counters are capped to 32 bits; an explicitly requested `64` is capped with warning E45115. Boolean coverage (`-trace-coverage-boolean`) writes plain non-atomic stores and honors the requested width on all targets. Implies `-trace-coverage` is meaningful; ignored when no coverage mode is enabled. 
+Per-slot bit width of the synthesized `__slang_coverage` buffer. Accepts `64` (default) or `32`. uint64 counters effectively cannot wrap within any practical run; uint32 counters wrap silently at 2^32 hits per slot. Use `32` when targeting a runtime driver that does not support 64-bit shader atomic add (notably MoltenVK on Apple Silicon, which exposes `shaderBufferInt64Atomics = false`). Boolean coverage (`-trace-coverage-boolean`) writes plain non-atomic stores and honors the requested width on all targets. Implies `-trace-coverage` is meaningful; ignored when no coverage mode is enabled. 
 
 
 <a id="report-dynamic-dispatch-sites"></a>
@@ -404,7 +404,7 @@ Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstr
 
 <a id="validate-with-downstream-compiler"></a>
 ### -validate-with-downstream-compiler
-After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, the C++ compiler for `cpp`, and the LLVM verifier in `slang-llvm` for `llvm-ir` and `llvm-shader-ir`, and for the CPU targets that use LLVM. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. 
+After emitting code, validate it with the downstream tool that matches the target: the SPIR-V validator for `spirv`, and the LLVM verifier in `slang-llvm` for `llvm-ir` and for the other host targets. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error. 
 
 
 <a id="source-embed-style-1"></a>
@@ -531,7 +531,7 @@ Control handling of 16-bit denormal floating point values in SPIR-V (any, preser
 
 **-denorm-mode-fp32 &lt;[fp-denormal-mode](#fp-denormal-mode)&gt;**
 
-Control handling of 32-bit denormal floating point values in SPIR-V and DXIL (any, preserve, ftz) 
+Control handling of 32-bit denormal floating point values in SPIR-V (any, preserve, ftz) 
 
 
 <a id="denorm-mode-fp64"></a>
@@ -581,7 +581,7 @@ Set the optimization level.
 
 <a id="force-glsl-scalar-layout"></a>
 ### -force-glsl-scalar-layout, -fvk-use-scalar-layout
-Make data accessed through ConstantBuffer, ParameterBlock, StructuredBuffer, ByteAddressBuffer and general pointers follow the 'scalar' layout when targeting GLSL or SPIRV. 
+Make data accessed through ConstantBuffer, ParameterBlock, StructuredBuffer, ByteAddressBuffer and general pointers follow the 'scalar' layout when targeting SPIR-V. 
 
 
 <a id="fvk-use-dx-layout"></a>
@@ -1877,10 +1877,6 @@ A capability describes an optional feature that a target may or may not support.
 A [&lt;language&gt;](#language), &lt;format&gt;, and/or [&lt;stage&gt;](#stage) may be inferred from the extension of an input or [-o](#o) path 
 
 * `hlsl`, `fx` : hlsl 
-* `dxbc` 
-* `dxbc-asm` : dxbc-assembly 
-* `dxil` 
-* `dxil-asm` : dxil-assembly 
 * `glsl` 
 * `vert` : glsl (vertex) 
 * `frag` : glsl (fragment) 
@@ -1895,12 +1891,7 @@ A [&lt;language&gt;](#language), &lt;format&gt;, and/or [&lt;stage&gt;](#stage) 
 * `spv-asm` : SPIR-V assembly 
 * `c` 
 * `cpp`, `c++`, `cxx` : C++ 
-* `hpp` : C++ Header 
-* `exe` : executable 
-* `dll`, `so` : sharedlibrary/dll 
 * `cu` : CUDA 
-* `cuh` : CUDA Header 
-* `ptx` : PTX 
 * `obj`, `o` : object-code 
 * `zip` : container 
 * `slang-module`, `slang-library` : Slang Module/Library 

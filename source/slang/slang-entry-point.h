@@ -30,11 +30,6 @@ namespace Slang
 /// This class also tracks any generic arguments to the entry point,
 /// in the case that it is a specialization of a generic entry point.
 ///
-/// There is also a provision for creating a "dummy" entry point for
-/// the purposes of pass-through compilation modes. Only the
-/// `getName()` and `getProfile()` methods should be expected to
-/// return useful data on pass-through entry points.
-///
 class EntryPoint : public ComponentType, public slang::IEntryPoint
 {
     typedef ComponentType Super;
@@ -226,8 +221,7 @@ public:
     /// Get the requirements for this entry-point selection, including generic arguments already
     /// applied to its declaration reference and stage-dependent requirements such as semantics.
     /// A later `specialize()` operation stores its requirements in EntryPointSpecializationInfo,
-    /// preserving this base entry point for other specializations. Null only for pass-through or
-    /// deserialized dummies that carry no FuncDecl.
+    /// preserving this base entry point for other specializations.
     CapabilitySetVal* getInferredCapabilityRequirements()
     {
         return m_inferredCapabilityRequirements;

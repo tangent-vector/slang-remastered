@@ -18,10 +18,9 @@ namespace Slang
 // `specializeResourceUsage` prepares resource-valued function inputs and outputs for target
 // emission. We first specialize call sites whose resource arguments or results have a target-
 // supported form. When callers cannot reconstruct a resource output, we try to inline direct calls
-// to the nonrecursive callee, simplify after a successful attempt, and retry specialization. Once
-// that step makes no more progress, D3D targets also try to inline a nonrecursive call when a
-// resource argument has no HLSL form that the emitter can pass directly. Each successful inlining
-// or specialization round is followed by simplification before the process repeats.
+// to the nonrecursive callee, simplify after a successful attempt, and retry specialization.
+// Each successful inlining or specialization round is followed by simplification before the
+// process repeats.
 // On Khronos targets, each round also calls `specializeResourceSelections` to eliminate operations
 // that conditionally compute resources. We select indices for accesses to a common array or heap;
 // for distinct resource constructions, we branch around the operations using the chosen resources
@@ -30,7 +29,7 @@ namespace Slang
 // True for the texture access modes that lower to writable surface accesses
 // (RW / write-only / rasterizer-ordered). Read-only (sampled) and sampler-feedback
 // textures are deliberately excluded: they do not go through the size-scaling surface
-// path. Shared by the GLSL-legality check and the CUDA specialization arm.
+// path.
 static bool isWritableTextureType(IRType* type)
 {
     auto texType = as<IRTextureType>(type);
@@ -80,12 +79,12 @@ static bool canReachFunctionThroughDirectCalls(
 
 /// Return whether `func` belongs to a cycle in the current direct-call graph.
 //
-// The resource-output and D3D resource-input inlining steps rescan the module after a successful
+// The resource-output inlining step rescans the module after a successful
 // change. If a selected callee is recursive, inlining an external call copies another call into the
 // same cycle, and every retry can repeat that expansion. Resource-output specialization can also
-// inspect callees recursively before it reaches either inlining step. We therefore exclude
-// recursive functions from output specialization and both inliners. We query the current graph at
-// each decision because parameter specialization can create new functions and new cycles during
+// inspect callees recursively before it reaches the inlining step. We therefore exclude
+// recursive functions from output specialization and from the inliner. We query the current graph
+// at each decision because parameter specialization can create new functions and new cycles during
 // this pass. GPU targets normally diagnose recursion before this pass; this exclusion also
 // guarantees termination when non-essential validation is disabled.
 static bool isFunctionRecursive(IRFunc* func)
@@ -104,7 +103,6 @@ struct ResourceParameterSpecializationCondition : FunctionCallSpecializeConditio
     // legal for a given target.
 
     TargetRequest* targetRequest = nullptr;
-    TargetProgram* targetProgram = nullptr;
 
     bool doesParamWantSpecialization(IRParam* param, IRInst* arg, IRCall* callInst)
     {
@@ -143,17 +141,17 @@ struct ResourceParameterSpecializationCondition : FunctionCallSpecializeConditio
         if (as<IRUniformParameterGroupType>(type))
             return true;
 
-        // For GL/Vulkan targets, we also need to specialize
-        // any parameters that use structured or byte-addressed
-        // buffers or images with format qualifiers.
+        // For Khronos targets, we also need to specialize
+        // every parameter of a type that SPIR-V cannot pass
+        // to a function.
         //
         if (isKhronosTarget(targetRequest))
             return isIllegalSPIRVParameterType(type, isArray);
 
         // For now, we will not treat any other parameters as
         // needing specialization, even if they use resource
-        // types like `Texure2D`, because these are allowed
-        // as function parameters in both HLSL and GLSL.
+        // types like `Texture2D`, because CPU targets allow
+        // these as function parameters.
         //
         // TODO: We may want to perform more aggressive
         // specialization in general, especially insofar
@@ -168,7 +166,6 @@ bool specializeResourceParameters(CodeGenContext* codeGenContext, IRModule* modu
 {
     bool result = false;
     ResourceParameterSpecializationCondition condition;
-    condition.targetProgram = codeGenContext->getTargetProgram();
     condition.targetRequest = codeGenContext->getTargetReq();
     bool changed = true;
     while (changed)

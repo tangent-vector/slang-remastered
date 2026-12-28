@@ -2478,40 +2478,45 @@ static IRTypeLayoutRuleName getTypeLayoutRuleNameFromOpAlways(
     return getTypeLayoutRuleNameFromOp(layoutTypeOp, defaultLayout).value_or(defaultLayout);
 }
 
+/// Get the opcode of the data layout that `bufferType` declares.
+///
+/// Returns `kIROp_DefaultBufferLayoutType` for a type that declares no data layout.
+///
+static IROp getDeclaredDataLayoutOp(IRType* bufferType)
+{
+    if (auto paramGroupType = as<IRUniformParameterGroupType>(bufferType))
+    {
+        if (auto dataLayout = paramGroupType->getDataLayout())
+            return dataLayout->getOp();
+    }
+    else if (auto structBufferType = as<IRHLSLStructuredBufferTypeBase>(bufferType))
+    {
+        if (auto dataLayout = structBufferType->getDataLayout())
+            return dataLayout->getOp();
+    }
+    else if (auto storageBufferType = as<IRGLSLShaderStorageBufferType>(bufferType))
+    {
+        if (auto dataLayout = storageBufferType->getDataLayout())
+            return dataLayout->getOp();
+    }
+    return kIROp_DefaultBufferLayoutType;
+}
+
 IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRType* bufferType)
 {
+    // SPIR-V and code that goes through LLVM choose among several layout rules for a buffer.
+    // Anything else uses the natural rule.
     auto targetReq = target->getTargetReq();
-    if (!isKhronosTarget(target->getTargetReq()) && !isCPUTargetViaLLVM(targetReq))
-        return IRTypeLayoutRuleName::Natural;
-
-    // If we are just emitting GLSL, we can just use the general layout rule.
     if (!target->isTargetSPIRV() && !isCPUTargetViaLLVM(targetReq))
         return IRTypeLayoutRuleName::Natural;
 
     // An explicit (non-default) layout annotation on the buffer takes precedence
     // over global compiler options such as forceScalarLayout.
+    const IROp declaredLayoutOp = getDeclaredDataLayoutOp(bufferType);
+    if (declaredLayoutOp != kIROp_DefaultBufferLayoutType &&
+        declaredLayoutOp != kIROp_DefaultPushConstantBufferLayoutType)
     {
-        IROp layoutTypeOp = kIROp_DefaultBufferLayoutType;
-        if (auto paramGroupType = as<IRUniformParameterGroupType>(bufferType))
-        {
-            if (paramGroupType->getDataLayout())
-                layoutTypeOp = paramGroupType->getDataLayout()->getOp();
-        }
-        else if (auto structBufferType = as<IRHLSLStructuredBufferTypeBase>(bufferType))
-        {
-            if (structBufferType->getDataLayout())
-                layoutTypeOp = structBufferType->getDataLayout()->getOp();
-        }
-        else if (auto storageBufferType = as<IRGLSLShaderStorageBufferType>(bufferType))
-        {
-            if (storageBufferType->getDataLayout())
-                layoutTypeOp = storageBufferType->getDataLayout()->getOp();
-        }
-        if (layoutTypeOp != kIROp_DefaultBufferLayoutType &&
-            layoutTypeOp != kIROp_DefaultPushConstantBufferLayoutType)
-        {
-            return getTypeLayoutRuleNameFromOpAlways(layoutTypeOp, IRTypeLayoutRuleName::Natural);
-        }
+        return getTypeLayoutRuleNameFromOpAlways(declaredLayoutOp, IRTypeLayoutRuleName::Natural);
     }
 
     // If the user specified a C-compatible buffer layout, then do that.
@@ -2995,8 +3000,6 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
         // comes out the same. This is because different layout rules may have different array
         // stride requirements.
         //
-        // Additionally, `buffer` blocks do not work correctly unless lowered when targeting
-        // GLSL.
         return target->isTargetSPIRV() && config.addressSpace != AddressSpace::Input;
     }
 

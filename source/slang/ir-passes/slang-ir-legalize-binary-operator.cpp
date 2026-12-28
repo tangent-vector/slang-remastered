@@ -1,13 +1,11 @@
 #include "slang-ir-legalize-binary-operator.h"
 
-#include "compiler-core/slang-diagnostic-sink.h"
 #include "slang/ir/slang-ir-insts.h"
-#include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
 {
 
-void legalizeLogicalAndOr(IRInst* inst, TargetProgram* targetProgram)
+void legalizeLogicalAndOr(IRInst* inst)
 {
     auto op = inst->getOp();
     if (op == kIROp_And || op == kIROp_Or)
@@ -131,13 +129,13 @@ void legalizeLogicalAndOr(IRInst* inst, TargetProgram* targetProgram)
 
     for (auto child : inst->getModifiableChildren())
     {
-        legalizeLogicalAndOr(child, targetProgram);
+        legalizeLogicalAndOr(child);
     }
 }
 
-void legalizeLogicalAndOr(IRModule* module, TargetProgram* targetProgram)
+void legalizeLogicalAndOr(IRModule* module)
 {
-    legalizeLogicalAndOr(module->getModuleInst(), targetProgram);
+    legalizeLogicalAndOr(module->getModuleInst());
 }
 
 } // namespace Slang

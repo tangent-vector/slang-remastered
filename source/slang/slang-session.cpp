@@ -832,13 +832,6 @@ SLANG_NO_THROW slang::TypeLayoutReflection* SLANG_MCALL Linkage::getTypeLayout(
 
     auto target = targets[targetIndex];
 
-    // TODO: We need a way to pass through the layout rules
-    // that the user requested (e.g., constant buffers vs.
-    // structured buffer rules). Right now the API only
-    // exposes a single case, so this isn't a big deal.
-    //
-    SLANG_UNUSED(rules);
-
     auto typeLayout = target->getTypeLayout(type, rules);
 
     // TODO: We currently don't have a path for capturing
@@ -1219,7 +1212,8 @@ UInt Linkage::addTarget(CodeGenTarget target)
 {
     // A caller must not ask for a target that the compiler does not have. The command line
     // reports the name of such a target as unknown, and `Session::createSession` returns an
-    // error for one, so a request for one that reaches this point is a mistake of the caller.
+    // error for one. The target setters of a compile request pass the value of the application
+    // on, and they document the same precondition.
     //
     SLANG_RELEASE_ASSERT(isSupportedCodeGenTarget(target));
 

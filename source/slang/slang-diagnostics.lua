@@ -5962,13 +5962,6 @@ warning(
     span { loc = "expr:Expr", message = "comma operator used in expression (may be unintended)" }
 )
 
-warning(
-    "switch-fallthrough-restructured",
-    41026,
-    "switch fall-through will be restructured",
-    span { loc = "location", message = "switch fall-through is not supported by this target and will be restructured; this may affect wave/subgroup convergence if the duplicated code contains wave operations" }
-)
-
 err(
     "constructor-does-not-initialize-class-reference-field",
     41038,
@@ -6387,7 +6380,7 @@ warning(
     "spirv-version-not-supported",
     50011,
     "SPIR-V version too old",
-    span { loc = "location", message = "Slang's SPIR-V backend only supports SPIR-V version 1.3 and later. Use `-emit-spirv-via-glsl` option to produce SPIR-V 1.0 through 1.2." }
+    span { loc = "location", message = "Slang's SPIR-V backend only supports SPIR-V version 1.3 and later." }
 )
 
 err(
@@ -6451,13 +6444,6 @@ standalone_note(
     50103,
     "generated specialized dynamic dispatch code for this site. ~count:Int possible types: '~types'. specialization arguments: '~specArgs'.",
     span { loc = "location" }
-)
-
-err(
-    "multi-level-break-unsupported",
-    52000,
-    "multi-level break not supported",
-    span { loc = "location", message = "control flow appears to require multi-level `break`, which Slang does not yet support" }
 )
 
 warning(
@@ -6576,7 +6562,7 @@ err(
     "class-type-not-supported-on-target",
     55219,
     "'class' is not supported on this target",
-    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances" }
 )
 
 err(
@@ -6757,7 +6743,7 @@ warning(
 -- Load semantic checking diagnostics (part 15) - Target code generation and platform-specific diagnostics
 -- (inlined from slang-diagnostics-semantic-checking-15.lua)
 
--- Metal, WGSL or CUDA (56101-56115)
+-- WGSL (56112)
 
 err(
     "byte-address-buffer-sub-word-store-not-supported-in-wgsl",
@@ -6861,15 +6847,6 @@ standalone_note(
     "no checkpoint contexts to report"
 )
 
--- 9xxxx - Documentation generation (90001)
-
-warning(
-    "ignored-documentation-on-overload-candidate",
-    90001,
-    "documentation comment on overload candidate ignored",
-    span { loc = "location:Decl", message = "documentation comment on overload candidate '~location' is ignored" }
-)
-
 -- 8xxxx - Issues specific to a particular library/technology/platform/etc.
 
 -- 811xx - NVAPI (81110-81111)
@@ -6948,8 +6925,6 @@ internal(
     span { loc = "location", message = "no blocks found for function definition, is there a '~target' intrinsic missing?" }
 )
 
--- 40100 - Entry point renaming warning
-
 --
 -- Ray tracing (40000-40001)
 --
@@ -6969,7 +6944,7 @@ err(
 )
 
 --
--- Cooperative Matrix (50000, 51701)
+-- Cooperative Matrix (51701)
 --
 
 fatal(

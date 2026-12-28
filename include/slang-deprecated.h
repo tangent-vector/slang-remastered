@@ -1110,15 +1110,16 @@ struct ICompileRequest : public ISlangUnknown
 
     /*!
     @brief Sets the target for code generation.
-    @param target The code generation target. Possible values are:
-    - SLANG_GLSL. Generates GLSL code.
-    - SLANG_HLSL. Generates HLSL code.
-    - SLANG_SPIRV. Generates SPIR-V code.
+    @param target The code generation target. It must be a target that the compiler has:
+    - SLANG_SPIRV or SLANG_SPIRV_ASM. Generates SPIR-V code.
+    - SLANG_HOST_LLVM_IR, SLANG_HOST_OBJECT_CODE or SLANG_HOST_HOST_CALLABLE. Generates code for
+      the host.
     */
     virtual SLANG_NO_THROW void SLANG_MCALL setCodeGenTarget(SlangCompileTarget target) = 0;
 
     /*!
     @brief Add a code-generation target to be used.
+    @param target The code generation target. It must be a target that `setCodeGenTarget` accepts.
     */
     virtual SLANG_NO_THROW int SLANG_MCALL addCodeGenTarget(SlangCompileTarget target) = 0;
 

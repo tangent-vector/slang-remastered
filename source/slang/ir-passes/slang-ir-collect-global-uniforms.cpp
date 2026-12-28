@@ -28,13 +28,7 @@ namespace Slang
 // The main consequence of this transformation is that we can support
 // global `uniform` shader parameters of "ordinary" data types when
 // compiling for targets that don't directly support that feature
-// (e.g., GLSL/SPIR-V).
-//
-// In addition, on targets that already support a similar transformation
-// (e.g., when compiling to DXBC/DXIL via fxc/dxc), making the `globalParams`
-// constant buffer explicit allows us to control the binding that is
-// assigned to it using our existing logic for automatic layout, rather than
-// being left at the whims of the undocumented defaults of those compilers.
+// (e.g., SPIR-V).
 //
 // A final consequence of this pass is that for targets where *all*
 // shader parameters use "ordinary" data types (because there are no

@@ -3,7 +3,6 @@
 #include "slang-ir-dominators.h"
 #include "slang-ir-loop-unroll.h"
 #include "slang-ir-reachability.h"
-#include "slang-ir-restructure.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -13,7 +12,6 @@ namespace Slang
 
 struct CFGSimplificationContext
 {
-    RefPtr<RegionTree> regionTree;
     RefPtr<IRDominatorTree> domTree;
     Dictionary<IRInst*, List<IRInst*>> relatedAddrMap;
 };
@@ -64,8 +62,7 @@ static IRInst* findBreakableRegionHeaderInst(IRDominatorTree* domTree, IRBlock* 
 }
 
 // Test if a loop is trivial: a trivial loop runs for a single iteration without any back edges, and
-// there is only one break out of the loop at the very end. The function generates `regionTree` if
-// it is needed and hasn't been generated yet.
+// there is only one break out of the loop at the very end.
 bool isTrivialSingleIterationLoop(
     IRDominatorTree* domTree,
     IRGlobalValueWithCode* func,

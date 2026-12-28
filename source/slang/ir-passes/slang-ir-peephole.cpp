@@ -188,8 +188,6 @@ struct PeepholeContext : InstPassBase
     // Lowering produces `floatCast(makeMatrix(0.0f, 1.0f, 2.0f, 3.0f))`, because the initializer
     // has the default layout and the declaration does not. Scalar casts of literals are folded by
     // SCCP, but SCCP does not look through `makeVector` and `makeMatrix`, so the cast survives.
-    // The CPP and CUDA emitters then keep both instructions as separate globals, and the
-    // `__device__` initializer of the cast is dynamic, which NVRTC rejects.
     //
     // We rewrite the cast as `makeMatrix(floatCast(0.0f), ...)` of the destination type. SCCP
     // folds the scalar casts, so the result is one constant that every target can emit in place.
@@ -1467,11 +1465,10 @@ struct PeepholeContext : InstPassBase
                 // two values, so that the folds above extract them like the parts of any other
                 // combined value, and every extraction of the texture sees the same texture.
                 //
-                // Only SPIR-V emission constructs a combined value from its parts. Other
-                // targets either lower a combined value to a structure, in
-                // `lowerCombinedTextureSamplers`, or keep it as one opaque value, and they have no
-                // lowering for `makeCombinedTextureSampler`. Extractions from the structure of an
-                // uninitialized value already see one texture.
+                // Only SPIR-V emission constructs a combined value from its parts. CPU targets
+                // lower a combined value to a structure, in `lowerCombinedTextureSamplers`, and
+                // have no lowering for `makeCombinedTextureSampler`. Extractions from the
+                // structure of an uninitialized value already see one texture.
                 if (!targetProgram)
                     break;
                 if (!targetProgram->isTargetSPIRV())

@@ -53,8 +53,8 @@ private:
         }
     }
 
-    // `[postdepthcoverage]` only lowers to an execution mode on the Khronos targets (SPIR-V and
-    // GLSL). On any other target the decoration is silently dropped, which would leave a shader
+    // `[postdepthcoverage]` only lowers to an execution mode on the Khronos targets.
+    // On any other target the decoration is silently dropped, which would leave a shader
     // that reads `SV_Coverage` running with ordinary pre-depth coverage — a different result with
     // no compile-time signal. Warn so that mismatch is visible rather than silent.
     void checkPostDepthCoverageDecoration(IRPostDepthCoverageDecoration* decoration)
@@ -86,20 +86,16 @@ private:
 
         if (stage == Stage::Mesh)
         {
-            if (isTargetSPIRV())
-            {
-                if (outputTopologyType != OutputTopologyType::Point &&
-                    outputTopologyType != OutputTopologyType::Line &&
-                    outputTopologyType != OutputTopologyType::Triangle)
-                {
-                    diagnoseInvalidMeshStageOutputTopology(
-                        decoration,
-                        "'point', 'line', 'triangle'");
-                }
-            }
-            else
-            {
+            // SPIR-V is the one target that has a mesh stage.
+            //
+            if (!isTargetSPIRV())
                 SLANG_UNEXPECTED("Invalid compilation target for mesh stage");
+
+            if (outputTopologyType != OutputTopologyType::Point &&
+                outputTopologyType != OutputTopologyType::Line &&
+                outputTopologyType != OutputTopologyType::Triangle)
+            {
+                diagnoseInvalidMeshStageOutputTopology(decoration, "'point', 'line', 'triangle'");
             }
         }
     }

@@ -176,7 +176,6 @@ def generate_test_script(cmake_config, gfx_only, config):
             f"timeout 2400 /workspace/{cmake_config}/bin/slang-test"
             " -expected-failure-list tests/expected-failure-github.txt"
             " -expected-failure-list tests/expected-failure-linux.txt"
-            " -skip-reference-image-generation"
             " -show-adapter-info"
             " -use-test-server"
         )

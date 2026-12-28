@@ -1042,9 +1042,12 @@ bool performMandatoryEarlyInlining(IRModule* module, HashSet<IRInst*>* modifiedF
 // the extension only to keep a boundary.
 static bool canKeepGroupSharedParamsAcrossCall(TargetProgram* targetProgram, IRFunc* callee)
 {
-    return targetProgram->isTargetSPIRV() && callee->findDecoration<IRNoInlineDecoration>() &&
-           targetProgram->getTargetReq()->getTargetCaps().implies(
-               CapabilityAtom::SPV_KHR_variable_pointers);
+    if (!targetProgram->isTargetSPIRV())
+        return false;
+    if (!callee->findDecoration<IRNoInlineDecoration>())
+        return false;
+    return targetProgram->getTargetReq()->getTargetCaps().implies(
+        CapabilityAtom::SPV_KHR_variable_pointers);
 }
 
 namespace
@@ -1060,12 +1063,10 @@ struct TypeInliningPass : InliningPassBase
     bool shouldInlineBorrowRefTypesForSPIRV = false;
 
     TypeInliningPass(IRModule* module, TargetProgram* inTargetProgram)
-        : Super(module), targetProgram(inTargetProgram)
+        : Super(module)
+        , targetProgram(inTargetProgram)
+        , shouldInlineBorrowRefTypesForSPIRV(inTargetProgram->isTargetSPIRV())
     {
-        if (targetProgram->isTargetSPIRV())
-        {
-            shouldInlineBorrowRefTypesForSPIRV = true;
-        }
     }
 
     bool doesTypeRequireInline(IRType* type, IRInst* arg, IRFunc* callee)

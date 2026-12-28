@@ -1410,14 +1410,6 @@ IRImageSubscript* getAtomicImageSubscript(IRAtomicOperation* atomic)
     return as<IRImageSubscript>(getRootAddr(atomic->getPtr()));
 }
 
-IRResourceTypeBase* getImageSubscriptResourceType(IRImageSubscript* subscript)
-{
-    auto imageType = subscript->getImage()->getDataType();
-    if (auto ptrType = as<IRPtrTypeBase>(imageType))
-        imageType = ptrType->getValueType();
-    return as<IRResourceTypeBase>(imageType);
-}
-
 
 IRInst* getRootBufferOrAddr(IRInst* addr)
 {
@@ -1778,9 +1770,6 @@ bool canInstHaveSideEffectAtAddress(
 {
     // A texel holds scalar or vector data, never a resource handle, on every target, so an
     // instruction that touches only texel memory cannot change a location that holds resources.
-    // `simplifyForEmit` relies on this to re-load a texture-array element next to each of its
-    // uses: on Metal, the `ImageStore` and the fences around it all name `getElement(load(arr),
-    // i)`, and without this rule the emitter would copy the whole array of handles into a local.
     auto addrDataType = as<IRPtrTypeBase>(addr->getDataType());
     auto atomic = as<IRAtomicOperation>(inst);
     if (addrDataType && atomic && getAtomicImageSubscript(atomic))
@@ -2286,8 +2275,8 @@ void forEachAssociatedCallee(IRInst* callee, TFunc callback)
     // to tolerate that, and this does not -- because the snapshot costs a heap
     // allocation and a full copy on every query, and on a hot intrinsic the use
     // list holds one entry per call site. Callers that memoize the enclosing
-    // query pay that once per callee; the uncached ones that remain
-    // (the autodiff passes) pay it per query.
+    // query pay that once per callee; the callers that pass no cache pay it
+    // per query.
     //
     // A mutating callback belongs on `traverseUsers`, not here.
     //
@@ -3278,19 +3267,6 @@ IRType* getFieldType(IRType* valueType, IRStructKey* key)
     return nullptr;
 }
 
-Int getSpecializationConstantId(IRGlobalParam* param)
-{
-    auto layout = findVarLayout(param);
-    if (!layout)
-        return 0;
-
-    auto offset = layout->findOffsetAttr(LayoutResourceKind::SpecializationConstant);
-    if (!offset)
-        return 0;
-
-    return offset->getOffset();
-}
-
 IRBlock* getLoopHeaderForConditionBlock(IRBlock* block)
 {
     // Go through uses and check if any of them are a loop condition block.
@@ -3324,10 +3300,9 @@ bool isInstAvailableAtBlock(IRDominatorTree& dom, IRInst* inst, IRBlock* block)
     return false;
 }
 
-
 bool doesTargetSupportUnrestrictedPointers(TargetRequest* req)
 {
-    return isCPUTarget(req) || isCPUTargetViaLLVM(req);
+    return isCPUTarget(req);
 }
 
 bool canInstBeStored(IRInst* inst)
@@ -4306,27 +4281,6 @@ bool isWorkGraphRecordType(IRType* type)
     default:
         return false;
     }
-}
-
-IRType* getWorkGraphRecordElementType(IRType* type)
-{
-    SLANG_ASSERT(type);
-
-    switch (type->getOp())
-    {
-    case kIROp_DispatchNodeInputRecordType:
-    case kIROp_ThreadNodeInputRecordType:
-    case kIROp_GroupNodeInputRecordsType:
-    case kIROp_ThreadNodeOutputRecordsType:
-    case kIROp_GroupNodeOutputRecordsType:
-    case kIROp_NodeOutputType:
-    case kIROp_NodeOutputArrayType:
-        return as<IRType>(type->getOperand(0));
-    default:
-        break;
-    }
-
-    return nullptr;
 }
 
 // True when a resource `type`'s `DescriptorHandle` is a native `uint64` bindless handle under

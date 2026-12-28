@@ -439,10 +439,6 @@ IRInst* getRootAddr(
 /// a `RWStructuredBuffer<uint>` element returns nullptr.
 IRImageSubscript* getAtomicImageSubscript(IRAtomicOperation* atomic);
 
-/// Return the resource type of the image that `subscript` indexes, looking through a pointer to
-/// the image, or nullptr when the image is not a resource.
-IRResourceTypeBase* getImageSubscriptResourceType(IRImageSubscript* subscript);
-
 bool canAddressesPotentiallyAlias(IRGlobalValueWithCode* func, IRInst* addr1, IRInst* addr2);
 
 bool canAddressesPotentiallyAlias(
@@ -761,8 +757,6 @@ IRType* getElementType(IRBuilder& builder, IRType* type);
 // Find the struct field with `key` and return its type. Return nullptr if not found.
 IRType* getFieldType(IRType* type, IRStructKey* key);
 
-Int getSpecializationConstantId(IRGlobalParam* param);
-
 void legalizeDefUse(IRGlobalValueWithCode* func, TargetProgram* target);
 
 UnownedStringSlice getMangledName(IRInst* inst);
@@ -919,11 +913,6 @@ IRInst* emitPackLike(IRModule* module, IRInst* oldInst, ArrayView<IRInst*> eleme
 /// DispatchNodeInputRecord<T>, ThreadNodeInputRecord<T>, NodeOutput<T>, etc.).
 /// These types are opaque ABI objects that must survive type legalization unchanged.
 bool isWorkGraphRecordType(IRType* type);
-
-/// Returns the element type operand for generic work-graph record types, or null
-/// for non-generic record types. Empty record types such as `EmptyNodeOutput`
-/// intentionally return null because they carry no payload element type.
-IRType* getWorkGraphRecordElementType(IRType* type);
 
 } // namespace Slang
 

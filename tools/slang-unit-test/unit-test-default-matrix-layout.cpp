@@ -66,6 +66,8 @@ struct DefaultMatrixLayoutTestContext
         SLANG_RETURN_ON_FAIL(linkedProgram->getEntryPointCode(0, 0, outCode.writeRef()));
 
         const char* code = (const char*)outCode->getBufferPointer();
+        // SPIR-V names the rows and columns of a matrix the other way round from Slang, so the
+        // column-major layout of Slang has the decoration `RowMajor`.
         if (strstr(code, "RowMajor") != nullptr)
             return SLANG_OK;
         return SLANG_FAIL;

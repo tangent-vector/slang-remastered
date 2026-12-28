@@ -33,8 +33,7 @@ The _common subset_ of the two languages is the source code that is valid in bot
 A test whose source code is in the common subset can run with both front ends, which makes the legacy front end a reference for the remastered one.
 A difference between the two outcomes of such a test is a question to settle, and it does not show by itself which front end is wrong.
 
-The back end has the targets that the fork inherited.
-The design keeps two of them: SPIR-V, which the back end emits directly from IR, and host code, which the back end generates through LLVM.
+The back end has two targets: SPIR-V, which the back end emits directly from IR, and host code, which the back end generates through LLVM.
 
 ## The Specification
 

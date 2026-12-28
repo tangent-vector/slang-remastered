@@ -1302,9 +1302,6 @@ LegalType legalizeTypeImpl(TypeLegalizationContext* context, IRType* type)
 
         auto originalElementType = uniformBufferType->getElementType();
 
-        // Legalize the element type to see what we are working with.
-        LegalType legalElementType;
-
         // Whether this parameter group was synthesized by the compiler rather than
         // written by the user. We read the marker *before* legalizing the element type:
         // legalizing a struct with mixed resource/ordinary fields moves the original
@@ -1316,7 +1313,8 @@ LegalType legalizeTypeImpl(TypeLegalizationContext* context, IRType* type)
         bool isSynthesizedGroup =
             originalElementType->findDecoration<IRSynthesizedParameterGroupDecoration>() != nullptr;
 
-        legalElementType = legalizeType(context, originalElementType);
+        // Legalize the element type to see what we are working with.
+        LegalType legalElementType = legalizeType(context, originalElementType);
 
         // When special types leak out of a parameter group, they need to
         // be bound differently. Warn the user when this happens.

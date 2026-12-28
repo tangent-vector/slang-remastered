@@ -1,9 +1,7 @@
 // slang-test-main.cpp
 
 #include "compiler-core/slang-artifact-desc-util.h"
-#include "compiler-core/slang-artifact-helper.h"
 #include "core/slang-byte-encode-util.h"
-#include "core/slang-castable.h"
 #include "core/slang-char-util.h"
 #include "core/slang-hex-dump-util.h"
 #include "core/slang-io.h"
@@ -38,7 +36,6 @@
 
 #include <atomic>
 #include <condition_variable>
-#include <math.h>
 #include <memory>
 #include <random>
 #include <stdarg.h>
@@ -598,7 +595,8 @@ static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
 
 // Returns the option `targets=` that replaces the arguments of the test line that choose the
 // target, for example `targets=vk` for `-vk`. The arguments are a render API (`-vk`) or a language
-// that implies one (`-wgsl`). It returns an empty string if the arguments do not choose the target.
+// that implies one (`-wgsl`). It returns `targets=<name>` if the arguments choose a render API
+// that no target runs on, and an empty string if the arguments do not choose the target.
 static String _getTargetsOptionForArgs(const List<String>& args)
 {
     if (const TestTarget* target = _findTestTargetOfArgs(args))
@@ -607,6 +605,12 @@ static String _getTargetsOptionForArgs(const List<String>& args)
         option << "targets=" << target->label;
         return option.produceString();
     }
+
+    // A render API that no target runs on still chooses the target, so the line has the old
+    // format, and we have no label to name in its place.
+    if (_getRenderApiFromArgs(args) != RenderApiType::Unknown)
+        return String("targets=<name>");
+
     return _hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
 }
 
@@ -705,7 +709,7 @@ static SlangResult _addTestLine(
                 fprintf(
                     stderr,
                     "warning: the test line in file '%s' chooses the target with a render API or "
-                    "a SPIR-V path in its arguments. Remove the argument and add the option "
+                    "a language in its arguments. Remove the argument and add the option "
                     "'%s'.\n",
                     filePath.getBuffer(),
                     option.getBuffer());
@@ -728,6 +732,22 @@ static SlangResult _addTestLine(
             "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
             "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
             testDetails.options.command);
+    }
+
+    // A comma ends the value of `targets=`, because it also separates the options. In
+    // `(targets=none,vk)` the option `vk` is a bare option that nothing reads, and the line
+    // would make no test.
+    for (const auto& [key, value] : testDetails.options.commandOptions)
+    {
+        TestTargetFlags targetsOfKey;
+        String errorOfKey;
+        if (SLANG_SUCCEEDED(parseTestTargets(key.getUnownedSlice(), targetsOfKey, errorOfKey)))
+        {
+            return reportError(
+                "the value of 'targets=' is one name, and a comma ends it. The unexpected "
+                "option is ",
+                key);
+        }
     }
 
     TestTargetFlags targets;
@@ -1782,7 +1802,7 @@ static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
         {
             return 0;
         }
-    // The compiler generates the code of a host target through LLVM.
+    // The compiler generates the code of these three targets through LLVM.
     case SLANG_HOST_LLVM_IR:
     case SLANG_HOST_OBJECT_CODE:
     case SLANG_HOST_HOST_CALLABLE:
@@ -2095,17 +2115,14 @@ static SlangResult _extractSlangCTestRequirements(
     const CommandLine& cmdLine,
     TestRequirements* ioRequirements)
 {
-    // This determines what the requirements are for a slangc like command line
-
-    // The target if set will also imply a backend
+    // The requirements of a command line like that of `slangc` are the backends that its target,
+    // if it has one, implies.
+    String targetName;
+    if (SLANG_SUCCEEDED(_extractArg(cmdLine, "-target", targetName)))
     {
-        String targetName;
-        if (SLANG_SUCCEEDED(_extractArg(cmdLine, "-target", targetName)))
-        {
-            const SlangCompileTarget target =
-                TypeTextUtil::findCompileTargetFromName(targetName.getUnownedSlice());
-            ioRequirements->addUsedBackends(_getPassThroughFlagsForTarget(target));
-        }
+        const SlangCompileTarget target =
+            TypeTextUtil::findCompileTargetFromName(targetName.getUnownedSlice());
+        ioRequirements->addUsedBackends(_getPassThroughFlagsForTarget(target));
     }
 
     return SLANG_OK;
@@ -2553,7 +2570,7 @@ static SlangResult _initSlangDispatcher(TestContext* context, CommandLine& ioCmd
     return SLANG_OK;
 }
 
-static SlangResult _initSlangCompiler(TestContext* context, CommandLine& ioCmdLine)
+static void _initSlangCompiler(TestContext* context, CommandLine& ioCmdLine)
 {
     ioCmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "slangc"));
 
@@ -2567,8 +2584,6 @@ static SlangResult _initSlangCompiler(TestContext* context, CommandLine& ioCmdLi
         ioCmdLine.addArg("-capability");
         ioCmdLine.addArg(capability.getBuffer());
     }
-
-    return SLANG_OK;
 }
 
 TestResult asTestResult(ToolReturnCode code)
@@ -2659,15 +2674,6 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
 
     const auto fileName = fileRep->getPath();
     return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
-}
-
-static String _calcModulePath(const TestInput& input)
-{
-    // Make the module name the same as the source file
-    auto filePath = input.filePath;
-    String directory = Path::getParentDirectory(input.outputStem);
-    String moduleName = Path::getFileNameWithoutExt(filePath);
-    return Path::combine(directory, moduleName);
 }
 
 TestResult runExecutableTest(TestContext* context, TestInput& input)
@@ -2992,12 +2998,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         (target == SLANG_SPIRV || target == SLANG_SPIRV_ASM))
         cmdLine.addArg(kSkipSPIRVValidationOption);
 
-    // If we can't set up for simple compilation, it's because some external resource isn't
-    // available such as NVAPI headers. In that case we just ignore the test.
-    if (SLANG_FAILED(_initSlangCompiler(context, cmdLine)))
-    {
-        return TestResult::Ignored;
-    }
+    _initSlangCompiler(context, cmdLine);
     // Keep compiler-based tests on the default optimization level unless a test opts out.
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
     SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
@@ -5440,7 +5441,7 @@ static SlangResult _runTestsOnFile(
             }
         }
 
-        // The test of one target of a line with `targets=` shows its target.
+        // The test of one target of a multi-target line shows its target.
         if (testDetails.options.target)
         {
             testName << " (" << getTestTarget(testDetails.options.target).label << ")";

@@ -375,8 +375,6 @@ void Module::_discoverEntryPointsImpl(
         {
             // If there isn't a [shader] attribute, look for a [numthreads] attribute
             // since that implicitly means a compute shader.
-            //
-
             bool canDetermineStage = false;
             for (auto modifier : funcDecl->modifiers)
             {

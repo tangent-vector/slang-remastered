@@ -6,7 +6,6 @@
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/layout-and-binding/slang-parameter-binding.h"
-#include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
 {
@@ -47,7 +46,10 @@ static IRInst* emitTexelWithComponentReplaced(
     return builder.emitMakeVector(vector4Type, components.getCount(), components.getBuffer());
 }
 
-void legalizeStore(IRBuilder& builder, IRInst* storeInst)
+/// Replace `storeInst`, a store through an address whose root is an image subscript, with an
+/// `ImageStore` to the image.
+///
+static void legalizeImageSubscriptStore(IRBuilder& builder, IRInst* storeInst)
 {
     SLANG_ASSERT(storeInst);
 
@@ -64,19 +66,17 @@ void legalizeStore(IRBuilder& builder, IRInst* storeInst)
     IRType* coordType = imageSubscript->getCoord()->getDataType();
     int coordVectorSize = getIRVectorElementSize(coordType);
 
-    bool seperateSampleCoord = (textureType->isMultisample()); // seperate sample param
-
-    IRType* indexingType = builder.getIntType();
+    bool separateSampleCoord = (textureType->isMultisample()); // separate sample param
 
     if (coordVectorSize != 1)
     {
         coordType = builder.getVectorType(
-            indexingType,
+            builder.getIntType(),
             builder.getIntValue(builder.getIntType(), coordVectorSize));
     }
     else
     {
-        coordType = indexingType;
+        coordType = builder.getIntType();
     }
 
     auto legalizedCoord = imageSubscript->getCoord();
@@ -98,7 +98,7 @@ void legalizeStore(IRBuilder& builder, IRInst* storeInst)
     storeParams.add(legalizedCoord);             // coord
     storeParams.add(nullptr);                    // value
 
-    if (seperateSampleCoord)
+    if (separateSampleCoord)
     {
         loadParams.add(imageSubscript->getSampleCoord());
         storeParams.add(imageSubscript->getSampleCoord());
@@ -210,7 +210,7 @@ void legalizeImageSubscript(IRModule* module)
                 case kIROp_Store:
                 case kIROp_SwizzledStore:
                     if (as<IRImageSubscript>(getRootAddr(inst->getOperand(0))))
-                        legalizeStore(builder, inst);
+                        legalizeImageSubscriptStore(builder, inst);
                     continue;
                 }
             }

@@ -200,8 +200,8 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
     }
 
     // Parse, bind, and check the supplied generic arguments before the -no-codegen return below.
-    // For example, if MetalOnly has [require(metal)], then
-    // `-entry main -specialize MetalOnly -target hlsl -no-codegen` must reject that argument.
+    // For example, an argument whose requirements conflict with the capabilities of the target
+    // must be rejected even when the command line has `-no-codegen`.
     // These calls record the checked arguments in component types. The post-link IR specialization
     // pass runs later during code generation.
     {
@@ -227,7 +227,6 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
     //
     if (getOptionSet().getBoolOption(CompilerOptionName::SkipCodeGen))
     {
-        // The checked specialization stays available for reflection.
         SLANG_RETURN_ON_FAIL(maybeCreateContainer());
 
         SLANG_RETURN_ON_FAIL(maybeWriteContainer(m_containerOutputPath));

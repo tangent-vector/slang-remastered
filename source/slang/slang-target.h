@@ -64,13 +64,13 @@ enum class CodeGenTarget : SlangCompileTargetIntegral
 ///
 /// The compiler generates code for SPIR-V, as a binary or as assembly, and for the host through
 /// LLVM, as LLVM IR, as object code or as code that the host can call. `CodeGenTarget::None`,
-/// which asks for no output, and `CodeGenTarget::Unknown` are supported as well.
+/// which asks for no output, and `CodeGenTarget::Unknown`, which a target has before anything
+/// has chosen its format, are accepted as well, so that a target can exist before its format
+/// is chosen.
 ///
-/// The other enumerators of `CodeGenTarget` name targets that the compiler no longer has.
+/// The other enumerators of `CodeGenTarget` name targets that the compiler does not have.
 ///
 bool isSupportedCodeGenTarget(CodeGenTarget target);
-
-bool isHeterogeneousTarget(CodeGenTarget target);
 
 void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val);
 
@@ -79,9 +79,6 @@ class TargetRequest;
 /// Are we generating code for a D3D API?
 bool isD3DTarget(TargetRequest* targetReq);
 bool isD3DTarget(CodeGenTarget target);
-
-// Test whether code generation for `target` emits HLSL, directly or for a downstream compiler.
-bool isHLSLBasedTarget(CodeGenTarget target);
 
 // Are we generating code for Metal?
 bool isMetalTarget(TargetRequest* targetReq);
@@ -107,11 +104,10 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq);
 
 /// Return whether code generated for `targetReq` can create and use instances of a class.
 ///
-/// A class instance is a reference-counted heap object. Generated code allocates it, counts its
-/// references and frees it through the object header and the functions of the host C++ prelude
-/// (`slang-cpp-host-prelude.h`), so only the targets that emit C++ with that prelude support
-/// class instances. They are the targets that have the capability `cpu_host_cpp`, which every
-/// class requires.
+/// A class instance is a reference-counted heap object, which generated code has to allocate,
+/// count the references of, and free. Only a target that has the capability `cpu_host_cpp`,
+/// which every class requires, generates that code. The LLVM emitter does not, so the answer is
+/// false for SPIR-V and for every host target.
 bool doesTargetSupportClassInstances(TargetRequest* targetReq);
 
 bool isCUDATarget(CodeGenTarget target);

@@ -247,13 +247,15 @@ struct BitCastLoweringContext
         IRSizeAndAlignment fromTypeSize;
         getNaturalSizeAndAlignment(targetProgram->getTargetReq(), fromType, &fromTypeSize);
 
-        // Check if the target is SPIRV and if the target is SPIRV 1.5 or later
-        bool isSpirv = false;
-        bool isSpirv15OrLater = false;
+        // SPIR-V has an `OpBitcast` that some of these casts can use directly, and from version
+        // 1.5 that instruction also casts between a pointer and a vector. We therefore need to
+        // know whether the target is SPIR-V, and whether it is SPIR-V 1.5 or later.
+        bool isSPIRV = false;
+        bool isSPIRV15OrLater = false;
         if (auto targetReq = targetProgram->getTargetReq())
         {
-            isSpirv = targetProgram->isTargetSPIRV();
-            isSpirv15OrLater = targetReq->getTargetCaps().implies(CapabilityAtom::_spirv_1_5);
+            isSPIRV = targetProgram->isTargetSPIRV();
+            isSPIRV15OrLater = targetReq->getTargetCaps().implies(CapabilityAtom::_spirv_1_5);
         }
 
         auto fromBasicType = as<IRBasicType>(fromType);
@@ -277,7 +279,7 @@ struct BitCastLoweringContext
         // Skip lowering bitcasts that can be directly handled by SPIR-V OpBitcast
         // The SPIR-V spec requires that OpBitcast's operand and result have the same size and
         // different types
-        if (isSpirv && fromTypeSize.size == toTypeSize.size)
+        if (isSPIRV && fromTypeSize.size == toTypeSize.size)
         {
             auto fromPtrType = as<IRPtrTypeBase>(fromType);
             auto toPtrType = as<IRPtrTypeBase>(toType);
@@ -318,7 +320,7 @@ struct BitCastLoweringContext
 
             // OpBitcast can handle pointer -> integer vector bitcasts directly,
             // but those integers need to be 32-bit and SPIR-V 1.5+ is required
-            if (fromPtrType && toVectorType && isSpirv15OrLater)
+            if (fromPtrType && toVectorType && isSPIRV15OrLater)
             {
                 auto elementType = toVectorType->getElementType();
                 if (isIntegralType(elementType))
@@ -331,7 +333,7 @@ struct BitCastLoweringContext
 
             // OpBitcast can handle integer vector -> pointer bitcasts directly,
             // but those integers need to be 32-bit and SPIR-V 1.5+ is required
-            if (toPtrType && fromVectorType && isSpirv15OrLater)
+            if (toPtrType && fromVectorType && isSPIRV15OrLater)
             {
                 auto elementType = fromVectorType->getElementType();
                 if (isIntegralType(elementType))

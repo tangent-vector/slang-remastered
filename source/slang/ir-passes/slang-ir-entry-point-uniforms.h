@@ -9,9 +9,6 @@ struct IRModule;
 
 struct CollectEntryPointUniformParamsOptions
 {
-    // TODO(JS): Not sure if it makes sense to initialize to true or false. Go with false as
-    // seems to fit usage.
-    bool alwaysCreateCollectedParam = false;
     TargetRequest* targetReq = nullptr;
 };
 

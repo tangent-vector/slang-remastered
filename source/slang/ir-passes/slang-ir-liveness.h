@@ -21,7 +21,6 @@ In particular it doesn't handle:
 
 * PHI temporaries
 * Variables that aren't constructed via IRVar
-* Variables that might be introduced via slang-ir-restructure-scoping.h/.cpp
 * Possible variable 'escape' via pointers (shouldn't be possible right now - but restructuring might
 introduce issues)
 * Any tracking around undefined values

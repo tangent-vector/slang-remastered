@@ -359,12 +359,10 @@ struct CompilerOptionSet
 
     void addSearchPath(String path) { add(CompilerOptionName::Include, String(path)); }
 
-
     bool shouldUseScalarLayout()
     {
         return getBoolOption(CompilerOptionName::GLSLForceScalarLayout);
     }
-
 
     bool shouldUseCLayout() { return getBoolOption(CompilerOptionName::ForceCLayout); }
 

@@ -19,7 +19,7 @@ clear_mkdir('targets')
 clear_mkdir('targets/generated')
 
 target_choices = [
-    'spirv',         # SPIRV
+    'spirv',
     'dxil',          # DXIL with HLSL and DXC
     'dxil-embedded'  # DXIL with precompiled modules
 ]

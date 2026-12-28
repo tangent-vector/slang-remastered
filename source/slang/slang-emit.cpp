@@ -92,10 +92,7 @@
 #include "slang/ir-passes/slang-ir-redundancy-removal.h"
 #include "slang/ir-passes/slang-ir-resolve-texture-format.h"
 #include "slang/ir-passes/slang-ir-resolve-varying-input-ref.h"
-#include "slang/ir-passes/slang-ir-restructure-scoping.h"
-#include "slang/ir-passes/slang-ir-restructure.h"
 #include "slang/ir-passes/slang-ir-sccp.h"
-#include "slang/ir-passes/slang-ir-specialize-address-space.h"
 #include "slang/ir-passes/slang-ir-specialize-arrays.h"
 #include "slang/ir-passes/slang-ir-specialize-buffer-load-arg.h"
 #include "slang/ir-passes/slang-ir-specialize-matrix-layout.h"
@@ -311,7 +308,8 @@ static void reportCheckpointIntermediates(
             IRSizeAndAlignment entrySize;
             getNaturalSizeAndAlignment(targetReq, entry.storedType, &entrySize);
 
-            // The report names the type of an entry as `getTypeNameHint` spells it.
+            // The report names the type of an entry by its name hint, which is built from the
+            // names that the IR records for types, as in `array<float,6>`.
             //
             StringBuilder typeName;
             getTypeNameHint(typeName, entry.storedType);
@@ -367,8 +365,8 @@ static void reportCheckpointIntermediates(
 
 struct LinkingAndOptimizationOptions
 {
-    // Run existential and resource type legalization. It is false when the downstream
-    // compiler (C/C++, NVRTC, or LLVM) handles those types.
+    // Run existential and resource type legalization. It is false for code that goes through
+    // LLVM, which represents those types itself.
     bool shouldLegalizeExistentialAndResourceTypes = true;
 };
 
@@ -723,45 +721,39 @@ bool checkStaticAssert(IRInst* inst, DiagnosticSink* sink)
     return false;
 }
 
+/// Remove the decorations that export a function from each entry point of `irModule`, when
+/// `target` does not allow an entry point to be exported.
+///
 static void unexportNonEmbeddableIR(IRModule* irModule, CodeGenTarget target)
 {
+    // SPIR-V is the target that does not allow exporting entry points.
+    //
+    if (target != CodeGenTarget::SPIRV)
+        return;
+
     for (auto inst : irModule->getGlobalInsts())
     {
-        if (inst->getOp() == kIROp_Func)
-        {
-            bool remove = false;
-            if (target == CodeGenTarget::SPIRV)
-            {
-                // SPIR-V does not allow exporting entry points
-                if (inst->findDecoration<IREntryPointDecoration>())
-                {
-                    remove = true;
-                }
-            }
-            if (remove)
-            {
-                if (auto dec = inst->findDecoration<IRPublicDecoration>())
-                {
-                    dec->removeAndDeallocate();
-                }
-                if (auto dec = inst->findDecoration<IRDownstreamModuleExportDecoration>())
-                {
-                    dec->removeAndDeallocate();
-                }
-            }
-        }
+        if (inst->getOp() != kIROp_Func)
+            continue;
+        if (!inst->findDecoration<IREntryPointDecoration>())
+            continue;
+
+        if (auto dec = inst->findDecoration<IRPublicDecoration>())
+            dec->removeAndDeallocate();
+        if (auto dec = inst->findDecoration<IRDownstreamModuleExportDecoration>())
+            dec->removeAndDeallocate();
     }
 }
 
-// Remove the keep-alive and export decorations from each function that is an entry point only
-// for CUDA or for Torch.
-//
-// A function with a `[CudaKernel]`, `[TorchEntryPoint]` or `[AutoPyBindCUDA]` attribute is kept
-// alive for a target that generates a kernel or a host binding from it. No target that we
-// support does, so we remove the decorations that would keep such a function in the module when
-// nothing else uses it.
+/// Remove the keep-alive and export decorations from each function that has a `[CudaKernel]`,
+/// `[TorchEntryPoint]` or `[AutoPyBindCUDA]` attribute.
+///
 static void removeTorchAndCUDAEntryPoints(IRModule* module)
 {
+    // A function with one of these attributes is kept alive for a target that generates a kernel
+    // or a host binding from it. No target that we support does, so we remove the decorations
+    // that would keep such a function in the module when nothing else uses it.
+    //
     for (auto globalInst : module->getGlobalInsts())
     {
         auto func = as<IRFunc>(globalInst);
@@ -1078,6 +1070,9 @@ Result linkAndOptimizeIR(
 
     if (requiredLoweringPassSet.assumeAddress)
     {
+        // Code for the host has one flat memory, so the address of a local variable is valid
+        // there, and we check the assumed addresses only for the other targets.
+        //
         bool validate = !isCPUTarget(targetRequest);
         SLANG_PASS(validateAndRemoveAssumeAddress, validate, sink);
     }
@@ -1128,7 +1123,7 @@ Result linkAndOptimizeIR(
     //
     // This step allows shaders to declare parameters of ordinary
     // type as globals in the input file, while ensuring that
-    // downstream passes for graphics APIs like Vulkan and D3D
+    // downstream passes for a graphics API like Vulkan
     // can assume that all ordinary/uniform data is strictly
     // passed using constant buffers.
     //
@@ -1138,7 +1133,7 @@ Result linkAndOptimizeIR(
     // rewrites coverage marker ops to atomic adds. Runs BEFORE
     // `collectGlobalUniformParameters` so the synthesized buffer
     // gets packed into `GlobalParams` alongside user globals on
-    // targets that pack ordinary uniforms (CPU, CUDA).
+    // targets that pack ordinary uniforms (CPU).
     //
     // Coverage markers carry source position on their built-in `sourceLoc`,
     // so this pass is independent of debug-info state. It writes its
@@ -1349,32 +1344,18 @@ Result linkAndOptimizeIR(
     // parameters of a shader entry point and move them into
     // the global scope instead.
     //
+    // An entry point of code for the host is an ordinary function that its caller passes the
+    // uniform parameters to, so they stay where they are for a host target.
+    //
+    if (!isCPUTarget(targetRequest))
     {
         CollectEntryPointUniformParamsOptions passOptions;
         passOptions.targetReq = targetRequest;
-        switch (target)
-        {
-        case CodeGenTarget::HostLLVMIR:
-        case CodeGenTarget::HostObjectCode:
-        case CodeGenTarget::HostHostCallable:
-            break;
-        default:
-            SLANG_PASS(collectEntryPointUniformParams, passOptions);
-            validateIRModuleIfEnabled(codeGenContext, irModule);
-            break;
-        }
-    }
+        SLANG_PASS(collectEntryPointUniformParams, passOptions);
+        validateIRModuleIfEnabled(codeGenContext, irModule);
 
-    switch (target)
-    {
-    default:
         SLANG_PASS(moveEntryPointUniformParamsToGlobalScope);
         validateIRModuleIfEnabled(codeGenContext, irModule);
-        break;
-    case CodeGenTarget::HostLLVMIR:
-    case CodeGenTarget::HostObjectCode:
-    case CodeGenTarget::HostHostCallable:
-        break;
     }
 
     SLANG_PASS(removeTorchAndCUDAEntryPoints);
@@ -1530,13 +1511,13 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
-    // Only host C++ code can create and use class instances. Every class requires the capability
-    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
-    // target that refers to a class. Capability checking can be turned off, and it does not see
-    // a class that code reaches only through the type of a struct field. The classes that remain
-    // at this point are the ones that the generated code uses, so on every target but host C++
-    // such a class is an error. A class that nothing uses is gone, together with its destroy
-    // function, so no later pass of those targets sees a `freeObject`.
+    // No target that the compiler has can create and use class instances. Every class requires
+    // the capability `cpu_host_cpp`, so capability checking has already rejected an entry point
+    // that refers to a class. Capability checking can be turned off, and it does not see a class
+    // that code reaches only through the type of a struct field. The classes that remain at this
+    // point are the ones that the generated code uses, so such a class is an error. A class that
+    // nothing uses is gone, together with its destroy function, so no later pass sees a
+    // `freeObject`.
     SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1831,6 +1812,9 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerAppendConsumeStructuredBuffers, targetProgram, sink);
     }
 
+    // SPIR-V has a combined texture sampler of its own. Code for the host has none, so there we
+    // lower a combined texture sampler to a structure that holds a texture and a sampler.
+    //
     if (ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
         requiredLoweringPassSet.combinedTextureSamplers)
     {
@@ -1847,12 +1831,13 @@ Result linkAndOptimizeIR(
 
     SLANG_PASS(legalizeVectorTypes, sink);
 
-    if (options.shouldLegalizeExistentialAndResourceTypes)
-        SLANG_PASS(inlineGlobalConstantsForLegalization);
-
-    // We don't need the legalize pass for C/C++ based types
+    // Code that goes through LLVM represents existential and resource types itself, so it needs
+    // none of this legalization.
+    //
     if (options.shouldLegalizeExistentialAndResourceTypes)
     {
+        SLANG_PASS(inlineGlobalConstantsForLegalization);
+
         // Give empty ray/callable payloads physical storage at native interfaces before type
         // legalization erases their logical values.
         // Ordinary helper signatures/copies are left untouched. CPU targets require no artificial
@@ -1912,7 +1897,7 @@ Result linkAndOptimizeIR(
     }
     else
     {
-        // On CPU/CUDA targets, we simply elminate any empty types if
+        // On CPU targets, we simply eliminate any empty types if
         // they are not part of public interface.
         SLANG_PASS(legalizeEmptyTypes, targetProgram, sink);
     }
@@ -1924,14 +1909,13 @@ Result linkAndOptimizeIR(
 
     // We separate launch functions from ordinary callees before injecting initialization. The
     // ordinary clone must use its caller's globals rather than reinitialize them at each call.
-    // This ordering applies independently of the globals' types and also lets later CUDA active-
-    // mask synthesis distinguish a launch from a call inside divergent control flow.
+    // This ordering applies independently of the globals' types.
     SLANG_PASS(fixEntryPointCallsites);
 
     // Resource- and empty-type legalization selected for the target has completed. We move all
     // initializers required by the target or by resource-global replacement in one module-order
-    // traversal, before any pass replaces their storage. HLSL globals whose initializers can stay
-    // at module scope remain there; the initializer mover owns that target policy.
+    // traversal, before any pass replaces their storage. The initializer mover owns the policy
+    // of which targets move their initializers.
     SLANG_PASS(moveGlobalVarInitializationToEntryPoints, targetProgram, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1994,8 +1978,8 @@ Result linkAndOptimizeIR(
 
     // On targets that require resource-type legalization, that pass has separated resources from
     // the aggregates that contained them. Each remaining resource parameter on those paths
-    // represents one resource value or one resource array. CPU and CUDA paths retain aggregates
-    // because their target representations can contain resource values.
+    // represents one resource value or one resource array. CPU paths retain aggregates
+    // because their target representation can contain resource values.
     // Some targets cannot pass those values through ordinary function parameters or results.
     // `specializeResourceUsage` specializes calls that it can rewrite into a supported form; later
     // target validation diagnoses any addressable resource storage that still cannot be emitted.
@@ -2169,7 +2153,7 @@ Result linkAndOptimizeIR(
     }
 
     if (isKhronosTarget(targetRequest))
-        SLANG_PASS(legalizeLogicalAndOr, targetProgram);
+        SLANG_PASS(legalizeLogicalAndOr);
 
     // Create aliases for all dynamic resource parameters.
     if (requiredLoweringPassSet.dynamicResource && isKhronosTarget(targetRequest))
@@ -2213,9 +2197,10 @@ Result linkAndOptimizeIR(
                 CompilerOptionName::EnableExperimentalPasses))
             SLANG_PASS(introduceExplicitGlobalContext, target);
 
-        // We transform struct and array parameters into borrows here, before
-        // `lowerBufferElementTypeToStorageType`, because the transformation changes how that
-        // lowering sees array parameters.
+        // We transform struct and array parameters into borrows, so that a caller passes an
+        // address instead of a copy of the value. The transformation runs here, before
+        // `lowerBufferElementTypeToStorageType`, because it changes how that lowering sees array
+        // parameters.
         SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
         break;
     }
@@ -2225,28 +2210,10 @@ Result linkAndOptimizeIR(
     // we will need to disable this pass.
     SLANG_PASS(stripLegalizationOnlyInstructions);
 
-    switch (target)
-    {
-    // On targets that don't support default initialization, remove 'raw' default construct
-    // insts because our code-gen will not have any way to emit them.
+    // Neither the SPIR-V emitter nor the LLVM emitter has a way to emit a 'raw' default construct
+    // inst, so we remove such insts.
     //
-    case CodeGenTarget::SPIRV:
-        SLANG_PASS(removeRawDefaultConstructors);
-        break;
-    case CodeGenTarget::ShaderLLVMIR:
-    case CodeGenTarget::HostLLVMIR:
-    case CodeGenTarget::HostObjectCode:
-    case CodeGenTarget::ShaderObjectCode:
-    case CodeGenTarget::ShaderSharedLibrary:
-    case CodeGenTarget::HostExecutable:
-    case CodeGenTarget::HostSharedLibrary:
-    case CodeGenTarget::ShaderHostCallable:
-        if (isCPUTargetViaLLVM(targetRequest))
-            SLANG_PASS(removeRawDefaultConstructors);
-        break;
-    default:
-        break;
-    }
+    SLANG_PASS(removeRawDefaultConstructors);
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
@@ -2327,9 +2294,9 @@ Result linkAndOptimizeIR(
         targetProgram,
         bufferElementTypeLoweringOptions);
 
-    // On SPIR-V, GLSL, WGSL and Metal, `legalizeMatrixTypes` rewrites an int/uint/bool matrix into
+    // On SPIR-V, `legalizeMatrixTypes` rewrites an int/uint/bool matrix into
     // an array of row vectors, because the int/uint/bool types are not allowed as the matrix
-    // element type on those targets. The vector types no longer keep the information of
+    // element type on that target. The vector types no longer keep the information of
     // matrix-major-ness. `lowerBufferElementTypeToStorageType()` needs the information of the
     // matrix-major-ness and it must run before `legalizeMatrixTypes()` removes the information.
     //

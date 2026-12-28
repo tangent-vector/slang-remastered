@@ -114,7 +114,6 @@ OpenCppCoverage.exe not found. Install options:
 # (build\windows-vs2022-dev\source\slang-core-module\). This is also the
 # shape llvm-cov -ignore-filename-regex uses on Linux via substring matching.
 $SlangcExcludePatterns = @(
-    '\prelude\'
     '\source\slang\capability\'
     '\source\slang\fiddle\'
     '\source\slang\slang-lookup-tables\'
@@ -124,7 +123,8 @@ $SlangcExcludePatterns = @(
     '\source\slang-glslang\'
     '\tools\'
     '\source\slang\ast\slang-ast-dump'
-    # JSON-RPC files that live in compiler-core.
+    # The JSON-RPC files of compiler-core serve the test tools, and the
+    # compiler does not use them. The comment covers the next entry only.
     '\source\compiler-core\slang-json-rpc'
     '\source\slang\ast\slang-ast-expr.h'
     '\source\slang\ast\slang-ast-modifier.h'

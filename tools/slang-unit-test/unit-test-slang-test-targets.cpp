@@ -90,8 +90,7 @@ SLANG_UNIT_TEST(slangTestTargetListErrors, NoRenderApi)
 
 SLANG_UNIT_TEST(slangTestTargetLabels, NoRenderApi)
 {
-    // A comma would split the label, because it separates the options of a test line. Every label
-    // has none.
+    // No label has a comma, because a comma separates the options of a test line.
     SLANG_CHECK(getTestTargetCount() > 0);
     for (Index i = 0; i < getTestTargetCount(); ++i)
     {

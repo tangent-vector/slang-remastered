@@ -59,10 +59,11 @@ static Index getOrAddCoverageSyntheticResourceRecordIndex(ArtifactPostEmitMetada
     return metadata.m_syntheticResources.getCount() - 1;
 }
 
-// The resource kind under which the coverage buffer is bound.
-// Parameter binding only routes a kind through to the emitter
-// that the emitter actually handles, and setting the wrong kind
-// triggers a SPIR-V "conflicting resource uses" assertion.
+/// The resource kind under which the coverage buffer is bound.
+///
+/// SPIR-V emission binds a buffer by descriptor set and binding, which the layout records as
+/// `DescriptorTableSlot`. Another kind trips the "conflicting resource uses" assertion of that
+/// emitter.
 static const LayoutResourceKind kCoverageResourceKind = LayoutResourceKind::DescriptorTableSlot;
 
 // Locate a user-declared global parameter whose name hint matches
@@ -1702,13 +1703,9 @@ void instrumentCoverage(
     if (markerOps.getCount() == 0)
         return;
 
-    // WGSL requires the buffer's element type to be `atomic<u32>` for
-    // atomic ops; the IR coverage pass synthesizes a plain
-    // `RWStructuredBuffer<uint>` which lowers to `array<u32>` on WGSL
-    // and fails WGSL validation at the `atomicAdd` call. LLVM-emitted
-    // CPU targets similarly do not have a verified lowering path for
-    // the synthesized resource + atomic sequence. Skip unsupported
-    // targets with a clear warning rather than emitting invalid IR.
+    // LLVM-emitted CPU targets do not have a verified lowering path for
+    // the synthesized resource + atomic sequence. We skip such a target
+    // with a clear warning rather than emit invalid IR.
     if (!isCoverageInstrumentationTargetSupported(targetRequest))
     {
         if (sink)

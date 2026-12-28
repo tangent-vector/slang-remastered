@@ -1925,27 +1925,6 @@ static SlangResult _innerMain(
 
     if (options.compileOnly)
     {
-        // Use text output targets so downstream compilers are not required.
-        // This exercises Slang's emit code paths without needing DXC, FXC, NVRTC, etc.
-        switch (input.target)
-        {
-        case SLANG_DXBC:
-        case SLANG_DXIL:
-            input.target = SLANG_HLSL;
-            break;
-        case SLANG_METAL_LIB:
-            input.target = SLANG_METAL;
-            break;
-        case SLANG_PTX:
-            input.target = SLANG_CUDA_SOURCE;
-            break;
-        case SLANG_SHADER_HOST_CALLABLE:
-            input.target = SLANG_CPP_SOURCE;
-            break;
-        default:
-            break;
-        }
-
         ShaderCompilerUtil::OutputAndLayout output;
         SLANG_RETURN_ON_FAIL(
             ShaderCompilerUtil::compileWithLayout(session, options, input, output));

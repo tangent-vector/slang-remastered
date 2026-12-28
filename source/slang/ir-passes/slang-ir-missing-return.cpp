@@ -13,16 +13,14 @@ namespace Slang
 class DiagnosticSink;
 struct IRModule;
 
-// Returns false if compilation target does not allow and errors out(i.e. during downstream
-// compilation) on missing returns.
+/// Does `target` accept a function that can reach its end without returning a value?
+///
+/// A Khronos target does not: the validation of the code that we generate for it reports such a
+/// function as an error.
+///
 static bool doesTargetAllowMissingReturns(CodeGenTarget target)
 {
-    if (isKhronosTarget(target))
-    {
-        return false;
-    }
-
-    return true;
+    return !isKhronosTarget(target);
 }
 
 static void diagnoseMissingReturnForTarget(

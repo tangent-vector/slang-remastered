@@ -100,8 +100,7 @@ struct Options
 
     // The APIs for which `slang-test` runs the lines of COMPARE_COMPUTE, COMPARE_COMPUTE_EX and
     // COMPARE_RENDER_COMPUTE, and for which it adds tests of the other commands that do not name an
-    // API. The default is all APIs. A line chooses its own targets with `targets=`, and a test that
-    // cannot run on a target writes `targets=all-<name>`.
+    // API. The default is all APIs. A line chooses its own targets with `targets=`.
     Slang::RenderApiFlags synthesizedTestApis = Slang::RenderApiFlag::AllOf;
 
     // If true, print detailed adapter information

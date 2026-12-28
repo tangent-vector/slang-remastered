@@ -59,11 +59,10 @@ static bool attemptPrecompiledExport(IRInst* inst)
 // updated module state.
 //
 // This function creates a target program and emits the precompiled blob as an embedded blob in the
-// module IR, e.g. DXIL, SPIR-V. Because the IR for the Slang Module may violate the restrictions of
-// the target language, the emitted target blob may not be able to include the full module, but
-// rather only the subset that can be precompiled. For example, DXIL libraries do not allow
-// resources like structured buffers to appear in the library interface. Also, no target languages
-// allow generics to be precompiled.
+// module IR. SPIR-V is the only target for which the function can precompile a module. Because the
+// IR for the Slang Module may violate the restrictions of the target language, the emitted target
+// blob may not be able to include the full module, but rather only the subset that can be
+// precompiled. For example, no target languages allow generics to be precompiled.
 //
 // Some restrictions can be enforced up front before linking, but some are done during target
 // generation in between IR linking+legalization and target source emission.
@@ -78,8 +77,7 @@ static bool attemptPrecompiledExport(IRInst* inst)
 // the functions in the linked IR which survived the additional pruning.
 //
 // Functions that are rejected after linking+legalization (inside emitPrecompiledDownstreamIR):
-// - (DXIL) Functions that return or take a HLSLStructuredBufferType
-// - (DXIL) Functions that return or take a Matrix type
+// - Entry points, because a SPIR-V module cannot export an entry point
 //
 // emitPrecompiled* produces the output artifact containing target language blob, and as metadata,
 // the list of functions which survived the second phase of filtering.
@@ -91,6 +89,11 @@ SLANG_NO_THROW SlangResult SLANG_MCALL
 Module::precompileForTarget(SlangCompileTarget target, slang::IBlob** outDiagnostics)
 {
     CodeGenTarget targetEnum = CodeGenTarget(target);
+
+    // SPIR-V is the only target for which we can precompile a module.
+    //
+    if (targetEnum != CodeGenTarget::SPIRV)
+        return SLANG_FAIL;
 
     // Don't precompile twice for the same target
     for (auto globalInst : getIRModule()->getModuleInst()->getChildren())
@@ -132,14 +135,6 @@ Module::precompileForTarget(SlangCompileTarget target, slang::IBlob** outDiagnos
         tp.getOrCreateLayout(&sink);
         Slang::Index const entryPointCount = m_entryPoints.getCount();
         tp.getOptionSet().add(CompilerOptionName::GenerateWholeProgram, true);
-
-        switch (targetReq->getTarget())
-        {
-        case CodeGenTarget::SPIRV:
-            break;
-        default:
-            return SLANG_FAIL;
-        }
 
         tp.getOptionSet().add(CompilerOptionName::EmbedDownstreamIR, true);
 
@@ -259,7 +254,6 @@ SLANG_NO_THROW SlangResult SLANG_MCALL Module::getPrecompiledTargetCode(
     {
         if (auto inst = as<IREmbeddedDownstreamIR>(globalInst))
         {
-            static_assert(CodeGenTarget::DXIL == static_cast<CodeGenTarget>(SLANG_DXIL));
             static_assert(CodeGenTarget::SPIRV == static_cast<CodeGenTarget>(SLANG_SPIRV));
             if (inst->getTarget() == static_cast<CodeGenTarget>(target))
             {

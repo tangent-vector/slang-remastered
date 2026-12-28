@@ -198,11 +198,9 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is one of these names:
 
-| Name   | Arguments of `render-test` | Predefined macro |
-| ------ | -------------------------- | ---------------- |
-| `vk`   | `-vk`                      | `TARGETS_VK`     |
-| `all`  | every target in this table |                  |
-| `none` | no target                  |                  |
+- `vk` selects the Vulkan target. `slang-test` passes `-vk` to `render-test` for it, and predefines the macro `TARGETS_VK`.
+- `all` selects every target, and `vk` is the only one.
+- `none` selects no target.
 
 Use `none` for a line that must not run on any target, for example a disabled test that has no target to name. The line makes no test.
 
@@ -211,6 +209,7 @@ Follow these rules:
 - `slang-test` makes a test only for an API that the machine has, and that the option `-synthesizedTestApi` allows. By default, all APIs are allowed.
 - A line runs for all of its targets. Another line of the file does not change this, even if that line tests the same target. For example, `targets=all` with `-option-a` and `targets=vk` with `-option-b` give two different `vk` tests.
 - An unknown name is an error. `slang-test` does not skip it.
+- The value is one name. A comma ends the value, because a comma separates the options of a test line, so `slang-test` reports an error for `targets=none,vk`.
 - Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
 
 #### The option `cache-device=false`

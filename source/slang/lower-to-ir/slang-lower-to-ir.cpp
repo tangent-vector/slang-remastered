@@ -15220,6 +15220,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
             else if (auto waveSizeAttr = as<WaveSizeAttribute>(modifier))
             {
+                // No pass reads the decoration that we add here: for SPIR-V, the application
+                // chooses the wave size when it creates the pipeline.
                 subContext->irBuilder->setInsertBefore(irFunc);
                 auto waveSizeDecor = getBuilder()->addWaveSizeDecoration(
                     irFunc,

@@ -11066,11 +11066,9 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 T dot(vector<T, N> x, vector<T, N> y)
 {
-    // Preserve the established concrete floating-point intrinsic path. A non-forced forwarding
-    // wrapper leaves a helper in textual output, while forcing the worker inline expands it early
-    // enough to perturb existing CUDA caller-control-flow optimization. Keeping this overload's
-    // original target switch preserves both behaviors. Keep this switch and the `N == 1` rule
-    // synchronized with `__vectorDotImpl` above.
+    // This overload has its own copy of the target switch of `__vectorDotImpl` above, and does
+    // not forward to that function. This switch and the `N == 1` rule must stay synchronized
+    // with `__vectorDotImpl`.
     if (N == 1)
     {
         return x[0] * y[0];
@@ -11099,9 +11097,8 @@ __generic<T : __BuiltinIntegerType, let N : int>
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 T dot(vector<T, N> x, vector<T, N> y)
 {
-    // Preserve the established concrete integer intrinsic path for the same reason as the
-    // floating-point overload above. Keep this switch and the `N == 1` rule synchronized with
-    // `__vectorDotImpl`.
+    // This overload has its own copy of the target switch, like the floating-point overload
+    // above. This switch and the `N == 1` rule must stay synchronized with `__vectorDotImpl`.
     if (N == 1)
     {
         return x[0] * y[0];

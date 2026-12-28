@@ -12,6 +12,7 @@ slang_add_target(
     PRECOMPILE_HEADERS
         ${slang_SOURCE_DIR}/source/core/slang-basic.h
 )
+
 # `slang-fiddle` uses the lexer in `compiler-core`. We check in the generated
 # definitions so `compiler-core` can build before `slang-fiddle`.
 add_custom_target(

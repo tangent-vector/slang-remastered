@@ -10,7 +10,7 @@
 // `Load2` or `Store3`).
 //
 // On targets that translate byte-address buffers to structured buffers
-// (`translateToStructuredBufferOps`, set for SPIR-V and GLSL), the pass also
+// (`translateToStructuredBufferOps`, set for SPIR-V), the pass also
 // replaces the global byte-address buffer parameters themselves. A parameter
 // that an operation reaches is replaced as that operation is translated, and a
 // parameter with no uses is translated at the end, so afterwards no global
@@ -190,9 +190,10 @@ struct ByteAddressBufferLegalizationContext
 
     void processGetEquivalentStructuredBuffer(IRInst* inst)
     {
-        // Unsized CPU buffers reinterpret their data member through LLVM resource
-        // lowering. Creating another global resource would
-        // lose a local value, such as a view obtained by converting a sized buffer.
+        // We leave the instruction in place for an unsized buffer on a CPU target, because the
+        // lowering of resources for LLVM later makes the new view from the data pointer of the
+        // buffer. Creating another global resource would lose a local value, such as a view
+        // obtained by converting a sized buffer.
         if (isUnsizedBufferType(inst->getDataType()) && isCPUTarget(m_target))
             return;
 

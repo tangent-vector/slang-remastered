@@ -2241,12 +2241,9 @@ struct NativeRef
 //@public:
 
 /// Represents a string.
-/// This type is backed by the Slang core runtime (`Slang::String`), which is
-/// available on host CPU targets (e.g. `-target host-cpp`) and the LLVM-backed
-/// CPU path. It is explicitly rejected when generating
-/// kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`); use
-/// `NativeString` (a null-terminated `const char*`) there instead. On other
-/// GPU/shader targets `String` is not a supported value type.
+/// Code for the host targets represents a `String` in the same way as a
+/// `NativeString` (a null-terminated `const char*`). For SPIR-V, `String` is
+/// not a supported value type.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
@@ -5439,8 +5436,8 @@ semantic sv_innercoverage
 semantic sv_dispatchthreadid
 {
     // uint and uint2 overloads allow convenient access for 1D/2D dispatches.
-    // HLSL requires uint3, but other backends (CUDA, SPIRV) extract appropriate
-    // components.
+    // The SPIR-V built-in is a uint3, and the legalization of entry points for
+    // SPIR-V converts it to the type of the parameter.
     [require(compute)]
     [require(mesh)]
     [require(amplification)]
@@ -5463,8 +5460,8 @@ semantic sv_dispatchthreadid
 semantic sv_groupid
 {
     // uint and uint2 overloads allow convenient access for 1D/2D dispatches.
-    // HLSL requires uint3, but other backends (CUDA, SPIRV) extract appropriate
-    // components.
+    // The SPIR-V built-in is a uint3, and the legalization of entry points for
+    // SPIR-V converts it to the type of the parameter.
     [require(compute)]
     [require(mesh)]
     [require(amplification)]
@@ -5496,8 +5493,8 @@ semantic sv_groupindex
 semantic sv_groupthreadid
 {
     // uint and uint2 overloads allow convenient access for 1D/2D dispatches.
-    // HLSL requires uint3, but other backends (CUDA, SPIRV) extract appropriate
-    // components.
+    // The SPIR-V built-in is a uint3, and the legalization of entry points for
+    // SPIR-V converts it to the type of the parameter.
     [require(compute)]
     [require(mesh)]
     [require(amplification)]

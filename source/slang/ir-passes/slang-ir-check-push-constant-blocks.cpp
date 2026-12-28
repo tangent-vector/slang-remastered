@@ -8,17 +8,6 @@
 namespace Slang
 {
 
-bool isPushConstantBlockByLayout(IRInst* globalParam)
-{
-    auto varLayout = findVarLayout(globalParam);
-    if (!varLayout)
-        return false;
-    auto typeLayout = varLayout->getTypeLayout()->unwrapArray();
-    if (auto parameterGroupTypeLayout = as<IRParameterGroupTypeLayout>(typeLayout))
-        varLayout = parameterGroupTypeLayout->getContainerVarLayout();
-    return varLayout->usesResourceKind(LayoutResourceKind::PushConstantBuffer);
-}
-
 /// Return the struct type that holds the `uniform` parameters in the push-constant block that
 /// `collectEntryPointUniformParams` creates for an entry point. On SPIR-V the block is a pointer
 /// to the struct after legalization; on GLSL it is still a `ConstantBuffer` of the struct.

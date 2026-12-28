@@ -20,7 +20,6 @@ struct LowerCombinedSamplerContext
 {
     Dictionary<IRType*, LoweredCombinedSamplerStructInfo> mapTypeToLoweredInfo;
     Dictionary<IRType*, LoweredCombinedSamplerStructInfo> mapLoweredTypeToLoweredInfo;
-    CodeGenTarget codeGenTarget;
 
     std::optional<LoweredCombinedSamplerStructInfo> getLoweredTypeInfo(
         IRType* textureTypeOrLoweredType)
@@ -144,7 +143,6 @@ void lowerCombinedTextureSamplers(
     SLANG_UNUSED(sink);
 
     LowerCombinedSamplerContext context;
-    context.codeGenTarget = codeGenContext->getTargetFormat();
 
     bool hasCombinedSampler = false;
 

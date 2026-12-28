@@ -4465,14 +4465,10 @@ RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
         endToEndReq->getUnspecializedGlobalAndEntryPointsComponentType();
 
     // It is possible that there were entry points other than those specified
-    // vai the original end-to-end compile request. In particular:
-    //
-    // * It is possible to compile with *no* entry points specified, in which
-    //   case the current compiler behavior is to use any entry points marked
-    //   via `[shader(...)]` attributes in the AST.
-    //
-    // * It is possible for entry points to come into play via serialized libraries
-    //   loaded with `-r` on the command line (or the equivalent API).
+    // via the original end-to-end compile request: it is possible to compile
+    // with *no* entry points specified, in which case the current compiler
+    // behavior is to use any entry points marked via `[shader(...)]`
+    // attributes in the AST.
     //
     // We will thus draw a distinction between the "specified" entry points,
     // and the "found" entry points.

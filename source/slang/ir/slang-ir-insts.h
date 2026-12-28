@@ -4065,7 +4065,6 @@ $(type_info.return_type) $(type_info.method_name)(
 
     IRInst* emitMakeVector(IRType* type, UInt argCount, IRInst* const* args);
     IRInst* emitMakeVectorFromScalar(IRType* type, IRInst* scalarValue);
-    IRInst* emitMakeCompositeFromScalar(IRType* type, IRInst* scalarValue);
 
     IRInst* emitMakeVector(IRType* type, List<IRInst*> const& args)
     {
