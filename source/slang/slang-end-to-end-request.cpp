@@ -1492,19 +1492,9 @@ void EndToEndCompileRequest::setDefaultModuleName(const char* defaultModuleName)
     frontEndReq->m_defaultModuleName = namePool->getName(defaultModuleName);
 }
 
-SlangResult _addLibraryReference(
-    EndToEndCompileRequest* req,
-    ModuleLibrary* moduleLibrary,
-    bool includeEntryPoint)
+SlangResult _addLibraryReference(EndToEndCompileRequest* req, ModuleLibrary* moduleLibrary)
 {
     FrontEndCompileRequest* frontEndRequest = req->getFrontEndReq();
-
-    if (includeEntryPoint)
-    {
-        frontEndRequest->m_extraEntryPoints.addRange(
-            moduleLibrary->m_entryPoints.getBuffer(),
-            moduleLibrary->m_entryPoints.getCount());
-    }
 
     for (auto m : moduleLibrary->m_modules)
     {
@@ -1512,94 +1502,30 @@ SlangResult _addLibraryReference(
         frontEndRequest->translationUnits.add(tu);
         // For modules loaded for EndToEndCompileRequest,
         // we don't need the automatically discovered entrypoints.
-        if (!includeEntryPoint)
-            m->getEntryPoints().clear();
+        m->getEntryPoints().clear();
     }
     return SLANG_OK;
 }
 
-SlangResult _addLibraryReference(
-    EndToEndCompileRequest* req,
-    String path,
-    IArtifact* artifact,
-    bool includeEntryPoint)
+SlangResult _addLibraryReference(EndToEndCompileRequest* req, String path, IArtifact* artifact)
 {
+    // A request takes a library only as a positional `.slang-module` or `.slang-lib` input,
+    // and the artifact of such a file is a library of Slang IR.
+    //
     auto desc = artifact->getDesc();
+    SLANG_RELEASE_ASSERT(
+        desc.kind == ArtifactKind::Library && desc.payload == ArtifactPayload::SlangIR);
 
-    // TODO(JS):
-    // This isn't perhaps the best way to handle this scenario, as IArtifact can
-    // support lazy evaluation, with suitable hander.
-    // For now we just read in and strip out the bits we want.
-    if (isDerivedFrom(desc.kind, ArtifactKind::Container) &&
-        isDerivedFrom(desc.payload, ArtifactPayload::CompileResults))
+    ComPtr<IModuleLibrary> libraryIntf;
+    SLANG_RETURN_ON_FAIL(loadModuleLibrary(ArtifactKeep::Yes, artifact, path, req, libraryIntf));
+
+    auto library = as<ModuleLibrary>(libraryIntf);
+    if (!library)
     {
-        // We want to read as a file system
-        ComPtr<IArtifact> container;
-
-        SLANG_RETURN_ON_FAIL(ArtifactContainerUtil::readContainer(artifact, container));
-
-        // Find the payload... It should be linkable
-        if (!ArtifactDescUtil::isLinkable(container->getDesc()))
-        {
-            return SLANG_FAIL;
-        }
-
-        ComPtr<IModuleLibrary> libraryIntf;
-        SLANG_RETURN_ON_FAIL(
-            loadModuleLibrary(ArtifactKeep::Yes, container, path, req, libraryIntf));
-
-        auto library = as<ModuleLibrary>(libraryIntf);
-
-        SLANG_RETURN_ON_FAIL(_addLibraryReference(req, library, includeEntryPoint));
-        return SLANG_OK;
+        return SLANG_FAIL;
     }
 
-    if (desc.kind == ArtifactKind::Library && desc.payload == ArtifactPayload::SlangIR)
-    {
-        ComPtr<IModuleLibrary> libraryIntf;
-
-        SLANG_RETURN_ON_FAIL(
-            loadModuleLibrary(ArtifactKeep::Yes, artifact, path, req, libraryIntf));
-
-        auto library = as<ModuleLibrary>(libraryIntf);
-        if (!library)
-        {
-            return SLANG_FAIL;
-        }
-
-        SLANG_RETURN_ON_FAIL(_addLibraryReference(req, library, includeEntryPoint));
-        return SLANG_OK;
-    }
-
-    // TODO(JS):
-    // Do we want to check the path exists?
-
-    // Add to the m_libModules
-    auto linkage = req->getLinkage();
-    linkage->m_libModules.add(ComPtr<IArtifact>(artifact));
-
-    return SLANG_OK;
-}
-
-SlangResult EndToEndCompileRequest::addLibraryReference(
-    const char* basePath,
-    const void* libData,
-    size_t libDataSize)
-{
-    // We need to deserialize and add the modules
-    ComPtr<IModuleLibrary> library;
-
-    auto libBlob = RawBlob::create((const Byte*)libData, libDataSize);
-
-    SLANG_RETURN_ON_FAIL(
-        loadModuleLibrary(libBlob, (const Byte*)libData, libDataSize, basePath, this, library));
-
-    // Create an artifact without any name (as one is not provided)
-    auto artifact =
-        Artifact::create(ArtifactDesc::make(ArtifactKind::Library, ArtifactPayload::SlangIR));
-    artifact->addRepresentation(library);
-
-    return _addLibraryReference(this, basePath, artifact, true);
+    return _addLibraryReference(req, library);
 }
 
 void EndToEndCompileRequest::addTranslationUnitPreprocessorDefine(

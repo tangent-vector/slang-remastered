@@ -11,7 +11,7 @@
 // Precompile the helper to a module, then compile this file referencing it.
 
 //TEST:COMPILE(id=compile): tests/diagnostics/parameter-group-special-type-leak-location-helper.slang -o tests/diagnostics/parameter-group-special-type-leak-location-helper.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/diagnostics/parameter-group-special-type-leak-location-helper.slang-module -target spirv -entry computeMain -stage compute -o out.spv
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/diagnostics/parameter-group-special-type-leak-location-helper.slang-module -target spirv -entry computeMain -stage compute -o out.spv
 
 import "parameter-group-special-type-leak-location-helper";
 

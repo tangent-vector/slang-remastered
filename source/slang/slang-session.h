@@ -433,9 +433,6 @@ public:
 
     DiagnosticSink::Flags diagnosticSinkFlags = 0;
 
-    // Modules that have been read in with the -r option
-    List<ComPtr<IArtifact>> m_libModules;
-
     void _stopRetainingParentSession() { m_retainedSession = nullptr; }
 
     /// Gets a snapshot of the shared semantic state used by reflection operations.

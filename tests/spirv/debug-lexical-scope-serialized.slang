@@ -1,6 +1,6 @@
 // Serializing an early-inlined nested block must preserve both its parent and inline chain.
 //TEST:COMPILE(id=compile): tests/spirv/debug-lexical-scope-module.slang -g3 -o tests/spirv/debug-lexical-scope-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-lexical-scope-module.slang-module -target spirv -g3 -O0 -validate-ir
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/spirv/debug-lexical-scope-module.slang-module -target spirv -g3 -O0 -validate-ir
 
 import "debug-lexical-scope-module";
 RWStructuredBuffer<int> outputBuffer;

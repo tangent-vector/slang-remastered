@@ -261,13 +261,6 @@ public:
     List<SourceFile*> const& getFileDependencies()
         SLANG_OVERRIDE; // { return getModule()->getFileDependencies(); }
 
-    /// Create a dummy `EntryPoint` that stands in for a serialized entry point
-    static RefPtr<EntryPoint> createDummyForDeserialize(
-        Linkage* linkage,
-        Name* name,
-        Profile profile,
-        String mangledName);
-
     /// Get the number of existential type parameters for the entry point.
     SLANG_NO_THROW Index SLANG_MCALL getSpecializationParamCount() SLANG_OVERRIDE;
 

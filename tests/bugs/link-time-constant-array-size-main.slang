@@ -1,6 +1,6 @@
 //TEST:COMPILE(id=compile1): tests/bugs/link-time-constant-array-size-lib.slang -o tests/bugs/link-time-constant-array-size-lib.slang-module
 //TEST:COMPILE(id=compile2): tests/bugs/link-time-constant-array-size-main.slang -o tests/bugs/link-time-constant-array-size-main.slang-module
-//TEST:SIMPLE(filecheck=SPIRV, wait=compile1+compile2): -r tests/bugs/link-time-constant-array-size-main.slang-module -r tests/bugs/link-time-constant-array-size-lib.slang-module -target spirv -o out.spv -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=SPIRV, wait=compile1+compile2): tests/bugs/link-time-constant-array-size-main.slang-module tests/bugs/link-time-constant-array-size-lib.slang-module -target spirv -stage compute -entry computeMain
 
 // Check that linked constant array sizes still lower into SPIR-V.
 

@@ -2,8 +2,8 @@
 //TEST:SIMPLE: -experimental-feature -entry SecondMiss -no-codegen
 //TEST:COMPILE(id=compile1): tests/ray-tracing-2/frontend/module/magic_stage_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/magic-first-stage-cache.slang-module
 //TEST:COMPILE(id=compile2): tests/ray-tracing-2/frontend/module/magic_stage_secondary_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/magic-second-stage-cache.slang-module
-//TEST:SIMPLE(filecheck=IR, wait=compile1+compile2): -experimental-feature -r tests/ray-tracing-2/frontend/module/magic-first-stage-cache.slang-module -r tests/ray-tracing-2/frontend/module/magic-second-stage-cache.slang-module -entry FirstMiss<Payload> -dump-ir -no-codegen
-//TEST:SIMPLE(wait=compile1+compile2): -experimental-feature -r tests/ray-tracing-2/frontend/module/magic-first-stage-cache.slang-module -r tests/ray-tracing-2/frontend/module/magic-second-stage-cache.slang-module -entry SecondMiss -no-codegen
+//TEST:SIMPLE(filecheck=IR, wait=compile1+compile2): -experimental-feature tests/ray-tracing-2/frontend/module/magic-first-stage-cache.slang-module tests/ray-tracing-2/frontend/module/magic-second-stage-cache.slang-module -entry FirstMiss<Payload> -dump-ir -no-codegen
+//TEST:SIMPLE(wait=compile1+compile2): -experimental-feature tests/ray-tracing-2/frontend/module/magic-first-stage-cache.slang-module tests/ray-tracing-2/frontend/module/magic-second-stage-cache.slang-module -entry SecondMiss -no-codegen
 
 import slang.raytracing.portable;
 import magic_stage_library;

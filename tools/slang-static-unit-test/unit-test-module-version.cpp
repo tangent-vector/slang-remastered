@@ -1,5 +1,6 @@
 // unit-test-module-version.cpp
 
+#include "core/slang-io.h"
 #include "core/slang-memory-file-system.h"
 #include "core/slang-riff.h"
 #include "slang-com-ptr.h"
@@ -198,6 +199,50 @@ bool serializeModuleLibrary(
         static_cast<const uint8_t*>(blob->getBufferPointer()),
         blob->getBufferSize());
     return true;
+}
+
+/// Give a new compile request `container` as a library input, and return the result.
+///
+/// A compile request takes a library as a positional `.slang-module` input, so this function
+/// writes `container` to a temporary file with that extension, and removes the file again.
+/// The diagnostics of the request are appended to `outDiagnostics`.
+///
+SlangResult addLibraryInputToNewRequest(
+    UnitTestContext* unitTestContext,
+    const List<uint8_t>& container,
+    StringBuilder& outDiagnostics)
+{
+    // `File::generateTemporary` creates an empty file with a unique name. The library goes
+    // beside that file, under the same name with the extension of a module.
+    //
+    String temporaryPath;
+    SLANG_RETURN_ON_FAIL(File::generateTemporary(toSlice("slang-module-version"), temporaryPath));
+    const String libraryPath = temporaryPath + ".slang-module";
+    SlangResult result =
+        File::writeAllBytes(libraryPath, container.getBuffer(), container.getCount());
+
+    // The request reads the whole library while it parses its arguments, and it is released
+    // before the files are removed.
+    //
+    if (SLANG_SUCCEEDED(result))
+    {
+        ComPtr<slang::ISession> session;
+        ComPtr<SlangCompileRequest> request;
+        if (!createSession(unitTestContext->slangGlobalSession, nullptr, false, session))
+            result = SLANG_FAIL;
+        else
+            result = session->createCompileRequest(request.writeRef());
+        if (SLANG_SUCCEEDED(result))
+        {
+            request->setDiagnosticCallback(collectDiagnostic, &outDiagnostics);
+            const char* arguments[] = {libraryPath.getBuffer()};
+            result = request->processCommandLineArguments(arguments, 1);
+        }
+    }
+
+    File::remove(libraryPath);
+    File::remove(temporaryPath);
+    return result;
 }
 
 /// Returns the diagnostic blob contents as a non-owning string slice.
@@ -466,19 +511,9 @@ SLANG_UNIT_TEST(serializedModuleVersionLibraryReference, NoRenderApi)
         List<uint8_t> patched = container;
         *getModuleVersion(patched) = IRModule::k_maxSupportedModuleVersion + 1;
 
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(
-            createSession(unitTestContext->slangGlobalSession, nullptr, false, session));
-        ComPtr<SlangCompileRequest> request;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(session->createCompileRequest(request.writeRef())));
         StringBuilder diagnostics;
-        request->setDiagnosticCallback(collectDiagnostic, &diagnostics);
-
-        SLANG_CHECK(SLANG_FAILED(spAddLibraryReference(
-            request,
-            "version_test_library.slang-module",
-            patched.getBuffer(),
-            patched.getCount())));
+        SLANG_CHECK(
+            SLANG_FAILED(addLibraryInputToNewRequest(unitTestContext, patched, diagnostics)));
         SLANG_CHECK(diagnostics.getUnownedSlice().indexOf(toSlice("error[E00130]")) >= 0);
     }
 
@@ -486,19 +521,9 @@ SLANG_UNIT_TEST(serializedModuleVersionLibraryReference, NoRenderApi)
         List<uint8_t> patched = container;
         *getSerializationVersion(patched) = 1;
 
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(
-            createSession(unitTestContext->slangGlobalSession, nullptr, false, session));
-        ComPtr<SlangCompileRequest> request;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(session->createCompileRequest(request.writeRef())));
         StringBuilder diagnostics;
-        request->setDiagnosticCallback(collectDiagnostic, &diagnostics);
-
-        SLANG_CHECK(SLANG_FAILED(spAddLibraryReference(
-            request,
-            "version_test_library.slang-module",
-            patched.getBuffer(),
-            patched.getCount())));
+        SLANG_CHECK(
+            SLANG_FAILED(addLibraryInputToNewRequest(unitTestContext, patched, diagnostics)));
         SLANG_CHECK(diagnostics.getUnownedSlice().indexOf(toSlice("error[E00132]")) >= 0);
     }
 }

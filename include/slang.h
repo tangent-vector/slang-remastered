@@ -1161,7 +1161,7 @@ typedef uint32_t SlangSizeT;
         IrCompression = 99, // deprecated; value must never be reused
 
         LoadCoreModule = 100,
-        ReferenceModule = 101,
+        REMOVED_ReferenceModule = 101,
         SaveCoreModule = 102,
         SaveCoreModuleBinSource = 103,
         TrackLiveness = 104,

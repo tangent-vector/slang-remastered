@@ -17,7 +17,7 @@ class IModuleLibrary : public IArtifactRepresentation
         {0xbf, 0x6b, 0xd2, 0xae, 0x96, 0xbe, 0xb6, 0xde});
 };
 
-// Class to hold information serialized in from a -r slang-lib/slang-module
+// Class to hold information serialized in from a slang-lib/slang-module
 class ModuleLibrary : public ComBaseObject, public IModuleLibrary
 {
 public:
@@ -38,7 +38,6 @@ public:
     }
     virtual SLANG_NO_THROW bool SLANG_MCALL exists() SLANG_OVERRIDE { return true; }
 
-    List<FrontEndCompileRequest::ExtraEntryPointInfo> m_entryPoints;
     List<RefPtr<Module>> m_modules;
 
     void* getInterface(const Guid& uuid);

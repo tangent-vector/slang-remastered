@@ -88,10 +88,9 @@ public:
         }
 
         // If code generation is enabled, then we need to encode
-        // information on each of the code generation targets, as well
-        // as the entry points.
+        // information on each of the code generation targets.
         //
-        // We start with the targets, each of which will have a Slang IR
+        // Each target will have a Slang IR
         // representation of the layout information for the program
         // on that target.
         //
@@ -105,21 +104,6 @@ public:
             {
                 auto targetProgram = program->getTargetProgram(target);
                 encode(targetProgram, sink);
-            }
-        }
-
-        // The compiled `program` may also have zero or more entry points,
-        // and we need to encode information about each of them.
-        //
-        {
-            SLANG_SCOPED_RIFF_BUILDER_LIST_CHUNK(_cursor, SerialBinary::kEntryPointListFourCc);
-
-            auto entryPointCount = program->getEntryPointCount();
-            for (Index ii = 0; ii < entryPointCount; ++ii)
-            {
-                auto entryPoint = program->getEntryPoint(ii);
-                auto entryPointMangledName = program->getEntryPointMangledName(ii);
-                encode(entryPoint, entryPointMangledName);
             }
         }
 
@@ -156,29 +140,6 @@ public:
     }
 
     void encode(Name* name, FourCC type = SerialBinary::kNameFourCC) { encode(name->text, type); }
-
-
-    void encode(uint32_t value, FourCC type = SerialBinary::kUInt32FourCC)
-    {
-        encodeData(&value, sizeof(value), type);
-    }
-
-    SlangResult encode(EntryPoint* entryPoint, String const& entryPointMangledName)
-    {
-        SLANG_SCOPED_RIFF_BUILDER_LIST_CHUNK(_cursor, SerialBinary::kEntryPointFourCc);
-
-        {
-            encode(entryPoint->getName(), SerialBinary::kNameFourCC);
-        }
-        {
-            encode(entryPoint->getProfile().raw, SerialBinary::kProfileFourCC);
-        }
-        {
-            encode(entryPointMangledName, SerialBinary::kMangledNameFourCC);
-        }
-
-        return SLANG_OK;
-    }
 
 
     SlangResult encode(Module* module)
@@ -483,45 +444,6 @@ RIFF::ChunkList<ModuleChunk> ContainerChunk::getModules() const
     if (!found)
         return RIFF::ChunkList<ModuleChunk>();
     return found->getChildren().cast<ModuleChunk>();
-}
-
-RIFF::ChunkList<EntryPointChunk> ContainerChunk::getEntryPoints() const
-{
-    auto found = findListChunk(SerialBinary::kEntryPointListFourCc);
-    if (!found)
-        return RIFF::ChunkList<EntryPointChunk>();
-    return found->getChildren().cast<EntryPointChunk>();
-}
-
-String EntryPointChunk::getMangledName() const
-{
-    auto found = findDataChunk(SerialBinary::kMangledNameFourCC);
-    if (!found)
-    {
-        SLANG_UNEXPECTED("entry point chunk had no mangled name");
-    }
-    return static_cast<StringChunk const*>(found)->getValue();
-}
-
-String EntryPointChunk::getName() const
-{
-    auto found = findDataChunk(SerialBinary::kNameFourCC);
-    if (!found)
-    {
-        SLANG_UNEXPECTED("entry point chunk had no name");
-    }
-    return static_cast<StringChunk const*>(found)->getValue();
-}
-
-Profile EntryPointChunk::getProfile() const
-{
-    auto found = findDataChunk(SerialBinary::kProfileFourCC);
-    if (!found)
-    {
-        SLANG_UNEXPECTED("entry point chunk had no profile");
-    }
-    auto rawVal = found->readPayloadAs<Profile::RawVal>();
-    return Profile(rawVal);
 }
 
 

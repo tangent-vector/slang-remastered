@@ -671,16 +671,6 @@ SLANG_API void spSetDefaultModuleName(
     request->setDefaultModuleName(defaultModuleName);
 }
 
-SLANG_API SlangResult spAddLibraryReference(
-    slang::ICompileRequest* request,
-    const char* basePath,
-    const void* libData,
-    size_t libDataSize)
-{
-    SLANG_ASSERT(request);
-    return request->addLibraryReference(basePath, libData, libDataSize);
-}
-
 SLANG_API void spTranslationUnit_addPreprocessorDefine(
     slang::ICompileRequest* request,
     int translationUnitIndex,

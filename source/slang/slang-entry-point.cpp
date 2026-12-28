@@ -35,17 +35,6 @@ RefPtr<EntryPoint> EntryPoint::create(
     return entryPoint;
 }
 
-RefPtr<EntryPoint> EntryPoint::createDummyForDeserialize(
-    Linkage* linkage,
-    Name* name,
-    Profile profile,
-    String mangledName)
-{
-    RefPtr<EntryPoint> entryPoint = new EntryPoint(linkage, name, profile, DeclRef<FuncDecl>());
-    entryPoint->m_mangledName = mangledName;
-    return entryPoint;
-}
-
 EntryPoint::EntryPoint(Linkage* linkage, Name* name, Profile profile, DeclRef<FuncDecl> funcDeclRef)
     : ComponentType(linkage), m_name(name), m_profile(profile), m_funcDeclRef(funcDeclRef)
 {

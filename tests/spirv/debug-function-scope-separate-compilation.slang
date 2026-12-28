@@ -2,12 +2,12 @@
 //
 // The DebugFunction scope operand (issue #11983) is an IR operand, so it must survive
 // serialization: a module precompiled to a .slang-module ships as an IR blob whose IRDebugFunction
-// is deserialized into the consumer. This test precompiles a module with -g2, then consumes it via
-// -r and checks that the separately-compiled function's DebugFunction is scoped to the *module's*
+// is deserialized into the consumer. This test precompiles a module with -g2, then consumes it as
+// an input and checks that the separately-compiled function's DebugFunction is scoped to the *module's*
 // own DebugCompilationUnit — not the consumer entry point's — proving the operand round-trips.
 
 //TEST:COMPILE(id=compile): tests/spirv/debug-function-scope-separate-compilation-module.slang -g2 -o tests/spirv/debug-function-scope-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
 
 import "debug-function-scope-separate-compilation-module";
 

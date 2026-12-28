@@ -225,13 +225,6 @@ extern "C"
         char const* source);
 
 
-    /*! @see slang::ICompileRequest::addLibraryReference */
-    SLANG_API SlangResult spAddLibraryReference(
-        SlangCompileRequest* request,
-        const char* basePath,
-        const void* libData,
-        size_t libDataSize);
-
     /*! @see slang::ICompileRequest::addTranslationUnitSourceStringSpan */
     SLANG_API void spAddTranslationUnitSourceStringSpan(
         SlangCompileRequest* request,
@@ -1253,17 +1246,6 @@ struct ICompileRequest : public ISlangUnknown
         int translationUnitIndex,
         char const* path,
         char const* source) = 0;
-
-
-    /** Add a slang library - such that its contents can be referenced during linking.
-    This is equivalent to the -r command line option.
-
-    @param basePath The base path used to lookup referenced modules.
-    @param libData The library data
-    @param libDataSize The size of the library data
-    */
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL
-    addLibraryReference(const char* basePath, const void* libData, size_t libDataSize) = 0;
 
     /** Add a source string to the given translation unit.
 

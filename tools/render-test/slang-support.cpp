@@ -4,8 +4,6 @@
 
 #include "slang-support.h"
 
-#include "compiler-core/slang-artifact-desc-util.h"
-#include "core/slang-file-system.h"
 #include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
 #include "options.h"
@@ -115,45 +113,9 @@ static SlangResult _compileProgramImpl(
     }
 
     // Argument parsing may have already added options, so add those first.
-    // For module reference options there are two cases:
-    // 1. If it's a slang module, then record the path and later create an IModule from that.
-    // 2. If not, then propagate the option.
-    // The reason to propagate the option in case 2 is that there is not currently a way of
-    // representing a module for a downstream compiler in the compilation API.
     List<slang::CompilerOptionEntry> sessionOptionEntries;
-    List<Slang::String> referencedSlangModulePaths;
     for (int optionIndex = 0; optionIndex < sessionDesc.compilerOptionEntryCount; optionIndex++)
-    {
-        const slang::CompilerOptionEntry& option = sessionDesc.compilerOptionEntries[optionIndex];
-        if (option.name == slang::CompilerOptionName::ReferenceModule)
-        {
-            SLANG_ASSERT(option.value.kind == slang::CompilerOptionValueKind::String);
-            const char* path = option.value.stringValue0;
-            auto desc = Slang::ArtifactDescUtil::getDescFromPath(Slang::UnownedStringSlice(path));
-            switch (desc.payload)
-            {
-            case Slang::ArtifactDesc::Payload::SlangIR:
-            case Slang::ArtifactDesc::Payload::Slang:
-                referencedSlangModulePaths.add(option.value.stringValue0);
-                break;
-            case Slang::ArtifactDesc::Payload::DXIL:
-                sessionOptionEntries.add(option);
-                break;
-            default:
-                {
-                    fprintf(
-                        stderr,
-                        "error: Unexpected artifact payload type: %d\n",
-                        (int)desc.payload);
-                    return SLANG_FAIL;
-                }
-            }
-        }
-        else
-        {
-            sessionOptionEntries.add(option);
-        }
-    }
+        sessionOptionEntries.add(sessionDesc.compilerOptionEntries[optionIndex]);
 
     if (options.sourceLanguage != SLANG_SOURCE_LANGUAGE_UNKNOWN)
     {
@@ -286,73 +248,6 @@ static SlangResult _compileProgramImpl(
     ComPtr<slang::IModule> specializedModule;
     List<ComPtr<slang::IEntryPoint>> specializedEntryPoints;
     List<slang::IComponentType*> componentsRawPtr;
-
-    ComPtr<ISlangFileSystem> osFileSystem =
-        ComPtr<ISlangFileSystem>(Slang::OSFileSystem::getExtSingleton());
-
-    // This list is just kept so that the modules will be freed at scope exit
-    List<ComPtr<slang::IModule>> referencedModules;
-    for (auto& path : referencedSlangModulePaths)
-    {
-        auto desc =
-            Slang::ArtifactDescUtil::getDescFromPath(Slang::UnownedStringSlice(path.getBuffer()));
-        // If it's a GPU binary, then we'll assume it's a library
-        if (ArtifactDescUtil::isGpuUsable(desc))
-        {
-            desc.kind = ArtifactKind::Library;
-        }
-        const String name = ArtifactDescUtil::getBaseNameFromPath(desc, path.getUnownedSlice());
-
-        ComPtr<slang::IBlob> codeBlob;
-        SlangResult result = osFileSystem->loadFile(path.getBuffer(), codeBlob.writeRef());
-        if (SLANG_FAILED(result))
-        {
-            fprintf(stderr, "error: Failed to read referenced module file: %s\n", path.getBuffer());
-            return SLANG_FAIL;
-        }
-
-        ComPtr<slang::IModule> module;
-        switch (desc.payload)
-        {
-        case Slang::ArtifactDesc::Payload::Slang:
-            {
-                String sourceString(
-                    (const char*)codeBlob->getBufferPointer(),
-                    (const char*)codeBlob->getBufferPointer() + codeBlob->getBufferSize());
-                module = ComPtr<slang::IModule>(slangSession->loadModuleFromSourceString(
-                    name.getBuffer(),
-                    path.getBuffer(),
-                    sourceString.getBuffer(),
-                    diagnostics.writeRef()));
-                break;
-            }
-        case Slang::ArtifactDesc::Payload::SlangIR:
-            {
-                module = ComPtr<slang::IModule>(slangSession->loadModuleFromIRBlob(
-                    name.getBuffer(),
-                    path.getBuffer(),
-                    codeBlob,
-                    diagnostics.writeRef()));
-                break;
-            }
-        default:
-            {
-                SLANG_UNREACHABLE("Unexpected artifact payload type");
-            }
-        }
-
-        if (!module)
-        {
-            fprintf(
-                stderr,
-                "error: Failed to load referenced module: %s: %s\n",
-                path.getBuffer(),
-                diagnostics ? (char*)diagnostics->getBufferPointer() : "(no diagnostic output)");
-            return SLANG_FAIL;
-        }
-        referencedModules.add(module);
-        componentsRawPtr.add(module.get());
-    }
 
     int globalSpecializationArgCount = int(request.globalSpecializationArgs.getCount());
     int moduleSpecializationArgCount = module->getSpecializationParamCount();

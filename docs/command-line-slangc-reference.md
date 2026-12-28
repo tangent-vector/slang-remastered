@@ -1100,7 +1100,7 @@ Load the core module from file.
 
 **-r &lt;name&gt;**
 
-reference module &lt;name&gt; 
+\[REMOVED\] reference module &lt;name&gt; 
 
 
 <a id="save-core-module"></a>

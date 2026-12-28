@@ -59,7 +59,6 @@ SlangResult loadModuleLibrary(
 
     auto linkage = req->getLinkage();
     auto sink = req->getSink();
-    auto namePool = req->getNamePool();
 
     auto container = ContainerChunk::find(rootChunk);
     if (!container)
@@ -78,16 +77,6 @@ SlangResult loadModuleLibrary(
             return SLANG_FAIL;
 
         library->m_modules.add(loadedModule);
-    }
-
-    for (auto entryPointChunk : container->getEntryPoints())
-    {
-        FrontEndCompileRequest::ExtraEntryPointInfo entryPointInfo;
-        entryPointInfo.mangledName = entryPointChunk->getMangledName();
-        entryPointInfo.name = namePool->getName(entryPointChunk->getName());
-        entryPointInfo.profile = entryPointChunk->getProfile();
-
-        library->m_entryPoints.add(entryPointInfo);
     }
 
     outLibrary.swap(scopeLibrary);

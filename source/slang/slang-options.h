@@ -63,11 +63,5 @@ enum class Stage : SlangUInt32;
 
 SlangSourceLanguage findSourceLanguageFromPath(const String& path, Stage& outImpliedStage);
 
-SlangResult createArtifactFromReferencedModule(
-    String path,
-    SourceLoc loc,
-    DiagnosticSink* sink,
-    IArtifact** outArtifact);
-
 } // namespace Slang
 #endif

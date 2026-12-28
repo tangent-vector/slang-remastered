@@ -91,22 +91,12 @@ public:
     RIFF::ChunkList<StringChunk> getFileDependencies() const;
 };
 
-struct EntryPointChunk : RIFF::ListChunk
-{
-public:
-    String getMangledName() const;
-    String getName() const;
-    Profile getProfile() const;
-};
-
 struct ContainerChunk : RIFF::ListChunk
 {
 public:
     static ContainerChunk const* find(RIFF::ListChunk const* baseChunk);
 
     RIFF::ChunkList<ModuleChunk> getModules() const;
-
-    RIFF::ChunkList<EntryPointChunk> getEntryPoints() const;
 };
 
 struct DebugChunk : RIFF::ListChunk

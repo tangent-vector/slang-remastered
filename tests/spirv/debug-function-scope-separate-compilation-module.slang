@@ -1,5 +1,5 @@
 // Non-test helper module for debug-function-scope-separate-compilation.slang (no //TEST: directive).
-// Precompiled to a .slang-module with -g2 by the consuming test, then referenced with -r so its
+// Precompiled to a .slang-module with -g2 by the consuming test, then passed as an input so its
 // IRDebugFunction (including the #11983 scope operand) is deserialized in the consumer.
 module "debug-function-scope-separate-compilation-module";
 

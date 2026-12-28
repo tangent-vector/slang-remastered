@@ -135,10 +135,6 @@ public:
         int translationUnitIndex,
         char const* path,
         char const* source) SLANG_OVERRIDE;
-    virtual SLANG_NO_THROW SlangResult SLANG_MCALL addLibraryReference(
-        const char* basePath,
-        const void* libData,
-        size_t libDataSize) SLANG_OVERRIDE;
     virtual SLANG_NO_THROW void SLANG_MCALL addTranslationUnitSourceStringSpan(
         int translationUnitIndex,
         char const* path,

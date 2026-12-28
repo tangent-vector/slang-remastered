@@ -1,7 +1,7 @@
 // Regression guard for shader-slang/slang#11982 (separate-compilation sub-case, raised in review).
 //
-// Precompile a module to a .slang-module with -g2, then compile a consumer that references it with
-// -r and imports it, emitting SPIR-V with -g2. The module's SourceFile is deserialized from the
+// Precompile a module to a .slang-module with -g2, then compile a consumer that takes it as
+// an input and imports it, emitting SPIR-V with -g2. The module's SourceFile is deserialized from the
 // .slang-module and found in the consumer's source manager, but it carries no embedded content
 // blob. getOrEmitDebugSource() must therefore fall back to loading the module off disk for the
 // DebugSource source-text operand; otherwise the record degenerates to a filename-only
@@ -9,7 +9,7 @@
 // block below rejects any such filename-only record (see its own comment for how).
 
 //TEST:COMPILE(id=compile): tests/spirv/debug-source-separate-compilation-module.slang -g2 -o tests/spirv/debug-source-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2
 
 import "debug-source-separate-compilation-module";
 

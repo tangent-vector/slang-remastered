@@ -713,9 +713,6 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
             }
             options.defines = makeSlice(dst, count);
         }
-
-        // Add all of the module libraries
-        libraries.addRange(linkage->m_libModules.getBuffer(), linkage->m_libModules.getCount());
     }
 
     auto program = getProgram();

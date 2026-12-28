@@ -1362,7 +1362,10 @@ void initCommandOptions(CommandOptions& options)
          "-load-core-module",
          "-load-core-module <filename>",
          "Load the core module from file."},
-        {OptionKind::ReferenceModule, "-r", "-r <name>", "reference module <name>"},
+        {OptionKind::REMOVED_ReferenceModule,
+         "-r",
+         "-r <name>",
+         "[REMOVED] reference module <name>"},
         {OptionKind::SaveCoreModule,
          "-save-core-module",
          "-save-core-module <filename>",
@@ -1424,11 +1427,7 @@ void initCommandOptions(CommandOptions& options)
         UserValue(ValueCategory::CountOf)));
 }
 
-SlangResult _addLibraryReference(
-    EndToEndCompileRequest* req,
-    String path,
-    IArtifact* artifact,
-    bool includeEntryPoint);
+SlangResult _addLibraryReference(EndToEndCompileRequest* req, String path, IArtifact* artifact);
 
 struct OptionsParser
 {
@@ -1646,8 +1645,7 @@ struct OptionsParser
     void _appendMinimalUsage(StringBuilder& out);
     void _outputMinimalUsage();
 
-    SlangResult addReferencedModule(String path, SourceLoc loc, bool includeEntryPoint);
-    SlangResult _parseReferenceModule(const CommandLineArg& arg);
+    SlangResult addReferencedModule(String path, SourceLoc loc);
     SlangResult _parseDebugInformation(const CommandLineArg& arg);
     SlangResult _parseProfile(const CommandLineArg& arg);
     SlangResult _parseHelp(const CommandLineArg& arg);
@@ -1963,8 +1961,7 @@ static bool hasTargetOptionOtherThanProfile(const CompilerOptionSet& optionSet)
 // Return whether a parse for `purpose` configures a compilation, and so loads its positional
 // input paths (source files, stdin, and `.slang-module` or `.slang-lib` files) and resolves its
 // entry points and output paths. A session description carries none of these, so its parse skips
-// that work and the diagnostics that come with it. A module given with `-r` is loaded for every
-// purpose, and a session description keeps it as a `ReferenceModule` option.
+// that work and the diagnostics that come with it.
 static bool parsesForCompilation(CommandLineParsePurpose purpose)
 {
     switch (purpose)
@@ -2022,7 +2019,7 @@ SlangResult OptionsParser::addInputPath(char const* inPath, SourceLanguage langO
 
     if (path.endsWith(".slang-module") || path.endsWith(".slang-lib"))
     {
-        return addReferencedModule(path, SourceLoc(), false);
+        return addReferencedModule(path, SourceLoc());
     }
     Stage stageImpliedByFileExtension = Stage::Unknown;
     SlangSourceLanguage sourceLanguageImpliedByFileExtension =
@@ -2417,7 +2414,7 @@ SlangResult OptionsParser::_expectUInt(const CommandLineArg& initArg, Int& outIn
     return SLANG_OK;
 }
 
-SlangResult createArtifactFromReferencedModule(
+static SlangResult createArtifactFromReferencedModule(
     String path,
     SourceLoc loc,
     DiagnosticSink* sink,
@@ -2486,13 +2483,13 @@ SlangResult createArtifactFromReferencedModule(
     return SLANG_OK;
 }
 
-SlangResult OptionsParser::addReferencedModule(String path, SourceLoc loc, bool includeEntryPoint)
+SlangResult OptionsParser::addReferencedModule(String path, SourceLoc loc)
 {
     ComPtr<IArtifact> artifact;
     SLANG_RETURN_ON_FAIL(
         createArtifactFromReferencedModule(path, loc, m_sink, artifact.writeRef()));
 
-    SLANG_RETURN_ON_FAIL(_addLibraryReference(m_requestImpl, path, artifact, includeEntryPoint));
+    SLANG_RETURN_ON_FAIL(_addLibraryReference(m_requestImpl, path, artifact));
     for (Index i = m_rawTranslationUnits.getCount(); i < m_requestImpl->getTranslationUnitCount();
          i++)
     {
@@ -2504,29 +2501,6 @@ SlangResult OptionsParser::addReferencedModule(String path, SourceLoc loc, bool 
     }
     m_currentTranslationUnitIndex = m_requestImpl->getTranslationUnitCount() - 1;
     m_slangTranslationUnitIndex = m_currentTranslationUnitIndex;
-    return SLANG_OK;
-}
-
-SlangResult OptionsParser::_parseReferenceModule(const CommandLineArg& arg)
-{
-    SLANG_UNUSED(arg);
-
-    CommandLineArg referenceModuleName;
-    SLANG_RETURN_ON_FAIL(m_reader.expectArg(referenceModuleName));
-
-    // Add the module to the request
-    SLANG_RETURN_ON_FAIL(
-        addReferencedModule(referenceModuleName.value, referenceModuleName.loc, true));
-
-    // In addition to adding the module to the request, we also add to the options set, because
-    // the same options parser is also used for IGlobalSession::parseCommandLineArguments, which
-    // parses options via a dummy request that is destroyed once the command line options are
-    // obtained. Therefore, also add the option here so that
-    // IGlobalSession::parseCommandLineArguments can return them.
-    m_requestImpl->getLinkage()->m_optionSet.add(
-        CompilerOptionName::ReferenceModule,
-        referenceModuleName.value);
-
     return SLANG_OK;
 }
 
@@ -4011,9 +3985,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 }
                 break;
             }
-        case OptionKind::ReferenceModule:
-            SLANG_RETURN_ON_FAIL(_parseReferenceModule(arg));
-            break;
         case OptionKind::Version:
             {
                 StringBuilder versionStr;
@@ -4453,6 +4424,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::REMOVED_LoadReproDirectory:
         case OptionKind::REMOVED_Obfuscate:
         case OptionKind::REMOVED_PassThrough:
+        case OptionKind::REMOVED_ReferenceModule:
         case OptionKind::REMOVED_ReproFallbackDirectory:
         case OptionKind::REMOVED_ReproFileSystem:
         case OptionKind::REMOVED_SerialIR:
