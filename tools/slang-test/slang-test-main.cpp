@@ -1765,11 +1765,6 @@ static SlangResult _extractArg(const CommandLine& cmdLine, const String& argName
     return SLANG_FAIL;
 }
 
-static bool _hasOption(const List<String>& args, const String& argName)
-{
-    return args.indexOf(argName) != Index(-1);
-}
-
 static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
 {
     switch (target)
@@ -1787,12 +1782,17 @@ static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
     case SLANG_CUDA_HEADER:
     case SLANG_METAL:
     case SLANG_WGSL:
-    case SLANG_HOST_LLVM_IR:
-    case SLANG_HOST_OBJECT_CODE:
     case SLANG_SHADER_LLVM_IR:
     case SLANG_OBJECT_CODE:
         {
             return 0;
+        }
+    // The compiler generates the code of a host target through LLVM.
+    case SLANG_HOST_LLVM_IR:
+    case SLANG_HOST_OBJECT_CODE:
+    case SLANG_HOST_HOST_CALLABLE:
+        {
+            return PassThroughFlag::LLVM;
         }
     case SLANG_WGSL_SPIRV:
     case SLANG_WGSL_SPIRV_ASM:
@@ -1822,7 +1822,6 @@ static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
         }
 
     case SLANG_SHADER_HOST_CALLABLE:
-    case SLANG_HOST_HOST_CALLABLE:
 
     case SLANG_HOST_EXECUTABLE:
     case SLANG_SHADER_SHARED_LIBRARY:
@@ -2112,13 +2111,6 @@ static SlangResult _extractSlangCTestRequirements(
                 TypeTextUtil::findCompileTargetFromName(targetName.getUnownedSlice());
             ioRequirements->addUsedBackends(_getPassThroughFlagsForTarget(target));
         }
-    }
-
-    // `-emit-cpu-via-llvm` routes CPU/host-callable code generation through the slang-llvm
-    // backend regardless of the `-target`, so a test using it depends on that backend.
-    if (_hasOption(cmdLine.m_args, "-emit-cpu-via-llvm"))
-    {
-        ioRequirements->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
     }
 
     return SLANG_OK;

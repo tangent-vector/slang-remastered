@@ -1,7 +1,7 @@
 // This test is LLVM only due to it being the only backend where:
 // * recursion is allowed
 // * this bug manifests
-//TEST:SIMPLE: -target llvm-host-ir -emit-cpu-via-llvm
+//TEST:SIMPLE: -target llvm-host-ir
 struct Foo
 {
     int f;

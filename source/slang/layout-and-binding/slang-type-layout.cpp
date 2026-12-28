@@ -3327,9 +3327,6 @@ bool isCPUTarget(CodeGenTarget codeGenTarget)
 
 bool isCPUTargetViaLLVM(TargetRequest* targetReq)
 {
-    SlangEmitCPUMethod emitCPUMethod = targetReq->getOptionSet().getEnumOption<SlangEmitCPUMethod>(
-        CompilerOptionName::EmitCPUMethod);
-    bool emitViaLLVM = emitCPUMethod == SlangEmitCPUMethod::SLANG_EMIT_CPU_VIA_LLVM;
     switch (targetReq->getTarget())
     {
     default:
@@ -3338,12 +3335,10 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq)
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
     case CodeGenTarget::HostObjectCode:
-        return true;
-
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
-        return emitViaLLVM;
+        return true;
     }
 }
 

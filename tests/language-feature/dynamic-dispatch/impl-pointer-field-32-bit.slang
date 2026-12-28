@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -llvm-target-triple i686-unknown-linux-gnu -O3
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program -llvm-target-triple i686-unknown-linux-gnu -O3
 
 // A dynamically dispatched struct with a pointer field followed by another field, on a target
 // with 4-byte pointers. The pointer takes one slot of the packed value, so the field after it

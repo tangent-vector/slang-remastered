@@ -1045,14 +1045,14 @@ void initCommandOptions(CommandOptions& options)
          "instruction (no NonSemantic extension required); at `-g2`/`-g3` the source is already "
          "embedded so this is a no-op. Requires debug information: using it with `-g0`, or without "
          "any `-g` option, is an error. Only affects SPIR-V output."},
-        {OptionKind::EmitCPUViaCPP,
+        {OptionKind::REMOVED_EmitCPUViaCPP,
          "-emit-cpu-via-cpp",
          nullptr,
-         "Generate CPU targets using C++ (default)"},
-        {OptionKind::EmitCPUViaLLVM,
+         "[REMOVED] Generate CPU targets using C++"},
+        {OptionKind::REMOVED_EmitCPUViaLLVM,
          "-emit-cpu-via-llvm",
          nullptr,
-         "Generate CPU targets using LLVM"},
+         "[REMOVED] Generate CPU targets using LLVM"},
         {OptionKind::LLVMTargetTriple,
          "-llvm-target-triple",
          "-llvm-target-triple <target triple>",
@@ -4374,16 +4374,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 linkage->m_optionSet.set(OptionKind::SeparateDebugInfoOutput, outputPath.value);
                 break;
             }
-        case OptionKind::EmitCPUViaCPP:
-        case OptionKind::EmitCPUViaLLVM:
-            {
-                SlangEmitCPUMethod selectMethod = (optionKind == OptionKind::EmitCPUViaCPP)
-                                                      ? SLANG_EMIT_CPU_VIA_CPP
-                                                      : SLANG_EMIT_CPU_VIA_LLVM;
-
-                getCurrentTarget()->optionSet.set(OptionKind::EmitCPUMethod, selectMethod);
-            }
-            break;
         case OptionKind::LLVMTargetTriple:
             {
                 CommandLineArg targetTriple;
@@ -4418,6 +4408,8 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::REMOVED_Doc:
         case OptionKind::REMOVED_DumpRepro:
         case OptionKind::REMOVED_DumpReproOnError:
+        case OptionKind::REMOVED_EmitCPUViaCPP:
+        case OptionKind::REMOVED_EmitCPUViaLLVM:
         case OptionKind::REMOVED_EmitSpirvViaGLSL:
         case OptionKind::REMOVED_ExtractRepro:
         case OptionKind::REMOVED_LoadRepro:

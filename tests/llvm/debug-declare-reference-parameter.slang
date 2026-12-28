@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -g3 -O0 -validate-ir
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program -g3 -O0 -validate-ir
 
 // Tests that the debug variable of an inlined reference parameter is declared at the caller's
 // stack variable it refers to, so the debugger reads it from that storage instead of tracking

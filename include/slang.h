@@ -990,13 +990,6 @@ typedef uint32_t SlangSizeT;
                                                    tradeoffs */
     };
 
-    enum SlangEmitCPUMethod
-    {
-        SLANG_EMIT_CPU_DEFAULT = 0,
-        SLANG_EMIT_CPU_VIA_CPP = 1,
-        SLANG_EMIT_CPU_VIA_LLVM = 2,
-    };
-
     enum SlangDiagnosticColor
     {
         SLANG_DIAGNOSTIC_COLOR_AUTO = 0,   // Use color if output sink is a tty
@@ -1222,9 +1215,9 @@ typedef uint32_t SlangSizeT;
         DumpIRBefore = 133,                // string, pass name to dump IR before
         DumpIRAfter = 134,                 // string, pass name to dump IR after
 
-        EmitCPUMethod = 135,    // enum SlangEmitCPUMethod (derived; no direct CLI flag)
-        EmitCPUViaCPP = 136,    // bool
-        EmitCPUViaLLVM = 137,   // bool
+        REMOVED_EmitCPUMethod = 135,
+        REMOVED_EmitCPUViaCPP = 136,
+        REMOVED_EmitCPUViaLLVM = 137,
         LLVMTargetTriple = 138, // string
         LLVMCPU = 139,          // string
         LLVMFeatures = 140,     // string

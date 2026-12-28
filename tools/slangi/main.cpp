@@ -344,18 +344,15 @@ SlangResult compileAndRun(
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_RETURN_ON_FAIL(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()));
 
-    // The compiler can emit machine code for `SLANG_HOST_HOST_CALLABLE` through LLVM or through
-    // a C++ compiler, and we ask for LLVM, as the section "How `slangi` Runs a Program" explains.
-    // We also ask the compiler to validate the code that it emits, which makes the compile fail
+    // The compiler emits machine code for `SLANG_HOST_HOST_CALLABLE` through LLVM.
+    // We ask the compiler to validate the code that it emits, which makes the compile fail
     // when the verifier of LLVM rejects the LLVM module. Without that option the compiler only
     // prints the message of the verifier, and we would go on to call machine code that LLVM made
     // from a module that it considers malformed.
     //
-    slang::CompilerOptionEntry targetOptions[2];
-    targetOptions[0].name = slang::CompilerOptionName::EmitCPUMethod;
-    targetOptions[0].value.intValue0 = SLANG_EMIT_CPU_VIA_LLVM;
-    targetOptions[1].name = slang::CompilerOptionName::ValidateWithDownstreamCompiler;
-    targetOptions[1].value.intValue0 = 1;
+    slang::CompilerOptionEntry targetOptions[1];
+    targetOptions[0].name = slang::CompilerOptionName::ValidateWithDownstreamCompiler;
+    targetOptions[0].value.intValue0 = 1;
 
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_HOST_CALLABLE;

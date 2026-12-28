@@ -17,7 +17,7 @@ The following targets always use LLVM:
 * `llvm-ir` / `SLANG_HOST_LLVM_IR` generates LLVM IR in the text representation, suitable for free-standing functions.
 * `llvm-shader-ir` / `SLANG_SHADER_LLVM_IR` generates LLVM IR for compute shader entry points.
 
-The following targets use LLVM when `-emit-cpu-via-llvm` or `EmitCPUMethod=SLANG_EMIT_CPU_VIA_LLVM` is specified:
+The following targets use LLVM as well:
 * `host-object-code` / `SLANG_HOST_OBJECT_CODE` generates position-independent object code, which can be
 linked into an executable or a static or dynamic library.
 * `shader-object-code` / `SLANG_OBJECT_CODE` generates object code for compute shader entry points.

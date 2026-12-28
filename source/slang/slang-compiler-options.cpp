@@ -255,15 +255,6 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
                 sb << " " << name << " " << v.stringValue;
             }
             break;
-        case CompilerOptionName::EmitCPUMethod:
-            for (auto v : option.value)
-            {
-                if (v.intValue == SLANG_EMIT_CPU_VIA_LLVM)
-                    sb << " -emit-cpu-via-llvm";
-                else if (v.intValue == SLANG_EMIT_CPU_VIA_CPP)
-                    sb << " -emit-cpu-via-cpp";
-            }
-            break;
         case CompilerOptionName::BindlessSpaceIndex:
         case CompilerOptionName::SPIRVResourceHeapStride:
         case CompilerOptionName::SPIRVSamplerHeapStride:

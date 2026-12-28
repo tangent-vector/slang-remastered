@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -g2 -O0 -validate-ir
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program -g2 -O0 -validate-ir
 
 // Check that LLVM emits debug records for generated and user-written constructors.
 // An artificial decoration on the Slang debug function must not suppress LLVM debug info.

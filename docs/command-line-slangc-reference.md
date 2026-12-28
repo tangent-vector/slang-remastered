@@ -718,12 +718,12 @@ Embed the shader source text into the debug information, independently of the `-
 
 <a id="emit-cpu-via-cpp"></a>
 ### -emit-cpu-via-cpp
-Generate CPU targets using C++ (default) 
+\[REMOVED\] Generate CPU targets using C++ 
 
 
 <a id="emit-cpu-via-llvm"></a>
 ### -emit-cpu-via-llvm
-Generate CPU targets using LLVM 
+\[REMOVED\] Generate CPU targets using LLVM 
 
 
 <a id="llvm-target-triple"></a>

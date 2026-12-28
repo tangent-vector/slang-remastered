@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O3
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program -O3
 
 struct S2
 {

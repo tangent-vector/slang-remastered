@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program
 
 // Regression test for shader-slang/slang#12298: a `switch` on an `enum : bool` must
 // compile on the LLVM (CPU) target, whose `switch` accepts the i1 selector directly

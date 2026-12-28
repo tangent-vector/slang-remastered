@@ -1,4 +1,4 @@
-//TEST:SIMPLE: -target llvm-host-ir -emit-cpu-via-llvm
+//TEST:SIMPLE: -target llvm-host-ir
 
 struct Foo
 {

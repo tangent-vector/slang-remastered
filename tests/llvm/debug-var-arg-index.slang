@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -g3 -O0 -validate-ir
+//TEST:SIMPLE(filecheck=CHECK): -target llvm-host-ir -whole-program -g3 -O0 -validate-ir
 
 // The argument number of a parameter's debug variable is the parameter's position in the
 // function's signature, which also counts the parameters that get no debug variable. `g` has
