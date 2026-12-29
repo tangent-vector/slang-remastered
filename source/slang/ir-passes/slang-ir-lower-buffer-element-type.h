@@ -17,11 +17,7 @@ enum class BufferElementTypeLoweringPolicyKind
 {
     Default,
     KhronosTarget,
-    MetalParameterBlock,
-    MetalPointerLowering,
-    WGSL,
     LLVM,
-    Metal
 };
 
 struct BufferElementTypeLoweringOptions

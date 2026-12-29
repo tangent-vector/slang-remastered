@@ -19,15 +19,6 @@
 ///   explicit offset. But if it is used to declare a local variable, then it cannot
 ///   have explicit member offset. This means that we cannot use the same `Foo` struct
 ///   inside a `StructuredBuffer<Foo>` and also use it to declare a local variable.
-/// - In Metal, if we have a `struct Foo {Texture2D member; }` and
-///   `ParameterBlock<Foo>`, then we should translate it to
-///   `struct Foo_pb { Texture2D.Handle member; }` and `ParameterBlock<Foo_pb>`, so that
-///    the resource legalization pass won't hoist the texture out of the parameter block.
-/// - In Metal, pointer types in buffer pointee types are lowered to UIntPtr:
-///   all pointers in storage buffers (the buffer itself adds a level of
-///   indirection), and multi-level pointers (e.g. `int**`) in all buffer
-///   kinds. This runs as a separate late invocation so that address-space
-///   specialization sees real pointer types.
 ///
 /// We use the terms "physical", "storage", or "lowered" types to refer to types that
 /// are legal to use as buffer elements. In contrast, the terms "original" or "logical"
@@ -323,13 +314,6 @@ struct BufferElementTypeLoweringPolicy : public RefObject
         return false;
     }
 
-    /// Returns true if the target requires all array of scalars or vectors inside a constant buffer
-    /// to be translated into a 16-byte aligned vector type.
-    virtual bool shouldTranslateArrayElementTo16ByteAlignedVectorForConstantBuffer()
-    {
-        return false;
-    }
-
     /// Returns true if the target allows declaring a local var in Function address space with a
     /// StorageType that may have explicit layout. This is currently true for all targets except
     /// SPIRV.
@@ -341,9 +325,7 @@ struct BufferElementTypeLoweringPolicy : public RefObject
     virtual bool canForwardBorrowableAddressToCallee() { return true; }
 
     /// Returns whether this policy should lower the top-level element of a buffer or pointer.
-    /// Use the enclosing buffer's configuration when inspecting inline fields. For example,
-    /// a uint* field can stay a pointer in a Metal parameter block but needs integer storage
-    /// in a structured buffer.
+    /// Use the enclosing buffer's configuration when inspecting inline fields.
     ///
     /// A false positive can change type identity. With a non-natural layout, the framework
     /// can rebuild a struct even when all its fields keep their original representation.
@@ -353,16 +335,6 @@ struct BufferElementTypeLoweringPolicy : public RefObject
         return as<IRStructType>(elementType) || as<IRMatrixType>(elementType) ||
                as<IRArrayType>(elementType) || as<IRBoolType>(elementType);
     }
-
-    /// Controls whether a pass invocation re-processes types that a prior
-    /// invocation already decorated with [PhysicalType]. This is a pass-level
-    /// policy decision, not a type-level predicate — it governs the
-    /// relationship between multiple invocations of lowerBufferElementTypeToStorageType.
-    ///
-    /// The default (true) skips already-processed types to avoid double-lowering.
-    /// Override to false when running a late pass that needs to further lower
-    /// fields in types that were already partially processed by an earlier run.
-    virtual bool shouldSkipPhysicalTypes() { return true; }
 };
 
 BufferElementTypeLoweringPolicy* getBufferElementTypeLoweringPolicy(
@@ -406,20 +378,6 @@ void ConversionMethod::applyDestinationDriven(IRBuilder& builder, IRInst* dest, 
             &operand);
         builder.emitStore(dest, val);
     }
-}
-
-// Returns the number of elements N that ensures the IRVectorType(elementType,N)
-// has 16-byte aligned size and N is no less than `minCount`.
-IRIntegerValue get16ByteAlignedVectorElementCount(
-    TargetProgram* target,
-    IRType* elementType,
-    IRIntegerValue minCount)
-{
-    IRSizeAndAlignment sizeAlignment;
-    getNaturalSizeAndAlignment(target->getTargetReq(), elementType, &sizeAlignment);
-    if (sizeAlignment.size)
-        return align(sizeAlignment.size * minCount, 16) / sizeAlignment.size;
-    return 4;
 }
 
 const char* getLayoutName(IRTypeLayoutRuleName name)
@@ -646,53 +604,6 @@ struct LoweredElementTypeContext
         if (auto arrayTypeBase = as<IRArrayTypeBase>(type))
         {
             auto loweredInnerTypeInfo = getLoweredTypeInfo(arrayTypeBase->getElementType(), config);
-
-            if (config.layoutRuleName == IRTypeLayoutRuleName::Std140 &&
-                leafTypeLoweringPolicy
-                    ->shouldTranslateArrayElementTo16ByteAlignedVectorForConstantBuffer())
-            {
-                // For constant buffer layout, we need to use 16-byte-aligned vector if
-                // we are required to ensure array element types has 16-byte stride.
-                // We only need to handle the case where the element type is a scalar or vector
-                // type here, because if the element type is a matrix type or struct type,
-                // the size promotion will be handled during lowering of the element type.
-                IRType* packedVectorType = nullptr;
-                if (auto vectorType = as<IRVectorType>(loweredInnerTypeInfo.loweredType))
-                {
-                    packedVectorType = builder.getVectorType(
-                        vectorType->getElementType(),
-                        builder.getIntValue(get16ByteAlignedVectorElementCount(
-                            target,
-                            vectorType->getElementType(),
-                            getIntVal(vectorType->getElementCount()))));
-                    if (packedVectorType != loweredInnerTypeInfo.originalType)
-                    {
-                        loweredInnerTypeInfo.convertLoweredToOriginal = kIROp_VectorReshape;
-                        loweredInnerTypeInfo.convertOriginalToLowered = kIROp_VectorReshape;
-                    }
-                }
-                else if (auto scalarType = as<IRBasicType>(loweredInnerTypeInfo.loweredType))
-                {
-                    packedVectorType = builder.getVectorType(
-                        loweredInnerTypeInfo.loweredType,
-                        get16ByteAlignedVectorElementCount(target, scalarType, 1));
-                    loweredInnerTypeInfo.convertLoweredToOriginal = kIROp_VectorReshape;
-                    loweredInnerTypeInfo.convertOriginalToLowered = kIROp_MakeVectorFromScalar;
-                }
-                if (packedVectorType)
-                {
-                    loweredInnerTypeInfo.loweredType = packedVectorType;
-                    if (loweredInnerTypeInfo.convertLoweredToOriginal)
-                        conversionMethodMap[ConversionMethodKey{
-                            packedVectorType,
-                            loweredInnerTypeInfo.originalType}] =
-                            loweredInnerTypeInfo.convertOriginalToLowered;
-                    if (loweredInnerTypeInfo.convertOriginalToLowered)
-                        conversionMethodMap[ConversionMethodKey{
-                            loweredInnerTypeInfo.originalType,
-                            packedVectorType}] = loweredInnerTypeInfo.convertLoweredToOriginal;
-                }
-            }
 
             // We can skip lowering this type if all field types are unchanged, unless the target
             // specific policy tells us to always create a lowered type.
@@ -1807,14 +1718,10 @@ struct LoweredElementTypeContext
             auto elementType = bufferTypeInfo.elementType;
 
             // Types already decorated with [PhysicalType] were processed
-            // by an earlier invocation of this pass. Most policies skip
-            // them to avoid double-lowering. Policies that need to
-            // further process already-decorated types override
-            // shouldSkipPhysicalTypes() to false — see the policy's
-            // override for which predecessors it re-processes.
+            // by an earlier invocation of this pass. We skip them to avoid
+            // double-lowering.
             //
-            if (elementType->findDecoration<IRPhysicalTypeDecoration>() &&
-                leafTypeLoweringPolicy->shouldSkipPhysicalTypes())
+            if (elementType->findDecoration<IRPhysicalTypeDecoration>())
                 continue;
 
             auto config = bufferTypeInfo.config;
@@ -2275,17 +2182,12 @@ struct LoweredElementTypeContext
             return;
         auto matrixType = as<IRMatrixType>(matrixTypeInfo->originalType);
         auto colCount = getIntVal(matrixType->getColumnCount());
-        // On Metal, matrices in device buffers are stored as arrays of *packed*
-        // vectors rather than ordinary vectors, so whole-row loads/stores need
-        // a conversion between the row vector and its packed-vector storage.
-        IRMetalPackedVectorType* minorPackedType = nullptr;
         // The element type of the storage rows. It differs from the matrix element type for
         // `bool`, which is stored as `int` on direct SPIR-V.
         auto logicalElementType = matrixType->getElementType();
         auto storageElementType = logicalElementType;
         if (auto innerArrayType = as<IRArrayTypeBase>(matrixTypeInfo->loweredInnerArrayType))
         {
-            minorPackedType = as<IRMetalPackedVectorType>(innerArrayType->getElementType());
             if (auto storageRowType = as<IRVectorType>(innerArrayType->getElementType()))
                 storageElementType = storageRowType->getElementType();
         }
@@ -2328,21 +2230,8 @@ struct LoweredElementTypeContext
                             auto element =
                                 builder.emitElementAddress(dataPtr, majorGEP->getIndex());
                             resultInst = builder.emitLoad(element);
-                            if (minorPackedType)
-                            {
-                                // Convert the loaded packed row to the logical
-                                // row vector (MSL `float3(packed_float3)`).
-                                auto vectorType = as<IRVectorType>(user->getDataType());
-                                SLANG_ASSERT(vectorType);
-                                resultInst = builder.emitMakeVector(vectorType, 1, &resultInst);
-                            }
-                            else
-                            {
-                                resultInst = castVectorToElementType(
-                                    builder,
-                                    logicalElementType,
-                                    resultInst);
-                            }
+                            resultInst =
+                                castVectorToElementType(builder, logicalElementType, resultInst);
                         }
                         user->replaceUsesWith(resultInst);
                         user->removeAndDeallocate();
@@ -2378,16 +2267,7 @@ struct LoweredElementTypeContext
                             auto rowAddr =
                                 builder.emitElementAddress(dataPtr, majorGEP->getIndex());
                             IRInst* value = storeInst->getVal();
-                            if (minorPackedType)
-                            {
-                                // Convert the logical row vector to its packed
-                                // storage form (MSL `packed_float3(float3)`).
-                                value = builder.emitMakeVector(minorPackedType, 1, &value);
-                            }
-                            else
-                            {
-                                value = castVectorToElementType(builder, storageElementType, value);
-                            }
+                            value = castVectorToElementType(builder, storageElementType, value);
                             builder.emitStore(rowAddr, value);
                             user->removeAndDeallocate();
                         }
@@ -2902,16 +2782,6 @@ struct DefaultBufferElementTypeLoweringPolicy : BufferElementTypeLoweringPolicy
             auto structKey = builder.createStructKey();
             builder.addNameHintDecoration(structKey, UnownedStringSlice("data"));
             auto vectorSize = isColMajor ? matrixType->getRowCount() : matrixType->getColumnCount();
-            if (config.layoutRuleName == IRTypeLayoutRuleName::Std140 &&
-                shouldTranslateArrayElementTo16ByteAlignedVectorForConstantBuffer())
-            {
-                // For constant buffer layout, we need to use 16-byte aligned vector if
-                // we are required to ensure array element types has 16-byte stride.
-                vectorSize = builder.getIntValue(get16ByteAlignedVectorElementCount(
-                    target,
-                    matrixType->getElementType(),
-                    getIntVal(vectorSize)));
-            }
 
             auto vectorType = builder.getVectorType(
                 getMatrixStorageElementType(matrixType->getElementType(), config),
@@ -3077,359 +2947,6 @@ struct KhronosTargetBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     }
 };
 
-// Metal device buffers use natural (scalar-aligned, tightly packed) layout —
-// the layout `getTypeLayoutRuleNameForBuffer` already declares for them. MSL
-// vector types are aligned to a power-of-two multiple of their element size
-// (e.g. `float3` has size and alignment 16) and so cannot express natural
-// layout, so this policy lowers vectors in such buffers to packed vectors
-// (MSL `packed_T<N>`, e.g. `packed_float3`: 12 bytes, 4-byte alignment) and
-// matrices to structs of packed-vector arrays. Constant buffers and argument
-// buffers (Uniform address space) keep the native Metal layout, which is what
-// reflection reports for them.
-struct MetalBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLoweringPolicy
-{
-    MetalBufferElementTypeLoweringPolicy(
-        TargetProgram* inTarget,
-        BufferElementTypeLoweringOptions inOptions)
-        : DefaultBufferElementTypeLoweringPolicy(inTarget, inOptions)
-    {
-    }
-
-    // Discover top-level vector buffer elements for lowering; the base class's
-    // set (struct/matrix/array/bool) does not include bare vectors. The actual
-    // decision is `needsPackedVectorStorage`, shared with vector fields found
-    // inside lowered composites.
-    bool needsElementLowering(IRType* elementType, TypeLoweringConfig config) override
-    {
-        if (auto vectorType = as<IRVectorType>(elementType))
-        {
-            return needsPackedVectorStorage(vectorType);
-        }
-        return DefaultBufferElementTypeLoweringPolicy::needsElementLowering(elementType, config);
-    }
-
-    // Decide whether a buffer with this config uses packed vector storage.
-    // Only device-memory buffers laid out with natural rules do: constant
-    // and argument buffers (Uniform address space) keep the native MSL
-    // layout reflection reports, and an explicit non-natural data layout
-    // (e.g. `Std140DataLayout`) opts out via the rule-name check.
-    bool usesPackedVectorStorage(TypeLoweringConfig config)
-    {
-        if (config.layoutRuleName != IRTypeLayoutRuleName::Natural)
-            return false;
-        switch (config.addressSpace)
-        {
-        case AddressSpace::StorageBuffer:
-        case AddressSpace::UserPointer:
-            return true;
-        default:
-            return false;
-        }
-    }
-
-    // The single classification deciding whether a vector uses packed storage,
-    // for both top-level elements and leaves inside composites. Every
-    // multi-element vector does, because natural layout guarantees only the
-    // element's alignment (so a `float4` may sit at offset 4 or be bound at a
-    // 4-byte-aligned base), which no native MSL vector type can express. This
-    // includes `bool` vectors: MSL `bool` is a 1-byte storage type, so a
-    // `bool3` is padded to 4 bytes natively but `packed_bool3` is exactly 3.
-    static bool needsPackedVectorStorage(IRVectorType* vectorType)
-    {
-        auto countInst = as<IRIntLit>(vectorType->getElementCount());
-        if (!countInst)
-            return false;
-        return getIntVal(countInst) > 1;
-    }
-
-    // Return a [ForceInline] function that converts a packed-vector storage
-    // value (by address) back to the logical vector. MSL constructs a vector
-    // directly from a packed vector, so this is a single conversion:
-    // `float3 unpackVector(ref packed_float3 p) { return float3(p); }`
-    IRFunc* createVectorUnpackFunc(
-        IRVectorType* vectorType,
-        IRMetalPackedVectorType* packedVectorType)
-    {
-        IRBuilder builder(packedVectorType);
-        builder.setInsertAfter(packedVectorType);
-        auto func = builder.createFunc();
-        auto refPackedType = builder.getRefParamType(packedVectorType, AddressSpace::Generic);
-        auto funcType = builder.getFuncType(1, (IRType**)&refPackedType, vectorType);
-        func->setFullType(funcType);
-        builder.addNameHintDecoration(func, UnownedStringSlice("__unpackVector"));
-        builder.addForceInlineDecoration(func);
-        builder.setInsertInto(func);
-        builder.emitBlock();
-
-        auto packedParamRef = builder.emitParam(refPackedType);
-        auto packedParam = builder.emitLoad(packedParamRef);
-        auto result = builder.emitMakeVector(vectorType, 1, &packedParam);
-        builder.emitReturn(result);
-        return func;
-    }
-
-    // Return a [ForceInline] function that converts a logical vector to its
-    // packed-vector storage form (written through the out parameter). MSL
-    // constructs a packed vector directly from a vector, so this is a single
-    // conversion:
-    // `void packVector(out packed_float3 p, float3 v) { p = packed_float3(v); }`
-    IRFunc* createVectorPackFunc(
-        IRVectorType* vectorType,
-        IRMetalPackedVectorType* packedVectorType)
-    {
-        IRBuilder builder(packedVectorType);
-        builder.setInsertAfter(packedVectorType);
-        auto func = builder.createFunc();
-        auto outPackedType = builder.getRefParamType(packedVectorType, AddressSpace::Generic);
-        IRType* paramTypes[] = {outPackedType, vectorType};
-        auto funcType = builder.getFuncType(2, paramTypes, builder.getVoidType());
-        func->setFullType(funcType);
-        builder.addNameHintDecoration(func, UnownedStringSlice("__packVector"));
-        builder.addForceInlineDecoration(func);
-        builder.setInsertInto(func);
-        builder.emitBlock();
-
-        auto outParam = builder.emitParam(outPackedType);
-        IRInst* originalParam = builder.emitParam(vectorType);
-        auto packedVal = builder.emitMakeVector(packedVectorType, 1, &originalParam);
-        builder.emitStore(outParam, packedVal);
-        builder.emitReturn();
-        return func;
-    }
-
-    IRFunc* createMatrixPackFuncForPackedRows(
-        IRMatrixType* matrixType,
-        IRStructType* structType,
-        IRMetalPackedVectorType* minorPackedType,
-        IRArrayType* majorArrayType)
-    {
-        IRBuilder builder(structType);
-        builder.setInsertAfter(structType);
-        auto func = builder.createFunc();
-        auto outStructType = builder.getRefParamType(structType, AddressSpace::Generic);
-        IRType* paramTypes[] = {outStructType, matrixType};
-        auto funcType = builder.getFuncType(2, paramTypes, builder.getVoidType());
-        func->setFullType(funcType);
-        builder.addNameHintDecoration(func, UnownedStringSlice("__packMatrix"));
-        builder.addForceInlineDecoration(func);
-        builder.setInsertInto(func);
-        builder.emitBlock();
-        auto rowCount = getIntVal(matrixType->getRowCount());
-        auto colCount = getIntVal(matrixType->getColumnCount());
-        auto outParam = builder.emitParam(outStructType);
-        auto originalParam = builder.emitParam(matrixType);
-        List<IRInst*> elements;
-        elements.setCount((Index)(rowCount * colCount));
-        for (IRIntegerValue r = 0; r < rowCount; r++)
-        {
-            auto vector = builder.emitElementExtract(originalParam, r);
-            for (IRIntegerValue c = 0; c < colCount; c++)
-                elements[(Index)(r * colCount + c)] = builder.emitElementExtract(vector, c);
-        }
-        bool isColMajor = getIntVal(matrixType->getLayout()) == SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
-        auto majorCount = isColMajor ? colCount : rowCount;
-        auto minorCount = isColMajor ? rowCount : colCount;
-        List<IRInst*> minorVectors;
-        for (IRIntegerValue i = 0; i < majorCount; i++)
-        {
-            List<IRInst*> minorArgs;
-            for (IRIntegerValue j = 0; j < minorCount; j++)
-            {
-                auto element = isColMajor ? elements[(Index)(j * colCount + i)]
-                                          : elements[(Index)(i * colCount + j)];
-                minorArgs.add(element);
-            }
-            minorVectors.add(builder.emitMakeVector(
-                minorPackedType,
-                (UInt)minorArgs.getCount(),
-                minorArgs.getBuffer()));
-        }
-        auto majorArray = builder.emitMakeArray(
-            majorArrayType,
-            (UInt)minorVectors.getCount(),
-            minorVectors.getBuffer());
-        auto result = builder.emitMakeStruct(structType, 1, &majorArray);
-        builder.emitStore(outParam, result);
-        builder.emitReturn();
-        return func;
-    }
-
-    LoweredElementTypeInfo lowerLeafLogicalType(IRType* type, TypeLoweringConfig config) override
-    {
-        if (usesPackedVectorStorage(config))
-        {
-            bool needExplicitLayout = config.lowerToPhysicalType;
-            if (auto vectorType = as<IRVectorType>(type))
-            {
-                if (needsPackedVectorStorage(vectorType))
-                {
-                    IRBuilder builder(type);
-                    builder.setInsertAfter(type);
-                    LoweredElementTypeInfo info = {};
-                    info.originalType = type;
-
-                    // A packed vector (MSL `packed_float3` etc.) has exactly
-                    // the natural layout: element alignment, no padding. No
-                    // explicit stride is needed — the type implies its layout.
-                    auto packedType = builder.getMetalPackedVectorType(
-                        vectorType->getElementType(),
-                        vectorType->getElementCount());
-                    maybeAddPhysicalTypeDecoration(builder, packedType, config);
-
-                    info.loweredType = packedType;
-                    info.convertLoweredToOriginal = createVectorUnpackFunc(vectorType, packedType);
-                    info.convertOriginalToLowered = createVectorPackFunc(vectorType, packedType);
-                    return info;
-                }
-            }
-            else if (auto matrixType = as<IRMatrixType>(type))
-            {
-                bool isColMajor =
-                    getIntVal(matrixType->getLayout()) == SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
-                auto minorCount = isColMajor ? getIntVal(matrixType->getRowCount())
-                                             : getIntVal(matrixType->getColumnCount());
-                auto majorCount = isColMajor ? getIntVal(matrixType->getColumnCount())
-                                             : getIntVal(matrixType->getRowCount());
-                if (minorCount > 1)
-                {
-                    IRBuilder builder(type);
-                    builder.setInsertAfter(type);
-                    LoweredElementTypeInfo info = {};
-                    info.originalType = type;
-
-                    auto loweredType = builder.createStructType();
-                    maybeAddPhysicalTypeDecoration(builder, loweredType, config);
-
-                    StringBuilder nameSB;
-                    nameSB << "_MatrixStorage_";
-                    getTypeNameHint(nameSB, matrixType->getElementType());
-                    nameSB << getIntVal(matrixType->getRowCount()) << "x"
-                           << getIntVal(matrixType->getColumnCount());
-                    if (isColMajor)
-                        nameSB << "_ColMajor";
-                    if (!needExplicitLayout)
-                        nameSB << "_logical";
-                    nameSB << getLayoutName(config.layoutRuleName);
-                    builder.addNameHintDecoration(
-                        loweredType,
-                        nameSB.produceString().getUnownedSlice());
-                    auto structKey = builder.createStructKey();
-                    builder.addNameHintDecoration(structKey, UnownedStringSlice("data"));
-
-                    // Rows (or columns, for column-major layout) are stored as
-                    // packed vectors, whose stride is the natural one.
-                    auto minorPackedType = builder.getMetalPackedVectorType(
-                        matrixType->getElementType(),
-                        builder.getIntValue(builder.getIntType(), minorCount));
-                    IRSizeAndAlignment minorSizeAlignment;
-                    getSizeAndAlignment(
-                        target->getTargetReq(),
-                        config.getLayoutRule(),
-                        minorPackedType,
-                        &minorSizeAlignment);
-                    auto majorArrayType = builder.getArrayType(
-                        minorPackedType,
-                        builder.getIntValue(builder.getIntType(), majorCount),
-                        needExplicitLayout ? builder.getIntValue(
-                                                 builder.getIntType(),
-                                                 minorSizeAlignment.getStride())
-                                           : nullptr);
-                    builder.createStructField(loweredType, structKey, majorArrayType);
-
-                    info.loweredType = loweredType;
-                    info.loweredInnerArrayType = majorArrayType;
-                    info.loweredInnerStructKey = structKey;
-                    info.convertLoweredToOriginal =
-                        createMatrixUnpackFunc(matrixType, loweredType, structKey);
-                    info.convertOriginalToLowered = createMatrixPackFuncForPackedRows(
-                        matrixType,
-                        loweredType,
-                        minorPackedType,
-                        majorArrayType);
-                    return info;
-                }
-            }
-        }
-
-        return DefaultBufferElementTypeLoweringPolicy::lowerLeafLogicalType(type, config);
-    }
-};
-
-struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLoweringPolicy
-{
-    MetalParameterBlockElementTypeLoweringPolicy(
-        TargetProgram* inTarget,
-        BufferElementTypeLoweringOptions inOptions)
-        : DefaultBufferElementTypeLoweringPolicy(inTarget, inOptions)
-    {
-    }
-
-    // This policy is for the first Metal run of `lowerBufferElementTypeToStorageType`, which
-    // runs before `legalizeResourceTypes`. That run does not forward a `ParameterBlock` address
-    // to a callee, because it gives some values their storage types only at its end. Consider
-    // this example:
-    //
-    //     struct MaterialSystem
-    //     {
-    //         RWStructuredBuffer<uint4> data;
-    //         uint4 readData() { return data[0]; }
-    //     }
-    //     struct Scene
-    //     {
-    //         ParameterBlock<MaterialSystem> material;
-    //         uint4 readMaterialData() { return material.readData(); }
-    //     }
-    //     ParameterBlock<Scene> scene;
-    //
-    // The run rebuilds `material` from a `DescriptorHandle`, and the result keeps the logical
-    // type `ParameterBlock<MaterialSystem>` until the run ends. If the call passed `material`
-    // by address, `readData` would borrow the logical `MaterialSystem`. `legalizeResourceTypes`
-    // then splits `data` out of that parameter but not out of the argument buffer, and the call
-    // has too few arguments. So the run passes a local copy instead.
-    // `eliminateRedundantTemporaryCopyInFunc` removes the copy later, and the output still
-    // passes the `ParameterBlock` address.
-    bool canForwardBorrowableAddressToCallee() override { return false; }
-
-    virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
-    {
-        SLANG_UNUSED(matrixType);
-        SLANG_UNUSED(config);
-        return false;
-    }
-
-    LoweredElementTypeInfo lowerLeafLogicalType(IRType* type, TypeLoweringConfig config) override
-    {
-        if (config.layoutRuleName == IRTypeLayoutRuleName::MetalParameterBlock &&
-            isResourceType(type))
-        {
-            IRBuilder builder(type);
-            builder.setInsertBefore(type);
-            LoweredElementTypeInfo info = {};
-            info.originalType = type;
-            info.loweredType = builder.getType(kIROp_DescriptorHandleType, type);
-            info.convertLoweredToOriginal = kIROp_CastDescriptorHandleToResource;
-            info.convertOriginalToLowered = kIROp_CastResourceToDescriptorHandle;
-            return info;
-        }
-        return DefaultBufferElementTypeLoweringPolicy::lowerLeafLogicalType(type, config);
-    }
-};
-
-struct WGSLBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLoweringPolicy
-{
-    WGSLBufferElementTypeLoweringPolicy(
-        TargetProgram* inTarget,
-        BufferElementTypeLoweringOptions inOptions)
-        : DefaultBufferElementTypeLoweringPolicy(inTarget, inOptions)
-    {
-    }
-
-    virtual bool shouldTranslateArrayElementTo16ByteAlignedVectorForConstantBuffer() override
-    {
-        return true;
-    }
-};
-
 struct LLVMBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLoweringPolicy
 {
     LLVMBufferElementTypeLoweringPolicy(
@@ -3447,67 +2964,6 @@ struct LLVMBufferElementTypeLoweringPolicy : DefaultBufferElementTypeLoweringPol
     }
 };
 
-// Metal stores pointers that would create an unsupported level of indirection as UIntPtr
-// (ulong in MSL). This pass runs after resource and value lowering, so even a physical
-// struct may contain pointers that still need conversion.
-struct MetalPointerBufferElementTypeLoweringPolicy : BufferElementTypeLoweringPolicy
-{
-    bool shouldSkipPhysicalTypes() override { return false; }
-
-    // Use the same rule when discovering buffers and when converting individual fields.
-    // Consider two bindings of the same type.
-    //
-    //     struct S { uint* data; }
-    //     ParameterBlock<S> params;
-    //     RWStructuredBuffer<S> rows;
-    //
-    // Both data pointers point to device memory. The enclosing binding determines how we
-    // store them. Metal allows single-level pointers in a constant argument buffer.
-    // The rows binding adds a level of indirection, so its pointer fields need integer
-    // storage. A uint** field needs conversion in either binding.
-    static bool needsPointerLowering(IRType* type, TypeLoweringConfig config)
-    {
-        auto pointer = as<IRPtrType>(type);
-        if (!pointer)
-            return false;
-        return config.addressSpace == AddressSpace::StorageBuffer ||
-               as<IRPtrType>(pointer->getValueType());
-    }
-
-    // Follow fields and array elements stored inside the buffer. A pointer's target is
-    // separate storage, so its fields do not affect the layout of this buffer.
-    bool needsElementLowering(IRType* elementType, TypeLoweringConfig config) override
-    {
-        if (auto array = as<IRArrayTypeBase>(elementType))
-            return needsElementLowering(array->getElementType(), config);
-        if (auto structType = as<IRStructType>(elementType))
-        {
-            for (auto field : structType->getFields())
-            {
-                if (needsElementLowering(field->getFieldType(), config))
-                    return true;
-            }
-            return false;
-        }
-        return needsPointerLowering(elementType, config);
-    }
-
-    LoweredElementTypeInfo lowerLeafLogicalType(IRType* type, TypeLoweringConfig config) override
-    {
-        LoweredElementTypeInfo info;
-        info.originalType = type;
-        info.loweredType = type;
-        if (needsPointerLowering(type, config))
-        {
-            IRBuilder builder(type);
-            info.loweredType = builder.getType(kIROp_UIntPtrType);
-            info.convertLoweredToOriginal = kIROp_CastIntToPtr;
-            info.convertOriginalToLowered = kIROp_CastPtrToInt;
-        }
-        return info;
-    }
-};
-
 BufferElementTypeLoweringPolicy* getBufferElementTypeLoweringPolicy(
     BufferElementTypeLoweringPolicyKind kind,
     TargetProgram* target,
@@ -3519,14 +2975,6 @@ BufferElementTypeLoweringPolicy* getBufferElementTypeLoweringPolicy(
         return new DefaultBufferElementTypeLoweringPolicy(target, options);
     case BufferElementTypeLoweringPolicyKind::KhronosTarget:
         return new KhronosTargetBufferElementTypeLoweringPolicy(target, options);
-    case BufferElementTypeLoweringPolicyKind::Metal:
-        return new MetalBufferElementTypeLoweringPolicy(target, options);
-    case BufferElementTypeLoweringPolicyKind::MetalParameterBlock:
-        return new MetalParameterBlockElementTypeLoweringPolicy(target, options);
-    case BufferElementTypeLoweringPolicyKind::MetalPointerLowering:
-        return new MetalPointerBufferElementTypeLoweringPolicy();
-    case BufferElementTypeLoweringPolicyKind::WGSL:
-        return new WGSLBufferElementTypeLoweringPolicy(target, options);
     case BufferElementTypeLoweringPolicyKind::LLVM:
         return new LLVMBufferElementTypeLoweringPolicy(target, options);
     }

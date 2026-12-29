@@ -4640,18 +4640,6 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
             if (isSPIRV(rawTarget.format))
                 targetVersionFamily = CapabilityAtom::_spirv_1_0;
             break;
-        case ProfileFamily::METAL:
-            if (isMetalTarget(rawTarget.format))
-                targetVersionFamily = CapabilityAtom::metallib_2_3;
-            break;
-        case ProfileFamily::DX:
-            if (isD3DTarget(rawTarget.format))
-                targetVersionFamily = CapabilityAtom::_sm_4_0;
-            break;
-        case ProfileFamily::GLSL:
-            if (rawTarget.format == CodeGenTarget::GLSL)
-                targetVersionFamily = CapabilityAtom::_GLSL_130;
-            break;
         default:
             break;
         }

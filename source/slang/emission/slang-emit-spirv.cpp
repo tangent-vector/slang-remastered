@@ -1663,7 +1663,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case AddressSpace::Global:
         case AddressSpace::MetalObjectData:
         case AddressSpace::SpecializationConstant:
-        // `transformByValueParamsToBorrows` produces `LaunchParameter` only for the CUDA family.
+        // No pass produces `LaunchParameter` for a SPIR-V target.
         case AddressSpace::LaunchParameter:
             // msvc is limiting us from putting the UNEXPECTED macro here, so
             // just fall out

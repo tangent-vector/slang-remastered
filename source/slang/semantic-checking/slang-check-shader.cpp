@@ -1146,11 +1146,6 @@ struct EntryPointVaryingTypeRule
     // When null, the rule applies to all stages for which the parameter/return
     // can be a varying (see `canHaveVaryingInput` in `validateEntryPoint`).
     bool (*stagePredicate)(Stage stage);
-
-    // If true, this rule only applies to varying inputs (including the input
-    // half of an `inout` parameter), and outputs such as the return type are
-    // not checked against it.
-    bool inputOnly = false;
 };
 
 static bool _matchDifferentialPairType(Type* type)
@@ -1229,11 +1224,6 @@ static bool _matchStructWithStructBase(Type* type)
             return true;
     }
     return false;
-}
-
-static bool _isMetalOrWGPUTarget(CodeGenTarget target)
-{
-    return isMetalTarget(target) || isWGPUTarget(target);
 }
 
 static bool _isNonGeometryStage(Stage stage)
@@ -1438,19 +1428,12 @@ static const EntryPointVaryingTypeRule kEntryPointVaryingTypeRules[] = {
 
     // A `struct` that inherits from another `struct` gets a varying layout
     // without its base members, which crashes varying legalization (issue
-    // #12463). On SPIR-V and GLSL every varying use crashes. On Metal and WGSL
-    // only inputs crash, and outputs already compile correctly, so we leave
-    // them alone. HLSL emits the struct as written and is not affected.
+    // #12463). On SPIR-V every varying use crashes.
     // Slang 2026 rejects struct-from-struct inheritance outright.
     {_matchStructWithStructBase,
      "a struct that inherits from another struct is not a valid varying type",
      isKhronosTarget,
      nullptr},
-    {_matchStructWithStructBase,
-     "a struct that inherits from another struct is not a valid varying input type",
-     _isMetalOrWGPUTarget,
-     nullptr,
-     true},
 };
 
 struct VaryingTypeValidationContext
@@ -1461,9 +1444,6 @@ struct VaryingTypeValidationContext
     SourceLoc loc;
     const char* direction;
     const char* context;
-    // True when the value flows into the entry point (an `in` or `inout`
-    // parameter); false for outputs such as the return type.
-    bool isInput = false;
     ArrayView<CodeGenTarget> targets;
     Stage stage;
     HashSet<Type*> seenTypes;
@@ -1521,9 +1501,6 @@ static bool validateVaryingType(VaryingTypeValidationContext& ctx, Type* type)
         // interface-block stages). If so, skip when the entry point's stage
         // is outside that set.
         if (rule.stagePredicate && !rule.stagePredicate(ctx.stage))
-            continue;
-
-        if (rule.inputOnly && !ctx.isInput)
             continue;
 
         if (rule.targetPredicate)
@@ -2733,7 +2710,6 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
             const auto directions = paramDirections[i];
             ctx.direction =
                 directions.isOutput ? (directions.isInput ? "input/output" : "output") : "input";
-            ctx.isInput = directions.isInput;
 
             StringBuilder contextSb;
             auto paramName = param->getName();

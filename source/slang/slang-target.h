@@ -76,24 +76,12 @@ void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val);
 
 class TargetRequest;
 
-/// Are we generating code for a D3D API?
-bool isD3DTarget(TargetRequest* targetReq);
-bool isD3DTarget(CodeGenTarget target);
-
-// Are we generating code for Metal?
-bool isMetalTarget(TargetRequest* targetReq);
-bool isMetalTarget(CodeGenTarget target);
-
 /// Are we generating code for a Khronos API (OpenGL or Vulkan)?
 bool isKhronosTarget(TargetRequest* targetReq);
 bool isKhronosTarget(CodeGenTarget target);
 
 /// Are we generating code where SPIRV is the target?
 bool isSPIRV(CodeGenTarget codeGenTarget);
-
-/// Are we generating code for a CUDA API (CUDA / OptiX)?
-bool isCUDATarget(TargetRequest* targetReq);
-bool isCUDATarget(CodeGenTarget codeGenTarget);
 
 // Are we generating code for a CPU target
 bool isCPUTarget(TargetRequest* targetReq);
@@ -109,16 +97,6 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq);
 /// which every class requires, generates that code. The LLVM emitter does not, so the answer is
 /// false for SPIR-V and for every host target.
 bool doesTargetSupportClassInstances(TargetRequest* targetReq);
-
-bool isCUDATarget(CodeGenTarget target);
-
-// Are we generating code for a CPU target
-bool isCPUTarget(TargetRequest* targetReq);
-bool isCPUTarget(CodeGenTarget target);
-
-/// Are we generating code for the WebGPU API?
-bool isWGPUTarget(TargetRequest* targetReq);
-bool isWGPUTarget(CodeGenTarget target);
 
 /// Does the target honor `[[vk::binding]]` on entry-point resource parameters?
 bool doesTargetSupportVkBindingOnEntryPointParameters(TargetRequest* targetReq);

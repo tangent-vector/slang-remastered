@@ -2201,7 +2201,7 @@ Result linkAndOptimizeIR(
         // address instead of a copy of the value. The transformation runs here, before
         // `lowerBufferElementTypeToStorageType`, because it changes how that lowering sees array
         // parameters.
-        SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
+        SLANG_PASS(transformByValueParamsToBorrows, codeGenContext->getSink());
         break;
     }
 

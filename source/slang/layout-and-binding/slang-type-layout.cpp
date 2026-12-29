@@ -1762,46 +1762,6 @@ static SimpleLayoutInfo _getParameterGroupLayoutInfo(
     }
 }
 
-bool isD3DTarget(CodeGenTarget target)
-{
-    switch (target)
-    {
-    case CodeGenTarget::HLSL:
-    case CodeGenTarget::DXBytecode:
-    case CodeGenTarget::DXBytecodeAssembly:
-    case CodeGenTarget::DXIL:
-    case CodeGenTarget::DXILAssembly:
-        return true;
-
-    default:
-        return false;
-    }
-}
-
-bool isD3DTarget(TargetRequest* targetReq)
-{
-    return isD3DTarget(targetReq->getTarget());
-}
-
-bool isMetalTarget(CodeGenTarget target)
-{
-    switch (target)
-    {
-    default:
-        return false;
-
-    case CodeGenTarget::Metal:
-    case CodeGenTarget::MetalLib:
-    case CodeGenTarget::MetalLibAssembly:
-        return true;
-    }
-}
-
-bool isMetalTarget(TargetRequest* targetReq)
-{
-    return isMetalTarget(targetReq->getTarget());
-}
-
 bool isKhronosTarget(CodeGenTarget target)
 {
     switch (target)
@@ -1854,47 +1814,9 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq)
     }
 }
 
-bool isCUDATarget(TargetRequest* targetReq)
-{
-    return isCUDATarget(targetReq->getTarget());
-}
-
-bool isCUDATarget(CodeGenTarget codeGenTarget)
-{
-    switch (codeGenTarget)
-    {
-    default:
-        return false;
-
-    case CodeGenTarget::CUDASource:
-    case CodeGenTarget::CUDAHeader:
-    case CodeGenTarget::PTX:
-        return true;
-    }
-}
-
-bool isWGPUTarget(CodeGenTarget target)
-{
-    switch (target)
-    {
-    default:
-        return false;
-
-    case CodeGenTarget::WGSL:
-    case CodeGenTarget::WGSLSPIRV:
-    case CodeGenTarget::WGSLSPIRVAssembly:
-        return true;
-    }
-}
-
-bool isWGPUTarget(TargetRequest* targetReq)
-{
-    return isWGPUTarget(targetReq->getTarget());
-}
-
 bool doesTargetSupportVkBindingOnEntryPointParameters(CodeGenTarget target)
 {
-    return isKhronosTarget(target) || isWGPUTarget(target);
+    return isKhronosTarget(target);
 }
 
 bool doesTargetSupportVkBindingOnEntryPointParameters(TargetRequest* targetReq)
