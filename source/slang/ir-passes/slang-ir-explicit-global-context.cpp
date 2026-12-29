@@ -101,12 +101,11 @@ struct IntroduceExplicitGlobalContextPass
     };
 
     IntroduceExplicitGlobalContextPass(IRModule* module, CodeGenTarget target)
-        : m_module(module), m_target(target), m_options(target)
+        : m_module(module), m_options(target)
     {
     }
 
     IRModule* m_module = nullptr;
-    CodeGenTarget m_target = CodeGenTarget::Unknown;
 
     IRStructType* m_contextStructType = nullptr;
     IRPtrType* m_contextStructPtrType = nullptr;
@@ -185,22 +184,6 @@ struct IntroduceExplicitGlobalContextPass
                     if (!canHoistGlobalVar(globalParam))
                         continue;
 
-                    // One detail we need to be careful about is that as a result
-                    // of legalizing the varying parameters of compute kernels to
-                    // CPU, we can end up with global parameters for varying
-                    // parameters. We thus skip any global-scope parameters that
-                    // are varying instead of uniform.
-                    //
-                    if (isCPUTarget(m_target))
-                    {
-                        auto layoutDecor = globalParam->findDecoration<IRLayoutDecoration>();
-                        SLANG_ASSERT(layoutDecor);
-                        auto layout = as<IRVarLayout>(layoutDecor->getLayout());
-                        SLANG_ASSERT(layout);
-                        if (isVaryingParameter(layout))
-                            continue;
-                    }
-
                     // Because of upstream passes, we expect there to be only a
                     // single global uniform parameter (at most).
                     //
@@ -251,17 +234,8 @@ struct IntroduceExplicitGlobalContextPass
         // If there are no global-scope entities that require processing,
         // then we can completely skip the work of this pass.
         //
-        // Note: We cannot skip the rest of the pass for CPU, because
-        // it is responsible for introducing the explicit entry-point
-        // parameter that is used for passing in the global param(s).
-        //
-        if (!isCPUTarget(m_target))
-        {
-            if (m_globalParams.getCount() == 0 && m_globalVars.getCount() == 0)
-            {
-                return;
-            }
-        }
+        if (m_globalParams.getCount() == 0 && m_globalVars.getCount() == 0)
+            return;
 
         // Now that we've capture all the relevant global entities from the IR,
         // we can being to transform them in an appropriate order.
@@ -458,16 +432,6 @@ struct IntroduceExplicitGlobalContextPass
             // parameter list of the entry point.
             //
             globalParam.entryPointParam->insertBefore(firstOrdinary);
-        }
-
-        if (isCPUTarget(m_target) && m_globalParams.getCount() == 0)
-        {
-            // The nature of our current ABI for entry points on CPU
-            // means that we need an explicit parameter to be *declared*
-            // for the global uniforms, even if it is never used.
-            //
-            auto placeholderParam = builder.createParam(builder.getRawPointerType());
-            placeholderParam->insertBefore(firstOrdinary);
         }
 
         // The `KernelContext` to use inside the entry point

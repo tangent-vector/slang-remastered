@@ -6743,15 +6743,6 @@ warning(
 -- Load semantic checking diagnostics (part 15) - Target code generation and platform-specific diagnostics
 -- (inlined from slang-diagnostics-semantic-checking-15.lua)
 
--- WGSL (56112)
-
-err(
-    "byte-address-buffer-sub-word-store-not-supported-in-wgsl",
-    56112,
-    "byte-address buffer stores of 8- or 16-bit values are not supported in WGSL",
-    span { loc = "location", message = "storing '~type:IRInst' to a byte-address buffer writes 8- or 16-bit values; WGSL byte-address buffers are arrays of 32-bit words, so the store would have to rewrite the whole word and could lose a concurrent write to its other bytes. Use a 'RWStructuredBuffer' of the type, pack the values into 32-bit words, or use 'Atomic<uint>' operations." }
-)
-
 -- SPIRV (57001-57008)
 
 warning(

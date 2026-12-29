@@ -299,33 +299,8 @@ struct ByteAddressBufferLegalizationContext
         {
             // Check 64-bit accesses individually so a four-byte-aligned operation is
             // split while an explicitly aligned access can retain its full width.
-            if (requiresNaturalAlignment() &&
-                getSameSizeUIntBaseType(basicType->getOp()) == BaseType::UInt64)
+            if (requiresNaturalAlignment() && is64BitScalarTypeOp(basicType->getOp()))
                 return false;
-
-            // On targets that require translation to
-            // make all load/store use `uint` values,
-            // any scalar type that isn't `uint` is
-            // illegal.
-            //
-            if (m_options.useBitCastFromUInt && basicType->getBaseType() != BaseType::UInt)
-            {
-                return false;
-            }
-
-            // For Metal targets, 64-bit integer types need special handling
-            // because Metal doesn't support as_type casts from 64-bit to 32-bit.
-            // These types should be lowered to two 32-bit operations.
-            //
-            if (m_options.lowerBasicTypeOps)
-            {
-                // getSameSizeUIntBaseType should convert any 64-bit types to UInt64
-                auto unsignedBaseType = getSameSizeUIntBaseType(type->getOp());
-                if (unsignedBaseType == BaseType::UInt64)
-                {
-                    return false; // Force legalization for 64-bit integer types
-                }
-            }
 
             // Otherwise, scalar types are assumed
             // legal for load/store.
@@ -491,7 +466,7 @@ struct ByteAddressBufferLegalizationContext
     // promised alignment 8 as a `float2` group followed by a single `float`.
     //
     // The caller has already ruled out a single access of the whole vector, and the target keeps
-    // typed vector accesses (neither `scalarizeVectorLoadStore` nor `useBitCastFromUInt`). A group
+    // typed vector accesses (`scalarizeVectorLoadStore` is not set). A group
     // of width 2 or more passed `isWideAccessAligned` in `chooseGroupWidth`, so it is emitted
     // directly as one typed sub-vector access; a single component goes back through `emitLegalLoad`
     // for the per-target scalar handling (such as splitting a misaligned 64-bit scalar).
@@ -505,7 +480,7 @@ struct ByteAddressBufferLegalizationContext
         IRIntegerValue elementStride,
         IRIntegerValue elementCount)
     {
-        SLANG_ASSERT(!m_options.scalarizeVectorLoadStore && !m_options.useBitCastFromUInt);
+        SLANG_ASSERT(!m_options.scalarizeVectorLoadStore);
         List<IRInst*> components;
         for (IRIntegerValue firstComponent = 0; firstComponent < elementCount;)
         {
@@ -554,7 +529,7 @@ struct ByteAddressBufferLegalizationContext
         IRIntegerValue elementStride,
         IRIntegerValue elementCount)
     {
-        SLANG_ASSERT(!m_options.scalarizeVectorLoadStore && !m_options.useBitCastFromUInt);
+        SLANG_ASSERT(!m_options.scalarizeVectorLoadStore);
         for (IRIntegerValue firstComponent = 0; firstComponent < elementCount;)
         {
             IRIntegerValue groupOffset = immediateOffset + firstComponent * elementStride;
@@ -889,21 +864,6 @@ struct ByteAddressBufferLegalizationContext
                 {
                     return emitSimpleLoad(type, buffer, baseOffset, immediateOffset);
                 }
-                // On `useBitCastFromUInt` targets (HLSL with a DX 5.0 or earlier profile; WGSL
-                // already scalarized above) every component of a partially covered vector is
-                // loaded as a `uint` and bit-cast, rather than grouped into typed sub-vector loads.
-                if (m_options.useBitCastFromUInt)
-                {
-                    return emitLegalSequenceLoad(
-                        type,
-                        buffer,
-                        baseOffset,
-                        immediateOffset,
-                        kIROp_MakeVector,
-                        vecType->getElementType(),
-                        elementCountInst->getValue(),
-                        alignment);
-                }
                 return emitLegalGroupedVectorLoad(
                     vecType,
                     buffer,
@@ -915,52 +875,10 @@ struct ByteAddressBufferLegalizationContext
                     elementCountInst->getValue());
             }
 
-            // If we aren't scalarizing a vetor load then we next need
-            // to consider the case where the target might only support
-            // byte-address load/store of unsigned integer data (e.g.,
-            // this is the case for D3D11/DXBC).
-            //
-            // We can still support loads of vectors with other element
-            // types by first loading the data as unsigned integers, and
-            // then bit-casting it to the correct type (e.g., load a
-            // `uint4` with `Load4()` and then bit-cast to `float4` using
-            // `asfloat()`).
-            //
-            if (m_options.useBitCastFromUInt)
-            {
-                // We will look at the element type of the vector (which must
-                // be a basic type for this to work).
-                //
-                if (auto elementType = as<IRBasicType>(vecType->getElementType()))
-                {
-                    // If there is a distinct unsigned integer type of the
-                    // same size as the element type, then we can use that
-                    // for our load.
-                    //
-                    if (auto unsignedElementType = getSameSizeUIntType(elementType))
-                    {
-                        // We form the appropriate unsigned-integer vector type,
-                        // and then emit a load for it.
-                        //
-                        auto unsignedVecType = m_builder.getVectorType(
-                            unsignedElementType,
-                            vecType->getElementCount());
-                        auto unsignedVecVal =
-                            emitSimpleLoad(unsignedVecType, buffer, baseOffset, immediateOffset);
-
-                        // Once we have loaded the bits into a temporary,
-                        // we can bit-cast it to the correct tyep and
-                        // we have our result.
-                        //
-                        return m_builder.emitBitCast(vecType, unsignedVecVal);
-                    }
-                }
-            }
-
             // Any cases of vectors not handled above are allowed to fall through
             // and be handled in the catch-all logic below.
         }
-        else if (auto basicType = as<IRBasicType>(type))
+        else if (as<IRBasicType>(type))
         {
             // A typed memory access needs natural alignment even when it originated
             // from a byte-address buffer, whose location only promises four bytes.
@@ -981,40 +899,6 @@ struct ByteAddressBufferLegalizationContext
                         baseOffset,
                         immediateOffset,
                         alignment);
-                }
-            }
-
-            // Most basic scalar types can be handled directly on targets,
-            // but as described above for vectors, the D3D11/DXBC target
-            // only support loading `uint` values, so we need to emulate
-            // loads of other types (like `float`) by first loading a
-            // `uint` and then bit-casting.
-            //
-            if (m_options.useBitCastFromUInt)
-            {
-                if (m_options.loadHalfFrom32BitWords && basicType->getOp() == kIROp_HalfType)
-                {
-                    // Load a `half` on a target without 16-bit integer types: the containing
-                    // word is shifted as for any value smaller than 4 bytes
-                    // (`emitLoadContainingWordShifted`), but the last step is a bitcast of the
-                    // whole word to `vector<half, 2>` rather than a mask and a cast to a 16-bit
-                    // integer. This relies on WGSL's `bitcast<vec2<f16>>(u32)` placing bits 0..15
-                    // in element 0, and on `lowerBitCast` leaving that bitcast intact on WGPU
-                    // targets (see `isWGSLHalfVectorBitCast`); otherwise it would be split back
-                    // into 16-bit integers.
-                    SLANG_ASSERT(
-                        m_options.lowerBasicTypeOps && !m_options.translateToStructuredBufferOps);
-                    auto offset = emitOffsetAddIfNeeded(baseOffset, immediateOffset);
-                    auto shifted = emitLoadContainingWordShifted(buffer, offset);
-                    auto halfPair =
-                        m_builder.emitBitCast(m_builder.getVectorType(basicType, 2), shifted);
-                    return m_builder.emitElementExtract(halfPair, (IRIntegerValue)0);
-                }
-                if (auto unsignedType = getSameSizeUIntType(basicType))
-                {
-                    auto unsignedVal =
-                        emitSimpleLoad(unsignedType, buffer, baseOffset, immediateOffset);
-                    return m_builder.emitBitCast(basicType, unsignedVal);
                 }
             }
         }
@@ -1188,82 +1072,6 @@ struct ByteAddressBufferLegalizationContext
             }
         }
 
-        if (m_options.lowerBasicTypeOps)
-        {
-            // Some platforms e.g. Metal does not allow loading basic types that are not 4-byte
-            // sized. We need to lower such loads.
-            IRSizeAndAlignment sizeAlignment;
-            SLANG_RETURN_NULL_ON_FAIL(getNaturalSizeAndAlignment(m_target, type, &sizeAlignment));
-            if (sizeAlignment.size == 8)
-            {
-                // We need to load the value as two 4-byte values and then combine them.
-                auto loOffset = offset;
-                auto hiOffset = emitOffsetAddIfNeeded(offset, 4);
-                IRInst* loadLoArgs[] = {buffer, loOffset};
-                IRInst* loadHiArgs[] = {buffer, hiOffset};
-                auto loLoad = m_builder.emitIntrinsicInst(
-                    m_builder.getUIntType(),
-                    kIROp_ByteAddressBufferLoad,
-                    2,
-                    loadLoArgs);
-                auto hiLoad = m_builder.emitIntrinsicInst(
-                    m_builder.getUIntType(),
-                    kIROp_ByteAddressBufferLoad,
-                    2,
-                    loadHiArgs);
-                auto lo64 = m_builder.emitCast(m_builder.getUInt64Type(), loLoad);
-                auto hi64 = m_builder.emitCast(m_builder.getUInt64Type(), hiLoad);
-                auto shift = m_builder.emitShl(
-                    m_builder.getUInt64Type(),
-                    hi64,
-                    m_builder.getIntValue(m_builder.getUInt64Type(), 32));
-                auto fullValue = m_builder.emitBitOr(m_builder.getUInt64Type(), lo64, shift);
-                // For pointer types, Metal doesn't allow as_type casts from integers to pointers,
-                // so we use proper cast operations instead of bit casts.
-                if (type->getOp() == kIROp_PtrType || type->getOp() == kIROp_RawPointerType)
-                {
-                    // Use proper cast operation instead of bit cast for pointers
-                    return m_builder.emitCastIntToPtr(type, fullValue);
-                }
-                else
-                {
-                    // For non-pointer 64-bit types (including IntPtr/UIntPtr)
-                    return m_builder.emitBitCast(type, fullValue);
-                }
-            }
-            else if (sizeAlignment.size < 4)
-            {
-                auto shift = emitLoadContainingWordShifted(buffer, offset);
-                IRInst* mask = nullptr;
-                switch (sizeAlignment.size)
-                {
-                case 1:
-                    mask = m_builder.getIntValue(m_builder.getUIntType(), 0xFF);
-                    break;
-                case 2:
-                    mask = m_builder.getIntValue(m_builder.getUIntType(), 0xFFFF);
-                    break;
-                default:
-                    SLANG_ASSERT(!"Unexpected size");
-                    break;
-                }
-                auto masked = m_builder.emitBitAnd(m_builder.getUIntType(), shift, mask);
-                IRInst* casted = nullptr;
-                switch (sizeAlignment.size)
-                {
-                case 1:
-                    casted = m_builder.emitCast(m_builder.getUInt8Type(), masked);
-                    break;
-                case 2:
-                    casted = m_builder.emitCast(m_builder.getUInt16Type(), masked);
-                    break;
-                default:
-                    SLANG_ASSERT(!"Unexpected size");
-                    break;
-                }
-                return m_builder.emitBitCast(type, casted);
-            }
-        }
         // When we finally run out of special cases to handle, we just emit
         // a byte-address buffer load operation directly, assuming it will
         // work for the chosen target.
@@ -1272,32 +1080,6 @@ struct ByteAddressBufferLegalizationContext
             IRInst* loadArgs[] = {buffer, offset};
             return m_builder.emitIntrinsicInst(type, kIROp_ByteAddressBufferLoad, 2, loadArgs);
         }
-    }
-
-    // Loads the 32-bit word that contains the byte at `offset` and shifts it right so that this
-    // byte is the lowest byte of the result; the bits above hold the following bytes of the same
-    // word, then zeros. Loads of values smaller than 4 bytes start here. The value at `offset` must
-    // fit inside the containing word, i.e. a 2-byte value must be at a 2-byte aligned offset.
-    // Callers that mask the result read only the low bytes; the `half` load reads element 0 of
-    // the result bit-cast to `vector<half, 2>`, which is the low 16 bits.
-    IRInst* emitLoadContainingWordShifted(IRInst* buffer, IRInst* offset)
-    {
-        auto offsetType = offset->getDataType();
-        auto alignedOffset = m_builder.emitMul(
-            offsetType,
-            m_builder.emitDiv(offsetType, offset, m_builder.getIntValue(offsetType, 4)),
-            m_builder.getIntValue(offsetType, 4));
-        IRInst* loadArgs[] = {buffer, alignedOffset};
-        auto word = m_builder.emitIntrinsicInst(
-            m_builder.getUIntType(),
-            kIROp_ByteAddressBufferLoad,
-            2,
-            loadArgs);
-        auto shiftAmount = m_builder.emitMul(
-            offsetType,
-            m_builder.emitSub(offsetType, offset, alignedOffset),
-            m_builder.getIntValue(offsetType, 8));
-        return m_builder.emitShr(m_builder.getUIntType(), word, shiftAmount);
     }
 
     IRInst* emitOffsetAddIfNeeded(IRInst* baseOffset, IRIntegerValue immediateOffset)
@@ -1322,63 +1104,31 @@ struct ByteAddressBufferLegalizationContext
     // ahead and define some of the utility functions that the code above
     // requires.
 
-    // In order to handle interesting types on D3D11/DXBC, we need to
-    // be able to map a base type to another type of the same size.
-    //
-    BaseType getSameSizeUIntBaseType(IROp op)
+    /// Is a scalar of the type with opcode `op` 64 bits wide on the target?
+    ///
+    bool is64BitScalarTypeOp(IROp op)
     {
-        // For now we are only handling the 32-bit types here, because
-        // the D3D11/DXBC target will not be able to handle 16- or
-        // 64-bit types anyway. This could be improved over time
-        // if needed.
-        //
         switch (op)
         {
-        case kIROp_IntType:
-        case kIROp_FloatType:
-        case kIROp_BoolType:
-            // The basic 32-bit types (and `bool`) can be handled by
-            // loading `uint` values and then bit-casting.
-            //
-            // Note: We aren't listing `kIROp_UIntType` here because
-            // we don't want to introduce a bit-cast in the case where
-            // the load was already for a `uint`.
-            //
-            return BaseType::UInt;
-        case kIROp_Int8Type:
-        case kIROp_UInt8Type:
-            return BaseType::UInt8;
-        case kIROp_Int16Type:
-        case kIROp_UInt16Type:
-        case kIROp_HalfType:
-            return BaseType::UInt16;
         case kIROp_Int64Type:
         case kIROp_UInt64Type:
         case kIROp_DoubleType:
-            return BaseType::UInt64;
+            return true;
+
+        // A pointer-sized type is 64 bits wide, unless this compiler was built
+        // for a 32-bit host and is generating code for that host.
+        //
         case kIROp_IntPtrType:
         case kIROp_UIntPtrType:
         case kIROp_RawPointerType:
         case kIROp_PtrType:
             if (isCPUTarget(m_target) && sizeof(void*) == 4)
-                return BaseType::UInt;
-            else
-                return BaseType::UInt64;
-        default:
-            // All other types map to a sentinel value of `Void` to
-            // indicate that a bit-cast solution shouldn't be attempted:
-            // either load the original type, or fail.
-            //
-            return BaseType::Void;
-        }
-    }
-    IRBasicType* getSameSizeUIntType(IRType* type)
-    {
-        auto unsignedBaseType = getSameSizeUIntBaseType(type->getOp());
-        if (unsignedBaseType == BaseType::Void)
-            return nullptr;
+                return false;
+            return true;
 
-        return m_builder.getBasicType(unsignedBaseType);
+        default:
+            return false;
+        }
     }
 
     // When replacing byte-address buffer load/store operations with
@@ -1397,9 +1147,6 @@ struct ByteAddressBufferLegalizationContext
 
     IRInst* getEquivalentStructuredBuffer(IRType* elementType, IRInst* byteAddressBuffer)
     {
-        if (this->m_options.treatGetEquivalentStructuredBufferAsGetThis)
-            return byteAddressBuffer;
-
         if (!elementType)
         {
             return nullptr;
@@ -1697,33 +1444,6 @@ struct ByteAddressBufferLegalizationContext
     // of byte-address buffer stores, which mostly parallels code we've
     // already discussed.
 
-    // Returns true if `type` is or contains a non-`bool` scalar smaller than `minSize` bytes.
-    bool containsScalarSmallerThan(IRType* type, IRIntegerValue minSize)
-    {
-        if (auto vectorType = as<IRVectorType>(type))
-            return containsScalarSmallerThan(vectorType->getElementType(), minSize);
-        if (auto matrixType = as<IRMatrixType>(type))
-            return containsScalarSmallerThan(matrixType->getElementType(), minSize);
-        if (auto arrayType = as<IRArrayTypeBase>(type))
-            return containsScalarSmallerThan(arrayType->getElementType(), minSize);
-        if (auto structType = as<IRStructType>(type))
-        {
-            for (auto field : structType->getFields())
-            {
-                if (containsScalarSmallerThan(field->getFieldType(), minSize))
-                    return true;
-            }
-            return false;
-        }
-        if (as<IRBasicType>(type) && !as<IRBoolType>(type))
-        {
-            IRSizeAndAlignment sizeAlignment;
-            if (SLANG_SUCCEEDED(getNaturalSizeAndAlignment(m_target, type, &sizeAlignment)))
-                return sizeAlignment.size < minSize;
-        }
-        return false;
-    }
-
     void processStore(IRInst* store)
     {
         // Just as for loads, the logic for stores is base on the type
@@ -1737,21 +1457,6 @@ struct ByteAddressBufferLegalizationContext
         // Validate the store's `location`/`alignment` contract up front so the diagnostic
         // fires regardless of whether the stored type happens to need legalization.
         validateExplicitAlignment(store->getOperand(1), store->getOperand(2), type);
-
-        // On targets that can't store a scalar this small on its own (WGSL writes whole
-        // 32-bit words), the store would have to read-modify-write the containing unit, which
-        // can lose a concurrent write to the other bytes. Report it here, where the store
-        // still has its source location, instead of failing later on the 8/16-bit types.
-        if (m_options.minimumStoreScalarSize > 0 &&
-            containsScalarSmallerThan(type, m_options.minimumStoreScalarSize))
-        {
-            m_sink->diagnose(Diagnostics::ByteAddressBufferSubWordStoreNotSupportedInWgsl{
-                .type = type,
-                .location = store->sourceLoc,
-            });
-            store->removeAndDeallocate();
-            return;
-        }
 
         // Types that are already legal to use don't require any processing.
         //
@@ -1959,17 +1664,6 @@ struct ByteAddressBufferLegalizationContext
                         immediateOffset,
                         value);
                 }
-                if (m_options.useBitCastFromUInt)
-                {
-                    return emitLegalSequenceStore(
-                        buffer,
-                        baseOffset,
-                        immediateOffset,
-                        value,
-                        vecType->getElementType(),
-                        elementCountInst->getValue(),
-                        alignment);
-                }
                 return emitLegalGroupedVectorStore(
                     buffer,
                     baseOffset,
@@ -1980,29 +1674,8 @@ struct ByteAddressBufferLegalizationContext
                     elementStride,
                     elementCountInst->getValue());
             }
-
-            if (m_options.useBitCastFromUInt)
-            {
-                auto elementType = as<IRBasicType>(vecType->getElementType());
-                if (auto unsignedElementType = getSameSizeUIntType(elementType))
-                {
-                    // The bit-cast case for stores is similar to the case
-                    // for loads, except that we cast the value before
-                    // storing it (instead of casting a value after loading).
-                    //
-                    auto unsignedVecType =
-                        m_builder.getVectorType(unsignedElementType, vecType->getElementCount());
-                    auto unsignedVecVal = m_builder.emitBitCast(unsignedVecType, value);
-                    return emitSimpleStore(
-                        unsignedVecType,
-                        buffer,
-                        baseOffset,
-                        immediateOffset,
-                        unsignedVecVal);
-                }
-            }
         }
-        else if (auto basicType = as<IRBasicType>(type))
+        else if (as<IRBasicType>(type))
         {
             // Match the load path for buffers that become typed memory accesses.
             if (requiresNaturalAlignment())
@@ -2021,20 +1694,6 @@ struct ByteAddressBufferLegalizationContext
                         immediateOffset,
                         alignment,
                         value);
-                }
-            }
-
-            if (m_options.useBitCastFromUInt)
-            {
-                if (auto unsignedType = getSameSizeUIntType(basicType))
-                {
-                    auto unsignedVal = m_builder.emitBitCast(unsignedType, value);
-                    return emitSimpleStore(
-                        unsignedType,
-                        buffer,
-                        baseOffset,
-                        immediateOffset,
-                        unsignedVal);
                 }
             }
         }
@@ -2094,91 +1753,6 @@ struct ByteAddressBufferLegalizationContext
 
                 IRInst* args[] = {structuredBuffer, index, value};
                 m_builder.emitIntrinsicInst(type, kIROp_RWStructuredBufferStore, 3, args);
-                return SLANG_OK;
-            }
-        }
-        if (m_options.lowerBasicTypeOps)
-        {
-            // Some platforms e.g. Metal does not allow storing basic types that are not 4-byte
-            // sized. We need to lower such stores.
-            IRSizeAndAlignment sizeAlignment;
-            SLANG_RETURN_ON_FAIL(getNaturalSizeAndAlignment(m_target, type, &sizeAlignment));
-            if (sizeAlignment.size == 8)
-            {
-                // We need to store the value as two 4-byte values.
-                // For pointer types, Metal doesn't allow as_type casts from pointers to integers,
-                // so we use proper cast operations instead of bit casts.
-                IRInst* loVal;
-                IRInst* hiVal;
-                IRInst* uint64Val;
-                if (type->getOp() == kIROp_PtrType || type->getOp() == kIROp_RawPointerType)
-                {
-                    // Use proper cast operation instead of bit cast for pointers
-                    uint64Val = m_builder.emitCastPtrToInt(value);
-                }
-                else
-                {
-                    // For non-pointer 64-bit types (including IntPtr/UIntPtr)
-                    uint64Val = m_builder.emitBitCast(m_builder.getUInt64Type(), value);
-                }
-                loVal = m_builder.emitCast(m_builder.getUIntType(), uint64Val);
-                hiVal = m_builder.emitCast(
-                    m_builder.getUIntType(),
-                    m_builder.emitShr(
-                        m_builder.getUInt64Type(),
-                        uint64Val,
-                        m_builder.getIntValue(m_builder.getUInt64Type(), 32)));
-                auto loOffset = offset;
-                auto hiOffset = emitOffsetAddIfNeeded(offset, 4);
-                IRInst* alignment = m_builder.getIntValue(m_builder.getUIntType(), 0);
-                m_builder.emitByteAddressBufferStore(buffer, loOffset, alignment, loVal);
-                m_builder.emitByteAddressBufferStore(buffer, hiOffset, alignment, hiVal);
-                return SLANG_OK;
-            }
-            else if (sizeAlignment.size < 4)
-            {
-                IRInst* loadArgs[] = {buffer, offset};
-                auto existingVal = m_builder.emitIntrinsicInst(
-                    m_builder.getUIntType(),
-                    kIROp_ByteAddressBufferLoad,
-                    2,
-                    loadArgs);
-                auto alignedOffset = m_builder.emitDiv(
-                    offset->getDataType(),
-                    offset,
-                    m_builder.getIntValue(offset->getDataType(), 4));
-                alignedOffset = m_builder.emitMul(
-                    offset->getDataType(),
-                    alignedOffset,
-                    m_builder.getIntValue(offset->getDataType(), 4));
-                auto shiftAmount = m_builder.emitSub(offset->getDataType(), offset, alignedOffset);
-                shiftAmount = m_builder.emitMul(
-                    offset->getDataType(),
-                    shiftAmount,
-                    m_builder.getIntValue(offset->getDataType(), 8));
-                auto uintVal = m_builder.emitCast(
-                    m_builder.getUIntType(),
-                    m_builder.emitBitCast(getSameSizeUIntType(value->getDataType()), value));
-                auto shiftedData = m_builder.emitShl(m_builder.getUIntType(), uintVal, shiftAmount);
-                IRInst* mask = nullptr;
-                switch (sizeAlignment.size)
-                {
-                case 1:
-                    mask = m_builder.getIntValue(m_builder.getUIntType(), 0xFF);
-                    break;
-                case 2:
-                    mask = m_builder.getIntValue(m_builder.getUIntType(), 0xFFFF);
-                    break;
-                default:
-                    SLANG_ASSERT(!"Unexpected size");
-                    return SLANG_FAIL;
-                }
-                mask = m_builder.emitShl(m_builder.getUIntType(), mask, shiftAmount);
-                mask = m_builder.emitBitNot(m_builder.getUIntType(), mask);
-                auto maskedData = m_builder.emitBitAnd(m_builder.getUIntType(), existingVal, mask);
-                auto newData =
-                    m_builder.emitBitOr(m_builder.getUIntType(), maskedData, shiftedData);
-                m_builder.emitByteAddressBufferStore(buffer, alignedOffset, newData);
                 return SLANG_OK;
             }
         }
