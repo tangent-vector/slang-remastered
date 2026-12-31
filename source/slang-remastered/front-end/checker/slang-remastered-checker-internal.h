@@ -341,9 +341,11 @@ struct PreparedTerm
     /// The functions that a term of the kind `OverloadSet` names, or the applicable
     /// candidates of a term of the kind `PendingCall`. Each is the reference to a
     /// function as the term reaches it, which holds the generic arguments that the
-    /// term gives the function. The reference to a generic function that the term
-    /// gives no generic arguments is the reference to its generic declaration, whose
-    /// content `getContentOfPath` gives as a generic content.
+    /// term gives the function. In an overload set, the reference to a generic
+    /// function that the term gives no generic arguments is the reference to its
+    /// generic declaration, whose content `getContentOfPath` gives as a generic
+    /// content. A candidate of a pending call holds the generic arguments at which
+    /// the function takes the call, stated or inferred.
     ///
     List<const Value*> candidates;
 
@@ -419,6 +421,44 @@ enum class ObstacleToGenericArguments : uint8_t
 /// `generic`, which must be a generic declaration.
 ///
 ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic);
+
+/// Does `parameter`, the node of a generic parameter, state a default value?
+///
+bool doesGenericParameterStateDefaultValue(const CSTNode* parameter);
+
+/// What the checker finds when it infers the generic arguments of a generic function
+/// from the arguments of a call.
+///
+enum class OutcomeOfInference : uint8_t
+{
+    /// The arguments of the call give each generic parameter of the function a type.
+    ///
+    Inferred,
+
+    /// The function takes the arguments of the call at no generic arguments that the
+    /// arguments imply: an argument has a type that the type of its parameter cannot
+    /// be, two arguments ask one generic parameter to be two types, or no argument
+    /// gives a generic parameter a type.
+    ///
+    NotApplicable,
+
+    /// An argument of the call, or the type of a parameter of the function, has an
+    /// error that a diagnostic has reported, and the rest of the call leaves a generic
+    /// parameter without a type.
+    ///
+    BlockedByError,
+
+    /// The checker would not take stated generic arguments for the function, so it
+    /// infers none: the function has a generic parameter that is no type parameter,
+    /// or states a constraint.
+    ///
+    FunctionBeyondInference,
+
+    /// The arguments leave a generic parameter without a type, and each such generic
+    /// parameter states a default value, which the checker does not pass yet.
+    ///
+    NeedsDefaultValue,
+};
 
 /// The time for which a loop or a `switch` statement is a jump target. An object of
 /// this class makes the statement a jump target for the statements that the checker
@@ -904,6 +944,24 @@ private:
         const PreparedTerm& argument,
         const Value* paramType,
         PassingMode passingMode);
+
+    /// Infer the generic arguments of `candidate`, the reference to a generic function
+    /// without its generic arguments, from `arguments`, the arguments of a call. The
+    /// function must declare a parameter for each argument.
+    ///
+    /// When the result is `Inferred`, the function sets `outSpecialized` to the
+    /// reference to the generic function at the inferred generic arguments, and
+    /// leaves it as it is otherwise. An argument can still be one that its parameter
+    /// does not take at those generic arguments: the caller tests each argument
+    /// against its parameter, as it does for a function that is not generic.
+    ///
+    /// The function reports nothing.
+    ///
+    OutcomeOfInference inferGenericArguments(
+        const CheckContext& context,
+        const Value* candidate,
+        const List<PreparedTerm>& arguments,
+        const Value*& outSpecialized);
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
         const CheckContext& context,

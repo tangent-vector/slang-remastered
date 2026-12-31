@@ -32,7 +32,9 @@
 //
 // - A candidate is *applicable* when it can take each argument that the call states,
 //   and the call can leave out the argument of every other parameter of the candidate,
-//   which a parameter with a default value allows.
+//   which a parameter with a default value allows. A generic function whose generic
+//   arguments the callee does not state can take the call at the generic arguments
+//   that `inferGenericArguments` infers from the arguments of the call.
 // - One applicable candidate is the callee.
 // - Several applicable candidates make the call a pending call, and the type that is
 //   expected of the call chooses among them. Without such a type, the call takes the
@@ -199,7 +201,7 @@ bool doesFixityOfFunctionFit(const DeclBinding* binding, CSTNodeClass termClass)
 
 /// Is the declaration of `binding` a function or a constructor without generic
 /// parameters? A call can take such a function as it stands, where a generic function
-/// needs its generic arguments first.
+/// takes a call only at generic arguments.
 ///
 bool isNonGenericFunction(const DeclBinding* binding)
 {
@@ -255,6 +257,26 @@ bool canCallLeaveOutArgumentsFromIndex(const DeclBinding* binding, Index firstIn
             return false;
     }
     return true;
+}
+
+/// Get the noun phrase that names, for a report, the inference that `outcome` says the
+/// checker lacks. Returns null when `outcome` is no outcome of an inference that the
+/// checker does not carry out yet.
+///
+const char* getInferenceThatCheckerLacks(OutcomeOfInference outcome)
+{
+    switch (outcome)
+    {
+    case OutcomeOfInference::FunctionBeyondInference:
+        return "the inference of generic arguments for a function with a generic value "
+               "parameter, a pack parameter or a constraint";
+
+    case OutcomeOfInference::NeedsDefaultValue:
+        return "a call that leaves a generic parameter to its default value";
+
+    default:
+        return nullptr;
+    }
 }
 
 /// Is `operatorGroup` the group of `&&` or of `||`?
@@ -1707,7 +1729,9 @@ bool Checker::canPass(
 ///
 /// Returns the built call when one candidate is applicable, and a pending call when
 /// several are. Returns an error term, after a report, when no candidate is
-/// applicable, or when a candidate is one that the checker cannot judge yet.
+/// applicable, or when a candidate is one that the checker cannot judge yet. Returns
+/// an error term without a report when an argument with an error, which a diagnostic
+/// has reported, keeps the checker from judging a candidate.
 ///
 PreparedTerm Checker::resolveCall(
     const CheckContext& context,
@@ -1721,42 +1745,53 @@ PreparedTerm Checker::resolveCall(
     // call, each argument can be passed to its parameter, and the call can leave out
     // the argument of each parameter that the candidate declares after those. The
     // instance of the call is not among its arguments, and does not help to choose:
-    // `buildCall` passes it to the candidate that the call chooses. A generic function
-    // without its generic arguments can be applicable at generic arguments that the
-    // language infers from the call. We do not infer them yet, so we only note that
-    // the call has such a candidate.
+    // `buildCall` passes it to the candidate that the call chooses.
+    //
+    // We collect each applicable candidate as the reference at which it takes the
+    // call, and note the candidates that we cannot judge: those whose generic
+    // arguments an error keeps us from inferring, and those whose generic arguments
+    // the checker cannot infer yet.
     //
     List<const Value*> applicableCandidates;
-    bool isAnyCandidateUnspecialized = false;
+    bool isAnyCandidateBlockedByError = false;
+    const char* inferenceThatCheckerLacks = nullptr;
     const Index argumentCount = arguments.getCount();
     for (const Value* candidate : candidates)
     {
-        // The types of the parameters of a generic function depend on its generic
-        // arguments, which a generic function without its generic arguments leaves
-        // for the checker to infer.
-        //
-        const DeclContentClass contentClass = getContentOfPath(candidate)->contentClass;
-        if (contentClass == DeclContentClass::Generic)
-        {
-            isAnyCandidateUnspecialized = true;
-            continue;
-        }
-
         // A subscript is overloadable as well, and has no name by which a call could
         // find it.
         //
-        const bool isFunction =
-            contentClass == DeclContentClass::Func || contentClass == DeclContentClass::Constructor;
-        SLANG_ASSERT(isFunction);
         const DeclBinding* function = getBindingOfPath(candidate);
-        const Value* funcType = getTypeOfReference(context, candidate);
-        const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
+        const DeclContent* callable = getLeafContent(function);
+        const bool isFunction = callable->contentClass == DeclContentClass::Func ||
+                                callable->contentClass == DeclContentClass::Constructor;
+        SLANG_ASSERT(isFunction);
 
-        if (params.getCount() < argumentCount)
+        if (callable->parameterScope->bindings.getCount() < argumentCount)
             continue;
         if (!canCallLeaveOutArgumentsFromIndex(function, argumentCount))
             continue;
 
+        // The types of the parameters of a generic function depend on its generic
+        // arguments. A generic function whose generic arguments the callee term does
+        // not state takes the call at the generic arguments that the arguments of the
+        // call imply, when they imply some.
+        //
+        const Value* callee = candidate;
+        if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
+        {
+            const OutcomeOfInference outcome =
+                inferGenericArguments(context, candidate, arguments, callee);
+            if (outcome == OutcomeOfInference::BlockedByError)
+                isAnyCandidateBlockedByError = true;
+            if (!inferenceThatCheckerLacks)
+                inferenceThatCheckerLacks = getInferenceThatCheckerLacks(outcome);
+            if (outcome != OutcomeOfInference::Inferred)
+                continue;
+        }
+
+        const Value* funcType = getTypeOfReference(context, callee);
+        const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
         bool canPassEveryArgument = true;
         for (Index i = 0; i < argumentCount && canPassEveryArgument; i++)
         {
@@ -1767,21 +1802,20 @@ PreparedTerm Checker::resolveCall(
                 getPassingModeOfFuncTypeParam(params[i]));
         }
         if (canPassEveryArgument)
-            applicableCandidates.add(candidate);
+            applicableCandidates.add(callee);
     }
 
     // A candidate that we cannot judge can be the one that the language chooses, even
     // over an applicable candidate, so a call with such a candidate has no callee that
-    // we can name.
+    // we can name. When an error keeps us from judging the candidate, a diagnostic
+    // has reported the error, and the call gets no report of its own.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (isAnyCandidateUnspecialized)
+    if (isAnyCandidateBlockedByError)
+        return makeErrorTerm(term);
+    if (inferenceThatCheckerLacks)
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a call with a generic function without its generic arguments among its "
-            "candidates",
-            range);
+        diagnoseNotSupportedYet(context, inferenceThatCheckerLacks, range);
         return makeErrorTerm(term);
     }
 

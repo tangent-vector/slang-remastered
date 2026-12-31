@@ -106,3 +106,20 @@ func callPad() -> Int
 {
     return pad<Float>(2.5);
 }
+
+// A call that states no generic arguments for a generic callee is a call of the generic
+// at the arguments that the checker infers, and is lowered as a call that states them.
+
+func inferArguments(box : Box<Int>) -> Float
+{
+    let same = identity(box);
+    return same.replaced(2.5).content;
+}
+
+// In a generic function that calls itself, the callee is the generic of the function at
+// the generic parameter of the function itself.
+
+func descend<T>(value : T) -> T
+{
+    return descend(value);
+}

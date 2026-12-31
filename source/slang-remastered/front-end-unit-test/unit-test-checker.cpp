@@ -748,12 +748,18 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         "struct S { property p: Int { get { return 1; } } } func f(s: S) { let x = s.p; }",
         "31431");
 
-    // A call that a generic function could take, when the call states no generic
-    // arguments for it
+    // A call that leaves the checker to infer generic arguments that it does not infer
+    // yet: those of a function that states a constraint, and one that only the default
+    // value of a generic parameter gives
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func g<T>(a: T) -> T { return a; } func f() -> Int { return g(1); }",
+        "interface I {} func g<T: I>(a: T) -> T { return a; } "
+        "func f() -> Int { return g(1); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T = Int>(a: Int) -> Int { return a; } func f() -> Int { return g(1); }",
         "31431");
 
     // A `static` function that a call names through an instance, and with it the
@@ -1436,6 +1442,130 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct V<T, U = Int> {} @Global var g: V<Int>;",
         "31431");
+}
+
+//
+// # Inference of Generic Arguments
+//
+
+// The test `callsInferGenericArguments` checks that a call of a generic function that
+// states no generic arguments takes the function at the generic arguments that the
+// arguments of the call imply.
+//
+SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
+{
+    // An argument with a type of its own gives a generic parameter the type that
+    // stands in its place in the type of the argument, at any depth of that type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func id<T>(a: T) -> T { return a; } func f(x: Float) -> Float { return id(x); }",
+        "(BlockStmt (Return (Call id<Float> (Read x))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { var v: T; } func unbox<T>(b: Box<T>) -> T { return b.v; } "
+        "func f(b: Box<Int>) -> Int { return unbox(b); }",
+        "(BlockStmt (Return (Call unbox<Int> (Read b))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func first<T, U>(p: (T, U)) -> T { return first(p); } "
+        "func f(p: (Int, Bool)) -> Int { return first(p); }",
+        "(BlockStmt (Return (Call first<Int, Bool> (Read p))))");
+
+    // A place gives the type of the value that it holds.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func set<T>(a: out T, b: T) { a = b; } func f() { var m = 1; set(m, 2); }",
+        "(BlockStmt (LocalVar m:Int 1) (ExprStmt (Call set<Int> m 2)))");
+
+    // A literal and a pending call wait for a type, and take the one that an argument
+    // with a type of its own gives the generic parameter. Without such an argument,
+    // the generic parameter is the first default type that each of them can have.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func pair<T>(a: T, b: T) -> T { return a; } "
+        "func f(x: Float) -> Float { return pair(1, x); }",
+        "(BlockStmt (Return (Call pair<Float> 1 (Read x))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func pair<T>(a: T, b: T) -> T { return a; } func f() -> Float { return pair(1, 2.5); }",
+        "(BlockStmt (Return (Call pair<Float> 1 2.5)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func pair<T>(a: T, b: T) -> T { return a; } func f() -> Int { return pair(1 + 2, 3); }",
+        "(BlockStmt (Return (Call pair<Int> (Call + 1 2) 3)))");
+
+    // A generic function of a generic type is reached at the generic arguments of the
+    // type, and the call infers those of the function alone.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { func replaced<U>(u: U) -> U { return u; } "
+        "static func make<U>(t: T, u: U) -> U { return u; } } "
+        "func f(b: Box<Int>) -> Float { return Box<Bool>.make(true, b.replaced(2.5)); }",
+        "(BlockStmt (Return (Call Box<Bool>.make<Float> true (Call Box<Int>.replaced<Float> "
+        "(Read b) 2.5))))");
+
+    // In the code of a generic function, the generic parameters of the function are
+    // types like any other. A function that calls itself therefore takes itself at
+    // its own generic parameters, or at a type that mentions them.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f<T>(a: T) -> T { return f(a); }",
+        "(BlockStmt (Return (Call f<T> (Read a))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { var v: T; } func wrap<U>(u: U) -> Box<U> { return wrap(u); } "
+        "func f<T>(a: T, b: Box<T>) -> Int { return f(b, wrap(b)); }",
+        "(BlockStmt (Return (Call f<Box<T>> (Read b) (Call wrap<Box<T>> (Read b)))))");
+}
+
+// The test `callsReportFailedInference` checks the diagnostics for a call of a generic
+// function whose generic arguments the arguments of the call do not imply.
+//
+SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
+{
+    // The function takes the call at no generic arguments when two arguments ask one
+    // generic parameter to be two types, when an argument has a type that the type of
+    // its parameter cannot be, and when no argument gives a generic parameter a type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func pair<T>(a: T, b: T) -> T { return a; } func f(k: Bool) { let x = pair(1, k); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> { var v: T; } func unbox<T>(b: Box<T>) -> T { return b.v; } "
+        "func f() { let x = unbox(1); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func make<T>() -> T { return make<T>(); } func f() { let x = make(); }",
+        "39999");
+
+    // The type that is expected of the call does not help: the arguments alone decide
+    // the generic arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func id<T>(a: T) -> T { return a; } func f() -> Float { return id(1); }",
+        "30019");
+
+    // An argument with an error gives the one diagnostic for its mistake, whether or
+    // not the other arguments imply the generic arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func id<T>(a: T) -> T { return a; } func f() { let x = id(nope); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func pair<T>(a: T, b: T) -> T { return a; } "
+        "func f(x: Float) { let y = pair(x, nope); }",
+        "30015");
 }
 
 //

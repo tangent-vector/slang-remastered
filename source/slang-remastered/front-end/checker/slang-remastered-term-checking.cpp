@@ -103,8 +103,8 @@ bool doesDeclarationStateWhereClause(const CSTNode* declaration)
     }
 }
 
-/// Does `parameter`, the node of a generic parameter, state a default value?
-///
+} // namespace
+
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
 {
     if (auto typeParameter = as<CSTGenericTypeParameter>(parameter))
@@ -113,8 +113,6 @@ bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
         return valueParameter->defaultValue != nullptr;
     return false;
 }
-
-} // namespace
 
 FitOfGenericArgumentCount getFitOfGenericArgumentCount(
     const DeclBinding* generic,

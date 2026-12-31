@@ -208,9 +208,8 @@ Each mistake in the source text gives one diagnostic: a term with an error has t
 
 A term can state generic arguments after a name or after the name of a member, as in `Box<Int>`, `id<Int>(1)` and `p.swap<Float>(1.5)`.
 Such a term names a generic declaration _at_ those arguments, and its value is the [`SpecializedValue`](../hir/hir.md#values) of the reference to the generic declaration and of the arguments.
-A reference to a generic declaration without arguments is no type and no function that a call can take.
-The checker reports `Box` alone, where a type is needed, as no type.
-It reports [a call](#calls) whose callee is a generic function without generic arguments as not supported.
+A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
+[A call](#calls) whose callee term names a generic function without generic arguments takes the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
 
 The checker handles the generic arguments that are types, for a generic declaration without constraints.
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
@@ -375,6 +374,7 @@ A prefix operator and a postfix operator consider only the functions that carry 
 The description of how a call chooses its callee uses the following terms:
 
 - A _candidate_ is a reference to a function that the callee term names, with the generic arguments that the term gives the function.
+  A generic function that the term gives no generic arguments is a candidate at the generic arguments that the checker [infers](#inference-of-generic-arguments).
 - A candidate is _applicable_ when it declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the candidate declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a struct declares without `static` is.
@@ -412,11 +412,38 @@ When two candidates take the arguments that a call states with the same types, o
 The types of the parameters and of the result of a candidate are those of [the type of the reference](#generic-arguments).
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
-The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function without generic arguments can be applicable at generic arguments that the language infers from the call.
-The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
-
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
-The rule about default types stands in for two rules that the checker does not have yet: the ranking of the applicable candidates, and the rule that gives a literal its type when the literal is the argument for a parameter whose type is a generic parameter.
+The rule about default types stands in for two things that the checker does not have yet: the ranking of the applicable candidates, and operators that the core module declares once, as generic functions, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+
+### Inference of generic arguments
+
+A call can name a generic function without stating its generic arguments, as `identity(1)` does for `func identity<T>(value: T) -> T`.
+Such a function is a candidate of the call at the generic arguments that the arguments of the call imply, which the checker _infers_.
+The call then holds the reference to the function at those generic arguments, as a call that states them does.
+
+The checker infers from the arguments of the call alone, by the following rules:
+
+- An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
+  The two types must be the same but for the generic parameters of the function, and each generic parameter is the type that stands in its place in the type of the argument.
+  For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`.
+  Two arguments that ask one generic parameter to be two types keep the function from taking the call.
+- A literal and a pending call wait for the type that is expected of them.
+  Such an argument gives a generic parameter a type only when the type of its parameter is that generic parameter alone, and when no argument with a type of its own gives the generic parameter a type.
+  The generic parameter is then the first default type, among those of its arguments that wait, that each of them can have: `pair(1, 2.5)` makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
+- A generic parameter that the arguments leave without a type keeps the function from taking the call.
+  The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument makes `T` the type `Int`.
+
+A function at its inferred generic arguments is applicable when it can take each argument, as any other candidate is.
+In the code of a generic function, the generic parameters of that function are types like any other, so a function that calls itself with its own parameters takes itself at its own generic parameters.
+
+The checker infers generic arguments for the functions for which it [takes stated ones](#generic-arguments): those whose generic parameters are type parameters, and that state no constraint.
+It reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
+
+- A call with a candidate that has a generic value parameter, a pack parameter or a constraint, when the callee term does not state the generic arguments of that candidate
+- A call whose arguments leave a generic parameter of a candidate without a type, when each such generic parameter states a default value
+
+An argument with an error says nothing about a generic parameter.
+When that leaves a generic parameter of a candidate without a type, the call is an error term, and gets no report of its own.
 
 ### Statements
 
@@ -503,4 +530,5 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
 - `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` checks expressions and calls.
+- `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.

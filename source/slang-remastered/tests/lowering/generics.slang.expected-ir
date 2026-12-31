@@ -276,3 +276,38 @@ block %54:
 	let  %56	: Int	= call specialize(%pad, Float)(2.5 : Float, %55)
 	return_val(%56)
 }
+[nameHint("inferArguments")]
+func %inferArguments	: Func(Float, specialize(%Box, Int))
+{
+block %57(
+		[nameHint("box")]
+		param %box1	: specialize(%Box, Int)):
+	let  %58	: specialize(%Box, Int)	= call specialize(%identity, specialize(%Box, Int))(%box1)
+	let  %59	: specialize(%Box, Float)	= call specialize(specialize(%Boxx5Freplaced, Int), Float)(%58, 2.5 : Float)
+	let  %60	: Float	= get_field(%59, %Boxx5Fcontent)
+	return_val(%60)
+}
+generic %61	: Generic
+{
+block %62(
+		[nameHint("T")]
+		param %T15	: type_t):
+	return_val(Func(%T15, %T15))
+}
+[nameHint("descend")]
+generic %descend	: %61
+{
+block %63(
+		[nameHint("T")]
+		param %T16	: type_t):
+	[nameHint("descend")]
+		func %descend1	: Func(%T16, %T16)
+	{
+block %64(
+			[nameHint("value")]
+			param %value4	: %T16):
+		let  %65	: %T16	= call specialize(%descend, %T16)(%value4)
+		return_val(%65)
+}
+	return_val(%descend1)
+}

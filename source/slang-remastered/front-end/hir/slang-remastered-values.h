@@ -218,6 +218,12 @@ const Value* getStoredClassifier(const Value* value);
 ///
 ConstArrayView<const Value*> getOperandsAfterClassifier(const Value* value);
 
+/// Do `first` and `second` have the same head: the same value class, the same payload
+/// and the same number of operands? Two values with the same head can differ only in
+/// what their operands are.
+///
+bool doValuesHaveSameHead(const Value* first, const Value* second);
+
 /// Does `value` stand in for a value of the level `level`: is that its level, or is it
 /// the error value?
 ///

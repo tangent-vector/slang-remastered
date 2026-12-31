@@ -113,6 +113,19 @@ const char* getKeywordOfPassingMode(PassingMode passingMode)
     SLANG_UNEXPECTED("a value that is not a passing mode");
 }
 
+bool doValuesHaveSameHead(const Value* first, const Value* second)
+{
+    if (first->valueClass != second->valueClass)
+        return false;
+    if (first->operands.getCount() != second->operands.getCount())
+        return false;
+    if (first->payload.binding != second->payload.binding)
+        return false;
+    if (first->payload.bits != second->payload.bits)
+        return false;
+    return first->payload.text == second->payload.text;
+}
+
 bool doesTypeHaveError(const Value* type)
 {
     if (isValueOfClass(type, ValueClass::ErrorValue))
@@ -326,18 +339,14 @@ bool ValueTable::Key::operator==(const Key& other) const
     //
     const Value* first = value;
     const Value* second = other.value;
-    if (first->valueClass != second->valueClass)
-        return false;
-    if (first->operands.getCount() != second->operands.getCount())
+    if (!doValuesHaveSameHead(first, second))
         return false;
     for (Index i = 0; i < first->operands.getCount(); i++)
     {
         if (first->operands[i] != second->operands[i])
             return false;
     }
-    return first->payload.binding == second->payload.binding &&
-           first->payload.bits == second->payload.bits &&
-           first->payload.text == second->payload.text;
+    return true;
 }
 
 HashCode64 ValueTable::Key::getHashCode() const
