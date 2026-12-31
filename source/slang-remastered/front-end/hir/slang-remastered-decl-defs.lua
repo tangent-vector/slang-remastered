@@ -5,11 +5,12 @@
 --
 -- This file is the schema of the declarations of the HIR of the remastered front end. It
 -- states which content classes there are, which scopes a content of each class holds,
--- and which content class a variable declaration has, and no other file states any of
--- these. `hir.md`, beside this file, defines the terms *binding*, *content*, *content
--- class*, *scope* and *rate*, and `../front-end.md` defines the term *text template*.
+-- which analyses there are and which declarations each of them is about, and which
+-- content class a variable declaration has, and no other file states any of these.
+-- `hir.md`, beside this file, defines the terms *binding*, *content*, *content class*,
+-- *scope*, *analysis* and *rate*, and `../front-end.md` defines the term *text template*.
 --
--- A text template that loads this file gets a table with four keys.
+-- A text template that loads this file gets a table with five keys.
 --
 -- `classes` lists every content class, in an order in which each class is directly
 -- followed by the classes that it contains, and `classesByName` holds the same entries
@@ -31,8 +32,13 @@
 -- - `isOverloadable` says whether several declarations of the class can share a name in
 --   one scope, as functions can.
 -- - `denotesType` says whether a reference to a declaration of the class is a type.
+-- - `analyses` holds, under the name of each analysis that computes a fact about a
+--   declaration of the class, the value `true`.
 -- - `containedClassCount` is the number of classes that the class contains, without the
 --   class itself.
+--
+-- `analyses` lists the analyses. An entry is a table with the key `name`, which is the
+-- name of the analysis.
 --
 -- `rates` lists the rates that a rate modifier can name. An entry is a table with the
 -- following keys:
@@ -62,6 +68,10 @@
 -- content of the class holds: `"parameter"`, `"member"`, or both. It can also have
 -- `descriptionAsContainer`, `isOverloadable`, and `denotesType`.
 --
+-- A definition can have `analyses`, which lists the names of the analyses that compute a
+-- fact about a declaration of the class. A class also has the analyses of the class that
+-- it is a member of.
+--
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
 -- `Param` and `Var`. Two groups of classes follow something other than one nonterminal:
@@ -81,14 +91,14 @@ local definitions = {
     { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" }, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" } },
     { class = "AssociatedType", description = "associated type", denotesType = true },
-    { class = "TypeAlias", description = "type alias", denotesType = true },
-    { class = "EnumCase", description = "enum case" },
+    { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
+    { class = "EnumCase", description = "enum case", analyses = { "Signature" } },
 
-    { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true },
-    { class = "EntryPoint", description = "entry point", scopes = { "parameter" } },
-    { class = "Constructor", description = "constructor", scopes = { "parameter" }, isOverloadable = true },
-    { class = "Property", description = "property", scopes = { "member" } },
-    { class = "Subscript", description = "subscript", scopes = { "parameter", "member" }, isOverloadable = true },
+    { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature" } },
+    { class = "EntryPoint", description = "entry point", scopes = { "parameter" }, analyses = { "Signature" } },
+    { class = "Constructor", description = "constructor", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature" } },
+    { class = "Property", description = "property", scopes = { "member" }, analyses = { "Signature" } },
+    { class = "Subscript", description = "subscript", scopes = { "parameter", "member" }, isOverloadable = true, analyses = { "Signature" } },
     { class = "Accessor",
         { class = "GetAccessor", description = "'get' accessor", scopes = { "parameter" } },
         { class = "SetAccessor", description = "'set' accessor", scopes = { "parameter" } },
@@ -101,7 +111,7 @@ local definitions = {
         { class = "GenericPackParam", description = "generic pack parameter", denotesType = true },
     },
 
-    { class = "Var",
+    { class = "Var", analyses = { "Signature" },
         { class = "Field", description = "field" },
         { class = "Param", description = "parameter" },
         { class = "GlobalVar", description = "global variable" },
@@ -118,6 +128,24 @@ local definitions = {
         { class = "ErrorVar", description = "erroneous variable" },
     },
 }
+
+--
+-- ## The Analyses
+--
+-- `Signature` computes the type that a declaration states for what it declares: the
+-- function type of a callable, the type of a variable or of a property, the type that a
+-- type alias names, the type of an enum case, and the type of the elements of a
+-- subscript.
+--
+local analyses = {
+    { name = "Signature" },
+}
+
+local analysesByName = {}
+for _, analysis in ipairs(analyses) do
+    assert(analysesByName[analysis.name] == nil, "two analyses have the name `" .. analysis.name .. "`")
+    analysesByName[analysis.name] = analysis
+end
 
 --
 -- ## The Rates
@@ -166,6 +194,7 @@ local function addClass(definition, parent)
         hasMemberScope = false,
         isOverloadable = definition.isOverloadable == true,
         denotesType = definition.denotesType == true,
+        analyses = {},
     }
     assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
         "a definition of the declaration schema has the name " .. tostring(class.name) ..
@@ -190,6 +219,19 @@ local function addClass(definition, parent)
     end
     assert(not class.descriptionAsContainer or class.hasMemberScope,
         "content class `" .. class.name .. "` is described as a container, and has no member scope")
+
+    -- A class has the analyses of the class that it is a member of, and its own.
+    --
+    if parent then
+        for analysisName in pairs(parent.analyses) do
+            class.analyses[analysisName] = true
+        end
+    end
+    for _, analysisName in ipairs(definition.analyses or {}) do
+        assert(analysesByName[analysisName],
+            "content class `" .. class.name .. "` lists the analysis `" .. tostring(analysisName) .. "`")
+        class.analyses[analysisName] = true
+    end
 
     table.insert(classes, class)
     local classCountBeforeMembers = #classes
@@ -220,4 +262,10 @@ for _, key in ipairs({ "classOfLet", "classOfVar", "classOfParam" }) do
     end
 end
 
-return { classes = classes, classesByName = classesByName, rates = rates, withoutRate = withoutRate }
+return {
+    classes = classes,
+    classesByName = classesByName,
+    analyses = analyses,
+    rates = rates,
+    withoutRate = withoutRate,
+}

@@ -3,8 +3,9 @@
 
 ///
 /// This file declares the concrete syntax tree of one source unit: the struct
-/// `SyntaxTree`, the skipped ranges that a tree holds, and the functions that read the
-/// spelling and the range of a token or of a node of a tree. `cst.md` describes the
+/// `SyntaxTree`, the skipped ranges that a tree holds, the functions that read the
+/// spelling and the range of a token or of a node of a tree, and the function that
+/// finds the first token of a declaration after its modifiers. `cst.md` describes the
 /// tree, and defines the terms *skipped range* and *coverage*.
 ///
 
@@ -85,6 +86,20 @@ inline SourceRange getRangeOfNode(const SyntaxTree& tree, const CSTNode* node)
     return SourceRange(
         getRangeOfToken(tree, node->firstToken).begin,
         getRangeOfToken(tree, node->lastToken).end);
+}
+
+/// Get the index of the first token of `declaration` that is not a token of one of its
+/// modifiers, which is the keyword of a declaration that begins with one.
+///
+inline TokenIndex getFirstTokenAfterModifiers(const CSTDeclaration* declaration)
+{
+    // The modifiers of a declaration are its first tokens, and each modifier has at
+    // least one token.
+    //
+    const Index modifierCount = declaration->modifiers.getCount();
+    if (modifierCount == 0)
+        return declaration->firstToken;
+    return declaration->modifiers[modifierCount - 1]->lastToken + 1;
 }
 
 } // namespace SlangRemastered

@@ -45,6 +45,7 @@ private:
         m_builder << getDeclContentClassInfo(content->contentClass).name;
         if (name.getLength() != 0)
             m_builder << " name:" << name;
+        dumpFacts(content);
         dumpScope("parameters", content->parameterScope, depth);
         dumpScope("members", content->memberScope, depth);
 
@@ -56,6 +57,38 @@ private:
             m_builder << " inner:(";
             dumpContent(content->innerContent, UnownedStringSlice(), depth);
             m_builder << ")";
+        }
+    }
+
+    /// Write the facts about the declaration of `content` that the analysis tables of
+    /// the options hold.
+    ///
+    void dumpFacts(const DeclContent* content)
+    {
+        if (!m_options.analyses)
+            return;
+
+        // The schema gives an analysis to the class of the leaf content of a
+        // declaration, so the facts of a generic declaration stand with the content that
+        // its generic content wraps.
+        //
+        for (Index i = 0; i < Index(Analysis::Count); i++)
+        {
+            AnalysisKey key;
+            key.analysis = Analysis(i);
+            key.binding = content->binding;
+            if (!doesContentClassHaveAnalysis(content->contentClass, key.analysis))
+                continue;
+            const AnalysisResult* result = m_options.analyses->findResult(key);
+            if (!result)
+                continue;
+
+            // A value has spaces and parentheses of its own, so braces mark where it
+            // begins and ends.
+            //
+            m_builder << " " << getNameOfAnalysis(key.analysis) << ":{";
+            appendValue(m_builder, result->value);
+            m_builder << "}";
         }
     }
 

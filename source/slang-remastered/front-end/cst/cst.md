@@ -148,6 +148,6 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-cst-defs.lua` is the schema of the node classes.
 - `slang-remastered-cst-nodes.h` declares the node classes, the struct of each, and the types of the lists that a node holds.
 - `slang-remastered-cst-classes.h` and `slang-remastered-cst-classes.cpp` hold the table of node classes and `visitFields`.
-- `slang-remastered-syntax-tree.h` declares `SyntaxTree`, and the functions that read the spelling and the range of a token or of a node of a tree.
+- `slang-remastered-syntax-tree.h` declares `SyntaxTree`, the functions that read the spelling and the range of a token or of a node of a tree, and the function that finds the first token of a declaration after its modifiers.
 - `slang-remastered-cst-dump.h` and `slang-remastered-cst-dump.cpp` hold the dump.
 - `slang-remastered-cst-verifier.h` and `slang-remastered-cst-verifier.cpp` hold the verifier.

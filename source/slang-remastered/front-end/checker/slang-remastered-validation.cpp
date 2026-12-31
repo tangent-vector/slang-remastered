@@ -252,20 +252,6 @@ String getTextOfTokens(const SyntaxTree& tree, const CSTNode* node)
     return text.produceString();
 }
 
-/// Get the index of the first token of `declaration` that is not a token of one of its
-/// modifiers, which is the keyword of a declaration that begins with one.
-///
-TokenIndex getFirstTokenAfterModifiers(const CSTDeclaration* declaration)
-{
-    // The modifiers of a declaration are its first tokens, and each modifier has at
-    // least one token.
-    //
-    const Index modifierCount = declaration->modifiers.getCount();
-    if (modifierCount == 0)
-        return declaration->firstToken;
-    return declaration->modifiers[modifierCount - 1]->lastToken + 1;
-}
-
 /// The walk that validates the declarations of one module.
 ///
 class DeclarationValidator
@@ -308,7 +294,6 @@ private:
         const SyntaxTree& tree,
         const CSTFunctionSignature* signature,
         const char* description);
-    SourceRange getRangeToReport(const DeclBinding* binding) const;
 
     /// The sink that receives the diagnostics.
     ///
@@ -398,28 +383,6 @@ void DeclarationValidator::validateNamesOfScope(const Scope* scope)
         }
         runStart = runEnd;
     }
-}
-
-/// Get the range of the source text at which we report a problem with the declaration
-/// of `binding` as a whole.
-///
-SourceRange DeclarationValidator::getRangeToReport(const DeclBinding* binding) const
-{
-    // The name of a declaration is the best single token to point at. The whole
-    // declaration can run over many lines, so for a declaration without a name we point
-    // at its first token after the modifiers, which is its keyword.
-    //
-    const SyntaxTree& tree = *binding->tree;
-    if (binding->nameToken != kNoToken)
-        return getRangeOfToken(tree, binding->nameToken);
-
-    // A generic parameter is the one kind of declaration whose node is not of a class
-    // of declarations, and it has no modifiers before its first token.
-    //
-    const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
-    if (!declaration)
-        return getRangeOfToken(tree, binding->syntaxNode->firstToken);
-    return getRangeOfToken(tree, getFirstTokenAfterModifiers(declaration));
 }
 
 /// Validate the declaration of `binding`: the scope in which it stands, and its

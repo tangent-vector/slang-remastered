@@ -4810,6 +4810,41 @@ err(
 )
 
 --
+-- 3143x - Checking that only the remastered front end reports
+--
+-- The remastered front end computes each fact about a declaration on request, and
+-- checks parts of the language in steps, so it has conditions of its own to report.
+--
+err(
+    "cyclic-dependency",
+    31430,
+    "cyclic dependency",
+    span { loc = "decl", message = "~fact depends on itself" },
+    variadic_note { cpp_name = "Dependency", message = "~dependentFact depends on ~neededFact", span { loc = "dependent" } }
+)
+
+err(
+    "not-supported-yet",
+    31431,
+    "construct not supported yet",
+    span { loc = "location", message = "the compiler does not support ~construct yet" }
+)
+
+err(
+    "passing-mode-not-allowed",
+    31432,
+    "passing mode not allowed",
+    span { loc = "passingMode", message = "a passing mode is allowed only on the type of a parameter" }
+)
+
+err(
+    "variable-needs-type-or-initial-value",
+    31433,
+    "variable needs a type or an initial value",
+    span { loc = "name", message = "a variable needs a type or an initial value" }
+)
+
+--
 -- 39999: waiting to be placed in the right range
 --
 err(

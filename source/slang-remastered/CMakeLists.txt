@@ -429,17 +429,18 @@ if(SLANG_ENABLE_TESTS)
 endif()
 
 # The test `slang-remastered-checker-covers-source-files` runs the dump tool on every
-# `.slang` file under `tests/` and `source/`. It checks that the collection and the
-# validation of declarations finish on the syntax tree of each of those files without a
-# failed assertion, and that the declarations of each file have the properties that
-# `verifyDeclarations` checks. The test ignores every diagnostic, because most of those
-# files are written in the legacy language.
+# `.slang` file under `tests/` and `source/`. It checks that the collection, the
+# validation and the checking of declarations finish on the syntax tree of each of those
+# files without a failed assertion, and that the declarations of each file and the facts
+# about them have the properties that `verifyDeclarations` and `verifyAnalyses` check.
+# The test ignores every diagnostic, because most of those files are written in the
+# legacy language.
 #
 if(SLANG_ENABLE_TESTS)
     add_test(
         NAME slang-remastered-checker-covers-source-files
         COMMAND
-            slang-remastered-dump -check-decls ${slang_SOURCE_DIR}/tests
+            slang-remastered-dump -check-hir ${slang_SOURCE_DIR}/tests
             ${slang_SOURCE_DIR}/source
     )
 endif()

@@ -8,7 +8,7 @@
 // which a test checks the front end against many source files at once. The tool links
 // the front end as a static library, so it runs without a compiler library.
 //
-// The tool has six modes, which the first argument selects:
+// The tool has eight modes, which the first argument selects:
 //
 // - `-tokens <file>` lexes a source file and writes the token dump of
 //   `slang-remastered-token-dump.h` to standard output, and then the diagnostics of the
@@ -23,6 +23,9 @@
 //   collects and validates its declarations, and writes the dump of the binding of the
 //   module, as `slang-remastered-decl-dump.h` describes it, to standard output, and
 //   then the diagnostics of every step to standard error.
+// - `-hir <file>` does what `-decls` does, and checks the declarations between the
+//   validation and the dump. The dump then shows the fact of each analysis with the
+//   declaration that the fact is about.
 // - `-check-lexer <path>...` lexes each file that a path names, and each `.slang` file
 //   that a directory that a path names holds at any depth. It checks that the lexer
 //   reproduces the text of each file: that the token list ends with the
@@ -42,6 +45,11 @@
 //   ignores every diagnostic. A run therefore shows that the collection and the
 //   validation finish on a syntax tree that came from tokens that do not fit the
 //   grammar.
+// - `-check-hir <path>...` does what `-check-decls` does, and then checks the
+//   declarations of each file. It checks in addition that the facts about the
+//   declarations of each file have the properties that `verifyAnalyses` checks. A run
+//   therefore shows that the checker finishes on such declarations, and leaves a fact
+//   for each analysis and each declaration that the analysis is about.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
 // a source manager. The text of a file is the text of the source file that the source
@@ -58,6 +66,7 @@
 //
 
 #include "core/slang-io.h"
+#include "slang-remastered/front-end/checker/slang-remastered-checker.h"
 #include "slang-remastered/front-end/checker/slang-remastered-collection.h"
 #include "slang-remastered/front-end/checker/slang-remastered-validation.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-dump.h"
@@ -323,6 +332,44 @@ static bool checkDeclarationsOfFile(const String& filePath)
     return true;
 }
 
+/// Check the facts about the declarations of the file at `filePath`, for the mode
+/// `-check-hir`. Writes a message to standard error and returns `false` when the tool
+/// cannot read the file, or when the declarations or the facts lack a property that
+/// `verifyDeclarations` or `verifyAnalyses` checks.
+///
+static bool checkAnalysesOfFile(const String& filePath)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(filePath)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
+        return false;
+    }
+
+    // The validation and the checker report to the sink of the file, which nothing
+    // reads: the mode only needs them to finish, and to leave facts that verify.
+    //
+    CompileScope compileScope;
+    const ParsedSourceUnit parsedSourceUnit =
+        parseSourceUnit(file.tokenList, compileScope.arena, &file.sink);
+    const SyntaxTree* tree = &parsedSourceUnit.tree;
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        compileScope.arena);
+    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
+    checkDeclarations(compileScope, moduleBinding, &file.sink);
+
+    StringBuilder problem;
+    if (!verifyDeclarations(moduleBinding, problem) ||
+        !verifyAnalyses(moduleBinding, compileScope.analyses, problem))
+    {
+        fprintf(stderr, "%s: %s\n", filePath.getBuffer(), problem.getBuffer());
+        return false;
+    }
+    return true;
+}
+
 /// Run a mode that checks files on the paths `paths`, with `checkFile` as the check of
 /// one file. Returns the exit code of the tool.
 ///
@@ -417,9 +464,10 @@ static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& option
     return 0;
 }
 
-/// Run the mode `-decls` on the file at `path`. Returns the exit code of the tool.
+/// Run the mode `-decls` on the file at `path`, or the mode `-hir` when
+/// `shouldCheckDeclarations` is `true`. Returns the exit code of the tool.
 ///
-static int dumpDeclarationsOfFile(const String& path)
+static int dumpDeclarationsOfFile(const String& path, bool shouldCheckDeclarations)
 {
     LexedFile file;
     if (SLANG_FAILED(file.readAndLex(path)))
@@ -428,17 +476,26 @@ static int dumpDeclarationsOfFile(const String& path)
         return 1;
     }
 
-    MemoryArena arena(kSyntaxTreeArenaBlockSize);
-    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
+    CompileScope compileScope;
+    const ParsedSourceUnit parsedSourceUnit =
+        parseSourceUnit(file.tokenList, compileScope.arena, &file.sink);
     const SyntaxTree* tree = &parsedSourceUnit.tree;
     const DeclBinding* moduleBinding = collectDeclarations(
         makeConstArrayView(&tree, 1),
         ConstArrayView<const DeclBinding*>(),
-        arena);
+        compileScope.arena);
     validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
 
+    // The mode `-hir` differs from the mode `-decls` in that it checks the declarations,
+    // and writes the fact of each analysis with the declaration that the fact is about.
+    //
     DeclDumpOptions options;
     options.shouldBreakLines = true;
+    if (shouldCheckDeclarations)
+    {
+        checkDeclarations(compileScope, moduleBinding, &file.sink);
+        options.analyses = &compileScope.analyses;
+    }
     StringBuilder dump;
     dumpDeclBinding(moduleBinding, options, dump);
     dump << "\n";
@@ -460,9 +517,11 @@ int main(int argc, char** argv)
     static const char kUsage[] = "usage: slang-remastered-dump -tokens [-trivia] <file>\n"
                                  "       slang-remastered-dump -cst [-every-token] <file>\n"
                                  "       slang-remastered-dump -decls <file>\n"
+                                 "       slang-remastered-dump -hir <file>\n"
                                  "       slang-remastered-dump -check-lexer <path>...\n"
                                  "       slang-remastered-dump -check-parser <path>...\n"
-                                 "       slang-remastered-dump -check-decls <path>...\n";
+                                 "       slang-remastered-dump -check-decls <path>...\n"
+                                 "       slang-remastered-dump -check-hir <path>...\n";
 
     // Each mode takes its name and at least one more argument.
     //
@@ -485,6 +544,8 @@ int main(int argc, char** argv)
         return checkFiles(arguments, checkParserOnFile);
     if (mode == "-check-decls")
         return checkFiles(arguments, checkDeclarationsOfFile);
+    if (mode == "-check-hir")
+        return checkFiles(arguments, checkAnalysesOfFile);
 
     // The mode `-tokens` takes one file, after an optional `-trivia`.
     //
@@ -515,10 +576,12 @@ int main(int argc, char** argv)
             return dumpSyntaxTreeOfFile(arguments[0], options);
     }
 
-    // The mode `-decls` takes one file.
+    // The modes `-decls` and `-hir` each take one file.
     //
     if (mode == "-decls" && arguments.getCount() == 1)
-        return dumpDeclarationsOfFile(arguments[0]);
+        return dumpDeclarationsOfFile(arguments[0], false);
+    if (mode == "-hir" && arguments.getCount() == 1)
+        return dumpDeclarationsOfFile(arguments[0], true);
 
     // When execution reaches this point, the arguments are those of no mode.
     //

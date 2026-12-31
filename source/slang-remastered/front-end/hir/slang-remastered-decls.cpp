@@ -2,10 +2,11 @@
 #include "slang-remastered/front-end/hir/slang-remastered-decls.h"
 
 //
-// This file holds the tables behind `getDeclContentClassInfo` and `findRateInfo`. Text
-// templates generate both from the schema `slang-remastered-decl-defs.lua`, so that a
-// class or a rate that a change adds to the schema has its entry without a change to
-// this file. `../front-end.md` describes text templates.
+// This file holds the tables behind `getDeclContentClassInfo`, `getNameOfAnalysis` and
+// `findRateInfo`. Text templates generate them from the schema
+// `slang-remastered-decl-defs.lua`, so that a class, an analysis or a rate that a change
+// adds to the schema has its entry without a change to this file. `../front-end.md`
+// describes text templates.
 //
 
 namespace SlangRemastered
@@ -28,6 +29,17 @@ namespace
 % -- `Count` when a rate gives a keyword no class.
 % local function getClassOrCount(className)
 %     return "DeclContentClass::" .. (className or "Count")
+% end
+%
+% -- The C++ expression for the bit set of the analyses of `class`.
+% local function getAnalysisBits(class)
+%     local bits = "0"
+%     for _, analysis in ipairs(schema.analyses) do
+%         if class.analyses[analysis.name] then
+%             bits = bits .. " | (1u << uint32_t(Analysis::" .. analysis.name .. "))"
+%         end
+%     end
+%     return bits
 % end
 %
 % -- The initializer of the `RateInfo` of `rate`, which has no name when `rate` is the
@@ -54,7 +66,16 @@ const DeclContentClassInfo kContentClassInfos[] = {
         $(class.hasMemberScope and "true" or "false"),
         $(class.isOverloadable and "true" or "false"),
         $(class.denotesType and "true" or "false"),
+        $(getAnalysisBits(class)),
     },
+% end
+};
+
+/// The name of each analysis, at the index that is the value of the analysis.
+///
+const char* const kAnalysisNames[] = {
+% for _, analysis in ipairs(schema.analyses) do
+    "$(analysis.name)",
 % end
 };
 
@@ -76,6 +97,7 @@ const RateInfo kInfoOfDeclarationsWithoutRate = $(getRateInitializer(schema.with
 // clang-format on
 
 static_assert(SLANG_COUNT_OF(kContentClassInfos) == size_t(DeclContentClass::Count));
+static_assert(SLANG_COUNT_OF(kAnalysisNames) == size_t(Analysis::Count));
 
 } // namespace
 
@@ -93,6 +115,18 @@ bool isSameOrContainedClass(DeclContentClass contentClass, DeclContentClass oute
     const Index firstClass = Index(outerClass);
     const Index lastClass = firstClass + getDeclContentClassInfo(outerClass).containedClassCount;
     return Index(contentClass) >= firstClass && Index(contentClass) <= lastClass;
+}
+
+const char* getNameOfAnalysis(Analysis analysis)
+{
+    SLANG_ASSERT(analysis < Analysis::Count);
+    return kAnalysisNames[Index(analysis)];
+}
+
+bool doesContentClassHaveAnalysis(DeclContentClass contentClass, Analysis analysis)
+{
+    SLANG_ASSERT(analysis < Analysis::Count);
+    return (getDeclContentClassInfo(contentClass).analyses & (1u << uint32_t(analysis))) != 0;
 }
 
 const RateInfo* findRateInfo(UnownedStringSlice name)
@@ -148,6 +182,25 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;
+}
+
+SourceRange getRangeToReport(const DeclBinding* binding)
+{
+    // The name of a declaration is the best single token to point at. The whole
+    // declaration can run over many lines, so for a declaration without a name we point
+    // at its first token after the modifiers, which is its keyword.
+    //
+    const SyntaxTree& tree = *binding->tree;
+    if (binding->nameToken != kNoToken)
+        return getRangeOfToken(tree, binding->nameToken);
+
+    // A generic parameter is the one kind of declaration whose node is not of a class
+    // of declarations, and it has no modifiers before its first token.
+    //
+    const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
+    if (!declaration)
+        return getRangeOfToken(tree, binding->syntaxNode->firstToken);
+    return getRangeOfToken(tree, getFirstTokenAfterModifiers(declaration));
 }
 
 } // namespace SlangRemastered

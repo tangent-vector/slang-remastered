@@ -4,10 +4,11 @@
 ///
 /// This file declares the form in which the remastered front end holds the declarations
 /// of a module: scopes, bindings and contents. `hir.md` describes that form, and defines
-/// the terms *binding*, *content*, *content class*, *leaf content*, *scope* and *rate*.
+/// the terms *binding*, *content*, *content class*, *leaf content*, *scope*, *analysis*
+/// and *rate*.
 ///
-/// The file also declares what a program can ask about the content classes and the
-/// rates of the schema `slang-remastered-decl-defs.lua` while it runs.
+/// The file also declares what a program can ask about the content classes, the
+/// analyses and the rates of the schema `slang-remastered-decl-defs.lua` while it runs.
 ///
 /// Scopes, bindings and contents are plain values in a memory arena. The collection of
 /// declarations, which `../checker/slang-remastered-collection.h` declares, creates
@@ -43,6 +44,34 @@ enum class DeclContentClass : uint8_t
     Count,
 };
 // clang-format on
+
+// clang-format off
+/// An analysis: one kind of fact that checking computes about a declaration.
+///
+/// The enumerators other than `Count` are the analyses, in the order of the schema.
+///
+enum class Analysis : uint8_t
+{
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/hir/slang-remastered-decl-defs.lua")
+% for _, analysis in ipairs(schema.analyses) do
+    $(analysis.name),
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 1
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h.fiddle"
+#endif // FIDDLE END
+
+    /// The number of analyses, which is not itself an analysis.
+    ///
+    Count,
+};
+// clang-format on
+
+/// Get the name of the analysis `analysis`, which must not be `Analysis::Count`. The
+/// result has static storage duration.
+///
+const char* getNameOfAnalysis(Analysis analysis);
 
 /// What the schema states about one content class.
 ///
@@ -88,6 +117,11 @@ struct DeclContentClassInfo
     /// Is a reference to a declaration of the class a type?
     ///
     bool denotesType;
+
+    /// The analyses that compute a fact about a declaration of the class: the bit
+    /// `1 << Index(analysis)` is set for each of them.
+    ///
+    uint32_t analyses;
 };
 
 /// Get what the schema states about the content class `contentClass`.
@@ -100,6 +134,11 @@ const DeclContentClassInfo& getDeclContentClassInfo(DeclContentClass contentClas
 /// Is `contentClass` the class `outerClass`, or a class that `outerClass` contains?
 ///
 bool isSameOrContainedClass(DeclContentClass contentClass, DeclContentClass outerClass);
+
+/// Does the analysis `analysis` compute a fact about a declaration of the class
+/// `contentClass`?
+///
+bool doesContentClassHaveAnalysis(DeclContentClass contentClass, Analysis analysis);
 
 /// What the schema states about the variable declarations that have one rate, or that
 /// have no rate modifier.
@@ -263,5 +302,13 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 /// `binding` must not be null.
 ///
 bool isOverloadable(const DeclBinding* binding);
+
+/// Get the range of the source text at which a diagnostic reports something about the
+/// declaration of `binding` as a whole: the name of the declaration, or its keyword when
+/// it has no name.
+///
+/// `binding` must not be null.
+///
+SourceRange getRangeToReport(const DeclBinding* binding);
 
 } // namespace SlangRemastered

@@ -8,7 +8,7 @@ Of the parts that the front end needs for its task, it holds three:
 
 - [Its lexer](lexer/lexer.md) turns a source unit into the list of its tokens.
 - [Its parser](parser/parser.md) turns the token lists of the source units of a module into [concrete syntax trees](cst/cst.md).
-- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, and validates where each stands and which modifiers it carries.
+- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, and computes the type that each declaration states.
 
 It also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
 No service of the front end uses the lexer, the parser or the checker yet: its unit tests and the dump tool `slang-remastered-dump` call them.
@@ -217,6 +217,6 @@ The three files whose names end in `-names.h` are the [imported-names headers](#
 `lexer/` holds [the lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.
 `cst/` holds [the concrete syntax tree](cst/cst.md), the form in which the front end holds the syntactic structure of a source unit.
 `parser/` holds [the parser](parser/parser.md), which builds the trees of the source units of a module.
-`hir/` holds [the HIR](hir/hir.md), the form in which the front end holds a module that has been checked, which at present is the declarations of the module.
+`hir/` holds [the HIR](hir/hir.md), the form in which the front end holds a module that has been checked, which at present is the declarations of the module, the values that describe them, and the facts that the checker has computed about them.
 `checker/` holds [the checker](checker/checker.md), which creates the HIR from the trees of a module.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

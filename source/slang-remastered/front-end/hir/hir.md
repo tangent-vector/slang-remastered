@@ -1,13 +1,14 @@
 # The HIR
 
 The HIR, for "high-level intermediate representation", is the form in which the [remastered front end](../front-end.md) holds a module once it has been checked.
-At present the HIR has two families of objects:
+At present the HIR has three families of objects:
 
 - [The declarations](#the-shape-of-the-declarations) of a module, as scopes, bindings and contents.
   [The checker](../checker/checker.md) creates them from the [concrete syntax trees](../cst/cst.md) of the source units of the module.
 - [Values](#values): what the front end knows about a program before the program runs, such as a type or a reference to a declaration.
+- [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable.
 
-The HIR does not hold the bases, the requirements, the initial values or the bodies of declarations, and nothing computes a value for a declaration yet.
+The HIR does not hold the bases, the requirements, the initial values or the bodies of declarations.
 
 ## Concepts
 
@@ -137,11 +138,45 @@ The level of a path follows from the content class of the declaration that it re
 
 `appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
 
+## Analyses
+
+The description of facts uses the following terms:
+
+- An _analysis_ computes one kind of fact about a declaration.
+- A _fact_ is the result of one analysis for one declaration.
+  Its _key_ is the analysis and the binding of the declaration.
+  A fact about a generic declaration is stated in terms of the generic parameters of the declaration.
+- An _entry_ is the place of one fact in the analysis tables.
+  An entry is absent until something asks for its fact, running while the analysis computes the fact, and complete from then on.
+  A complete entry never changes.
+- The _compile scope_ of a module is the owner of every object that the compile of the module creates: the memory arena, the table of values, and the analysis tables.
+
+The schema of the content classes lists the analyses, and says which content classes each analysis is about.
+There is one analysis at present:
+
+| Analysis    | Declaration                                  | Fact                                                                    |
+| ----------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `Signature` | A variable of any category, or a property    | The type that the declaration states                                    |
+|             | A function, an entry point, or a constructor | A function type                                                         |
+|             | A type alias                                 | The type that the alias names                                           |
+|             | An enum case                                 | The type of the `enum` declaration that holds the case                  |
+|             | A subscript                                  | The type of the elements, which the subscript states as its result type |
+
+The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
+A function that states no result type has the tuple type without elements as its result type.
+The function type of a member of a type does not hold the instance that the member is called on.
+
+`AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
+A fact about a declaration with an error is still a value, in which the error value stands for each part that the error concerns.
+
+Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
+`verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it.
+
 ## The Schema of the Content Classes
 
 `slang-remastered-decl-defs.lua` is the schema of the declarations.
-It lists the content classes, says which scopes a content of each class holds, whether a declaration of the class is overloadable and whether it declares a type, gives each concrete class a description for diagnostics, and holds the table of rates above.
-[Text templates](../front-end.md#generated-code) generate the enumeration `DeclContentClass` and the tables behind `getDeclContentClassInfo` and `findRateInfo` from it.
+It lists the content classes, says which scopes a content of each class holds, whether a declaration of the class is overloadable and whether it declares a type, gives each concrete class a description for diagnostics, lists the analyses and the classes that each is about, and holds the table of rates above.
+[Text templates](../front-end.md#generated-code) generate the enumerations `DeclContentClass` and `Analysis`, and the tables behind `getDeclContentClassInfo`, `getNameOfAnalysis` and `findRateInfo`, from it.
 
 A change that adds a content class adds a definition to the schema, and then teaches the collection to create a content of the class.
 A change that adds a rate, or a category of variables, edits only the schema, unless the category needs a new content class.
@@ -179,13 +214,21 @@ The tests state the declarations that they expect in that form, and the dump too
 ./build/remastered/Release/bin/slang-remastered-dump -decls file.slang
 ```
 
+Given analysis tables, the dump writes each fact with the declaration that it is about, as in `(Field name:x Signature:{Float})`.
+The mode `-hir` of the dump tool checks the declarations of a file, and shows them with their facts:
+
+```bash
+./build/remastered/Release/bin/slang-remastered-dump -hir file.slang
+```
+
 ## Decomposition and Ownership
 
 Beside this document, the directory holds the following files:
 
-- `slang-remastered-decl-defs.lua` is the schema of the content classes and of the rates.
-- `slang-remastered-decls.h` declares the content classes, the structs `Scope`, `DeclBinding` and `DeclContent`, and what a program can ask about a class or a rate. `slang-remastered-decls.cpp` holds the tables behind those questions.
+- `slang-remastered-decl-defs.lua` is the schema of the content classes, of the analyses and of the rates.
+- `slang-remastered-decls.h` declares the content classes, the analyses, the structs `Scope`, `DeclBinding` and `DeclContent`, and what a program can ask about a class, an analysis or a rate. `slang-remastered-decls.cpp` holds the tables behind those questions.
 - `slang-remastered-decl-dump.h` and `slang-remastered-decl-dump.cpp` hold the dump.
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
 - `slang-remastered-value-defs.lua` is the schema of the node classes of values.
 - `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.
+- `slang-remastered-analyses.h` and `slang-remastered-analyses.cpp` hold the analysis tables, their verifier, and the compile scope.
