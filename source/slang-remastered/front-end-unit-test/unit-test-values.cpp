@@ -1,0 +1,227 @@
+// unit-test-values.cpp
+//
+// This file tests the values of the HIR of the remastered front end, through the
+// `ValueTable` and the functions that `slang-remastered-values.h` declares.
+//
+// The tests build values directly, without a source text, except for the paths, which
+// need the bindings of a module. A check compares the rendering of a value by
+// `appendValue` with a string that it states, or compares the addresses of two values:
+// two values of one table have the same structure exactly when they are one value.
+//
+
+#include "slang-remastered/front-end-unit-test/unit-test-support.h"
+#include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/hir/slang-remastered-values.h"
+#include "unit-test/slang-unit-test.h"
+
+using namespace SlangRemastered;
+using namespace SlangRemasteredUnitTest;
+
+namespace
+{
+
+/// Render `value` as `appendValue` writes it.
+///
+String render(const Value* value)
+{
+    StringBuilder builder;
+    appendValue(builder, value);
+    return builder.produceString();
+}
+
+#define SLANG_CHECK_VALUE(value, expected) \
+    checkEqual(render(value), expected, #value, __FILE__, __LINE__)
+
+/// The size, in bytes, of each block of the memory arena of a test.
+///
+const size_t kArenaBlockSize = 16 * 1024;
+
+} // namespace
+
+// The test `valueTableGivesUniversesAndKinds` checks the values that every table holds
+// from the start: their levels, their classifiers, and that asking for one twice gives
+// one value.
+//
+SLANG_UNIT_TEST(valueTableGivesUniversesAndKinds, NoRenderApi)
+{
+    MemoryArena arena(kArenaBlockSize);
+    ValueTable values(arena);
+
+    // `Universe(n)` has the level `n + 1`, and stores no classifier.
+    //
+    SLANG_CHECK_VALUE(values.getUniverse(0), "Universe(0)");
+    SLANG_CHECK_VALUE(values.getUniverse(2), "Universe(2)");
+    SLANG_CHECK(values.getUniverse(0)->level == 1);
+    SLANG_CHECK(values.getUniverse(2)->level == 3);
+    SLANG_CHECK(values.getUniverse(2) == values.getUniverse(2));
+    SLANG_CHECK(values.getUniverse(2) != values.getUniverse(1));
+    SLANG_CHECK(getStoredClassifier(values.getUniverse(1)) == nullptr);
+
+    // A kind has the level 2, and `Universe(2)` classifies it.
+    //
+    SLANG_CHECK_VALUE(values.getKindOfProperTypes(), "KindOfProperTypes");
+    SLANG_CHECK(values.getKindOfProperTypes()->level == 2);
+    SLANG_CHECK(getStoredClassifier(values.getKindOfProperTypes()) == values.getUniverse(2));
+    SLANG_CHECK(values.getKindOfInterfaces() != values.getKindOfContracts());
+
+    SLANG_CHECK_VALUE(values.getTypeOfModules(), "TypeOfModules");
+    SLANG_CHECK(values.getTypeOfModules()->level == 1);
+    SLANG_CHECK(getStoredClassifier(values.getTypeOfModules()) == values.getUniverse(1));
+
+    // The error value stands in for a value of any level, and has no classifier.
+    //
+    SLANG_CHECK_VALUE(values.getErrorValue(), "<error>");
+    SLANG_CHECK(isValueOfLevel(values.getErrorValue(), 0));
+    SLANG_CHECK(isValueOfLevel(values.getErrorValue(), 2));
+    SLANG_CHECK(!isValueOfLevel(values.getKindOfProperTypes(), 1));
+    SLANG_CHECK(getStoredClassifier(values.getErrorValue()) == nullptr);
+}
+
+// The test `valueTableMakesTypesUnique` checks tuple types and function types: that the
+// same parts give the same value, that different parts give different values, and what
+// the functions that read the parts of a type return.
+//
+SLANG_UNIT_TEST(valueTableMakesTypesUnique, NoRenderApi)
+{
+    MemoryArena arena(kArenaBlockSize);
+    ValueTable values(arena);
+
+    // The tests have no declared types, so they use tuple types as the types of
+    // parameters and of results.
+    //
+    const Value* unit = values.getUnitType();
+    const Value* pairElements[] = {unit, unit};
+    const Value* pair = values.getTupleType(makeConstArrayView(pairElements));
+    SLANG_CHECK_VALUE(unit, "()");
+    SLANG_CHECK_VALUE(pair, "((), ())");
+    SLANG_CHECK(pair == values.getTupleType(makeConstArrayView(pairElements)));
+    SLANG_CHECK(pair != unit);
+    SLANG_CHECK(pair->level == 1);
+    SLANG_CHECK(getStoredClassifier(pair) == values.getKindOfProperTypes());
+    SLANG_CHECK(getElementsOfTupleType(pair).getCount() == 2);
+    SLANG_CHECK(getElementsOfTupleType(unit).getCount() == 0);
+
+    const FuncTypeParamDesc params[] = {
+        {PassingMode::In, pair},
+        {PassingMode::InOut, unit},
+    };
+    const Value* funcType = values.getFuncType(makeConstArrayView(params), pair, nullptr);
+    SLANG_CHECK_VALUE(funcType, "(((), ()), inout ()) -> ((), ())");
+    SLANG_CHECK(funcType == values.getFuncType(makeConstArrayView(params), pair, nullptr));
+    SLANG_CHECK(getResultTypeOfFuncType(funcType) == pair);
+    SLANG_CHECK(getErrorTypeOfFuncType(funcType) == nullptr);
+    SLANG_CHECK(getParamsOfFuncType(funcType).getCount() == 2);
+    SLANG_CHECK(
+        getPassingModeOfFuncTypeParam(getParamsOfFuncType(funcType)[1]) == PassingMode::InOut);
+    SLANG_CHECK(getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]) == pair);
+
+    // A passing mode, a result type and an error type each make a different type.
+    //
+    const FuncTypeParamDesc otherParams[] = {
+        {PassingMode::In, pair},
+        {PassingMode::Out, unit},
+    };
+    SLANG_CHECK(funcType != values.getFuncType(makeConstArrayView(otherParams), pair, nullptr));
+    SLANG_CHECK(funcType != values.getFuncType(makeConstArrayView(params), unit, nullptr));
+
+    const Value* throwingFuncType = values.getFuncType(makeConstArrayView(params), pair, unit);
+    SLANG_CHECK_VALUE(throwingFuncType, "(((), ()), inout ()) throws () -> ((), ())");
+    SLANG_CHECK(throwingFuncType != funcType);
+    SLANG_CHECK(getErrorTypeOfFuncType(throwingFuncType) == unit);
+    SLANG_CHECK(getParamsOfFuncType(throwingFuncType).getCount() == 2);
+
+    // A function type without parameters whose result is the unit type is not the type
+    // that throws the unit type and returns nothing else: the payload tells the two
+    // apart, although their operands are the same.
+    //
+    const ConstArrayView<FuncTypeParamDesc> noParams;
+    SLANG_CHECK(
+        values.getFuncType(noParams, unit, nullptr) != values.getFuncType(noParams, unit, unit));
+}
+
+// The test `valueTableMakesConstantsUnique` checks the four classes of constants.
+//
+SLANG_UNIT_TEST(valueTableMakesConstantsUnique, NoRenderApi)
+{
+    MemoryArena arena(kArenaBlockSize);
+    ValueTable values(arena);
+    const Value* type = values.getUnitType();
+
+    SLANG_CHECK_VALUE(values.getIntValue(type, -7), "-7");
+    SLANG_CHECK_VALUE(values.getBoolValue(type, true), "true");
+    SLANG_CHECK_VALUE(values.getFloatValue(type, 1.5), "1.5");
+    SLANG_CHECK(values.getIntValue(type, 3) == values.getIntValue(type, 3));
+    SLANG_CHECK(values.getIntValue(type, 3) != values.getIntValue(type, 4));
+    SLANG_CHECK(values.getIntValue(type, 1) != values.getBoolValue(type, true));
+    SLANG_CHECK(values.getFloatValue(type, 0.0) != values.getFloatValue(type, -0.0));
+    SLANG_CHECK(values.getIntValue(type, 3)->level == 0);
+    SLANG_CHECK(getStoredClassifier(values.getIntValue(type, 3)) == type);
+
+    // The table keeps a copy of the text of a string, so the text that the caller gave
+    // can change afterward.
+    //
+    char text[] = "abc";
+    const Value* stringValue = values.getStringValue(type, UnownedStringSlice(text, 3));
+    text[0] = 'x';
+    SLANG_CHECK_VALUE(stringValue, "\"abc\"");
+    SLANG_CHECK(stringValue == values.getStringValue(type, UnownedStringSlice("abc")));
+    SLANG_CHECK(stringValue != values.getStringValue(type, UnownedStringSlice("xbc")));
+}
+
+// The test `valueTableMakesPathsUnique` checks the references to declarations: their
+// levels, which follow from the declarations, and their renderings.
+//
+SLANG_UNIT_TEST(valueTableMakesPathsUnique, NoRenderApi)
+{
+    ParsedModule parsed(UnownedStringSlice::fromLiteral(
+        "struct S { let x: Int; struct T {} init() {} } func f() {}"));
+    const SyntaxTree* tree = &parsed.getTree();
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        parsed.arena);
+    ValueTable values(parsed.arena);
+
+    const Scope* moduleScope = moduleBinding->content->memberScope;
+    const DeclBinding* structBinding =
+        findBindingsWithName(*moduleScope, UnownedStringSlice("S"))[0];
+    const DeclBinding* funcBinding = findBindingsWithName(*moduleScope, UnownedStringSlice("f"))[0];
+    const Scope* structScope = structBinding->content->memberScope;
+    const DeclBinding* fieldBinding =
+        findBindingsWithName(*structScope, UnownedStringSlice("x"))[0];
+    const DeclBinding* nestedBinding =
+        findBindingsWithName(*structScope, UnownedStringSlice("T"))[0];
+    const DeclBinding* constructorBinding = structScope->bindings[2];
+
+    // A reference to a struct is a type, and a reference to a function, to a field or
+    // to a module is an ordinary value.
+    //
+    const Value* structRef = values.getDirectDeclRef(structBinding);
+    SLANG_CHECK_VALUE(structRef, "S");
+    SLANG_CHECK(structRef->level == 1);
+    SLANG_CHECK(structRef == values.getDirectDeclRef(structBinding));
+    SLANG_CHECK(getBindingOfPath(structRef) == structBinding);
+    SLANG_CHECK(getBaseOfPath(structRef) == nullptr);
+    SLANG_CHECK(getStoredClassifier(structRef) == nullptr);
+    SLANG_CHECK(values.getDirectDeclRef(funcBinding)->level == 0);
+    SLANG_CHECK(values.getDirectDeclRef(moduleBinding)->level == 0);
+    SLANG_CHECK_VALUE(values.getDirectDeclRef(moduleBinding), "<Module>");
+
+    const Value* fieldRef = values.getStaticMemberRef(structRef, fieldBinding);
+    SLANG_CHECK_VALUE(fieldRef, "S.x");
+    SLANG_CHECK(fieldRef->level == 0);
+    SLANG_CHECK(fieldRef == values.getStaticMemberRef(structRef, fieldBinding));
+    SLANG_CHECK(getBaseOfPath(fieldRef) == structRef);
+    SLANG_CHECK(getBindingOfPath(fieldRef) == fieldBinding);
+
+    const Value* nestedRef = values.getStaticMemberRef(structRef, nestedBinding);
+    SLANG_CHECK_VALUE(nestedRef, "S.T");
+    SLANG_CHECK(nestedRef->level == 1);
+    SLANG_CHECK(nestedRef != fieldRef);
+    SLANG_CHECK_VALUE(values.getStaticMemberRef(structRef, constructorBinding), "S.<Constructor>");
+
+    // A path is a type like any other, so it can be an element of a tuple type.
+    //
+    const Value* elements[] = {structRef, nestedRef};
+    SLANG_CHECK_VALUE(values.getTupleType(makeConstArrayView(elements)), "(S, S.T)");
+}

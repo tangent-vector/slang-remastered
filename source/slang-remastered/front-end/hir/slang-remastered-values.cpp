@@ -1,0 +1,603 @@
+// slang-remastered-values.cpp
+#include "slang-remastered/front-end/hir/slang-remastered-values.h"
+
+#include <string.h>
+
+//
+// # Values
+//
+// This file implements the values of the HIR, which `hir.md` describes. It has four
+// parts:
+//
+// - The table of the node classes, which a text template generates from the schema
+//   `slang-remastered-value-defs.lua`
+// - The functions that read the parts of a value
+// - The `ValueTable`, which makes values unique
+// - The printer of a value
+//
+// Every value comes into being in one function, `ValueTable::getUniqueValue`. The
+// function computes the level of the value, checks what every value has to satisfy,
+// and looks for an existing value of the same structure before it creates one. The
+// functions of the table that get a value of one class only put its operands and its
+// payload into the encoding of that class.
+//
+
+namespace SlangRemastered
+{
+
+namespace
+{
+
+// clang-format off
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/hir/slang-remastered-value-defs.lua")
+%
+% -- The name of the enumerator for `word`, a word of the schema that begins with a
+% -- lower-case letter.
+% local function getEnumeratorName(word)
+%     return word:sub(1, 1):upper() .. word:sub(2)
+% end
+
+/// The `ValueClassInfo` of each class, at the index that is the value of the class.
+///
+const ValueClassInfo kValueClassInfos[] = {
+% for _, class in ipairs(schema.classes) do
+%     local hasComputedLevel = class.level == "computed"
+%     local level = "0"
+%     if class.level == "any" then
+%         level = "kAnyValueLevel"
+%     elseif math.type(class.level) == "integer" then
+%         level = tostring(class.level)
+%     end
+    {
+        "$(class.name)",
+        $(class.isAbstract and "true" or "false"),
+        $(class.containedClassCount),
+        ValueClassifierSource::$(getEnumeratorName(class.classifier or "none")),
+        ValuePayloadKind::$(getEnumeratorName(class.payload or "none")),
+        $(hasComputedLevel and "true" or "false"),
+        $(level),
+    },
+% end
+};
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/hir/slang-remastered-values.cpp.fiddle"
+#endif // FIDDLE END
+// clang-format on
+
+static_assert(SLANG_COUNT_OF(kValueClassInfos) == size_t(ValueClass::Count));
+
+/// The flag of the payload of a `FuncType` that says that the function throws errors,
+/// so that the operand after the result type is the type of those errors.
+///
+const uint64_t kFuncTypeThrowsFlag = 1;
+
+} // namespace
+
+//
+// ## Node Classes
+//
+
+const ValueClassInfo& getValueClassInfo(ValueClass valueClass)
+{
+    SLANG_ASSERT(valueClass < ValueClass::Count);
+    return kValueClassInfos[Index(valueClass)];
+}
+
+bool isSameOrContainedClass(ValueClass valueClass, ValueClass outerClass)
+{
+    // A class and the classes that it contains have consecutive values, which begin
+    // with the value of the class.
+    //
+    const Index firstClass = Index(outerClass);
+    const Index lastClass = firstClass + getValueClassInfo(outerClass).containedClassCount;
+    return Index(valueClass) >= firstClass && Index(valueClass) <= lastClass;
+}
+
+const char* getKeywordOfPassingMode(PassingMode passingMode)
+{
+    switch (passingMode)
+    {
+    case PassingMode::In:
+        return "in";
+    case PassingMode::Out:
+        return "out";
+    case PassingMode::InOut:
+        return "inout";
+    case PassingMode::Ref:
+        return "ref";
+    case PassingMode::Borrow:
+        return "borrow";
+    }
+    SLANG_UNEXPECTED("a value that is not a passing mode");
+}
+
+//
+// ## The Parts of a Value
+//
+
+const Value* getStoredClassifier(const Value* value)
+{
+    const ValueClassInfo& classInfo = getValueClassInfo(value->valueClass);
+    if (classInfo.classifierSource != ValueClassifierSource::Stored)
+        return nullptr;
+    return value->operands[0];
+}
+
+ConstArrayView<const Value*> getOperandsAfterClassifier(const Value* value)
+{
+    const ConstArrayView<const Value*> operands = value->operands;
+    if (!getStoredClassifier(value))
+        return operands;
+    return makeConstArrayView(operands.getBuffer() + 1, operands.getCount() - 1);
+}
+
+const Value* getResultTypeOfFuncType(const Value* funcType)
+{
+    SLANG_ASSERT(funcType->valueClass == ValueClass::FuncType);
+    return getOperandsAfterClassifier(funcType)[0];
+}
+
+const Value* getErrorTypeOfFuncType(const Value* funcType)
+{
+    SLANG_ASSERT(funcType->valueClass == ValueClass::FuncType);
+    if ((funcType->payload.bits & kFuncTypeThrowsFlag) == 0)
+        return nullptr;
+    return getOperandsAfterClassifier(funcType)[1];
+}
+
+ConstArrayView<const Value*> getParamsOfFuncType(const Value* funcType)
+{
+    // The parameters follow the result type, and the error type when there is one.
+    //
+    SLANG_ASSERT(funcType->valueClass == ValueClass::FuncType);
+    const ConstArrayView<const Value*> operands = getOperandsAfterClassifier(funcType);
+    const Index firstParam = getErrorTypeOfFuncType(funcType) ? 2 : 1;
+    return makeConstArrayView(operands.getBuffer() + firstParam, operands.getCount() - firstParam);
+}
+
+PassingMode getPassingModeOfFuncTypeParam(const Value* param)
+{
+    SLANG_ASSERT(param->valueClass == ValueClass::FuncTypeParam);
+    return PassingMode(param->payload.bits);
+}
+
+const Value* getTypeOfFuncTypeParam(const Value* param)
+{
+    SLANG_ASSERT(param->valueClass == ValueClass::FuncTypeParam);
+    return param->operands[0];
+}
+
+ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType)
+{
+    SLANG_ASSERT(tupleType->valueClass == ValueClass::TupleType);
+    return getOperandsAfterClassifier(tupleType);
+}
+
+const DeclBinding* getBindingOfPath(const Value* path)
+{
+    SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
+    return path->payload.binding;
+}
+
+const Value* getBaseOfPath(const Value* path)
+{
+    SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
+    if (path->valueClass == ValueClass::DirectDeclRef)
+        return nullptr;
+    return path->operands[0];
+}
+
+//
+// ## The Table
+//
+
+bool ValueTable::Key::operator==(const Key& other) const
+{
+    // Two values have the same structure when they agree in their class, in their
+    // operands, and in their payload. The operands are unique values themselves, so
+    // they are the same exactly when their addresses are.
+    //
+    const Value* first = value;
+    const Value* second = other.value;
+    if (first->valueClass != second->valueClass)
+        return false;
+    if (first->operands.getCount() != second->operands.getCount())
+        return false;
+    for (Index i = 0; i < first->operands.getCount(); i++)
+    {
+        if (first->operands[i] != second->operands[i])
+            return false;
+    }
+    return first->payload.binding == second->payload.binding &&
+           first->payload.bits == second->payload.bits &&
+           first->payload.text == second->payload.text;
+}
+
+HashCode64 ValueTable::Key::getHashCode() const
+{
+    HashCode64 hash = HashCode64(value->valueClass);
+    for (const Value* operand : value->operands)
+        hash = combineHash(hash, HashCode64(uintptr_t(operand)));
+    hash = combineHash(hash, HashCode64(uintptr_t(value->payload.binding)));
+    hash = combineHash(hash, HashCode64(value->payload.bits));
+    hash = combineHash(hash, HashCode64(value->payload.text.getHashCode()));
+    return hash;
+}
+
+ValueTable::ValueTable(MemoryArena& arena)
+    : m_arena(arena)
+{
+    // The values that have no operand of their own exist from the start, so that a
+    // client reads them without a search. A kind is a value of level 2, which
+    // `Universe(2)` classifies, and `TypeOfModules` is a type, which `Universe(1)`
+    // classifies.
+    //
+    const ConstArrayView<const Value*> noOperands;
+    m_universeOfValues = getUniqueValue(ValueClass::UniverseOfValues, noOperands, ValuePayload());
+    m_errorValue = getUniqueValue(ValueClass::ErrorValue, noOperands, ValuePayload());
+
+    const Value* universeOfKinds = getUniverse(2);
+    const ConstArrayView<const Value*> operandsOfKind = makeConstArrayView(&universeOfKinds, 1);
+    m_kindOfProperTypes =
+        getUniqueValue(ValueClass::KindOfProperTypes, operandsOfKind, ValuePayload());
+    m_kindOfPropositions =
+        getUniqueValue(ValueClass::KindOfPropositions, operandsOfKind, ValuePayload());
+    m_kindOfInterfaces =
+        getUniqueValue(ValueClass::KindOfInterfaces, operandsOfKind, ValuePayload());
+    m_kindOfContracts = getUniqueValue(ValueClass::KindOfContracts, operandsOfKind, ValuePayload());
+
+    const Value* universeOfTypes = getUniverse(1);
+    m_typeOfModules = getUniqueValue(
+        ValueClass::TypeOfModules,
+        makeConstArrayView(&universeOfTypes, 1),
+        ValuePayload());
+    m_unitType = getTupleType(ConstArrayView<const Value*>());
+}
+
+/// Get the level of a value of the class `valueClass` with the operands `operands` and
+/// the payload `payload`.
+///
+static ValueLevel getLevelOfValue(
+    ValueClass valueClass,
+    ConstArrayView<const Value*> operands,
+    const ValuePayload& payload)
+{
+    const ValueClassInfo& classInfo = getValueClassInfo(valueClass);
+    if (!classInfo.hasComputedLevel)
+        return classInfo.level;
+
+    switch (valueClass)
+    {
+    // `Universe(n + 1)` classifies the values of level `n + 1`, of which `Universe(n)`
+    // is one, so each universe lies one level above the one before it.
+    //
+    case ValueClass::SuccessorUniverse:
+        return ValueLevel(operands[0]->level + 1);
+
+    // A path is a type when the declaration that it reaches declares a type, and an
+    // ordinary value otherwise.
+    //
+    case ValueClass::DirectDeclRef:
+    case ValueClass::StaticMemberRef:
+        {
+            const DeclContentClass contentClass = getLeafContent(payload.binding)->contentClass;
+            return getDeclContentClassInfo(contentClass).denotesType ? 1 : 0;
+        }
+
+    default:
+        SLANG_UNEXPECTED("a node class whose level the schema gives");
+    }
+}
+
+/// Get the value of the class `valueClass` with the operands `operands` and the payload
+/// `payload`.
+///
+/// `operands` holds the classifier of the value first, when the class stores its
+/// classifier. Neither `operands` nor the text of `payload` need outlive the call.
+///
+const Value* ValueTable::getUniqueValue(
+    ValueClass valueClass,
+    ConstArrayView<const Value*> operands,
+    const ValuePayload& payload)
+{
+    const ValueClassInfo& classInfo = getValueClassInfo(valueClass);
+    SLANG_ASSERT(!classInfo.isAbstract);
+
+    Value candidate;
+    candidate.valueClass = valueClass;
+    candidate.level = getLevelOfValue(valueClass, operands, payload);
+    candidate.operands = operands;
+    candidate.payload = payload;
+
+    // The classifier of a value lies one level above the value. The error value can
+    // stand in for a classifier that the checker could not work out.
+    //
+    if (classInfo.classifierSource == ValueClassifierSource::Stored)
+    {
+        SLANG_ASSERT(operands.getCount() >= 1);
+        SLANG_ASSERT(isValueOfLevel(operands[0], ValueLevel(candidate.level + 1)));
+    }
+
+    // A value with this structure may exist already, and then it is the result.
+    //
+    if (const Value** existingValue = m_values.tryGetValue(Key{&candidate}))
+        return *existingValue;
+
+    // Otherwise the candidate becomes a value of the table. Its operands and its text
+    // belong to the caller, so the value gets copies that live as long as it does.
+    //
+    Value* value = new (m_arena.allocateAligned(sizeof(Value), alignof(Value))) Value(candidate);
+    if (operands.getCount() != 0)
+    {
+        value->operands = makeConstArrayView(
+            m_arena.allocateAndCopyArray(operands.getBuffer(), size_t(operands.getCount())),
+            operands.getCount());
+    }
+    if (payload.text.getLength() != 0)
+    {
+        const char* text =
+            m_arena.allocateAndCopyArray(payload.text.begin(), size_t(payload.text.getLength()));
+        value->payload.text = UnownedStringSlice(text, size_t(payload.text.getLength()));
+    }
+    m_values.add(Key{value}, value);
+    return value;
+}
+
+const Value* ValueTable::getUniverse(ValueLevel level)
+{
+    // `Universe(0)` is a value of its own class, and each further universe is the
+    // successor of the one below it.
+    //
+    SLANG_ASSERT(level >= 0);
+    const Value* universe = m_universeOfValues;
+    for (ValueLevel i = 0; i < level; i++)
+    {
+        universe = getUniqueValue(
+            ValueClass::SuccessorUniverse,
+            makeConstArrayView(&universe, 1),
+            ValuePayload());
+    }
+    return universe;
+}
+
+const Value* ValueTable::getFuncType(
+    ConstArrayView<FuncTypeParamDesc> params,
+    const Value* resultType,
+    const Value* errorType)
+{
+    // The operands of a function type are its classifier, its result type, its error
+    // type when it has one, and one `FuncTypeParam` for each parameter.
+    //
+    List<const Value*> operands;
+    operands.add(m_kindOfProperTypes);
+
+    SLANG_ASSERT(isValueOfLevel(resultType, 1));
+    operands.add(resultType);
+
+    ValuePayload payload;
+    if (errorType)
+    {
+        SLANG_ASSERT(isValueOfLevel(errorType, 1));
+        operands.add(errorType);
+        payload.bits = kFuncTypeThrowsFlag;
+    }
+
+    for (const FuncTypeParamDesc& param : params)
+    {
+        SLANG_ASSERT(isValueOfLevel(param.type, 1));
+        ValuePayload payloadOfParam;
+        payloadOfParam.bits = uint64_t(param.passingMode);
+        operands.add(getUniqueValue(
+            ValueClass::FuncTypeParam,
+            makeConstArrayView(&param.type, 1),
+            payloadOfParam));
+    }
+    return getUniqueValue(
+        ValueClass::FuncType,
+        makeConstArrayView(operands.getBuffer(), operands.getCount()),
+        payload);
+}
+
+const Value* ValueTable::getTupleType(ConstArrayView<const Value*> elementTypes)
+{
+    List<const Value*> operands;
+    operands.add(m_kindOfProperTypes);
+    for (const Value* elementType : elementTypes)
+    {
+        SLANG_ASSERT(isValueOfLevel(elementType, 1));
+        operands.add(elementType);
+    }
+    return getUniqueValue(
+        ValueClass::TupleType,
+        makeConstArrayView(operands.getBuffer(), operands.getCount()),
+        ValuePayload());
+}
+
+const Value* ValueTable::getDirectDeclRef(const DeclBinding* binding)
+{
+    ValuePayload payload;
+    payload.binding = binding;
+    return getUniqueValue(ValueClass::DirectDeclRef, ConstArrayView<const Value*>(), payload);
+}
+
+const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding* member)
+{
+    SLANG_ASSERT(isValueOfClass(base, ValueClass::Path));
+    ValuePayload payload;
+    payload.binding = member;
+    return getUniqueValue(ValueClass::StaticMemberRef, makeConstArrayView(&base, 1), payload);
+}
+
+/// Get the constant of the class `valueClass` and of the type `type`, with the payload
+/// `payload`.
+///
+const Value* ValueTable::getConstant(
+    ValueClass valueClass,
+    const Value* type,
+    const ValuePayload& payload)
+{
+    return getUniqueValue(valueClass, makeConstArrayView(&type, 1), payload);
+}
+
+const Value* ValueTable::getIntValue(const Value* type, int64_t value)
+{
+    ValuePayload payload;
+    payload.bits = uint64_t(value);
+    return getConstant(ValueClass::IntValue, type, payload);
+}
+
+const Value* ValueTable::getFloatValue(const Value* type, double value)
+{
+    // The payload holds the bits of the number, so two constants are one value exactly
+    // when their numbers have the same bits. A positive and a negative zero are
+    // therefore two values.
+    //
+    ValuePayload payload;
+    static_assert(sizeof(value) == sizeof(payload.bits));
+    memcpy(&payload.bits, &value, sizeof(value));
+    return getConstant(ValueClass::FloatValue, type, payload);
+}
+
+const Value* ValueTable::getBoolValue(const Value* type, bool value)
+{
+    ValuePayload payload;
+    payload.bits = value ? 1 : 0;
+    return getConstant(ValueClass::BoolValue, type, payload);
+}
+
+const Value* ValueTable::getStringValue(const Value* type, UnownedStringSlice text)
+{
+    ValuePayload payload;
+    payload.text = text;
+    return getConstant(ValueClass::StringValue, type, payload);
+}
+
+//
+// ## The Printer
+//
+
+/// Append the name of the declaration of `binding`, or the name of its content class
+/// between angle brackets when the declaration has no name.
+///
+static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* binding)
+{
+    if (binding->name.getLength() != 0)
+    {
+        builder << binding->name;
+        return;
+    }
+    const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
+    builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
+}
+
+void appendValue(StringBuilder& builder, const Value* value)
+{
+    switch (value->valueClass)
+    {
+    // `Universe(n)` has the level `n + 1`.
+    //
+    case ValueClass::UniverseOfValues:
+    case ValueClass::SuccessorUniverse:
+        builder << "Universe(" << Index(value->level - 1) << ")";
+        return;
+
+    // A classifier without operands has no form in the source text, so it is written
+    // as the name of its class.
+    //
+    case ValueClass::KindOfProperTypes:
+    case ValueClass::KindOfPropositions:
+    case ValueClass::KindOfInterfaces:
+    case ValueClass::KindOfContracts:
+    case ValueClass::TypeOfModules:
+        builder << getValueClassInfo(value->valueClass).name;
+        return;
+
+    case ValueClass::FuncType:
+        {
+            builder << "(";
+            const ConstArrayView<const Value*> params = getParamsOfFuncType(value);
+            for (Index i = 0; i < params.getCount(); i++)
+            {
+                if (i != 0)
+                    builder << ", ";
+                appendValue(builder, params[i]);
+            }
+            builder << ")";
+            if (const Value* errorType = getErrorTypeOfFuncType(value))
+            {
+                builder << " throws ";
+                appendValue(builder, errorType);
+            }
+            builder << " -> ";
+            appendValue(builder, getResultTypeOfFuncType(value));
+            return;
+        }
+
+    // A parameter that states no passing mode in the source text has the mode `in`, so
+    // the printer leaves that mode out as well.
+    //
+    case ValueClass::FuncTypeParam:
+        {
+            const PassingMode passingMode = getPassingModeOfFuncTypeParam(value);
+            if (passingMode != PassingMode::In)
+                builder << getKeywordOfPassingMode(passingMode) << " ";
+            appendValue(builder, getTypeOfFuncTypeParam(value));
+            return;
+        }
+
+    case ValueClass::TupleType:
+        {
+            builder << "(";
+            const ConstArrayView<const Value*> elements = getElementsOfTupleType(value);
+            for (Index i = 0; i < elements.getCount(); i++)
+            {
+                if (i != 0)
+                    builder << ", ";
+                appendValue(builder, elements[i]);
+            }
+            builder << ")";
+            return;
+        }
+
+    case ValueClass::DirectDeclRef:
+        appendNameOfBinding(builder, getBindingOfPath(value));
+        return;
+
+    case ValueClass::StaticMemberRef:
+        appendValue(builder, getBaseOfPath(value));
+        builder << ".";
+        appendNameOfBinding(builder, getBindingOfPath(value));
+        return;
+
+    case ValueClass::IntValue:
+        builder << int64_t(value->payload.bits);
+        return;
+
+    case ValueClass::FloatValue:
+        {
+            double number;
+            memcpy(&number, &value->payload.bits, sizeof(number));
+            builder << number;
+            return;
+        }
+
+    case ValueClass::BoolValue:
+        builder << (value->payload.bits != 0 ? "true" : "false");
+        return;
+
+    case ValueClass::StringValue:
+        builder << "\"" << value->payload.text << "\"";
+        return;
+
+    case ValueClass::ErrorValue:
+        builder << "<error>";
+        return;
+
+    default:
+        SLANG_UNEXPECTED("a node class that is not a concrete class of values");
+    }
+}
+
+} // namespace SlangRemastered

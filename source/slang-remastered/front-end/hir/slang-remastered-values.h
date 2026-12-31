@@ -1,0 +1,415 @@
+// slang-remastered-values.h
+#pragma once
+
+///
+/// This file declares the values of the HIR: what the remastered front end knows about
+/// a program before the program runs, such as a type, a reference to a declaration, or
+/// a constant. `hir.md` describes values, and defines the terms *value*, *node class*,
+/// *classifier*, *level*, *operand*, *payload* and *path*.
+///
+/// A value is a plain struct in a memory arena, and nothing changes one once it exists.
+/// Values are unique: a `ValueTable` holds every value of one compile, and gives the
+/// same value for the same structure, so two values are the same structure exactly
+/// when their addresses are equal.
+///
+
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h"
+
+namespace SlangRemastered
+{
+
+// clang-format off
+/// A node class of a value.
+///
+/// The enumerators other than `Count` are the node classes, abstract classes included.
+/// The value of a class is directly followed by the values of the classes that it
+/// contains. A client cannot rely on anything else about the value of a class.
+///
+enum class ValueClass : uint8_t
+{
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/hir/slang-remastered-value-defs.lua")
+% for _, class in ipairs(schema.classes) do
+    $(class.name),
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/hir/slang-remastered-values.h.fiddle"
+#endif // FIDDLE END
+
+    /// The number of node classes, which is not itself a class.
+    ///
+    Count,
+};
+// clang-format on
+
+/// Where the classifier of a value of one node class comes from.
+///
+enum class ValueClassifierSource : uint8_t
+{
+    /// The classifier is the first operand of the value.
+    ///
+    Stored,
+
+    /// The checker computes the classifier on request, from the value.
+    ///
+    Derived,
+
+    /// A value of the class has no classifier.
+    ///
+    None,
+};
+
+/// What a value of one node class holds beside its operands.
+///
+enum class ValuePayloadKind : uint8_t
+{
+    None,
+
+    /// A binding, in `ValuePayload::binding`.
+    ///
+    Binding,
+
+    /// A signed integer, in `ValuePayload::bits`.
+    ///
+    Integer,
+
+    /// The bits of a `double`, in `ValuePayload::bits`.
+    ///
+    Float,
+
+    /// 0 or 1, in `ValuePayload::bits`.
+    ///
+    Boolean,
+
+    /// A text, in `ValuePayload::text`.
+    ///
+    String,
+
+    /// A `PassingMode`, in `ValuePayload::bits`.
+    ///
+    PassingMode,
+
+    /// A set of flags whose meaning the class gives, in `ValuePayload::bits`.
+    ///
+    Flags,
+};
+
+/// The level of a value: 0 for an ordinary value, 1 for a type, 2 for a kind, and so on.
+///
+using ValueLevel = int8_t;
+
+/// The level of the error value, which stands in for a value of any level.
+///
+constexpr ValueLevel kAnyValueLevel = -1;
+
+/// What the schema states about one node class of values.
+///
+struct ValueClassInfo
+{
+    /// The name of the class.
+    ///
+    const char* name;
+
+    /// Is the class abstract? No value has an abstract class as its class.
+    ///
+    bool isAbstract;
+
+    /// The number of classes that the class contains, without the class itself.
+    ///
+    uint8_t containedClassCount;
+
+    /// Where the classifier of a value of the class comes from.
+    ///
+    ValueClassifierSource classifierSource;
+
+    /// What a value of the class holds beside its operands.
+    ///
+    ValuePayloadKind payloadKind;
+
+    /// Does the level of a value of the class depend on its operands or its payload?
+    ///
+    bool hasComputedLevel;
+
+    /// The level of every value of the class, when `hasComputedLevel` is `false`. It is
+    /// `kAnyValueLevel` for the class of the error value.
+    ///
+    ValueLevel level;
+};
+
+/// Get what the schema states about the node class `valueClass`.
+///
+/// `valueClass` must be a node class, and not `ValueClass::Count`. The result has static
+/// storage duration.
+///
+const ValueClassInfo& getValueClassInfo(ValueClass valueClass);
+
+/// Is `valueClass` the class `outerClass`, or a class that `outerClass` contains?
+///
+bool isSameOrContainedClass(ValueClass valueClass, ValueClass outerClass);
+
+/// The way in which a call passes an argument to a parameter.
+///
+enum class PassingMode : uint8_t
+{
+    In,
+    Out,
+    InOut,
+    Ref,
+    Borrow,
+};
+
+/// Get the keyword that states the passing mode `passingMode` in the source text.
+///
+const char* getKeywordOfPassingMode(PassingMode passingMode);
+
+/// What a value holds beside its operands. `ValuePayloadKind` says which member a value
+/// of each node class uses, and the other members are at their defaults.
+///
+struct ValuePayload
+{
+    const DeclBinding* binding = nullptr;
+    uint64_t bits = 0;
+    UnownedStringSlice text;
+};
+
+/// A value.
+///
+struct Value
+{
+    /// The node class of the value, which is a concrete class.
+    ///
+    ValueClass valueClass = ValueClass::Count;
+
+    /// The level of the value, or `kAnyValueLevel` for the error value.
+    ///
+    ValueLevel level = 0;
+
+    /// The operands of the value. The first is the classifier of the value when the
+    /// class of the value stores its classifier.
+    ///
+    ConstArrayView<const Value*> operands;
+
+    /// What the value holds beside its operands.
+    ///
+    ValuePayload payload;
+};
+
+/// Is `value` a value of the node class `valueClass`, or of a class that it contains?
+///
+/// `value` must not be null.
+///
+inline bool isValueOfClass(const Value* value, ValueClass valueClass)
+{
+    return isSameOrContainedClass(value->valueClass, valueClass);
+}
+
+/// Get the classifier that `value` stores, or null when the class of `value` does not
+/// store its classifier.
+///
+const Value* getStoredClassifier(const Value* value);
+
+/// Get the operands of `value` other than a classifier that it stores.
+///
+ConstArrayView<const Value*> getOperandsAfterClassifier(const Value* value);
+
+/// Does `value` stand in for a value of the level `level`: is that its level, or is it
+/// the error value?
+///
+inline bool isValueOfLevel(const Value* value, ValueLevel level)
+{
+    return value->level == level || value->level == kAnyValueLevel;
+}
+
+//
+// The functions below read the parts of a value of one node class. Each requires a
+// value of the class that its name gives.
+//
+
+/// Get the result type of the function type `funcType`.
+///
+const Value* getResultTypeOfFuncType(const Value* funcType);
+
+/// Get the type of the errors that a function of the type `funcType` throws, or null
+/// when such a function throws nothing.
+///
+const Value* getErrorTypeOfFuncType(const Value* funcType);
+
+/// Get the parameters of the function type `funcType`, each a `FuncTypeParam`.
+///
+ConstArrayView<const Value*> getParamsOfFuncType(const Value* funcType);
+
+/// Get the passing mode of `param`, a `FuncTypeParam`.
+///
+PassingMode getPassingModeOfFuncTypeParam(const Value* param);
+
+/// Get the type of `param`, a `FuncTypeParam`.
+///
+const Value* getTypeOfFuncTypeParam(const Value* param);
+
+/// Get the element types of the tuple type `tupleType`.
+///
+ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType);
+
+/// Get the binding of the declaration that the path `path` refers to.
+///
+const DeclBinding* getBindingOfPath(const Value* path);
+
+/// Get the path to the container of the declaration that `path` refers to, or null when
+/// `path` is a `DirectDeclRef`.
+///
+const Value* getBaseOfPath(const Value* path);
+
+/// One parameter of a function type that a client asks a `ValueTable` for.
+///
+struct FuncTypeParamDesc
+{
+    PassingMode passingMode = PassingMode::In;
+    const Value* type = nullptr;
+};
+
+/// The table that holds the values of one compile, and makes them unique.
+///
+/// Each function that gets a value returns the one value of the table with that
+/// structure, and creates it when the table does not hold it yet. Every value that a
+/// function takes must be a value of the same table. A value is valid for as long as
+/// the memory arena of the table exists.
+///
+class ValueTable
+{
+public:
+    /// Create a table that allocates its values from `arena`.
+    ///
+    explicit ValueTable(MemoryArena& arena);
+
+    //
+    // Universes and kinds
+    //
+
+    /// Get `Universe(level)`, the classifier of every value of the level `level`.
+    /// `level` must not be negative.
+    ///
+    const Value* getUniverse(ValueLevel level);
+
+    const Value* getKindOfProperTypes() const { return m_kindOfProperTypes; }
+    const Value* getKindOfPropositions() const { return m_kindOfPropositions; }
+    const Value* getKindOfInterfaces() const { return m_kindOfInterfaces; }
+    const Value* getKindOfContracts() const { return m_kindOfContracts; }
+
+    //
+    // Other classifiers
+    //
+
+    const Value* getTypeOfModules() const { return m_typeOfModules; }
+
+    /// Get the type of a function with the parameters `params`, the result type
+    /// `resultType`, and the type `errorType` of the errors that it throws, which is
+    /// null for a function that throws nothing.
+    ///
+    /// Each type must be a proper type or the error value, as far as its level shows.
+    ///
+    const Value* getFuncType(
+        ConstArrayView<FuncTypeParamDesc> params,
+        const Value* resultType,
+        const Value* errorType);
+
+    /// Get the type of a tuple with the element types `elementTypes`. The tuple type
+    /// without elements is the type of a function that returns nothing.
+    ///
+    const Value* getTupleType(ConstArrayView<const Value*> elementTypes);
+
+    /// Get the tuple type without elements.
+    ///
+    const Value* getUnitType() const { return m_unitType; }
+
+    //
+    // Paths
+    //
+
+    /// Get the direct reference to the declaration of `binding`.
+    ///
+    const Value* getDirectDeclRef(const DeclBinding* binding);
+
+    /// Get the reference to the declaration of `member` as a member of the container
+    /// that the path `base` refers to. `member` must be a binding of a scope of the
+    /// declaration that `base` reaches.
+    ///
+    const Value* getStaticMemberRef(const Value* base, const DeclBinding* member);
+
+    //
+    // Constants
+    //
+
+    /// Get the constant of the type `type` with the given value. `text` need not outlive
+    /// the call.
+    ///
+    const Value* getIntValue(const Value* type, int64_t value);
+    const Value* getFloatValue(const Value* type, double value);
+    const Value* getBoolValue(const Value* type, bool value);
+    const Value* getStringValue(const Value* type, UnownedStringSlice text);
+
+    //
+    // Values that only the checker uses
+    //
+
+    /// Get the error value, which stands for something that the checker has already
+    /// reported.
+    ///
+    const Value* getErrorValue() const { return m_errorValue; }
+
+private:
+    /// A value as the key of the table: two keys are equal when their values have the
+    /// same structure.
+    ///
+    struct Key
+    {
+        const Value* value;
+        bool operator==(const Key& other) const;
+        HashCode64 getHashCode() const;
+    };
+
+    const Value* getUniqueValue(
+        ValueClass valueClass,
+        ConstArrayView<const Value*> operands,
+        const ValuePayload& payload);
+    const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
+
+    MemoryArena& m_arena;
+    Dictionary<Key, const Value*> m_values;
+
+    //
+    // The values without operands that every compile needs, which the constructor
+    // creates.
+    //
+
+    const Value* m_universeOfValues = nullptr;
+    const Value* m_kindOfProperTypes = nullptr;
+    const Value* m_kindOfPropositions = nullptr;
+    const Value* m_kindOfInterfaces = nullptr;
+    const Value* m_kindOfContracts = nullptr;
+    const Value* m_typeOfModules = nullptr;
+    const Value* m_unitType = nullptr;
+    const Value* m_errorValue = nullptr;
+};
+
+/// Append `value` to `builder`, in a form for a person to read.
+///
+/// The form follows the source text where the source text has a form:
+///
+/// - A universe is written as `Universe(n)`, and a kind and `TypeOfModules` as the name
+///   of its node class.
+/// - A function type is written as its parameter types between parentheses, `->`, and
+///   its result type, as in `(Int, inout Float) -> Bool`, with `throws` and the error
+///   type between the parentheses and the arrow when it has one. A parameter type has
+///   its passing mode before it unless the mode is `in`.
+/// - A tuple type is written as its element types between parentheses.
+/// - A path is written as the names of the declarations on it, with a `.` between two,
+///   and a declaration without a name as the name of its content class between angle
+///   brackets.
+/// - A constant is written as a literal, and the error value as `<error>`.
+///
+/// `value` must not be null.
+///
+void appendValue(StringBuilder& builder, const Value* value);
+
+} // namespace SlangRemastered

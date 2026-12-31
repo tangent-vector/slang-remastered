@@ -84,6 +84,10 @@ struct DeclContentClassInfo
     /// can?
     ///
     bool isOverloadable;
+
+    /// Is a reference to a declaration of the class a type?
+    ///
+    bool denotesType;
 };
 
 /// Get what the schema states about the content class `contentClass`.

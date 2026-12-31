@@ -1,9 +1,13 @@
 # The HIR
 
 The HIR, for "high-level intermediate representation", is the form in which the [remastered front end](../front-end.md) holds a module once it has been checked.
-At present the HIR holds one thing: the declarations of a module, as scopes, bindings and contents.
-[The checker](../checker/checker.md) creates them from the [concrete syntax trees](../cst/cst.md) of the source units of the module.
-The HIR does not hold the types, the bases, the requirements, the initial values or the bodies of declarations.
+At present the HIR has two families of objects:
+
+- [The declarations](#the-shape-of-the-declarations) of a module, as scopes, bindings and contents.
+  [The checker](../checker/checker.md) creates them from the [concrete syntax trees](../cst/cst.md) of the source units of the module.
+- [Values](#values): what the front end knows about a program before the program runs, such as a type or a reference to a declaration.
+
+The HIR does not hold the bases, the requirements, the initial values or the bodies of declarations, and nothing computes a value for a declaration yet.
 
 ## Concepts
 
@@ -83,10 +87,60 @@ Three kinds of declaration node have no binding:
 
 A declaration that lacks its name has a binding with an empty name.
 
+## Values
+
+A _value_ is something that the front end knows before the program runs: a type, a kind, a reference to a declaration, or a constant.
+The description of values uses the following terms:
+
+- The _node class_ of a value is its encoding: it says which operands and which payload the value has.
+  Node classes are concrete or abstract, as content classes are.
+- An _operand_ of a value is a value that it is made of, and its _payload_ is what it holds that is not a value: a binding, a number, a text, or a few flags.
+- The _level_ of a value says what it is: 0 for an ordinary value, 1 for a type, 2 for a kind.
+- The _classifier_ of a value says what the value is an instance of, and it is a value one level above: the classifier of a constant is its type, and the classifier of a struct type is the kind of proper types.
+- A _path_ is a value that refers to a declaration.
+
+Values are unique.
+A `ValueTable`, which `slang-remastered-values.h` declares, holds the values of one compile, and gives the same value whenever it is asked for the same node class, operands and payload.
+Two values are therefore equal in structure exactly when they are the same object, and a value is built only after its operands, so the operands of values form no cycle.
+Nothing changes a value once it exists.
+
+The schema `slang-remastered-value-defs.lua` lists the node classes:
+
+| Node class                                           | Operands after the classifier                                                                                                 | Payload                             | Level                   | Meaning                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `UniverseOfValues`                                   | None                                                                                                                          | None                                | 1                       | `Universe(0)`, which classifies every value of level 0                             |
+| `SuccessorUniverse`                                  | A universe                                                                                                                    | None                                | One above the operand's | `Universe(n + 1)`, which classifies every value of level `n + 1`                   |
+| `KindOfProperTypes`                                  | None                                                                                                                          | None                                | 2                       | The kind of the types that a variable can have                                     |
+| `KindOfPropositions`                                 | None                                                                                                                          | None                                | 2                       | The kind of propositions                                                           |
+| `KindOfInterfaces`                                   | None                                                                                                                          | None                                | 2                       | The kind of interfaces                                                             |
+| `KindOfContracts`                                    | None                                                                                                                          | None                                | 2                       | The kind of contracts: interfaces and their conjunctions                           |
+| `TypeOfModules`                                      | None                                                                                                                          | None                                | 1                       | The classifier of a reference to a module                                          |
+| `FuncType`                                           | The result type; the type of the errors thrown, when the payload says that there is one; a `FuncTypeParam` for each parameter | A flag: whether the function throws | 1                       | The type of a function                                                             |
+| `FuncTypeParam`                                      | The type of a parameter                                                                                                       | The passing mode                    | 1                       | One parameter of a `FuncType`                                                      |
+| `TupleType`                                          | The element types                                                                                                             | None                                | 1                       | The type of a tuple; without elements, the type of a function that returns nothing |
+| `DirectDeclRef`                                      | None                                                                                                                          | A binding                           | By the declaration      | A reference to a declaration by itself                                             |
+| `StaticMemberRef`                                    | The path to a container                                                                                                       | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                        |
+| `IntValue`, `FloatValue`, `BoolValue`, `StringValue` | None                                                                                                                          | The constant                        | 0                       | A constant of the type that is its classifier                                      |
+| `ErrorValue`                                         | None                                                                                                                          | None                                | Any                     | Something that the checker has already reported                                    |
+
+Where the classifier of a value comes from depends on its node class:
+
+- Most classes _store_ their classifier, as the first operand of the value.
+- The classifier of a universe is the next universe, and the classifier of a path follows from facts about the declaration that it reaches, such as its type.
+  Neither is stored, because both can be _derived_ from the value, and a path would otherwise hold a value that can hold the path in turn.
+- A `FuncTypeParam` and the error value have no classifier.
+  A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
+  The error value stands in for a value of any level, and the schema gives it the level "any".
+
+A path has two forms, `DirectDeclRef` and `StaticMemberRef`, so that a declaration that is nested in another is named through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
+The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
+
+`appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
+
 ## The Schema of the Content Classes
 
 `slang-remastered-decl-defs.lua` is the schema of the declarations.
-It lists the content classes, says which scopes a content of each class holds and whether a declaration of the class is overloadable, gives each concrete class a description for diagnostics, and holds the table of rates above.
+It lists the content classes, says which scopes a content of each class holds, whether a declaration of the class is overloadable and whether it declares a type, gives each concrete class a description for diagnostics, and holds the table of rates above.
 [Text templates](../front-end.md#generated-code) generate the enumeration `DeclContentClass` and the tables behind `getDeclContentClassInfo` and `findRateInfo` from it.
 
 A change that adds a content class adds a definition to the schema, and then teaches the collection to create a content of the class.
@@ -116,6 +170,7 @@ The declarations of every module have the following properties, whatever source 
 
 The unit tests of the declarations are in `../../front-end-unit-test/unit-test-declarations.cpp`, among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end).
 They test the declarations through the checker that creates them.
+The unit tests of values are in `unit-test-values.cpp`, in the same directory, and they build values directly.
 
 `dumpDeclBinding`, which `slang-remastered-decl-dump.h` declares, renders a binding and everything beneath it as text.
 The tests state the declarations that they expect in that form, and the dump tool shows the declarations of a file in it, after the diagnostics of the checker:
@@ -132,3 +187,5 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-decls.h` declares the content classes, the structs `Scope`, `DeclBinding` and `DeclContent`, and what a program can ask about a class or a rate. `slang-remastered-decls.cpp` holds the tables behind those questions.
 - `slang-remastered-decl-dump.h` and `slang-remastered-decl-dump.cpp` hold the dump.
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
+- `slang-remastered-value-defs.lua` is the schema of the node classes of values.
+- `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.

@@ -53,6 +53,7 @@ const DeclContentClassInfo kContentClassInfos[] = {
         $(class.hasParameterScope and "true" or "false"),
         $(class.hasMemberScope and "true" or "false"),
         $(class.isOverloadable and "true" or "false"),
+        $(class.denotesType and "true" or "false"),
     },
 % end
 };

@@ -30,6 +30,7 @@
 --   holds.
 -- - `isOverloadable` says whether several declarations of the class can share a name in
 --   one scope, as functions can.
+-- - `denotesType` says whether a reference to a declaration of the class is a type.
 -- - `containedClassCount` is the number of classes that the class contains, without the
 --   class itself.
 --
@@ -59,7 +60,7 @@
 --
 -- A definition of a concrete class can have `scopes`, which lists the scopes that a
 -- content of the class holds: `"parameter"`, `"member"`, or both. It can also have
--- `descriptionAsContainer`, and `isOverloadable`.
+-- `descriptionAsContainer`, `isOverloadable`, and `denotesType`.
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
@@ -75,12 +76,12 @@ local definitions = {
     { class = "Module", description = "module", descriptionAsContainer = "a module", scopes = { "member" } },
     { class = "Generic", description = "generic declaration", scopes = { "parameter" } },
 
-    { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" } },
-    { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" } },
-    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" } },
+    { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, denotesType = true },
+    { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, denotesType = true },
+    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" }, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" } },
-    { class = "AssociatedType", description = "associated type" },
-    { class = "TypeAlias", description = "type alias" },
+    { class = "AssociatedType", description = "associated type", denotesType = true },
+    { class = "TypeAlias", description = "type alias", denotesType = true },
     { class = "EnumCase", description = "enum case" },
 
     { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true },
@@ -95,9 +96,9 @@ local definitions = {
     },
 
     { class = "GenericParam",
-        { class = "GenericTypeParam", description = "generic type parameter" },
+        { class = "GenericTypeParam", description = "generic type parameter", denotesType = true },
         { class = "GenericValueParam", description = "generic value parameter" },
-        { class = "GenericPackParam", description = "generic pack parameter" },
+        { class = "GenericPackParam", description = "generic pack parameter", denotesType = true },
     },
 
     { class = "Var",
@@ -164,6 +165,7 @@ local function addClass(definition, parent)
         hasParameterScope = false,
         hasMemberScope = false,
         isOverloadable = definition.isOverloadable == true,
+        denotesType = definition.denotesType == true,
     }
     assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
         "a definition of the declaration schema has the name " .. tostring(class.name) ..
