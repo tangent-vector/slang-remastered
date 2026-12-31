@@ -1,0 +1,234 @@
+// slang-remastered-decls.h
+#pragma once
+
+///
+/// This file declares the form in which the remastered front end holds the declarations
+/// of a module: scopes, bindings and contents. `hir.md` describes that form, and defines
+/// the terms *binding*, *content*, *content class*, *leaf content*, *scope* and *rate*.
+///
+/// The file also declares what a program can ask about the content classes and the
+/// rates of the schema `slang-remastered-decl-defs.lua` while it runs.
+///
+/// Scopes, bindings and contents are plain values in a memory arena. The collection of
+/// declarations, which `../checker/slang-remastered-collection.h` declares, creates
+/// them, and nothing changes one afterward.
+///
+
+#include "slang-remastered/front-end/cst/slang-remastered-syntax-tree.h"
+
+namespace SlangRemastered
+{
+
+// clang-format off
+/// A content class of a declaration.
+///
+/// The enumerators other than `Count` are the content classes, abstract classes
+/// included. The value of a class is directly followed by the values of the classes that
+/// it contains. A client cannot rely on anything else about the value of a class.
+///
+enum class DeclContentClass : uint8_t
+{
+#if 0 // FIDDLE TEMPLATE:
+% local schema = require("source/slang-remastered/front-end/hir/slang-remastered-decl-defs.lua")
+% for _, class in ipairs(schema.classes) do
+    $(class.name),
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h.fiddle"
+#endif // FIDDLE END
+
+    /// The number of content classes, which is not itself a class.
+    ///
+    Count,
+};
+// clang-format on
+
+/// What the schema states about one content class.
+///
+struct DeclContentClassInfo
+{
+    /// The name of the class.
+    ///
+    const char* name;
+
+    /// A noun phrase without an article that names a declaration of the class in a
+    /// message for a person, such as `function`. It is null for an abstract class.
+    ///
+    const char* description;
+
+    /// A noun phrase with an article that names a declaration of the class as the place
+    /// in which another declaration stands, such as `an 'enum' declaration`. It is null
+    /// for a class whose member scope does not hold the declarations of a declaration
+    /// body or of a module.
+    ///
+    const char* descriptionAsContainer;
+
+    /// Is the class abstract? No content has an abstract class as its class.
+    ///
+    bool isAbstract;
+
+    /// The number of classes that the class contains, without the class itself.
+    ///
+    uint8_t containedClassCount;
+
+    /// Does a content of the class hold a parameter scope?
+    ///
+    bool hasParameterScope;
+
+    /// Does a content of the class hold a member scope?
+    ///
+    bool hasMemberScope;
+};
+
+/// Get what the schema states about the content class `contentClass`.
+///
+/// `contentClass` must be a content class, and not `DeclContentClass::Count`. The result
+/// has static storage duration.
+///
+const DeclContentClassInfo& getDeclContentClassInfo(DeclContentClass contentClass);
+
+/// Is `contentClass` the class `outerClass`, or a class that `outerClass` contains?
+///
+bool isSameOrContainedClass(DeclContentClass contentClass, DeclContentClass outerClass);
+
+/// What the schema states about the variable declarations that have one rate, or that
+/// have no rate modifier.
+///
+/// Each of the three classes is the content class of a variable declaration with one
+/// keyword, and it is `DeclContentClass::Count` when the language has no such
+/// declaration.
+///
+struct RateInfo
+{
+    /// The name of the rate, as it stands after the `@` of a rate modifier. It is null
+    /// in the record of the declarations that have no rate modifier.
+    ///
+    const char* name;
+
+    /// The content class of a declaration that has the keyword `let`.
+    ///
+    DeclContentClass classOfLet;
+
+    /// The content class of a declaration that has the keyword `var`.
+    ///
+    DeclContentClass classOfVar;
+
+    /// The content class of a declaration that has the keyword `param`.
+    ///
+    DeclContentClass classOfParam;
+
+    /// Can a parameter of an entry point have the rate?
+    ///
+    bool isRateOfEntryPointParameter;
+};
+
+/// Get what the schema states about the rate with the name `name`.
+///
+/// Returns null when the language has no rate of that name. The result has static
+/// storage duration.
+///
+const RateInfo* findRateInfo(UnownedStringSlice name);
+
+/// Get what the schema states about the variable declarations that have no rate
+/// modifier. The result has static storage duration.
+///
+const RateInfo& getInfoOfDeclarationsWithoutRate();
+
+struct DeclBinding;
+struct DeclContent;
+
+/// A scope: the bindings of the declarations that stand in one region of a module.
+///
+struct Scope
+{
+    /// The scope around this scope, in which a lookup goes on when it finds nothing in
+    /// this scope. It is null for the member scope of a module.
+    ///
+    const Scope* parent = nullptr;
+
+    /// The content that holds this scope as its parameter scope or as its member scope.
+    ///
+    const DeclContent* owner = nullptr;
+
+    /// The bindings of the scope, in the order in which their declarations stand in the
+    /// source text. The bindings of the member scope of a module are in the order of
+    /// the source units of the module.
+    ///
+    ConstArrayView<const DeclBinding*> bindings;
+};
+
+/// A binding: the identity of one declaration, with its name and where it came from.
+///
+struct DeclBinding
+{
+    /// The name of the declaration. It is empty for a declaration that has no name,
+    /// such as an extension, and for one whose name the source text lacks.
+    ///
+    UnownedStringSlice name;
+
+    /// The scope that holds the binding. It is null for the binding of a module.
+    ///
+    const Scope* scope = nullptr;
+
+    /// The syntax tree that holds `syntaxNode`.
+    ///
+    const SyntaxTree* tree = nullptr;
+
+    /// The node of the syntax tree that the declaration came from.
+    ///
+    /// The binding of a module came from the module declaration of the first source
+    /// unit that has one, and from the root of the first source unit when no source
+    /// unit has one.
+    ///
+    const CSTNode* syntaxNode = nullptr;
+
+    /// The index, in the token list of `tree`, of the token that gives the declaration
+    /// its name, or `kNoToken` when `name` is empty.
+    ///
+    TokenIndex nameToken = kNoToken;
+
+    /// The content of the binding, which is a generic content when the declaration has
+    /// a generic parameters clause.
+    ///
+    const DeclContent* content = nullptr;
+};
+
+/// A content: what a binding introduces.
+///
+struct DeclContent
+{
+    /// The class of the content, which is a concrete class.
+    ///
+    DeclContentClass contentClass = DeclContentClass::Count;
+
+    /// The binding that the content belongs to.
+    ///
+    const DeclBinding* binding = nullptr;
+
+    /// The content that a generic content wraps. It is null for a content of any other
+    /// class.
+    ///
+    const DeclContent* innerContent = nullptr;
+
+    /// The parameter scope of the content, which holds the generic parameters of a
+    /// generic content and the parameters of a callable. It is null when the class of
+    /// the content has no parameter scope.
+    ///
+    const Scope* parameterScope = nullptr;
+
+    /// The member scope of the content, which holds the members of a module or of a
+    /// type, and the accessors of a property or of a subscript. It is null when the
+    /// class of the content has no member scope.
+    ///
+    const Scope* memberScope = nullptr;
+};
+
+/// Get the leaf content of `binding`: the content of the binding, or the content that it
+/// wraps when the content of the binding is a generic content.
+///
+/// `binding` must not be null.
+///
+const DeclContent* getLeafContent(const DeclBinding* binding);
+
+} // namespace SlangRemastered

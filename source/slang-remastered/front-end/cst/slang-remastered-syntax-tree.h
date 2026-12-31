@@ -3,8 +3,9 @@
 
 ///
 /// This file declares the concrete syntax tree of one source unit: the struct
-/// `SyntaxTree`, and the skipped ranges that a tree holds. `cst.md` describes the tree,
-/// and defines the terms *skipped range* and *coverage*.
+/// `SyntaxTree`, the skipped ranges that a tree holds, and the functions that read the
+/// spelling and the range of a token or of a node of a tree. `cst.md` describes the
+/// tree, and defines the terms *skipped range* and *coverage*.
 ///
 
 #include "slang-remastered/front-end/cst/slang-remastered-cst-nodes.h"
@@ -49,5 +50,41 @@ struct SyntaxTree
     ///
     List<SkippedTokenRange> skippedRanges;
 };
+
+/// Get the spelling of the token with the index `tokenIndex` in the token list of
+/// `tree`.
+///
+/// Returns an empty spelling when `tokenIndex` is `kNoToken`.
+///
+inline UnownedStringSlice getSpellingOrEmpty(const SyntaxTree& tree, TokenIndex tokenIndex)
+{
+    if (tokenIndex == kNoToken)
+        return UnownedStringSlice();
+    return tree.tokenList->tokens[tokenIndex].getSpelling();
+}
+
+/// Get the range of the source text that the token with the index `tokenIndex` in the
+/// token list of `tree` takes up.
+///
+/// `tokenIndex` must not be `kNoToken`.
+///
+inline SourceRange getRangeOfToken(const SyntaxTree& tree, TokenIndex tokenIndex)
+{
+    SLANG_ASSERT(tokenIndex != kNoToken);
+    return tree.tokenList->tokens[tokenIndex].getRange();
+}
+
+/// Get the range of the source text from the first token of `node`, a node of `tree`,
+/// through its last token.
+///
+/// `node` must not be empty.
+///
+inline SourceRange getRangeOfNode(const SyntaxTree& tree, const CSTNode* node)
+{
+    SLANG_ASSERT(!node->isEmpty());
+    return SourceRange(
+        getRangeOfToken(tree, node->firstToken).begin,
+        getRangeOfToken(tree, node->lastToken).end);
+}
 
 } // namespace SlangRemastered

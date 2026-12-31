@@ -1,0 +1,598 @@
+// unit-test-declarations.cpp
+//
+// This file tests the two steps of the checker of the remastered front end that work on
+// the declarations of a module: the collection, through `collectDeclarations`, and the
+// validation, through `validateDeclarations`.
+//
+// Most checks parse a text, run both steps on it, and compare either the dump of the
+// declarations or the diagnostics with a string that the check states.
+// `slang-remastered-decl-dump.h` describes the dump. The section "Rendering What the
+// Checker Makes of a Text" holds the functions that render such a string. Each of them
+// returns the problem that `verifySyntaxTree` or `verifyDeclarations` finds in place of
+// what was asked for, so a check that uses one of them is also a check that the syntax
+// tree and the declarations have the properties that those two functions check.
+//
+// A check names a diagnostic by its diagnostic ID. The tests use the following IDs:
+//
+// | ID    | Diagnostic                                                     |
+// |-------|----------------------------------------------------------------|
+// | 31201 | Modifier that the declaration may not carry                    |
+// | 31202 | Modifier that an earlier modifier excludes                     |
+// | 31400 | Declaration in a scope in which it may not stand               |
+// | 31410 | Rate modifier that names no rate of the language               |
+// | 31411 | Rate that no declaration with the keyword can have             |
+// | 31412 | Declaration that lacks a modifier that it must carry           |
+//
+
+#include "slang-remastered/front-end-unit-test/unit-test-support.h"
+#include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/checker/slang-remastered-validation.h"
+#include "slang-remastered/front-end/hir/slang-remastered-decl-dump.h"
+#include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
+#include "unit-test/slang-unit-test.h"
+
+using namespace SlangRemastered;
+using namespace SlangRemasteredUnitTest;
+
+namespace
+{
+
+//
+// # Rendering What the Checker Makes of a Text
+//
+
+/// A module whose declarations the checker has collected and validated, with everything
+/// that owns a part of the result.
+///
+struct CheckedModule
+{
+    /// The module as the parser left it. Its sink holds the diagnostics of the lexer and
+    /// of the parser, and then those of the validation.
+    ///
+    ParsedModule parsed;
+
+    /// The syntax tree of each source unit of the module.
+    ///
+    List<const SyntaxTree*> trees;
+
+    /// The binding of the module, which the collection returned.
+    ///
+    const DeclBinding* moduleBinding = nullptr;
+
+    /// Parse a module with one source unit for each text of `texts`, and then collect
+    /// and validate its declarations.
+    ///
+    explicit CheckedModule(ConstArrayView<UnownedStringSlice> texts)
+        : parsed(texts)
+    {
+        for (const ParsedSourceUnit& sourceUnit : parsed.sourceUnits)
+            trees.add(&sourceUnit.tree);
+        const ConstArrayView<const SyntaxTree*> treeView =
+            makeConstArrayView(trees.getBuffer(), trees.getCount());
+        moduleBinding = collectDeclarations(treeView, parsed.arena);
+        validateDeclarations(treeView, moduleBinding, &parsed.sink);
+    }
+
+    /// Get the problem that `verifySyntaxTree` finds in a tree of the module, or that
+    /// `verifyDeclarations` finds in its declarations, with a word before it that says
+    /// which of the two it is. The result is an empty string when neither finds one.
+    ///
+    String findProblem() const
+    {
+        const String problemOfTree = parsed.findProblem();
+        if (problemOfTree.getLength() != 0)
+            return problemOfTree;
+        StringBuilder problem;
+        if (!verifyDeclarations(moduleBinding, problem))
+            return String("INVALID DECLARATIONS: ") + problem.produceString();
+        return String();
+    }
+};
+
+/// Render the dump of each binding of the member scope of the module whose source units
+/// have the texts `texts`, on one line, with a space between two dumps.
+///
+String renderMembersOfModule(ConstArrayView<UnownedStringSlice> texts)
+{
+    const CheckedModule module(texts);
+    const String problem = module.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    StringBuilder builder;
+    const Scope* memberScope = module.moduleBinding->content->memberScope;
+    for (const DeclBinding* binding : memberScope->bindings)
+    {
+        if (builder.getLength() != 0)
+            builder << " ";
+        dumpDeclBinding(binding, DeclDumpOptions(), builder);
+    }
+    return builder.produceString();
+}
+
+/// Render the members of the module whose one source unit has the text `text`, as
+/// `renderMembersOfModule` does.
+///
+String renderMembers(UnownedStringSlice text)
+{
+    const UnownedStringSlice texts[] = {text};
+    return renderMembersOfModule(makeConstArrayView(texts));
+}
+
+/// Render the dump of the binding of the module whose one source unit has the text
+/// `text`.
+///
+String renderModule(UnownedStringSlice text)
+{
+    const UnownedStringSlice texts[] = {text};
+    const CheckedModule module(makeConstArrayView(texts));
+    const String problem = module.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    StringBuilder builder;
+    dumpDeclBinding(module.moduleBinding, DeclDumpOptions(), builder);
+    return builder.produceString();
+}
+
+/// Get the diagnostic IDs of the diagnostics that the lexer, the parser and the
+/// validation report for the module whose one source unit has the text `text`, in the
+/// form of `getDiagnosticIDs`.
+///
+String getDiagnosticIDsOfModule(UnownedStringSlice text)
+{
+    const UnownedStringSlice texts[] = {text};
+    const CheckedModule module(makeConstArrayView(texts));
+    const String problem = module.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+    return getDiagnosticIDs(module.parsed.sink);
+}
+
+/// Does the text that the sink has written for the module whose one source unit has the
+/// text `text` hold `message`?
+///
+bool doesDiagnosticOutputHold(const char* text, const char* message)
+{
+    const UnownedStringSlice texts[] = {UnownedStringSlice(text)};
+    const CheckedModule module(makeConstArrayView(texts));
+    return module.parsed.sink.outputBuffer.getUnownedSlice().indexOf(UnownedStringSlice(message)) >=
+           0;
+}
+
+} // namespace
+
+//
+// # Collection
+//
+
+// The test `collectionCreatesBindingOfModule` checks the binding of a module: its name,
+// which comes from the module declaration, and its member scope, which holds the
+// declarations of every source unit and none of the declarations of a head.
+//
+SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(renderModule, "", "(Module)");
+    SLANG_CHECK_RENDERING(renderModule, "module m;", "(Module name:m)");
+    SLANG_CHECK_RENDERING(
+        renderModule,
+        "module m; import a; struct S {}",
+        "(Module name:m members:[(Struct name:S)])");
+    SLANG_CHECK_RENDERING(renderModule, "func f();", "(Module members:[(Func name:f)])");
+
+    const UnownedStringSlice texts[] = {
+        UnownedStringSlice::fromLiteral("implementing m; struct A {}"),
+        UnownedStringSlice::fromLiteral("module m; include a; struct B {}"),
+    };
+    checkEqual(
+        renderMembersOfModule(makeConstArrayView(texts)),
+        "(Struct name:A) (Struct name:B)",
+        "the members of a module of two source units",
+        __FILE__,
+        __LINE__);
+
+    // The binding of a module without a module declaration stands for its first source
+    // unit, and the binding of any other module for its module declaration.
+    //
+    const CheckedModule moduleOfTwoSourceUnits(makeConstArrayView(texts));
+    const DeclBinding* moduleBinding = moduleOfTwoSourceUnits.moduleBinding;
+    SLANG_CHECK(moduleBinding->scope == nullptr);
+    SLANG_CHECK(moduleBinding->tree == moduleOfTwoSourceUnits.trees[1]);
+    SLANG_CHECK(is<CSTModuleDeclaration>(moduleBinding->syntaxNode));
+
+    const UnownedStringSlice textWithoutModuleDeclaration[] = {
+        UnownedStringSlice::fromLiteral("struct A {}"),
+    };
+    const CheckedModule moduleWithoutName(makeConstArrayView(textWithoutModuleDeclaration));
+    SLANG_CHECK(moduleWithoutName.moduleBinding->syntaxNode == moduleWithoutName.trees[0]->root);
+    SLANG_CHECK(moduleWithoutName.moduleBinding->nameToken == kNoToken);
+}
+
+// The test `collectionCreatesScopesOfTypes` checks the member scope of each kind of
+// type declaration, and the two forms of the body of an enum declaration.
+//
+SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { let x: Int; var y: Int; struct T {} }",
+        "(Struct name:S members:[(Field name:x) (Field name:y) (Struct name:T)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "interface I { associatedtype A; func f(); init(); }",
+        "(Interface name:I members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "enum E { a, b = 2 }",
+        "(Enum name:E members:[(EnumCase name:a) (EnumCase name:b)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "enum E { case a; case b = 2; }",
+        "(Enum name:E members:[(EnumCase name:a) (EnumCase name:b)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "extension S { func f() {} }",
+        "(Extension members:[(Func name:f)])");
+    SLANG_CHECK_RENDERING(renderMembers, "typealias A = Int;", "(TypeAlias name:A)");
+}
+
+// The test `collectionCreatesScopesOfCallables` checks the parameter scope of each kind
+// of declaration that has parameters, and the member scope that holds the accessors of
+// a property and of a subscript.
+//
+SLANG_UNIT_TEST(collectionCreatesScopesOfCallables, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "func f(a: Int, b: Int) -> Int;",
+        "(Func name:f parameters:[(Param name:a) (Param name:b)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "func +(a: Int, b: Int) -> Int;",
+        "(Func name:+ parameters:[(Param name:a) (Param name:b)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "entry_point main(@Uniform x: Int) {}",
+        "(EntryPoint name:main parameters:[(Param name:x)])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { init(x: Int) {} }",
+        "(Struct name:S members:[(Constructor parameters:[(Param name:x)])])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { property p: Int { get; set(newValue: Int) {} } }",
+        "(Struct name:S members:[(Property name:p members:[(GetAccessor) "
+        "(SetAccessor parameters:[(Param name:newValue)])])])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { subscript(i: Int) -> Int { get; ref; } }",
+        "(Struct name:S members:[(Subscript parameters:[(Param name:i)] "
+        "members:[(GetAccessor) (RefAccessor)])])");
+}
+
+// The test `collectionWrapsGenericDeclarations` checks that a declaration with a generic
+// parameters clause has a generic content, whose parameter scope holds the generic
+// parameters and surrounds the scopes of the content that it wraps.
+//
+SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct V<T, let N: Int, each U> { let x: T; }",
+        "(Generic name:V parameters:[(GenericTypeParam name:T) (GenericValueParam name:N) "
+        "(GenericPackParam name:U)] inner:(Struct members:[(Field name:x)]))");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "func f<T>(a: T) {}",
+        "(Generic name:f parameters:[(GenericTypeParam name:T)] "
+        "inner:(Func parameters:[(Param name:a)]))");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "extension<T> V<T> {}",
+        "(Generic parameters:[(GenericTypeParam name:T)] inner:(Extension))");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "typealias P<T> = V<T>;",
+        "(Generic name:P parameters:[(GenericTypeParam name:T)] inner:(TypeAlias))");
+
+    // The scopes of a generic function lie one inside another: the parameter scope of
+    // the function, then the scope of the generic parameters, then the scope that holds
+    // the binding.
+    //
+    const UnownedStringSlice texts[] = {UnownedStringSlice::fromLiteral("func f<T>(a: T) {}")};
+    const CheckedModule module(makeConstArrayView(texts));
+    const Scope* moduleScope = module.moduleBinding->content->memberScope;
+    const DeclBinding* binding = moduleScope->bindings[0];
+    const DeclContent* genericContent = binding->content;
+    const DeclContent* leafContent = getLeafContent(binding);
+    SLANG_CHECK(genericContent->contentClass == DeclContentClass::Generic);
+    SLANG_CHECK(leafContent->contentClass == DeclContentClass::Func);
+    SLANG_CHECK(genericContent->parameterScope->parent == moduleScope);
+    SLANG_CHECK(leafContent->parameterScope->parent == genericContent->parameterScope);
+    SLANG_CHECK(moduleScope->parent == nullptr);
+}
+
+// The test `collectionNestsScopesOfAccessors` checks that the accessors of a subscript
+// can reach its parameters: the scope of the accessors lies inside the parameter scope
+// of the subscript, and the parameter scope of an accessor inside the scope of the
+// accessors.
+//
+SLANG_UNIT_TEST(collectionNestsScopesOfAccessors, NoRenderApi)
+{
+    const UnownedStringSlice texts[] = {
+        UnownedStringSlice::fromLiteral("struct S { subscript(i: Int) -> Int { set(v: Int) {} } }"),
+    };
+    const CheckedModule module(makeConstArrayView(texts));
+    const DeclBinding* structBinding = module.moduleBinding->content->memberScope->bindings[0];
+    const DeclContent* structContent = structBinding->content;
+    const DeclContent* subscriptContent = structContent->memberScope->bindings[0]->content;
+    const DeclContent* accessorContent = subscriptContent->memberScope->bindings[0]->content;
+    SLANG_CHECK(subscriptContent->parameterScope->parent == structContent->memberScope);
+    SLANG_CHECK(subscriptContent->memberScope->parent == subscriptContent->parameterScope);
+    SLANG_CHECK(accessorContent->parameterScope->parent == subscriptContent->memberScope);
+    SLANG_CHECK(accessorContent->parameterScope->owner == accessorContent);
+}
+
+// The test `collectionClassifiesVariables` checks the content class that the keyword
+// and the rate modifier of a variable declaration give it.
+//
+SLANG_UNIT_TEST(collectionClassifiesVariables, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(renderMembers, "let x: Int;", "(Field name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "var x: Int;", "(Field name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Compile let x = 1;", "(CompileTimeConstant name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Link let x: Int;", "(LinkTimeConstant name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Strand var x: Int;", "(StrandVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Group var x: Int;", "(GroupSharedVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Global var x: Int;", "(GlobalVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Global let x: Int;", "(GlobalVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "param x: Int;", "(ProgramParam name:x)");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "@Specialize param x: Int;",
+        "(SpecializationConstant name:x)");
+
+    // Another modifier before the rate modifier changes nothing, and of two rate
+    // modifiers the first one counts.
+    //
+    SLANG_CHECK_RENDERING(renderMembers, "public @Global var x: Int;", "(GlobalVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Group @Global var x: Int;", "(GroupSharedVar name:x)");
+
+    // A keyword and a rate that state no category give an erroneous variable.
+    //
+    SLANG_CHECK_RENDERING(renderMembers, "@Bogus let x = 1;", "(ErrorVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Compile var x = 1;", "(ErrorVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Uniform let x = 1;", "(ErrorVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Specialize let x = 1;", "(ErrorVar name:x)");
+    SLANG_CHECK_RENDERING(renderMembers, "@Global param x: Int;", "(ErrorVar name:x)");
+}
+
+// The test `collectionPassesOverErroneousDeclarations` checks that a declaration that
+// the parser could not read gets no binding, and that a declaration that lacks its name
+// gets one without a name.
+//
+SLANG_UNIT_TEST(collectionPassesOverErroneousDeclarations, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { ) } func f();",
+        "(Struct name:S) (Func name:f)");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S { property p: Int { 1; get; } }",
+        "(Struct name:S members:[(Property name:p members:[(GetAccessor)])])");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct { let x: Int; }",
+        "(Struct members:[(Field name:x)])");
+}
+
+//
+// # Validation
+//
+
+// The test `validationAcceptsDeclarationsInTheirPlaces` checks that the validation
+// reports nothing for a declaration of each content class where the language allows it.
+//
+SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "module m; import a;"
+        "func f(a: Int) {} entry_point main(@Uniform x: Int) {}"
+        "struct S {} enum E { a } interface I {} extension S {} typealias A = Int;"
+        "@Global var g: Int; @Group var s: Int; @Strand var t: Int;"
+        "@Compile let c = 1; @Link let l: Int; param p: Int; @Specialize param q: Int;",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S<T> {"
+        "  let x: Int; func f() {} static func g() {} init() {}"
+        "  property p: Int { get; set; } subscript(i: Int) -> Int { get; }"
+        "  struct N {} enum E { case a; } typealias A = Int;"
+        "  static @Global var g: Int; @Compile let c = 1; static @Link let l: Int;"
+        "}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {"
+        "  associatedtype A; func f(); init(); property p: Int { get; }"
+        "  subscript(i: Int) -> Int { get; } @Compile let c: Int;"
+        "}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "extension S {"
+        "  func f() {} init(x: Int) {} property p: Int { get; }"
+        "  struct N {} static @Group var g: Int; @Link let l: Int;"
+        "}",
+        "");
+}
+
+// The test `validationRejectsMisplacedDeclarations` checks that the validation reports
+// a declaration in a scope in which the placement rules give its content class no rule.
+//
+SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
+{
+    // At module scope
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "let x: Int;", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "init() {}", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "property p: Int { get; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "associatedtype A;", "31400");
+
+    // In a struct
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { entry_point e() {} }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { interface I {} }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { extension T {} }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { param p: Int; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { associatedtype A; }", "31400");
+
+    // In an interface, an extension and an enum
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { let x: Int; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { struct S {} }", "31400");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { static @Global var g: Int; }",
+        "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S { let x: Int; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { case a; func f() {} }", "31400");
+
+    // The validation says nothing about the modifiers of a misplaced declaration, and it
+    // goes on to the declarations inside it.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static init() {}", "31400");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { interface I { let x: Int; } }",
+        "31400 31400");
+
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "let x: Int;",
+        "field declaration is not allowed inside a module."));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "enum E { case a; func f() {} }",
+        "function declaration is not allowed inside an 'enum' declaration."));
+}
+
+// The test `validationRejectsModifiersThatAreNotAllowed` checks that the validation
+// reports a modifier of a class that the rule for the declaration does not list.
+//
+SLANG_UNIT_TEST(validationRejectsModifiersThatAreNotAllowed, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public struct S {}", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "internal func f();", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "prefix func -(a: Int) -> Int;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public @Global var g: Int;", "");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static struct S {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static func f();", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "prefix struct S {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global struct S {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static @Global var g: Int;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static @Compile let c = 1;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public extension S {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { public init() {} }", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { static let x: Int; }", "31201");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { property p: Int { public get; } }",
+        "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static prefix struct S {}", "31201 31201");
+
+    // The validation judges no attribute.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "[Foo] struct S {}", "");
+
+    SLANG_CHECK(
+        doesDiagnosticOutputHold("@Global struct S {}", "modifier '@Global' is not allowed here."));
+}
+
+// The test `validationRejectsModifiersThatExcludeEachOther` checks that the validation
+// reports the second of two modifiers of one exclusive class, and that a modifier of a
+// class that is not allowed excludes nothing.
+//
+SLANG_UNIT_TEST(validationRejectsModifiersThatExcludeEachOther, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public public struct S {}", "31202");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public internal func f();", "31202");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "prefix postfix func -(a: Int) -> Int;",
+        "31202");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global @Group var x: Int;", "31202");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { static static func f() {} }",
+        "31202");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "public internal public struct S {}",
+        "31202 31202");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static static struct S {}", "31201 31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public prefix func -(a: Int) -> Int;", "");
+
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "public internal func f();",
+        "modifier 'internal' is redundant or conflicting with existing modifier 'public'"));
+}
+
+// The test `validationRequiresStaticOnStoredVariablesOfTypes` checks that a variable
+// with a storage rate needs `static` inside a type, and that a constant does not.
+//
+SLANG_UNIT_TEST(validationRequiresStaticOnStoredVariablesOfTypes, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Global var g: Int; }", "31412");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S { @Strand var t: Int; }", "31412");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { static @Global var g: Int; }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Compile let c = 1; }", "");
+
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct S { @Global var g: Int; }",
+        "global variable declaration needs the modifier 'static' inside a 'struct' declaration"));
+}
+
+// The test `validationRejectsRatesWithoutCategory` checks the two reports about the rate
+// modifier of a variable declaration whose keyword and rate state no category.
+//
+SLANG_UNIT_TEST(validationRejectsRatesWithoutCategory, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Bogus let x = 1;", "31410");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Compile var x = 1;", "31411");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Uniform let x = 1;", "31411");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global param x: Int;", "31411");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Bogus let x = 1; }", "31410");
+
+    SLANG_CHECK(doesDiagnosticOutputHold("@Bogus let x = 1;", "the language has no rate '@Bogus'"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "@Compile var x = 1;",
+        "a declaration with the keyword 'var' cannot have the rate '@Compile'"));
+}
+
+// The test `validationChecksRatesOfParameters` checks that only a parameter of an entry
+// point takes a rate modifier, and only one whose rate such a parameter can have.
+//
+SLANG_UNIT_TEST(validationChecksRatesOfParameters, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e(@Uniform a: Int) {}", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e(@Global a: Int) {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e(@Bogus a: Int) {}", "31410");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(@Uniform a: Int) {}", "31201");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "entry_point e(@Uniform @Uniform a: Int) {}",
+        "31202");
+}
+
+// The test `validationChecksModifiersOfHeadDeclarations` checks that, of the
+// declarations of the head of a source unit, only an `import` takes a modifier, and
+// only a visibility modifier.
+//
+SLANG_UNIT_TEST(validationChecksModifiersOfHeadDeclarations, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public import a;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static import a;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public public import a;", "31202");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public module m;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "module m; public include a;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public implementing m;", "31201");
+}

@@ -8,7 +8,7 @@
 // which a test checks the front end against many source files at once. The tool links
 // the front end as a static library, so it runs without a compiler library.
 //
-// The tool has four modes, which the first argument selects:
+// The tool has six modes, which the first argument selects:
 //
 // - `-tokens <file>` lexes a source file and writes the token dump of
 //   `slang-remastered-token-dump.h` to standard output, and then the diagnostics of the
@@ -19,6 +19,10 @@
 //   to standard output, and then the diagnostics of the lexer and of the parser to
 //   standard error. With `-every-token` before the file, the dump shows every token
 //   that a node holds.
+// - `-decls <file>` lexes and parses a source file, as a module of one source unit,
+//   collects and validates its declarations, and writes the dump of the binding of the
+//   module, as `slang-remastered-decl-dump.h` describes it, to standard output, and
+//   then the diagnostics of every step to standard error.
 // - `-check-lexer <path>...` lexes each file that a path names, and each `.slang` file
 //   that a directory that a path names holds at any depth. It checks that the lexer
 //   reproduces the text of each file: that the token list ends with the
@@ -32,6 +36,12 @@
 //   therefore shows, for the files that it checked, that the parser finishes on tokens
 //   that do not fit the grammar, and that it builds a tree with those properties from
 //   them.
+// - `-check-decls <path>...` lexes and parses each file as `-check-parser` does, and
+//   then collects and validates the declarations of each. It checks that the
+//   declarations of each file have the properties that `verifyDeclarations` checks, and
+//   ignores every diagnostic. A run therefore shows that the collection and the
+//   validation finish on a syntax tree that came from tokens that do not fit the
+//   grammar.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
 // a source manager. The text of a file is the text of the source file that the source
@@ -48,8 +58,12 @@
 //
 
 #include "core/slang-io.h"
+#include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/checker/slang-remastered-validation.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-dump.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
+#include "slang-remastered/front-end/hir/slang-remastered-decl-dump.h"
+#include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-lexer.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-token-dump.h"
 #include "slang-remastered/front-end/parser/slang-remastered-parser.h"
@@ -70,7 +84,7 @@ namespace
 {
 
 /// The size, in bytes, of each block of the memory arena that holds the nodes of a
-/// syntax tree.
+/// syntax tree, and the declarations that the checker collects from it.
 ///
 const size_t kSyntaxTreeArenaBlockSize = 64 * 1024;
 
@@ -275,6 +289,37 @@ static bool checkParserOnFile(const String& filePath)
     return true;
 }
 
+/// Check the declarations of the file at `filePath`, for the mode `-check-decls`. Writes
+/// a message to standard error and returns `false` when the tool cannot read the file,
+/// or when the declarations lack a property that `verifyDeclarations` checks.
+///
+static bool checkDeclarationsOfFile(const String& filePath)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(filePath)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
+        return false;
+    }
+
+    // The validation reports to the sink of the file, which nothing reads: the mode
+    // only needs the validation to finish.
+    //
+    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
+    const SyntaxTree* tree = &parsedSourceUnit.tree;
+    const DeclBinding* moduleBinding = collectDeclarations(makeConstArrayView(&tree, 1), arena);
+    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
+
+    StringBuilder problem;
+    if (!verifyDeclarations(moduleBinding, problem))
+    {
+        fprintf(stderr, "%s: %s\n", filePath.getBuffer(), problem.getBuffer());
+        return false;
+    }
+    return true;
+}
+
 /// Run a mode that checks files on the paths `paths`, with `checkFile` as the check of
 /// one file. Returns the exit code of the tool.
 ///
@@ -369,12 +414,49 @@ static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& option
     return 0;
 }
 
+/// Run the mode `-decls` on the file at `path`. Returns the exit code of the tool.
+///
+static int dumpDeclarationsOfFile(const String& path)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.readAndLex(path)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
+        return 1;
+    }
+
+    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
+    const SyntaxTree* tree = &parsedSourceUnit.tree;
+    const DeclBinding* moduleBinding = collectDeclarations(makeConstArrayView(&tree, 1), arena);
+    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
+
+    DeclDumpOptions options;
+    options.shouldBreakLines = true;
+    StringBuilder dump;
+    dumpDeclBinding(moduleBinding, options, dump);
+    dump << "\n";
+
+    // The dump goes to standard output, and the diagnostics follow it on standard error,
+    // as in the mode `-tokens`.
+    //
+    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
+    fwrite(
+        file.sink.outputBuffer.getBuffer(),
+        1,
+        size_t(file.sink.outputBuffer.getLength()),
+        stderr);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     static const char kUsage[] = "usage: slang-remastered-dump -tokens [-trivia] <file>\n"
                                  "       slang-remastered-dump -cst [-every-token] <file>\n"
+                                 "       slang-remastered-dump -decls <file>\n"
                                  "       slang-remastered-dump -check-lexer <path>...\n"
-                                 "       slang-remastered-dump -check-parser <path>...\n";
+                                 "       slang-remastered-dump -check-parser <path>...\n"
+                                 "       slang-remastered-dump -check-decls <path>...\n";
 
     // Each mode takes its name and at least one more argument.
     //
@@ -395,6 +477,8 @@ int main(int argc, char** argv)
         return checkFiles(arguments, checkLexerOnFile);
     if (mode == "-check-parser")
         return checkFiles(arguments, checkParserOnFile);
+    if (mode == "-check-decls")
+        return checkFiles(arguments, checkDeclarationsOfFile);
 
     // The mode `-tokens` takes one file, after an optional `-trivia`.
     //
@@ -424,6 +508,11 @@ int main(int argc, char** argv)
         if (arguments.getCount() == 1)
             return dumpSyntaxTreeOfFile(arguments[0], options);
     }
+
+    // The mode `-decls` takes one file.
+    //
+    if (mode == "-decls" && arguments.getCount() == 1)
+        return dumpDeclarationsOfFile(arguments[0]);
 
     // When execution reaches this point, the arguments are those of no mode.
     //

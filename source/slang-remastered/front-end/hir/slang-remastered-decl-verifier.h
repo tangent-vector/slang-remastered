@@ -1,0 +1,39 @@
+// slang-remastered-decl-verifier.h
+#pragma once
+
+///
+/// This file declares the verifier of the declarations of a module, which checks the
+/// properties that the scopes, bindings and contents of every module have, whatever
+/// source text they came from, and describes the first of them that a module lacks.
+///
+
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h"
+
+namespace SlangRemastered
+{
+
+/// Check that the declarations beneath `moduleBinding`, the binding of a module, have
+/// the properties that the declarations of every module have. `hir.md` describes them.
+///
+/// The function checks the following:
+///
+/// - **Bindings.** The binding of the module has no scope, and its content has the class
+///   `Module`. Each binding has a content, a syntax tree and a syntax node, and has a
+///   name token exactly when its name is not empty.
+/// - **Contents.** The class of each content is concrete. A content names the binding
+///   that it belongs to. A generic content wraps a content of another class, which
+///   names the same binding, and a content of any other class wraps nothing. A content
+///   holds a parameter scope and a member scope exactly when the schema gives its class
+///   one.
+/// - **Scopes.** The owner of a scope is the content that holds it, and each binding of
+///   a scope names that scope. Only the member scope of the module has no parent.
+///
+/// Returns `true` when the declarations have every property. Otherwise the function
+/// appends a description of the first property that it found broken to `outProblem`,
+/// and returns `false`.
+///
+/// `moduleBinding` must not be null.
+///
+bool verifyDeclarations(const DeclBinding* moduleBinding, StringBuilder& outProblem);
+
+} // namespace SlangRemastered

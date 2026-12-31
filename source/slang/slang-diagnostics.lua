@@ -4711,6 +4711,40 @@ err(
 )
 
 --
+-- 3141x - Rules for declarations that only the remastered front end reports
+--
+-- The legacy front end has no diagnostic for these conditions, which are rules of the
+-- new language alone.
+--
+
+err(
+    "unknown-rate",
+    31410,
+    "unknown rate",
+    span { loc = "modifier", message = "the language has no rate '~rate'" }
+)
+
+err(
+    "rate-not-allowed-with-keyword",
+    31411,
+    "rate not allowed on this declaration",
+    span {
+        loc = "modifier",
+        message = "a declaration with the keyword '~keyword' cannot have the rate '~rate'",
+    }
+)
+
+err(
+    "decl-needs-modifier-in-context",
+    31412,
+    "declaration needs a modifier",
+    span {
+        loc = "decl",
+        message = "~childKind declaration needs the modifier '~requiredModifier' inside ~parentKind",
+    }
+)
+
+--
 -- 39999: waiting to be placed in the right range
 --
 err(

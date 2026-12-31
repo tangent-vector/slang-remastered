@@ -1,0 +1,40 @@
+// slang-remastered-validation.h
+#pragma once
+
+///
+/// This file declares the validation of the declarations of a module: the step of
+/// checking that reports each declaration that stands where the language does not
+/// allow it, and each modifier that a declaration may not carry. `checker.md` describes
+/// the step.
+///
+
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h"
+#include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
+
+namespace SlangRemastered
+{
+
+/// Report each declaration of a module that breaks a rule of placement or of modifiers.
+///
+/// The function reports the following to `sink`:
+///
+/// - A declaration in a scope in which a declaration of its content class may not stand
+/// - A modifier of a class that the declaration may not carry where it stands
+/// - A modifier that an earlier modifier of the same declaration excludes
+/// - A declaration that lacks a modifier that it must carry where it stands
+/// - A variable declaration whose keyword and rate modifier state no category
+/// - A rate modifier, on a parameter of an entry point, whose rate is not one that such
+///   a parameter can have
+///
+/// It judges the modifiers of the declarations of the head of a source unit as well,
+/// and it judges no attribute.
+///
+/// `trees` must be the syntax trees of the source units of the module, and
+/// `moduleBinding` must be the binding that `collectDeclarations` returned for them.
+///
+void validateDeclarations(
+    ConstArrayView<const SyntaxTree*> trees,
+    const DeclBinding* moduleBinding,
+    DiagnosticSink* sink);
+
+} // namespace SlangRemastered
