@@ -9,13 +9,13 @@ At present it has four parts, which work on the declarations of a module:
 - [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
 - [Checking declarations](#checking-declarations) computes the facts of the analyses:
   - The type of each variable and of each function, with the type terms that state them
-  - The proposition that each constraint of a generic declaration states, and that each base of an associated type of an interface states
+  - The proposition that each constraint of a generic declaration states, and that each base of an interface or of an associated type states
   - The checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements)
   - The proposition that each [conformance](#the-analysis-conformancetarget) states
   - What a struct provides to [satisfy](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
-The checker reads each base of a struct as a conformance and each base of an associated type of an interface as a conformance requirement, and does not look at the bases of any other declaration.
+The checker reads each base of a struct as a conformance, and each base of an interface or of an associated type as a conformance requirement, and does not look at the bases of any other declaration.
 It reads each constraint of a generic declaration as a witness parameter: the constraint that a generic type parameter states after its name, and the constraint of a `where` clause that states a conformance proposition.
 It does not look at a `where` clause with any other proposition, or at a `where` clause of a declaration without a generic parameters clause, as an associated type is.
 [The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _associated type_, _conformance requirement_, _witness_, _abstract witness_, _generic parameter_, _declared parameter_, _witness parameter_, _self witness parameter_, _self witness_, _rate_ and _category_.
@@ -50,11 +50,12 @@ It is one walk over the declarations of each tree.
 The walk creates no binding for three kinds of declaration node, which [the description of the HIR](../hir/hir.md#declarations-without-a-binding) lists: a declaration of the head of a source unit, an erroneous declaration, and an accessor declaration that lacks its keyword.
 For every other declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
 
-The walk creates five kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-conformances-and-constraints) describes:
+The walk creates six kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-conformances-and-constraints) describes:
 
 - The binding of a witness parameter, for each constraint of a generic declaration, in the scope of the generic parameters and after the bindings of the declared parameters: first one for each generic type parameter that states a constraint after its name, and then one for each `where` clause that states a conformance proposition
 - The binding of the conforming type of an interface, which is the first binding of the parameter scope of the interface
 - The binding of the self witness parameter of an interface, which is the second binding of that scope
+- The binding of a conformance requirement, for each base of an interface, in the member scope of the interface and before the bindings of the declarations of its body
 - The binding of a conformance requirement, for each base of an associated type of an interface, in the member scope of the interface and right after the binding of the associated type
 - The binding of a conformance, for each base of a `struct` declaration, in the member scope of the struct and before the bindings of the declarations of its body
 
@@ -203,10 +204,16 @@ The type parameter can be one of a declaration around the declaration that state
 The checker reports a clause with any other subject as not supported, and the fact is then the error value: a clause about a struct, a subject that states generic arguments, and a subject that names an associated type through a type alias.
 [The search for a witness](#generic-arguments) says why the subject has to have that form.
 
-The fact about a conformance requirement is the proposition that the base of its associated type states: that the associated type, which the interface names through its self witness, conforms to the interface that the base names.
-`Signature` evaluates the term of the base in the member scope of the interface, so the base can name another associated type of the interface, as `A : J<B>` does.
+The fact about a conformance requirement is the proposition that its base states.
+For a base of an interface, the proposition is that the conforming type of the interface conforms to the interface that the base names.
+For a base of an associated type, it is that the associated type, which the interface names through its self witness, conforms to the interface that the base names.
+`Signature` evaluates the term of a base of an interface in the scope around the interface, in which the generic parameters of a generic interface are in scope, as `ConformanceTarget` does for the base of a struct.
+A base of an interface therefore cannot name a member of the interface.
+`Signature` evaluates the term of a base of an associated type in the member scope of the interface, so that base can name another associated type of the interface, as `A : J<B>` does.
 It reports a constraint or a base that names anything other than an interface, and the fact is then the error value.
-The checker does not read the bases of an interface yet, so it also reports a constraint or a base that names an interface that states bases, as not supported, and the fact is the error value then as well.
+
+An interface cannot be a base of itself, directly or by way of other interfaces.
+The fact about a base of an interface therefore asks for the fact about each base of the interface that it names, and for `interface A : B {}` and `interface B : A {}` the checker reports that what a base of `A` states depends on itself.
 
 ### Type terms
 
@@ -282,6 +289,8 @@ For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the
 - For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of the constraint that the type parameter states after its name, when that constraint states the proposition.
 - For an associated type through an abstract witness as the conforming type, the witness is the reference, through that same witness, to the conformance requirement of the associated type whose proposition, at that witness, is the one that the search looks for.
 - For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
+- For either of those two kinds of type, the witness can also be the reference to the conformance requirement of a base of an interface, through a witness that the type conforms to that interface.
+  A type that conforms to an interface conforms to each base of the interface, and to the bases of those in turn: for `interface J : I` and `T : J`, the witness of `T : I` is the conformance requirement of the base `I` through the witness parameter of `T`.
 - The search gives no other type a witness.
   The conforming type of an interface has the self witness of the interface, and the search gets no proposition about that type, because no term names it.
 
@@ -343,6 +352,11 @@ An associated type through a witness has members in the same way: the requiremen
 For `interface I { associatedtype A : J; func m() -> A; }` and a value `a` of `T : I`, the term `a.m().n` names the requirement `n` of `J` through the witness that `T.A` conforms to `J`, which is the `DynamicMemberRef` to the conformance requirement through the witness parameter of `T`.
 The same holds along a chain of bases, as in `T.A.B`, and inside the interface, where `A.B` reaches `B` through the conformance requirement of `A` through the self witness.
 An associated type without a base has no members.
+A type parameter and an associated type also have the requirements of each base of the interfaces of their witnesses, and of the bases of those in turn.
+A term reaches such a requirement through the conformance requirement of the base through the witness: for `interface J : I` and a value `a` of `T : J`, the term `a.m` names the requirement `m` of `I` through the `DynamicMemberRef` to the conformance requirement of the base `I` through the witness parameter of `T`.
+Two witnesses of a type can lead to one base, as those of `T : J` and `T : K` do when `I` is a base of `J` and of `K`.
+The two witnesses of `T : I` prove one proposition, so `appendAbstractWitnessesOfType` keeps the first of them, and the name of a requirement of `I` finds that requirement once.
+
 `findMembersThroughWitnesses` finds the members with a name that a type has through its witnesses.
 When the interfaces of two witnesses of one type each require a member of the name, as those of two bases of an associated type can, the members of both are what the name finds.
 The checker does not gather members through more than one witness yet, and reports such a term as not supported.
@@ -367,6 +381,8 @@ The checker reports a member that a type has through a `where` clause that it do
 What a term that names a requirement denotes depends on the conforming type, so such a term needs a witness.
 Inside the interface, the witness is the self witness of the interface.
 A name in a type term that finds one requirement that the checker judges names the `DynamicMemberRef` to that requirement through the self witness, as the name of an associated type does in the type of a function of the interface.
+The lookup of a name finds the requirements that the interface declares, and does not look at the bases of the interface yet.
+A name that the lookup does not find inside an interface that states bases could be a requirement of a base, so the checker reports it as not supported, and not as a name that no declaration has.
 The checker reports, as not supported, each other term that names a requirement without a witness:
 
 - A member of an interface that the term reaches through the interface, as in `I.make()`
@@ -408,7 +424,6 @@ It evaluates the term of the base in the scope around the struct, in which the g
 The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, and the fact about the conformance of such a base is the error value.
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
 Each base is judged alone, so a struct with one base that names no interface still conforms to the interfaces of its other bases.
-The checker does not read the bases of an interface yet, so it reports a base that names an interface that states bases as not supported, and the fact about the conformance of such a base is the error value as well.
 
 The analysis `Satisfaction` uses the proposition of a conformance, and so does [the search for a witness](#generic-arguments) of a constraint.
 A lookup does not reach a member of the interface through the conformance.
@@ -423,15 +438,19 @@ It is the error value when the struct provides nothing for the requirement, or w
 A member of the struct satisfies a requirement that is an associated type when it has the name of the associated type and is a struct, an enum or a type alias without generic parameters.
 The fact is the type that the member declares, or the type that the type alias names.
 
-A witness satisfies a conformance requirement when it shows that the type with which the struct satisfies the associated type conforms to the interface of the base.
-The proposition that needs a witness is the _required proposition_ of the conformance requirement: the proposition that the base states, with three replacements.
+A witness satisfies a conformance requirement when it proves the _required proposition_ of the conformance requirement: the proposition that the base states, with three replacements.
 
 - The conforming type of the conformance takes the place of the conforming type of the interface.
 - The generic arguments that the base of the struct states take the place of the generic parameters of the interface.
 - The conformance takes the place of the self witness.
 
-The associated type in the required proposition is therefore the type with which the struct satisfies it.
+For a base of the interface, the required proposition is therefore that the type of the struct conforms to the interface of the base.
+For a base of an associated type, it is that the type with which the struct satisfies the associated type conforms to the interface of the base.
 [The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a struct, or an abstract witness that the struct can name, such as the witness parameter of a constraint of a generic struct.
+
+A struct that conforms to an interface conforms to each base of the interface as well, whether or not the struct states that base.
+The search finds only the conformances that a struct states, so the checker finds the witness for a base of the interface when the struct states that base itself, as `struct S : J, I` does for `interface J : I`.
+The HIR has no declaration yet for a conformance that a struct states by way of another, so the checker reports a conformance to an interface with a base that the struct does not state itself, as not supported.
 
 A requirement is stated in terms of the parameters of its interface: the conforming type, the self witness parameter, and the generic parameters of a generic interface.
 The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of the conforming type and of the generic parameters, and with the conformance in the place of the self witness.
@@ -465,17 +484,19 @@ When no member satisfies a requirement that is an associated type, the checker r
 For a struct without a member of the name, it reports the conformance, with the name of the associated type that the struct lacks.
 It reports nothing when no member satisfies an earlier requirement of the interface that has the same name.
 
-When the search finds no witness for a conformance requirement, the checker reports the member of the struct that satisfies the associated type as one that does not match the requirement.
+When the search finds no witness for the conformance requirement of a base of an associated type, the checker reports the member of the struct that satisfies the associated type as one that does not match the requirement.
 The report names the member and not the base, so one report stands for all the conformance requirements of an associated type for which the search finds no witness: the first of them gets it.
+The report of a conformance to an interface with a base that the struct does not state names the conformance, so one such report stands for all the bases of the interface in the same way.
 A base with a diagnostic of its own does not take the report from a later base.
 The checker reports nothing about a conformance requirement when the struct does not satisfy the associated type, or when a diagnostic has reported the base of the conformance requirement.
 When a statement that the checker does not read could state the proposition, it reports the conformance as not supported instead.
 
-The checker _judges_ three kinds of requirement:
+The checker _judges_ four kinds of requirement:
 
 - A function without generic parameters
 - An associated type that states no `where` clause
-- A conformance requirement of such an associated type
+- A conformance requirement that a base of such an associated type states
+- A conformance requirement that a base of the interface states
 
 It reports a conformance to an interface with any other requirement, such as a property, a generic function or an associated type with a `where` clause, as not supported, once for each such conformance, and the fact about each such requirement is the error value.
 A requirement whose own type has an error, which a diagnostic has reported, gets no report at a conformance, and neither does a requirement that lacks its name, which the parser has reported.
@@ -559,8 +580,14 @@ The checker reports each form that it does not handle yet as not supported:
 - Every form of term that the table leaves out
 
 Two gaps give another report, or none.
-A member that an extension declares, or that a type has through a base of an interface or through a `where` clause that the checker does not read, is reported as no member of the type.
-The lookup of a member looks at the member scope of the type, at the interface of the constraint that a type parameter states after its name, at the interfaces of the bases of an associated type, and at the interfaces of the `where` clauses about a type parameter or an associated type, and nowhere else.
+A member that an extension declares, or that a type has through a `where` clause that the checker does not read, is reported as no member of the type, because the lookup of a member looks in the following places and nowhere else:
+
+- The member scope of the type
+- The interface of the constraint that a type parameter states after its name
+- The interfaces of the bases of an associated type
+- The interfaces of the `where` clauses about a type parameter or an associated type
+- The bases of each of those interfaces, and the bases of those in turn
+
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
 The checker does not report six mistakes in declarations yet:

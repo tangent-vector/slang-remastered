@@ -112,6 +112,9 @@ private:
     const Scope* collectMembersOfStruct(
         const DeclContent* owner,
         const CSTStructDeclaration* declaration);
+    const Scope* collectMembersOfInterface(
+        const DeclContent* owner,
+        const CSTInterfaceDeclaration* declaration);
     const Scope* collectImplicitParamsOfInterface(
         const DeclContent* owner,
         const CSTInterfaceDeclaration* declaration);
@@ -588,7 +591,7 @@ void DeclarationCollector::collectDeclarationInto(
                 DeclContentClass::Interface,
                 node->genericParameters);
             content->parameterScope = collectImplicitParamsOfInterface(content, node);
-            content->memberScope = collectMembers(content, node->body);
+            content->memberScope = collectMembersOfInterface(content, node);
             return;
         }
 
@@ -841,6 +844,35 @@ const Scope* DeclarationCollector::collectMembersOfStruct(
         const auto& bases = declaration->bases->bases;
         for (Index i = 0; i < bases.getCount(); i++)
             addDeclaration(scope, bases[i], kNoToken, DeclContentClass::Conformance);
+    }
+    collectDeclarationsInto(declaration->body->declarations, scope);
+    return finishScope(scope);
+}
+
+/// Create the member scope of `owner`, the leaf content of the interface declaration
+/// `declaration`, with the binding of a conformance requirement for each base of the
+/// bases clause, and then the binding of each declaration of the body.
+///
+const Scope* DeclarationCollector::collectMembersOfInterface(
+    const DeclContent* owner,
+    const CSTInterfaceDeclaration* declaration)
+{
+    ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
+
+    // A base of an interface states that a type which conforms to the interface
+    // conforms to the interface of the base as well. A struct that conforms to the
+    // interface has to provide a witness of that, as it provides something for every
+    // other requirement, so each base is a requirement of its own, without a name,
+    // whose syntax node is the term of the base. These conformance requirements
+    // stand before the members, which is how
+    // `isConformanceRequirementOfBaseOfInterface` tells them from the conformance
+    // requirements of an associated type.
+    //
+    if (declaration->bases)
+    {
+        const auto& bases = declaration->bases->bases;
+        for (Index i = 0; i < bases.getCount(); i++)
+            addDeclaration(scope, bases[i], kNoToken, DeclContentClass::ConformanceRequirement);
     }
     collectDeclarationsInto(declaration->body->declarations, scope);
     return finishScope(scope);

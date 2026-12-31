@@ -86,6 +86,45 @@ bool isExpressionTerm(const CSTTerm* term)
 
 } // namespace
 
+/// Does an interface around `scope` state bases? The interfaces around a scope are
+/// the interface that owns the scope, when an interface does, and each interface
+/// that the owner of the scope lies in.
+///
+static bool doesInterfaceAroundScopeStateBases(const Scope* scope)
+{
+    for (; scope; scope = scope->parent)
+    {
+        auto declaration = as<CSTInterfaceDeclaration>(scope->owner->binding->syntaxNode);
+        if (!declaration)
+            continue;
+        if (declaration->bases)
+            return true;
+    }
+    return false;
+}
+
+void Checker::reportNameThatLookupDoesNotFind(
+    const CheckContext& context,
+    UnownedStringSlice name,
+    SourceRange range)
+{
+    // An interface has the requirements of its bases as well, and a declaration of
+    // the interface names one of them by its name alone. The lookup of a name does
+    // not look at the bases of an interface yet, so a name that it does not find
+    // inside an interface that states bases could be such a requirement, and we
+    // cannot say that the name is undefined.
+    //
+    if (doesInterfaceAroundScopeStateBases(context.scope))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a name that no declaration around it has, inside an interface that states bases",
+            range);
+        return;
+    }
+    diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
+}
+
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
 {
     if (auto typeParameter = as<CSTGenericTypeParameter>(parameter))
@@ -416,7 +455,7 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
-        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
+        reportNameThatLookupDoesNotFind(context, name, range);
         return m_values.getErrorValue();
 
     case LookupResultKind::OneItem:

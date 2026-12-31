@@ -51,17 +51,11 @@ block %11(
 
 	return_val(%Holder1)
 }
-let  %12	: witness_table_t(%Solid)	= thisTypeWitness
-let  %13	: _	= interface_req_entry(%Solidx5Fvolume, Func(Int, this_type(%Solid)))
-[nameHint("Solid")]
-let  %Solid	: Type	= interface(%13)
-[nameHint("Solid.volume")]
-let  %Solidx5Fvolume	: _	= key
-let  %14	: witness_table_t(%Labeled)	= thisTypeWitness
-let  %15	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
-let  %16	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
+let  %12	: witness_table_t(%Labeled)	= thisTypeWitness
+let  %13	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
+let  %14	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
 [nameHint("Labeled")]
-let  %Labeled	: Type	= interface(%15, %16)
+let  %Labeled	: Type	= interface(%13, %14)
 [nameHint("Labeled.label")]
 let  %Labeledx5Flabel	: _	= key
 [StaticRequirementDecoration]
@@ -78,33 +72,33 @@ struct %Tally	: Type
 [nameHint("Tally.init")]
 func %Tallyx5Finit	: Func(%Tally, Bool)
 {
-block %17(
+block %15(
 		[nameHint("early")]
 		param %early	: Bool):
 	[nameHint("this")]
 	let  %this	: Ptr(%Tally)	= var
-	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%18, 0 : Int)
-	defer(%19, %20, %21)
+	let  %16	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%16, 0 : Int)
+	defer(%17, %18, %19)
 
-block %19:
-	let  %22	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%22, 1 : Int)
-	unconditionalBranch(%20)
+block %17:
+	let  %20	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%20, 1 : Int)
+	unconditionalBranch(%18)
 
-block %20:
-	ifElse(%early, %23, %24, %24)
-
-block %23:
-	let  %25	: %Tally	= load(%this)
-	return_val(%25)
-
-block %24:
-	let  %26	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%26, 2 : Int)
-	unconditionalBranch(%21)
+block %18:
+	ifElse(%early, %21, %22, %22)
 
 block %21:
-	let  %27	: %Tally	= load(%this)
-	return_val(%27)
+	let  %23	: %Tally	= load(%this)
+	return_val(%23)
+
+block %22:
+	let  %24	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%24, 2 : Int)
+	unconditionalBranch(%19)
+
+block %19:
+	let  %25	: %Tally	= load(%this)
+	return_val(%25)
 }

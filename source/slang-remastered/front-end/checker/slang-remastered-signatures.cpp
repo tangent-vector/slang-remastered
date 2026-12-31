@@ -25,7 +25,7 @@
 //   and no term states the proposition of the self witness parameter of an
 //   interface.
 // - For a conformance requirement, it is no type either: it is the proposition that
-//   the base of its associated type states, which that file computes as well.
+//   its base states, which that file computes as well.
 //
 // The analysis checks the type terms that the declaration states, and the names in
 // those terms are looked up from the scope around the declaration, so that a generic
@@ -48,6 +48,16 @@ const Scope* getScopeOfSignature(const DeclBinding* binding)
     // starts in the scope around the parameter scope.
     //
     if (getLeafContent(binding)->contentClass == DeclContentClass::Param)
+        return binding->scope->parent;
+
+    // The bases clause of an interface stands before the body of the interface, so
+    // the names of a base are looked up from the scope around the members, as those
+    // of a base of a struct are. That scope holds the generic parameters of the
+    // interface when it has any.
+    //
+    const bool isConformanceRequirement =
+        binding->content->contentClass == DeclContentClass::ConformanceRequirement;
+    if (isConformanceRequirement && isConformanceRequirementOfBaseOfInterface(binding))
         return binding->scope->parent;
 
     return binding->scope;

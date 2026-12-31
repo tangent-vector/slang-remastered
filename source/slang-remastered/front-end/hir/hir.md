@@ -9,7 +9,7 @@ At present the HIR has four families of objects:
 - [Body nodes](#bodies): the checked expressions and statements of the bodies of functions and of the initial values of variables.
 - [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable or the checked body of a function.
 
-The HIR does not yet hold the bases of an enum, of an interface or of an extension.
+The HIR does not yet hold the bases of an enum or of an extension.
 It holds a `where` clause only as the witness parameter of the constraint that the clause states, so it holds nothing for a `where` clause that states no constraint.
 
 ## Concepts
@@ -42,7 +42,8 @@ The description of the declarations uses the following terms:
   Each member that the interface declares is a requirement, and a type _satisfies_ a requirement with what it provides for it.
 - An _associated type_ is a requirement that a conforming type name a type, as `associatedtype Element;` is for an interface of containers.
   A type satisfies it with a type.
-- A _conformance requirement_ is the requirement that a base of an associated type states: that the type which satisfies the associated type conforms to the interface of the base.
+- A _conformance requirement_ is the requirement that a base of an interface, or a base of an associated type, states.
+  A base of an interface requires that the conforming type conform to the interface of the base, and a base of an associated type requires that the type which satisfies the associated type conform to that interface.
   It is a requirement of the interface that no member declares.
 - A _witness_ of a [proposition](#values) is a value that shows that the proposition holds.
   A witness that a type conforms to an interface says what the type provides for each requirement of the interface.
@@ -118,17 +119,19 @@ Neither binding has a name, so no lookup finds one, and each names the body of t
 A reference to the first binding is a type, and stands for the conforming type wherever a declaration of the interface speaks of it.
 A reference to the second is the self witness, a witness that the conforming type conforms to the interface, through which a declaration of the interface names a requirement: the name `A` of an associated type, in the type of a function of the interface, is the `DynamicMemberRef` of `A` through the self witness.
 
-Each base of an associated type of an interface states a conformance requirement, which has a binding of its own, whose content has the class `ConformanceRequirement`.
-The conformance requirements of an associated type stand right after the associated type in the member scope of the interface, in the order of its bases.
-For `interface I { associatedtype A : J, K; func m(); }`, the member scope of `I` holds the binding of `A`, the bindings of two conformance requirements, and then the binding of `m`.
+Each base of an interface, and each base of an associated type of an interface, states a conformance requirement, which has a binding of its own, whose content has the class `ConformanceRequirement`.
+The conformance requirements of the bases of an interface are the first bindings of the member scope of the interface, in the order of the bases.
+The conformance requirements of an associated type stand right after the associated type in that scope, in the order of its bases.
+For `interface I : B { associatedtype A : J, K; func m(); }`, the member scope of `I` holds the binding of the conformance requirement of the base `B`, the binding of `A`, the bindings of the two conformance requirements of `A`, and then the binding of `m`.
 The binding of a conformance requirement has no name, and it names the term of the base that states it as the node that it came from.
+`isConformanceRequirementOfBaseOfInterface` says whether a base of the interface states a conformance requirement, and `getConformanceRequirementsOfBasesOfInterface` gives the conformance requirements that the bases of an interface state.
 `getAssociatedTypeOfConformanceRequirement` gives the associated type whose base states a conformance requirement, and `getConformanceRequirementsOfAssociatedType` gives the conformance requirements that the bases of an associated type state.
 An associated type outside an interface has no conformance requirement, and a `where` clause of an associated type states none yet.
 
 Each base of the bases clause of a `struct` declaration is a conformance, and has a binding of its own, whose content has the class `Conformance`.
 For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the bindings of two conformances, in the order of the bases, and then the binding of `x`.
 The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
-A base of an enum, of an interface or of an extension has no binding yet.
+A base of an enum or of an extension has no binding yet.
 
 The witness parameter of a constraint of a generic declaration has a binding of its own as well, whose content has the class `WitnessParam`.
 For `func f<T : I, U>() where U : J`, the parameter scope of the generic content holds the bindings of `T` and of `U`, then the binding of the witness parameter of `T : I`, and then that of the `where` clause.
@@ -208,11 +211,13 @@ A path has four forms:
   Its witness is an abstract witness: a requirement through a conformance of a struct is what the struct provides for it, which a fact of `Satisfaction` states, and no `DynamicMemberRef` stands for it.
   The `DynamicMemberRef` of an associated type is a type: `T.A` in `func f<T : I>(a: T.A)` is the associated type `A` of `I` through the witness parameter of `T`.
   The `DynamicMemberRef` of a conformance requirement is an abstract witness in turn: for `interface I { associatedtype A : J; }`, the conformance requirement through the witness parameter of `T : I` is the witness that `T.A` conforms to `J`, through which a term reaches the requirements of `J`.
+  For `interface K : I`, the conformance requirement of the base through the witness parameter of `T : K` is the witness that `T` conforms to `I`.
   `isAbstractWitness` says whether a value is an abstract witness.
   `appendValue` writes a `DynamicMemberRef` as the source text names the requirement, after the conforming type of the proposition of its witness:
   - `T.m`, through the witness parameter of the constraint of the type parameter `T`
   - `m`, through the self witness of an interface, whose conforming type the source text does not name
   - `T.A.m`, through the conformance requirement of a base of the associated type `T.A`
+  - `T.m`, through the conformance requirement of a base of an interface through a witness of `T`, which is a witness of `T` as well
 
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
@@ -400,7 +405,7 @@ There are five analyses at present:
 |                     | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                                                                                                                                                                                                                        |
 |                     | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                                                                                                                                                                                                                       |
 |                     | A witness parameter                                                                   | The proposition that a witness for the parameter proves, or the error value when the checker has reported its constraint                                                                                                                                                                                                                      |
-|                     | A conformance requirement                                                             | The proposition that its base states about its associated type, or the error value when the checker has reported the base                                                                                                                                                                                                                     |
+|                     | A conformance requirement                                                             | The proposition that its base states, about the conforming type of its interface or about its associated type, or the error value when the checker has reported the base                                                                                                                                                                      |
 | `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                                                     |
 | `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                                                   |
 | `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                                        |
@@ -435,7 +440,7 @@ As [the description of the analysis](../checker/checker.md#the-analysis-satisfac
 - The declaration of the requirement itself
 - An associated type that the type of a function requirement or the base of a conformance requirement names, and that the type does not satisfy
 - The member that satisfies the associated type of a conformance requirement
-- An earlier base of the associated type of a conformance requirement
+- An earlier base of the bases clause that states a conformance requirement
 
 Once the checker has checked a module, the tables hold a complete entry for each fact of each analysis about each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.
@@ -473,7 +478,7 @@ The declarations of every module have the following properties, whatever source 
   In the parameter scope of a generic content, the witness parameters stand after the declared parameters.
   The first of them have each the type ascription clause of exactly one type parameter of the scope as their node, and after them stands one witness parameter for each `where` clause of the declaration that states a conformance proposition, in the order of those clauses.
 - **Conformance requirements.**
-  The conformance requirements of an associated type of an interface stand right after the associated type: the binding before a conformance requirement is an associated type or another conformance requirement.
+  The conformance requirements of the bases of an interface are the first bindings of its member scope, and the conformance requirements of an associated type stand right after the associated type: a conformance requirement that has a binding before it has an associated type or another conformance requirement right before it.
 
 `verifyDeclarations`, which `slang-remastered-decl-verifier.h` declares, checks these properties.
 

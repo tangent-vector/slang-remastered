@@ -696,7 +696,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
-        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
+        reportNameThatLookupDoesNotFind(context, name, range);
         return makeErrorTerm(term);
 
     case LookupResultKind::OneItem:

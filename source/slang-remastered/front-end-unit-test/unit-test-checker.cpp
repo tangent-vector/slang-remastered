@@ -2057,18 +2057,15 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "interface I<T> {} struct S : I<Int, Int> {}",
         "30438");
 
-    // The checker does not read the bases of an interface yet, so it reports a base
-    // that names an interface that states bases as not supported, and the fact about
-    // the conformance is the error value.
+    // A base of a struct can name an interface that states bases. The test
+    // `basesOfInterfacesAreRequirements` checks what such a conformance has to
+    // provide.
     //
     SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "interface B {} interface I : B {} struct S : I {}",
-        "31431");
-    SLANG_CHECK_RENDERING(
         renderConformancesOfS,
-        "interface B {} interface I : B {} struct S : I {}",
-        "(Conformance ConformanceTarget:{<error>})");
+        "interface B {} interface I : B {} struct S : I, B {}",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.<Conformance>}) "
+        "(Conformance ConformanceTarget:{S : B})");
 }
 
 // The test `conformancesFindMembersForRequirements` checks the facts of `Satisfaction`
@@ -2392,15 +2389,6 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface J<E> {} func f<T : J>() {}",
         "30401");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>() {}", "30015");
-
-    // The checker does not read the bases of an interface yet, so it reports a
-    // constraint that names an interface that states bases as not supported, and a
-    // member access on the type parameter gets no second diagnostic.
-    //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "interface B { func m(); } interface I : B {} func f<T : I>(a: T) { a.m(); }",
-        "31431");
 
     // A value of a generic type parameter has the functions that the interface of the
     // constraint requires, and a call of one names the requirement through the
@@ -2840,6 +2828,151 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "interface I {} struct S : I {} struct X {} extension X : I {} func g<T: I>(a: T) {} "
         "func g<U>(a: U) {} func f(s: S) { g(s); }",
         "31431");
+}
+
+// The test `basesOfInterfacesAreRequirements` checks the conformance requirement
+// that each base of an interface states:
+//
+// - Its proposition, and the report for interfaces that are bases of one another
+// - The members and the witnesses that it gives a type that conforms to the
+//   interface, by way of one base or of several
+// - The witness with which a struct satisfies it, and the report for a struct that
+//   does not state the base itself
+// - The report for a name inside an interface that could be a requirement of a base
+//
+SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
+{
+    // A base of an interface states a conformance requirement, which is a
+    // requirement of the interface that stands before its members. Its proposition
+    // says that the conforming type of the interface conforms to the interface of
+    // the base.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface B {} interface I : B { func m(); }",
+        "(Interface name:B parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{<ConformingTypeParam> : B})]) "
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{<ConformingTypeParam> : I})] "
+        "members:[(ConformanceRequirement Signature:{<ConformingTypeParam> : B}) "
+        "(Func name:m Signature:{(<ConformingTypeParam>) -> ()})])");
+
+    // A base that names no interface is reported, and a base whose term has a
+    // diagnostic of its own gets no second one.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct X {} interface I : X {}", "30401");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I : Nope {}", "30015");
+
+    // The bases clause stands before the body of the interface, so a base can name
+    // a generic parameter of the interface, and it cannot name a member of the
+    // interface.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface J<T> { func get() -> T; } interface I<T> : J<T> {} "
+        "func f<X : I<Int>>(x: X) -> Int { return x.get(); }",
+        "(BlockStmt (Return (Call X.get (Read x))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J<T> {} interface I : J<E> { associatedtype E; }",
+        "30015");
+
+    // An interface cannot be a base of itself, directly or by way of another
+    // interface, and the checker reports the base that needs itself.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I : I {}", "31430");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface A : B {} interface B : A {}",
+        "what a base of interface 'A' states depends on itself"));
+
+    // A type parameter has the requirements of each base of the interface of its
+    // constraint, and of the bases of those, through the conformance requirement of
+    // the base through its own witness. The dump names such a requirement as a
+    // member of the type parameter.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface A { func a() -> Int; } interface B : A { func b() -> Int; } "
+        "interface C : B { func c() -> Int; } "
+        "func f<T : C>(x: T) -> Int { return x.a() + x.b() + x.c(); }",
+        "(BlockStmt (Return (Call + (Call + (Call T.a (Read x)) (Call T.b (Read x))) "
+        "(Call T.c (Read x)))))");
+
+    // The witness of a base is a witness like any other: a generic function whose
+    // constraint names the base takes it, for stated and for inferred generic
+    // arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface A { func a() -> Int; } interface B : A {} "
+        "func g<U : A>(u: U) -> Int { return u.a(); } "
+        "func f<T : B>(x: T) -> Int { return g<T>(x) + g(x); }",
+        "(BlockStmt (Return (Call + (Call g<T> (Read x)) (Call g<T> (Read x)))))");
+
+    // Two witnesses of a type can lead to one base. The members that the type has
+    // through the base are then the same by way of either, and the name of one is
+    // not a name that two interfaces require.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A {} interface C : A {} "
+        "func f<T : B>(x: T) -> Int where T : C { return x.a(); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A {} "
+        "func f<T : B>(x: T) -> Int where T : A { return x.a(); }",
+        "");
+
+    // An associated type of a base is a member of the type parameter as well, and a
+    // `where` clause can be about it.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface A { associatedtype E; func first() -> E; } interface B : A {} "
+        "interface K { func k() -> Int; } "
+        "func f<T : B>(x: T) -> Int where T.E : K { return x.first().k(); }",
+        "(BlockStmt (Return (Call T.E.k (Call T.first (Read x)))))");
+
+    // A struct that conforms to an interface with a base has to conform to the base,
+    // and the witness of that satisfies the conformance requirement of the base. The
+    // checker finds the witness of a base that the struct states itself.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface A { func a() -> Int; } interface B : A { func b() -> Int; } "
+        "struct S : B, A { func a() -> Int { return 1; } func b() -> Int { return 2; } }",
+        "(Conformance ConformanceTarget:{S : B} Satisfaction:{S.<Conformance>} "
+        "Satisfaction:{S.b}) (Conformance ConformanceTarget:{S : A} Satisfaction:{S.a})");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface A { func a() -> Int; } interface B : A {} "
+        "struct S : B, A { func a() -> Int { return 1; } } "
+        "func g<T : B>(x: T) -> Int { return x.a(); } func f(s: S) -> Int { return g(s); }",
+        "(BlockStmt (Return (Call g<S> (Read s))))");
+
+    // The HIR has no declaration yet for a conformance that a struct states by way
+    // of another, so the checker reports a conformance to an interface with a base
+    // that the struct does not state, once for all the bases of the interface.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface C {} interface B : A, C {} struct S : B {}",
+        "31431");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface A {} interface B : A {} struct S : B {}",
+        "a conformance to an interface with a base that the struct does not state itself"));
+
+    // The lookup of a name does not look at the bases of an interface yet. Inside
+    // an interface that states bases, a name that the lookup does not find could be
+    // a requirement of a base, so the checker reports it as not supported. It
+    // reports the same name as undefined in an interface without bases.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { associatedtype E; } interface B : A { func m() -> E; }",
+        "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface B { func m() -> E; }", "30015");
 }
 
 // The test `whereClausesStateConstraints` checks the witness parameter that stands

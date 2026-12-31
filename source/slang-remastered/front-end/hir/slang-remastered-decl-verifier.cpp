@@ -111,10 +111,11 @@ private:
         return verifyContent(content->innerContent, binding);
     }
 
-    /// Verify, when `content` is the content of an interface, that the conformance
-    /// requirements of each associated type of the interface stand right after the
-    /// associated type: that the binding before a conformance requirement is an
-    /// associated type or another conformance requirement.
+    /// Verify, when `content` is the content of an interface, that each conformance
+    /// requirement of the interface stands where the base that states it puts it:
+    /// among the first bindings of the member scope, for a base of the interface, or
+    /// right after an associated type or after another conformance requirement of
+    /// that associated type. `isConformanceRequirementOfBaseOfInterface`,
     /// `getAssociatedTypeOfConformanceRequirement` and
     /// `getConformanceRequirementsOfAssociatedType` rely on that position.
     /// `verifyScope` must have accepted the member scope of `content`.
@@ -123,7 +124,7 @@ private:
     {
         if (content->contentClass != DeclContentClass::Interface)
             return true;
-        bool canConformanceRequirementFollow = false;
+        bool canConformanceRequirementFollow = true;
         for (const DeclBinding* requirement : content->memberScope->bindings)
         {
             switch (requirement->content->contentClass)
@@ -136,8 +137,9 @@ private:
                 if (!canConformanceRequirementFollow)
                     return fail(
                         requirement,
-                        "a conformance requirement stands right after neither an associated "
-                        "type nor another conformance requirement");
+                        "a conformance requirement stands neither before every member of its "
+                        "interface nor right after an associated type or another conformance "
+                        "requirement");
                 break;
 
             default:

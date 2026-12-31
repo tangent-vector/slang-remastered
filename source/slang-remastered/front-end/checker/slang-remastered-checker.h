@@ -56,11 +56,12 @@ bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic);
 /// Does the checker judge the requirement of `requirement`, a requirement of an
 /// interface?
 ///
-/// The checker judges three kinds of requirement, and no other kind yet:
+/// The checker judges four kinds of requirement, and no other kind yet:
 ///
 /// - A function without generic parameters
 /// - An associated type that states no `where` clause
 /// - A conformance requirement that a base of such an associated type states
+/// - A conformance requirement that a base of the interface states
 ///
 /// For a requirement that it judges, the checker finds what each conforming struct
 /// provides for the requirement, and it lets a term name a requirement that has a

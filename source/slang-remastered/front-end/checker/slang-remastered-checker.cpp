@@ -219,7 +219,7 @@ static void appendDescriptionOfSatisfier(StringBuilder& builder, const DeclBindi
         builder << "a base of ";
         appendDescriptionOfDeclaration(
             builder,
-            getAssociatedTypeOfConformanceRequirement(requirement));
+            getDeclarationThatStatesConformanceRequirement(requirement));
         return;
     }
     appendDescriptionOfDeclaration(builder, requirement);
@@ -287,7 +287,7 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
             builder << "what a base of ";
             appendDescriptionOfDeclaration(
                 builder,
-                getAssociatedTypeOfConformanceRequirement(key.binding));
+                getDeclarationThatStatesConformanceRequirement(key.binding));
             builder << " states";
             return;
         }

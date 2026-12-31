@@ -987,6 +987,12 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
     const DeclBinding* binding = getBindingOfPath(witness);
     if (witness->valueClass == ValueClass::DynamicMemberRef)
     {
+        // The conformance requirement of a base of an interface is about the
+        // conforming type of the interface, which is the type that the witness
+        // before it is about.
+        //
+        if (isConformanceRequirementOfBaseOfInterface(binding))
+            return appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness));
         if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
             builder << ".";
         appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));

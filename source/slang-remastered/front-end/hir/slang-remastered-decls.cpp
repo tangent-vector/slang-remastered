@@ -357,6 +357,42 @@ bool doesDeclarationStateWhereClauseWithoutWitnessParam(const DeclBinding* bindi
     return false;
 }
 
+/// Get the number of conformance requirements with which `bindings`, the bindings of
+/// the member scope of an interface, begin.
+///
+static Index getCountOfLeadingConformanceRequirements(ConstArrayView<const DeclBinding*> bindings)
+{
+    Index count = 0;
+    for (const DeclBinding* binding : bindings)
+    {
+        if (binding->content->contentClass != DeclContentClass::ConformanceRequirement)
+            break;
+        count++;
+    }
+    return count;
+}
+
+bool isConformanceRequirementOfBaseOfInterface(const DeclBinding* requirement)
+{
+    // The conformance requirements of the bases of an interface are the first
+    // bindings of its member scope, and every other conformance requirement stands
+    // after an associated type.
+    //
+    SLANG_ASSERT(requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
+    const ConstArrayView<const DeclBinding*> bindings = requirement->scope->bindings;
+    const Index indexOfRequirement = bindings.indexOf(requirement);
+    SLANG_ASSERT(indexOfRequirement != -1);
+    return indexOfRequirement < getCountOfLeadingConformanceRequirements(bindings);
+}
+
+ConstArrayView<const DeclBinding*> getConformanceRequirementsOfBasesOfInterface(
+    const DeclContent* interfaceContent)
+{
+    SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
+    const ConstArrayView<const DeclBinding*> bindings = interfaceContent->memberScope->bindings;
+    return bindings.head(getCountOfLeadingConformanceRequirements(bindings));
+}
+
 const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement)
 {
     // The conformance requirements of an associated type stand right after the
@@ -374,6 +410,13 @@ const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* 
     }
     SLANG_ASSERT(associatedType);
     return associatedType;
+}
+
+const DeclBinding* getDeclarationThatStatesConformanceRequirement(const DeclBinding* requirement)
+{
+    if (isConformanceRequirementOfBaseOfInterface(requirement))
+        return requirement->scope->owner->binding;
+    return getAssociatedTypeOfConformanceRequirement(requirement);
 }
 
 ConstArrayView<const DeclBinding*> getConformanceRequirementsOfAssociatedType(

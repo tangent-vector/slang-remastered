@@ -999,8 +999,7 @@ public:
     /// are looked up, which is the parameter scope that holds `binding`.
     ///
     /// Returns the error value, after a report, when the constraint names no
-    /// interface, or names an interface that states bases, which the checker does not
-    /// read yet, and when the subject of a `where` clause names no type or names a
+    /// interface, and when the subject of a `where` clause names no type or names a
     /// type that is neither a generic type parameter nor an associated type, which
     /// the checker does not support yet. Returns the error value without a report
     /// when a diagnostic has already reported a term of the constraint. The
@@ -1013,15 +1012,18 @@ public:
         const CheckContext& context,
         const DeclBinding* binding);
 
-    /// Get the proposition that the conformance requirement of `binding` states: that
-    /// its associated type, through the self witness of the interface, conforms to
-    /// the interface that the base names.
+    /// Get the proposition that the conformance requirement of `binding` states. For
+    /// a base of an interface, it is that the conforming type of the interface
+    /// conforms to the interface that the base names. For a base of an associated
+    /// type, it is that the associated type, through the self witness of the
+    /// interface, conforms to the interface that the base names.
     ///
-    /// The scope of `context` must be the member scope of the interface, from which
-    /// the names of the base are looked up.
+    /// The scope of `context` must be the scope from which the names of the base are
+    /// looked up: the scope around the members of the interface for a base of the
+    /// interface, and the member scope of the interface for a base of an associated
+    /// type.
     ///
-    /// Returns the error value, after a report, when the base names no interface, or
-    /// names an interface that states bases, which the checker does not read yet.
+    /// Returns the error value, after a report, when the base names no interface.
     /// Returns the error value without a report when a diagnostic has already
     /// reported the term of the base.
     ///
@@ -1030,8 +1032,7 @@ public:
         const DeclBinding* binding);
     const Value* evaluateInterfaceOfConstraintOrBase(
         const CheckContext& context,
-        const CSTTerm* term,
-        const char* nounPhraseOfTerm);
+        const CSTTerm* term);
     bool couldWhereClauseBeAboutType(
         const CheckContext& context,
         const DeclBinding* witnessParam,
@@ -1044,6 +1045,13 @@ public:
         const CheckContext& context,
         const Value* type,
         List<const Value*>& outWitnesses);
+    void appendWitnessesOfBasesOfInterfaces(
+        const CheckContext& context,
+        Index indexOfFirstWitness,
+        List<const Value*>& outWitnesses);
+    const Value* findPropositionOfWitnessWithBases(
+        const CheckContext& context,
+        const Value* witness);
     void appendWitnessesOfType(
         const CheckContext& context,
         const Value* type,
@@ -1059,8 +1067,9 @@ public:
     /// witness has a witness for each conformance requirement that its declaration
     /// states. Each of the two also has the witness parameter of each `where` clause
     /// about it, among the clauses of the declarations around the scope of
-    /// `context`. No other type has a witness here: the members of a struct are the
-    /// declarations of its member scope.
+    /// `context`, and through each of its witnesses a witness for each base of the
+    /// interface of that witness. No other type has a witness here: the members of
+    /// a struct are the declarations of its member scope.
     ///
     MembersThroughWitness findMembersThroughWitnesses(
         const CheckContext& context,
@@ -1243,6 +1252,16 @@ public:
     //
     // Terms, in `slang-remastered-term-checking.cpp`
     //
+
+    /// Report, at `range`, the name `name` that the lookup from the scope of
+    /// `context` does not find: as undefined, or, inside an interface that states
+    /// bases, as a name that the checker does not support yet, because the lookup
+    /// does not look at the requirements of the bases of an interface.
+    ///
+    void reportNameThatLookupDoesNotFind(
+        const CheckContext& context,
+        UnownedStringSlice name,
+        SourceRange range);
 
     /// Check `term` as a term that must name a proper type.
     ///

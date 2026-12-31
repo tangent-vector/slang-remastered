@@ -376,6 +376,34 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "members:[(AssociatedType name:A) (ConformanceRequirement) (ConformanceRequirement) "
         "(AssociatedType name:B) (Func name:f)])");
 
+    // Each base of an interface states a conformance requirement as well. The
+    // conformance requirements of the bases of an interface are the first bindings
+    // of its member scope, in the order of the bases, which tells them from those
+    // of an associated type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "interface I : B, C { associatedtype A : J; func f(); }",
+        "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
+        "members:[(ConformanceRequirement) (ConformanceRequirement) (AssociatedType name:A) "
+        "(ConformanceRequirement) (Func name:f)])");
+    const UnownedStringSlice textsWithBases[] = {
+        UnownedStringSlice::fromLiteral("interface I : B, C { associatedtype A : J; func f(); }")};
+    const ValidatedModule moduleWithBases(makeConstArrayView(textsWithBases));
+    const DeclBinding* interfaceWithBases =
+        moduleWithBases.moduleBinding->content->memberScope->bindings[0];
+    const DeclContent* contentOfInterface = getLeafContent(interfaceWithBases);
+    const ConstArrayView<const DeclBinding*> requirements =
+        getRequirementsOfInterface(contentOfInterface);
+    SLANG_CHECK(requirements.getCount() == 5);
+    SLANG_CHECK(getConformanceRequirementsOfBasesOfInterface(contentOfInterface).getCount() == 2);
+    SLANG_CHECK(isConformanceRequirementOfBaseOfInterface(requirements[0]));
+    SLANG_CHECK(isConformanceRequirementOfBaseOfInterface(requirements[1]));
+    SLANG_CHECK(!isConformanceRequirementOfBaseOfInterface(requirements[3]));
+    SLANG_CHECK(
+        getDeclarationThatStatesConformanceRequirement(requirements[1]) == interfaceWithBases);
+    SLANG_CHECK(getDeclarationThatStatesConformanceRequirement(requirements[3]) == requirements[2]);
+
     SLANG_CHECK_RENDERING(
         renderMembers,
         "enum E { a, b = 2 }",

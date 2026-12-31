@@ -1178,17 +1178,6 @@ private:
     ///
     IRInst* createInterface(const DeclBinding* binding)
     {
-        // The checker reports each conformance to an interface that states bases,
-        // and each constraint of a type parameter and each base of an associated type
-        // that names one, so nothing that we lower uses the requirements that such an
-        // interface has through its bases. We report the bases, and lower the
-        // interface with the requirements that it declares.
-        //
-        auto declaration = as<CSTInterfaceDeclaration>(binding->syntaxNode);
-        SLANG_ASSERT(declaration);
-        if (declaration->bases)
-            reportNotSupported("the bases of an interface", getRangeToReport(binding));
-
         // A requirement has a key, which names it wherever code reaches it through a
         // witness, and an entry of the interface type, which says what a witness
         // table holds for the key. We lower each requirement that the checker judges,
@@ -1204,8 +1193,9 @@ private:
                 continue;
             }
 
-            // The checker judges a conformance requirement exactly when it judges
-            // the associated type of the requirement, so the report about that
+            // The checker judges the conformance requirement of each base of an
+            // interface, and judges that of a base of an associated type exactly
+            // when it judges the associated type, so the report about that
             // associated type covers its bases.
             //
             const DeclContentClass requirementClass = requirement->content->contentClass;
@@ -1310,8 +1300,8 @@ private:
         switch (requirement->content->contentClass)
         {
         // The entry of a conformance requirement holds the type of the witness that
-        // satisfies it: the witness table type of the interface that the base of the
-        // associated type names.
+        // satisfies it: the witness table type of the interface that the base names,
+        // whether an interface or an associated type states the base.
         //
         case DeclContentClass::ConformanceRequirement:
             return lowerType(environment, getFact(Analysis::Signature, requirement).value);

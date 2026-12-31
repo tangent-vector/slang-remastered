@@ -70,14 +70,6 @@ extension<T> Holder<T> : Shape
 {
 }
 
-// The bases of an interface are reported, and the interface is lowered with the
-// requirements that it declares.
-
-interface Solid : Shape
-{
-    func volume() -> Int;
-}
-
 // A requirement that the checker does not judge, such as a generic function, is reported,
 // and so is the body of a function of an interface. The interface is lowered without either.
 

@@ -403,10 +403,36 @@ bool doesClauseStateConformanceProposition(const CSTRequirementClause* clause);
 ///
 bool doesDeclarationStateWhereClauseWithoutWitnessParam(const DeclBinding* binding);
 
+/// Does a base of an interface state the conformance requirement of `requirement`?
+///
+/// A conformance requirement is stated either by a base of an interface, about the
+/// conforming type of the interface, or by a base of an associated type, about the
+/// type that satisfies the associated type.
+///
+/// `requirement` must be the binding of a conformance requirement.
+///
+bool isConformanceRequirementOfBaseOfInterface(const DeclBinding* requirement);
+
+/// Get the bindings of the conformance requirements that the bases of the interface
+/// with the leaf content `interfaceContent` state, in the order of the bases.
+///
+/// `interfaceContent` must be a content of the class `Interface`.
+///
+ConstArrayView<const DeclBinding*> getConformanceRequirementsOfBasesOfInterface(
+    const DeclContent* interfaceContent);
+
+/// Get the binding of the declaration whose bases clause states the conformance
+/// requirement of `requirement`: an interface, or an associated type of one.
+///
+/// `requirement` must be the binding of a conformance requirement.
+///
+const DeclBinding* getDeclarationThatStatesConformanceRequirement(const DeclBinding* requirement);
+
 /// Get the binding of the associated type whose bases clause states the conformance
 /// requirement of `requirement`.
 ///
-/// `requirement` must be the binding of a conformance requirement.
+/// `requirement` must be the binding of a conformance requirement that a base of an
+/// associated type states.
 ///
 const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement);
 
@@ -419,17 +445,19 @@ ConstArrayView<const DeclBinding*> getConformanceRequirementsOfAssociatedType(
     const DeclBinding* associatedType);
 
 /// Get the bindings of the requirements of the interface with the leaf content
-/// `interfaceContent`, in the order of their declarations. Each member of an interface
-/// is a requirement, and so is each conformance requirement of an associated type of
-/// the interface. The conformance requirements of an associated type stand right
-/// after the associated type, in the order of its bases.
+/// `interfaceContent`. Each member of an interface is a requirement, and so is each
+/// conformance requirement that a base of the interface or a base of one of its
+/// associated types states. The conformance requirements of the bases of the
+/// interface come first, in the order of the bases, and the members follow in the
+/// order of their declarations. The conformance requirements of an associated type
+/// stand right after the associated type, in the order of its bases.
 ///
 /// `interfaceContent` must be a content of the class `Interface`.
 ///
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent);
 
 /// Is the declaration of `binding` a requirement of an interface: a member of an
-/// interface, or a conformance requirement of an associated type of one?
+/// interface, or a conformance requirement of an interface?
 ///
 bool isRequirementOfInterface(const DeclBinding* binding);
 

@@ -86,8 +86,10 @@
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
 -- - `ConformanceRequirement` is the class of the conformance requirement that one
---   base of the bases clause of an associated type states: that the type which
---   satisfies the associated type conform to the interface of the base.
+--   base of a bases clause of an interface states. A base of the interface itself
+--   requires that the conforming type conform to the interface of the base, and a
+--   base of an associated type requires that the type which satisfies the associated
+--   type conform to it.
 -- - `WitnessParam` is the class of a witness parameter, which takes a witness that a
 --   type conforms to an interface. A constraint of a generic declaration has one,
 --   which is a generic parameter of its own: the constraint that a generic type
@@ -118,7 +120,7 @@ local definitions = {
     { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "parameter", "member" }, hasNamedMembers = true, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },
-    { class = "ConformanceRequirement", description = "conformance requirement of an associated type", analyses = { "Signature" } },
+    { class = "ConformanceRequirement", description = "conformance requirement", analyses = { "Signature" } },
     { class = "ConformingTypeParam", description = "conforming type of an interface", denotesType = true },
     { class = "Conformance", description = "conformance", analyses = { "ConformanceTarget", "Satisfaction" } },
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
@@ -175,8 +177,8 @@ local definitions = {
 -- value, and an enum case has the type of its enum. The fact about a witness parameter
 -- is the proposition that a witness for the parameter proves, which is the classifier
 -- of such a witness. The fact about a conformance requirement is the proposition that
--- the base of its associated type states, which is the classifier of a witness that
--- satisfies the requirement.
+-- its base states, which is the classifier of a witness that satisfies the
+-- requirement.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,

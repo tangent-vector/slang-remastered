@@ -60,6 +60,12 @@
 // such base a declaration of its own, and a struct satisfies it with a witness that
 // its type for the associated type conforms to that interface.
 //
+// A base of an interface, as in `interface ISolid : IShape`, states a conformance
+// requirement as well: that the conforming type conform to the interface of the
+// base. A struct satisfies it with a witness that its own type conforms to that
+// interface, and a type that conforms to the interface has the requirements of the
+// base through the conformance requirement.
+//
 // A *witness* is a value that shows that a type conforms to an interface, and
 // `hir.md` describes its forms. The reference to a conformance of a struct is one.
 // The others are *abstract witnesses*:
@@ -69,7 +75,8 @@
 // - The reference to the *self witness parameter* of an interface, which stands for
 //   the witness that the conforming type conforms to the interface
 // - The reference to a conformance requirement through an abstract witness, which
-//   shows that an associated type conforms to the interface of its base
+//   shows that an associated type conforms to the interface of its base, or that the
+//   conforming type of that witness conforms to a base of its interface
 //
 // A reference to a generic declaration states a witness for each constraint of the
 // declaration, after the types that the source text writes as generic arguments.
@@ -125,10 +132,14 @@ bool doesCheckerJudgeRequirement(const DeclBinding* requirement)
     case DeclContentClass::AssociatedType:
         return getRequirementClausesOfDeclaration(requirement->syntaxNode).getCount() == 0;
 
-    // A base of an associated type states something about the type that satisfies
-    // the associated type, so we judge it exactly when we judge the associated type.
+    // A base of the interface states something about the conforming type, which we
+    // always judge. A base of an associated type states something about the type
+    // that satisfies the associated type, so we judge it exactly when we judge the
+    // associated type.
     //
     case DeclContentClass::ConformanceRequirement:
+        if (isConformanceRequirementOfBaseOfInterface(requirement))
+            return true;
         return doesCheckerJudgeRequirement(getAssociatedTypeOfConformanceRequirement(requirement));
 
     default:
@@ -204,17 +215,6 @@ bool doesFunctionRequirementHaveBody(const DeclBinding* requirement)
     auto function = as<CSTFunctionDeclaration>(requirement->syntaxNode);
     SLANG_ASSERT(function);
     return function->body != nullptr;
-}
-
-/// Does the interface of `interfaceContent`, the content of an interface, state
-/// bases?
-///
-bool doesInterfaceStateBases(const DeclContent* interfaceContent)
-{
-    SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
-    auto declaration = as<CSTInterfaceDeclaration>(interfaceContent->binding->syntaxNode);
-    SLANG_ASSERT(declaration);
-    return declaration->bases != nullptr;
 }
 
 /// Does `value` mention the declaration of `binding`: is `value`, or one of its
@@ -394,19 +394,6 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
         return result;
     }
 
-    // An interface that states bases also requires what each of its bases requires,
-    // and a type that conforms to it conforms to each of them. We do not read the
-    // bases of an interface yet, so we cannot say what such a conformance has to
-    // provide, or which propositions it proves.
-    //
-    if (doesInterfaceStateBases(getContentOfPath(base)))
-    {
-        diagnoseNotSupportedYet(
-            context,
-            "a conformance to an interface that states bases",
-            rangeOfBase);
-        return result;
-    }
 
     // The conforming type is the struct as its own members see it. The reference to a
     // struct is a path: only the reference to a type alias can be the error value.
@@ -607,8 +594,21 @@ bool Checker::doesConformanceLackWitnessForRequirement(
     return findWitness(context, requiredProposition) == nullptr;
 }
 
+/// Get the conformance requirements that the bases clause which states the
+/// conformance requirement of `requirement` states, in the order of its bases: those
+/// of the bases of the interface, or those of one associated type.
+///
+static ConstArrayView<const DeclBinding*> getConformanceRequirementsOfSameBasesClause(
+    const DeclBinding* requirement)
+{
+    if (isConformanceRequirementOfBaseOfInterface(requirement))
+        return getConformanceRequirementsOfBasesOfInterface(requirement->scope->owner);
+    return getConformanceRequirementsOfAssociatedType(
+        getAssociatedTypeOfConformanceRequirement(requirement));
+}
+
 /// Does the struct of the conformance `conformance` lack a witness for a conformance
-/// requirement that has the associated type of `requirement` and that stands before
+/// requirement that the bases clause of `requirement` states and that stands before
 /// `requirement` in their interface?
 ///
 /// `requirement` must be a conformance requirement of the interface of the
@@ -624,15 +624,14 @@ bool Checker::doesEarlierConformanceRequirementLackWitness(
     // requirement that lacks a witness, and also for one whose base has a diagnostic
     // of its own, which says nothing about a later base.
     //
-    const DeclBinding* associatedType = getAssociatedTypeOfConformanceRequirement(requirement);
-    for (const DeclBinding* other : getConformanceRequirementsOfAssociatedType(associatedType))
+    for (const DeclBinding* other : getConformanceRequirementsOfSameBasesClause(requirement))
     {
         if (other == requirement)
             return false;
         if (doesConformanceLackWitnessForRequirement(context, conformance, other))
             return true;
     }
-    SLANG_UNREACHABLE("a conformance requirement is not among those of its associated type");
+    SLANG_UNREACHABLE("a conformance requirement is not among those of its bases clause");
 }
 
 /// Compute the fact of `Satisfaction` about the conformance `conformance` and the
@@ -645,7 +644,7 @@ bool Checker::doesEarlierConformanceRequirementLackWitness(
 ///
 /// Returns the error value, after a report, when `findWitness` finds no witness of
 /// the required proposition, unless the report for an earlier conformance requirement
-/// of the same associated type covers the mistake. Returns the error value without a
+/// of the same bases clause covers the mistake. Returns the error value without a
 /// report when the required proposition is the error value, and when `findWitness`
 /// returns the error value. A diagnostic has reported the cause of each.
 ///
@@ -663,13 +662,27 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
     if (witness)
         return witness;
 
-    // The report below names the member that satisfies the associated type, and not
-    // the base that the member does not meet, so a report for a second base of one
-    // associated type would repeat the first. The first conformance requirement of
-    // an associated type that lacks a witness therefore gets the report.
+    // The reports below name the conformance, or the member that satisfies the
+    // associated type, and not the base that lacks a witness, so a report for a
+    // second base of one bases clause would repeat the first. The first conformance
+    // requirement of a bases clause that lacks a witness therefore gets the report.
     //
     if (doesEarlierConformanceRequirementLackWitness(context, conformance, requirement))
         return m_values.getErrorValue();
+
+    // A struct that conforms to an interface conforms to each base of the interface
+    // as well, whether or not it states that base itself. We find the witness only
+    // of a base that the struct states, because the HIR has no declaration yet for
+    // a conformance that a struct states by way of another.
+    //
+    if (isConformanceRequirementOfBaseOfInterface(requirement))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a conformance to an interface with a base that the struct does not state itself",
+            getRangeOfConformance(conformance));
+        return m_values.getErrorValue();
+    }
 
     // Without a witness, the type does not conform, unless a statement that we do
     // not read could be what makes it conform.
@@ -1050,8 +1063,7 @@ const Value* Checker::getPropositionOfWitnessParam(
     const CSTTerm* term = getTypeTermOrNull(clause);
     if (!term)
         return m_values.getErrorValue();
-    const Value* interfaceOfConstraint =
-        evaluateInterfaceOfConstraintOrBase(context, term, "a constraint");
+    const Value* interfaceOfConstraint = evaluateInterfaceOfConstraintOrBase(context, term);
     if (isValueOfClass(interfaceOfConstraint, ValueClass::ErrorValue))
         return m_values.getErrorValue();
     const Value* constrainedType =
@@ -1112,13 +1124,15 @@ static Index findDepthOfSubjectOfWhereClause(const DeclBinding* witnessParam)
 ///
 static Index getDepthOfConformingTypeOfAbstractWitness(const Value* witness)
 {
-    // A conformance requirement through a witness is about an associated type of the
-    // conforming type of that witness.
+    // A conformance requirement through a witness is about the conforming type of
+    // that witness, for a base of an interface, or about an associated type of that
+    // conforming type, for a base of an associated type.
     //
     Index depth = 0;
     while (witness->valueClass == ValueClass::DynamicMemberRef)
     {
-        depth++;
+        if (!isConformanceRequirementOfBaseOfInterface(getBindingOfPath(witness)))
+            depth++;
         witness = getBaseOfPath(witness);
     }
 
@@ -1175,8 +1189,8 @@ static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
 ///
 /// Returns the error value, after a report, when the subject names no type or is a
 /// subject that the checker does not support yet, and when the clause names no
-/// interface or names an interface that states bases. Returns the error value
-/// without a report when a diagnostic has already reported a term of the clause.
+/// interface. Returns the error value without a report when a diagnostic has already
+/// reported a term of the clause.
 ///
 const Value* Checker::getPropositionOfWhereClause(
     const CheckContext& context,
@@ -1220,7 +1234,7 @@ const Value* Checker::getPropositionOfWhereClause(
     //
     m_conformingTypesOfWhereClausesInProgress.add({binding, conformingType});
     const Value* interfaceOfConstraint =
-        evaluateInterfaceOfConstraintOrBase(context, proposition->type, "a constraint");
+        evaluateInterfaceOfConstraintOrBase(context, proposition->type);
     m_conformingTypesOfWhereClausesInProgress.removeLast();
     if (isValueOfClass(interfaceOfConstraint, ValueClass::ErrorValue))
         return m_values.getErrorValue();
@@ -1231,17 +1245,38 @@ const Value* Checker::getPropositionOfConformanceRequirement(
     const CheckContext& context,
     const DeclBinding* binding)
 {
-    // The base of an associated type states that the type which satisfies the
+    const CSTTerm* term = static_cast<const CSTTerm*>(binding->syntaxNode);
+    const Value* interfaceOfBase = evaluateInterfaceOfConstraintOrBase(context, term);
+    if (isValueOfClass(interfaceOfBase, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+
+    // A base of the interface states that the conforming type conforms to the
+    // interface of the base.
+    //
+    const DeclContent* interfaceContent = binding->scope->owner;
+    if (isConformanceRequirementOfBaseOfInterface(binding))
+    {
+        // An interface cannot be a base of itself, directly or by way of other
+        // interfaces. We ask for the proposition of each base of the interface of
+        // this base, which asks for those of its own bases in turn, so that the
+        // request for a proposition that needs itself reports such a cycle. The
+        // propositions themselves say nothing that this one needs.
+        //
+        const DeclContent* contentOfBase = getContentOfPath(interfaceOfBase);
+        for (const DeclBinding* baseOfBase :
+             getConformanceRequirementsOfBasesOfInterface(contentOfBase))
+            requireFact(context.run, Analysis::Signature, baseOfBase);
+        const Value* conformingType =
+            getReferenceFromInside(context, getConformingTypeParamOfInterface(interfaceContent));
+        return m_values.getConformanceProposition(interfaceOfBase, conformingType);
+    }
+
+    // A base of an associated type states that the type which satisfies the
     // associated type conforms to the interface of the base. A declaration of the
     // interface names that type as the associated type through the self witness of
     // the interface.
     //
-    const CSTTerm* term = static_cast<const CSTTerm*>(binding->syntaxNode);
-    const Value* interfaceOfBase =
-        evaluateInterfaceOfConstraintOrBase(context, term, "a base of an associated type");
-    if (isValueOfClass(interfaceOfBase, ValueClass::ErrorValue))
-        return m_values.getErrorValue();
-    const DeclBinding* selfWitnessParam = getSelfWitnessParamOfInterface(binding->scope->owner);
+    const DeclBinding* selfWitnessParam = getSelfWitnessParamOfInterface(interfaceContent);
     const Value* associatedType = m_values.getDynamicMemberRef(
         getReferenceFromInside(context, selfWitnessParam),
         getAssociatedTypeOfConformanceRequirement(binding));
@@ -1249,26 +1284,24 @@ const Value* Checker::getPropositionOfConformanceRequirement(
 }
 
 /// Get the reference to the interface that `term` names. `term` is the term of the
-/// constraint that a generic type parameter states after its name, or the term of a
-/// base of an associated type, and `nounPhraseOfTerm` is the noun phrase, with its
-/// article, with which a report names which of the two it is.
+/// interface of a constraint, or the term of a base of an interface or of an
+/// associated type.
 ///
-/// Returns the error value, after a report, when the term names no interface, or
-/// names an interface that states bases, which the checker does not read yet. Returns
-/// the error value without a report when a diagnostic has already reported the term.
+/// Returns the error value, after a report, when the term names no interface.
+/// Returns the error value without a report when a diagnostic has already reported
+/// the term.
 ///
 const Value* Checker::evaluateInterfaceOfConstraintOrBase(
     const CheckContext& context,
-    const CSTTerm* term,
-    const char* nounPhraseOfTerm)
+    const CSTTerm* term)
 {
     const Value* value = evaluateStaticTerm(context, term);
     if (isValueOfClass(value, ValueClass::ErrorValue))
         return m_values.getErrorValue();
 
-    // A constraint names an interface, and so does a base of an associated type, as
-    // a base of a struct does. A generic interface is an interface only at its
-    // generic arguments.
+    // A constraint names an interface, and so does a base of an interface or of an
+    // associated type, as a base of a struct does. A generic interface is an
+    // interface only at its generic arguments.
     //
     const SourceRange rangeOfTerm = getRangeOfNode(*context.tree, term);
     if (!isReferenceToInterface(value))
@@ -1283,18 +1316,6 @@ const Value* Checker::evaluateInterfaceOfConstraintOrBase(
         return m_values.getErrorValue();
     }
 
-    // A type that conforms to an interface that states bases conforms to each of
-    // those bases as well, and has their requirements as members. We do not read the
-    // bases of an interface yet, so we cannot say what such a constraint gives its
-    // type parameter, or what such a base gives its associated type.
-    //
-    if (doesInterfaceStateBases(getContentOfPath(value)))
-    {
-        StringBuilder construct;
-        construct << nounPhraseOfTerm << " that names an interface that states bases";
-        diagnoseNotSupportedYet(context, construct.produceString(), rangeOfTerm);
-        return m_values.getErrorValue();
-    }
     return value;
 }
 
@@ -1413,6 +1434,8 @@ void Checker::appendWitnessParamsOfWhereClauses(
 ///   conformance requirement of the associated type through that same witness.
 /// - For either, the reference to the witness parameter of each `where` clause that
 ///   `appendWitnessParamsOfWhereClauses` gives.
+/// - For each of those witnesses, the witnesses that
+///   `appendWitnessesOfBasesOfInterfaces` gives.
 ///
 /// Appends nothing for any other type.
 ///
@@ -1421,6 +1444,8 @@ void Checker::appendAbstractWitnessesOfType(
     const Value* type,
     List<const Value*>& outWitnesses)
 {
+    const Index indexOfFirstWitness = outWitnesses.getCount();
+
     // An associated type through an abstract witness conforms to the interface of
     // each conformance requirement that its declaration states, and the reference to
     // such a requirement through the same witness is the witness of that.
@@ -1447,6 +1472,77 @@ void Checker::appendAbstractWitnessesOfType(
     // declaration.
     //
     appendWitnessParamsOfWhereClauses(context, type, outWitnesses);
+
+    // A type that conforms to an interface conforms to each base of that interface.
+    //
+    appendWitnessesOfBasesOfInterfaces(context, indexOfFirstWitness, outWitnesses);
+}
+
+/// Append to `outWitnesses`, for each abstract witness that the list holds from
+/// `indexOfFirstWitness` on, the witnesses that the conforming type of that witness
+/// conforms to the bases of its interface, and to the bases of those in turn: the
+/// reference to the conformance requirement of each base, through the witness.
+///
+/// Leaves out a witness that proves a proposition which a witness of the list from
+/// `indexOfFirstWitness` on proves already.
+///
+void Checker::appendWitnessesOfBasesOfInterfaces(
+    const CheckContext& context,
+    Index indexOfFirstWitness,
+    List<const Value*>& outWitnesses)
+{
+    // Two witnesses can lead to one base: with `interface J : I` and
+    // `interface K : I`, a type that conforms to `J` and to `K` conforms to `I` by
+    // way of either. The requirements of `I` through the two are the same members,
+    // so we keep the first witness of each proposition. That also ends the walk
+    // over interfaces that are bases of one another, which a diagnostic reports.
+    //
+    // We hold the proposition of each witness of the list from `indexOfFirstWitness`
+    // on, or null for a witness whose bases we do not add: one whose proposition is
+    // being computed, which the caller passes over, and one whose proposition is
+    // the error value.
+    //
+    List<const Value*> propositions;
+    for (Index i = indexOfFirstWitness; i < outWitnesses.getCount(); i++)
+        propositions.add(findPropositionOfWitnessWithBases(context, outWitnesses[i]));
+
+    // The list grows while we walk it, so the walk reaches the bases of each base.
+    //
+    for (Index i = indexOfFirstWitness; i < outWitnesses.getCount(); i++)
+    {
+        const Value* proposition = propositions[i - indexOfFirstWitness];
+        if (!proposition)
+            continue;
+        const Value* witness = outWitnesses[i];
+        const DeclContent* interfaceContent =
+            getContentOfPath(getInterfaceOfConformanceProposition(proposition));
+        for (const DeclBinding* requirement :
+             getConformanceRequirementsOfBasesOfInterface(interfaceContent))
+        {
+            const Value* witnessOfBase = m_values.getDynamicMemberRef(witness, requirement);
+            const Value* propositionOfBase =
+                findPropositionOfWitnessWithBases(context, witnessOfBase);
+            if (propositionOfBase && propositions.contains(propositionOfBase))
+                continue;
+            outWitnesses.add(witnessOfBase);
+            propositions.add(propositionOfBase);
+        }
+    }
+}
+
+/// Get the proposition of the abstract witness `witness`, or null when the
+/// proposition is being computed or is the error value.
+///
+const Value* Checker::findPropositionOfWitnessWithBases(
+    const CheckContext& context,
+    const Value* witness)
+{
+    if (isPropositionOfWitnessBeingComputed(witness))
+        return nullptr;
+    const Value* proposition = getPropositionOfWitness(context, witness);
+    if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
+        return nullptr;
+    return proposition;
 }
 
 /// Append to `outWitnesses` each witness that the type `type` conforms to an
@@ -1748,14 +1844,14 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
     SLANG_ASSERT(!doesTypeHaveError(conformingType));
 
-    // A type conforms to the interfaces that its declaration states, and to no
-    // other: a struct to the interface of each of its conformances, a generic type
-    // parameter to the interface of its constraint, and an associated type through
-    // an abstract witness to the interface of each of its bases. Each of those
-    // statements has a witness, and the witness of the proposition is the one whose
-    // proposition is that very proposition. Two propositions are the same value when
-    // they state the same thing, because the table of values holds one value for
-    // each structure.
+    // A type conforms to the interfaces that a statement which we read gives it,
+    // and to no other: a struct to the interface of each of its conformances, a
+    // generic type parameter or an associated type through an abstract witness to
+    // the interface of each of its constraints and bases, and such a type also to
+    // each base of an interface that it conforms to. Each of those statements has a
+    // witness, and the witness of the proposition is the one whose proposition is
+    // that very proposition. Two propositions are the same value when they state the
+    // same thing, because the table of values holds one value for each structure.
     //
     List<const Value*> witnesses;
     appendWitnessesOfType(context, conformingType, witnesses);
@@ -1807,11 +1903,11 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
 /// proposition whose operands have no error, for code that looks up its names from
 /// the scope of `context`. Returns null when the code can reach no such statement.
 ///
-/// The checker reads the bases of a struct, the constraint that a generic type
-/// parameter states after its name, and the bases of an associated type. When
-/// `findWitness` finds no witness among those, the proposition can still hold by a
-/// statement of another form, and the checker then cannot say that the conforming
-/// type does not conform.
+/// The checker reads the bases of a struct, of an interface and of an associated
+/// type, and the constraints of a generic declaration that have a witness parameter.
+/// When `findWitness` finds no witness among those, the proposition can still hold
+/// by a statement of another form, and the checker then cannot say that the
+/// conforming type does not conform.
 ///
 const char* Checker::findUnreadStatementOfConformance(
     const CheckContext& context,

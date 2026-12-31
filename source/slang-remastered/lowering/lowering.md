@@ -103,7 +103,6 @@ Lowering therefore records the instruction that a use of a declaration refers to
 Lowering reports every other declaration: an extension, a property, a subscript, and a variable of any other category.
 It reports the following about interfaces:
 
-- The bases of an interface are reported, and the interface type has the requirements that the interface declares.
 - A requirement that the checker does not judge is reported, and the interface type has no entry for it.
   [The analysis `Satisfaction`](../front-end/checker/checker.md#the-analysis-satisfaction) lists the requirements that the checker judges.
 - The body of a function of an interface is reported, and not lowered.
