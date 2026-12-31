@@ -215,3 +215,49 @@ block %38(
 	let  %47	: Int	= add(%45, %46)
 	return_val(%47)
 }
+generic %48	: Generic
+{
+block %49(
+		[nameHint("T")]
+		param %T5	: type_t,
+		[nameHint("Count")]
+		param %Count3	: Int):
+	return_val(Func(Int, specialize(%Slots, %T5, %Count3)))
+}
+[nameHint("getCountByInference")]
+generic %getCountByInference	: %48
+{
+block %50(
+		[nameHint("T")]
+		param %T6	: type_t,
+		[nameHint("Count")]
+		param %Count4	: Int):
+	[nameHint("getCountByInference")]
+		func %getCountByInference1	: Func(Int, specialize(%Slots, %T6, %Count4))
+	{
+block %51(
+			[nameHint("slots")]
+			param %slots2	: specialize(%Slots, %T6, %Count4)):
+		let  %52	: specialize(%Fixed, %Count4)	= get_field(%slots2, %Slotsx5Frest)
+		let  %53	: Int	= call specialize(%getSize, %Count4)(%52)
+		return_val(%53)
+}
+	return_val(%getCountByInference1)
+}
+[nameHint("inferValueParameters")]
+func %inferValueParameters	: Func(Int, specialize(%Fixed, 3 : Int), specialize(%Slots, Bool, 4 : Int))
+{
+block %54(
+		[nameHint("a")]
+		param %a1	: specialize(%Fixed, 3 : Int),
+		[nameHint("slots")]
+		param %slots3	: specialize(%Slots, Bool, 4 : Int)):
+	let  %55	: Int	= call specialize(%getSize, 3 : Int)(%a1)
+	let  %56	: Int	= call specialize(%getCountByInference, Bool, 4 : Int)(%slots3)
+	let  %57	: Int	= add(%55, %56)
+	let  %58	: Int	= call specialize(%describe2, 3 : Int)(%a1)
+	let  %59	: Int	= add(%57, %58)
+	let  %60	: Int	= call specialize(%describe, Bool)(true)
+	let  %61	: Int	= add(%59, %60)
+	return_val(%61)
+}

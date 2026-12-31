@@ -70,3 +70,22 @@ func useValueParameters(a: Fixed<3>, b: Fixed<3>, slots: Slots<Bool, 4>) -> Int
     let sum = a.add(b) + getSize<3>(a) + getCount<Bool, 4>(slots);
     return sum + describe<3>(a) + describe<Bool>(true);
 }
+
+//
+// A call that states no generic arguments infers them from the types of its
+// arguments. The type `Fixed<3>` of an argument makes the value parameter `N` the
+// value `3`, and inside a generic function the type `Fixed<Count>` makes it the value
+// parameter `Count`. Of the two functions `describe`, the one with the value
+// parameter is the less general one, so a call with an argument of the type
+// `Fixed<3>` calls it.
+//
+
+func getCountByInference<T, let Count : Int>(slots: Slots<T, Count>) -> Int
+{
+    return getSize(slots.rest);
+}
+
+func inferValueParameters(a: Fixed<3>, slots: Slots<Bool, 4>) -> Int
+{
+    return getSize(a) + getCountByInference(slots) + describe(a) + describe(true);
+}

@@ -1814,18 +1814,77 @@ SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
 
     // The checker holds compile-time values of the type `Int` alone, so it reports a
     // value parameter of another type, and an argument that is a literal of another
-    // type. It infers no generic argument of a function with a value parameter.
+    // type.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} @Global var g: V<1.5>;",
         "31431");
+}
+
+// The test `callsInferArgumentsOfValueParameters` checks that a call infers the
+// generic argument of a value parameter from the types of its arguments.
+//
+SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
+{
+    // A value parameter is the compile-time value that stands in its place in the
+    // type of an argument: a constant, or a value parameter of the code around the
+    // call.
+    //
     SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
+        renderBodyOfF,
         "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
         "func f(v: V<3>) -> Int { return g(v); }",
-        "31431");
+        "(BlockStmt (Return (Call g<3> (Read v))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func f<let M: Int>(v: V<M>) -> Int { return g(v); }",
+        "(BlockStmt (Return (Call g<M> (Read v))))");
+
+    // A call infers type parameters and value parameters together, and the result
+    // type of the call is the result type of the function at both.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct P<T, let N: Int> { var first: T; } "
+        "func g<T, let N: Int>(p: P<T, N>) -> P<T, N> { return p; } "
+        "func f(p: P<Float, 2>) -> P<Float, 2> { return g(p); }",
+        "(BlockStmt (Return (Call g<Float, 2> (Read p))))");
+
+    // Two arguments that ask one value parameter to be two values make the function
+    // not applicable, and so does an argument whose type states another value than
+    // the declared type of its parameter does.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N>) {} "
+        "func f(a: V<3>, b: V<4>) { g(a, b); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<T>(a: V<3>, b: T) {} "
+        "func f(a: V<4>) { g(a, 1); }",
+        "39999");
+
+    // A function that states a compile-time value where another states a value
+    // parameter is the less general of the two, so it is the better candidate.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func g(x: V<3>) -> Int { return 0; } "
+        "func f(a: V<3>, b: V<4>) -> Int { return g(a) + g(b); }",
+        "(BlockStmt (Return (Call + (Call g (Read a)) (Call g<4> (Read b)))))");
+
+    // No argument gives a value parameter that stands in the type of no parameter a
+    // generic argument, so the function is not applicable.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<let N: Int>(a: Int) -> Int { return N; } func f() -> Int { return g(1); }",
+        "39999");
 }
 
 //

@@ -497,16 +497,19 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 ///
 enum class OutcomeOfInference : uint8_t
 {
-    /// The arguments of the call give each declared parameter of the function a type.
+    /// The arguments of the call give each declared parameter of the function a
+    /// generic argument.
     ///
     Inferred,
 
-    /// No types that the arguments of the call imply for the declared parameters make
-    /// the function applicable to the call, for one of the following reasons:
+    /// No generic arguments that the arguments of the call imply for the declared
+    /// parameters make the function applicable to the call, for one of the following
+    /// reasons:
     ///
     /// - An argument has a type that the type of its parameter cannot be.
-    /// - Two arguments ask one declared parameter to be two types.
-    /// - No argument gives a declared parameter a type.
+    /// - Two arguments ask one declared parameter to be two types, or two
+    ///   compile-time values.
+    /// - No argument gives a declared parameter a generic argument.
     /// - An argument is no value of the program: it is an overload set or a static
     ///   value.
     ///
@@ -514,19 +517,18 @@ enum class OutcomeOfInference : uint8_t
 
     /// An argument of the call, or the type of a parameter of the function, has an
     /// error that a diagnostic has reported, and the rest of the call leaves a
-    /// declared parameter without a type.
+    /// declared parameter without a generic argument.
     ///
     BlockedByError,
 
     /// The checker infers no generic arguments for the function. It would not take
     /// stated generic arguments for it, because the function has a pack parameter or
-    /// states a `where` clause whose proposition is no conformance proposition, or
-    /// the function has a value parameter, whose argument is no type.
+    /// states a `where` clause whose proposition is no conformance proposition.
     ///
     FunctionBeyondInference,
 
-    /// The arguments leave a declared parameter without a type, and each such
-    /// parameter states a default value, which the checker does not pass yet.
+    /// The arguments leave a declared parameter without a generic argument, and each
+    /// such parameter states a default value, which the checker does not pass yet.
     ///
     NeedsDefaultValue,
 };
@@ -1310,13 +1312,15 @@ public:
         const Value* proposition);
 
     /// Get the reference to what the generic declaration of the path `generic` wraps,
-    /// at the types `typeArguments`: one type without an error for each declared
-    /// parameter of the declaration, in the order of its generic parameters clause.
-    /// Each declared parameter of the declaration must be a type parameter.
+    /// at the generic arguments `declaredArguments`: one for each declared parameter
+    /// of the declaration, in the order of its generic parameters clause. The generic
+    /// argument of a type parameter must be a type without an error, and that of a
+    /// value parameter must be a compile-time value of the type of the parameter. The
+    /// declaration must have no pack parameter.
     ///
     /// The reference states the witness of each constraint of the declaration as a
-    /// generic argument after those types, and the result says whether the checker
-    /// has found each of those witnesses.
+    /// generic argument after those of the declared parameters, and the result says
+    /// whether the checker has found each of those witnesses.
     ///
     /// The function reports nothing about a constraint. A fact that it asks for can
     /// depend on itself, which the request reports, and the result is then of the
@@ -1907,16 +1911,19 @@ private:
         const Value* paramType,
         PassingMode passingMode);
 
-    /// Infer the types that `arguments`, the arguments of a call, give the declared
-    /// parameters of `candidate`, the reference to a generic function without its
-    /// generic arguments. The function must declare a parameter for each argument.
+    /// Infer the generic arguments that `arguments`, the arguments of a call, give
+    /// the declared parameters of `candidate`, the reference to a generic function
+    /// without its generic arguments. The function must declare a parameter for each
+    /// argument.
     ///
-    /// When the result is `Inferred`, the function adds to `outInferredTypes` one type
-    /// for each declared parameter of the function, in the order of the parameters,
-    /// and it leaves the list as it is otherwise. The function is not yet applicable
-    /// at those types: a constraint of the function can fail to hold for them, and an
-    /// argument can still be one that its parameter does not take, as it can for a
-    /// function that is not generic. The caller tests both.
+    /// When the result is `Inferred`, the function adds to `outInferredArguments` one
+    /// generic argument for each declared parameter of the function, in the order of
+    /// the parameters, and it leaves the list as it is otherwise. The generic argument
+    /// of a type parameter is a type without an error, and that of a value parameter
+    /// is a compile-time value of the type of the parameter. The function is not yet
+    /// applicable at those generic arguments: a constraint of the function can fail to
+    /// hold for them, and an argument can still be one that its parameter does not
+    /// take, as it can for a function that is not generic. The caller tests both.
     ///
     /// The function reports nothing.
     ///
@@ -1924,7 +1931,7 @@ private:
         const CheckContext& context,
         const Value* candidate,
         const List<PreparedTerm>& arguments,
-        List<const Value*>& outInferredTypes);
+        List<const Value*>& outInferredArguments);
     const Value* findDefaultTypeThatArgumentsShare(
         const CheckContext& context,
         const List<PreparedTerm>& arguments,

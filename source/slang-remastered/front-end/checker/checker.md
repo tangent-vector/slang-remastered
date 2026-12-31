@@ -708,7 +708,7 @@ The number of applicable candidates decides what the call is:
 - With one, the call calls the callee of that candidate.
 - With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
-  The comparison takes each candidate as the callee term names it, so a generic type parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other.
+  The comparison takes each candidate as the callee term names it, so a generic type parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other, and a generic value parameter of such a function is a compile-time value of its own.
   `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
   A constraint makes a candidate less general in the same way: `f<T : I>(a: T)` is better than `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to an argument of the type `U`.
   The comparison is one of types alone, and the passing modes of the parameters take no part in it: neither of `f(a: Int)` and `f(a: inout Int)` is better than the other.
@@ -751,22 +751,23 @@ A call that chooses the candidate holds the reference to the function at those g
 The checker infers from the arguments of the call alone, by the following rules:
 
 - An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
-  The two types must be the same but for the declared parameters of the function, and each declared parameter is the type that stands in its place in the type of the argument.
-  For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`.
-  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one declared parameter to be two types.
+  The two types must be the same but for the declared parameters of the function, and each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
+  For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` makes `N` the value `3`.
+  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one declared parameter to be two types or two compile-time values.
 - A literal and a pending call wait for the type that is expected of them.
   Such an argument gives a declared parameter a type only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter a type.
   The declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
   `pair(1, 2.5)` therefore makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
-- A candidate with a declared parameter that the arguments leave without a type is not applicable, with the two exceptions that the end of this section states.
+  A value parameter is the type of no parameter, so a value parameter gets its generic argument from a match alone.
+- A candidate with a declared parameter that the arguments leave without a generic argument is not applicable, with the two exceptions that the end of this section states.
   The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument makes `T` the type `Int`.
 
 The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
 In the code of a generic function, the generic type parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own type parameters as the generic arguments.
 
-The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters, and whose `where` clauses each state a conformance proposition.
-The inference gives a type for each declared parameter, and no witness.
-The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtArguments`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
+The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters and value parameters, and whose `where` clauses each state a conformance proposition.
+The inference gives a generic argument for each declared parameter, and no witness.
+The checker then finds the witnesses of the function for the inferred generic arguments, with `specializeGenericAtArguments`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
 The match lets the witness in the type of the argument stand in its place, whatever it is, because the test of each argument against the type of its parameter at the witnesses that the checker finds compares the two.
 The declared type can also be an associated type through a witness parameter of the function, as `T.A` is in `func g<T : I>(a: T, b: T.A)`, or through a conformance requirement through one, as `T.A.B` is.
@@ -775,12 +776,12 @@ An associated type through an abstract witness whose witness parameter belongs t
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
-- A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate: the checker infers types only
+- A call with a candidate that has a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate
 - A generic value parameter of another type than `Int`, which the checker reports with the diagnostic of the language for a type that a value parameter cannot have, and a generic argument that is a literal of another type than `Int`
-- A call whose arguments leave a declared parameter of a candidate without a type, when each such declared parameter states a default value
+- A call whose arguments leave a declared parameter of a candidate without a generic argument, when each such declared parameter states a default value
 
 An argument with an error says nothing about a declared parameter.
-When that leaves a declared parameter of a candidate without a type, the call is an error term, and gets no report of its own.
+When that leaves a declared parameter of a candidate without a generic argument, the call is an error term, and gets no report of its own.
 
 ### Statements
 

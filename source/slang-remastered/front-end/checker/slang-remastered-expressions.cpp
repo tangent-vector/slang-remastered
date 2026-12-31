@@ -2163,8 +2163,9 @@ JudgmentOfCandidate Checker::judgeCandidate(
     // call, the call can leave out the argument of each parameter that the candidate
     // declares after those, and each argument can be passed to its parameter. A
     // generic function whose generic arguments the callee term does not state is
-    // applicable only when, in addition, each of its constraints holds for the types
-    // that the arguments of the call imply for its declared parameters.
+    // applicable only when, in addition, each of its constraints holds for the
+    // generic arguments that the arguments of the call imply for its declared
+    // parameters.
     //
     JudgmentOfCandidate judgment;
     judgment.kind = JudgmentOfCandidate::Kind::NotApplicable;
@@ -2176,15 +2177,15 @@ JudgmentOfCandidate Checker::judgeCandidate(
 
     // The types of the parameters of a generic function depend on its generic
     // arguments. The callee of a generic function whose generic arguments the callee
-    // term does not state is the function at the types that the arguments of the call
-    // imply for its declared parameters, when they imply some, and at the witness of
-    // each of its constraints for those types.
+    // term does not state is the function at the generic arguments that the arguments
+    // of the call imply for its declared parameters, when they imply some, and at the
+    // witness of each of its constraints for those generic arguments.
     //
     const Value* callee = candidate;
     if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
     {
-        List<const Value*> inferredTypes;
-        switch (inferGenericArguments(context, candidate, arguments, inferredTypes))
+        List<const Value*> inferredArguments;
+        switch (inferGenericArguments(context, candidate, arguments, inferredArguments))
         {
         case OutcomeOfInference::Inferred:
             break;
@@ -2199,9 +2200,8 @@ JudgmentOfCandidate Checker::judgeCandidate(
         case OutcomeOfInference::FunctionBeyondInference:
             judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
             judgment.unsupportedConstruct =
-                "the inference of generic arguments for a function with a generic value "
-                "parameter, a pack parameter or a `where` clause whose proposition is no "
-                "conformance";
+                "the inference of generic arguments for a function with a pack parameter "
+                "or a `where` clause whose proposition is no conformance";
             return judgment;
 
         case OutcomeOfInference::NeedsDefaultValue:
@@ -2214,7 +2214,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
         const SpecializationOfGeneric specialization = specializeGenericAtArguments(
             context,
             candidate,
-            makeConstArrayView(inferredTypes.getBuffer(), inferredTypes.getCount()));
+            makeConstArrayView(inferredArguments.getBuffer(), inferredArguments.getCount()));
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
@@ -2262,11 +2262,12 @@ JudgmentOfCandidate Checker::judgeCandidate(
 /// The types of the parameters of `other` are those of the reference `other`. A
 /// generic parameter whose generic argument the reference states is that argument
 /// there. A generic parameter of a generic function whose generic arguments the
-/// reference does not state is a type of its own there, which is the same type as no
-/// other.
+/// reference does not state is a type of its own there, or for a value parameter a
+/// compile-time value of its own, which is the same as no other.
 ///
 /// The judgment is of the kind `BlockedByError` or `NotSupported` only when the
-/// checker cannot tell whether a constraint of `candidate` holds for those types.
+/// checker cannot tell whether a constraint of `candidate` holds for the generic
+/// arguments that those types imply.
 ///
 JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const CheckContext& context,
@@ -2304,10 +2305,10 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     //   arguments the checker infers, and each of its declared parameters stands in
     //   the type of one of its first `parameterCount` parameters. Each argument here
     //   has a type of its own, so a match of every argument gives every declared
-    //   parameter a type, and none is left to a default value.
-    // - Whether a constraint of `candidate` holds for those types can stay open: a
-    //   struct among them can have a base with an error, and a statement of
-    //   conformance that the checker does not read can be about one of them.
+    //   parameter a generic argument, and none is left to a default value.
+    // - Whether a constraint of `candidate` holds for those generic arguments can
+    //   stay open: a struct among them can have a base with an error, and a statement
+    //   of conformance that the checker does not read can be about one of them.
     //
     return judgeCandidate(context, candidate, argumentsOfParameterTypes);
 }
