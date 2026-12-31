@@ -264,6 +264,20 @@ bool isEveryBindingOverloadable(ConstArrayView<const DeclBinding*> bindings)
     return true;
 }
 
+/// Is each declaration of `bindings` a function that is called on an instance?
+///
+bool isEveryBindingFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> bindings)
+{
+    for (const DeclBinding* binding : bindings)
+    {
+        if (!isNonGenericFunction(binding) && !isGenericFunction(binding))
+            return false;
+        if (getInstanceSourceOfCallable(binding) != InstanceSource::Receiver)
+            return false;
+    }
+    return true;
+}
+
 /// Get the access that a place must allow for an argument that is passed to a
 /// parameter with the passing mode `passingMode`, which must be a mode that takes a
 /// place.
@@ -303,6 +317,33 @@ void Checker::setChildren(BodyNode* node, const List<const BodyNode*>& children)
 void Checker::setChild(BodyNode* node, const BodyNode* child)
 {
     node->children = makeConstArrayView(m_compileScope.arena.allocateAndCopyArray(&child, 1), 1);
+}
+
+/// Create the expression that denotes the instance of the body that `context` checks,
+/// for the term `term`. The body must have an instance.
+///
+BodyNode* Checker::createThisExpr(const CheckContext& context, const CSTTerm* term)
+{
+    SLANG_ASSERT(context.body && context.body->typeOfThis);
+    BodyNode* instance = createNode(BodyNodeClass::ThisExpr, term);
+    instance->type = context.body->typeOfThis;
+    instance->isPlace = true;
+    return instance;
+}
+
+/// Create the expression that reads the instance of the body that `context` checks,
+/// for the term `term`. Returns null when `context` checks no body, or a body without
+/// an instance.
+///
+BodyNode* Checker::createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term)
+{
+    if (!context.body || !context.body->typeOfThis)
+        return nullptr;
+    BodyNode* instance = createThisExpr(context, term);
+    BodyNode* read = createNode(BodyNodeClass::Read, term);
+    read->type = instance->type;
+    setChild(read, instance);
+    return read;
 }
 
 BodyNode* Checker::createErrorExpr(const CSTNode* syntaxNode)
@@ -458,8 +499,18 @@ PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTName
         diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
         return makeErrorTerm(term);
 
+    // A name alone can find a function that is called on an instance, in the body of
+    // another member of the same type. A call of such a function works on the instance
+    // of the body.
+    //
     case LookupResultKind::OneItem:
-        return prepareReferenceToBinding(context, term, result.items[0].binding);
+        {
+            PreparedTerm prepared =
+                prepareReferenceToBinding(context, term, result.items[0].binding);
+            if (prepared.kind == PreparedTerm::Kind::OverloadSet)
+                prepared.instance = createReadOfThisOrNull(context, term);
+            return prepared;
+        }
 
     case LookupResultKind::OverloadSet:
         {
@@ -469,6 +520,7 @@ PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTName
             prepared.name = name;
             for (const LookupItem& item : result.items)
                 prepared.candidates.add(item.binding);
+            prepared.instance = createReadOfThisOrNull(context, term);
             return prepared;
         }
 
@@ -592,14 +644,11 @@ PreparedTerm Checker::prepareVariable(
                 return makeErrorTerm(term);
             }
 
-            BodyNode* instance = createNode(BodyNodeClass::ThisExpr, term);
-            instance->type = typeOfThis;
-            instance->isPlace = true;
             return prepareFieldOfInstance(
                 context,
                 term,
                 binding,
-                instance,
+                createThisExpr(context, term),
                 context.body->accessesOfThis);
         }
 
@@ -694,10 +743,7 @@ PreparedTerm Checker::prepareKeywordTerm(const CheckContext& context, const CSTK
             diagnose(context, Diagnostics::NoInstanceInScope{.name = keyword, .location = range});
             return makeErrorTerm(term);
         }
-        BodyNode* expr = createNode(BodyNodeClass::ThisExpr, term);
-        expr->type = context.body->typeOfThis;
-        expr->isPlace = true;
-        return makePlaceTerm(term, expr, context.body->accessesOfThis);
+        return makePlaceTerm(term, createThisExpr(context, term), context.body->accessesOfThis);
     }
 
     // `none` and `nullptr` are values of types that need a generic of the core module.
@@ -901,14 +947,30 @@ PreparedTerm Checker::prepareMemberTerm(const CheckContext& context, const CSTMe
         return prepared;
     }
 
-    // Of the members of an instance, we handle its fields.
+    // Of the members of an instance, we handle its fields, and its functions that are
+    // called on an instance. Such functions are the candidates of a call that works on
+    // the value of the base.
     //
-    if (memberClass != DeclContentClass::Field)
+    if (memberClass == DeclContentClass::Field)
+        return prepareFieldOfInstance(context, term, member, base.expr, base.accesses);
+    if (!isEveryBindingFunctionCalledOnInstance(members))
     {
-        diagnoseNotSupportedYet(context, "a member of an instance that is not a field", range);
+        diagnoseNotSupportedYet(
+            context,
+            "a member of an instance that is neither a field nor a function that is called on "
+            "an instance",
+            range);
         return makeErrorTerm(term);
     }
-    return prepareFieldOfInstance(context, term, member, base.expr, base.accesses);
+
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::OverloadSet;
+    prepared.syntax = term;
+    prepared.name = name;
+    for (const DeclBinding* candidate : members)
+        prepared.candidates.add(candidate);
+    prepared.instance = settleTermAsValue(context, base);
+    return prepared;
 }
 
 // ## Calls
@@ -938,7 +1000,13 @@ PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCall
         return makeErrorTerm(term);
 
     case PreparedTerm::Kind::OverloadSet:
-        return resolveCall(context, term, callee.name, callee.candidates, arguments);
+        return resolveCall(
+            context,
+            term,
+            callee.name,
+            callee.candidates,
+            arguments,
+            callee.instance);
 
     // A call of a struct creates a value of the struct, with one of its constructors.
     //
@@ -956,7 +1024,10 @@ PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCall
                 if (getLeafContent(member)->contentClass == DeclContentClass::Constructor)
                     constructors.add(member);
             }
-            return resolveCall(context, term, typeBinding->name, constructors, arguments);
+            // A constructor creates the instance that it works on, so the call gives
+            // it none.
+            //
+            return resolveCall(context, term, typeBinding->name, constructors, arguments, nullptr);
         }
 
     default:
@@ -1024,7 +1095,10 @@ PreparedTerm Checker::prepareOperatorTerm(
             Diagnostics::UndefinedIdentifier{.name = name, .location = operatorRange});
         return makeErrorTerm(term);
     }
-    return resolveCall(context, term, name, candidates, arguments);
+    // An operator works on its operands alone, so the call gives its function no
+    // instance.
+    //
+    return resolveCall(context, term, name, candidates, arguments, nullptr);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -1070,10 +1144,11 @@ void Checker::appendTypesOfArguments(
     builder << ")";
 }
 
-/// Find, among `candidates`, the one function whose parameters have the default types
-/// of `arguments`. Returns null when no candidate has them, or more than one.
+/// Find, among `candidates`, the one function whose declared parameters have the
+/// default types of `arguments`. Returns null when no candidate has them, or more than
+/// one.
 ///
-/// Each candidate must have a parameter for each argument.
+/// Each candidate must declare a parameter for each argument.
 ///
 const DeclBinding* Checker::findCandidateOfDefaultTypes(
     const CheckContext& context,
@@ -1090,7 +1165,8 @@ const DeclBinding* Checker::findCandidateOfDefaultTypes(
     for (const DeclBinding* candidate : candidates)
     {
         const Value* funcType = requireFact(context.run, Analysis::Signature, candidate).value;
-        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        const ConstArrayView<const Value*> params =
+            getDeclaredParamsOfFuncType(funcType, candidate);
         SLANG_ASSERT(params.getCount() == arguments.getCount());
         bool doParamsHaveDefaultTypes = true;
         for (Index i = 0; i < params.getCount() && doParamsHaveDefaultTypes; i++)
@@ -1240,7 +1316,9 @@ bool Checker::canPass(
 }
 
 /// Resolve the call `term`: choose its callee among `candidates`, the functions with
-/// the name `name`, for the arguments `arguments`.
+/// the name `name`, for the arguments `arguments`. `instance` computes the instance on
+/// which a candidate is called when it takes one, and is null when the call gives no
+/// instance.
 ///
 /// Returns the built call when one candidate is applicable, and a pending call when
 /// several are. Returns an error term, after a report, when no candidate is
@@ -1251,12 +1329,15 @@ PreparedTerm Checker::resolveCall(
     const CSTTerm* term,
     UnownedStringSlice name,
     const List<const DeclBinding*>& candidates,
-    const List<PreparedTerm>& arguments)
+    const List<PreparedTerm>& arguments,
+    BodyNode* instance)
 {
-    // A candidate is applicable when it has as many parameters as the call has
-    // arguments, and each argument can be passed to its parameter. The language has
-    // two more ways for a candidate to take a call, which we do not handle yet, and we
-    // note each candidate that could take the call in one of them.
+    // A candidate is applicable when it declares as many parameters as the call has
+    // arguments, and each argument can be passed to its parameter. The instance of a
+    // candidate that is called on one is no argument of the call, and does not help
+    // to choose: `buildCall` passes it to the candidate that the call chooses. The
+    // language has two more ways for a candidate to take a call, which we do not handle
+    // yet, and we note each candidate that could take the call in one of them.
     //
     List<const DeclBinding*> applicableCandidates;
     bool isAnyCandidateGeneric = false;
@@ -1277,7 +1358,8 @@ PreparedTerm Checker::resolveCall(
         //
         SLANG_ASSERT(isNonGenericFunction(candidate));
         const Value* funcType = requireFact(context.run, Analysis::Signature, candidate).value;
-        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        const ConstArrayView<const Value*> params =
+            getDeclaredParamsOfFuncType(funcType, candidate);
 
         // A candidate with more parameters than the call has arguments takes the call
         // when each parameter that is left has a default value.
@@ -1339,7 +1421,7 @@ PreparedTerm Checker::resolveCall(
         return makeErrorTerm(term);
     }
     if (applicableCandidates.getCount() == 1)
-        return buildCall(context, term, applicableCandidates[0], arguments);
+        return buildCall(context, term, applicableCandidates[0], arguments, instance);
 
     // Several candidates are applicable. An argument with an error can be passed to
     // every parameter, so it cannot help to choose among them, and its mistake has been
@@ -1357,40 +1439,35 @@ PreparedTerm Checker::resolveCall(
     pending.name = name;
     pending.candidates = applicableCandidates;
     pending.arguments = arguments;
+    pending.instance = instance;
     pending.candidateOfDefaultTypes =
         findCandidateOfDefaultTypes(context, applicableCandidates, arguments);
     return pending;
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`,
-/// each of which can be passed to its parameter.
+/// each of which can be passed to its parameter. `instance` computes the instance on
+/// which the callee is called when it takes one, and is null when the call gives no
+/// instance.
 ///
-/// Returns the call, or an error term, after a report, when the call needs something
-/// that the checker does not build yet: an instance for the callee, or a reference to
-/// a member of a generic declaration.
+/// Returns the call, or an error term in three cases. The callee takes an instance
+/// and the call gives none of its type, which the function reports. The call needs a
+/// reference to a member of a generic declaration, which the checker does not build
+/// yet, and which the function reports. The type of the instance that the callee takes
+/// has an error, which a diagnostic has reported.
 ///
 PreparedTerm Checker::buildCall(
     const CheckContext& context,
     const CSTTerm* term,
     const DeclBinding* callee,
-    const List<PreparedTerm>& arguments)
+    const List<PreparedTerm>& arguments,
+    BodyNode* instance)
 {
     const Value* funcType = requireFact(context.run, Analysis::Signature, callee).value;
-    const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+    const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, callee);
     SLANG_ASSERT(params.getCount() == arguments.getCount());
 
-    // A function that is called on an instance needs the instance as well as its
-    // arguments, and we do not pass one yet. A call that arrives here names such a
-    // function through its type, as in `S.f()`, or by its name alone inside another
-    // member of the type. `prepareMemberTerm` reports a call through an instance.
-    //
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (getInstanceSourceOfCallable(callee) == InstanceSource::Receiver)
-    {
-        diagnoseNotSupportedYet(context, "a call of a function on an instance", range);
-        return makeErrorTerm(term);
-    }
-
     const Value* calleeReference = getReferenceFromInside(context, callee, range);
     if (calleeReference == m_values.getErrorValue())
         return makeErrorTerm(term);
@@ -1400,6 +1477,30 @@ PreparedTerm Checker::buildCall(
 
     List<const BodyNode*> children;
     children.add(calleeExpr);
+
+    // A function that is called on an instance takes the instance as its first
+    // argument. The call gives an instance of the type that the function takes when
+    // it names the function through an instance, or by its name alone in the body of
+    // another member of the same type. It gives none when it names the function
+    // through its type, as in `S.f()`, or in a body without an instance, and it gives
+    // one of another type in the body of a member of a type that is nested in the type
+    // of the function.
+    //
+    if (getInstanceSourceOfCallable(callee) == InstanceSource::Receiver)
+    {
+        const Value* typeOfInstance = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
+        if (doesTypeHaveError(typeOfInstance))
+            return makeErrorTerm(term);
+        if (!instance || instance->type != typeOfInstance)
+        {
+            diagnose(
+                context,
+                Diagnostics::NoInstanceInScope{.name = callee->name, .location = range});
+            return makeErrorTerm(term);
+        }
+        children.add(instance);
+    }
+
     for (Index i = 0; i < params.getCount(); i++)
     {
         children.add(passArgument(
@@ -1467,7 +1568,8 @@ PreparedTerm Checker::settlePendingCall(
                 context,
                 pending.syntax,
                 candidatesOfExpectedType[0],
-                pending.arguments);
+                pending.arguments,
+                pending.instance);
         }
     }
 
@@ -1483,7 +1585,7 @@ PreparedTerm Checker::settlePendingCall(
     if (candidatesOfExpectedType.getCount() != 0)
         callee = findCandidateOfDefaultTypes(context, candidates, pending.arguments);
     if (callee)
-        return buildCall(context, pending.syntax, callee, pending.arguments);
+        return buildCall(context, pending.syntax, callee, pending.arguments, pending.instance);
 
     StringBuilder argumentTypes;
     appendTypesOfArguments(context, argumentTypes, pending.arguments);

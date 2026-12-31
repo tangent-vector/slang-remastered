@@ -45,19 +45,6 @@ const CSTBlockStatement* getBodyOfCallable(const CSTNode* declaration)
     return constructor->body;
 }
 
-/// Does the declaration of `binding` carry the modifier `static`?
-///
-bool hasStaticModifier(const DeclBinding* binding)
-{
-    auto declaration = as<CSTDeclaration>(binding->syntaxNode);
-    SLANG_ASSERT(declaration);
-    for (Index i = 0; i < declaration->modifiers.getCount(); i++)
-    {
-        if (is<CSTStaticModifier>(declaration->modifiers[i]))
-            return true;
-    }
-    return false;
-}
 
 } // namespace
 
@@ -81,25 +68,6 @@ const CSTTerm* getInitialValueOfVariable(const CSTNode* declaration)
     auto parameter = as<CSTParameterDeclaration>(declaration);
     SLANG_ASSERT(parameter);
     return parameter->defaultValue ? parameter->defaultValue->value : nullptr;
-}
-
-InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding)
-{
-    // The callables are the declarations that have a body to check.
-    //
-    const DeclContentClass leafClass = getLeafContent(binding)->contentClass;
-    SLANG_ASSERT(doesContentClassHaveAnalysis(leafClass, Analysis::Body));
-    if (leafClass == DeclContentClass::Constructor)
-        return InstanceSource::Result;
-
-    // A member of a module has no instance to be called on, and neither has a member
-    // of a type when the member carries the modifier `static`.
-    //
-    if (binding->scope->owner->contentClass == DeclContentClass::Module)
-        return InstanceSource::None;
-    if (hasStaticModifier(binding))
-        return InstanceSource::None;
-    return InstanceSource::Receiver;
 }
 
 AccessSet getAccessesOfVariable(const DeclBinding* binding)
@@ -180,7 +148,6 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     const Value* funcType = requireFact(&run, Analysis::Signature, binding).value;
     const Value* resultTypeOfFunction = getResultTypeOfFuncType(funcType);
     body.resultType = resultTypeOfFunction;
-    const DeclContent* owner = binding->scope->owner;
     switch (getInstanceSourceOfCallable(binding))
     {
     case InstanceSource::None:
@@ -196,22 +163,11 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
         body.resultType = m_values.getUnitType();
         break;
 
-    // A function that is called on an instance can read the instance.
+    // A function that is called on an instance can read the instance, whose type is
+    // the type of the first parameter of the function type.
     //
     case InstanceSource::Receiver:
-        if (owner->contentClass != DeclContentClass::Struct)
-        {
-            // A member of an enum, of an interface or of an extension works on an
-            // instance whose type we do not compute yet, and its body cannot be
-            // checked without it.
-            //
-            diagnoseNotSupportedYet(
-                context,
-                "the body of a member of an enum, of an interface or of an extension",
-                getRangeToReport(binding));
-            return result;
-        }
-        body.typeOfThis = getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
+        body.typeOfThis = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
         body.accessesOfThis = Access::Read;
         break;
     }

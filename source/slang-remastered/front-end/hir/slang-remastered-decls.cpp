@@ -12,8 +12,8 @@
 //
 // The file also holds the functions that answer a question about a scope or a
 // binding: the search for the bindings of a scope with one name, the leaf content of
-// a binding, whether a declaration is overloadable, and the range at which a
-// diagnostic reports a declaration.
+// a binding, whether a declaration is overloadable, how a callable gets an instance
+// to work on, and the range at which a diagnostic reports a declaration.
 //
 
 namespace SlangRemastered
@@ -189,6 +189,39 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;
+}
+
+/// Does the declaration of `binding` carry the modifier `static`?
+///
+static bool hasStaticModifier(const DeclBinding* binding)
+{
+    auto declaration = as<CSTDeclaration>(binding->syntaxNode);
+    SLANG_ASSERT(declaration);
+    for (Index i = 0; i < declaration->modifiers.getCount(); i++)
+    {
+        if (is<CSTStaticModifier>(declaration->modifiers[i]))
+            return true;
+    }
+    return false;
+}
+
+InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding)
+{
+    // The callables are the declarations that have a body to check.
+    //
+    const DeclContentClass leafClass = getLeafContent(binding)->contentClass;
+    SLANG_ASSERT(doesContentClassHaveAnalysis(leafClass, Analysis::Body));
+    if (leafClass == DeclContentClass::Constructor)
+        return InstanceSource::Result;
+
+    // A member of a module has no instance to be called on, and neither has a member
+    // of a type when the member carries the modifier `static`.
+    //
+    if (binding->scope->owner->contentClass == DeclContentClass::Module)
+        return InstanceSource::None;
+    if (hasStaticModifier(binding))
+        return InstanceSource::None;
+    return InstanceSource::Receiver;
 }
 
 SourceRange getRangeToReport(const DeclBinding* binding)

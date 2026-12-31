@@ -116,7 +116,9 @@ private:
 /// - The entry of the fact is complete.
 /// - The fact of `Signature` about a function, an entry point or a constructor is a
 ///   function type, which has one parameter for each parameter of the declaration, with
-///   the type that is the fact of `Signature` about that parameter.
+///   the type that is the fact of `Signature` about that parameter. Before those, it
+///   has a parameter of the mode `in` for the instance when the callable is called on
+///   one.
 /// - The fact of `Signature` about any other declaration is a type or the error value.
 /// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a
 ///   block statement or nothing. A body node that is a fact has the parts that

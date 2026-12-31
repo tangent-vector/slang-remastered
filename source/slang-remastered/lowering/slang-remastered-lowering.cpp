@@ -357,14 +357,12 @@ private:
         addNameHint(func, binding);
         m_instsOfDeclarations.add(binding, func);
 
-        // A function that is called on an instance takes the instance as its first
-        // parameter. A constructor takes none: it returns the instance, as its
-        // function type in the HIR already says.
+        // The function type in the HIR has the parameters of the IR function: it takes
+        // the instance as its first parameter when the function is called on one, and
+        // it returns the instance when the function is a constructor.
         //
         const Value* funcType = getFact(Analysis::Signature, binding).value;
         List<IRType*> paramTypes;
-        if (getInstanceSourceOfCallable(binding) == InstanceSource::Receiver)
-            paramTypes.add(getTypeOfDeclaration(binding->scope->owner->binding));
         const SourceRange range = getRangeToReport(binding);
         for (const Value* param : getParamsOfFuncType(funcType))
         {
@@ -482,8 +480,8 @@ private:
         //
         if (instanceSource == InstanceSource::Receiver)
         {
-            IRInst* instance =
-                code.builder.emitParam(getTypeOfDeclaration(binding->scope->owner->binding));
+            const Value* typeOfInstance = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
+            IRInst* instance = code.builder.emitParam(lowerType(typeOfInstance));
             code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
             code.instance.inst = instance;
         }
@@ -492,7 +490,7 @@ private:
         // other mode is an address: of the place that the caller passes, for `out`,
         // `inout` and `ref`, and of a copy of the argument, for `borrow`.
         //
-        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, binding);
         const ConstArrayView<const DeclBinding*> paramBindings = content->parameterScope->bindings;
         SLANG_ASSERT(params.getCount() == paramBindings.getCount());
         for (Index i = 0; i < params.getCount(); i++)
@@ -1008,11 +1006,6 @@ private:
                 Slang::UInt(arguments.getCount()),
                 arguments.getBuffer());
         }
-
-        // The checker reports a call that would need an instance, so the callee takes
-        // only the arguments of the call.
-        //
-        SLANG_ASSERT(getInstanceSourceOfCallable(callee) != InstanceSource::Receiver);
 
         // The value of a constant has no block that could hold a call.
         //

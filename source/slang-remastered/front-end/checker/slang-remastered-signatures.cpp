@@ -277,11 +277,22 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
 {
     const DeclBinding* binding = content->binding;
 
+    // A function that is called on an instance takes the instance as its first
+    // parameter, which lets the function read the instance.
+    //
+    List<FuncTypeParamDesc> params;
+    if (getInstanceSourceOfCallable(binding) == InstanceSource::Receiver)
+    {
+        FuncTypeParamDesc instanceParam;
+        instanceParam.passingMode = PassingMode::In;
+        instanceParam.type = getTypeOfInstanceOfFunction(context, binding);
+        params.add(instanceParam);
+    }
+
     // The parameter scope of a callable holds the bindings of its parameters, in their
     // order. The type of a parameter is a fact of its own, because the body of the
     // callable needs the type of one parameter without the others.
     //
-    List<FuncTypeParamDesc> params;
     for (const DeclBinding* parameter : content->parameterScope->bindings)
     {
         SLANG_ASSERT(getLeafContent(parameter)->contentClass == DeclContentClass::Param);
@@ -312,6 +323,39 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
         makeConstArrayView(params.getBuffer(), params.getCount()),
         resultType,
         errorType);
+}
+
+/// Get the type of the instance that the function of `binding` is called on.
+///
+/// `binding` must be the binding of a function that is called on an instance.
+///
+const Value* Checker::getTypeOfInstanceOfFunction(
+    const CheckContext& context,
+    const DeclBinding* binding)
+{
+    const DeclContent* owner = binding->scope->owner;
+    switch (owner->contentClass)
+    {
+    case DeclContentClass::Struct:
+        return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
+
+    // A function of an interface works on a value of the type that conforms to the
+    // interface, and a function of an extension on a value of the type that the
+    // extension extends. We compute neither type yet.
+    //
+    case DeclContentClass::Interface:
+    case DeclContentClass::Extension:
+        diagnoseNotSupportedYet(
+            context,
+            "a function that is called on an instance of an interface or of an extension",
+            getRangeToReport(binding));
+        return m_values.getErrorValue();
+
+    // Validation reports a function that stands anywhere else.
+    //
+    default:
+        return m_values.getErrorValue();
+    }
 }
 
 /// Get the type of the values that the constructor of `binding` returns.

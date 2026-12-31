@@ -177,6 +177,7 @@ The node classes of expressions are the following:
 | `ErrorExpr` | The error value                                               | No, and it can stand where a place must | None                                           | An expression that the checker has already reported                                                            |
 
 An argument of a `Call` for a parameter of the mode `out`, `inout` or `ref` is a place, and an argument for any other parameter is not.
+The instance of a function that is called on one is the first argument of a `Call`, as it is the first parameter of the function type.
 
 The node classes of statements are the following:
 
@@ -228,12 +229,13 @@ There are three analyses at present:
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
 A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
-The function type of a member of a type does not hold the instance that the member is called on.
+A function that is called on an instance, which is a function of a type that does not carry the modifier `static`, takes the instance as the first parameter of its function type, with the mode `in`.
+`getInstanceSourceOfCallable` tells how a callable gets the instance that its body works on, and `getDeclaredParamsOfFuncType` gives the parameters of a function type that stand for the parameters of the declaration.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
 A fact about a declaration with an error is still a value or a body node, in which the error value, an `ErrorExpr` or an `ErrorStmt` stands for each part that the error concerns.
-The analysis `Body` gives nothing for a declaration whose body the checker does not check yet: a function that is called on an instance and is a member of an enum, of an interface or of an extension.
-The checker reports such a body as not supported yet.
+The analysis `Body` gives nothing for a function whose instance has a type with an error.
+The checker does not compute the type of the instance of a function of an interface or of an extension yet, and it reports such a function as not supported yet where it computes the function type.
 
 Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.

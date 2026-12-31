@@ -271,6 +271,13 @@ struct PreparedTerm
     ///
     List<PreparedTerm> arguments;
 
+    /// For a term of the kind `OverloadSet` or `PendingCall`, the expression that
+    /// computes the instance on which a function of `candidates` is called when the
+    /// function takes one: the base of a member term, or `this` for a name alone in a
+    /// body that has an instance. It is null when the term gives no instance.
+    ///
+    BodyNode* instance = nullptr;
+
     /// For a term of the kind `PendingCall`, the one candidate whose parameters have
     /// the default types of the arguments, or null when no candidate or more than one
     /// has them.
@@ -494,6 +501,9 @@ private:
     const Value* getTypeOfVariable(const CheckContext& context, const DeclBinding* binding);
     const Value* getFuncTypeOfCallable(const CheckContext& context, const DeclContent* content);
     const Value* getTypeOfEnumCase(const CheckContext& context, const DeclBinding* binding);
+    const Value* getTypeOfInstanceOfFunction(
+        const CheckContext& context,
+        const DeclBinding* binding);
     const Value* getResultTypeOfConstructor(
         const CheckContext& context,
         const DeclBinding* binding);
@@ -552,17 +562,21 @@ private:
         TokenIndex operatorToken,
         const CSTTerm* firstOperand,
         const CSTTerm* secondOperand);
+    BodyNode* createThisExpr(const CheckContext& context, const CSTTerm* term);
+    BodyNode* createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term);
     PreparedTerm resolveCall(
         const CheckContext& context,
         const CSTTerm* term,
         UnownedStringSlice name,
         const List<const DeclBinding*>& candidates,
-        const List<PreparedTerm>& arguments);
+        const List<PreparedTerm>& arguments,
+        BodyNode* instance);
     PreparedTerm buildCall(
         const CheckContext& context,
         const CSTTerm* term,
         const DeclBinding* callee,
-        const List<PreparedTerm>& arguments);
+        const List<PreparedTerm>& arguments,
+        BodyNode* instance);
     PreparedTerm settlePendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,

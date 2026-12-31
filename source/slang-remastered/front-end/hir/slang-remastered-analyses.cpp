@@ -200,7 +200,19 @@ private:
         if (!isValueOfClass(funcType, ValueClass::FuncType))
             return fail(key, "is not a function type");
 
-        const ConstArrayView<const Value*> paramsOfFuncType = getParamsOfFuncType(funcType);
+        // A function that is called on an instance takes the instance as its first
+        // parameter, as a value, and the declaration has no parameter for it.
+        //
+        ConstArrayView<const Value*> paramsOfFuncType = getParamsOfFuncType(funcType);
+        if (getInstanceSourceOfCallable(key.binding) == InstanceSource::Receiver)
+        {
+            if (paramsOfFuncType.getCount() == 0)
+                return fail(key, "has no parameter for the instance");
+            if (getPassingModeOfFuncTypeParam(paramsOfFuncType[0]) != PassingMode::In)
+                return fail(key, "takes the instance with another passing mode than `in`");
+            paramsOfFuncType = paramsOfFuncType.tail(1);
+        }
+
         const ConstArrayView<const DeclBinding*> paramBindings =
             leafContent->parameterScope->bindings;
         if (paramsOfFuncType.getCount() != paramBindings.getCount())

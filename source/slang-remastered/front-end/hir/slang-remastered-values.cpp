@@ -207,6 +207,16 @@ ConstArrayView<const Value*> getParamsOfFuncType(const Value* funcType)
     return makeConstArrayView(operands.getBuffer() + firstParam, operands.getCount() - firstParam);
 }
 
+ConstArrayView<const Value*> getDeclaredParamsOfFuncType(
+    const Value* funcType,
+    const DeclBinding* callable)
+{
+    const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+    if (getInstanceSourceOfCallable(callable) != InstanceSource::Receiver)
+        return params;
+    return params.tail(1);
+}
+
 PassingMode getPassingModeOfFuncTypeParam(const Value* param)
 {
     SLANG_ASSERT(param->valueClass == ValueClass::FuncTypeParam);

@@ -215,8 +215,9 @@ What `this` denotes in a body depends on the declaration:
 
 A body with an instance can name a field of the type of the instance by its name alone.
 The body of a constructor returns nothing, because the instance is its result.
-A function that is not `static` and that is a member of an enum, of an interface or of an extension works on an instance whose type the checker does not compute yet.
-The checker reports the body of such a function as not supported, and the fact of the analysis about the function has no body node.
+The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
+A function that is not `static` and that is a member of an interface or of an extension works on an instance whose type the checker does not compute yet.
+`Signature` reports such a function as not supported, its function type takes an instance of the error value, and the fact of `Body` about the function has no body node.
 The same holds for a member of a generic declaration that works on an instance.
 
 ### Expressions
@@ -264,17 +265,17 @@ The declaration of a variable decides which accesses the variable allows, and a 
 
 The checker handles the following terms as expressions:
 
-| Term                               | Expression                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| A name                             | What the lookup of the name finds: a variable, the functions with the name, a type |
-| `true`, `false`, a numeric literal | A constant                                                                         |
-| `this`                             | The instance of the body                                                           |
-| A term between parentheses         | The term                                                                           |
-| A tuple                            | A `MakeTuple` of the values of its elements                                        |
-| A member of a module or of a type  | What the member with that name is                                                  |
-| A member of an expression          | The field with that name of the type of the expression                             |
-| A call                             | A `Call` of the function that [the call chooses](#calls)                           |
-| An application of an operator      | A call of the functions with the name of the operator                              |
+| Term                               | Expression                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| A name                             | What the lookup of the name finds: a variable, the functions with the name, a type                                     |
+| `true`, `false`, a numeric literal | A constant                                                                                                             |
+| `this`                             | The instance of the body                                                                                               |
+| A term between parentheses         | The term                                                                                                               |
+| A tuple                            | A `MakeTuple` of the values of its elements                                                                            |
+| A member of a module or of a type  | What the member with that name is                                                                                      |
+| A member of an expression          | The field with that name of the type of the expression, or its functions with that name that are called on an instance |
+| A call                             | A `Call` of the function that [the call chooses](#calls)                                                               |
+| An application of an operator      | A call of the functions with the name of the operator                                                                  |
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -282,7 +283,7 @@ A type with an error, which a diagnostic has reported, is compared with no other
 
 The checker reports each form that it does not handle yet as not supported:
 
-- A call of a function on an instance
+- A member of an expression that is neither a field nor a function that is called on an instance
 - The operators `&&` and `||`, and the compound assignment operators
 - A function that is used as a value
 - An enum case, a property, a generic value parameter or an entry point that is used as a value
@@ -308,7 +309,10 @@ A prefix operator and a postfix operator consider only the functions that carry 
 The description of how a call chooses its callee uses the following terms:
 
 - A _candidate_ is a function that the callee term names.
-- A candidate is _applicable_ when it has as many parameters as the call has arguments, and each argument can be passed to its parameter.
+- A candidate is _applicable_ when it declares as many parameters as the call has arguments, and each argument can be passed to its parameter.
+- The _instance_ of a call is the value on which the callee works when the callee is a function that is called on an instance.
+  It is the value of the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
+  A callee term that names a function through its type, as in `S.f()`, gives no instance.
 
 An argument can be passed to a parameter in the following cases:
 
@@ -327,6 +331,10 @@ The number of applicable candidates decides what the call is:
   The default type of a pending call is the result type of the candidate that settling takes.
   The checker reports a call that this leaves without one callee as ambiguous.
   A pending call with an argument that has an error is not reported again: it is an error term.
+
+The instance of a call is no argument, and does not help to choose the callee.
+A callee that is called on an instance takes the instance of the call as its first argument, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
+The body of a member of a nested type has an instance of another type than a function of the outer type takes.
 
 The language has two more ways for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies, and a function takes a call that leaves out an argument for a parameter with a default value.
 The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.

@@ -56,12 +56,23 @@ block %11(
 	let  %13	: Float	= mul(%12, 2 : Float)
 	return_val(%13)
 }
+[nameHint("Meters.tripled")]
+func %Metersx5Ftripled	: Func(Float, %Meters)
+{
+block %14(
+		[nameHint("this")]
+		param %this4	: %Meters):
+	let  %15	: Float	= call %Metersx5Fdoubled(%this4)
+	let  %16	: Float	= get_field(%this4, %Metersx5Fvalue)
+	let  %17	: Float	= add(%15, %16)
+	return_val(%17)
+}
 [nameHint("Meters.one")]
 func %Metersx5Fone	: Func(%Meters)
 {
-block %14:
-	let  %15	: %Meters	= call %Metersx5Finit(1 : Float)
-	return_val(%15)
+block %18:
+	let  %19	: %Meters	= call %Metersx5Finit(1 : Float)
+	return_val(%19)
 }
 [nameHint("Meters.Pair.first")]
 let  %Metersx5FPairx5Ffirst	: _	= key
@@ -77,47 +88,60 @@ struct %Metersx5FPair	: Type
 [nameHint("Meters.Pair.init")]
 func %Metersx5FPairx5Finit	: Func(%Metersx5FPair, %Meters, %Meters)
 {
-block %16(
+block %20(
 		[nameHint("a")]
 		param %a1	: %Meters,
 		[nameHint("b")]
 		param %b1	: %Meters):
 	[nameHint("this")]
-	let  %this4	: Ptr(%Metersx5FPair)	= var
-	let  %17	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this4, %Metersx5FPairx5Ffirst)
-	store(%17, %a1)
-	let  %18	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this4, %Metersx5FPairx5Fsecond)
-	store(%18, %b1)
-	let  %19	: %Metersx5FPair	= load(%this4)
-	return_val(%19)
+	let  %this5	: Ptr(%Metersx5FPair)	= var
+	let  %21	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this5, %Metersx5FPairx5Ffirst)
+	store(%21, %a1)
+	let  %22	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this5, %Metersx5FPairx5Fsecond)
+	store(%22, %b1)
+	let  %23	: %Metersx5FPair	= load(%this5)
+	return_val(%23)
 }
 [nameHint("total")]
 func %total	: Func(Float, %Metersx5FPair)
 {
-block %20(
+block %24(
 		[nameHint("pair")]
 		param %pair	: %Metersx5FPair):
-	let  %21	: %Meters	= get_field(%pair, %Metersx5FPairx5Ffirst)
-	let  %22	: Float	= get_field(%21, %Metersx5Fvalue)
-	let  %23	: %Meters	= get_field(%pair, %Metersx5FPairx5Fsecond)
-	let  %24	: Float	= get_field(%23, %Metersx5Fvalue)
-	let  %25	: Float	= add(%22, %24)
-	return_val(%25)
+	let  %25	: %Meters	= get_field(%pair, %Metersx5FPairx5Ffirst)
+	let  %26	: Float	= get_field(%25, %Metersx5Fvalue)
+	let  %27	: %Meters	= get_field(%pair, %Metersx5FPairx5Fsecond)
+	let  %28	: Float	= get_field(%27, %Metersx5Fvalue)
+	let  %29	: Float	= add(%26, %28)
+	return_val(%29)
+}
+[nameHint("stretched")]
+func %stretched	: Func(Float, %Metersx5FPair)
+{
+block %30(
+		[nameHint("pair")]
+		param %pair1	: %Metersx5FPair):
+	let  %31	: %Meters	= get_field(%pair1, %Metersx5FPairx5Ffirst)
+	let  %32	: Float	= call %Metersx5Fdoubled(%31)
+	let  %33	: %Meters	= call %Metersx5Fone()
+	let  %34	: Float	= call %Metersx5Ftripled(%33)
+	let  %35	: Float	= add(%32, %34)
+	return_val(%35)
 }
 [nameHint("replaced")]
 func %replaced	: Func(%Metersx5FPair, %Metersx5FPair)
 {
-block %26(
+block %36(
 		[nameHint("pair")]
-		param %pair1	: %Metersx5FPair):
+		param %pair2	: %Metersx5FPair):
 	[nameHint("result")]
 	let  %result	: Ptr(%Metersx5FPair)	= var
-	store(%result, %pair1)
-	let  %27	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%result, %Metersx5FPairx5Ffirst)
-	let  %28	: Ptr(Float, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%27, %Metersx5Fvalue)
-	let  %29	: %Meters	= call %Metersx5Fone()
-	let  %30	: Float	= get_field(%29, %Metersx5Fvalue)
-	store(%28, %30)
-	let  %31	: %Metersx5FPair	= load(%result)
-	return_val(%31)
+	store(%result, %pair2)
+	let  %37	: Ptr(%Meters, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%result, %Metersx5FPairx5Ffirst)
+	let  %38	: Ptr(Float, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%37, %Metersx5Fvalue)
+	let  %39	: %Meters	= call %Metersx5Fone()
+	let  %40	: Float	= get_field(%39, %Metersx5Fvalue)
+	store(%38, %40)
+	let  %41	: %Metersx5FPair	= load(%result)
+	return_val(%41)
 }

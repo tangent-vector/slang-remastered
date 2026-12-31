@@ -242,7 +242,8 @@ SLANG_UNIT_TEST(signatureGivesTypesOfVariables, NoRenderApi)
 }
 
 // The test `signatureGivesFunctionTypesOfCallables` checks the function type of a
-// function, of an entry point and of a constructor.
+// function, of an entry point and of a constructor, and that a function that is called
+// on an instance takes the instance as its first parameter.
 //
 SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
 {
@@ -273,6 +274,22 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
         "struct S { struct T { init(s: S) {} } }",
         "(Struct name:S members:[(Struct name:T members:[(Constructor Signature:{(S) -> S.T} "
         "Body:{(BlockStmt)} parameters:[(Param name:s Signature:{S})])])])");
+
+    // A function of a struct takes the instance that it is called on as its first
+    // parameter, unless it is `static`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S { func m(a: Int) {} static func s(a: Int) {} }",
+        "(Struct name:S members:[(Func name:m Signature:{(S, Int) -> ()} Body:{(BlockStmt)} "
+        "parameters:[(Param name:a Signature:{Int})]) (Func name:s Signature:{(Int) -> ()} "
+        "Body:{(BlockStmt)} parameters:[(Param name:a Signature:{Int})])])");
+
+    // The checker does not compute the type of the instance of a function of an
+    // interface yet, which it reports once for the function.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { func m() {} }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { static func m() {} }", "");
 
     // The generic parameters of a function are in scope in its signature, and its
     // parameters are not.
@@ -444,6 +461,27 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         renderBodyOfF,
         "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
         "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
+
+    // A call of a function on an instance passes the instance as its first argument:
+    // the value of the base of a member term, or the instance of the body when the
+    // call names the function alone.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; func get(d: Int) -> Int { return x + d; } } "
+        "func f(s: S) -> Int { return s.get(1); }",
+        "(BlockStmt (Return (Call S.get (Read s) 1)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; init(v: Int) { x = v; } func twice() -> Int { return x + x; } } "
+        "func f() -> Int { return S(2).twice(); }",
+        "(BlockStmt (Return (Call S.twice (Call S.<Constructor> 2))))");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S { func a() -> Int { return 1; } func b() -> Int { return a(); } }",
+        "(Struct name:S members:[(Func name:a Signature:{(S) -> Int} Body:{(BlockStmt (Return "
+        "1))}) (Func name:b Signature:{(S) -> Int} Body:{(BlockStmt (Return (Call S.a (Read "
+        "(ThisExpr)))))})])");
 }
 
 // The test `expressionsChooseAmongOverloads` checks how a call chooses its callee, and
@@ -479,6 +517,16 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "func g(a: Int) -> Int { return a; } func g(a: Float) -> Bool { return true; } "
         "func f() { let x = g(1); let y = g(1.5); }",
         "(BlockStmt (LocalLet x:Int (Call g 1)) (LocalLet y:Bool (Call g 1.5)))");
+
+    // A call chooses in the same way among the functions that are called on an
+    // instance, which does not help to choose.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { func g(a: Int) -> Int { return a; } func g(a: Float) -> Float { return a; } } "
+        "func f(s: S) { let x: Float = s.g(1); let y = s.g(1); }",
+        "(BlockStmt (LocalLet x:Float (Call S.g (Read s) 1)) "
+        "(LocalLet y:Int (Call S.g (Read s) 1)))");
 
     // An infix operator takes the functions without a fixity modifier, so the prefix
     // `-` of the core module is no candidate for `a - b`.
@@ -527,17 +575,24 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
         "struct S { var x: Int; } func f(s: S) { let y = s.z; }",
         "30027");
 
-    // A function that is called on an instance cannot be called yet, by its name alone
-    // inside its type or through an instance. A `static` function can.
+    // A function that is called on an instance needs an instance of its type. A call
+    // that names the function through its type gives none, and neither does a call by
+    // the name alone in a `static` function. The body of a member of a nested type has
+    // an instance of another type. A `static` function needs none.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct S { func a() -> Int { return 1; } func b() -> Int { return a(); } }",
-        "31431");
+        "struct S { func a() -> Int { return 1; } } func f() -> Int { return S.a(); }",
+        "31434");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct S { func a() -> Int { return 1; } } func f(s: S) -> Int { return s.a(); }",
-        "31431");
+        "struct S { func a() -> Int { return 1; } static func b() -> Int { return a(); } }",
+        "31434");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func a() -> Int { return 1; } "
+        "struct T { func b() -> Int { return a(); } } }",
+        "31434");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct S { static func a() -> Int { return 1; } func b() -> Int { return a(); } } "
@@ -608,6 +663,14 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Int, b: Int = 0) -> Int { return a; } func f() -> Int { return g(1); }",
+        "31431");
+
+    // A `static` function that a call names through an instance
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { static func a() -> Int { return 1; } } "
+        "func f(s: S) -> Int { return s.a(); }",
         "31431");
 
     // A member of a generic declaration that works on an instance: the type of the

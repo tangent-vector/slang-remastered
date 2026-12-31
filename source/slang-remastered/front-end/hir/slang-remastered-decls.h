@@ -314,6 +314,34 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 ///
 bool isOverloadable(const DeclBinding* binding);
 
+/// The way in which the body of a callable gets an instance to work on, which `this`
+/// denotes in the body.
+///
+enum class InstanceSource : uint8_t
+{
+    /// The body works on no instance: the callable is a member of a module, or it
+    /// carries the modifier `static`.
+    ///
+    None,
+
+    /// The callable is called on an instance, which its body can read. Its function
+    /// type takes the instance as its first parameter.
+    ///
+    Receiver,
+
+    /// The callable is a constructor: its body fills in the instance that the
+    /// constructor returns.
+    ///
+    Result,
+};
+
+/// Get the way in which the body of the callable of `binding` gets an instance to work
+/// on.
+///
+/// `binding` must be the binding of a function, of an entry point or of a constructor.
+///
+InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding);
+
 /// Get the range of the source text at which a diagnostic reports something about the
 /// declaration of `binding` as a whole: the name of the declaration, or its keyword when
 /// it has no name.
