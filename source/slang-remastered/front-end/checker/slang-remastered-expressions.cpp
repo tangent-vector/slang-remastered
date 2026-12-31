@@ -674,6 +674,20 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
+    // Inside a type declaration, the name `This` denotes the type of the
+    // declaration, which no declaration declares. A type is a static value.
+    //
+    if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
+    {
+        if (thisType == m_values.getErrorValue())
+            return makeErrorTerm(term);
+        PreparedTerm prepared;
+        prepared.kind = PreparedTerm::Kind::StaticValue;
+        prepared.syntax = term;
+        prepared.value = thisType;
+        return prepared;
+    }
+
     // A name alone can find functions that are called on an instance, in the body of a
     // member of their type, which can be one of those functions itself. A call of such
     // a function works on the instance of the body, so the instance of the body, when

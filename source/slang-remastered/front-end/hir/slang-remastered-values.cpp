@@ -960,8 +960,9 @@ const Value* ValueTable::getStringValue(const Value* type, UnownedStringSlice te
 // ## The Printer
 //
 
-/// Append the name of the declaration of `binding`, or the name of its content class
-/// between angle brackets when the declaration has no name.
+/// Append the name of the declaration of `binding`. For a declaration without a
+/// name, append `This` when it is the conforming type of an interface, and the name
+/// of its content class between angle brackets otherwise.
 ///
 static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* binding)
 {
@@ -970,7 +971,16 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
         builder << binding->name;
         return;
     }
+
+    // The conforming type of an interface has no name of its own, and the source
+    // text of the interface names it `This`.
+    //
     const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
+    if (contentClass == DeclContentClass::ConformingTypeParam)
+    {
+        builder << "This";
+        return;
+    }
     builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
 }
 
@@ -999,8 +1009,9 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
         return true;
     }
 
-    // The self witness of an interface is about the conforming type, which the
-    // source text does not name.
+    // The self witness of an interface is about the conforming type. The source
+    // text of the interface names a requirement by its name alone, without that
+    // type before it.
     //
     if (isSelfWitnessParam(binding))
         return false;

@@ -1181,10 +1181,13 @@ public:
     /// has one for the interface of the constraint that it states: the reference to
     /// the witness parameter of that constraint. An associated type through an
     /// abstract witness has one for each conformance requirement that its declaration
-    /// states: the reference to that requirement through the same witness. The search
-    /// gives no other type a witness. The conforming type of an interface has the
-    /// self witness of the interface, and no proposition that the search gets is
-    /// about that type, because no term names it.
+    /// states: the reference to that requirement through the same witness. A generic
+    /// type parameter and an associated type also have one for each `where` clause
+    /// about them that `appendWitnessParamsOfWhereClauses` gives. The conforming type
+    /// of an interface has the self witness of the interface. Each of the last three
+    /// kinds of type also has a witness for each base of an interface that it has a
+    /// witness for: the reference to the conformance requirement of the base through
+    /// that witness. The search gives no other type a witness.
     ///
     /// Returns null when the conforming type of the proposition has no witness of it.
     /// Returns the error value when the function finds no witness and a diagnostic has
@@ -1252,6 +1255,28 @@ public:
     //
     // Terms, in `slang-remastered-term-checking.cpp`
     //
+
+    /// Find the type that `name` denotes as the name `This`, for a term at `range`
+    /// that looks up its names from the scope of `context`.
+    ///
+    /// The name `This` denotes the type that the innermost struct, enum or interface
+    /// around the term declares, as the code of that declaration sees it: the type of
+    /// the instances of a struct or of an enum, at the generic parameters of a generic
+    /// declaration, and the conforming type of an interface. No declaration declares
+    /// that meaning, so a lookup does not find it. A declaration with the name `This`
+    /// that stands inside the struct, enum or interface is what the name means in
+    /// its place, and the lookup finds that declaration.
+    ///
+    /// Returns null when `name` is not `This`, and when the lookup decides what the
+    /// name means: no struct, enum or interface lies around the term, or a
+    /// declaration inside the innermost one has the name. Returns the error value,
+    /// after a report, for a term inside an extension, because the checker does not
+    /// compute the type that an extension extends yet.
+    ///
+    const Value* findTypeThatNameThisDenotes(
+        const CheckContext& context,
+        UnownedStringSlice name,
+        SourceRange range);
 
     /// Report, at `range`, the name `name` that the lookup from the scope of
     /// `context` does not find: as undefined, or, inside an interface that states

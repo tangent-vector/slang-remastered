@@ -360,8 +360,8 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
         renderFacts,
         "interface I { func m(a: Int) -> Int; static func s(); }",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] members:["
-        "(Func name:m Signature:{(<ConformingTypeParam>, Int) -> Int} "
+        "(WitnessParam Signature:{This : I})] members:["
+        "(Func name:m Signature:{(This, Int) -> Int} "
         "parameters:[(Param name:a Signature:{Int})]) (Func name:s Signature:{() -> ()})])");
 
     // The checker does not check the body of a function that is called on an instance
@@ -1990,9 +1990,9 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         renderFacts,
         "interface I {} interface J {} struct S : I, J {}",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})]) "
+        "(WitnessParam Signature:{This : I})]) "
         "(Interface name:J parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : J})]) "
+        "(WitnessParam Signature:{This : J})]) "
         "(Struct name:S members:[(Conformance ConformanceTarget:{S : I}) "
         "(Conformance ConformanceTarget:{S : J})])");
 
@@ -2006,7 +2006,7 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "interface I<T> {} struct S : I<Int> {} struct B<T> : I<T> {}",
         "(Generic name:I parameters:[(GenericTypeParam name:T)] "
         "inner:(Interface parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I<T>})])) "
+        "(WitnessParam Signature:{This : I<T>})])) "
         "(Struct name:S members:[(Conformance ConformanceTarget:{S : I<Int>})]) "
         "(Generic name:B parameters:[(GenericTypeParam name:T)] "
         "inner:(Struct members:[(Conformance ConformanceTarget:{B<T> : I<T>})]))");
@@ -2014,7 +2014,7 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         renderFacts,
         "interface I {} struct W { struct X : I {} }",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})]) "
+        "(WitnessParam Signature:{This : I})]) "
         "(Struct name:W members:[(Struct name:X members:["
         "(Conformance ConformanceTarget:{W.X : I})])])");
 
@@ -2042,7 +2042,7 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         renderFacts,
         "interface I {} struct A {} struct S : A, I {}",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})]) (Struct name:A) "
+        "(WitnessParam Signature:{This : I})]) (Struct name:A) "
         "(Struct name:S members:[(Conformance ConformanceTarget:{<error>}) "
         "(Conformance ConformanceTarget:{S : I})])");
 
@@ -2362,7 +2362,7 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface J<E> {} func f<E, B : J<E>>() {}",
         "(Generic name:J parameters:[(GenericTypeParam name:E)] "
         "inner:(Interface parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : J<E>})])) "
+        "(WitnessParam Signature:{This : J<E>})])) "
         "(Generic name:f parameters:[(GenericTypeParam name:E) (GenericTypeParam name:B) "
         "(WitnessParam Signature:{B : J<E>})] inner:(Func Signature:{() -> ()} "
         "Body:{(BlockStmt)}))");
@@ -2374,7 +2374,7 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         renderFacts,
         "interface I {} struct V<T : I> { var x: T; }",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})]) "
+        "(WitnessParam Signature:{This : I})]) "
         "(Generic name:V parameters:[(GenericTypeParam name:T) (WitnessParam Signature:{T : I})] "
         "inner:(Struct members:[(Field name:x Signature:{T})]))");
 
@@ -2464,8 +2464,8 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface I { associatedtype A; func m() -> A; } "
         "func f<T : I>(a: T) -> T.A { let x: T.A = a.m(); return x; }",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] members:["
-        "(AssociatedType name:A) (Func name:m Signature:{(<ConformingTypeParam>) -> A})]) "
+        "(WitnessParam Signature:{This : I})] members:["
+        "(AssociatedType name:A) (Func name:m Signature:{(This) -> A})]) "
         "(Generic name:f parameters:[(GenericTypeParam name:T) (WitnessParam Signature:{T : I})] "
         "inner:(Func Signature:{(T) -> T.A} Body:{(BlockStmt "
         "(LocalLet x:T.A (Call T.m (Read a))) (Return (Read x)))} "
@@ -2550,8 +2550,8 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         renderFacts,
         "interface I { associatedtype A; func m(a: A) -> A; }",
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] members:["
-        "(AssociatedType name:A) (Func name:m Signature:{(<ConformingTypeParam>, A) -> A} "
+        "(WitnessParam Signature:{This : I})] members:["
+        "(AssociatedType name:A) (Func name:m Signature:{(This, A) -> A} "
         "parameters:[(Param name:a Signature:{A})])])");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2851,11 +2851,11 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         renderFacts,
         "interface B {} interface I : B { func m(); }",
         "(Interface name:B parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : B})]) "
+        "(WitnessParam Signature:{This : B})]) "
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] "
-        "members:[(ConformanceRequirement Signature:{<ConformingTypeParam> : B}) "
-        "(Func name:m Signature:{(<ConformingTypeParam>) -> ()})])");
+        "(WitnessParam Signature:{This : I})] "
+        "members:[(ConformanceRequirement Signature:{This : B}) "
+        "(Func name:m Signature:{(This) -> ()})])");
 
     // A base that names no interface is reported, and a base whose term has a
     // diagnostic of its own gets no second one.
@@ -2975,6 +2975,127 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface B { func m() -> E; }", "30015");
 }
 
+// The test `nameThisDenotesTypeOfDeclaration` checks the name `This`:
+//
+// - The type that it denotes inside a struct, inside an enum and inside an interface
+// - The members that the conforming type of an interface has through the self
+//   witness of the interface
+// - The declarations with the name `This` that take the place of that meaning
+// - The reports for the name outside a type declaration and inside an extension
+//
+SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
+{
+    // Inside a struct, `This` denotes the type of the instances of the struct, in a
+    // type term and in an expression. For a generic struct, that is the struct at
+    // its own generic parameters.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S { static func make() -> This { return This.make(); } }",
+        "(Struct name:S members:[(Func name:make Signature:{() -> S} "
+        "Body:{(BlockStmt (Return (Call S.make)))})])");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct B<T> { func m(o: This) -> This { return o; } }",
+        "(Generic name:B parameters:[(GenericTypeParam name:T)] inner:(Struct members:["
+        "(Func name:m Signature:{(B<T>, B<T>) -> B<T>} Body:{(BlockStmt (Return (Read o)))} "
+        "parameters:[(Param name:o Signature:{B<T>})])]))");
+
+    // Inside an enum, it denotes the type of the enum. The validation reports a
+    // function inside an enum, and the checker still checks the function, so the
+    // name gets no report of its own, and the value of the parameter is one of the
+    // result type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case a; static func m(o: This) -> E { return o; } }",
+        "31400");
+
+    // Inside an interface, it denotes the conforming type, and a struct satisfies a
+    // requirement that names it with a function that names the type of the struct
+    // in its place.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I { static func make() -> This; func m(o: This) -> This; }",
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{This : I})] members:["
+        "(Func name:make Signature:{() -> This}) "
+        "(Func name:m Signature:{(This, This) -> This} "
+        "parameters:[(Param name:o Signature:{This})])])");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface I { func m(o: This) -> This; } struct S : I { func m(o: S) -> This { return o; "
+        "} }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.m})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(o: This) -> This; } struct S : I { func m(o: Int) -> S { return "
+        "this; } }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I { static func make() -> This; func m(o: This) -> This; } "
+        "func f<T : I>(a: T) -> T { return a.m(T.make()); }",
+        "(BlockStmt (Return (Call T.m (Read a) (Call T.make))))");
+
+    // The conforming type conforms to its interface, by the self witness of the
+    // interface, so it has the requirements of the interface as members, and those
+    // of the bases of the interface.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I { associatedtype A; func m() -> This.A; }",
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{This : I})] members:["
+        "(AssociatedType name:A) (Func name:m Signature:{(This) -> A})])");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface B { associatedtype A; } interface I : B { func m() -> This.A; } "
+        "struct S : I, B { typealias A = Int; func m() -> Int { return 1; } }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.<Conformance>} "
+        "Satisfaction:{S.m}) (Conformance ConformanceTarget:{S : B} Satisfaction:{Int})");
+
+    // The name means the innermost struct, enum or interface around it, whatever
+    // declarations around that one have the name.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct This {} struct S { func m() -> This { return this; } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { struct N { func m() -> This { return this; } } }",
+        "");
+
+    // A declaration with the name inside that struct, enum or interface takes the
+    // place of this meaning: a generic parameter of a function, a variable of a
+    // body, and a member of the type itself.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func m<This>(a: This) -> This { return a; } "
+        "func n() -> Int { return m<Int>(1); } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func m() -> Int { let This = 1; return This; } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { struct This {} func m(a: This) -> S.This { return a; } }",
+        "");
+
+    // Outside a struct, an enum and an interface, the name has no meaning of its
+    // own, and the lookup decides. Inside an extension, it would denote the type
+    // that the extension extends, which the checker does not compute yet.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: This) {}", "30015");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} struct S {} extension S : I { func m(a: This) {} }",
+        "the name `This` inside an extension"));
+}
+
 // The test `whereClausesStateConstraints` checks the witness parameter that stands
 // for a `where` clause with a conformance proposition:
 //
@@ -2998,9 +3119,9 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
         "interface J {} interface I { associatedtype A; } "
         "func f<T : I, U>() where T.A : J where U : J {}",
         "(Interface name:J parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : J})]) "
+        "(WitnessParam Signature:{This : J})]) "
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] "
+        "(WitnessParam Signature:{This : I})] "
         "members:[(AssociatedType name:A)]) "
         "(Generic name:f parameters:[(GenericTypeParam name:T) (GenericTypeParam name:U) "
         "(WitnessParam Signature:{T : I}) (WitnessParam Signature:{T.A : J}) "
@@ -3181,12 +3302,12 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J {} interface K<E> {} "
         "interface I { associatedtype B; associatedtype A : J, K<B>; }",
         "(Interface name:J parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : J})]) "
+        "(WitnessParam Signature:{This : J})]) "
         "(Generic name:K parameters:[(GenericTypeParam name:E)] "
         "inner:(Interface parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : K<E>})])) "
+        "(WitnessParam Signature:{This : K<E>})])) "
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] members:["
+        "(WitnessParam Signature:{This : I})] members:["
         "(AssociatedType name:B) (AssociatedType name:A) "
         "(ConformanceRequirement Signature:{A : J}) "
         "(ConformanceRequirement Signature:{A : K<B>})])");
@@ -3391,12 +3512,12 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface I { associatedtype A : J; func m() -> A.B; } "
         "func f<T : I>(t: T) -> T.A.B { return t.m(); }",
         "(Interface name:J parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : J})] members:["
+        "(WitnessParam Signature:{This : J})] members:["
         "(AssociatedType name:B)]) "
         "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{<ConformingTypeParam> : I})] members:["
+        "(WitnessParam Signature:{This : I})] members:["
         "(AssociatedType name:A) (ConformanceRequirement Signature:{A : J}) "
-        "(Func name:m Signature:{(<ConformingTypeParam>) -> A.B})]) "
+        "(Func name:m Signature:{(This) -> A.B})]) "
         "(Generic name:f parameters:[(GenericTypeParam name:T) (WitnessParam Signature:{T : I})] "
         "inner:(Func Signature:{(T) -> T.A.B} Body:{(BlockStmt (Return (Call T.m (Read t))))} "
         "parameters:[(Param name:t Signature:{T})]))");

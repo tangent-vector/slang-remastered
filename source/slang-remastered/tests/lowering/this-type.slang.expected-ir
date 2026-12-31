@@ -1,0 +1,225 @@
+let  %1	: Type	= lookupWitness(%2, %Sourcex5FItem)
+let  %2	: witness_table_t(%Source)	= lookupWitness(%3, %4)
+let  %5	: Type	= lookupWitness(%6, %Sourcex5FItem)
+let  %7	: witness_table_t(%Monoid)	= thisTypeWitness
+let  %8	: _	= interface_req_entry(%Monoidx5Fidentity, Func(this_type(%Monoid)))
+let  %9	: _	= interface_req_entry(%Monoidx5Fcombine, Func(this_type(%Monoid), this_type(%Monoid), this_type(%Monoid)))
+[nameHint("Monoid")]
+let  %Monoid	: Type	= interface(%8, %9)
+[StaticRequirementDecoration]
+[nameHint("Monoid.identity")]
+let  %Monoidx5Fidentity	: _	= key
+[nameHint("Monoid.combine")]
+let  %Monoidx5Fcombine	: _	= key
+let  %6	: witness_table_t(%Source)	= thisTypeWitness
+let  %10	: _	= interface_req_entry(%Sourcex5FItem, associated_type)
+let  %11	: _	= interface_req_entry(%Sourcex5Fnext, Func(%5, this_type(%Source)))
+[nameHint("Source")]
+let  %Source	: Type	= interface(%10, %11)
+[nameHint("Source.Item")]
+let  %Sourcex5FItem	: _	= key
+[nameHint("Source.next")]
+let  %Sourcex5Fnext	: _	= key
+let  %3	: witness_table_t(%Counted)	= thisTypeWitness
+let  %12	: _	= interface_req_entry(%4, witness_table_t(%Source))
+let  %13	: _	= interface_req_entry(%Countedx5Fpeek, Func(%1, this_type(%Counted)))
+[nameHint("Counted")]
+let  %Counted	: Type	= interface(%12, %13)
+let  %4	: _	= key
+[nameHint("Counted.peek")]
+let  %Countedx5Fpeek	: _	= key
+[nameHint("Sum.total")]
+let  %Sumx5Ftotal	: _	= key
+[nameHint("Sum")]
+struct %Sum	: Type
+{
+	field(%Sumx5Ftotal, Int)
+}
+
+witness_table %14	: witness_table_t(%Monoid)(%Sum)
+{
+	witness_table_entry(%Monoidx5Fidentity,%Sumx5Fidentity)
+
+	witness_table_entry(%Monoidx5Fcombine,%Sumx5Fcombine)
+
+}
+
+[nameHint("Sum.identity")]
+func %Sumx5Fidentity	: Func(%Sum)
+{
+block %15:
+	let  %16	: %Sum	= call %Sumx5Fzero()
+	return_val(%16)
+}
+[nameHint("Sum.combine")]
+func %Sumx5Fcombine	: Func(%Sum, %Sum, %Sum)
+{
+block %17(
+		[nameHint("this")]
+		param %this	: %Sum,
+		[nameHint("other")]
+		param %other	: %Sum):
+	return_val(%other)
+}
+[nameHint("Sum.zero")]
+func %Sumx5Fzero	: Func(%Sum)
+{
+block %18:
+	let  %19	: %Sum	= call %Sumx5Fidentity()
+	return_val(%19)
+}
+[nameHint("Ones")]
+struct %Ones	: Type;
+
+witness_table %20	: witness_table_t(%Counted)(%Ones)
+{
+	witness_table_entry(%4,%21)
+
+	witness_table_entry(%Countedx5Fpeek,%Onesx5Fpeek)
+
+}
+
+witness_table %21	: witness_table_t(%Source)(%Ones)
+{
+	witness_table_entry(%Sourcex5FItem,Int)
+
+	witness_table_entry(%Sourcex5Fnext,%Onesx5Fnext)
+
+}
+
+[nameHint("Ones.next")]
+func %Onesx5Fnext	: Func(Int, %Ones)
+{
+block %22(
+		[nameHint("this")]
+		param %this1	: %Ones):
+	return_val(1 : Int)
+}
+[nameHint("Ones.peek")]
+func %Onesx5Fpeek	: Func(Int, %Ones)
+{
+block %23(
+		[nameHint("this")]
+		param %this2	: %Ones):
+	return_val(1 : Int)
+}
+[nameHint("Pair.first")]
+let  %Pairx5Ffirst	: _	= key
+[nameHint("Pair")]
+generic %Pair	: Type
+{
+block %24(
+		[nameHint("T")]
+		param %T	: type_t):
+	[nameHint("Pair")]
+	struct %Pair1	: Type
+	{
+		field(%Pairx5Ffirst, %T)
+	}
+
+	return_val(%Pair1)
+}
+generic %25	: Generic
+{
+block %26(
+		[nameHint("T")]
+		param %T1	: type_t):
+	return_val(Func(specialize(%Pair, %T1), specialize(%Pair, %T1), specialize(%Pair, %T1)))
+}
+[nameHint("Pair.other")]
+generic %Pairx5Fother	: %25
+{
+block %27(
+		[nameHint("T")]
+		param %T2	: type_t):
+	[nameHint("Pair.other")]
+		func %Pairx5Fother1	: Func(specialize(%Pair, %T2), specialize(%Pair, %T2), specialize(%Pair, %T2))
+	{
+block %28(
+			[nameHint("this")]
+			param %this3	: specialize(%Pair, %T2),
+			[nameHint("pair")]
+			param %pair	: specialize(%Pair, %T2)):
+		return_val(%pair)
+}
+	return_val(%Pairx5Fother1)
+}
+generic %29	: Generic
+{
+block %30(
+		[nameHint("T")]
+		param %T3	: type_t,
+		param %31	: witness_table_t(%Monoid)):
+	return_val(Func(%T3, %T3, %T3))
+}
+[nameHint("fold")]
+generic %fold	: %29
+{
+block %32(
+		[nameHint("T")]
+		param %T4	: type_t,
+		param %33	: witness_table_t(%Monoid)):
+	let  %34	: Func(%T4)	= lookupWitness(%33, %Monoidx5Fidentity)
+	let  %35	: Func(%T4, %T4, %T4)	= lookupWitness(%33, %Monoidx5Fcombine)
+	[nameHint("fold")]
+		func %fold1	: Func(%T4, %T4, %T4)
+	{
+block %36(
+			[nameHint("a")]
+			param %a	: %T4,
+			[nameHint("b")]
+			param %b	: %T4):
+		let  %37	: %T4	= call %35(%a, %b)
+		let  %38	: %T4	= call %34()
+		let  %39	: %T4	= call %35(%37, %38)
+		return_val(%39)
+}
+	return_val(%fold1)
+}
+generic %40	: Generic
+{
+block %41(
+		[nameHint("T")]
+		param %T5	: type_t,
+		param %42	: witness_table_t(%Counted)):
+	let  %43	: witness_table_t(%Source)	= lookupWitness(%42, %4)
+	let  %44	: Type	= lookupWitness(%43, %Sourcex5FItem)
+	return_val(Func(%44, %T5))
+}
+[nameHint("take")]
+generic %take	: %40
+{
+block %45(
+		[nameHint("T")]
+		param %T6	: type_t,
+		param %46	: witness_table_t(%Counted)):
+	let  %47	: witness_table_t(%Source)	= lookupWitness(%46, %4)
+	let  %48	: Type	= lookupWitness(%47, %Sourcex5FItem)
+	let  %49	: Func(%48, %T6)	= lookupWitness(%46, %Countedx5Fpeek)
+	[nameHint("take")]
+		func %take1	: Func(%48, %T6)
+	{
+block %50(
+			[nameHint("counted")]
+			param %counted	: %T6):
+		let  %51	: %48	= call %49(%counted)
+		return_val(%51)
+}
+	return_val(%take1)
+}
+[nameHint("use")]
+func %use	: Func(Int, %Sum, %Ones, specialize(%Pair, Int))
+{
+block %52(
+		[nameHint("sum")]
+		param %sum	: %Sum,
+		[nameHint("ones")]
+		param %ones	: %Ones,
+		[nameHint("pair")]
+		param %pair1	: specialize(%Pair, Int)):
+	let  %53	: %Sum	= call %Sumx5Fzero()
+	let  %54	: %Sum	= call specialize(%fold, %Sum, %14)(%sum, %53)
+	let  %55	: specialize(%Pair, Int)	= call specialize(%Pairx5Fother, Int)(%pair1, %pair1)
+	let  %56	: Int	= call specialize(%take, %Ones, %20)(%ones)
+	return_val(%56)
+}

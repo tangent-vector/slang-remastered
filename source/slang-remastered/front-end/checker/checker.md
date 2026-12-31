@@ -229,6 +229,7 @@ The checker evaluates the terms that need no generic of the core module:
 | Term                                                            | Value                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------- |
 | A name                                                          | The reference to the declaration that the lookup of the name finds  |
+| The name `This`, inside a struct, an enum or an interface       | The type of the declaration, as the paragraphs below describe       |
 | A member of a module or of a type                               | The reference to the member with that name                          |
 | A name or a member with [generic arguments](#generic-arguments) | The reference to what the generic declaration is at those arguments |
 | A tuple of types                                                | A tuple type                                                        |
@@ -240,7 +241,15 @@ A declaration directly in the scope of a module, a parameter of any kind, and a 
 Any other declaration is a member of a declaration, and its reference goes through the reference to that declaration.
 A reference to a type alias is the type that the alias names, and a reference to a generic type alias with its generic arguments is that type at the arguments.
 
-A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, a tuple type or a function type.
+The name `This` denotes the type that the innermost struct, enum or interface around the term declares, as the code of that declaration sees it.
+Inside a struct or an enum, that type is the [self reference](#generic-arguments) of the declaration: the type of its instances, at the generic parameters of a generic declaration.
+Inside an interface, it is the conforming type of the interface.
+No declaration declares that meaning, so [the lookup](#lookup) does not find it, and `findTypeThatNameThisDenotes` gives the name its meaning in a type term and in an expression.
+A declaration with the name `This` that stands inside that struct, enum or interface takes the place of the meaning, and the lookup finds it: a member of the type, a generic parameter of a member, or a variable of a body.
+Outside a struct, an enum and an interface, the name has no meaning of its own.
+Inside an extension, it would denote the type that the extension extends, which the checker does not compute yet, so the checker reports the name there as not supported.
+
+A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
 
 The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic of the core module, such as an array.
@@ -291,8 +300,9 @@ For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the
 - For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
 - For either of those two kinds of type, the witness can also be the reference to the conformance requirement of a base of an interface, through a witness that the type conforms to that interface.
   A type that conforms to an interface conforms to each base of the interface, and to the bases of those in turn: for `interface J : I` and `T : J`, the witness of `T : I` is the conformance requirement of the base `I` through the witness parameter of `T`.
+- For the conforming type of an interface as the conforming type, which the code of the interface names `This`, the witness is the self witness of the interface when the proposition is that of the self witness parameter.
+  It can also be the reference to the conformance requirement of a base of an interface, as for a generic type parameter.
 - The search gives no other type a witness.
-  The conforming type of an interface has the self witness of the interface, and the search gets no proposition about that type, because no term names it.
 
 The search looks only at the `where` clauses whose subject has the _depth_ of the conforming type.
 The depth of a generic type parameter is 0, and the depth of an associated type is one more than the depth of the type that it is an associated type of.
@@ -327,7 +337,7 @@ Code inside a generic declaration reaches the members of the declaration without
 The _self reference_ of a declaration is the reference to what the declaration declares, with each generic parameter of the declaration as its own generic argument: `Box<T>` for `struct Box<T>`, and the reference to the declaration itself for a declaration that is not generic.
 The reference to a member that a name finds from inside the declaration goes through the self reference: the name `v` in a function of `struct Box<T> { var v: T; }` is `Box<T>.v`.
 The self reference is also the type of the instances of a generic struct for the code of the struct, so it is the type of `this` there, and the result type of a constructor.
-The name of a generic declaration needs its arguments inside the declaration as it does outside: a function of `struct Box<T>` that returns its instance states the result type `Box<T>`, and the checker reports the result type `Box`.
+The name of a generic declaration needs its arguments inside the declaration as it does outside: a function of `struct Box<T>` that returns its instance states the result type `Box<T>` or `This`, and the checker reports the result type `Box`.
 
 [A fact](../hir/hir.md#analyses) about a declaration is stated in terms of the generic parameters around the declaration.
 The type of what a reference names is the `Signature` fact about its declaration, with each generic parameter replaced by the argument that the reference gives it: the field `v` above has the type `T`, and the term `b.v` has the type `Int` for a `b` of the type `Box<Int>`.
@@ -352,7 +362,10 @@ An associated type through a witness has members in the same way: the requiremen
 For `interface I { associatedtype A : J; func m() -> A; }` and a value `a` of `T : I`, the term `a.m().n` names the requirement `n` of `J` through the witness that `T.A` conforms to `J`, which is the `DynamicMemberRef` to the conformance requirement through the witness parameter of `T`.
 The same holds along a chain of bases, as in `T.A.B`, and inside the interface, where `A.B` reaches `B` through the conformance requirement of `A` through the self witness.
 An associated type without a base has no members.
-A type parameter and an associated type also have the requirements of each base of the interfaces of their witnesses, and of the bases of those in turn.
+The conforming type of an interface has the requirements of the interface as members, through the self witness of the interface.
+Inside `interface I { associatedtype A; }`, the term `This.A` names what the name `A` alone names: the `DynamicMemberRef` to `A` through the self witness.
+
+A type parameter, an associated type and the conforming type of an interface also have the requirements of each base of the interfaces of their witnesses, and of the bases of those in turn.
 A term reaches such a requirement through the conformance requirement of the base through the witness: for `interface J : I` and a value `a` of `T : J`, the term `a.m` names the requirement `m` of `I` through the `DynamicMemberRef` to the conformance requirement of the base `I` through the witness parameter of `T`.
 Two witnesses of a type can lead to one base, as those of `T : J` and `T : K` do when `I` is a base of `J` and of `K`.
 The two witnesses of `T : I` prove one proposition, so `appendAbstractWitnessesOfType` keeps the first of them, and the name of a requirement of `I` finds that requirement once.
@@ -383,6 +396,7 @@ Inside the interface, the witness is the self witness of the interface.
 A name in a type term that finds one requirement that the checker judges names the `DynamicMemberRef` to that requirement through the self witness, as the name of an associated type does in the type of a function of the interface.
 The lookup of a name finds the requirements that the interface declares, and does not look at the bases of the interface yet.
 A name that the lookup does not find inside an interface that states bases could be a requirement of a base, so the checker reports it as not supported, and not as a name that no declaration has.
+A member of `This` names such a requirement: inside `interface J : I`, the term `This.A` names the associated type `A` of `I` through the conformance requirement of the base through the self witness.
 The checker reports, as not supported, each other term that names a requirement without a witness:
 
 - A member of an interface that the term reaches through the interface, as in `I.make()`
@@ -551,6 +565,7 @@ The checker handles the following terms as expressions:
 | A name                                                                                                                 | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                                          |
 | `true`, `false`, a numeric literal                                                                                     | A constant                                                                                                                                |
 | `this`                                                                                                                 | The instance of the body                                                                                                                  |
+| The name `This`, inside a struct, an enum or an interface                                                              | The type of the declaration, as [Type terms](#type-terms) describes                                                                       |
 | A term between parentheses                                                                                             | The term                                                                                                                                  |
 | A tuple                                                                                                                | A `MakeTuple` of the values of its elements                                                                                               |
 | A member of a module or of a type                                                                                      | What the member with that name is                                                                                                         |
@@ -586,6 +601,7 @@ A member that an extension declares, or that a type has through a `where` clause
 - The interface of the constraint that a type parameter states after its name
 - The interfaces of the bases of an associated type
 - The interfaces of the `where` clauses about a type parameter or an associated type
+- The interface of the conforming type that `This` denotes inside an interface
 - The bases of each of those interfaces, and the bases of those in turn
 
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.

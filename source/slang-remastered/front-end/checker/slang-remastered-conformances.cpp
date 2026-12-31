@@ -26,13 +26,13 @@
 //   `getRequirementThroughConformance` make the substitutions that read the facts of
 //   `Satisfaction`.
 //
-// The declarations of an interface are about a type that the source text of the
-// interface does not name: its *conforming type*. A function of the interface that is
-// called on an instance takes an instance of the conforming type. The conforming type
-// is a parameter of the interface, beside the generic parameters of a generic
-// interface, and the proposition of a conformance gives each of those parameters its
-// argument: the type of the struct for the conforming type, and the generic arguments
-// of the base for the generic parameters.
+// The declarations of an interface are about a type that no declaration of the
+// source text declares: its *conforming type*, which the code of the interface names
+// `This`. A function of the interface that is called on an instance takes an instance
+// of the conforming type. The conforming type is a parameter of the interface, beside
+// the generic parameters of a generic interface, and the proposition of a conformance
+// gives each of those parameters its argument: the type of the struct for the
+// conforming type, and the generic arguments of the base for the generic parameters.
 //
 // A *requirement* of an interface is something that a type provides in order to
 // conform to the interface. Each member of the interface is a requirement, and a
@@ -1319,6 +1319,19 @@ const Value* Checker::evaluateInterfaceOfConstraintOrBase(
     return value;
 }
 
+/// Find the self witness parameter of the interface whose conforming type `type` is.
+/// Returns null when `type` is not the conforming type of an interface.
+///
+static const DeclBinding* findSelfWitnessParamOfConformingType(const Value* type)
+{
+    if (type->valueClass != ValueClass::DirectDeclRef)
+        return nullptr;
+    const DeclBinding* conformingTypeParam = getBindingOfPath(type);
+    if (conformingTypeParam->content->contentClass != DeclContentClass::ConformingTypeParam)
+        return nullptr;
+    return getSelfWitnessParamOfInterface(conformingTypeParam->scope->owner);
+}
+
 const Value* Checker::findWitnessOfTypeParameter(const CheckContext& context, const Value* type)
 {
     if (type->valueClass != ValueClass::DirectDeclRef)
@@ -1434,6 +1447,7 @@ void Checker::appendWitnessParamsOfWhereClauses(
 ///   conformance requirement of the associated type through that same witness.
 /// - For either, the reference to the witness parameter of each `where` clause that
 ///   `appendWitnessParamsOfWhereClauses` gives.
+/// - For the conforming type of an interface, the self witness of the interface.
 /// - For each of those witnesses, the witnesses that
 ///   `appendWitnessesOfBasesOfInterfaces` gives.
 ///
@@ -1472,6 +1486,14 @@ void Checker::appendAbstractWitnessesOfType(
     // declaration.
     //
     appendWitnessParamsOfWhereClauses(context, type, outWitnesses);
+
+    // The conforming type of an interface conforms to the interface, and the self
+    // witness of the interface is the witness of that. Only the code of the
+    // interface can name the conforming type, and the self witness parameter is in
+    // scope there.
+    //
+    if (const DeclBinding* selfWitnessParam = findSelfWitnessParamOfConformingType(type))
+        outWitnesses.add(getReferenceFromInside(context, selfWitnessParam));
 
     // A type that conforms to an interface conforms to each base of that interface.
     //

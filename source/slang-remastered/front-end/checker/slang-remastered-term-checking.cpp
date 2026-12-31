@@ -103,6 +103,59 @@ static bool doesInterfaceAroundScopeStateBases(const Scope* scope)
     return false;
 }
 
+const Value* Checker::findTypeThatNameThisDenotes(
+    const CheckContext& context,
+    UnownedStringSlice name,
+    SourceRange range)
+{
+    if (name != UnownedStringSlice("This"))
+        return nullptr;
+
+    // We walk outward to the member scope of the innermost declaration that gives
+    // the name its meaning. A declaration with the name in a scope on the way, or
+    // in that member scope, is nearer to the term than the meaning that the
+    // declaration gives the name, so the name means that declaration, and the
+    // lookup finds it.
+    //
+    for (const Scope* scope = context.scope; scope; scope = scope->parent)
+    {
+        if (findBindingsWithName(*scope, name).getCount() != 0)
+            return nullptr;
+        const DeclContent* owner = scope->owner;
+        if (scope != owner->memberScope)
+            continue;
+        switch (owner->contentClass)
+        {
+        // The code of a struct or of an enum works on instances of the type that the
+        // declaration declares, which is the self reference of the declaration.
+        //
+        case DeclContentClass::Struct:
+        case DeclContentClass::Enum:
+            return getSelfReference(context, owner->binding);
+
+        // The declarations of an interface are about the type that conforms to the
+        // interface.
+        //
+        case DeclContentClass::Interface:
+            return getReferenceFromInside(context, getConformingTypeParamOfInterface(owner));
+
+        // The code of an extension works on instances of the type that the
+        // extension extends, which we do not compute yet.
+        //
+        case DeclContentClass::Extension:
+            diagnoseNotSupportedYet(context, "the name `This` inside an extension", range);
+            return m_values.getErrorValue();
+
+        // A module declares no type, and no other declaration has a member scope.
+        //
+        default:
+            SLANG_ASSERT(owner->contentClass == DeclContentClass::Module);
+            break;
+        }
+    }
+    return nullptr;
+}
+
 void Checker::reportNameThatLookupDoesNotFind(
     const CheckContext& context,
     UnownedStringSlice name,
@@ -289,8 +342,7 @@ bool Checker::isProperType(const Value* value) const
     // a type before it is specialized, and a pack of types is several types. An
     // associated type is reached through a witness, and the path through the witness
     // has the content of the associated type. The conforming type of an interface
-    // has values, but no term can name it, so no value that a term denotes refers to
-    // it.
+    // has values, and the name `This` denotes it inside the interface.
     //
     if (isValueOfClass(value, ValueClass::Path))
     {
@@ -300,6 +352,7 @@ bool Checker::isProperType(const Value* value) const
         case DeclContentClass::Enum:
         case DeclContentClass::AssociatedType:
         case DeclContentClass::GenericTypeParam:
+        case DeclContentClass::ConformingTypeParam:
             return true;
         default:
             return false;
@@ -411,6 +464,12 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
 {
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+
+    // Inside a type declaration, the name `This` denotes the type of the
+    // declaration, which no declaration declares.
+    //
+    if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
+        return thisType;
     const LookupResult result = lookUpName(context.scope, name);
 
     // A name inside an interface can find a requirement of the interface, as the

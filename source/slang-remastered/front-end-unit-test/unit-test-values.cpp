@@ -453,7 +453,7 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     params[0].type = conformingTypeOfJ;
     params[1].type = paramOfJ;
     const Value* funcType = values.getFuncType(makeConstArrayView(params), paramOfJ, nullptr);
-    SLANG_CHECK_VALUE(funcType, "(<ConformingTypeParam>, T) -> T");
+    SLANG_CHECK_VALUE(funcType, "(This, T) -> T");
     const Value* jOfS = values.getSpecializedValue(refToJ, makeConstArrayView(&refToS, 1));
     const Value* boxConformsToJOfS = values.getConformanceProposition(jOfS, boxOfT);
     SLANG_CHECK_VALUE(

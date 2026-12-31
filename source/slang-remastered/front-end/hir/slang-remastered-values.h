@@ -676,9 +676,10 @@ private:
 /// - A tuple type is written as its element types between parentheses.
 /// - A conformance proposition is written as its conforming type, ` : `, and its
 ///   interface, as in `S : I`.
-/// - A path is written as the names of the declarations on it, with a `.` between two,
-///   and a declaration without a name as the name of its content class between angle
-///   brackets. The generic arguments of a `SpecializedValue` for the declared
+/// - A path is written as the names of the declarations on it, with a `.` between two.
+///   A declaration without a name is written as the name of its content class between
+///   angle brackets, apart from the conforming type of an interface, which is written
+///   as `This`. The generic arguments of a `SpecializedValue` for the declared
 ///   parameters follow the name of its generic declaration between angle brackets, as
 ///   in `Box<Int>.get`. The arguments for the witness parameters are left out, so two
 ///   values that differ in a witness alone have one text.
@@ -686,8 +687,8 @@ private:
 ///   proposition of the witness, as the source text names that type:
 ///   - `T.m`, through the witness parameter of the constraint of the type parameter
 ///     `T`
-///   - `m`, through the self witness of an interface, whose conforming type the
-///     source text does not name
+///   - `m`, through the self witness of an interface, as the declarations of the
+///     interface name it
 ///   - `T.A.m`, through the conformance requirement of a base of the associated
 ///     type `T.A`
 /// - A constant is written as a literal, with the text of a string between quotes and

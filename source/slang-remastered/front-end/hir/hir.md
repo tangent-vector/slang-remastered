@@ -36,7 +36,7 @@ The description of the declarations uses the following terms:
 - A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
   Functions, constructors and subscripts are overloadable.
 - The _conforming type_ of an interface is the parameter of the interface that stands for a type that conforms to it.
-  The declarations of the interface describe that type, and the text of the interface does not name it.
+  The declarations of the interface describe that type, and the text of the interface names it `This`.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
 - A _requirement_ of an interface is something that a type provides in order to conform to the interface.
   Each member that the interface declares is a requirement, and a type _satisfies_ a requirement with what it provides for it.
@@ -116,7 +116,7 @@ Whether a field may stand there is a question of placement, which [the validatio
 The conforming type of an interface and its self witness parameter are parameters of the interface that the source text does not write, and the content of the interface holds each as a declaration.
 The parameter scope of a content of the class `Interface` holds two bindings: one whose content has the class `ConformingTypeParam`, and then one whose content has the class `WitnessParam`, for the self witness parameter.
 Neither binding has a name, so no lookup finds one, and each names the body of the `interface` declaration as the node that it came from.
-A reference to the first binding is a type, and stands for the conforming type wherever a declaration of the interface speaks of it.
+A reference to the first binding is a type, and stands for the conforming type wherever a declaration of the interface speaks of it; the checker gives the name `This` that meaning inside the interface.
 A reference to the second is the self witness, a witness that the conforming type conforms to the interface, through which a declaration of the interface names a requirement: the name `A` of an associated type, in the type of a function of the interface, is the `DynamicMemberRef` of `A` through the self witness.
 
 Each base of an interface, and each base of an associated type of an interface, states a conformance requirement, which has a binding of its own, whose content has the class `ConformanceRequirement`.
@@ -215,7 +215,7 @@ A path has four forms:
   `isAbstractWitness` says whether a value is an abstract witness.
   `appendValue` writes a `DynamicMemberRef` as the source text names the requirement, after the conforming type of the proposition of its witness:
   - `T.m`, through the witness parameter of the constraint of the type parameter `T`
-  - `m`, through the self witness of an interface, whose conforming type the source text does not name
+  - `m`, through the self witness of an interface, as the declarations of the interface name it
   - `T.A.m`, through the conformance requirement of a base of the associated type `T.A`
   - `T.m`, through the conformance requirement of a base of an interface through a witness of `T`, which is a witness of `T` as well
 
