@@ -309,14 +309,15 @@ const DeclContent* getContentOfPath(const Value* path);
 ///
 const Value* getBaseOfPath(const Value* path);
 
-/// Is `value` an *abstract witness*: a witness that names no conformance of a struct?
+/// Is `value` an *abstract witness*: a witness whose root is a witness parameter?
 ///
 /// An abstract witness is a path to a witness parameter, or the reference to a
 /// conformance requirement of an interface through an abstract witness. The *root*
 /// of an abstract witness is the path to a witness parameter that the witness is, or
 /// that such references lead back to. What a requirement is through an abstract
 /// witness is not known before a substitution gives the witness parameter of the
-/// root a conformance.
+/// root a witness that is not abstract: a path to a conformance of a struct, or an
+/// implied witness.
 ///
 bool isAbstractWitness(const Value* value);
 
@@ -364,7 +365,31 @@ int64_t getIntegerOfIntValue(const Value* intValue);
 /// No other type has a part with an error: a reference to a generic declaration holds
 /// no generic argument with an error.
 ///
+/// `type` can also be a value of another sort that stands as a generic argument: a
+/// compile-time value, or a witness. Such a value has an error exactly when it is the
+/// error value.
+///
 bool doesTypeHaveError(const Value* type);
+
+/// Does `type` have the *form of an array type*: is it a reference to what a generic
+/// declaration wraps, at exactly two generic arguments?
+///
+/// An array type is the struct `Array` of the core module at an *element type* and an
+/// *element count*, in that order. A value does not say which module is the core
+/// module, so code that knows the core module tests in addition that the generic
+/// declaration is that struct.
+///
+bool hasFormOfArrayType(const Value* type);
+
+/// Get the element type of `arrayType`, which must have the form of an array type:
+/// its first generic argument.
+///
+const Value* getElementTypeOfArrayType(const Value* arrayType);
+
+/// Get the element count of `arrayType`, which must have the form of an array type:
+/// its second generic argument.
+///
+const Value* getElementCountOfArrayType(const Value* arrayType);
 
 /// Get the number that the constant `floatValue`, a `FloatValue`, holds.
 ///
@@ -397,19 +422,21 @@ struct FuncTypeParamDesc
 class RequirementReducer
 {
 public:
-    /// Get what the requirement of `requirement` is through `conformance`, at the
-    /// generic arguments of the path to a conformance of a struct that `conformance`
-    /// is or has as its root. `conformance` is the witness of a conformance of a
-    /// struct to the interface of the requirement: a path to a conformance, or an
-    /// implied witness. The result is the error value when a diagnostic has reported
-    /// why nothing satisfies the requirement.
+    /// Get what the requirement of `requirement` is through `witnessOfConformance`,
+    /// at the generic arguments of the path to a conformance of a struct that
+    /// `witnessOfConformance` is or has as its root. `witnessOfConformance` is the
+    /// witness of a conformance of a struct to the interface of the requirement: a
+    /// path to a conformance, or an implied witness. The result is the error value
+    /// when a diagnostic has reported why nothing satisfies the requirement.
     ///
-    /// What a conformance requirement of a base of an interface is through
-    /// `conformance` can be an implied witness: the reference to the requirement
-    /// through `conformance` itself, for a base that the struct does not state.
+    /// What a conformance requirement is through `witnessOfConformance` is a
+    /// witness. For a base of an interface that the struct does not state, it is an
+    /// implied witness: the reference to the requirement through
+    /// `witnessOfConformance` itself, or another implied witness of the struct that
+    /// proves the same proposition.
     ///
     virtual const Value* getRequirementThroughConformance(
-        const Value* conformance,
+        const Value* witnessOfConformance,
         const DeclBinding* requirement) = 0;
 
     /// Find the witness that a substitution uses in place of the reference to
@@ -521,10 +548,13 @@ public:
     /// `witness`: the reference to what the conforming type of the witness provides
     /// for the requirement.
     ///
-    /// `witness` must be an abstract witness, and `requirement` must be the binding
-    /// of a requirement of an interface. A requirement through a conformance of a
-    /// struct is what the struct provides for it, which a fact of `Satisfaction`
-    /// states, and no `DynamicMemberRef` stands for it.
+    /// `witness` must be a witness, and `requirement` must be the binding of a
+    /// requirement of an interface. When `witness` is not abstract, `requirement`
+    /// must be the conformance requirement of a base of an interface, and the result
+    /// is an implied witness. No `DynamicMemberRef` stands for any other requirement
+    /// through a path to a conformance of a struct or through an implied witness:
+    /// such a requirement is what the struct provides for it, which a fact of
+    /// `Satisfaction` states.
     ///
     const Value* getDynamicMemberRef(const Value* witness, const DeclBinding* requirement);
 
@@ -573,8 +603,8 @@ public:
     ///   `substituteArgumentsOfPath` replaces it.
     /// - A reference to the self witness parameter of the interface becomes `witness`. A
     ///   reference to a requirement through the self witness is then one through
-    ///   `witness`, or what `reducer` gives for the requirement when `witness` is a
-    ///   path to a conformance.
+    ///   `witness`, or what `reducer` gives for the requirement when `witness` is not
+    ///   abstract: a path to a conformance of a struct, or an implied witness.
     ///
     /// For `interface IBox<T> { func get() -> T; }` and a witness of the proposition
     /// `IntBox : IBox<Int>`, the function type of `get` becomes `(IntBox) -> Int`.

@@ -48,9 +48,9 @@
 // | 30401 | Constraint of a generic type parameter that is no interface    |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
-// | 30624 | Generic value parameter of another type than `Int`             |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
+// | 30624 | Generic value parameter whose type is no integer and no enum   |
 // | 30811 | Base of a struct that is no interface                          |
 // | 30900 | Array type or subscript with more than one count or index      |
 // | 31418 | Field without a type                                           |
@@ -425,8 +425,7 @@ SLANG_UNIT_TEST(typeTermsNameTypes, NoRenderApi)
 }
 
 // The test `typeTermsReportWhatIsNoType` checks that a term which names no type gives
-// one diagnostic, and the error value as the type. It also checks the forms of type
-// that the checker reports as not supported yet.
+// one diagnostic, and the error value as the type.
 //
 SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
 {
@@ -526,11 +525,30 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[Int];", "31435");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "31431");
 
+    // An element count between parentheses is the element count itself, and an
+    // element count of zero is allowed. The checker evaluates no other expression to
+    // an element count yet, so it reports one as not supported, and does not say
+    // that it expected a type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var a: Int[(3)]; @Global var b: Int[0];",
+        "(GlobalVar name:a Signature:{Array<Int, 3>}) (GlobalVar name:b Signature:{Array<Int, "
+        "0>})");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[-1];", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int[1 + 2]) {}", "31431");
+
     // An array type states one element count. The checker does not handle the array
     // type that states none yet.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[2, 3];", "30900");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: S[];", "31431");
+
+    // An array type whose element type has an error gets no report about its element
+    // count.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Undefined[];", "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Undefined[2, 3];", "30015");
 }
 
 // The test `signatureReportsVariablesWithoutType` checks the variables that state no
@@ -1093,11 +1111,16 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
 
     // The checker takes a literal or an enum case as the value of a `case` label, and
     // reports any other expression, and a pattern that is no expression, as not
-    // supported.
+    // supported. A reference to a generic value parameter is such an expression,
+    // because it is no constant of the declaration.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(n: Int) { switch (n) { case n: break; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f<let N: Int>(n: Int) { switch (n) { case N: break; } }",
         "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1472,14 +1495,17 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
         "func f(a: Int[3]) -> Int { return g(a)[1]; }",
         "(BlockStmt (Return (Element (Call g (Read a)) 1)))");
 
-    // The type of an element is the element type of the array, which a call can
-    // infer a generic argument from, as it can from the element count.
+    // A call infers generic arguments from the element type and from the element
+    // count of an argument that is an array.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func g<T, let N: Int>(a: T[N]) -> T { return a[0]; } "
         "func f(a: Float[4]) -> Float { return g(a); }",
         "(BlockStmt (Return (Call g<Float, 4> (Read a))))");
+
+    // The type of an element is the element type of the array.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Float[4]) -> Int { return a[0]; }",
@@ -1538,6 +1564,10 @@ SLANG_UNIT_TEST(callsOfArrayTypesCreateArrays, NoRenderApi)
         "func f() -> Int[3] { return Int[](1, 2, 3); }",
         "");
     SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() -> Int[0] { return Int[](); }",
+        "(BlockStmt (Return (MakeArray)))");
+    SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() -> Int[3] { return Int[](1, 2); }",
         "30019");
@@ -1554,8 +1584,8 @@ SLANG_UNIT_TEST(callsOfArrayTypesCreateArrays, NoRenderApi)
         "func f() -> Int[3] { return Int[3](1, 2); }",
         "39999");
 
-    // The checker cannot compare the arguments with an element count that is a
-    // generic value parameter.
+    // The checker cannot compare the number of the arguments with an element count
+    // that is a generic value parameter.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1920,14 +1950,15 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "31431");
 }
 
-// The test `genericValueParametersTakeCompileTimeValues` checks the generic arguments
-// of value parameters, and the use of a value parameter as a value.
+// The test `genericValueParametersAcceptCompileTimeValues` checks the generic
+// arguments of value parameters, and the use of a value parameter as a value.
 //
-SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
+SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
 {
     // The argument of a value parameter is an integer literal, or a value parameter
-    // that the term can name. A reference to the declaration holds the argument as
-    // a value, and two references with the same arguments are one type.
+    // that the term can name. A reference to a generic declaration at such an
+    // argument holds the argument as a value, and two references to one declaration
+    // at the same arguments are one type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1947,7 +1978,7 @@ SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
         "func f<let N: Int>(a: Int) -> Int { return a + N; }",
         "(BlockStmt (Return (Call + (Read a) N)))");
 
-    // A type parameter takes a type, and a value parameter takes a compile-time
+    // A type parameter accepts a type, and a value parameter accepts a compile-time
     // value of its type.
     //
     SLANG_CHECK_RENDERING(
@@ -1968,7 +1999,7 @@ SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
         "30438");
 
     // Generic arguments choose among overloaded functions by what each parameter
-    // takes as well as by their count.
+    // accepts as well as by their count.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1977,15 +2008,49 @@ SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
         "func f(v: V<3>) -> Int { return g<3>(v) + g<Int>(2); }",
         "(BlockStmt (Return (Call + (Call g<3> (Read v)) (Call g<Int> 2))))");
 
+    // The language allows a value parameter of an integer type or of an enum type.
     // The checker holds compile-time values of the type `Int` alone, so it reports a
-    // value parameter of another type, and an argument that is a literal of another
-    // type.
+    // value parameter of an enum type as not supported, and a value parameter of any
+    // other type as one that the language does not allow.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { a } struct V<let N: E> {}", "31431");
+
+    // An argument between parentheses is the argument itself. The checker reports as
+    // not supported each argument that the language allows and that it does not
+    // evaluate to a compile-time value yet: a literal of another type than `Int`, any
+    // other expression, and a compile-time constant.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct V<let N: Int> {} @Global var g: V<(3)>;",
+        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{Int})] inner:(Struct)) "
+        "(GlobalVar name:g Signature:{V<3>})");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} @Global var g: V<1.5>;",
         "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<1 + 2>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Compile let c = 3; struct V<let N: Int> {} @Global var g: V<c>;",
+        "31431");
+
+    // A candidate whose value parameter has a type with an error keeps the checker
+    // from telling which function the generic arguments choose, so the term gets no
+    // report of its own, in either order of the candidates.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>() {} func g<let N: Float>() {} func f() { g<3>(); }",
+        "30624");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<let N: Float>() {} func g<T>() {} func f() { g<3>(); }",
+        "30624");
 }
 
 //
@@ -2211,9 +2276,9 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
 //
 SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
 {
-    // A value parameter is the compile-time value that stands in its place in the
-    // type of an argument: a constant, or a value parameter of the code around the
-    // call.
+    // The generic argument of a value parameter is the compile-time value that
+    // stands in its place in the type of an argument: a constant, or a value
+    // parameter of the code around the call.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2226,8 +2291,9 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
         "func f<let M: Int>(v: V<M>) -> Int { return g(v); }",
         "(BlockStmt (Return (Call g<M> (Read v))))");
 
-    // A call infers type parameters and value parameters together, and the result
-    // type of the call is the result type of the function at both.
+    // A call infers the generic arguments of type parameters and of value parameters
+    // together, and the result type of the call is the result type of the function
+    // at all of them.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2261,8 +2327,8 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
         "func f(a: V<3>, b: V<4>) -> Int { return g(a) + g(b); }",
         "(BlockStmt (Return (Call + (Call g (Read a)) (Call g<4> (Read b)))))");
 
-    // No argument gives a value parameter that stands in the type of no parameter a
-    // generic argument, so the function is not applicable.
+    // A value parameter that no parameter type mentions gets no generic argument from
+    // any argument, so the function is not applicable.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3134,8 +3200,10 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
 // - Its proposition, and the report for interfaces that are bases of one another
 // - The members and the witnesses that it gives a type that conforms to the
 //   interface, by way of one base or of several
-// - The witness with which a struct satisfies it, and the report for a struct that
-//   does not state the base itself
+// - The witness with which a struct satisfies it: a conformance that the struct
+//   states, or an implied witness for a base that the struct does not state itself
+// - The facts and the reports about the implied conformances of a struct, and the
+//   first witness of a proposition that several of its bases imply
 // - The names of the requirements of a base inside the interface
 //
 SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
@@ -3270,8 +3338,9 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "(BlockStmt (Return (Call T.E.k (Call T.first (Read x)))))");
 
     // A struct that conforms to an interface with a base has to conform to the base,
-    // and the witness of that satisfies the conformance requirement of the base. The
-    // checker finds the witness of a base that the struct states itself.
+    // and the witness of that satisfies the conformance requirement of the base. For
+    // a base that the struct states itself, that witness is the conformance that the
+    // struct states.
     //
     SLANG_CHECK_RENDERING(
         renderConformancesOfS,
@@ -3299,9 +3368,17 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "Satisfaction:{S.a} Satisfaction:{S.b})");
 
     // A base of a base is implied in turn, and two bases that reach one interface
-    // share the first witness of that interface: the fact about `C : A` below is the
-    // implied witness that the fact about `B : A` introduces, so the requirement
-    // `a` has one fact.
+    // share the first witness of that interface. The facts below are, in order:
+    //
+    // - The implied witness that `S` conforms to `B`, for the first base of `D`
+    // - The implied witness that `S` conforms to `A` through it, for the base of `B`
+    // - What satisfies `a`
+    // - The implied witness that `S` conforms to `C`, for the second base of `D`
+    // - The witness that `S` conforms to `A`, for the base of `C`, which is the
+    //   implied witness through `B` again
+    //
+    // The last fact introduces no implied witness, so the requirement `a` has one
+    // fact.
     //
     SLANG_CHECK_RENDERING(
         renderConformancesOfS,
@@ -3340,6 +3417,55 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "func f(s: S<Bool>) -> Bool { return g(s); }",
         "(BlockStmt (Return (Call g<S<Bool>> (Read s))))");
 
+    // A base of an interface can state generic arguments that depend on the generic
+    // parameters of the interface, and the proposition of the implied witness is
+    // then at the generic arguments that the struct gives the interface.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<T> { func get() -> T; } interface J<T> : I<T> {} "
+        "struct S : J<Int> { func get() -> Int { return 1; } } "
+        "func g<T, X : I<T>>(x: X) -> T { return x.get(); } "
+        "func f(s: S) -> Int { return g<Int, S>(s); }",
+        "");
+
+    // Two bases of a generic struct can imply two propositions inside the struct and
+    // one proposition at some generic arguments. The type `V<S<Int>>` holds the first
+    // witness of that proposition, whether the source text states the type or a
+    // substitution gives it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<T> {} interface J<T> : I<T> {} interface K : I<Int> {} "
+        "struct S<T> : J<T>, K {} struct V<A : I<Int>> {} struct H<A : K> { var v: V<A>; } "
+        "func f(x: H<S<Int>>) -> V<S<Int>> { return x.v; }",
+        "");
+
+    // The declared type of a parameter can hold an implied witness, which the
+    // inference of generic arguments lets agree with the witness in the type of the
+    // argument.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I {} interface K : I {} struct S : K {} struct V<T : I> {} "
+        "func g<U>(v: V<S>, u: U) {} func f(v: V<S>) { g(v, 1); }",
+        "(BlockStmt (ExprStmt (Call g<Int> (Read v) 1)))");
+
+    // A base with an error could be what implies a conformance, so a use that needs
+    // the conformance gets no report of its own, and neither does one whose only
+    // witness would come from bases that depend on themselves.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B : Undefined {} struct S : B {} struct V<T : A> {} "
+        "func f(v: V<S>) {}",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A : B {} interface B : A {} struct S : A {} "
+        "func g<T : B>(t: T) {} func f(s: S) { g(s); }",
+        "31430");
+
     // A struct that lacks a member for a requirement of an implied conformance gets
     // one report, at the base that it states, however many bases imply the
     // conformance.
@@ -3353,6 +3479,20 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface A { func a() -> Int; } interface B : A {} interface C : A {} "
         "struct S : B, C { func a() -> Bool { return true; } }",
+        "38105");
+
+    // An interface and its base can each require a member of one name, and a struct
+    // that lacks the member, or whose member fits neither requirement, gets one
+    // report for the two.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A { func a() -> Int; } struct S : B {}",
+        "38100");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A { func a() -> Int; } "
+        "struct S : B { func a() -> Bool { return true; } }",
         "38105");
 
     // A declaration of an interface names a requirement of a base by its name
@@ -4310,6 +4450,29 @@ SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I {} struct V<T: I> {} interface J<E> {} struct S : I, J<V<S>> {}",
         "");
+
+    // A base can also need a witness that only bases imply. That is no cycle when
+    // the base that implies the witness stands before the base that needs it. When
+    // it stands after, the base that needs the witness could imply an earlier one
+    // itself, so which witness is the first depends on the proposition of that very
+    // base, and the checker reports the cycle.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface K : I {} interface J<E> : I {} struct V<T: I> {} "
+        "struct S : K, J<V<S>> {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface K : I {} interface J<E> : I {} struct V<T: I> {} "
+        "struct S<T> : K, J<V<S<T>>> {} func g<X : I>(x: X) {} "
+        "func f(s: S<Int>, v: V<S<Int>>) { g(s); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface K : I {} interface J<E> : I {} struct V<T: I> {} "
+        "struct S : J<V<S>>, K {}",
+        "31430");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct V<T: I> {} interface J<E> {} struct S : J<V<S>> {}",

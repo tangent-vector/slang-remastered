@@ -13,14 +13,15 @@
 // - `ConformanceTarget` computes the proposition that the conformance states: that the
 //   type of the struct conforms to the interface that the base names.
 // - `Satisfaction` computes what the struct provides for one requirement of that
-//   interface: the function that satisfies a requirement that is a function, the type
-//   that satisfies an associated type, or the witness that satisfies a conformance
-//   requirement.
+//   interface, or of the interface of a base that the struct conforms to by
+//   implication: the function that satisfies a requirement that is a function, the
+//   type that satisfies an associated type, or the witness that satisfies a
+//   conformance requirement.
 // - `getPropositionOfWitnessParam` and `getPropositionOfConformanceRequirement`
 //   compute the propositions that the analysis `Signature` asks for.
 // - `findWitness` finds the witness of a proposition, and `specializeGenericAtArguments`
 //   finds, for each constraint of a generic declaration, the witness that the
-//   constraint holds for given types.
+//   constraint holds for given generic arguments.
 // - `findMembersThroughWitnesses` finds the members that a generic type parameter, an
 //   associated type or the conforming type of an interface has through its
 //   witnesses.
@@ -69,8 +70,9 @@
 // base through the conformance requirement.
 //
 // A *witness* is a value that shows that a type conforms to an interface, and
-// `hir.md` describes its forms. The reference to a conformance of a struct is one.
-// The others are *abstract witnesses*:
+// `hir.md` describes its forms. The reference to a conformance of a struct is one,
+// and an *implied witness* of a struct, which a later paragraph of this comment
+// describes, is another. The others are *abstract witnesses*:
 //
 // - The reference to the *witness parameter* that collection creates for a
 //   constraint of a generic declaration: the constraint that a generic type parameter
@@ -82,15 +84,17 @@
 //   conforming type of that witness conforms to a base of its interface
 //
 // A reference to a generic declaration states a witness for each constraint of the
-// declaration, after the types that the source text writes as generic arguments.
+// declaration, after the types and the compile-time values that the source text
+// writes as generic arguments.
 //
 // A reference to a requirement through an abstract witness is a value of its own: for
 // `func f<T : IBox>`, the type `T.Element` is the associated type `Element` through
 // the witness parameter of `T`. The declarations of an interface reach its
 // requirements in the same way, through the *self witness* of the interface, which
 // `hir.md` describes. When a substitution gives the witness parameter of such a
-// reference a conformance of a struct, the reference becomes what the struct provides
-// for the requirement. The table of values reads no facts, so the checker passes each
+// reference a conformance of a struct or an implied witness, the reference becomes
+// what the struct provides for the requirement. The table of values reads no facts,
+// so the checker passes each
 // substitution a `RequirementReducerOfChecker`, which reads that from the fact of
 // `Satisfaction`.
 //
@@ -210,12 +214,15 @@ const DeclBinding* findNonGenericTypeDeclaration(const Scope& scope, UnownedStri
     return nullptr;
 }
 
-/// Get the range of the base that states the conformance `conformance`, at which a
-/// report about the conformance as a whole points.
+/// Get the range at which a report about the conformance `conformance` as a whole
+/// points: the base of the struct that states the conformance or, for an implied
+/// conformance, the base that states the conformance at the root of its witness.
 ///
 SourceRange getRangeOfConformance(const ConformanceOfStruct& conformance)
 {
-    return getRangeOfNode(*conformance.statedBinding->tree, conformance.statedBinding->syntaxNode);
+    const DeclBinding* statedConformance =
+        getBindingOfPath(getPathToStatedConformance(conformance.witness));
+    return getRangeOfNode(*statedConformance->tree, statedConformance->syntaxNode);
 }
 
 /// Is the requirement of `requirement` the first requirement of its interface that the
@@ -472,35 +479,44 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     AnalysisResult result;
     result.value = m_values.getErrorValue();
 
-    // The fact is about the conformance that the struct states, or about an implied
-    // conformance, whose implied witness the key then holds. A fact of `Satisfaction`
-    // has a key only when the proposition of that witness is known and no error
-    // value, because the requirement of the key is one of the requirements of the
-    // interface of that proposition.
+    // The fact is about a conformance that the struct states, or about an implied
+    // conformance, whose implied witness the key then holds. The requirement of the
+    // key is one of the requirements of the interface of the proposition of that
+    // conformance, so the proposition is a conformance proposition:
+    //
+    // - For a conformance that the struct states, it is the fact of
+    //   `ConformanceTarget`, and the conformance has keys of `Satisfaction` only when
+    //   that fact names an interface.
+    // - For an implied conformance, it is the required proposition for which the
+    //   fact that introduces the implied witness found a witness. That fact is the
+    //   error value, and introduces nothing, when its required proposition is.
     //
     ConformanceOfStruct conformance;
-    conformance.statedBinding = run.key.binding;
-    conformance.impliedWitness = run.key.impliedWitness;
-    if (conformance.impliedWitness)
+    if (run.key.impliedWitness)
     {
-        conformance.witness = conformance.impliedWitness;
+        conformance.witness = run.key.impliedWitness;
         conformance.proposition = getPropositionOfWitness(context, conformance.witness);
     }
     else
     {
-        conformance.witness = getReferenceFromInside(context, conformance.statedBinding);
+        conformance.witness = getReferenceFromInside(context, run.key.binding);
         conformance.proposition =
-            requireFact(&run, Analysis::ConformanceTarget, conformance.statedBinding).value;
+            requireFact(&run, Analysis::ConformanceTarget, run.key.binding).value;
     }
     SLANG_ASSERT(isValueOfClass(conformance.proposition, ValueClass::ConformanceProposition));
 
     // An interface can have many requirements that we do not judge, and a report for
     // each of them would say the same thing about the conformance. We report the
-    // conformance once, for the first of those requirements.
+    // conformance once, for the first of those requirements. The report points at
+    // the base that states the conformance, where the report for an earlier
+    // conformance of the same base points as well, so it stands for this one too.
     //
     if (!doesCheckerJudgeRequirement(requirement))
     {
-        if (isFirstRequirementThatCheckerDoesNotJudge(requirement))
+        const bool shouldReport =
+            isFirstRequirementThatCheckerDoesNotJudge(requirement) &&
+            !doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(context, conformance);
+        if (shouldReport)
         {
             diagnoseNotSupportedYet(
                 context,
@@ -538,24 +554,21 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
 }
 
 /// Get the fact of `Satisfaction` about a conformance of a struct and the requirement
-/// of `requirement`, as `requireFact` gives it to the run of `context`. The
-/// conformance is the one of `statedConformance`, which the struct states, when
-/// `impliedWitness` is null. Otherwise it is the implied conformance of
-/// `impliedWitness`, an implied witness in terms of the generic parameters that the
-/// struct can name, whose root is the path to the conformance of `statedConformance`.
+/// of `requirement`, as `requireFact` gives it to the run of `context`.
+/// `witnessOfConformance` is the witness of the conformance in terms of the generic
+/// parameters that the struct can name: the reference from inside the struct to a
+/// conformance that the struct states, or an implied witness with that reference as
+/// its root.
 ///
 const Value* Checker::requireSatisfaction(
     const CheckContext& context,
-    const DeclBinding* statedConformance,
-    const Value* impliedWitness,
+    const Value* witnessOfConformance,
     const DeclBinding* requirement)
 {
-    AnalysisKey key;
-    key.analysis = Analysis::Satisfaction;
-    key.binding = statedConformance;
-    key.requirement = requirement;
-    key.impliedWitness = impliedWitness;
-    return requireFact(context.run, key).value;
+    return requireFact(
+               context.run,
+               getKeyOfSatisfaction(getConformanceKeyOfWitness(witnessOfConformance), requirement))
+        .value;
 }
 
 /// Report that the member of `member`, a member of a struct that has the name
@@ -642,13 +655,14 @@ const Value* Checker::getRequiredPropositionOfConformanceRequirement(
 }
 
 /// Does the struct of the conformance `conformance` lack a witness for the
-/// conformance requirement of `requirement`: does `findStatedWitness` find none for
-/// the required proposition of the requirement?
+/// conformance requirement of `requirement`: does
+/// `findWitnessDisregardingUnreadWhereClauses` find none for the required proposition
+/// of the requirement?
 ///
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance. Returns false when a diagnostic has reported why the search has no
-/// answer: the required proposition is the error value, or `findStatedWitness`
-/// returns the error value.
+/// answer: the required proposition is the error value, or the search returns the
+/// error value.
 ///
 bool Checker::doesConformanceLackWitnessForRequirement(
     const CheckContext& context,
@@ -659,40 +673,34 @@ bool Checker::doesConformanceLackWitnessForRequirement(
         getRequiredPropositionOfConformanceRequirement(context, conformance, requirement);
     if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
         return false;
-    return findStatedWitness(context, requiredProposition) == nullptr;
-}
-
-/// Get the conformance requirements that the bases clause which states the
-/// conformance requirement of `requirement` states, in the order of its bases: those
-/// of the bases of the interface, or those of one associated type.
-///
-static ConstArrayView<const DeclBinding*> getConformanceRequirementsOfSameBasesClause(
-    const DeclBinding* requirement)
-{
-    if (isConformanceRequirementOfBaseOfInterface(requirement))
-        return getConformanceRequirementsOfBasesOfInterface(requirement->scope->owner);
-    return getConformanceRequirementsOfAssociatedType(
-        getAssociatedTypeOfConformanceRequirement(requirement));
+    return findWitnessDisregardingUnreadWhereClauses(context, requiredProposition) == nullptr;
 }
 
 /// Does the struct of the conformance `conformance` lack a witness for a conformance
 /// requirement that the bases clause of `requirement` states and that stands before
-/// `requirement` in their interface?
+/// `requirement` in that clause?
 ///
-/// `requirement` must be a conformance requirement of the interface of the
-/// conformance.
+/// `requirement` must be the conformance requirement of a base of an associated type
+/// of the interface of the conformance. A struct never lacks a witness for the
+/// conformance requirement of a base of the interface itself, as
+/// `computeSatisfactionOfConformanceRequirement` explains.
 ///
 bool Checker::doesEarlierConformanceRequirementLackWitness(
     const CheckContext& context,
     const ConformanceOfStruct& conformance,
     const DeclBinding* requirement)
 {
+    SLANG_ASSERT(!isConformanceRequirementOfBaseOfInterface(requirement));
+
     // We search again for the witness of each earlier requirement, and do not read
     // the fact of `Satisfaction` about it. That fact is the error value for a
     // requirement that lacks a witness, and also for one whose base has a diagnostic
     // of its own, which says nothing about a later base.
     //
-    for (const DeclBinding* other : getConformanceRequirementsOfSameBasesClause(requirement))
+    const ConstArrayView<const DeclBinding*> requirementsOfSameBasesClause =
+        getConformanceRequirementsOfAssociatedType(
+            getAssociatedTypeOfConformanceRequirement(requirement));
+    for (const DeclBinding* other : requirementsOfSameBasesClause)
     {
         if (other == requirement)
             return false;
@@ -710,12 +718,12 @@ bool Checker::doesEarlierConformanceRequirementLackWitness(
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance.
 ///
-/// Returns the error value, after a report, when `findStatedWitness` finds no
-/// witness of the required proposition, unless the report for an earlier conformance
-/// requirement of the same bases clause covers the mistake. Returns the error value
-/// without a report when the required proposition is the error value, and when
-/// `findStatedWitness` returns the error value. A diagnostic has reported the cause
-/// of each.
+/// Returns the error value, after a report, when
+/// `findWitnessDisregardingUnreadWhereClauses` finds no witness of the required
+/// proposition, unless the report for an earlier conformance requirement of the same
+/// bases clause covers the mistake. Returns the error value without a report when the
+/// required proposition is the error value, and when the search returns the error
+/// value. A diagnostic has reported the cause of each.
 ///
 const Value* Checker::computeSatisfactionOfConformanceRequirement(
     const CheckContext& context,
@@ -727,20 +735,30 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
     if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
         return m_values.getErrorValue();
 
-    // We do not ask `findWitness`, which gives the error value for a proposition
-    // that a `where` clause with a subject that we do not read could state: a report
-    // below says what the conformance lacks.
+    // We want a report below for a struct that lacks the witness. We therefore do not
+    // ask `findWitness`, which gives the error value for a proposition that a `where`
+    // clause with a subject that we do not read could state.
     //
-    const Value* witness = findStatedWitness(context, requiredProposition);
+    const Value* witness = findWitnessDisregardingUnreadWhereClauses(context, requiredProposition);
     if (witness)
         return witness;
 
     // A struct that conforms to an interface conforms to each base of the interface
-    // as well, whether or not it states that base itself. The search above finds a
-    // conformance that the struct states for the base, and otherwise an implied
-    // witness: the reference to this requirement through the witness of this
-    // conformance, or an earlier witness of the struct that proves the same
-    // proposition.
+    // as well, whether or not it states that base itself. For the conformance
+    // requirement of such a base, the search above always has an answer: a
+    // conformance that the struct states for the base, or an implied witness, which
+    // is the reference to this requirement through the witness of this conformance
+    // or an earlier witness of the struct that proves the same proposition.
+    //
+    // The search has that answer because it gathers the reference to this
+    // requirement through the witness of this conformance, unless an earlier witness
+    // proves the same proposition. It gathers the reference through a witness whose
+    // proposition is known, and the reference when its own proposition is known. The
+    // proposition of the witness of this conformance is known, because the fact that
+    // we compute has a key only then. The proposition of the reference is the
+    // required proposition, which we have computed above. Execution therefore reaches
+    // this point only for a base of an associated type, and the assertion below
+    // depends on which witnesses the search passes over.
     //
     SLANG_ASSERT(!isConformanceRequirementOfBaseOfInterface(requirement));
 
@@ -957,8 +975,9 @@ const DeclBinding* Checker::findMemberThatSatisfiesFunctionRequirement(
 }
 
 /// Does the struct of the conformance `conformance` lack a member for a requirement
-/// that has the name of `requirement` and that stands before `requirement` in their
-/// interface?
+/// that has the name of `requirement` and that stands before `requirement`: in their
+/// interface, or in the interface of an earlier conformance of the same base, which
+/// `appendEarlierConformancesOfSameBase` gives?
 ///
 bool Checker::doesEarlierRequirementOfNameLackMember(
     const CheckContext& context,
@@ -967,25 +986,124 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
 {
     // The fact of `Satisfaction` about a requirement with a name is the error value
     // when no member satisfies the requirement. This function asks only for facts
-    // about requirements that stand before `requirement`, so its requests form no
-    // cycle among themselves. A fact can still depend on itself in another way, which
-    // `requireFact` reports.
+    // about requirements that stand before `requirement`, and about conformances that
+    // stand before `conformance`, so its requests form no cycle among themselves. A
+    // fact can still depend on itself in another way, which `requireFact` reports.
     //
+    // A report about an implied conformance points at the same base or at the same
+    // member as a report about the conformance that implies it, so a requirement of
+    // the name in the interface of such an earlier conformance counts as well.
+    //
+    List<ConformanceOfStruct> earlierConformances;
+    appendEarlierConformancesOfSameBase(context, conformance, earlierConformances);
+    for (const ConformanceOfStruct& earlierConformance : earlierConformances)
+    {
+        const DeclContent* interfaceContent =
+            getContentOfPath(getInterfaceOfConformanceProposition(earlierConformance.proposition));
+        for (const DeclBinding* other : getRequirementsOfInterface(interfaceContent))
+        {
+            if (other->name != requirement->name)
+                continue;
+            const Value* satisfier =
+                requireSatisfaction(context, earlierConformance.witness, other);
+            if (isValueOfClass(satisfier, ValueClass::ErrorValue))
+                return true;
+        }
+    }
+
     for (const DeclBinding* other : getRequirementsOfInterface(requirement->scope->owner))
     {
         if (other == requirement)
             return false;
         if (other->name != requirement->name)
             continue;
-        const Value* satisfier = requireSatisfaction(
-            context,
-            conformance.statedBinding,
-            conformance.impliedWitness,
-            other);
+        const Value* satisfier = requireSatisfaction(context, conformance.witness, other);
         if (isValueOfClass(satisfier, ValueClass::ErrorValue))
             return true;
     }
     SLANG_UNREACHABLE("a requirement is not among the requirements of its interface");
+}
+
+/// Append to `outConformances` each conformance of the struct of `conformance` that
+/// stands before `conformance` among the conformances of one base of the struct: the
+/// conformance that the struct states at the root of the witness of `conformance`,
+/// and then each implied conformance with that root whose witness the struct gathers
+/// before the witness of `conformance`. Appends nothing for a conformance that the
+/// struct states. The scope of `context` must be the member scope of the struct.
+///
+/// A report about the struct and one of these conformances points at the base that
+/// states the conformance at their root, or at a member of the struct, whichever of
+/// them the report is about.
+///
+void Checker::appendEarlierConformancesOfSameBase(
+    const CheckContext& context,
+    const ConformanceOfStruct& conformance,
+    List<ConformanceOfStruct>& outConformances)
+{
+    if (!isImpliedWitness(conformance.witness))
+        return;
+
+    // The conformance at the root is one that the struct states, and its proposition
+    // is known, because the struct has an implied witness through it.
+    //
+    const Value* statedWitness = getPathToStatedConformance(conformance.witness);
+    ConformanceOfStruct statedConformance;
+    statedConformance.witness = statedWitness;
+    statedConformance.proposition = getPropositionOfWitness(context, statedWitness);
+    SLANG_ASSERT(isValueOfClass(statedConformance.proposition, ValueClass::ConformanceProposition));
+    outConformances.add(statedConformance);
+
+    // The implied witnesses of the struct stand after the conformances that it
+    // states, in the order in which the first witness of a proposition is chosen. One
+    // that we do not find among them has no earlier conformance that we can name.
+    //
+    List<const Value*> witnessesOfStruct;
+    const Index countOfStatedWitnesses = appendStatedAndImpliedWitnessesOfStruct(
+        context,
+        getConformingTypeOfConformanceProposition(conformance.proposition),
+        witnessesOfStruct);
+    const Index indexOfConformance = witnessesOfStruct.indexOf(conformance.witness);
+    for (Index i = countOfStatedWitnesses; i < indexOfConformance; i++)
+    {
+        const Value* impliedWitness = witnessesOfStruct[i];
+        const Value* rootOfImpliedWitness = getPathToStatedConformance(impliedWitness);
+        if (getBindingOfPath(rootOfImpliedWitness) != getBindingOfPath(statedWitness))
+            continue;
+
+        // An implied conformance has facts of `Satisfaction` only when its
+        // proposition is known.
+        //
+        const Value* proposition = findKnownPropositionOfWitness(context, impliedWitness);
+        if (!proposition)
+            continue;
+        ConformanceOfStruct earlierConformance;
+        earlierConformance.witness = impliedWitness;
+        earlierConformance.proposition = proposition;
+        outConformances.add(earlierConformance);
+    }
+}
+
+/// Does the interface of a conformance that stands before `conformance`, as
+/// `appendEarlierConformancesOfSameBase` gives those, have a requirement that the
+/// checker does not judge?
+///
+bool Checker::doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(
+    const CheckContext& context,
+    const ConformanceOfStruct& conformance)
+{
+    List<ConformanceOfStruct> earlierConformances;
+    appendEarlierConformancesOfSameBase(context, conformance, earlierConformances);
+    for (const ConformanceOfStruct& earlierConformance : earlierConformances)
+    {
+        const DeclContent* interfaceContent =
+            getContentOfPath(getInterfaceOfConformanceProposition(earlierConformance.proposition));
+        for (const DeclBinding* other : getRequirementsOfInterface(interfaceContent))
+        {
+            if (!doesCheckerJudgeRequirement(other))
+                return true;
+        }
+    }
+    return false;
 }
 
 /// Does the member of `member` satisfy one of the functions among `requirements` that
@@ -1838,18 +1956,36 @@ void Checker::appendWitnessParamsOfWhereClausesOfScope(
 // its place.
 //
 // A struct can conform to one interface in several ways as well: by a conformance
-// that it states, and by implication, through each conformance to an interface that
-// reaches the interface through bases. The first witness of a proposition about a
-// struct is the first conformance that the struct states for it, in the order of the
-// bases clause. When the struct states none, it is the first implied witness that
-// proves it, in the order in which `appendImpliedWitnessesOfStruct` gathers them: the
-// walk goes over the conformances that the struct states and then over the implied
-// witnesses that it has added, and adds for each the reference to the conformance
-// requirement of each base of its interface, in the order of those bases.
+// that it states, and by implication. With `interface J : I`, a struct that conforms
+// to `J` conforms to `I` by implication, once for each interface like `J` that it
+// conforms to. The first witness of a proposition about a struct is the first
+// conformance that the struct states for it, in the order of the bases clause. When
+// the struct states none, it is the first implied witness that proves it, in the
+// order of a breadth-first walk over bases, which
+// `appendStatedAndImpliedWitnessesOfStruct` makes. The walk starts with the
+// conformances that the struct states, and visits the witnesses in the order in
+// which it gathered them. For each base of the interface of the witness that it
+// visits, in the order of the bases, it gathers the reference to the conformance
+// requirement of that base through that witness.
+//
+// Two bases of a generic struct can state two propositions for the code of the
+// struct, and one proposition at some generic arguments. With `interface J<T> : I<T>`
+// and `interface K : I<Int>`, the struct `struct S<T> : J<T>, K` conforms to `I<T>`
+// and to `I<Int>`, which are one interface for `S<Int>`. The first witness of a
+// proposition is the first one at the generic arguments at which the proposition is
+// stated, so `getRequirementThroughConformance` looks for the first witness again at
+// the generic arguments of its path.
+//
+// The walk passes over the bases of a witness whose proposition is being computed,
+// so it then lacks the implied witnesses through that witness. An implied witness
+// that the walk gathers through a later witness is then not known to be the first,
+// and a search that would give it reports instead that the proposition which is
+// being computed depends on itself: the computation needs a witness that, by the
+// order above, could be one through its own base.
 //
 
 /// The witnesses that `appendAbstractWitnessesOfType` or
-/// `appendImpliedWitnessesOfStruct` has gathered for one type, each with the
+/// `appendStatedAndImpliedWitnessesOfStruct` has gathered for one type, each with the
 /// proposition that it proves.
 ///
 struct GatheredWitnesses
@@ -2104,8 +2240,18 @@ void Checker::appendWitnessesOfType(
 {
     appendAbstractWitnessesOfType(context, type, search, outWitnesses);
 
-    // A struct conforms to the interface of each of its conformances, which are
-    // members of the struct.
+    // A struct conforms to the interface of each of its conformances.
+    //
+    appendStatedWitnessesOfStruct(type, outWitnesses);
+}
+
+/// Append to `outWitnesses` the reference to each conformance that the struct which
+/// the type `type` refers to states, in the order of its bases clause. Appends
+/// nothing for a type that is no struct.
+///
+void Checker::appendStatedWitnessesOfStruct(const Value* type, List<const Value*>& outWitnesses)
+{
+    // Collection puts the conformances of a struct among its members.
     //
     if (!isValueOfClass(type, ValueClass::Path))
         return;
@@ -2120,48 +2266,39 @@ void Checker::appendWitnessesOfType(
     }
 }
 
-/// Append to `outWitnesses` each implied witness of the struct that the type `type`
-/// refers to, in the order that the comment "One Witness for One Proposition" gives,
-/// and without a witness of a proposition that a conformance which the struct states
-/// or an earlier implied witness proves. Appends nothing for a type that is no
-/// struct.
+/// Append to `outWitnesses` the witnesses of the struct that the type `type` refers
+/// to, in the order that the comment "One Witness for One Proposition" gives: the
+/// reference to each conformance that the struct states, and then each implied
+/// witness. The list lacks a witness of a proposition that an earlier witness of the
+/// list proves. Appends nothing for a type that is no struct.
+///
+/// Returns the number of the appended witnesses that are conformances which the
+/// struct states. The implied witnesses stand after them.
 ///
 /// The function asks for the proposition of each conformance that the struct states,
 /// unless that proposition is being computed, because the bases of its interface are
-/// what the struct conforms to by implication. The list can hold an implied witness
-/// whose proposition is not known, as the list of `appendAbstractWitnessesOfType`
-/// can.
+/// what the struct conforms to by implication. The list can hold a witness whose
+/// proposition is not known, as the list of `appendAbstractWitnessesOfType` can, and
+/// it then lacks the implied witnesses through that witness.
 ///
-void Checker::appendImpliedWitnessesOfStruct(
+Index Checker::appendStatedAndImpliedWitnessesOfStruct(
     const CheckContext& context,
     const Value* type,
     List<const Value*>& outWitnesses)
 {
-    if (!isValueOfClass(type, ValueClass::Path))
-        return;
-    const DeclContent* contentOfType = getContentOfPath(type);
-    if (contentOfType->contentClass != DeclContentClass::Struct)
-        return;
-
     // We gather the conformances that the struct states first, so that an implied
     // witness never stands for a proposition that one of them proves, and then walk
     // the bases of the interface of each gathered witness.
     //
-    List<const Value*> witnesses;
-    GatheredWitnesses gathered{witnesses, 0};
-    for (const DeclBinding* member : contentOfType->memberScope->bindings)
-    {
-        if (member->content->contentClass != DeclContentClass::Conformance)
-            continue;
-        addWitnessUnlessPropositionIsProved(
-            context,
-            gathered,
-            m_values.getStaticMemberRef(type, member));
-    }
-    const Index countOfStatedWitnesses = witnesses.getCount();
-    addWitnessesOfBasesOfInterfaces(context, gathered, 0);
-    for (Index i = countOfStatedWitnesses; i < witnesses.getCount(); i++)
-        outWitnesses.add(witnesses[i]);
+    List<const Value*> statedWitnesses;
+    appendStatedWitnessesOfStruct(type, statedWitnesses);
+    const Index indexOfFirstWitness = outWitnesses.getCount();
+    GatheredWitnesses gathered{outWitnesses, indexOfFirstWitness};
+    for (const Value* statedWitness : statedWitnesses)
+        addWitnessUnlessPropositionIsProved(context, gathered, statedWitness);
+    const Index countOfStatedWitnesses = outWitnesses.getCount() - indexOfFirstWitness;
+    addWitnessesOfBasesOfInterfaces(context, gathered, indexOfFirstWitness);
+    return countOfStatedWitnesses;
 }
 
 /// Is the analysis that computes the proposition of the witness `witness` running?
@@ -2293,6 +2430,20 @@ const Value* Checker::getPropositionOfWitness(const CheckContext& context, const
 
     SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
     const Value* proposition = requireFact(context.run, Analysis::ConformanceTarget, binding).value;
+
+    // The fact states the proposition for the code of the struct, in which each
+    // generic parameter of the struct stands for itself. The path to the conformance
+    // from inside the struct gives each of those parameters itself as its generic
+    // argument, so the proposition at that path is the fact as it stands. We do not
+    // substitute then, because a substitution asks the requirement reducer about
+    // each implied witness in the proposition, and that request can be for the very
+    // fact whose computation asks for this proposition. It is so for
+    // `struct S<T> : K, J<V<S<T>>>`, when `V` takes a witness that `S<T>` conforms to
+    // a base of `K`: the fact about that base looks at the proposition of the second
+    // conformance, which holds the implied witness that the fact is.
+    //
+    if (witness == getReferenceFromInside(context, binding))
+        return proposition;
     return substituteArgumentsOfPath(context, proposition, witness);
 }
 
@@ -2330,43 +2481,104 @@ static bool isImpliedWitnessOfRequirementThroughWitness(
 
 const Value* Checker::getRequirementThroughConformance(
     const CheckContext& context,
-    const Value* conformance,
+    const Value* witnessOfConformance,
     const DeclBinding* requirement)
 {
     // The fact of `Satisfaction` states what the struct provides in terms of the
     // generic parameters that the struct can name, and the path to the conformance
-    // that the struct states gives those parameters their arguments. The key of a
-    // fact about an implied conformance holds its implied witness in the same terms.
+    // that the struct states gives those parameters their arguments. The witness of
+    // the conformance in the same terms names the fact.
     //
-    const Value* pathToStatedConformance = getPathToStatedConformance(conformance);
-    const DeclBinding* statedConformance = getBindingOfPath(pathToStatedConformance);
-    const Value* witnessFromInside = getWitnessOfStructFromInside(context, conformance);
-    const Value* impliedWitness = isImpliedWitness(conformance) ? witnessFromInside : nullptr;
-    const Value* satisfier =
-        requireSatisfaction(context, statedConformance, impliedWitness, requirement);
+    const Value* pathToStatedConformance = getPathToStatedConformance(witnessOfConformance);
+    const Value* witnessFromInside = getWitnessOfStructFromInside(context, witnessOfConformance);
+    const Value* satisfier = requireSatisfaction(context, witnessFromInside, requirement);
 
-    // The fact about the conformance requirement of a base that the struct does not
-    // state can be the implied witness that it introduces: the reference to the
-    // requirement through the witness of the fact. An implied witness is no
-    // reference to a declaration that the struct provides, so what the requirement
-    // is through `conformance` is then the reference through `conformance`. A
-    // substitution into the fact would ask for this very reduction again.
-    //
+    const Value* requirementThroughConformance = nullptr;
     if (isImpliedWitnessOfRequirementThroughWitness(satisfier, requirement, witnessFromInside))
-        return m_values.getDynamicMemberRef(conformance, requirement);
+    {
+        // The fact about the conformance requirement of a base that the struct does
+        // not state can be the implied witness that it introduces: the reference to
+        // the requirement of its key through the witness of its key. An implied
+        // witness is no reference to a declaration that the struct provides, so the
+        // fact at the generic arguments of the path is the reference through
+        // `witnessOfConformance`. A substitution into the fact would ask for this
+        // very reduction again.
+        //
+        requirementThroughConformance =
+            m_values.getDynamicMemberRef(witnessOfConformance, requirement);
+    }
+    else
+    {
+        // What the struct provides can name a requirement through another
+        // conformance, and the substitution then begins the reduction of that one
+        // before this one ends. The reductions in progress are therefore a chain in
+        // which each needs the next, and `beginReduction` refuses one that would
+        // make the chain endless.
+        //
+        const Reduction reduction{witnessOfConformance, requirement};
+        if (!beginReduction(context, reduction))
+            return m_values.getErrorValue();
+        requirementThroughConformance =
+            substituteArgumentsOfPath(context, satisfier, pathToStatedConformance);
+        m_reductionsInProgress.removeLast();
+    }
 
-    // What the struct provides can name a requirement through another conformance,
-    // and the substitution then begins the reduction of that one before this one
-    // ends. The reductions in progress are therefore a chain in which each needs the
-    // next, and `beginReduction` refuses one that would make the chain endless.
+    // What a conformance requirement is through the conformance is a witness, and
+    // the values of the compile hold the first witness of each proposition. The fact
+    // holds the first witness for the code of the struct. At other generic arguments,
+    // an earlier witness of a struct can prove the same proposition, as the comment
+    // "One Witness for One Proposition" describes, so we look for the first witness
+    // again there. The witness from inside the struct is the one of the path itself
+    // when the path states the generic parameters of the struct as their own
+    // arguments, and the fact needs no second search then.
     //
-    const Reduction reduction{conformance, requirement};
-    if (!beginReduction(context, reduction))
-        return m_values.getErrorValue();
-    const Value* requirementThroughConformance =
-        substituteArgumentsOfPath(context, satisfier, pathToStatedConformance);
-    m_reductionsInProgress.removeLast();
-    return requirementThroughConformance;
+    if (requirement->content->contentClass != DeclContentClass::ConformanceRequirement)
+        return requirementThroughConformance;
+    if (witnessOfConformance == witnessFromInside)
+        return requirementThroughConformance;
+    return findFirstWitnessOfStructInPlaceOf(context, requirementThroughConformance);
+}
+
+/// Get the witness that the values of the compile use in place of `witness`, which a
+/// substitution has given: the first witness of the proposition that `witness`
+/// proves, when `witness` is a path to a conformance of a struct or an implied
+/// witness. Returns `witness` itself in every other case: for the error value, for
+/// an abstract witness, whose first witness the substitution has found already, and
+/// for a witness whose proposition is not known.
+///
+const Value* Checker::findFirstWitnessOfStructInPlaceOf(
+    const CheckContext& context,
+    const Value* witness)
+{
+    if (isValueOfClass(witness, ValueClass::ErrorValue))
+        return witness;
+    if (isAbstractWitness(witness))
+        return witness;
+
+    // The search asks for the proposition of each conformance that the struct
+    // states, and the substitution that states such a proposition can meet this very
+    // witness again, as it does for `struct S<T> : K, J<V<S<T>>>` when `V` takes a
+    // witness that `S<T>` conforms to a base of `K`. The search for the first witness
+    // of that witness is then in progress, and its result does not depend on which
+    // witness the proposition of another conformance holds in that place, so we let
+    // the witness stand.
+    //
+    if (m_witnessesWhoseFirstWitnessIsBeingFound.contains(witness))
+        return witness;
+    const Value* proposition = findKnownPropositionOfWitness(context, witness);
+    if (!proposition)
+        return witness;
+    m_witnessesWhoseFirstWitnessIsBeingFound.add(witness);
+    const Value* firstWitness = findWitnessDisregardingUnreadWhereClauses(context, proposition);
+    m_witnessesWhoseFirstWitnessIsBeingFound.removeLast();
+
+    // The search finds `witness` when it finds no earlier witness of the
+    // proposition. It can pass over `witness`, when the proposition of a conformance
+    // on the way to it is being computed, and `witness` then stands.
+    //
+    if (!firstWitness)
+        return witness;
+    return firstWitness;
 }
 
 /// Get `witness`, a path to a conformance of a struct or an implied witness, in terms
@@ -2383,6 +2595,16 @@ const Value* Checker::getWitnessOfStructFromInside(
     return m_values.getDynamicMemberRef(
         getWitnessOfStructFromInside(context, getBaseOfPath(witness)),
         getBindingOfPath(witness));
+}
+
+/// Get the range at which a report about the reduction `reduction` points: the base
+/// of the struct that states the conformance at the root of the witness of the
+/// reduction.
+///
+static SourceRange getRangeToReportReduction(const Reduction& reduction)
+{
+    return getRangeToReport(
+        getBindingOfPath(getPathToStatedConformance(reduction.witnessOfConformance)));
 }
 
 /// Add `reduction` to the reductions in progress, unless the reduction has no result.
@@ -2436,8 +2658,7 @@ bool Checker::beginReduction(const CheckContext& context, const Reduction& reduc
             Diagnostics::ChainOfRequirementsThroughConformancesTooLong{
                 .fact = fact.produceString(),
                 .limit = String(int64_t(kMaxCountOfReductionsInProgress)),
-                .decl = getRangeToReport(
-                    getBindingOfPath(getPathToStatedConformance(firstReduction.conformance)))});
+                .decl = getRangeToReportReduction(firstReduction)});
         m_reductionsWithoutResult.add(reduction);
         return false;
     }
@@ -2456,8 +2677,7 @@ void Checker::reportReductionThatNeedsItself(const CheckContext& context, Index 
     appendDescriptionOfReduction(fact, reduction);
     Diagnostics::CyclicDependency diagnostic{
         .fact = fact.produceString(),
-        .decl =
-            getRangeToReport(getBindingOfPath(getPathToStatedConformance(reduction.conformance)))};
+        .decl = getRangeToReportReduction(reduction)};
 
     // When the reduction is the last one in progress, it needs itself directly, and
     // the message of the diagnostic already says everything about the cycle.
@@ -2480,8 +2700,7 @@ void Checker::reportReductionThatNeedsItself(const CheckContext& context, Index 
             diagnostic.dependencies.add(Diagnostics::CyclicDependency::Dependency{
                 .dependentFact = dependentFact.produceString(),
                 .neededFact = neededFact.produceString(),
-                .dependent = getRangeToReport(
-                    getBindingOfPath(getPathToStatedConformance(dependent.conformance)))});
+                .dependent = getRangeToReportReduction(dependent)});
         }
     }
     diagnose(context, diagnostic);
@@ -2489,7 +2708,7 @@ void Checker::reportReductionThatNeedsItself(const CheckContext& context, Index 
 
 const Value* Checker::findWitness(const CheckContext& context, const Value* proposition)
 {
-    if (const Value* witness = findStatedWitness(context, proposition))
+    if (const Value* witness = findWitnessDisregardingUnreadWhereClauses(context, proposition))
         return witness;
 
     // A `where` clause whose subject we do not read could state the proposition,
@@ -2501,33 +2720,37 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
     return nullptr;
 }
 
-/// Find a witness of `proposition`, a conformance proposition whose operands have no
-/// error, among the witnesses of the statements that the checker reads, which the
-/// documentation of `findWitness` lists.
+/// Find the first witness of `proposition`, a conformance proposition whose operands
+/// have no error, as `findWitness` does, with one difference: the function does not
+/// give the error value for a proposition that a `where` clause with a subject that
+/// the checker does not read could state. The witnesses that it searches are those
+/// that the documentation of `findWitness` lists: the ones of the statements that the
+/// checker reads, and the implied witnesses of a struct.
 ///
 /// Returns null when none of those witnesses proves the proposition. Returns the
 /// error value when none does and a constraint or a base has an error, and when the
 /// proposition of a constraint or of a base is being computed and asks for this
 /// witness, which the function reports.
 ///
-const Value* Checker::findStatedWitness(const CheckContext& context, const Value* proposition)
+const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
+    const CheckContext& context,
+    const Value* proposition)
 {
     SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
     SLANG_ASSERT(isReferenceToInterface(getInterfaceOfConformanceProposition(proposition)));
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
     SLANG_ASSERT(!doesTypeHaveError(conformingType));
 
-    // A type conforms to the interfaces that a statement which we read gives it,
-    // and to no other. A struct conforms to the interface of each of its
-    // conformances. A generic type parameter conforms to the interface of each of
-    // its constraints, an associated type through an abstract witness to the
-    // interface of each of its bases and of each `where` clause about it, and the
-    // conforming type of an interface to that interface. Each of these kinds of type
-    // also conforms to each base of an interface that it conforms to. Each of those
-    // statements has a witness, and the witness of the proposition is
-    // the one whose proposition is that very proposition. Two propositions are the
-    // same value when they state the same thing, because the table of values holds
-    // one value for each structure.
+    // A type conforms to the interfaces that a statement which we read gives it, to
+    // each base of an interface that it conforms to, and to no other. A struct
+    // conforms to the interface of each of its conformances. A generic type
+    // parameter conforms to the interface of each of its constraints, an associated
+    // type through an abstract witness to the interface of each of its bases and of
+    // each `where` clause about it, and the conforming type of an interface to that
+    // interface. Each of those conformances has a witness, and the witness of the
+    // proposition is the first one whose proposition is that very proposition. Two
+    // propositions are the same value when they state the same thing, because the
+    // table of values holds one value for each structure.
     //
     WitnessSearch search;
     search.interfaceOfProposition =
@@ -2559,18 +2782,67 @@ const Value* Checker::findStatedWitness(const CheckContext& context, const Value
             hasWitnessWithError = true;
     }
 
-    // A struct also conforms to each base of an interface that it conforms to. We
-    // look at its implied witnesses only now, when no conformance that the struct
-    // states proves the proposition: gathering them asks for the proposition of
-    // every such conformance, which the loop above has done by now, and which a
-    // search that ends at an earlier conformance has no need of.
+    // A struct also conforms to each base of an interface that it conforms to, by an
+    // implied witness. We gather its implied witnesses only now, when no conformance
+    // that the struct states proves the proposition. Gathering them asks for the
+    // proposition of every conformance that the struct states. The loop above has
+    // asked for each of those by now, and a search that ends at an earlier
+    // conformance never has to.
     //
-    List<const Value*> impliedWitnesses;
-    appendImpliedWitnessesOfStruct(context, conformingType, impliedWitnesses);
-    for (const Value* impliedWitness : impliedWitnesses)
+    List<const Value*> witnessesOfStruct;
+    const Index countOfStatedWitnesses =
+        appendStatedAndImpliedWitnessesOfStruct(context, conformingType, witnessesOfStruct);
+    Index indexOfFirstWitnessBeingComputed = -1;
+    for (Index i = 0; i < witnessesOfStruct.getCount(); i++)
     {
-        if (findKnownPropositionOfWitness(context, impliedWitness) == proposition)
-            return impliedWitness;
+        // The walk that gathers the witnesses passes over the bases of a witness
+        // whose proposition is being computed, so the list lacks the implied
+        // witnesses through such a witness.
+        //
+        const Value* witness = witnessesOfStruct[i];
+        if (isPropositionOfWitnessBeingComputed(witness))
+        {
+            if (indexOfFirstWitnessBeingComputed == -1)
+                indexOfFirstWitnessBeingComputed = i;
+            if (!witnessBeingComputed)
+                witnessBeingComputed = witness;
+            continue;
+        }
+
+        // The loop above has looked at the conformances that the struct states. A
+        // substitution that is stating the proposition of an implied witness is what
+        // asks for this search, and that witness cannot be its answer.
+        //
+        if (i < countOfStatedWitnesses)
+            continue;
+        if (m_witnessesWhosePropositionIsBeingSubstituted.contains(witness))
+            continue;
+        const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
+        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+            hasWitnessWithError = true;
+        if (propositionOfWitness != proposition)
+            continue;
+
+        // This implied witness is the first witness of the proposition unless the
+        // walk would have gathered another one before it. The walk gathers the
+        // witnesses through one witness before those through a later one. A witness
+        // whose proposition is being computed, and that stands before the witness
+        // which implies this one, could therefore imply an earlier witness of the
+        // proposition. The proposition that is being computed then depends on which
+        // of the two is the first, and so on itself, and the request for it reports
+        // the cycle.
+        //
+        const Index indexOfWitnessThatImplies = witnessesOfStruct.indexOf(getBaseOfPath(witness));
+        SLANG_ASSERT(indexOfWitnessThatImplies != -1);
+        const bool couldEarlierWitnessProveProposition =
+            indexOfFirstWitnessBeingComputed != -1 &&
+            indexOfFirstWitnessBeingComputed < indexOfWitnessThatImplies;
+        if (couldEarlierWitnessProveProposition)
+        {
+            getPropositionOfWitness(context, witnessesOfStruct[indexOfFirstWitnessBeingComputed]);
+            return m_values.getErrorValue();
+        }
+        return witness;
     }
 
     // A base or a constraint with an error could name the interface of the

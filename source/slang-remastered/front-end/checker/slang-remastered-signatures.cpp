@@ -19,6 +19,8 @@
 // - For an enum case, it is the type of the `enum` declaration that holds the case.
 // - For a subscript, it is the type of the elements, which the declaration writes as
 //   its result type.
+// - For a generic value parameter, it is the type that the parameter writes after its
+//   name, which is the type of each of its generic arguments.
 // - For a witness parameter, it is no type: it is the proposition that a witness for
 //   the parameter proves, which `slang-remastered-conformances.cpp` computes. The
 //   constraint that a type parameter states after its name, or a `where` clause,
@@ -248,7 +250,9 @@ const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const C
 /// Get the type of the generic value parameter of `binding`: the type that the
 /// parameter states after its name.
 ///
-/// Returns the error value, after a report, for a parameter whose type is not `Int`.
+/// Returns the error value for a parameter whose type is not `Int`. The function
+/// reports such a type, unless the type is the error value itself, which the check of
+/// the type term has reported or the parser has.
 ///
 const Value* Checker::getTypeOfGenericValueParam(
     const CheckContext& context,
@@ -261,13 +265,22 @@ const Value* Checker::getTypeOfGenericValueParam(
     if (isValueOfClass(type, ValueClass::ErrorValue))
         return type;
 
-    // The argument of a value parameter is a value that the checker knows while it
-    // checks the program. The language allows a value of an integer type or of an
-    // enum there, and the only such values that the checker holds yet are those of
-    // `Int`.
+    // The generic argument of a value parameter is a compile-time value. The language
+    // allows a value of an integer type or of an enum type there, and the only
+    // compile-time values that the checker holds yet are those of `Int`, the one
+    // integer type of the core module. A parameter of an enum type is therefore a
+    // limit of the checker, and one of any other type is a mistake in the program.
     //
     if (type == getCoreType("Int"))
         return type;
+    if (isEnumType(type))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a generic value parameter of an enum type",
+            getRangeToReport(binding));
+        return m_values.getErrorValue();
+    }
     StringBuilder textOfType;
     appendValue(textOfType, type);
     diagnose(

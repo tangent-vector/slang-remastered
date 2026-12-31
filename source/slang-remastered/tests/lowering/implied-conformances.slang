@@ -98,8 +98,9 @@ struct Scaled<T> : Solid
 
 //
 // Two bases that reach one interface share the first witness of that interface: the
-// witness table of `Left` holds the implied conformance of `Both` to `Origin`, and
-// the witness table of `Right` looks it up there.
+// witness table of the conformance to `Left` holds the witness table of the implied
+// conformance of `Both` to `Origin`, and the entry for `Origin` in the witness table
+// of the conformance to `Right` is a lookup in the table of the conformance to `Left`.
 //
 
 interface Origin
@@ -130,6 +131,9 @@ func getArea<T : Shape>(shape: T) -> T.Unit
 
 func getVolume<T : Solid>(solid: T) -> T.Unit
 {
+    // The call needs a witness that `T` conforms to `Shape`, which is the base of
+    // `Solid` through the witness parameter of `T`.
+
     let area = getArea(solid);
     return solid.volume();
 }
@@ -141,6 +145,10 @@ func getOrigin<T : Origin>(value: T) -> Int
 
 func useImpliedConformances(cube: Cube, crate: Crate, scaled: Scaled<Bool>, both: Both) -> Int
 {
-    let isScaled: Bool = getArea(scaled);
+    // The call below uses the implied conformance of `Scaled<Bool>` to `Shape`. Its
+    // result type is the associated type `Unit` at that conformance, which is `Bool`,
+    // as the type of the variable states.
+
+    let areaOfScaled: Bool = getArea(scaled);
     return getArea(cube) + getVolume(cube) + getArea(crate) + getOrigin(both);
 }

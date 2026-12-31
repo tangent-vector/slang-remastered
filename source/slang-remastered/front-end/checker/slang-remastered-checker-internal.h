@@ -495,6 +495,55 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 /// What the checker finds when it infers the generic arguments of a generic function
 /// from the arguments of a call.
 ///
+/// Whether a declared parameter of a generic declaration *accepts* a generic
+/// argument.
+///
+/// A type parameter accepts a proper type. A value parameter accepts a *compile-time
+/// value* of the type of the parameter: a constant of the type `Int`, or a reference
+/// to a generic value parameter. A reference to a compile-time constant, which a
+/// `@Compile let` declares, is no compile-time value in this sense: the language
+/// lets it be the argument of a value parameter, and nothing evaluates its initial
+/// value to a constant yet.
+///
+enum class AcceptanceOfGenericArgument : uint8_t
+{
+    /// The parameter accepts the argument.
+    ///
+    Accepted,
+
+    /// The parameter does not accept the argument.
+    ///
+    NotAccepted,
+
+    /// The language lets the parameter accept the argument, and the checker does
+    /// not handle the argument yet: it is a reference to a compile-time constant for
+    /// a value parameter.
+    ///
+    NotSupported,
+
+    /// The checker cannot tell whether the parameter accepts the argument, because
+    /// the type of the value parameter or the type of the argument has an error,
+    /// which a diagnostic has reported.
+    ///
+    BlockedByError,
+};
+
+/// The result of `Checker::findFirstGenericArgumentNotAccepted`: the first generic
+/// argument that the declared parameter at its position does not plainly accept.
+///
+struct GenericArgumentNotAccepted
+{
+    /// The index of the argument among the generic arguments, or -1 when each
+    /// declared parameter accepts its argument.
+    ///
+    Index index = -1;
+
+    /// What `Checker::getAcceptanceOfGenericArgument` gives for the argument and its
+    /// parameter, which is not `Accepted` unless `index` is -1.
+    ///
+    AcceptanceOfGenericArgument acceptance = AcceptanceOfGenericArgument::Accepted;
+};
+
 enum class OutcomeOfInference : uint8_t
 {
     /// The arguments of the call give each declared parameter of the function a
@@ -521,9 +570,10 @@ enum class OutcomeOfInference : uint8_t
     ///
     BlockedByError,
 
-    /// The checker infers no generic arguments for the function. It would not take
-    /// stated generic arguments for it, because the function has a pack parameter or
-    /// states a `where` clause whose proposition is no conformance proposition.
+    /// The checker infers no generic arguments for the function. The checker would
+    /// not take stated generic arguments for the function either, because the
+    /// function has a pack parameter or states a `where` clause whose proposition is
+    /// no conformance proposition.
     ///
     FunctionBeyondInference,
 
@@ -533,8 +583,9 @@ enum class OutcomeOfInference : uint8_t
     NeedsDefaultValue,
 };
 
-/// The abstract witnesses that the checker has gathered for one type, which
-/// `slang-remastered-conformances.cpp` defines.
+/// The witnesses that the checker has gathered for one type, which
+/// `slang-remastered-conformances.cpp` defines: the abstract witnesses of a type, or
+/// the conformances that a struct states and its implied witnesses.
 ///
 struct GatheredWitnesses;
 
@@ -590,25 +641,18 @@ struct MembersThroughWitness
 ///
 struct ConformanceOfStruct
 {
-    /// The binding of the conformance that the struct states, or, for an implied
-    /// conformance, of the conformance at the root of its witness.
-    ///
-    const DeclBinding* statedBinding = nullptr;
-
-    /// The implied witness of an implied conformance, in terms of the generic
-    /// parameters that the struct can name, and null for a conformance that the
-    /// struct states.
-    ///
-    const Value* impliedWitness = nullptr;
-
     /// The witness of the conformance, in terms of the generic parameters that the
-    /// struct can name: the reference to the conformance of `statedBinding` from
-    /// inside the struct, or `impliedWitness`.
+    /// struct can name: the reference from inside the struct to a conformance that
+    /// the struct states, or the implied witness of an implied conformance, whose
+    /// root is such a reference. `getConformanceKeyOfWitness` gives the part of the
+    /// key of a fact of `Satisfaction` that names the conformance.
     ///
     const Value* witness = nullptr;
 
     /// The proposition of the witness, a conformance proposition: the fact of
-    /// `ConformanceTarget` about a conformance that the struct states.
+    /// `ConformanceTarget` about a conformance that the struct states, and what
+    /// `getPropositionOfWitness` gives for the implied witness of an implied
+    /// conformance.
     ///
     const Value* proposition = nullptr;
 };
@@ -649,8 +693,8 @@ struct ConformingTypeOfWhereClause
     const Value* conformingType = nullptr;
 };
 
-/// A constraint of a generic declaration that does not hold for the types that a term
-/// or a call gives the declared parameters of the declaration.
+/// A constraint of a generic declaration that does not hold for the generic arguments
+/// that a term or a call gives the declared parameters of the declaration.
 ///
 struct UnmetConstraint
 {
@@ -658,25 +702,25 @@ struct UnmetConstraint
     ///
     const DeclBinding* witnessParam = nullptr;
 
-    /// The proposition of the constraint at those types, for which the checker finds
-    /// no witness.
+    /// The proposition of the constraint at those generic arguments, for which the
+    /// checker finds no witness.
     ///
     const Value* proposition = nullptr;
 };
 
 /// What the checker finds when it looks for the witnesses that a generic declaration
-/// takes at given types for its declared parameters.
+/// takes at given generic arguments for its declared parameters.
 ///
 struct SpecializationOfGeneric
 {
     enum class Kind : uint8_t
     {
-        /// Each constraint of the declaration holds for the types, and `reference`
-        /// states a witness for each.
+        /// Each constraint of the declaration holds for the generic arguments, and
+        /// `reference` states a witness for each.
         ///
         Specialized,
 
-        /// The constraint `unmetConstraint` does not hold for the types.
+        /// The constraint `unmetConstraint` does not hold for the generic arguments.
         ///
         LacksWitness,
 
@@ -696,8 +740,9 @@ struct SpecializationOfGeneric
 
     Kind kind = Kind::BlockedByError;
 
-    /// The reference to what the declaration wraps at the types and at the witnesses,
-    /// for a specialization of the kind `Specialized`, and null for any other.
+    /// The reference to what the declaration wraps at the generic arguments and at
+    /// the witnesses, for a specialization of the kind `Specialized`, and null for
+    /// any other.
     ///
     const Value* reference = nullptr;
 
@@ -836,7 +881,7 @@ struct Reduction
     /// The witness of the conformance: that path, or an implied witness with that
     /// path as its root.
     ///
-    const Value* conformance = nullptr;
+    const Value* witnessOfConformance = nullptr;
 
     /// The binding of the requirement.
     ///
@@ -844,7 +889,8 @@ struct Reduction
 
     bool operator==(const Reduction& other) const
     {
-        return conformance == other.conformance && requirement == other.requirement;
+        return witnessOfConformance == other.witnessOfConformance &&
+               requirement == other.requirement;
     }
 };
 
@@ -962,8 +1008,7 @@ public:
     AnalysisResult computeSatisfaction(AnalysisRun& run);
     const Value* requireSatisfaction(
         const CheckContext& context,
-        const DeclBinding* statedConformance,
-        const Value* impliedWitness,
+        const Value* witnessOfConformance,
         const DeclBinding* requirement);
     void reportMemberThatDoesNotMatchRequirement(
         const CheckContext& context,
@@ -1014,6 +1059,13 @@ public:
         const CheckContext& context,
         const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
+    void appendEarlierConformancesOfSameBase(
+        const CheckContext& context,
+        const ConformanceOfStruct& conformance,
+        List<ConformanceOfStruct>& outConformances);
+    bool doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(
+        const CheckContext& context,
+        const ConformanceOfStruct& conformance);
     bool doesMemberSatisfyAnyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
@@ -1112,9 +1164,9 @@ public:
         GatheredWitnesses& gathered,
         Index indexOfFirstWitnessToWalk);
 
-    /// Get the proposition of the abstract witness `witness`, or null when the
-    /// proposition is not known: when it is being computed, and when it is the error
-    /// value.
+    /// Get the proposition of the witness `witness`, or null when the proposition is
+    /// not known: when it is being computed, when `getPropositionOfWitness` is
+    /// stating it by a substitution, and when it is the error value.
     ///
     const Value* findKnownPropositionOfWitness(const CheckContext& context, const Value* witness);
 
@@ -1141,10 +1193,14 @@ public:
         const Value* type,
         const WitnessSearch& search,
         List<const Value*>& outWitnesses);
-    void appendImpliedWitnessesOfStruct(
+    void appendStatedWitnessesOfStruct(const Value* type, List<const Value*>& outWitnesses);
+    Index appendStatedAndImpliedWitnessesOfStruct(
         const CheckContext& context,
         const Value* type,
         List<const Value*>& outWitnesses);
+    const Value* findFirstWitnessOfStructInPlaceOf(
+        const CheckContext& context,
+        const Value* witness);
     const Value* getWitnessOfStructFromInside(const CheckContext& context, const Value* witness);
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
@@ -1206,8 +1262,8 @@ public:
     const Scope* getScopeOfRequirementsOfWitness(const CheckContext& context, const Value* witness);
 
     /// Get the proposition that the witness `witness` proves, at the generic arguments
-    /// of `witness`. `witness` must be an abstract witness or a path to a
-    /// conformance.
+    /// of `witness`. `witness` must be a witness: an abstract witness, a path to a
+    /// conformance of a struct, or an implied witness.
     ///
     /// Returns the error value when a diagnostic has reported an error in what states
     /// the proposition: the constraint of the witness parameter, the base that states
@@ -1217,8 +1273,9 @@ public:
 
     /// Get `value` at the generic arguments of the path `path`, as
     /// `ValueTable::substituteArgumentsOfPath` gives it. A reference to a requirement
-    /// through a witness parameter that gets a conformance as its argument becomes
-    /// what `getRequirementThroughConformance` gives for the requirement.
+    /// through a witness parameter that gets a path to a conformance of a struct or
+    /// an implied witness as its argument becomes what
+    /// `getRequirementThroughConformance` gives for the requirement.
     ///
     /// This function and `substituteArgumentsOfWitness` read the facts of the
     /// analysis `Satisfaction` for the caller. A caller that must supply what a
@@ -1233,8 +1290,9 @@ public:
     /// Get what `value`, which is stated in terms of the parameters of an interface,
     /// is for `witness`, a witness of the conformance proposition `proposition`, as
     /// `ValueTable::substituteArgumentsOfWitness` gives it. A reference to a
-    /// requirement through a witness that is a conformance becomes what
-    /// `getRequirementThroughConformance` gives for the requirement.
+    /// requirement through a witness that is a path to a conformance of a struct or
+    /// an implied witness becomes what `getRequirementThroughConformance` gives for
+    /// the requirement.
     ///
     const Value* substituteArgumentsOfWitness(
         const CheckContext& context,
@@ -1242,16 +1300,20 @@ public:
         const Value* witness,
         const Value* proposition);
 
-    /// Get what the requirement of `requirement` is through `conformance`, the
-    /// witness of a conformance of a struct to the interface of the requirement: the
-    /// fact of `Satisfaction` about the conformance and the requirement, at the
+    /// Get what the requirement of `requirement` is through `witnessOfConformance`,
+    /// the witness of a conformance of a struct to the interface of the requirement:
+    /// the fact of `Satisfaction` about the conformance and the requirement, at the
     /// generic arguments of the path to a conformance that the struct states.
-    /// `conformance` is that path, or an implied witness with that path as its root.
+    /// `witnessOfConformance` is that path, or an implied witness with that path as
+    /// its root.
     ///
-    /// What the conformance requirement of a base that the struct does not state is
-    /// through `conformance` is an implied witness: the reference to the requirement
-    /// through `conformance`, unless an earlier witness of the struct proves the same
-    /// proposition.
+    /// For a conformance requirement, the result is the first witness of its
+    /// proposition at those generic arguments, as the comment "One Witness for One
+    /// Proposition" in `slang-remastered-conformances.cpp` defines it. For the
+    /// conformance requirement of a base that the struct does not state, that is an
+    /// implied witness: the reference to the requirement through
+    /// `witnessOfConformance`, or an earlier implied witness of the struct that
+    /// proves the same proposition.
     ///
     /// Returns the error value when the fact is the error value, which a diagnostic
     /// has reported. Returns the error value, after one report for the reduction,
@@ -1260,7 +1322,7 @@ public:
     ///
     const Value* getRequirementThroughConformance(
         const CheckContext& context,
-        const Value* conformance,
+        const Value* witnessOfConformance,
         const DeclBinding* requirement);
 
     /// The largest number of reductions that can be in progress at one time, each of
@@ -1279,34 +1341,44 @@ public:
     /// base of an interface that it has a witness for, when no conformance that it
     /// states proves the same proposition: an implied witness, which is the
     /// reference to the conformance requirement of the base through that witness. A
-    /// generic type parameter
-    /// has one for the interface of the constraint that it states: the reference to
-    /// the witness parameter of that constraint. An associated type through an
-    /// abstract witness has one for each conformance requirement that its declaration
-    /// states: the reference to that requirement through the same witness. A generic
-    /// type parameter and an associated type also have one for each `where` clause
-    /// about them that a generic declaration around the code states. The conforming type
-    /// of an interface has the self witness of the interface. Each of the last three
-    /// kinds of type also has a witness for each base of an interface that it has a
-    /// witness for: the reference to the conformance requirement of the base through
-    /// that witness. The search gives no other type a witness.
+    /// generic type parameter has one for the interface of the constraint that it
+    /// states: the reference to the witness parameter of that constraint. An
+    /// associated type through an abstract witness has one for each conformance
+    /// requirement that its declaration states: the reference to that requirement
+    /// through the same witness. A generic type parameter and an associated type also
+    /// have one for each `where` clause about them that a generic declaration around
+    /// the code states. The conforming type of an interface has the self witness of
+    /// the interface. Each of the last three kinds of type also has a witness for
+    /// each base of an interface that it has a witness for: the reference to the
+    /// conformance requirement of the base through that witness. The search gives no
+    /// other type a witness.
+    ///
+    /// The result is the first witness of the proposition, as the comment "One
+    /// Witness for One Proposition" in `slang-remastered-conformances.cpp` defines
+    /// it.
     ///
     /// Returns null when the conforming type of the proposition has no witness of it.
-    /// Returns the error value when the function finds no witness and a diagnostic has
-    /// reported an error that could be why:
+    /// Returns the error value when a diagnostic has reported an error that keeps the
+    /// function from giving the first witness:
     ///
-    /// - A statement that could give the conforming type the conformance has an
-    ///   error: the constraint of the generic type parameter, a `where` clause that
-    ///   could be about the type, a base of the struct or of the associated type, or
-    ///   a base of an interface that the type conforms to.
+    /// - The function finds no witness, and a statement that could give the
+    ///   conforming type the conformance has an error: the constraint of the generic
+    ///   type parameter, a `where` clause that could be about the type, a base of
+    ///   the struct or of the associated type, or a base of an interface that the
+    ///   type conforms to.
     /// - The proposition of the constraint or of a base is being computed and asks
-    ///   for this witness. The function then reports that this proposition depends
-    ///   on itself.
-    /// - A `where` clause whose subject the checker does not read could be about
-    ///   the conforming type, as `couldUnreadWhereClauseBeAboutType` says.
+    ///   for this witness: the function finds no other witness, or it finds an
+    ///   implied witness of a struct that stands after those through that base in
+    ///   the order of the witnesses. The function then reports that the proposition
+    ///   which is being computed depends on itself.
+    /// - The function finds no witness, and a `where` clause whose subject the
+    ///   checker does not read could be about the conforming type, as
+    ///   `couldUnreadWhereClauseBeAboutType` says.
     ///
     const Value* findWitness(const CheckContext& context, const Value* proposition);
-    const Value* findStatedWitness(const CheckContext& context, const Value* proposition);
+    const Value* findWitnessDisregardingUnreadWhereClauses(
+        const CheckContext& context,
+        const Value* proposition);
     const char* findUnreadStatementOfConformance(
         const CheckContext& context,
         const Value* proposition);
@@ -1335,7 +1407,7 @@ public:
     /// conform to the interface that a constraint of a generic declaration requires
     /// of it. The type is a type argument, for the constraint that a type parameter
     /// states after its name, or the type that the subject of a `where` clause names
-    /// at the type arguments.
+    /// at the generic arguments.
     ///
     void reportUnmetConstraint(
         const CheckContext& context,
@@ -1559,9 +1631,17 @@ public:
     BodyNode* createBoolConstant(const CSTNode* syntaxNode, bool value);
 
     /// Get the type that the core module declares with the name `name`, such as
-    /// `Bool`.
+    /// `Bool`. The declaration must not be generic: the reference to a generic
+    /// declaration without generic arguments is no type.
     ///
     const Value* getCoreType(const char* name);
+
+    /// Get the reference to the generic struct `Array` of the core module, without
+    /// generic arguments. An array type is that struct at an element type and an
+    /// element count, and `getArrayTypeAt` gives it.
+    ///
+    const Value* getArrayStruct();
+    const Value* getCoreDeclaration(const char* name);
 
     /// Create an object of the type `T` with its defaults, in the arena of the compile
     /// scope.
@@ -1624,14 +1704,19 @@ private:
     ///
     /// - `value` refers to no generic declaration.
     /// - The checker does not take the arguments for the declaration.
+    /// - A declared parameter of the declaration does not accept its argument, or
+    ///   the checker does not support the argument yet.
     /// - A constraint of the declaration does not hold for the arguments.
     /// - The checker cannot tell whether a constraint holds, because a statement of
     ///   conformance that it does not read yet could say that it does.
     ///
     /// Returns the error value without a report when a diagnostic has reported what
-    /// keeps the function from building the reference: `value` is the error value, an
-    /// argument has an error, or an error keeps the checker from telling whether a
-    /// constraint holds.
+    /// keeps the function from building the reference:
+    ///
+    /// - `value` is the error value.
+    /// - An argument has an error.
+    /// - The type of a value parameter of the declaration has an error.
+    /// - An error keeps the checker from telling whether a constraint holds.
     ///
     const Value* specializeStaticValue(
         const CheckContext& context,
@@ -1644,10 +1729,16 @@ private:
     ///
     /// The term of a generic argument does not say whether the argument is for a type
     /// parameter or for a value parameter: a name can denote a type or a generic
-    /// value parameter. The value of an integer literal is the constant of the
-    /// literal, and the value of any other term is the static value that the term
-    /// denotes. `checkKindsOfGenericArguments` tests the values against the
-    /// parameters of one declaration.
+    /// value parameter. Parentheses around an argument change nothing about what it
+    /// denotes. The function evaluates each argument by the form of its term:
+    ///
+    /// - The value of an integer literal is the constant of the literal.
+    /// - A literal of another type, and any other expression, is reported as not
+    ///   supported yet: nothing evaluates an expression to a constant.
+    /// - The value of any other term is the static value that the term denotes.
+    ///
+    /// `getAcceptanceOfGenericArgument` tests a value against one declared parameter
+    /// of a declaration.
     ///
     /// Returns whether every argument has a value without an error. An argument that
     /// has none has been reported.
@@ -1658,32 +1749,61 @@ private:
         List<const Value*>& outArguments);
     const Value* evaluateGenericArgument(const CheckContext& context, const CSTTerm* term);
 
-    /// Check that each of `arguments`, the values that `evaluateGenericArguments` gave
-    /// for the generic arguments of `clause`, is what the declared parameter of
-    /// `generic` at its position takes. `generic` must be a generic declaration that
-    /// takes the number of the arguments and that has no pack parameter.
+    /// Get whether `parameter` accepts `argument`, the value of a generic argument
+    /// that `evaluateGenericArgument` gave and that has no error. `parameter` must be
+    /// a type parameter or a value parameter. The function reports nothing.
     ///
-    /// A type parameter takes a proper type. A value parameter takes a *compile-time
-    /// value* of the type of the parameter: a constant of the type `Int`, or a
-    /// reference to a generic value parameter.
+    AcceptanceOfGenericArgument getAcceptanceOfGenericArgument(
+        const CheckContext& context,
+        const DeclBinding* parameter,
+        const Value* argument);
+    const Value* getTypeOfCompileTimeValue(const CheckContext& context, const Value* value);
+    void reportGenericArgumentNotAccepted(
+        const CheckContext& context,
+        const DeclBinding* parameter,
+        const Value* argument,
+        AcceptanceOfGenericArgument acceptance,
+        SourceRange range);
+
+    /// Check that `parameter` accepts `argument`, as `getAcceptanceOfGenericArgument`
+    /// says, where the source text states the argument at `range`.
     ///
-    /// Returns whether every argument is what its parameter takes. When
-    /// `shouldReport` is true, the function reports the first argument that is not,
-    /// unless a diagnostic has reported why the function cannot tell: the type of a
-    /// value parameter has an error.
+    /// Returns whether the parameter accepts the argument. The function reports an
+    /// argument that the parameter does not accept and one that the checker does not
+    /// support yet. It reports nothing when a diagnostic has reported what keeps it
+    /// from telling.
     ///
-    bool checkKindsOfGenericArguments(
+    bool checkThatParameterAcceptsGenericArgument(
+        const CheckContext& context,
+        const DeclBinding* parameter,
+        const Value* argument,
+        SourceRange range);
+
+    /// Find the first of `arguments` that the declared parameter of `generic` at its
+    /// position does not plainly accept. `arguments` are the values that
+    /// `evaluateGenericArguments` gave for the generic arguments of a term, and
+    /// `generic` must be a generic declaration that takes the number of the
+    /// arguments and that has no pack parameter. The function reports nothing.
+    ///
+    GenericArgumentNotAccepted findFirstGenericArgumentNotAccepted(
+        const CheckContext& context,
+        const DeclBinding* generic,
+        ConstArrayView<const Value*> arguments);
+
+    /// Report the generic argument `notAccepted`, which
+    /// `findFirstGenericArgumentNotAccepted` found for `generic` and `arguments`, at
+    /// the argument of `clause` that states it. `notAccepted` must name an argument.
+    ///
+    /// The function reports why the parameter does not accept the argument, or that
+    /// the checker does not support the argument yet. It reports nothing when a
+    /// diagnostic has reported what keeps the checker from telling.
+    ///
+    void reportGenericArgumentNotAccepted(
         const CheckContext& context,
         const DeclBinding* generic,
         const CSTGenericArgumentsClause* clause,
         ConstArrayView<const Value*> arguments,
-        bool shouldReport);
-    bool checkKindOfGenericArgument(
-        const CheckContext& context,
-        const DeclBinding* parameter,
-        const Value* argument,
-        SourceRange range,
-        bool shouldReport);
+        const GenericArgumentNotAccepted& notAccepted);
 
     /// Get the array type that the subscript term `term` denotes when its base
     /// denotes the static value `elementType`: the struct `Array` of the core module
@@ -1694,12 +1814,29 @@ private:
     /// handles: `elementType` is no proper type, or the term does not state exactly
     /// one element count that is a compile-time value of the type `Int`. The function
     /// has then reported why, unless `elementType` is the error value, which a
-    /// diagnostic has reported.
+    /// diagnostic has reported. It reports a mistake in the one element count that
+    /// the term states whatever `elementType` is.
     ///
     const Value* getArrayTypeOfSubscriptTerm(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
         const Value* elementType);
+
+    /// Get the array type of the subscript term `term` whose element type is
+    /// `elementType`, the static value that the base of the term denotes, and whose
+    /// element count is `elementCount`. Neither may have an error.
+    /// `rangeOfElementCount` is where a report about the element count points.
+    ///
+    /// Returns the error value, after a report for each of the two that is at fault,
+    /// when `elementType` is no proper type or `elementCount` is no compile-time
+    /// value of the type `Int`.
+    ///
+    const Value* getArrayTypeOfSubscriptTermAtElementCount(
+        const CheckContext& context,
+        const CSTSubscriptTerm* term,
+        const Value* elementType,
+        const Value* elementCount,
+        SourceRange rangeOfElementCount);
 
     /// Get the type of the arrays of `elementCount` elements of the type
     /// `elementType`. `elementType` must be a proper type without an error, and
@@ -2120,10 +2257,15 @@ private:
     ///
     List<ConformingTypeOfWhereClause> m_conformingTypesOfWhereClausesInProgress;
 
-    /// The abstract witnesses whose proposition `getPropositionOfWitness` is stating
-    /// by a substitution, innermost last.
+    /// The witnesses whose proposition `getPropositionOfWitness` is stating by a
+    /// substitution, innermost last.
     ///
     List<const Value*> m_witnessesWhosePropositionIsBeingSubstituted;
+
+    /// The witnesses of structs for which `findFirstWitnessOfStructInPlaceOf` is
+    /// looking for the first witness of the same proposition, innermost last.
+    ///
+    List<const Value*> m_witnessesWhoseFirstWitnessIsBeingFound;
 };
 
 /// The requirement reducer of a checker, which reads what a requirement is through a
@@ -2141,10 +2283,13 @@ public:
     }
 
     const Value* getRequirementThroughConformance(
-        const Value* conformance,
+        const Value* witnessOfConformance,
         const DeclBinding* requirement) override
     {
-        return m_checker.getRequirementThroughConformance(m_context, conformance, requirement);
+        return m_checker.getRequirementThroughConformance(
+            m_context,
+            witnessOfConformance,
+            requirement);
     }
 
     const Value* findWitnessInPlaceOfConformanceRequirement(
@@ -2231,6 +2376,10 @@ const Scope* getMemberScopeOfContainer(const Value* value);
 /// Is `value` a reference to an interface?
 ///
 bool isReferenceToInterface(const Value* value);
+
+/// Is `type` the type of the values of an enum?
+///
+bool isEnumType(const Value* type);
 
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a

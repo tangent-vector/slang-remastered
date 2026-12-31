@@ -188,16 +188,14 @@ bool isMemberOfInterfaceCalledOnInstance(const DeclBinding* binding)
     return getInstanceSourceOfCallable(binding) == InstanceSource::Receiver;
 }
 
-/// Is `type` the type of the values of an enum?
-///
+} // namespace
+
 bool isEnumType(const Value* type)
 {
     if (!isValueOfClass(type, ValueClass::Path))
         return false;
     return getLeafContent(getBindingOfPath(type))->contentClass == DeclContentClass::Enum;
 }
-
-} // namespace
 
 const CSTTypeAscriptionClause* getTypeAscriptionOfVariable(const CSTNode* declaration)
 {
@@ -1041,8 +1039,10 @@ BodyNode* Checker::checkValueOfCaseLabel(
     // expression to a constant yet, so we take the expressions that are constants as
     // they stand: a literal of the type `Int`, and a case of an enum.
     //
-    const bool isConstant = valueNode->nodeClass == BodyNodeClass::ValueExpr && !valueNode->isPlace;
-    if (!isConstant)
+    // A reference to a generic value parameter is no constant: its value differs from
+    // one use of the generic declaration to the next.
+    //
+    if (!isConstantExpr(valueNode))
     {
         diagnoseNotSupportedYet(
             context,

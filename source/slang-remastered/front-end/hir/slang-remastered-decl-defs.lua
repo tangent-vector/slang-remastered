@@ -174,13 +174,13 @@ local definitions = {
 --
 -- `Signature` computes the type of what a declaration declares: the function type of a
 -- callable, the type of a variable or of a property, the type that a type alias names,
--- the type of an enum case, and the type of the elements of a subscript. A declaration
--- states most of these types. A variable that states none has the type of its initial
--- value, and an enum case has the type of its enum. The fact about a witness parameter
--- is the proposition that a witness for the parameter proves, which is the classifier
--- of such a witness. The fact about a conformance requirement is the proposition that
--- its base states, which is the classifier of a witness that satisfies the
--- requirement.
+-- the type of an enum case, the type of the elements of a subscript, and the type of
+-- a generic value parameter. A declaration states most of these types. A variable
+-- that states none has the type of its initial value, and an enum case has the type
+-- of its enum. The fact about a witness parameter is the proposition that a witness
+-- for the parameter proves, which is the classifier of such a witness. The fact about
+-- a conformance requirement is the proposition that its base states, which is the
+-- classifier of a witness that satisfies the requirement.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,
@@ -198,8 +198,10 @@ local definitions = {
 -- one analysis with several facts about a declaration: one for each requirement of
 -- the interface, and one for each requirement of the interface of each implied
 -- conformance that the conformance leads to, which `hir.md` describes. The
--- requirements are those of the interface in the fact of `ConformanceTarget`, so
--- `ConformanceTarget` stands before `Satisfaction` in the list.
+-- requirements of the first kind are those of the interface in the fact of
+-- `ConformanceTarget`, so `ConformanceTarget` stands before `Satisfaction` in the
+-- list. The interface of an implied conformance is the one in the fact of `Signature`
+-- about a conformance requirement, and `Signature` stands before both.
 --
 local analyses = {
     { name = "Signature" },

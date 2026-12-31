@@ -233,7 +233,7 @@ void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduc
     //
     appendDescriptionOfSatisfier(builder, reduction.requirement);
     builder << " for a conformance of '";
-    appendValue(builder, getBaseOfPath(getPathToStatedConformance(reduction.conformance)));
+    appendValue(builder, getBaseOfPath(getPathToStatedConformance(reduction.witnessOfConformance)));
     builder << "'";
 }
 

@@ -126,6 +126,25 @@ bool doValuesHaveSameHead(const Value* first, const Value* second)
     return first->payload.text == second->payload.text;
 }
 
+bool hasFormOfArrayType(const Value* type)
+{
+    if (!isValueOfClass(type, ValueClass::SpecializedValue))
+        return false;
+    return getArgumentsOfSpecializedValue(type).getCount() == 2;
+}
+
+const Value* getElementTypeOfArrayType(const Value* arrayType)
+{
+    SLANG_ASSERT(hasFormOfArrayType(arrayType));
+    return getArgumentsOfSpecializedValue(arrayType)[0];
+}
+
+const Value* getElementCountOfArrayType(const Value* arrayType)
+{
+    SLANG_ASSERT(hasFormOfArrayType(arrayType));
+    return getArgumentsOfSpecializedValue(arrayType)[1];
+}
+
 bool doesTypeHaveError(const Value* type)
 {
     if (isValueOfClass(type, ValueClass::ErrorValue))
@@ -692,9 +711,10 @@ const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBin
     SLANG_ASSERT(isWitness(witness));
     SLANG_ASSERT(requirement->scope->owner->contentClass == DeclContentClass::Interface);
 
-    // A struct provides a declaration or a type for every requirement but the
-    // conformance requirement of a base that it does not state, so only an implied
-    // witness is a reference through a witness that is not abstract.
+    // A requirement through a witness that is not abstract is replaced by what the
+    // struct provides for it. The one reference that stays is an implied witness,
+    // which is what the struct provides for the conformance requirement of a base of
+    // an interface that it does not state.
     //
     if (!isAbstractWitness(witness))
     {
@@ -846,16 +866,17 @@ const Value* ValueTable::substituteInOperands(
             return getStaticMemberRef(base, getBindingOfPath(value));
         }
 
-    // When the substitution leaves the witness of a `DynamicMemberRef` abstract, the
-    // result is the reference to the requirement through the new witness. When the
-    // new witness is a conformance of a struct or an implied witness, the result is
-    // what the struct provides for the requirement, which a fact of `Satisfaction`
-    // states and the reducer reads. The witness of an implied witness is such a
-    // witness before the substitution already, and the reducer then gives the
-    // implied witness through the new witness. The substitution of the witness
-    // can itself ask the reducer, for a conformance requirement through a conformance,
-    // and it gives the error value when the struct provides nothing for that
-    // requirement, which a diagnostic has reported.
+    // When the substitution leaves the witness that a `DynamicMemberRef` goes
+    // through abstract, the result is the reference to the requirement through the
+    // new witness. When the new witness is a path to a conformance of a struct or an
+    // implied witness, the result is what the struct provides for the requirement,
+    // which a fact of `Satisfaction` states and the reducer reads. An implied
+    // witness goes through such a witness before the substitution already, and the
+    // reducer then gives a witness of the same proposition at the new generic
+    // arguments. The substitution of the witness can itself ask the reducer, for a
+    // conformance requirement through a conformance, and it gives the error value
+    // when the struct provides nothing for that requirement, which a diagnostic has
+    // reported.
     //
     case ValueClass::DynamicMemberRef:
         {

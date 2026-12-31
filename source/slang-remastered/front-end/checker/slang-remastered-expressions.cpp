@@ -515,6 +515,22 @@ BodyNode* Checker::createBoolConstant(const CSTNode* syntaxNode, bool value)
 
 const Value* Checker::getCoreType(const char* name)
 {
+    const Value* reference = getCoreDeclaration(name);
+    SLANG_ASSERT(getContentOfPath(reference)->contentClass != DeclContentClass::Generic);
+    return reference;
+}
+
+const Value* Checker::getArrayStruct()
+{
+    return getCoreDeclaration("Array");
+}
+
+/// Get the reference to the declaration that the core module declares with the name
+/// `name`, without generic arguments. The core module must declare exactly one
+/// declaration with the name.
+///
+const Value* Checker::getCoreDeclaration(const char* name)
+{
     // The core module is the module that the compile scope holds as such, or the
     // module that the checker checks, while the checker checks the core module itself.
     //
@@ -707,11 +723,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     {
         if (thisType == m_values.getErrorValue())
             return makeErrorTerm(term);
-        PreparedTerm prepared;
-        prepared.kind = PreparedTerm::Kind::StaticValue;
-        prepared.syntax = term;
-        prepared.value = thisType;
-        return prepared;
+        return makeStaticValueTerm(term, thisType);
     }
 
     // A name alone can find functions that are called on an instance, in the body of a
@@ -827,22 +839,30 @@ PreparedTerm Checker::applyGenericArguments(
 }
 
 /// Get the overload set that `term` names: the functions of `overloadSet` that take the
-/// generic arguments of `clause` and whose constraints hold for them, each at those
-/// arguments.
+/// number of the generic arguments of `clause`, whose declared parameters accept those
+/// arguments, and whose constraints hold for them, each at those arguments.
 ///
 /// Returns an error term, after a report, in the following cases:
 ///
 /// - No function of the set takes the number of the arguments.
 /// - The checker does not take the arguments for a function of the set that takes
 ///   their number.
-/// - Each function that takes the arguments has a constraint that does not hold for
-///   them.
+/// - Each function that takes the number of the arguments has a declared parameter
+///   that does not accept its argument. The report is about the first such function.
+/// - The checker does not support an argument yet that the language lets a declared
+///   parameter of a function accept.
+/// - Each function whose declared parameters accept the arguments has a constraint
+///   that does not hold for them.
 /// - The checker cannot tell whether a constraint of a function holds, because a
 ///   statement of conformance that it does not read yet could say that it does.
 ///
 /// Returns an error term without a report when a diagnostic has reported what keeps
-/// the function from building the set: an argument has an error, or an error keeps the
-/// checker from telling whether a constraint of a function holds.
+/// the function from building the set:
+///
+/// - An argument has an error.
+/// - The type of a value parameter of a function has an error, so that the checker
+///   cannot tell whether the parameter accepts its argument.
+/// - An error keeps the checker from telling whether a constraint of a function holds.
 ///
 PreparedTerm Checker::specializeOverloadSet(
     const CheckContext& context,
@@ -908,30 +928,58 @@ PreparedTerm Checker::specializeOverloadSet(
     const ConstArrayView<const Value*> argumentsOfClause =
         makeConstArrayView(arguments.getBuffer(), arguments.getCount());
 
-    // A function whose parameters do not take the arguments, as a type parameter
-    // takes no value, is no candidate of the term either. With no candidate left, we
-    // report what the first function does not take, which stands for the others.
+    // A function with a declared parameter that does not accept its argument, as a
+    // type parameter accepts no value, is no candidate of the term either. A function
+    // of which we cannot tell whether its declared parameters accept the arguments
+    // could be the one that the language chooses, so we refuse the term: for an
+    // argument that we do not support yet, with that report, and for a parameter
+    // whose type has an error, without a report of our own.
     //
-    List<const Value*> candidatesThatTakeArguments;
+    List<const Value*> candidatesThatAcceptArguments;
+    const DeclBinding* firstGenericThatDoesNotAccept = nullptr;
+    GenericArgumentNotAccepted notAcceptedByFirstGeneric;
     for (const Value* candidate : candidatesThatFit)
     {
-        const bool doesCandidateTakeArguments = checkKindsOfGenericArguments(
-            context,
-            getBindingOfPath(candidate),
-            clause,
-            argumentsOfClause,
-            false);
-        if (doesCandidateTakeArguments)
-            candidatesThatTakeArguments.add(candidate);
+        const DeclBinding* generic = getBindingOfPath(candidate);
+        const GenericArgumentNotAccepted notAccepted =
+            findFirstGenericArgumentNotAccepted(context, generic, argumentsOfClause);
+        switch (notAccepted.acceptance)
+        {
+        case AcceptanceOfGenericArgument::Accepted:
+            candidatesThatAcceptArguments.add(candidate);
+            break;
+
+        case AcceptanceOfGenericArgument::NotAccepted:
+            if (!firstGenericThatDoesNotAccept)
+            {
+                firstGenericThatDoesNotAccept = generic;
+                notAcceptedByFirstGeneric = notAccepted;
+            }
+            break;
+
+        case AcceptanceOfGenericArgument::NotSupported:
+        case AcceptanceOfGenericArgument::BlockedByError:
+            reportGenericArgumentNotAccepted(
+                context,
+                generic,
+                clause,
+                argumentsOfClause,
+                notAccepted);
+            return makeErrorTerm(term);
+        }
     }
-    if (candidatesThatTakeArguments.getCount() == 0)
+
+    // With no candidate left, we report the argument that the first function does not
+    // accept, which stands for those of the other functions.
+    //
+    if (candidatesThatAcceptArguments.getCount() == 0)
     {
-        checkKindsOfGenericArguments(
+        reportGenericArgumentNotAccepted(
             context,
-            getBindingOfPath(candidatesThatFit[0]),
+            firstGenericThatDoesNotAccept,
             clause,
             argumentsOfClause,
-            true);
+            notAcceptedByFirstGeneric);
         return makeErrorTerm(term);
     }
 
@@ -943,7 +991,7 @@ PreparedTerm Checker::specializeOverloadSet(
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
     UnmetConstraint firstUnmetConstraint;
-    for (const Value* candidate : candidatesThatTakeArguments)
+    for (const Value* candidate : candidatesThatAcceptArguments)
     {
         const SpecializationOfGeneric specialization =
             specializeGenericAtArguments(context, candidate, argumentsOfClause);
@@ -1027,12 +1075,16 @@ PreparedTerm Checker::prepareReferenceToBinding(
         return makeValueTerm(term, expr);
     }
 
-    // A generic value parameter stands for the value that a use of its declaration
-    // states as the generic argument, and a reference to the parameter denotes that
-    // value. A parameter has a direct reference.
+    // A generic value parameter stands for the value that a use of the generic
+    // declaration which declares it states as the generic argument, and a reference
+    // to the parameter denotes that value. A generic parameter stands in the
+    // parameter scope of its generic declaration, which no member of a module or of a
+    // type is looked up in, so only a name alone finds it, and its reference is the
+    // one from inside the declaration.
     //
     if (leafClass == DeclContentClass::GenericValueParam)
     {
+        SLANG_ASSERT(!container);
         const Value* reference = getReferenceFromInside(context, binding);
         BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
         expr->value = reference;
@@ -1064,11 +1116,7 @@ PreparedTerm Checker::prepareReferenceToBinding(
     const Value* reference = getReferenceThroughContainerOrFromInside(context, binding, container);
     if (reference == m_values.getErrorValue())
         return makeErrorTerm(term);
-    PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::StaticValue;
-    prepared.syntax = term;
-    prepared.value = reference;
-    return prepared;
+    return makeStaticValueTerm(term, reference);
 }
 
 /// Prepare `term` as a use of the variable of `binding`. `container` is the reference
@@ -1670,11 +1718,10 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
         checkTerm(context, prepareTerm(context, positional->value), getCoreType("Int"));
 
     // An element of an array is a part of the array: a place when the array is a
-    // place, and a value otherwise. Its type is the first generic argument of the
-    // array type.
+    // place, and a value otherwise. Its type is the element type of the array type.
     //
     BodyNode* expr = createNode(BodyNodeClass::Element, term);
-    expr->type = getArgumentsOfSpecializedValue(base.type)[0];
+    expr->type = getElementTypeOfArrayType(base.type);
     expr->isPlace = base.kind == PreparedTerm::Kind::Place;
     List<const BodyNode*> children;
     children.add(base.expr);
@@ -1735,8 +1782,8 @@ PreparedTerm Checker::prepareCallTerm(
 
             // A call of an array type creates an array from the values of its
             // elements. The struct `Array` declares no constructor for that, because
-            // no declaration can take as many parameters as its generic argument
-            // states.
+            // no constructor can declare a number of parameters that depends on the
+            // value parameter of the struct.
             //
             if (isArrayType(callee.value))
                 return prepareCallOfArrayType(context, term, callee.value, arguments, tryTerm);
@@ -1783,6 +1830,10 @@ PreparedTerm Checker::prepareCallTerm(
 
 /// Prepare `callee`, the callee term of a call that states `argumentCount` arguments.
 ///
+/// The callee `T[]`, an array type that states no element count, is the type of the
+/// arrays of `argumentCount` elements of the type `T`. The function prepares every
+/// other callee as `prepareTerm` does, which does not use `argumentCount`.
+///
 PreparedTerm Checker::prepareCalleeOfCall(
     const CheckContext& context,
     const CSTTerm* callee,
@@ -1802,21 +1853,20 @@ PreparedTerm Checker::prepareCalleeOfCall(
     if (base.kind != PreparedTerm::Kind::StaticValue)
         return prepareSubscriptTermWithBase(context, subscript, base);
 
-    // The element type is the generic argument of the type parameter of the struct
-    // `Array`, which takes a proper type.
+    // The number of the arguments is the element count, and the base is the element
+    // type, which the array type accepts as it does where the term states a count.
+    // The count is a constant of the type `Int`, so no report is about it.
     //
-    const DeclBinding* arrayStruct = getBindingOfPath(getCoreType("Array"));
-    const DeclBinding* typeParameter = getDeclaredParamsOfGeneric(arrayStruct->content)[0];
-    const bool isElementTypeProper = checkKindOfGenericArgument(
-        context,
-        typeParameter,
-        base.value,
-        getRangeOfNode(*context.tree, subscript->base),
-        true);
-    if (!isElementTypeProper)
-        return makeErrorTerm(callee);
     const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
-    return makeStaticValueTerm(callee, getArrayTypeAt(context, base.value, elementCount));
+    const Value* arrayType = getArrayTypeOfSubscriptTermAtElementCount(
+        context,
+        subscript,
+        base.value,
+        elementCount,
+        getRangeOfNode(*context.tree, subscript));
+    if (isValueOfClass(arrayType, ValueClass::ErrorValue))
+        return makeErrorTerm(callee);
+    return makeStaticValueTerm(callee, arrayType);
 }
 
 /// Prepare the call `term` whose callee is the array type `arrayType`: an array whose
@@ -1830,15 +1880,14 @@ PreparedTerm Checker::prepareCallOfArrayType(
     const List<PreparedTerm>& arguments,
     const CSTTryTerm* tryTerm)
 {
-    // The call states the value of each element, so the element count must be a
-    // constant that we can compare with the number of the arguments. Inside a generic
-    // declaration, the element count can be a value parameter, and the language
-    // would then need a way to state the elements that we do not have.
+    // The call states the value of each element, so we compare the number of its
+    // arguments with the element count, which must then be a constant. Inside a
+    // generic declaration, the element count can be a value parameter, whose value
+    // differs from one use of the declaration to the next, and we have nothing that
+    // could compare the number of the arguments with such a count.
     //
-    const ConstArrayView<const Value*> argumentsOfArrayType =
-        getArgumentsOfSpecializedValue(arrayType);
-    const Value* elementType = argumentsOfArrayType[0];
-    const Value* elementCount = argumentsOfArrayType[1];
+    const Value* elementType = getElementTypeOfArrayType(arrayType);
+    const Value* elementCount = getElementCountOfArrayType(arrayType);
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (!isValueOfClass(elementCount, ValueClass::IntValue))
     {

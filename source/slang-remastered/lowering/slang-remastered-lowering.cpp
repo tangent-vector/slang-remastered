@@ -600,7 +600,8 @@ private:
                 break;
 
             // The IR parameter of a value parameter has the type that the parameter
-            // states, which the checker lets name no generic parameter.
+            // states. The checker accepts only `Int` as that type, so the type
+            // mentions no generic parameter and needs no generic environment.
             //
             case DeclContentClass::GenericValueParam:
                 typeOfParam = lowerType(
@@ -842,6 +843,8 @@ private:
                 break;
 
             default:
+                SLANG_ASSERT(
+                    parameters[i]->content->contentClass == DeclContentClass::GenericTypeParam);
                 outArguments.add(lowerType(genericEnvironment, arguments[i]));
                 break;
             }
@@ -1097,10 +1100,10 @@ private:
         // is then stated in terms of the parameters of the interface of that
         // requirement, and the other witness gives those parameters their arguments.
         //
-        // The witness of an implied witness can also be a conformance that a struct
-        // states. Its proposition is stated in terms of the generic parameters that
-        // the struct can name, and the path to the conformance gives those their
-        // arguments.
+        // The witness that an implied witness goes through can also be a path to a
+        // conformance that a struct states. Its proposition is stated in terms of the
+        // generic parameters that the struct can name, and the path to the
+        // conformance gives those their arguments.
         //
         const Value* witness = getBaseOfPath(reference);
         const DeclBinding* bindingOfWitness = getBindingOfPath(witness);
@@ -1527,7 +1530,9 @@ private:
         IRInst* instOfConformance =
             recordInstUnlessGenericIsRecorded(binding, generics, witnessTable);
 
-        addEntriesOfWitnessTable(binding, generics, nullptr, witnessTable);
+        ConformanceKey statedConformance;
+        statedConformance.statedConformance = binding;
+        addEntriesOfWitnessTable(statedConformance, generics, witnessTable);
         endGenerics(generics, witnessTable, proposition);
         return instOfConformance;
     }
@@ -1536,16 +1541,14 @@ private:
     /// of the interface of a conformance of a struct, which pairs the key of the
     /// requirement with what the struct provides for it.
     ///
-    /// `conformance` is the binding of a conformance that the struct states, and
-    /// `generics` holds its IR generics. The table is the one of that conformance when
-    /// `impliedWitness` is null. Otherwise it is the one of the implied conformance of
-    /// `impliedWitness`, an implied witness that a fact about the conformance
-    /// introduces.
+    /// `conformance` names the conformance whose table `witnessTable` is: a
+    /// conformance that the struct states, or an implied conformance whose implied
+    /// witness a fact about such a conformance introduces. `generics` holds the IR
+    /// generics of the conformance that the struct states.
     ///
     void addEntriesOfWitnessTable(
-        const DeclBinding* conformance,
+        const ConformanceKey& conformance,
         GenericsOfDeclaration& generics,
-        const Value* impliedWitness,
         Slang::IRWitnessTable* witnessTable)
     {
         // The IR holds one witness table for an interface type and a conforming type.
@@ -1562,11 +1565,7 @@ private:
         // struct can name.
         //
         List<AnalysisKey> keysOfSatisfaction;
-        appendKeysOfFactsOfSatisfaction(
-            m_compileScope.analyses,
-            conformance,
-            impliedWitness,
-            keysOfSatisfaction);
+        appendKeysOfFactsAboutConformance(m_compileScope.analyses, conformance, keysOfSatisfaction);
         for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
         {
             // A fact that introduces an implied witness is about a base that the
@@ -1580,10 +1579,12 @@ private:
             IRInst* valueOfEntry = nullptr;
             if (introducedWitness)
             {
+                ConformanceKey impliedConformance;
+                impliedConformance.statedConformance = conformance.statedConformance;
+                impliedConformance.impliedWitness = introducedWitness;
                 valueOfEntry = createWitnessTableOfImpliedConformance(
-                    conformance,
+                    impliedConformance,
                     generics,
-                    introducedWitness,
                     witnessTable);
             }
             else
@@ -1597,24 +1598,26 @@ private:
         }
     }
 
-    /// Create the witness table of the implied conformance of `impliedWitness`, with
+    /// Create the witness table of the implied conformance `impliedConformance`, with
     /// its entries, and return it.
     ///
-    /// `impliedWitness` is an implied witness that a fact about the conformance of
-    /// `conformance` introduces, and `generics` holds the IR generics of that
-    /// conformance. `tableOfImplyingConformance` is the witness table of the
-    /// conformance that implies the implied one, which holds the new table for the
-    /// key of the base. The new table lies in the same generics, so that it can name
-    /// the generic parameters of the struct, and nothing but
-    /// `tableOfImplyingConformance` refers to it: a use of the implied witness looks
-    /// the table up there, as `lowerWitness` describes.
+    /// `generics` holds the IR generics of the conformance that the struct states at
+    /// the root of the implied witness. `tableOfImplyingConformance` is the witness
+    /// table of the conformance whose fact introduces the implied witness. The
+    /// function places the new table before that table, inside the same generics, so
+    /// that the new table can name the generic parameters of the struct. The caller
+    /// adds the entry of `tableOfImplyingConformance` that refers to the new table,
+    /// and nothing else refers to it: a use of the implied witness looks the table up
+    /// in `tableOfImplyingConformance`, as `lowerWitness` describes.
     ///
     IRInst* createWitnessTableOfImpliedConformance(
-        const DeclBinding* conformance,
+        const ConformanceKey& impliedConformance,
         GenericsOfDeclaration& generics,
-        const Value* impliedWitness,
         Slang::IRWitnessTable* tableOfImplyingConformance)
     {
+        const Value* impliedWitness = impliedConformance.impliedWitness;
+        SLANG_ASSERT(impliedWitness);
+
         // The proposition of an implied witness is the proposition of its conformance
         // requirement, which is stated in terms of the parameters of the interface of
         // the requirement. The witness that the implied witness goes through gives
@@ -1633,13 +1636,13 @@ private:
 
         // The IR asks that an instruction of the block of a generic stand before an
         // instruction of that block whose entry refers to it, so the new table goes
-        // directly before the table that holds it.
+        // before the table that holds it.
         //
         IRBuilder builderBeforeImplyingTable = generics.builder;
         builderBeforeImplyingTable.setInsertBefore(tableOfImplyingConformance);
         Slang::IRWitnessTable* witnessTable =
             builderBeforeImplyingTable.createWitnessTable(interfaceType, conformingType);
-        addEntriesOfWitnessTable(conformance, generics, impliedWitness, witnessTable);
+        addEntriesOfWitnessTable(impliedConformance, generics, witnessTable);
         return witnessTable;
     }
 
@@ -1935,15 +1938,15 @@ private:
             contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
 
-        // The IR has a type of its own for arrays, which states the type of the
-        // elements and the element count: the two generic arguments of the struct
-        // `Array` of the core module.
+        // The IR has a type of its own for arrays, which states the element type and
+        // the element count: the two generic arguments of the struct `Array` of the
+        // core module.
         //
         if (isArrayType(path))
         {
-            const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(path);
-            IRType* elementType = lowerType(genericEnvironment, arguments[0]);
-            IRInst* elementCount = lowerCompileTimeValue(genericEnvironment, arguments[1]);
+            IRType* elementType = lowerType(genericEnvironment, getElementTypeOfArrayType(path));
+            IRInst* elementCount =
+                lowerCompileTimeValue(genericEnvironment, getElementCountOfArrayType(path));
             return m_builder.getArrayTypeBase(Slang::kIROp_ArrayType, elementType, elementCount);
         }
 

@@ -38,17 +38,16 @@
 // checker takes the arguments for the declaration. The reference also states a
 // witness for each constraint of the declaration, which `specializeGenericAtArguments`
 // finds, and the term has an error when a constraint does not hold for the arguments.
+// Code inside a generic declaration reaches the declaration at its own generic
+// parameters, without stating arguments: `getSelfReference` builds that reference, so
+// a member `x` of `struct Box<T>` is `Box<T>.x` for the code of the struct. Other code
+// reaches the member as `Box<Int>.x`, and `getTypeOfReference` gives its type there:
+// the type of `x` with `Int` substituted for `T`.
 //
 // The type `T[N]`, of the arrays of `N` elements of the type `T`, is the struct
 // `Array` of the core module at the generic arguments `T` and `N`.
 // `getArrayTypeOfSubscriptTerm` builds that reference from a subscript term whose
 // base denotes a static value, for a type term and for an expression alike.
-// Code inside a generic declaration
-// reaches the declaration at its own generic parameters, without stating arguments:
-// `getSelfReference` builds that reference, so a member `x` of `struct Box<T>` is
-// `Box<T>.x` for the code of the struct. Other code reaches the member as
-// `Box<Int>.x`, and `getTypeOfReference` gives its type there: the type of `x` with
-// `Int` substituted for `T`.
 //
 // A generic type parameter has the requirements of the interface of each of its
 // constraints as its members: the constraint that it states after its name, and each
@@ -291,8 +290,8 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
     const ConstArrayView<const DeclBinding*> parameters =
         getDeclaredParamsOfGeneric(generic->content);
 
-    // A pack parameter takes any number of arguments, so a declaration that has one
-    // takes every count that leaves an argument for each of its other parameters that
+    // A pack parameter can have any number of arguments, so a declaration that has one
+    // allows every count that leaves an argument for each of its other parameters that
     // needs one. We do not work out which of those arguments stands for a default
     // value: the checker takes no arguments for such a declaration yet.
     //
@@ -823,22 +822,25 @@ const Value* Checker::specializeStaticValue(
     List<const Value*> arguments;
     if (!evaluateGenericArguments(context, clause, arguments))
         return m_values.getErrorValue();
-    const bool isEveryArgumentWhatItsParameterTakes = checkKindsOfGenericArguments(
-        context,
-        generic,
-        clause,
-        makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
-        true);
-    if (!isEveryArgumentWhatItsParameterTakes)
+    const ConstArrayView<const Value*> argumentsOfClause =
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount());
+
+    // Each declared parameter must accept its argument. A diagnostic has reported
+    // what keeps us from telling whether a parameter does.
+    //
+    const GenericArgumentNotAccepted notAccepted =
+        findFirstGenericArgumentNotAccepted(context, generic, argumentsOfClause);
+    if (notAccepted.index != -1)
+    {
+        reportGenericArgumentNotAccepted(context, generic, clause, argumentsOfClause, notAccepted);
         return m_values.getErrorValue();
+    }
 
     // The reference also states a witness for each constraint of the declaration,
     // which the source text does not write.
     //
-    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
-        context,
-        value,
-        makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+    const SpecializationOfGeneric specialization =
+        specializeGenericAtArguments(context, value, argumentsOfClause);
     switch (specialization.kind)
     {
     case SpecializationOfGeneric::Kind::Specialized:
@@ -882,9 +884,15 @@ bool Checker::evaluateGenericArguments(
 ///
 const Value* Checker::evaluateGenericArgument(const CheckContext& context, const CSTTerm* term)
 {
-    // A literal denotes no static value: it is an expression, whose value is a
-    // constant. The only constant that a generic parameter takes yet is an `Int`.
+    // Parentheses around an argument change nothing about what the argument denotes.
     //
+    while (auto parenthesized = as<CSTParenthesizedTerm>(term))
+        term = parenthesized->term;
+
+    // A literal denotes no static value: it is an expression, whose value is a
+    // constant. The only constant that a generic parameter accepts yet is an `Int`.
+    //
+    const SourceRange range = getRangeOfNode(*context.tree, term);
     if (auto literal = as<CSTLiteralTerm>(term))
     {
         const PreparedTerm prepared = prepareLiteralTerm(context, literal);
@@ -895,7 +903,22 @@ const Value* Checker::evaluateGenericArgument(const CheckContext& context, const
         diagnoseNotSupportedYet(
             context,
             "a generic argument that is a literal of another type than 'Int'",
-            getRangeOfNode(*context.tree, term));
+            range);
+        return m_values.getErrorValue();
+    }
+
+    // The language lets any other expression be the argument of a value parameter
+    // when its value is known without running the program, as the value of `N + 1`
+    // is. Nothing evaluates an expression to a constant yet. We report such a term
+    // here: `evaluateStaticTerm` would report that it expected a type, which is not
+    // what a value parameter expects.
+    //
+    if (isExpressionTerm(term))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a generic argument that is an expression other than an integer literal",
+            range);
         return m_values.getErrorValue();
     }
 
@@ -905,8 +928,9 @@ const Value* Checker::evaluateGenericArgument(const CheckContext& context, const
     return evaluateStaticTerm(context, term);
 }
 
-/// Is `value` a compile-time value: a constant of the type `Int`, or a reference to
-/// a generic value parameter?
+/// Is `value` a *compile-time value*, as the documentation of
+/// `AcceptanceOfGenericArgument` defines it: a constant of the type `Int`, or a
+/// reference to a generic value parameter?
 ///
 static bool isCompileTimeValue(const Value* value)
 {
@@ -917,111 +941,197 @@ static bool isCompileTimeValue(const Value* value)
     return getContentOfPath(value)->contentClass == DeclContentClass::GenericValueParam;
 }
 
-bool Checker::checkKindsOfGenericArguments(
-    const CheckContext& context,
-    const DeclBinding* generic,
-    const CSTGenericArgumentsClause* clause,
-    ConstArrayView<const Value*> arguments,
-    bool shouldReport)
+/// Is `value` a reference to a compile-time constant, which a `@Compile let`
+/// declares?
+///
+static bool isReferenceToCompileTimeConstant(const Value* value)
 {
-    const ConstArrayView<const DeclBinding*> parameters =
-        getDeclaredParamsOfGeneric(generic->content);
-    SLANG_ASSERT(arguments.getCount() <= parameters.getCount());
-    for (Index i = 0; i < arguments.getCount(); i++)
-    {
-        const bool doesParameterTakeArgument = checkKindOfGenericArgument(
-            context,
-            parameters[i],
-            arguments[i],
-            getRangeOfNode(*context.tree, clause->arguments[i]),
-            shouldReport);
-        if (!doesParameterTakeArgument)
-            return false;
-    }
-    return true;
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    return getContentOfPath(value)->contentClass == DeclContentClass::CompileTimeConstant;
 }
 
-/// Check that `argument`, the value of a generic argument that the source text states
-/// at `range`, is what `parameter` takes, as `checkKindsOfGenericArguments` describes
-/// it. `parameter` must be a type parameter or a value parameter.
-///
-/// Returns whether the parameter takes the argument. When `shouldReport` is true, the
-/// function reports an argument that the parameter does not take, unless the type of
-/// a value parameter has an error.
-///
-bool Checker::checkKindOfGenericArgument(
+AcceptanceOfGenericArgument Checker::getAcceptanceOfGenericArgument(
     const CheckContext& context,
     const DeclBinding* parameter,
-    const Value* argument,
-    SourceRange range,
-    bool shouldReport)
+    const Value* argument)
 {
-    // A type parameter takes a type that a variable can have.
+    // A type parameter accepts a type that a variable can have.
     //
     if (parameter->content->contentClass == DeclContentClass::GenericTypeParam)
     {
         if (isProperType(argument))
-            return true;
-        if (shouldReport)
-        {
-            StringBuilder whatWeGot;
-            appendDescriptionOfValue(whatWeGot, argument);
-            diagnose(
-                context,
-                Diagnostics::ExpectedAType{.whatWeGot = whatWeGot.produceString(), .expr = range});
-        }
-        return false;
+            return AcceptanceOfGenericArgument::Accepted;
+        return AcceptanceOfGenericArgument::NotAccepted;
     }
 
-    // A value parameter takes a compile-time value of its type. A diagnostic has
+    // A value parameter accepts a compile-time value of its type. A diagnostic has
     // reported a parameter whose type has an error, and we cannot tell whether such a
-    // parameter takes the argument.
+    // parameter accepts the argument.
     //
     SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericValueParam);
     const Value* typeOfParameter = requireFact(context.run, Analysis::Signature, parameter).value;
     if (isValueOfClass(typeOfParameter, ValueClass::ErrorValue))
-        return false;
+        return AcceptanceOfGenericArgument::BlockedByError;
     if (!isCompileTimeValue(argument))
     {
-        if (shouldReport)
-        {
-            StringBuilder whatWeGot;
-            appendDescriptionOfValue(whatWeGot, argument);
-            diagnose(
-                context,
-                Diagnostics::ExpectedAValue{
-                    .whatWeGot = whatWeGot.produceString(),
-                    .location = range});
-        }
-        return false;
+        // The language also lets a compile-time constant be the argument. Its value
+        // is its initial value, which nothing evaluates to a constant yet.
+        //
+        if (isReferenceToCompileTimeConstant(argument))
+            return AcceptanceOfGenericArgument::NotSupported;
+        return AcceptanceOfGenericArgument::NotAccepted;
     }
 
+    // A diagnostic has reported an argument whose type has an error, which is a
+    // reference to a value parameter whose type has one.
+    //
+    const Value* typeOfArgument = getTypeOfCompileTimeValue(context, argument);
+    if (isValueOfClass(typeOfArgument, ValueClass::ErrorValue))
+        return AcceptanceOfGenericArgument::BlockedByError;
+
+    // The type of the parameter is stated in terms of the generic parameters of its
+    // declaration, and the type of the argument in terms of the code that states the
+    // argument. We can compare the two as they are only because
+    // `getTypeOfGenericValueParam` gives no type but `Int`, which names no generic
+    // parameter. A value parameter of a type that names one would need that type at
+    // the generic arguments before it.
+    //
+    if (typeOfArgument == typeOfParameter)
+        return AcceptanceOfGenericArgument::Accepted;
+    return AcceptanceOfGenericArgument::NotAccepted;
+}
+
+/// Get the type of `value`, a compile-time value.
+///
+const Value* Checker::getTypeOfCompileTimeValue(const CheckContext& context, const Value* value)
+{
     // The type of a constant is its classifier, and the type of a reference to a
     // value parameter is the type that the parameter states.
     //
-    const Value* typeOfArgument = nullptr;
-    if (isValueOfClass(argument, ValueClass::IntValue))
-        typeOfArgument = getStoredClassifier(argument);
-    else
-        typeOfArgument = getTypeOfReference(context, argument);
-    if (isValueOfClass(typeOfArgument, ValueClass::ErrorValue))
-        return false;
-    if (typeOfArgument == typeOfParameter)
-        return true;
-    if (shouldReport)
+    if (isValueOfClass(value, ValueClass::IntValue))
+        return getStoredClassifier(value);
+    return getTypeOfReference(context, value);
+}
+
+/// Report why `parameter` does not accept `argument`, the value of a generic argument
+/// that the source text states at `range`, or that the checker does not support the
+/// argument yet. `acceptance` is what `getAcceptanceOfGenericArgument` gives for the
+/// two, and must not be `Accepted`.
+///
+/// The function reports nothing when `acceptance` is `BlockedByError`, because a
+/// diagnostic has then reported what keeps the checker from telling.
+///
+void Checker::reportGenericArgumentNotAccepted(
+    const CheckContext& context,
+    const DeclBinding* parameter,
+    const Value* argument,
+    AcceptanceOfGenericArgument acceptance,
+    SourceRange range)
+{
+    switch (acceptance)
     {
-        StringBuilder expectedText;
-        appendValue(expectedText, typeOfParameter);
-        StringBuilder actualText;
-        appendValue(actualText, typeOfArgument);
+    case AcceptanceOfGenericArgument::Accepted:
+        SLANG_UNREACHABLE("a report about a generic argument that its parameter accepts");
+
+    case AcceptanceOfGenericArgument::BlockedByError:
+        return;
+
+    case AcceptanceOfGenericArgument::NotSupported:
+        diagnoseNotSupportedYet(
+            context,
+            "a generic argument that is a compile-time constant",
+            range);
+        return;
+
+    case AcceptanceOfGenericArgument::NotAccepted:
+        break;
+    }
+
+    // A type parameter expects a type, and the report says what the argument is
+    // instead.
+    //
+    StringBuilder whatWeGot;
+    appendDescriptionOfValue(whatWeGot, argument);
+    if (parameter->content->contentClass == DeclContentClass::GenericTypeParam)
+    {
         diagnose(
             context,
-            Diagnostics::TypeMismatch{
-                .expectedType = expectedText.produceString(),
-                .actualType = actualText.produceString(),
-                .expr = range});
+            Diagnostics::ExpectedAType{.whatWeGot = whatWeGot.produceString(), .expr = range});
+        return;
     }
+
+    // A value parameter expects a compile-time value, and one of its own type.
+    //
+    if (!isCompileTimeValue(argument))
+    {
+        diagnose(
+            context,
+            Diagnostics::ExpectedAValue{.whatWeGot = whatWeGot.produceString(), .location = range});
+        return;
+    }
+    StringBuilder expectedText;
+    appendValue(expectedText, requireFact(context.run, Analysis::Signature, parameter).value);
+    StringBuilder actualText;
+    appendValue(actualText, getTypeOfCompileTimeValue(context, argument));
+    diagnose(
+        context,
+        Diagnostics::TypeMismatch{
+            .expectedType = expectedText.produceString(),
+            .actualType = actualText.produceString(),
+            .expr = range});
+}
+
+bool Checker::checkThatParameterAcceptsGenericArgument(
+    const CheckContext& context,
+    const DeclBinding* parameter,
+    const Value* argument,
+    SourceRange range)
+{
+    const AcceptanceOfGenericArgument acceptance =
+        getAcceptanceOfGenericArgument(context, parameter, argument);
+    if (acceptance == AcceptanceOfGenericArgument::Accepted)
+        return true;
+    reportGenericArgumentNotAccepted(context, parameter, argument, acceptance, range);
     return false;
+}
+
+GenericArgumentNotAccepted Checker::findFirstGenericArgumentNotAccepted(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    ConstArrayView<const Value*> arguments)
+{
+    const ConstArrayView<const DeclBinding*> parameters =
+        getDeclaredParamsOfGeneric(generic->content);
+    SLANG_ASSERT(arguments.getCount() <= parameters.getCount());
+    GenericArgumentNotAccepted notAccepted;
+    for (Index i = 0; i < arguments.getCount(); i++)
+    {
+        const AcceptanceOfGenericArgument acceptance =
+            getAcceptanceOfGenericArgument(context, parameters[i], arguments[i]);
+        if (acceptance == AcceptanceOfGenericArgument::Accepted)
+            continue;
+        notAccepted.index = i;
+        notAccepted.acceptance = acceptance;
+        break;
+    }
+    return notAccepted;
+}
+
+void Checker::reportGenericArgumentNotAccepted(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    const CSTGenericArgumentsClause* clause,
+    ConstArrayView<const Value*> arguments,
+    const GenericArgumentNotAccepted& notAccepted)
+{
+    SLANG_ASSERT(notAccepted.index != -1);
+    reportGenericArgumentNotAccepted(
+        context,
+        getDeclaredParamsOfGeneric(generic->content)[notAccepted.index],
+        arguments[notAccepted.index],
+        notAccepted.acceptance,
+        getRangeOfNode(*context.tree, clause->arguments[notAccepted.index]));
 }
 
 bool Checker::checkFitOfGenericArguments(
@@ -1101,50 +1211,68 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
     // language also has the type `T[]`, of an array whose type does not state how
     // many elements it has, which we do not handle yet.
     //
+    // A diagnostic has reported an element type with an error, and the term then
+    // gets no report about how many element counts it states.
+    //
     const auto& argumentNodes = term->arguments->arguments;
     const SourceRange range = getRangeOfNode(*context.tree, term);
+    const bool doesElementTypeHaveError = doesTypeHaveError(elementType);
     if (argumentNodes.getCount() == 0)
     {
-        diagnoseNotSupportedYet(context, "an array type that states no element count", range);
+        if (!doesElementTypeHaveError)
+            diagnoseNotSupportedYet(context, "an array type that states no element count", range);
         return m_values.getErrorValue();
     }
     if (argumentNodes.getCount() > 1)
     {
-        diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        if (!doesElementTypeHaveError)
+            diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
         return m_values.getErrorValue();
     }
 
     // The element count is the generic argument of a value parameter, so we evaluate
-    // it as we evaluate a generic argument. A diagnostic has reported an element type
-    // or an element count that has an error.
+    // it as we evaluate a generic argument, which reports a mistake in the count
+    // whatever the element type is. A diagnostic has then reported an element type or
+    // an element count that has an error.
     //
     auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
     SLANG_ASSERT(positional);
     const Value* elementCount = evaluateGenericArgument(context, positional->value);
-    if (doesTypeHaveError(elementType) || doesTypeHaveError(elementCount))
+    if (doesElementTypeHaveError || doesTypeHaveError(elementCount))
         return m_values.getErrorValue();
+    return getArrayTypeOfSubscriptTermAtElementCount(
+        context,
+        term,
+        elementType,
+        elementCount,
+        getRangeOfNode(*context.tree, positional));
+}
 
+const Value* Checker::getArrayTypeOfSubscriptTermAtElementCount(
+    const CheckContext& context,
+    const CSTSubscriptTerm* term,
+    const Value* elementType,
+    const Value* elementCount,
+    SourceRange rangeOfElementCount)
+{
     // The parameters of the struct say what the two generic arguments must be: a
     // proper type, and a compile-time value of the type `Int`. We test both, so that
     // each mistake gets its report.
     //
-    const Value* arrayStruct = getCoreType("Array");
     const ConstArrayView<const DeclBinding*> parameters =
-        getDeclaredParamsOfGeneric(getBindingOfPath(arrayStruct)->content);
+        getDeclaredParamsOfGeneric(getBindingOfPath(getArrayStruct())->content);
     SLANG_ASSERT(parameters.getCount() == 2);
-    const bool isElementTypeProper = checkKindOfGenericArgument(
+    const bool isElementTypeAccepted = checkThatParameterAcceptsGenericArgument(
         context,
         parameters[0],
         elementType,
-        getRangeOfNode(*context.tree, term->base),
-        true);
-    const bool isElementCountValue = checkKindOfGenericArgument(
+        getRangeOfNode(*context.tree, term->base));
+    const bool isElementCountAccepted = checkThatParameterAcceptsGenericArgument(
         context,
         parameters[1],
         elementCount,
-        getRangeOfNode(*context.tree, positional),
-        true);
-    if (!isElementTypeProper || !isElementCountValue)
+        rangeOfElementCount);
+    if (!isElementTypeAccepted || !isElementCountAccepted)
         return m_values.getErrorValue();
 
     return getArrayTypeAt(context, elementType, elementCount);
@@ -1159,10 +1287,8 @@ const Value* Checker::getArrayTypeAt(
     // reference at these generic arguments.
     //
     const Value* arguments[] = {elementType, elementCount};
-    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
-        context,
-        getCoreType("Array"),
-        makeConstArrayView(arguments, 2));
+    const SpecializationOfGeneric specialization =
+        specializeGenericAtArguments(context, getArrayStruct(), makeConstArrayView(arguments, 2));
     SLANG_ASSERT(specialization.kind == SpecializationOfGeneric::Kind::Specialized);
     return specialization.reference;
 }
@@ -1171,7 +1297,7 @@ bool Checker::isArrayType(const Value* type)
 {
     if (!isValueOfClass(type, ValueClass::SpecializedValue))
         return false;
-    return getBindingOfPath(type) == getBindingOfPath(getCoreType("Array"));
+    return getBindingOfPath(type) == getBindingOfPath(getArrayStruct());
 }
 
 /// Get the function type that `term` denotes.
@@ -1318,9 +1444,14 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //   type through a witness is built for the associated type through that same
     //   witness, and a type of that form comes about in one of the two ways above.
     // - The reference to the conformance requirement of a base of an interface
-    //   through a witness is built by `appendAbstractWitnessesOfType` and by
-    //   `appendImpliedWitnessesOfStruct`, for a witness whose proposition
-    //   `findKnownPropositionOfWitness` gives, which is never the error value.
+    //   through a witness comes about only for a witness whose proposition is a
+    //   conformance proposition. The functions that gather the witnesses of a type
+    //   build it for a witness whose proposition `findKnownPropositionOfWitness`
+    //   gives, which is never the error value. `getRequirementThroughConformance`
+    //   builds it for a witness that has a fact of `Satisfaction`, and
+    //   `computeSatisfaction` asserts that such a witness has a conformance
+    //   proposition. `getWitnessOfStructFromInside` builds again, in the terms of
+    //   the struct, a reference that came about in one of those two ways.
     // - A substitution replaces the witness of a reference by a witness that
     //   `findWitness` found for a proposition, which is then the proposition of that
     //   witness.

@@ -86,26 +86,46 @@ void AnalysisTables::completeEntry(const AnalysisKey& key, const AnalysisResult&
     entry->result = result;
 }
 
-void appendKeysOfFactsOfSatisfaction(
+ConformanceKey getConformanceKeyOfWitness(const Value* witness)
+{
+    ConformanceKey key;
+    key.statedConformance = getBindingOfPath(getPathToStatedConformance(witness));
+    if (isImpliedWitness(witness))
+        key.impliedWitness = witness;
+    return key;
+}
+
+AnalysisKey getKeyOfSatisfaction(const ConformanceKey& conformance, const DeclBinding* requirement)
+{
+    AnalysisKey key;
+    key.analysis = Analysis::Satisfaction;
+    key.binding = conformance.statedConformance;
+    key.requirement = requirement;
+    key.impliedWitness = conformance.impliedWitness;
+    return key;
+}
+
+void appendKeysOfFactsAboutConformance(
     const AnalysisTables& analyses,
-    const DeclBinding* conformance,
-    const Value* impliedWitness,
+    const ConformanceKey& conformance,
     List<AnalysisKey>& outKeys)
 {
-    // The facts of `Satisfaction` about a witness are about the requirements of the
-    // interface of its proposition, and only a fact says which interface that is:
-    // the fact of `ConformanceTarget` about a conformance that the struct states, and
-    // the fact of `Signature` about the conformance requirement of the base for an
-    // implied witness. Both facts name the interface in a conformance proposition. A
-    // base that names no interface has no requirement to satisfy.
+    // The facts of `Satisfaction` about a conformance are about the requirements of
+    // the interface of its proposition, and only a fact says which interface that
+    // is: the fact of `ConformanceTarget` about a conformance that the struct states,
+    // and the fact of `Signature` about the conformance requirement of the base for
+    // an implied witness. Both facts name the interface in a conformance proposition.
+    // A base that names no interface has no requirement to satisfy.
     //
     AnalysisKey keyOfProposition;
     keyOfProposition.analysis = Analysis::ConformanceTarget;
-    keyOfProposition.binding = conformance;
-    if (impliedWitness)
+    keyOfProposition.binding = conformance.statedConformance;
+    if (const Value* impliedWitness = conformance.impliedWitness)
     {
         SLANG_ASSERT(isImpliedWitness(impliedWitness));
-        SLANG_ASSERT(getBindingOfPath(getPathToStatedConformance(impliedWitness)) == conformance);
+        SLANG_ASSERT(
+            getBindingOfPath(getPathToStatedConformance(impliedWitness)) ==
+            conformance.statedConformance);
         keyOfProposition.analysis = Analysis::Signature;
         keyOfProposition.binding = getBindingOfPath(impliedWitness);
     }
@@ -117,15 +137,8 @@ void appendKeysOfFactsOfSatisfaction(
     const DeclContent* interfaceContent =
         getContentOfPath(getInterfaceOfConformanceProposition(proposition->value));
 
-    AnalysisKey key;
-    key.analysis = Analysis::Satisfaction;
-    key.binding = conformance;
-    key.impliedWitness = impliedWitness;
     for (const DeclBinding* requirement : getRequirementsOfInterface(interfaceContent))
-    {
-        key.requirement = requirement;
-        outKeys.add(key);
-    }
+        outKeys.add(getKeyOfSatisfaction(conformance, requirement));
 }
 
 const Value* findImpliedWitnessThatFactIntroduces(
@@ -146,21 +159,28 @@ const Value* findImpliedWitnessThatFactIntroduces(
     const Value* satisfier = result->value;
     if (!isImpliedWitness(satisfier) || getBindingOfPath(satisfier) != key.requirement)
         return nullptr;
+
+    // The witness that the satisfier goes through must be the witness of the key.
+    // For an implied conformance, the key holds that witness. For a conformance that
+    // the struct states, it is the path to the conformance from inside the struct. A
+    // fact is stated in terms of the generic parameters that the struct can name, so
+    // every path to that conformance in a fact is the path from inside the struct,
+    // and its binding tells it.
+    //
     const Value* witnessOfSatisfier = getBaseOfPath(satisfier);
     if (key.impliedWitness)
         return witnessOfSatisfier == key.impliedWitness ? satisfier : nullptr;
     return getBindingOfPath(witnessOfSatisfier) == key.binding ? satisfier : nullptr;
 }
 
-/// Append to `outKeys` the keys that `appendKeysOfFactsOfSatisfaction` gives for the
-/// witness that `conformance` and `impliedWitness` name, and directly after a key
-/// whose fact introduces an implied witness, the keys that this function appends for
-/// that witness.
+/// Append to `outKeys` the keys that `appendKeysOfFactsAboutConformance` gives for
+/// the conformance `conformance`, and directly after a key whose fact introduces an
+/// implied witness, the keys that this function appends for the implied conformance
+/// of that witness.
 ///
-static void appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(
+static void appendKeysOfFactsAboutConformanceAndThoseThatItImplies(
     const AnalysisTables& analyses,
-    const DeclBinding* conformance,
-    const Value* impliedWitness,
+    const ConformanceKey& conformance,
     List<AnalysisKey>& outKeys)
 {
     // The walk ends, because each implied witness that a fact introduces is a longer
@@ -168,18 +188,20 @@ static void appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(
     // around a cycle of interfaces: the fact of `Signature` about a base that closes
     // such a cycle is the error value.
     //
-    List<AnalysisKey> keysOfWitness;
-    appendKeysOfFactsOfSatisfaction(analyses, conformance, impliedWitness, keysOfWitness);
-    for (const AnalysisKey& key : keysOfWitness)
+    List<AnalysisKey> keysOfConformance;
+    appendKeysOfFactsAboutConformance(analyses, conformance, keysOfConformance);
+    for (const AnalysisKey& key : keysOfConformance)
     {
         outKeys.add(key);
         const Value* introducedWitness = findImpliedWitnessThatFactIntroduces(analyses, key);
         if (!introducedWitness)
             continue;
-        appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(
+        ConformanceKey impliedConformance;
+        impliedConformance.statedConformance = conformance.statedConformance;
+        impliedConformance.impliedWitness = introducedWitness;
+        appendKeysOfFactsAboutConformanceAndThoseThatItImplies(
             analyses,
-            conformance,
-            introducedWitness,
+            impliedConformance,
             outKeys);
     }
 }
@@ -192,7 +214,12 @@ void appendKeysOfFacts(
 {
     if (analysis == Analysis::Satisfaction)
     {
-        appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(analyses, binding, nullptr, outKeys);
+        ConformanceKey statedConformance;
+        statedConformance.statedConformance = binding;
+        appendKeysOfFactsAboutConformanceAndThoseThatItImplies(
+            analyses,
+            statedConformance,
+            outKeys);
         return;
     }
     AnalysisKey key;
@@ -226,9 +253,21 @@ public:
             if (!doesContentClassHaveAnalysis(leafContent->contentClass, analysis))
                 continue;
 
-            // The keys of the facts of `Satisfaction` follow from the fact of
-            // `ConformanceTarget`, which the loop has verified by then, because
-            // `ConformanceTarget` stands before `Satisfaction` among the analyses.
+            // The keys of the facts of `Satisfaction` follow from other facts, and
+            // `appendKeysOfFacts` appends no key that follows from a fact which the
+            // tables lack. No such gap goes unnoticed:
+            //
+            // - The first keys follow from the fact of `ConformanceTarget`, which
+            //   the loop has verified by then, because `ConformanceTarget` stands
+            //   before `Satisfaction` among the analyses.
+            // - The keys of an implied conformance follow from the fact of
+            //   `Satisfaction` that introduces its implied witness. The key of that
+            //   fact is among the keys whether or not the tables hold the fact, so
+            //   the loop below reports its absence.
+            // - Those keys also follow from the fact of `Signature` about the
+            //   conformance requirement of the implied witness. The checker computes
+            //   the fact that introduces the witness from that fact, so the tables
+            //   hold it whenever they hold the other.
             //
             static_assert(Index(Analysis::ConformanceTarget) < Index(Analysis::Satisfaction));
             List<AnalysisKey> keys;

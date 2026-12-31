@@ -173,6 +173,21 @@ bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass)
         getBodyNodeClassInfo(outerClass).containedClassCount);
 }
 
+bool isConstantExpr(const BodyNode* node)
+{
+    if (node->nodeClass != BodyNodeClass::ValueExpr || node->isPlace)
+        return false;
+
+    // A value that is no path is a constant of the value table, such as an
+    // `IntValue`. Of the paths that a `ValueExpr` holds, only one to an enum case
+    // denotes a constant.
+    //
+    const Value* value = node->value;
+    if (!isValueOfClass(value, ValueClass::Path))
+        return true;
+    return getContentOfPath(value)->contentClass == DeclContentClass::EnumCase;
+}
+
 namespace
 {
 
@@ -648,7 +663,7 @@ private:
         {
             if (children[i]->nodeClass == BodyNodeClass::ErrorExpr)
                 continue;
-            if (children[i]->nodeClass != BodyNodeClass::ValueExpr || children[i]->isPlace)
+            if (!isConstantExpr(children[i]))
                 return fail(node, "has a value that is no constant");
         }
         if (children[valueCount]->nodeClass != BodyNodeClass::BlockStmt)
@@ -770,29 +785,31 @@ private:
     /// Verify the parts of `node`, an `Element`: an array, and an index that is a
     /// value.
     ///
+    /// The function does not check two things that `hir.md` asks of the node, because
+    /// a body node does not say which module is the core module: that the struct of
+    /// the array type is the struct `Array` of that module, and that the index has
+    /// the type `Int` of that module. It checks that the type of the array has the
+    /// form of an array type.
+    ///
     bool verifyElement(const BodyNode* node)
     {
         if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 2}))
             return false;
         const BodyNode* array = node->children[0];
         const BodyNode* index = node->children[1];
-        if (node->isPlace && !isPlaceOrError(array))
-            return fail(node, "is a place whose array is not a place");
+
+        // An element is a place exactly when its array is one. Lowering relies on
+        // both directions: it computes the address of an element from the address of
+        // its array, and the value of an element from the value of its array. The
+        // checker makes no `Element` of an array that has an error.
+        //
+        if (node->isPlace != array->isPlace)
+            return fail(node, "is a place when its array is none, or the other way around");
         if (index->isPlace)
             return fail(node, "has a place where it needs the value of an index");
-
-        // An array type is a generic struct of the core module at its generic
-        // arguments, and the first of them is the type of the elements. A body node
-        // does not say which module is the core module, so we check that the type of
-        // the array has that form, and not which struct it refers to.
-        //
-        const Value* typeOfArray = array->type;
-        if (!isValueOfClass(typeOfArray, ValueClass::SpecializedValue))
+        if (!hasFormOfArrayType(array->type))
             return fail(node, "has an array whose type is no array type");
-        const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(typeOfArray);
-        if (arguments.getCount() == 0)
-            return fail(node, "has an array whose type is no array type");
-        if (node->type != arguments[0])
+        if (node->type != getElementTypeOfArrayType(array->type))
             return fail(node, "has a type that is not the type of the elements of its array");
         return true;
     }
@@ -810,16 +827,13 @@ private:
             return fail(node, "is a place");
 
         // As `verifyElement` does, we check that the type has the form of an array
-        // type: a generic struct at an element type and an element count. The count
-        // must be a constant, because the node holds that many elements.
+        // type, and not which struct it refers to. The element count must be a
+        // constant, because the node holds that many elements.
         //
-        if (!isValueOfClass(node->type, ValueClass::SpecializedValue))
+        if (!hasFormOfArrayType(node->type))
             return fail(node, "has a type that is no array type");
-        const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(node->type);
-        if (arguments.getCount() != 2)
-            return fail(node, "has a type that is no array type");
-        const Value* elementType = arguments[0];
-        const Value* elementCount = arguments[1];
+        const Value* elementType = getElementTypeOfArrayType(node->type);
+        const Value* elementCount = getElementCountOfArrayType(node->type);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
         if (getIntegerOfIntValue(elementCount) != node->children.getCount())

@@ -15,17 +15,48 @@
 namespace SlangRemastered
 {
 
+/// The part of the key of a fact of `Satisfaction` that names the conformance of a
+/// struct which the fact is about: a conformance that the struct states, or an
+/// implied conformance.
+///
+/// The *witness of the key* is the witness of that conformance, in terms of the
+/// generic parameters that the struct can name: `impliedWitness` for an implied
+/// conformance, and otherwise the path to the conformance of `statedConformance` from
+/// inside the struct.
+///
+struct ConformanceKey
+{
+    /// The binding of a conformance that the struct states: the conformance that the
+    /// key names, or the conformance at the root of `impliedWitness`.
+    ///
+    const DeclBinding* statedConformance = nullptr;
+
+    /// The implied witness of an implied conformance, in terms of the generic
+    /// parameters that the struct can name, and null for a conformance that the
+    /// struct states.
+    ///
+    const Value* impliedWitness = nullptr;
+};
+
+/// Get the key of the conformance of a struct whose witness is `witness`, in terms of
+/// the generic parameters that the struct can name: a path to a conformance that the
+/// struct states, or an implied witness with such a path as its root.
+///
+ConformanceKey getConformanceKeyOfWitness(const Value* witness);
+
 /// The key of a fact: an analysis, and what the fact is about.
 ///
 /// A fact of most analyses is about one declaration. A fact of `Satisfaction` is about
-/// a conformance and one requirement of the interface that the conformance names.
+/// a conformance of a struct, which the struct states or which is implied, and one
+/// requirement of the interface of that conformance.
 ///
 struct AnalysisKey
 {
     Analysis analysis = Analysis::Count;
 
-    /// The binding of the declaration that the fact is about, which is the conformance
-    /// for a fact of `Satisfaction`.
+    /// The binding of the declaration that the fact is about. For a fact of
+    /// `Satisfaction`, it is the `statedConformance` of the `ConformanceKey` of the
+    /// conformance.
     ///
     const DeclBinding* binding = nullptr;
 
@@ -34,11 +65,10 @@ struct AnalysisKey
     ///
     const DeclBinding* requirement = nullptr;
 
-    /// The implied witness whose interface has the requirement of `requirement`, in
-    /// terms of the generic parameters that the struct of the conformance can name,
-    /// when a fact of `Satisfaction` is about a requirement of the interface of a
-    /// base that the struct does not state itself. The root of the implied witness is
-    /// then the path to the conformance of `binding`. Null in every other key.
+    /// The `impliedWitness` of the `ConformanceKey` of the conformance that a fact of
+    /// `Satisfaction` is about, whose interface has the requirement of `requirement`.
+    /// Null in the key of a fact about a conformance that a struct states, and in the
+    /// key of a fact of any other analysis.
     ///
     const Value* impliedWitness = nullptr;
 
@@ -50,6 +80,11 @@ struct AnalysisKey
     }
     HashCode64 getHashCode() const;
 };
+
+/// Get the key of the fact of `Satisfaction` about the conformance `conformance` and
+/// the requirement of `requirement`.
+///
+AnalysisKey getKeyOfSatisfaction(const ConformanceKey& conformance, const DeclBinding* requirement);
 
 /// The result of an analysis: the fact that it computed.
 ///
@@ -93,8 +128,8 @@ enum class AnalysisEntryState : uint8_t
 ///
 /// Each analysis has a table of its own, in which what a fact is about finds the entry
 /// of the fact: the binding of a declaration, and for `Satisfaction` also the binding
-/// of a requirement. An `AnalysisKey` names an entry by the analysis and those
-/// bindings.
+/// of a requirement and the implied witness of an implied conformance. An
+/// `AnalysisKey` names an entry by the analysis and those parts.
 ///
 class AnalysisTables
 {
@@ -111,7 +146,7 @@ public:
     /// Record that the analysis of `key` has begun to compute its fact. The entry must
     /// be absent, the class of the leaf content of the declaration must have the
     /// analysis, and the key must name a requirement exactly when the analysis is
-    /// `Satisfaction`.
+    /// `Satisfaction`. Only a key of `Satisfaction` can hold an implied witness.
     ///
     void beginEntry(const AnalysisKey& key);
 
@@ -139,13 +174,14 @@ private:
 /// are. The content class of the declaration must have the analysis.
 ///
 /// Every analysis but `Satisfaction` computes one fact about a declaration.
-/// `Satisfaction` computes one fact about a conformance for each requirement of the
-/// interface that the conformance names, and one for each requirement of the
-/// interface of each implied witness that one of these facts introduces. The function
-/// appends the keys that `appendKeysOfFactsOfSatisfaction` gives for the conformance
-/// itself, and directly after a key whose fact introduces an implied witness, the
-/// keys that it appends in the same way for that witness. It therefore appends more
-/// keys as `analyses` comes to hold more facts.
+/// `Satisfaction` computes one fact about a conformance that a struct states for each
+/// requirement of the interface that the conformance names, and one for each
+/// requirement of the interface of each implied conformance whose implied witness one
+/// of these facts introduces. The function appends the keys that
+/// `appendKeysOfFactsAboutConformance` gives for the conformance that the struct
+/// states, and directly after a key whose fact introduces an implied witness, the
+/// keys that it appends in the same way for the implied conformance of that witness.
+/// It therefore appends more keys as `analyses` comes to hold more facts.
 ///
 void appendKeysOfFacts(
     const AnalysisTables& analyses,
@@ -153,36 +189,33 @@ void appendKeysOfFacts(
     const DeclBinding* binding,
     List<AnalysisKey>& outKeys);
 
-/// Append to `outKeys` the key of the fact of `Satisfaction` about each requirement of
-/// the interface of one witness of a struct, in the order of the requirements.
+/// Append to `outKeys` the key of the fact of `Satisfaction` about the conformance
+/// `conformance` and each requirement of its interface, in the order of the
+/// requirements. The function appends no key of a fact about another conformance,
+/// such as one that a fact about `conformance` introduces the implied witness of.
 ///
-/// `conformance` is the binding of a conformance that the struct states. The witness
-/// is the path to that conformance when `impliedWitness` is null. Otherwise it is
-/// `impliedWitness`, an implied witness that has the path to the conformance as its
-/// root, in terms of the generic parameters that the struct can name.
+/// The interface is the one in the fact that states the proposition of the witness
+/// of the key: the fact of `ConformanceTarget` about a conformance that the struct
+/// states, or the fact of `Signature` about the conformance requirement that an
+/// implied witness refers to. The function appends nothing while `analyses` does not
+/// hold that fact, or when that fact is the error value.
 ///
-/// The interface is the one in the fact that states the proposition of the witness:
-/// the fact of `ConformanceTarget` about the conformance, or the fact of `Signature`
-/// about the conformance requirement that an implied witness refers to. The function
-/// appends nothing while `analyses` does not hold that fact, or when that fact is the
-/// error value.
-///
-void appendKeysOfFactsOfSatisfaction(
+void appendKeysOfFactsAboutConformance(
     const AnalysisTables& analyses,
-    const DeclBinding* conformance,
-    const Value* impliedWitness,
+    const ConformanceKey& conformance,
     List<AnalysisKey>& outKeys);
 
-/// Find the implied witness that the fact with the key `key` *introduces*: the fact
-/// itself, when it is the reference to the requirement of the key through the witness
-/// of the key.
+/// Get the value of the fact with the key `key` when that fact *introduces* an implied
+/// witness, and null otherwise. A fact of `Satisfaction` introduces an implied witness
+/// when its value is the reference to the requirement of the key through the witness
+/// of the key, as `ConformanceKey` defines that witness.
 ///
 /// The fact of `Satisfaction` about the conformance requirement of a base of an
 /// interface is the witness that the struct conforms to the base. That witness is
 /// such a reference when the struct states no conformance to the base and no earlier
 /// witness of the struct proves the same proposition, and the struct then has
 /// something to provide for each requirement of the interface of the base, which
-/// the facts with the keys of that implied witness state.
+/// the facts about the implied conformance of that witness state.
 ///
 /// Returns null for any other fact, and while `analyses` does not hold the fact.
 ///

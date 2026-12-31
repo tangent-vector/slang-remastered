@@ -130,6 +130,15 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
     return isSameOrContainedClass(node->nodeClass, nodeClass);
 }
 
+/// Is `node` an expression that denotes a *constant*: a `ValueExpr` that is no place,
+/// and whose value is a constant of the value table or a reference to an enum case?
+///
+/// A `ValueExpr` whose value refers to a function or to a generic value parameter
+/// denotes no constant. The value of a generic value parameter differs from one use of
+/// its generic declaration to the next.
+///
+bool isConstantExpr(const BodyNode* node);
+
 /// Append `node`, and the nodes beneath it, to `builder`, in a form for a person to
 /// read and for a test to state.
 ///

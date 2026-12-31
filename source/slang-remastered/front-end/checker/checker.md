@@ -181,19 +181,21 @@ The code of the checker keeps to four rules, so that another way of ordering the
 - An analysis reads nothing that another run has computed and not yet stored.
 - A run reports its diagnostics to a buffer of its own, and `requireFact` passes them on to the sink when the run ends.
 
-Two lists of the checker are exceptions to the second and the third rule, because each holds something that a run has computed and that is no fact:
+Three lists of the checker are exceptions to the second and the third rule, because each holds something that a run has computed and that is no fact:
 
 - While `Signature` computes the proposition of a `where` clause, the checker holds the conforming type of the clause, from the time when the subject is evaluated until the run ends.
   A lookup that runs while the term of the interface of the clause is evaluated reads it, to tell whether the clause could be about a type.
-- While the checker states the proposition of an abstract witness by a substitution, it holds that witness, so that a search among the witnesses of a type inside the substitution does not ask for the same proposition again.
+- While the checker states the proposition of an abstract witness or of an implied witness by a substitution, it holds that witness, so that a search among the witnesses of a type inside the substitution does not ask for the same proposition again.
+- While the checker looks for the first witness of a struct in the place of a witness that a substitution has built, it holds that witness, so that a substitution inside the search lets the same witness stand and does not start the search again.
 
 Each entry says that a computation further up the chain of requests is in progress, as the state of a fact that is being computed does, and the checker removes the entry when that computation ends.
 A way of ordering the runs that sets a run aside and takes it up again would have to keep each entry with the chain of requests that it belongs to.
 
 ### The analysis `Signature`
 
-`Signature` checks the type terms of a declaration: the type of a variable or of a property, the types of the parameters and the result type of a function, the element type of a subscript, the type that a type alias names.
+`Signature` checks the type terms of a declaration: the type of a variable or of a property, the types of the parameters and the result type of a function, the element type of a subscript, the type that a type alias names, the type of a generic value parameter.
 The fact about an enum case is the type of the `enum` declaration that holds the case.
+The fact about a generic value parameter is the type that the parameter states after its name, and [Generic arguments](#generic-arguments) says which types the checker accepts there.
 The names in those terms are looked up from the scope around the declaration, so the generic parameters of a declaration are in scope in its signature, and the parameters of a function are not.
 
 A parameter states its passing mode with a keyword before its type, as in `a: inout Float`, and a parameter without one has the mode `in`.
@@ -266,8 +268,10 @@ Inside an extension, it would denote the type that the extension extends, which 
 The type `T[N]` is the type of the arrays of `N` elements of the type `T`.
 It is the struct `Array` of the core module at the generic arguments `T` and `N`, so `Int[3]` and `Array<Int, 3>` are one type.
 `getArrayTypeOfSubscriptTerm` builds the type from a subscript term whose base denotes a static value, and tests the two parts of the term as the checker tests [generic arguments](#generic-arguments): the base must be a proper type, and the element count a compile-time value of the type `Int`.
-The brackets of a subscript term follow its base, so the element type of `Float[2][3]` is `Float[2]`, and the type is that of the arrays of three arrays of two elements.
+The brackets of a subscript term follow its base, so the element type of `Float[2][3]` is `Float[2]`: the type is an array of three elements, each of which is an array of two `Float` values.
 The checker reports an array type with more than one element count with the diagnostic of the language for a multi-dimensional array.
+The language requires that an element count is not negative, so `Int[0]` is a type, whose arrays have no elements.
+The checker accepts every constant of the type `Int` that an integer literal can state, and a literal states no negative number: `-1` is an expression, which the checker reports as a generic argument that it does not support.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
@@ -283,40 +287,61 @@ Such a term names a generic declaration _at_ those arguments, and its value is t
 A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
 [A call](#calls) whose callee term names a generic function without generic arguments calls the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
 
-The checker handles the generic arguments that are types.
+The checker handles the generic arguments that are types and those that are compile-time values.
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
 - The arguments are as many as the declared parameters.
-- Each declared parameter of the declaration is a type parameter.
+- The declaration has no pack parameter.
 - Each `where` clause of the declaration states a conformance proposition.
 
-The checker reports the arguments that it does not take, and the generic arguments of a term that names no generic declaration.
+A declared parameter _accepts_ a generic argument that it can have: a type parameter accepts a proper type, and a value parameter accepts a compile-time value of its type.
+The checker reports the arguments that it does not take, an argument that its declared parameter does not accept, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                  | Report                                                                                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead                                              |
-| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                                            |
-| Arguments for a declaration with a pack parameter                                                                                                                     | Not supported                                                                                                                    |
-| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                          | Not supported                                                                                                                    |
-| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                                                                    |
-| An argument that is not what its parameter takes: no type for a type parameter, or no compile-time value of the type of the parameter for a value parameter           | That a type or a value is expected, with what the argument is instead, or the type of the parameter and the type of the argument |
-| A type argument for which a constraint that a type parameter states after its name does not hold                                                                      | The type argument, its generic parameter, and the interface of the constraint                                                    |
-| Type arguments for which the constraint of a `where` clause does not hold                                                                                             | The type that does not conform, the interface of the constraint, and the declaration that states the clause                      |
+| Term                                                                                                                                                                   | Report                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                       | That generic arguments need a generic declaration, with what the term names instead                         |
+| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
+| Arguments for a declaration with a pack parameter                                                                                                                      | Not supported                                                                                               |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                           | Not supported                                                                                               |
+| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                  | Not supported                                                                                               |
+| An argument that is no proper type, for a type parameter                                                                                                               | That a type is expected, with what the argument is instead                                                  |
+| An argument that is no compile-time value, for a value parameter                                                                                                       | That a value is expected, with what the argument is instead                                                 |
+| An argument that is a compile-time value of another type than its value parameter has                                                                                  | The type of the parameter and the type of the argument                                                      |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                       | The type argument, its generic parameter, and the interface of the constraint                               |
+| Generic arguments for which the constraint of a `where` clause does not hold                                                                                           | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
-A pack parameter takes any number of arguments, so a declaration that has one takes every number of arguments that leaves an argument for each of its other parameters without a default value.
+A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
 The term of an argument does not say whether the argument is for a type parameter or for a value parameter, because a name can denote a type or a generic value parameter.
-`evaluateGenericArguments` therefore evaluates each argument on its own: an integer literal is the constant of the literal, and any other term is evaluated as a [type term](#type-terms) is, to the static value that it denotes.
-`checkKindsOfGenericArguments` then tests the values against the declared parameters of one declaration: a type parameter takes a proper type, and a value parameter takes a _compile-time value_ of its type, which is a constant of the type `Int` or a reference to a generic value parameter.
-For an overloaded name, a function whose parameters do not take the arguments is no candidate of the term, and the report is about the first function when none is left.
-The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name, which must be `Int`, because the checker holds compile-time values of no other type yet.
-A reference to a value parameter in an expression is a `ValueExpr` of that type.
-The checker evaluates the arguments only once it takes arguments for the declaration at all, so that a declaration for which it takes none gets that report alone.
+`evaluateGenericArguments` therefore evaluates each argument on its own, without the declared parameters:
 
-A declaration that states a constraint takes a witness for the constraint at each choice of generic arguments.
+- An integer literal is the constant of the literal, and parentheses around an argument change nothing.
+- A literal of another type, and any other expression, such as `N + 1`, is reported as not supported.
+  The language allows an expression whose value is known without running the program, and nothing evaluates an expression to a constant yet.
+- Any other term is evaluated as a [type term](#type-terms) is, to the static value that it denotes.
+
+`findFirstGenericArgumentNotAccepted` then tests the values against the declared parameters of one declaration.
+A type parameter accepts a proper type, and a value parameter accepts a _compile-time value_ of its type, which is a constant of the type `Int` or a reference to a generic value parameter.
+The test of one argument, `getAcceptanceOfGenericArgument`, has two more outcomes than that the parameter accepts the argument or does not:
+
+- The argument is one that the checker does not support yet: a reference to a compile-time constant, which a `@Compile let` declares, as the argument of a value parameter.
+  The checker reports the argument as not supported.
+- An error that the checker has reported keeps it from telling, as when the type of the value parameter has an error.
+  The term is then an error term without a report of its own.
+
+For an overloaded name, a function with a declared parameter that does not accept its argument is no candidate of the term, and the report is about the first such function when none is left.
+A function for which the test has one of the two other outcomes makes the term an error term whatever the other functions are, because the language could choose that function.
+
+The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
+The language allows an integer type or an enum type there, and the checker holds compile-time values of no other type than `Int` yet.
+It therefore reports a value parameter of an enum type as not supported, and a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have, and the fact is the error value in both cases.
+A reference to a value parameter in an expression is a `ValueExpr` of that type.
+The checker evaluates the arguments only for a declaration for which it takes generic arguments, so that the report about any other declaration is the only one.
+
+A declaration that states a constraint needs a witness for the constraint at each choice of generic arguments.
 The source text does not write that witness: `specializeGenericAtArguments` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
-The proposition that needs a witness is the proposition of the witness parameter at the type arguments, and at the witnesses of the other constraints that it mentions.
+The proposition that needs a witness is the proposition of the witness parameter at the generic arguments of the declared parameters, and at the witnesses of the other constraints that it mentions.
 For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
 `specializeGenericAtArguments` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
 `findWitness` finds a witness of a proposition as follows:
@@ -340,9 +365,17 @@ The checker therefore gives each proposition one witness, its _first witness_, w
 2. The witnesses of the bases of the interfaces of those witnesses, and of the bases of those in turn
 3. For each generic declaration around the term, from the outermost inward, the witness parameters of its `where` clauses about the type, and then the witnesses of the bases of their interfaces
 
-A proposition about a struct can have several witnesses too: a conformance that the struct states, and an implied witness through each conformance to an interface that reaches the interface of the proposition through bases.
+A proposition about a struct can have several witnesses too: a conformance that the struct states, and an implied witness through each conformance of the struct to an interface `J` that reaches the interface of the proposition through bases.
 Its first witness is the first conformance that the struct states for it, in the order of the bases clause.
-When the struct states none, it is the first implied witness that proves it, in the order of a walk that goes over the conformances that the struct states and then over the implied witnesses that it has added, and that adds for each the reference to the conformance requirement of each base of its interface.
+When the struct states none, it is the first implied witness that proves it, in the order of a breadth-first walk over bases, which `appendStatedAndImpliedWitnessesOfStruct` carries out.
+The walk starts from the conformances that the struct states, in the order of the bases clause, and adds, for each witness that it visits, the implied witness of each base of the interface of that witness, in the order of those bases.
+
+Two bases of a generic struct can state two propositions inside the struct and one proposition at some generic arguments.
+For `interface J<T> : I<T>`, `interface K : I<Int>` and `struct S<T> : J<T>, K`, the implied witnesses through the two bases prove `S<T> : I<T>` and `S<T> : I<Int>`, and both prove `S<Int> : I<Int>` at the type `S<Int>`.
+The first witness of a proposition about a struct at generic arguments is the first witness, in the order above, whose proposition at those generic arguments is that proposition.
+The requirement reducer therefore searches again when a path to a conformance states other generic arguments than the generic parameters of the struct: `findFirstWitnessOfStructInPlaceOf` gives the first witness in the place of what the struct provides for a conformance requirement.
+The checker does not search again for a path to a conformance that a struct states, when a substitution gives that path new generic arguments.
+For `struct S<T> : I<T>, I<Int>`, a type that holds the witness of `S<T> : I<Int>` keeps the second conformance at `S<Int>`, where a search finds the first, so the checker reports the two types as different.
 
 The search finds the first witness and no other.
 Code inside a declaration sees the witnesses of the code around it, in the same order, before those of its own `where` clauses, so a proposition has the same first witness wherever code can name that witness.
@@ -365,6 +398,12 @@ The witness parameter of a `where` clause whose proposition the checker is compu
 For `struct S : J<V<S>>, I {}`, the first base needs a witness of `S : I`, and the second base gives it, and the same holds for the bases of `associatedtype A : J<V<A>>, I`.
 Only when no other witness states the proposition does the search ask for the proposition of a witness that it passed over, and the checker then reports that the fact depends on itself, as it does for `struct S : J<V<S>> {}`.
 
+For a struct, the walk over bases cannot visit the implied witnesses through a conformance whose proposition the checker is computing.
+An implied witness that the search finds is therefore the first witness only when the witness that implies it stands, in the order of the walk, before every such conformance.
+Otherwise an implied witness through the conformance that the search passed over could come first once its proposition is known, so the search asks for that proposition, and the checker reports that the fact depends on itself.
+For `interface K : I`, `interface J<T> : I` and `struct S : J<V<S>>, K {}`, the first base needs a witness of `S : I`, which only the two bases imply, and the checker reports the first base.
+It accepts `struct S : K, J<V<S>> {}`, in which the conformance to `K` stands first, and `struct S : J<V<S>>, I {}`, because a conformance that the struct states comes before every implied witness.
+
 Two propositions are the same when they are the same value, so a struct conforms to an interface at the generic arguments that its base states, and at no others.
 A base or a constraint with a diagnostic of its own keeps the checker from telling whether a type conforms, so a term whose witness could come from one is an error term without a report of its own.
 A `where` clause that the checker reads and that has a diagnostic of its own could be about any generic type parameter or associated type of the depth of its subject.
@@ -380,8 +419,8 @@ It does so in three cases:
 - The module of the term, or a module that it imports, holds an extension that states bases.
   The checker does not compute which type an extension extends yet, so such an extension could be about any type.
 
-Generic arguments after a name that finds several functions choose among them before a call does: the generic functions that take the number of the arguments stay candidates of the call, each at the arguments.
-When the checker does not take the arguments for one of those functions, it reports the term as not supported, even when it takes them for another: the language can choose the function that the checker cannot judge.
+Generic arguments after a name that finds several functions choose among them before a call does: the generic functions that allow the number of the arguments, and whose declared parameters accept them, stay candidates of the call, each at the arguments.
+When the checker does not take the arguments for one of the functions that allow their number, it reports the term as not supported, even when it takes them for another: the language can choose the function that the checker cannot judge.
 A function whose constraint does not hold for the arguments is no candidate, and the checker reports the constraint of the first such function when no candidate is left.
 
 Code inside a generic declaration reaches the members of the declaration without stating arguments.
@@ -497,6 +536,8 @@ A lookup does not reach a member of the interface through the conformance.
 
 `Satisfaction` computes what a struct provides for one requirement of an interface that the struct conforms to.
 It has a fact for each conformance whose fact of `ConformanceTarget` is a proposition and each requirement of the interface of that proposition.
+It also has a fact for each implied conformance that follows from such a conformance and each requirement of the interface of the implied conformance, as the end of this section describes.
+The _witness of the conformance_ is the path to a conformance that the struct states, from inside the struct, or the implied witness of an implied conformance, and its proposition gives the interface and the generic arguments of the interface.
 The fact is the reference to the function that satisfies a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement.
 It is the error value when the struct provides nothing for the requirement, or when the checker cannot judge whether it does.
 
@@ -506,17 +547,18 @@ The fact is the type that the member declares, or the type that the type alias n
 A witness satisfies a conformance requirement when it proves the _required proposition_ of the conformance requirement: the proposition that the base states, with three replacements.
 
 - The conforming type of the conformance takes the place of the conforming type of the interface.
-- The generic arguments that the base of the struct states take the place of the generic parameters of the interface.
-- The conformance takes the place of the self witness.
+- The generic arguments of the interface in the proposition of the witness of the conformance take the place of the generic parameters of the interface.
+  For a conformance that the struct states, they are the generic arguments that the base of the struct states.
+- The witness of the conformance takes the place of the self witness.
 
 For a base of the interface, the required proposition is therefore that the type of the struct conforms to the interface of the base.
 For a base of an associated type, it is that the type with which the struct satisfies the associated type conforms to the interface of the base.
-[The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a struct, or an abstract witness that the struct can name, such as the witness parameter of a constraint of a generic struct.
+[The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a struct, an implied witness, or an abstract witness that the struct can name, such as the witness parameter of a constraint of a generic struct.
 
 A struct that conforms to an interface conforms to each base of the interface as well, whether or not the struct states that base.
 When the struct states the base itself, as `struct S : J, I` does for `interface J : I`, the search finds that conformance, and the fact is the reference to it.
 Otherwise the conformance of the struct to the base is an [implied conformance](../hir/hir.md#concepts), and the fact is an implied witness: the reference to the conformance requirement of the base through the witness of the conformance that implies it, or an earlier witness of the struct that proves the same proposition.
-A fact that is the reference to its own requirement through the witness of its own conformance _introduces_ that implied witness.
+A fact _introduces_ an implied witness when its value is the reference to the requirement of its key through the witness of its key, as [the description of the facts](../hir/hir.md#analyses) defines both.
 The struct must then provide something for each requirement of the interface of the base as well, and `Satisfaction` computes a fact for each of them, whose key holds the implied witness beside the conformance that the struct states.
 A report about such a fact points at the base that the struct states, as a report about that conformance does.
 `findImpliedWitnessThatFactIntroduces`, which `slang-remastered-analyses.h` declares, says whether a fact introduces an implied witness, and `checkDeclaration` asks for the keys of the facts about a conformance until the facts that it has asked for add none.
@@ -617,7 +659,7 @@ The checker handles the following terms as expressions:
 
 | Term                                                                                                                                                           | Expression                                                                                                                                |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A name                                                                                                                                                         | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                                          |
+| A name                                                                                                                                                         | What the lookup of the name finds: a variable, an enum case, a generic value parameter, the functions with the name, a type               |
 | `true`, `false`, a numeric literal                                                                                                                             | A constant                                                                                                                                |
 | `this`                                                                                                                                                         | The instance of the body                                                                                                                  |
 | The name `This`, inside a struct, an enum or an interface                                                                                                      | The type that the name denotes there, as [Type terms](#type-terms) describes                                                              |
@@ -760,10 +802,11 @@ The rule about default types stands in for two things that are missing. The chec
 
 A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
 The element type is expected of each argument.
-The struct `Array` of the core module declares no constructor for such a call, and `prepareCallOfArrayType` gives the call its meaning:
+The struct `Array` of the core module declares no constructor for such a call, and two functions give the call its meaning.
+`prepareCalleeOfCall` reads the callee `T[]` as the type of the arrays of as many elements as the call states arguments, so `Int[](1, 2, 3)` creates a value of the type `Int[3]`, and `Int[]()` one of the type `Int[0]`.
+`prepareCallOfArrayType` then prepares the call, and reports the following calls:
 
 - A call with another number of arguments than the array type has elements is reported as a call that no function takes.
-- The callee `T[]` is the type of the arrays of as many elements as the call states arguments, so `Int[](1, 2, 3)` creates a value of the type `Int[3]`.
 - A call of an array type whose element count is a generic value parameter is reported as not supported, because the checker cannot compare that element count with the number of the arguments.
 - A `try` term before the call is reported as it is before a call of a function that does not throw.
 
@@ -776,16 +819,16 @@ A call that chooses the candidate holds the reference to the function at those g
 The checker infers from the arguments of the call alone, by the following rules:
 
 - An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
-  The two types must be the same but for the declared parameters of the function, and each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
-  For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` makes `N` the value `3`.
-  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one declared parameter to be two types or two compile-time values.
+  The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
+  For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
+  The candidate is not applicable when the two types differ anywhere else, or when two arguments give one declared parameter two generic arguments that differ.
 - A literal and a pending call wait for the type that is expected of them.
-  Such an argument gives a declared parameter a type only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter a type.
-  The declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
-  `pair(1, 2.5)` therefore makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
+  Such an argument gives a declared parameter a generic argument only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter one.
+  The generic argument of the declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
+  `pair(1, 2.5)` therefore gives the `T` of `func pair<T>(a: T, b: T)` the generic argument `Float`.
   A value parameter is the type of no parameter, so a value parameter gets its generic argument from a match alone.
 - A candidate with a declared parameter that the arguments leave without a generic argument is not applicable, with the two exceptions that the end of this section states.
-  The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument makes `T` the type `Int`.
+  The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument gives `T` the generic argument `Int`.
 
 The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
 In the code of a generic function, the generic type parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own type parameters as the generic arguments.
@@ -795,6 +838,7 @@ The inference gives a generic argument for each declared parameter, and no witne
 The checker then finds the witnesses of the function for the inferred generic arguments, with `specializeGenericAtArguments`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
 The match lets the witness in the type of the argument stand in its place, whatever it is, because the test of each argument against the type of its parameter at the witnesses that the checker finds compares the two.
+The declared type can hold an implied witness as well, as `V<S>` does for a struct `S` that conforms to `I` by implication, and the match lets it agree with what stands in its place for the same reason.
 The declared type can also be an associated type through a witness parameter of the function, as `T.A` is in `func g<T : I>(a: T, b: T.A)`, or through a conformance requirement through one, as `T.A.B` is.
 Which type that is depends on the witness, so the match lets any type stand in its place, for the same reason.
 An associated type through an abstract witness whose witness parameter belongs to a declaration around the function is a type that the reference to the function settles, and the match compares the type of the argument with it.
@@ -802,7 +846,6 @@ A candidate that declares fewer parameters than the call states arguments, or th
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
 - A call with a candidate that has a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate
-- A generic value parameter of another type than `Int`, which the checker reports with the diagnostic of the language for a type that a value parameter cannot have, and a generic argument that is a literal of another type than `Int`
 - A call whose arguments leave a declared parameter of a candidate without a generic argument, when each such declared parameter states a default value
 
 An argument with an error says nothing about a declared parameter.
@@ -846,6 +889,7 @@ The checker reports a jump whose label no statement around it has, and a jump wh
 The statements of a case of a `switch` statement are the statements of a block of their own, so a variable that one of them declares is in scope to the end of the case.
 The value of a `case` label must be known without running the program.
 Nothing evaluates an expression to a constant yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
+A reference to a generic value parameter is such an expression: its value is known for each use of the generic declaration, and not for the declaration itself.
 
 The _deferred statement_ of a `defer` statement is the statement that it defers.
 Once control has passed a `defer` statement, the program runs the deferred statement when control leaves the scope that the `defer` statement stands in, and control then goes on as it was going.

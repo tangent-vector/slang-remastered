@@ -28,13 +28,20 @@ struct Fixed<let N : Int>
 }
 
 //
-// A declaration can have type parameters and value parameters, in any order.
+// A declaration can have type parameters and value parameters, in any order: `Slots`
+// states a type parameter first, and `Padded` a value parameter.
 //
 
 struct Slots<T, let Count : Int>
 {
     var first : T;
     var rest : Fixed<Count>;
+}
+
+struct Padded<let Count : Int, T>
+{
+    var padding : Fixed<Count>;
+    var last : T;
 }
 
 func getSize<let N : Int>(fixed: Fixed<N>) -> Int
@@ -47,6 +54,11 @@ func getCount<T, let Count : Int>(slots: Slots<T, Count>) -> Int
     var count = Count;
     count = count + getSize<Count>(slots.rest);
     return count;
+}
+
+func getPadding<let Count : Int, T>(padded: Padded<Count, T>) -> Int
+{
+    return getSize<Count>(padded.padding);
 }
 
 //
@@ -65,10 +77,14 @@ func describe<let N : Int>(fixed: Fixed<N>) -> Int
     return N;
 }
 
-func useValueParameters(a: Fixed<3>, b: Fixed<3>, slots: Slots<Bool, 4>) -> Int
+func useValueParameters(
+    a: Fixed<3>,
+    b: Fixed<3>,
+    slots: Slots<Bool, 4>,
+    padded: Padded<2, Bool>) -> Int
 {
     let sum = a.add(b) + getSize<3>(a) + getCount<Bool, 4>(slots);
-    return sum + describe<3>(a) + describe<Bool>(true);
+    return sum + getPadding<2, Bool>(padded) + describe<3>(a) + describe<Bool>(true);
 }
 
 //
@@ -85,7 +101,8 @@ func getCountByInference<T, let Count : Int>(slots: Slots<T, Count>) -> Int
     return getSize(slots.rest);
 }
 
-func inferValueParameters(a: Fixed<3>, slots: Slots<Bool, 4>) -> Int
+func inferValueParameters(a: Fixed<3>, slots: Slots<Bool, 4>, padded: Padded<2, Bool>) -> Int
 {
-    return getSize(a) + getCountByInference(slots) + describe(a) + describe(true);
+    let sum = getSize(a) + getCountByInference(slots) + getPadding(padded);
+    return sum + describe(a) + describe(true);
 }
