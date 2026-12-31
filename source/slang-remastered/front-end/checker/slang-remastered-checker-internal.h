@@ -325,9 +325,11 @@ struct PreparedTerm
     UnownedStringSlice name;
 
     /// The functions that a term of the kind `OverloadSet` names, or the applicable
-    /// candidates of a term of the kind `PendingCall`.
+    /// candidates of a term of the kind `PendingCall`. Each is the reference to a
+    /// function as the term reaches it, which holds the generic arguments that the
+    /// function has there.
     ///
-    List<const DeclBinding*> candidates;
+    List<const Value*> candidates;
 
     /// The arguments of a term of the kind `PendingCall`.
     ///
@@ -344,8 +346,42 @@ struct PreparedTerm
     /// the default types of the arguments, or null when no candidate or more than one
     /// has them.
     ///
-    const DeclBinding* candidateOfDefaultTypes = nullptr;
+    const Value* candidateOfDefaultTypes = nullptr;
 };
+
+/// How a number of generic arguments fits the generic parameters of a generic
+/// declaration.
+///
+enum class FitOfGenericArguments : uint8_t
+{
+    /// The declaration takes that number of arguments, each of which is a type.
+    ///
+    Fits,
+
+    /// The declaration takes another number of arguments.
+    ///
+    WrongCount,
+
+    /// The declaration has a generic parameter that is no type parameter, whose
+    /// argument the checker cannot evaluate yet.
+    ///
+    HasParameterThatIsNoType,
+
+    /// The declaration states a constraint on its generic parameters, which the
+    /// checker cannot test yet.
+    ///
+    HasConstraint,
+
+    /// The arguments leave out the argument of a parameter with a default value,
+    /// which the checker does not pass yet.
+    ///
+    LeavesOutArgumentWithDefault,
+};
+
+/// Get how `argumentCount` generic arguments fit the generic parameters of the
+/// declaration of `generic`, which must be a generic declaration.
+///
+FitOfGenericArguments getFitOfGenericArguments(const DeclBinding* generic, Index argumentCount);
 
 /// What varies while the checker checks a piece of syntax.
 ///
@@ -444,30 +480,48 @@ public:
     /// Get the reference to the declaration of `binding` as code inside that
     /// declaration, or beside it in its scope, refers to it.
     ///
-    /// Code anywhere else refers to the declaration in the same way as long as no
-    /// generic declaration is around it, and the function supports no other
-    /// declaration yet, so every use of a declaration takes its reference from here.
+    /// A member of a declaration is reached through the self reference of that
+    /// declaration, so a member `x` of `struct Box<T>` is `Box<T>.x`. A generic
+    /// declaration itself is reached without generic arguments: the reference to
+    /// `struct Box<T>` is `Box`.
     ///
     /// The result is in normal form: a reference to a type alias is the type that the
-    /// alias names. Returns the error value, and reports at `range`, when the compiler
-    /// does not support such a reference yet. Returns the error value without a report
-    /// when the type that an alias names has an error.
+    /// alias names, which is the error value, without a report here, for an alias
+    /// whose type has an error. The reference to any other declaration is a path.
     ///
-    const Value* getReferenceFromInside(
-        const CheckContext& context,
-        const DeclBinding* binding,
-        SourceRange range);
+    const Value* getReferenceFromInside(const CheckContext& context, const DeclBinding* binding);
 
-    /// Get the type of the instances of the type declaration with the content `owner`,
-    /// as a member of the declaration refers to it.
+    /// Get the self reference of the declaration of `binding`: the reference to what
+    /// the declaration declares, as code inside the declaration refers to it.
     ///
-    /// Returns the error value, and reports at `range`, for a generic declaration,
-    /// whose instances have a type that the compiler does not build yet.
+    /// For a generic declaration, it is the reference from inside at the generic
+    /// parameters themselves, as in `Box<T>` for `struct Box<T>`, and for any other
+    /// declaration it is the reference from inside. The self reference of a type
+    /// declaration is the type of the instances that a member of the declaration works
+    /// on.
     ///
-    const Value* getTypeOfInstancesFromInside(
+    /// The result is what `getReferenceFromInside` gives for a type alias.
+    ///
+    const Value* getSelfReference(const CheckContext& context, const DeclBinding* binding);
+
+    /// Get the reference to the declaration of `member` as a term reaches it through
+    /// `container`, the reference to the module or to the type that holds the member.
+    ///
+    /// The result is in normal form, as the result of `getReferenceFromInside` is.
+    ///
+    const Value* getReferenceToMember(
         const CheckContext& context,
-        const DeclContent* owner,
-        SourceRange range);
+        const Value* container,
+        const DeclBinding* member);
+
+    /// Get the type of the declaration that the path `reference` reaches, at the
+    /// generic arguments of the path: the fact of `Signature` about the declaration,
+    /// with each generic parameter replaced by the argument that the path gives it.
+    ///
+    /// For a function, the result is its function type, and for a variable or an enum
+    /// case, its type.
+    ///
+    const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
     //
     // Expressions, in `slang-remastered-expressions.cpp`
@@ -583,7 +637,50 @@ private:
 
     const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
     const Value* evaluateNameTerm(const CheckContext& context, const CSTNameTerm* term);
+    const Value* evaluateNameWithoutGenericArguments(
+        const CheckContext& context,
+        const CSTNameTerm* term);
     const Value* evaluateMemberTerm(const CheckContext& context, const CSTMemberTerm* term);
+    const Value* evaluateMemberWithoutGenericArguments(
+        const CheckContext& context,
+        const CSTMemberTerm* term);
+
+    /// Get the static value that `value` denotes with the generic arguments of
+    /// `clause`: the reference to what the generic declaration of `value` wraps, at
+    /// those arguments. `range` is the range of the term that states the two.
+    ///
+    /// Returns the error value, after a report, when `value` refers to no generic
+    /// declaration, or when the arguments do not fit the generic parameters of the
+    /// declaration. Returns the error value without a report when `value` is the error
+    /// value, or when an argument has an error, which a diagnostic has reported.
+    ///
+    const Value* specializeStaticValue(
+        const CheckContext& context,
+        const Value* value,
+        const CSTGenericArgumentsClause* clause,
+        SourceRange range);
+
+    /// Check each generic argument of `clause` as a type, and add the types to
+    /// `outArguments`, in their order.
+    ///
+    /// Returns whether no argument has an error. An argument that has one has been
+    /// reported.
+    ///
+    bool evaluateTypeArguments(
+        const CheckContext& context,
+        const CSTGenericArgumentsClause* clause,
+        List<const Value*>& outArguments);
+
+    /// Report, at `range`, that `argumentCount` generic arguments do not fit the
+    /// generic parameters of the declaration of `generic`, in the way that `fit` says.
+    /// `fit` must not be `FitOfGenericArguments::Fits`.
+    ///
+    void reportUnfitGenericArguments(
+        const CheckContext& context,
+        const DeclBinding* generic,
+        FitOfGenericArguments fit,
+        Index argumentCount,
+        SourceRange range);
     const Value* evaluateFunctionTypeTerm(
         const CheckContext& context,
         const CSTFunctionTypeTerm* term);
@@ -610,15 +707,29 @@ private:
     PreparedTerm makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses);
 
     /// Make the prepared term of the kind `OverloadSet` for `term`, which names the
-    /// functions `candidates` by the name `name`. `instance` computes the instance
+    /// functions of `functions` by the name `name`. `container` is the reference to
+    /// the module or to the type through which the term reaches the functions, and is
+    /// null when the name of the term found them. `instance` computes the instance
     /// that the term gives a call of one of the functions, and is null when the term
     /// gives none.
     ///
     PreparedTerm makeOverloadSetTerm(
+        const CheckContext& context,
         const CSTTerm* term,
         UnownedStringSlice name,
-        ConstArrayView<const DeclBinding*> candidates,
+        ConstArrayView<const DeclBinding*> functions,
+        const Value* container,
         BodyNode* instance);
+
+    /// Get the reference to the declaration of `binding` as a term reaches it: through
+    /// `container`, the reference to the module or to the type that holds the
+    /// declaration, or from inside the declarations around the term when `container`
+    /// is null, because the name of the term found the declaration.
+    ///
+    const Value* getReferenceThatTermReaches(
+        const CheckContext& context,
+        const DeclBinding* binding,
+        const Value* container);
     PreparedTerm prepareFieldOfInstance(
         const CheckContext& context,
         const CSTTerm* term,
@@ -626,18 +737,36 @@ private:
         BodyNode* instance,
         AccessSet accessesOfInstance);
     PreparedTerm prepareNameTerm(const CheckContext& context, const CSTNameTerm* term);
+    PreparedTerm prepareNameWithoutGenericArguments(
+        const CheckContext& context,
+        const CSTNameTerm* term);
+    PreparedTerm applyGenericArguments(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const PreparedTerm& prepared,
+        const CSTGenericArgumentsClause* clause);
+    PreparedTerm specializeOverloadSet(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const PreparedTerm& overloadSet,
+        const CSTGenericArgumentsClause* clause);
     PreparedTerm prepareReferenceToBinding(
         const CheckContext& context,
         const CSTTerm* term,
-        const DeclBinding* binding);
+        const DeclBinding* binding,
+        const Value* container);
     PreparedTerm prepareVariable(
         const CheckContext& context,
         const CSTTerm* term,
-        const DeclBinding* binding);
+        const DeclBinding* binding,
+        const Value* container);
     PreparedTerm prepareKeywordTerm(const CheckContext& context, const CSTKeywordTerm* term);
     PreparedTerm prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term);
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
     PreparedTerm prepareMemberTerm(const CheckContext& context, const CSTMemberTerm* term);
+    PreparedTerm prepareMemberWithoutGenericArguments(
+        const CheckContext& context,
+        const CSTMemberTerm* term);
     PreparedTerm prepareCallTerm(const CheckContext& context, const CSTCallTerm* term);
     PreparedTerm prepareConditionalTerm(
         const CheckContext& context,
@@ -666,13 +795,13 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         UnownedStringSlice name,
-        const List<const DeclBinding*>& candidates,
+        const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments,
         BodyNode* instance);
     PreparedTerm buildCall(
         const CheckContext& context,
         const CSTTerm* term,
-        const DeclBinding* callee,
+        const Value* callee,
         const List<PreparedTerm>& arguments,
         BodyNode* instance);
     PreparedTerm settlePendingCall(
@@ -690,9 +819,9 @@ private:
         const Value* paramType,
         PassingMode passingMode);
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
-    const DeclBinding* findCandidateOfDefaultTypes(
+    const Value* findCandidateOfDefaultTypes(
         const CheckContext& context,
-        const List<const DeclBinding*>& candidates,
+        const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments);
     bool doesTermHaveError(const PreparedTerm& prepared) const;
     bool canLiteralHaveType(const PreparedTerm& literal, const Value* type);
@@ -792,6 +921,14 @@ const CSTTerm* takePassingModeOffTerm(
     const SyntaxTree& tree,
     const CSTTerm* term,
     PassingMode& outPassingMode);
+
+/// Get the function signature of `declaration`, which must be the node of a function,
+/// of an entry point, of a constructor or of a subscript.
+///
+/// The result is never null: a declaration of each of these classes holds its
+/// signature.
+///
+const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration);
 
 /// Get the first `throws` clause among `effects`, or null when there is none.
 ///

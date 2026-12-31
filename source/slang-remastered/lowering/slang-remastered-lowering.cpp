@@ -727,8 +727,13 @@ private:
                 return m_builder.getFuncType(paramTypes, lowerType(getResultTypeOfFuncType(type)));
             }
 
+        // A type with generic arguments is what a generic declaration declares, at
+        // those arguments. `getTypeOfDeclaration` reports a generic declaration, and
+        // gives the placeholder for a type that we cannot lower.
+        //
         case ValueClass::DirectDeclRef:
         case ValueClass::StaticMemberRef:
+        case ValueClass::SpecializedValue:
             return getTypeOfDeclaration(getBindingOfPath(type));
 
         default:
@@ -1240,6 +1245,16 @@ private:
     {
         IRBuilder& builder = code.builder;
         const IRBuilderSourceLocRAII sourceLocScope(&builder, getSourceLocOfNode(code, node));
+
+        // Poison stands for the value of an expression that we cannot lower, so that
+        // the code around the expression has a value to work on.
+        //
+        if (doesExprUseGenericArguments(node))
+        {
+            reportUseOfGenericArguments(code, node);
+            return builder.getPoison(lowerType(node->type));
+        }
+
         const ConstArrayView<const BodyNode*> children = node->children;
         switch (node->nodeClass)
         {
@@ -1307,6 +1322,12 @@ private:
     LoweredPlace lowerPlace(CodeContext& code, const BodyNode* node)
     {
         IRBuilder& builder = code.builder;
+        if (doesExprUseGenericArguments(node))
+        {
+            reportUseOfGenericArguments(code, node);
+            return getPoisonPlace(code, node);
+        }
+
         switch (node->nodeClass)
         {
         case BodyNodeClass::ValueExpr:
@@ -1368,16 +1389,57 @@ private:
             break;
         }
 
-        // A poison address stands for the place of a variable that we cannot lower, so
-        // that the code that reads the place and the code that writes to it both have
-        // an address to work on.
-        //
         reportNotSupported(
             "the lowering of a use of this variable to IR",
             getRangeOfNode(*code.tree, node->syntaxNode));
+        return getPoisonPlace(code, node);
+    }
+
+    /// Get the place that stands for the place that the expression `node` denotes, when
+    /// lowering cannot lower that expression.
+    ///
+    LoweredPlace getPoisonPlace(CodeContext& code, const BodyNode* node)
+    {
+        // A poison address stands for the place, so that the code that reads the place
+        // and the code that writes to it both have an address to work on.
+        //
+        LoweredPlace place;
         place.inst = code.builder.getPoison(code.builder.getPtrType(lowerType(node->type)));
         place.isAddress = true;
         return place;
+    }
+
+    /// Does the expression `node` use a declaration with generic arguments: does the
+    /// reference that the node holds, or the callee of the node when it is a `Call`,
+    /// have generic arguments?
+    ///
+    /// Such an expression uses what a generic declaration declares, at those
+    /// arguments, which lowering does not build yet.
+    ///
+    bool doesExprUseGenericArguments(const BodyNode* node)
+    {
+        const BodyNode* nodeWithReference = node;
+        if (node->nodeClass == BodyNodeClass::Call)
+            nodeWithReference = node->children[0];
+
+        // The value of a `ValueExpr` can be a constant, which is no reference.
+        //
+        const Value* reference = nodeWithReference->value;
+        if (!reference)
+            return false;
+        if (!isValueOfClass(reference, ValueClass::Path))
+            return false;
+        return doesPathHaveGenericArguments(reference);
+    }
+
+    /// Report the expression `node`, which uses a declaration with generic arguments,
+    /// as not supported.
+    ///
+    void reportUseOfGenericArguments(CodeContext& code, const BodyNode* node)
+    {
+        reportNotSupported(
+            "the lowering of a use of a declaration with generic arguments to IR",
+            getRangeOfNode(*code.tree, node->syntaxNode));
     }
 
     /// Get the key of the field that the `Member` `node` reaches.

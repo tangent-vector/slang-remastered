@@ -244,7 +244,22 @@ ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType)
 const DeclBinding* getBindingOfPath(const Value* path)
 {
     SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
+
+    // A `SpecializedValue` holds no binding of its own: its declaration is the generic
+    // declaration that its first operand refers to.
+    //
+    if (path->valueClass == ValueClass::SpecializedValue)
+        return getBindingOfPath(path->operands[0]);
     return path->payload.binding;
+}
+
+const DeclContent* getContentOfPath(const Value* path)
+{
+    const DeclContent* content = getBindingOfPath(path)->content;
+    if (path->valueClass != ValueClass::SpecializedValue)
+        return content;
+    SLANG_ASSERT(content->contentClass == DeclContentClass::Generic);
+    return content->innerContent;
 }
 
 const Value* getBaseOfPath(const Value* path)
@@ -253,6 +268,23 @@ const Value* getBaseOfPath(const Value* path)
     if (path->valueClass == ValueClass::DirectDeclRef)
         return nullptr;
     return path->operands[0];
+}
+
+bool doesPathHaveGenericArguments(const Value* path)
+{
+    SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
+    for (const Value* part = path; part; part = getBaseOfPath(part))
+    {
+        if (part->valueClass == ValueClass::SpecializedValue)
+            return true;
+    }
+    return false;
+}
+
+ConstArrayView<const Value*> getArgumentsOfSpecializedValue(const Value* specializedValue)
+{
+    SLANG_ASSERT(specializedValue->valueClass == ValueClass::SpecializedValue);
+    return specializedValue->operands.tail(1);
 }
 
 int64_t getIntegerOfIntValue(const Value* intValue)
@@ -378,6 +410,12 @@ static ValueLevel getLevelOfValue(
             const DeclContentClass contentClass = getLeafContent(payload.binding)->contentClass;
             return getDeclContentClassInfo(contentClass).denotesType ? 1 : 0;
         }
+
+    // A `SpecializedValue` reaches the leaf content of its generic declaration, so it
+    // has the level of the path to that declaration.
+    //
+    case ValueClass::SpecializedValue:
+        return operands[0]->level;
 
     default:
         SLANG_UNEXPECTED("a value class whose level the schema gives");
@@ -528,6 +566,131 @@ const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding
     return getUniqueValue(ValueClass::StaticMemberRef, makeConstArrayView(&base, 1), payload);
 }
 
+const Value* ValueTable::getSpecializedValue(
+    const Value* generic,
+    ConstArrayView<const Value*> arguments)
+{
+    SLANG_ASSERT(isValueOfClass(generic, ValueClass::Path));
+    const DeclContent* genericContent = getContentOfPath(generic);
+    SLANG_ASSERT(genericContent->contentClass == DeclContentClass::Generic);
+    SLANG_ASSERT(arguments.getCount() == genericContent->parameterScope->bindings.getCount());
+
+    List<const Value*> operands;
+    operands.add(generic);
+    for (const Value* argument : arguments)
+        operands.add(argument);
+    return getUniqueValue(
+        ValueClass::SpecializedValue,
+        makeConstArrayView(operands.getBuffer(), operands.getCount()),
+        ValuePayload());
+}
+
+namespace
+{
+
+/// Find the argument that a `SpecializedValue` on `path` gives the generic parameter of
+/// `binding`. Returns null when `binding` is no binding of a generic parameter, or when
+/// no `SpecializedValue` on `path` specializes the declaration of the parameter.
+///
+const Value* findArgumentOfGenericParam(const Value* path, const DeclBinding* binding)
+{
+    if (!isSameOrContainedClass(binding->content->contentClass, DeclContentClass::GenericParam))
+        return nullptr;
+
+    // The scope of a generic parameter is the parameter scope of a generic content, and
+    // a `SpecializedValue` that specializes the declaration of that content holds the
+    // argument of the parameter at the position of the parameter in that scope.
+    //
+    const Scope* parameterScope = binding->scope;
+    const DeclBinding* genericDeclaration = parameterScope->owner->binding;
+    for (const Value* part = path; part; part = getBaseOfPath(part))
+    {
+        if (part->valueClass != ValueClass::SpecializedValue)
+            continue;
+        if (getBindingOfPath(part) != genericDeclaration)
+            continue;
+        const Index indexOfParam = parameterScope->bindings.indexOf(binding);
+        SLANG_ASSERT(indexOfParam >= 0);
+        return getArgumentsOfSpecializedValue(part)[indexOfParam];
+    }
+    return nullptr;
+}
+
+} // namespace
+
+const Value* ValueTable::substituteArgumentsOfPath(const Value* value, const Value* path)
+{
+    // Most paths have no generic arguments, and leave every value as it is.
+    //
+    if (!doesPathHaveGenericArguments(path))
+        return value;
+    return substituteArguments(value, path);
+}
+
+const Value* ValueTable::substituteArguments(const Value* value, const Value* path)
+{
+    // A value mentions a generic parameter as a direct reference to the parameter,
+    // which can stand at any depth among its operands. We build the value again from
+    // operands in which each such reference is replaced, with the function that builds
+    // a value of its class, so that the result is the one value of the table with its
+    // structure.
+    //
+    switch (value->valueClass)
+    {
+    case ValueClass::DirectDeclRef:
+        {
+            const Value* argument = findArgumentOfGenericParam(path, getBindingOfPath(value));
+            return argument ? argument : value;
+        }
+
+    case ValueClass::StaticMemberRef:
+        return getStaticMemberRef(
+            substituteArguments(getBaseOfPath(value), path),
+            getBindingOfPath(value));
+
+    case ValueClass::SpecializedValue:
+        {
+            List<const Value*> arguments;
+            for (const Value* argument : getArgumentsOfSpecializedValue(value))
+                arguments.add(substituteArguments(argument, path));
+            return getSpecializedValue(
+                substituteArguments(getBaseOfPath(value), path),
+                makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+        }
+
+    case ValueClass::FuncType:
+        {
+            List<FuncTypeParamDesc> params;
+            for (const Value* param : getParamsOfFuncType(value))
+            {
+                FuncTypeParamDesc desc;
+                desc.passingMode = getPassingModeOfFuncTypeParam(param);
+                desc.type = substituteArguments(getTypeOfFuncTypeParam(param), path);
+                params.add(desc);
+            }
+            const Value* errorType = getErrorTypeOfFuncType(value);
+            return getFuncType(
+                makeConstArrayView(params.getBuffer(), params.getCount()),
+                substituteArguments(getResultTypeOfFuncType(value), path),
+                errorType ? substituteArguments(errorType, path) : nullptr);
+        }
+
+    case ValueClass::TupleType:
+        {
+            List<const Value*> elementTypes;
+            for (const Value* elementType : getElementsOfTupleType(value))
+                elementTypes.add(substituteArguments(elementType, path));
+            return getTupleType(
+                makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+        }
+
+    // A value of any other class has no operand that can mention a generic parameter.
+    //
+    default:
+        return value;
+    }
+}
+
 /// Get the constant of the class `valueClass` and of the type `type`, with the payload
 /// `payload`.
 ///
@@ -668,6 +831,21 @@ void appendValue(StringBuilder& builder, const Value* value)
         builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;
+
+    case ValueClass::SpecializedValue:
+        {
+            appendValue(builder, getBaseOfPath(value));
+            builder << "<";
+            const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(value);
+            for (Index i = 0; i < arguments.getCount(); i++)
+            {
+                if (i != 0)
+                    builder << ", ";
+                appendValue(builder, arguments[i]);
+            }
+            builder << ">";
+            return;
+        }
 
     case ValueClass::IntValue:
         builder << getIntegerOfIntValue(value);

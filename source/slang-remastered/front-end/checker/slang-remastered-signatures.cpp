@@ -45,15 +45,6 @@ const Scope* getScopeOfSignature(const DeclBinding* binding)
     return binding->scope;
 }
 
-namespace
-{
-
-/// Get the function signature of `declaration`, which must be the node of a function,
-/// of an entry point, of a constructor or of a subscript.
-///
-/// The result is never null: a declaration of each of these classes holds its
-/// signature.
-///
 const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration)
 {
     if (auto function = as<CSTFunctionDeclaration>(declaration))
@@ -66,6 +57,9 @@ const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration
     SLANG_ASSERT(subscript);
     return subscript->signature;
 }
+
+namespace
+{
 
 /// Get the type term of the type ascription `clause`, or null when there is none.
 ///
@@ -366,7 +360,7 @@ const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     switch (owner->contentClass)
     {
     case DeclContentClass::Struct:
-        return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
+        return getSelfReference(context, owner->binding);
 
     // A member of an interface works on an instance of the type that conforms to the
     // interface, and a member of an extension on an instance of the type that the
@@ -395,7 +389,7 @@ const Value* Checker::getTypeOfEnumCase(const CheckContext& context, const DeclB
     const DeclContent* owner = binding->scope->owner;
     if (owner->contentClass != DeclContentClass::Enum)
         return m_values.getErrorValue();
-    return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
+    return getSelfReference(context, owner->binding);
 }
 
 } // namespace SlangRemastered

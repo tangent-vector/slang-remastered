@@ -78,15 +78,20 @@ local definitions = {
     --
     -- Paths
     --
-    -- A path is a reference to a declaration. Its payload is the binding of the
-    -- declaration, and a `StaticMemberRef` holds the path to the container of the
-    -- declaration as its one operand. The classifier of a path follows from facts about
-    -- the declaration, and its level from the content class of the declaration.
+    -- A path is a reference to a declaration. The payload of a `DirectDeclRef` or of a
+    -- `StaticMemberRef` is the binding of the declaration, and a `StaticMemberRef` holds
+    -- the path to the container of the declaration as its one operand. A
+    -- `SpecializedValue` refers to what a generic declaration wraps, with an argument
+    -- for each generic parameter: it holds the path to the generic declaration as its
+    -- first operand, and then the arguments, in the order of the parameters. The
+    -- classifier of a path follows from facts about the declaration, and its level from
+    -- the content class of the declaration.
     --
 
     { class = "Path",
         { class = "DirectDeclRef", level = "computed", classifier = "derived", payload = "binding" },
         { class = "StaticMemberRef", level = "computed", classifier = "derived", payload = "binding" },
+        { class = "SpecializedValue", level = "computed", classifier = "derived" },
     },
 
     --

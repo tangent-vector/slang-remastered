@@ -177,25 +177,63 @@ It has the two walks because a type term needs no expected type, no overload set
 The two walks share the lookup of a name and the choice of the scope that holds the members of a container, so a change that adds a form of term, or a rule about members, has to consider `evaluateStaticTerm` and `prepareTerm` both.
 The checker evaluates the terms that need no generic of the core module:
 
-| Term                              | Value                                                              |
-| --------------------------------- | ------------------------------------------------------------------ |
-| A name                            | The reference to the declaration that the lookup of the name finds |
-| A member of a module or of a type | The reference to the member with that name                         |
-| A tuple of types                  | A tuple type                                                       |
-| A function type                   | A function type                                                    |
-| A term between parentheses        | The value of the term                                              |
+| Term                                                            | Value                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------- |
+| A name                                                          | The reference to the declaration that the lookup of the name finds  |
+| A member of a module or of a type                               | The reference to the member with that name                          |
+| A name or a member with [generic arguments](#generic-arguments) | The reference to what the generic declaration is at those arguments |
+| A tuple of types                                                | A tuple type                                                        |
+| A function type                                                 | A function type                                                     |
+| A term between parentheses                                      | The value of the term                                               |
 
 The checker builds one [value](../hir/hir.md#values) for one declaration, however a term reaches it.
 A declaration directly in the scope of a module, a parameter of any kind, and a local variable have a direct reference.
 Any other declaration is a member of a declaration, and its reference goes through the reference to that declaration.
-A reference to a type alias is the type that the alias names.
+A reference to a type alias is the type that the alias names, and a reference to a generic type alias with its generic arguments is that type at the arguments.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
 
-The checker reports each form that it does not handle yet as not supported: a generic argument list, a member of a generic declaration, and the forms of type that need a generic of the core module, such as an array.
+The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic of the core module, such as an array.
 
 Each mistake in the source text gives one diagnostic: a term with an error has the error value as its value, and the checker reports nothing about a term whose part is the error value.
+
+### Generic arguments
+
+A term can state generic arguments after a name or after the name of a member, as in `Box<Int>`, `id<Int>(1)` and `p.swap<Float>(1.5)`.
+Such a term names a generic declaration _at_ those arguments, and its value is the [`SpecializedValue`](../hir/hir.md#values) of the reference to the generic declaration and of the arguments.
+A reference to a generic declaration without arguments is no type and no function that a call can take: the checker reports `Box` alone where a type is needed, and [a call](#calls) whose callee is a generic function without generic arguments as not supported.
+
+The checker handles the generic arguments that are types, for a generic declaration without constraints.
+The arguments _fit_ a generic declaration when all of the following hold:
+
+- Each generic parameter of the declaration is a type parameter.
+- The declaration states no constraint: no generic parameter states a type after its name, and the declaration has no `where` clause.
+- The arguments are as many as the generic parameters.
+
+The checker reports the arguments that do not fit, and the generic arguments of a term that names no generic declaration:
+
+| Term                                                                                                 | Report                                            |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                     | The term, as one that needs a generic             |
+| Arguments for a declaration with a generic value parameter or a pack parameter                       | Not supported                                     |
+| Arguments for a declaration that states a constraint                                                 | Not supported                                     |
+| Fewer arguments than generic parameters, when each parameter without an argument has a default value | Not supported                                     |
+| Arguments in any other number than the generic parameters                                            | The number of the parameters and of the arguments |
+
+Each argument is checked as a [type term](#type-terms), and only once the arguments fit, because an argument for a parameter that is no type parameter is no type.
+
+Generic arguments after a name that finds several functions choose among them before a call does: the functions that are generic and whose generic parameters the arguments fit stay candidates of the call, each at the arguments.
+A generic function among them whose arguments the checker reports as not supported makes the checker report the term, even when the arguments fit another function, because the language can choose the function that the checker cannot judge.
+
+Code inside a generic declaration reaches the members of the declaration without stating arguments.
+The _self reference_ of a generic declaration is the declaration at its own generic parameters, as `Box<T>` is for `struct Box<T>`, and the reference to a member that a name finds from inside the declaration goes through the self reference: the name `v` in a function of `struct Box<T> { var v: T; }` is `Box<T>.v`.
+The self reference is also the type of the instances of a generic struct for the code of the struct, so it is the type of `this` there, and the result type of a constructor.
+The name of a generic declaration needs its arguments inside the declaration as it does outside: a function of `struct Box<T>` that returns its instance states the result type `Box<T>`, and the checker reports the result type `Box`.
+
+[A fact](../hir/hir.md#analyses) about a declaration is stated in terms of the generic parameters around the declaration.
+The type of what a reference names is the `Signature` fact about its declaration, with each generic parameter replaced by the argument that the reference gives it: the field `v` above has the type `T`, and the term `b.v` has the type `Int` for a `b` of the type `Box<Int>`.
+Two references with different arguments are different values, so `Box<Int>` and `Box<Float>` are different types.
 
 ### The analyses `Initializer` and `Body`
 
@@ -219,7 +257,6 @@ The type of the instance of a function is the type of the first parameter of its
 A function that is not `static` and that is a member of an interface or of an extension works on an instance whose type the checker does not compute yet.
 `Signature` reports such a function as not supported, the instance parameter of its function type has the error value as its type, and the fact of `Body` about the function has no body node.
 `Signature` reports a constructor of an interface or of an extension in the same way: the result type of its function type is the error value, and the fact of `Body` about the constructor has no body node.
-Both hold as well for a function that is called on an instance, and for a constructor, of a generic declaration, which `Signature` reports as a member of a generic declaration.
 
 ### Expressions
 
@@ -362,7 +399,9 @@ The call asks for the `Initializer` fact of that parameter, so a default value t
 A parameter for which a call passes a default value does not help to choose the callee.
 When two candidates take the arguments that a call states with the same types, only the type that is expected of the call can choose between them, and the call is ambiguous when that type does not.
 
-The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies.
+A candidate is a reference to a function, and the types of its parameters and of its result are those of [the type of the reference](#generic-arguments): a generic function with generic arguments, and a function of a generic type, take a call with the arguments in the place of their generic parameters.
+
+The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function without generic arguments takes a call for the generic arguments that the call implies.
 The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.

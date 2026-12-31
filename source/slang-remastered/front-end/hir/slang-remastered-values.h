@@ -275,14 +275,33 @@ const Value* getTypeOfFuncTypeParam(const Value* param);
 ///
 ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType);
 
-/// Get the binding of the declaration that the path `path` refers to.
+/// Get the binding of the declaration that the path `path` refers to. For a
+/// `SpecializedValue`, that declaration is the generic declaration.
 ///
 const DeclBinding* getBindingOfPath(const Value* path);
 
-/// Get the path to the container of the declaration that `path` refers to, or null when
-/// `path` is a `DirectDeclRef`.
+/// Get the content that the path `path` reaches: the content of the declaration that
+/// the path refers to, or, for a `SpecializedValue`, the content that the generic
+/// content of that declaration wraps.
+///
+const DeclContent* getContentOfPath(const Value* path);
+
+/// Get the path that `path` goes through: the path to the container of the declaration
+/// for a `StaticMemberRef`, the path to the generic declaration for a
+/// `SpecializedValue`, and null for a `DirectDeclRef`.
 ///
 const Value* getBaseOfPath(const Value* path);
+
+/// Does the path `path` have generic arguments: is `path`, or a path that it goes
+/// through, a `SpecializedValue`?
+///
+bool doesPathHaveGenericArguments(const Value* path);
+
+/// Get the generic arguments of `specializedValue`, a `SpecializedValue`: one argument
+/// for each generic parameter of the generic declaration, in the order of the
+/// parameters.
+///
+ConstArrayView<const Value*> getArgumentsOfSpecializedValue(const Value* specializedValue);
 
 /// Get the integer that the constant `intValue`, an `IntValue`, holds.
 ///
@@ -386,6 +405,25 @@ public:
     ///
     const Value* getStaticMemberRef(const Value* base, const DeclBinding* member);
 
+    /// Get the reference to what the generic declaration of the path `generic` wraps,
+    /// at the generic arguments `arguments`.
+    ///
+    /// `generic` must reach a generic content, and `arguments` must hold one value for
+    /// each generic parameter of that content, in the order of the parameters.
+    ///
+    const Value* getSpecializedValue(const Value* generic, ConstArrayView<const Value*> arguments);
+
+    /// Get what `value` is at the generic arguments of `path`: `value`, with each
+    /// reference to a generic parameter replaced by the argument that a
+    /// `SpecializedValue` on `path` gives that parameter.
+    ///
+    /// The `SpecializedValue`s on a path are the path itself and each path that it goes
+    /// through. A reference to a generic parameter of a declaration that none of them
+    /// specializes stays as it is, so the function returns `value` itself for a path
+    /// without a `SpecializedValue`.
+    ///
+    const Value* substituteArgumentsOfPath(const Value* value, const Value* path);
+
     //
     // Constants
     //
@@ -442,6 +480,11 @@ private:
     ///
     const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
 
+    /// Get what `value` is at the generic arguments of `path`, as
+    /// `substituteArgumentsOfPath` does, for a path that has a `SpecializedValue` on it.
+    ///
+    const Value* substituteArguments(const Value* value, const Value* path);
+
     MemoryArena& m_arena;
     Dictionary<Key, const Value*> m_values;
 
@@ -473,7 +516,8 @@ private:
 /// - A tuple type is written as its element types between parentheses.
 /// - A path is written as the names of the declarations on it, with a `.` between two,
 ///   and a declaration without a name as the name of its content class between angle
-///   brackets.
+///   brackets. The generic arguments of a `SpecializedValue` follow the name of its
+///   generic declaration between angle brackets, as in `Box<Int>.get`.
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

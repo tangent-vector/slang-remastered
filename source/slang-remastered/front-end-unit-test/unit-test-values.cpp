@@ -232,3 +232,106 @@ SLANG_UNIT_TEST(valueTableMakesPathsUnique, NoRenderApi)
     const Value* elements[] = {structRef, nestedRef};
     SLANG_CHECK_VALUE(values.getTupleType(makeConstArrayView(elements)), "(S, S.T)");
 }
+
+// The test `valueTableSpecializesGenerics` checks the references to what a generic
+// declaration wraps: their parts, their levels and their renderings, and the
+// substitution of their arguments for the generic parameters.
+//
+SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
+{
+    ParsedModule parsed(UnownedStringSlice::fromLiteral(
+        "struct Box<T> { let x: T; func get<U>() {} } struct S {} func f<A, B>() {}"));
+    const SyntaxTree* tree = &parsed.getTree();
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        parsed.arena);
+    ValueTable values(parsed.arena);
+
+    const Scope* moduleScope = moduleBinding->content->memberScope;
+    const DeclBinding* boxBinding =
+        findBindingsWithName(*moduleScope, UnownedStringSlice("Box"))[0];
+    const DeclBinding* structBinding =
+        findBindingsWithName(*moduleScope, UnownedStringSlice("S"))[0];
+    const DeclBinding* funcBinding = findBindingsWithName(*moduleScope, UnownedStringSlice("f"))[0];
+    const Scope* boxScope = boxBinding->content->innerContent->memberScope;
+    const DeclBinding* fieldBinding = findBindingsWithName(*boxScope, UnownedStringSlice("x"))[0];
+    const DeclBinding* getBinding = findBindingsWithName(*boxScope, UnownedStringSlice("get"))[0];
+    const Value* paramT = values.getDirectDeclRef(boxBinding->content->parameterScope->bindings[0]);
+    const Value* paramU = values.getDirectDeclRef(getBinding->content->parameterScope->bindings[0]);
+    const Value* paramB =
+        values.getDirectDeclRef(funcBinding->content->parameterScope->bindings[1]);
+
+    // A reference to a generic struct at its arguments is a type, and reaches the
+    // struct, where the reference to the generic struct itself reaches the generic.
+    //
+    const Value* boxRef = values.getDirectDeclRef(boxBinding);
+    const Value* structRef = values.getDirectDeclRef(structBinding);
+    const Value* boxOfStruct =
+        values.getSpecializedValue(boxRef, makeConstArrayView(&structRef, 1));
+    SLANG_CHECK_VALUE(boxOfStruct, "Box<S>");
+    SLANG_CHECK(boxOfStruct->level == 1);
+    SLANG_CHECK(
+        boxOfStruct == values.getSpecializedValue(boxRef, makeConstArrayView(&structRef, 1)));
+    SLANG_CHECK(boxOfStruct != values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1)));
+    SLANG_CHECK(getBindingOfPath(boxOfStruct) == boxBinding);
+    SLANG_CHECK(getBaseOfPath(boxOfStruct) == boxRef);
+    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfStruct).getCount() == 1);
+    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfStruct)[0] == structRef);
+    SLANG_CHECK(getContentOfPath(boxRef)->contentClass == DeclContentClass::Generic);
+    SLANG_CHECK(getContentOfPath(boxOfStruct)->contentClass == DeclContentClass::Struct);
+
+    // A member of a specialized struct is reached through the specialized struct, and
+    // a generic member takes arguments of its own.
+    //
+    const Value* getOfBox = values.getStaticMemberRef(boxOfStruct, getBinding);
+    const Value* getAtBox =
+        values.getSpecializedValue(getOfBox, makeConstArrayView(&boxOfStruct, 1));
+    SLANG_CHECK_VALUE(getAtBox, "Box<S>.get<Box<S>>");
+    SLANG_CHECK(getAtBox->level == 0);
+    SLANG_CHECK(getContentOfPath(getAtBox)->contentClass == DeclContentClass::Func);
+
+    const Value* argumentsOfFunc[] = {structRef, boxOfStruct};
+    const Value* funcAtArguments = values.getSpecializedValue(
+        values.getDirectDeclRef(funcBinding),
+        makeConstArrayView(argumentsOfFunc));
+    SLANG_CHECK_VALUE(funcAtArguments, "f<S, Box<S>>");
+
+    // A reference to a generic parameter becomes the argument that a path gives the
+    // parameter, wherever on the path the argument stands, and stays as it is when the
+    // path gives the parameter none.
+    //
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, boxOfStruct) == structRef);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, getAtBox) == structRef);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, getAtBox) == boxOfStruct);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramB, funcAtArguments) == boxOfStruct);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, boxOfStruct) == paramU);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, structRef) == paramT);
+
+    // The substitution reaches the references at any depth of a type.
+    //
+    const Value* boxOfU = values.getSpecializedValue(boxRef, makeConstArrayView(&paramU, 1));
+    FuncTypeParamDesc params[2];
+    params[0].type = paramT;
+    params[1].passingMode = PassingMode::InOut;
+    params[1].type = boxOfU;
+    const Value* elements[] = {paramT, paramU};
+    const Value* funcType = values.getFuncType(
+        makeConstArrayView(params),
+        values.getTupleType(makeConstArrayView(elements)),
+        paramT);
+    SLANG_CHECK_VALUE(funcType, "(T, inout Box<U>) throws T -> (T, U)");
+    SLANG_CHECK_VALUE(
+        values.substituteArgumentsOfPath(funcType, getAtBox),
+        "(S, inout Box<Box<S>>) throws S -> (S, Box<S>)");
+
+    // A member that is reached through a generic at its own parameters becomes the
+    // member of the generic at the arguments.
+    //
+    const Value* boxOfT = values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1));
+    const Value* fieldOfBoxOfT = values.getStaticMemberRef(boxOfT, fieldBinding);
+    SLANG_CHECK_VALUE(fieldOfBoxOfT, "Box<T>.x");
+    SLANG_CHECK(
+        values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfStruct) ==
+        values.getStaticMemberRef(boxOfStruct, fieldBinding));
+}

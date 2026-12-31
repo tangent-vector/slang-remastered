@@ -129,6 +129,7 @@ The schema `slang-remastered-value-defs.lua` lists the value classes:
 | `TupleType`                                          | The element types                                                                                                             | None                                | 1                       | The type of a tuple; without elements, the result type of a function that returns nothing |
 | `DirectDeclRef`                                      | None                                                                                                                          | A binding                           | By the declaration      | A reference to a declaration by itself                                                    |
 | `StaticMemberRef`                                    | The path to a container                                                                                                       | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                               |
+| `SpecializedValue`                                   | The path to a generic declaration; a generic argument for each generic parameter of that declaration                          | None                                | By the declaration      | A reference to what a generic declaration declares, at its generic arguments              |
 | `IntValue`, `FloatValue`, `BoolValue`, `StringValue` | None                                                                                                                          | The constant                        | 0                       | A constant of the type that is its classifier                                             |
 | `ErrorValue`                                         | None                                                                                                                          | None                                | Any                     | Something that the checker has already reported                                           |
 
@@ -141,8 +142,18 @@ Where the classifier of a value comes from depends on its value class:
   A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
   The error value stands in for a value of any level, and the schema gives it the level "any".
 
-A path has two forms, `DirectDeclRef` and `StaticMemberRef`, so that a declaration that is nested in another is named through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
+A path has three forms.
+A `DirectDeclRef` and a `StaticMemberRef` exist so that a declaration that is nested in another is named through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
+A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
+A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function, and `getContentOfPath` gives the content that a path reaches: the generic content for such a path, and the content that the generic content wraps for a `SpecializedValue`.
+A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, so a path holds the generic arguments of each generic declaration that it goes through.
+
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
+A path to a generic declaration has the level that its leaf content gives, with or without generic arguments.
+
+A value that is stated in terms of the generic parameters of a declaration, as the type `T` of the field `v` is, says what holds at any generic arguments.
+`ValueTable::substituteArgumentsOfPath` gives what such a value is at the generic arguments of a path: it replaces each reference to a generic parameter by the argument that a `SpecializedValue` on the path gives that parameter, so the type `T` is `Int` at the path `Box<Int>.v`.
+A reference to a generic parameter of a declaration that the path does not specialize stays as it is.
 
 `appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
 

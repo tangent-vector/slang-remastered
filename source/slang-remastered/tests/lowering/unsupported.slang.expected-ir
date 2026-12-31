@@ -32,3 +32,11 @@ block %9:
 let  %limit	: Int	= globalConstant(%2)
 [nameHint("nothing")]
 globalConstant(void_constant)
+[nameHint("unbox")]
+func %unbox	: Func(Int, Void)
+{
+block %10(
+		[nameHint("box")]
+		param _	: Void):
+	return_val(%2)
+}

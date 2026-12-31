@@ -2,9 +2,9 @@
 //
 // This file tests the check of a module of the remastered front end, through
 // `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
-// `Body` and `Initializer` with the checking of expressions and statements, the report
-// of a fact that depends on itself, the declarations of the core module, and the
-// verifier of body nodes.
+// `Body` and `Initializer` with the checking of expressions and statements, the generic
+// arguments of a term, the report of a fact that depends on itself, the declarations of
+// the core module, and the verifier of body nodes.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -30,6 +30,7 @@
 // | 30108 | `break` out of the statement of a `defer` statement            |
 // | 30109 | `continue` out of the statement of a `defer` statement         |
 // | 30110 | `return` in the statement of a `defer` statement               |
+// | 30438 | Generic arguments in another number than the generic parameters |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
@@ -43,7 +44,7 @@
 // | 31436 | Expression statement whose value is lost                       |
 // | 31437 | Jump with a label that no statement around it has              |
 // | 31438 | Jump with a label of a statement that the jump cannot name     |
-// | 39999 | Ambiguous name, or call without exactly one function to take it |
+// | 39999 | Ambiguous name, call that no one function takes, or generic arguments for no generic |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
 //
@@ -404,10 +405,14 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: inout S;", "31432");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} func f(a: inout S) {}", "");
 
-    // A generic argument list, and a form of type that needs a generic of the core
-    // module, are not supported yet.
+    // A generic declaration without its generic arguments is no type, whether a
+    // variable states it as its type or a generic argument list holds it.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V;", "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "30060");
+
+    // A form of type that needs a generic of the core module is not supported yet.
+    //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: S[];", "31431");
 }
 
@@ -743,7 +748,8 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         "struct S { property p: Int { get { return 1; } } } func f(s: S) { let x = s.p; }",
         "31431");
 
-    // A call that a generic function could take
+    // A call that a generic function could take, when the call states no generic
+    // arguments for it
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -762,18 +768,6 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S { func a(v: Int) -> Int { return v; } static func a(v: Float) -> Float { "
         "return v; } } func f(s: S) -> Int { return s.a(1); }",
-        "31431");
-
-    // A member of a generic declaration that works on an instance: the type of the
-    // instance is a specialization, which the checker does not build yet.
-    //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct S<T> { var x: Int; func g() -> Int { return x; } }",
-        "31431");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct S<T> { var x: Int; init() { x = 1; } }",
         "31431");
 }
 
@@ -1242,6 +1236,159 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         "func g() -> Int { return 1; } func f() { g(); }",
         "31436");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func g() {} func f() { g(); }", "");
+}
+
+//
+// # Generic Arguments
+//
+
+// The test `genericArgumentsSpecializeDeclarations` checks that a term with a generic
+// argument list names its generic declaration with those arguments, and that the type
+// of what the term names then has each argument in the place of its generic parameter.
+//
+SLANG_UNIT_TEST(genericArgumentsSpecializeDeclarations, NoRenderApi)
+{
+    // Inside a generic declaration, the type of its instances is the declaration with
+    // its own generic parameters as the arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct Box<T> { var v: T; init(a: T) { v = a; } func get() -> T { return v; } }",
+        "(Generic name:Box parameters:[(GenericTypeParam name:T)] inner:(Struct members:[(Field "
+        "name:v Signature:{T}) (Constructor Signature:{(T) -> Box<T>} Body:{(BlockStmt (Write "
+        "(Member (ThisExpr) v) (Read a)))} parameters:[(Param name:a Signature:{T})]) (Func "
+        "name:get Signature:{(Box<T>) -> T} Body:{(BlockStmt (Return (Read (Member (ThisExpr) "
+        "v))))})]))");
+
+    // A call of a generic function, of a constructor of a generic struct and of a
+    // function of such a struct each take the types of their parameters and of their
+    // result from the generic arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func id<T>(a: T) -> T { return a; } func f() -> Int { return id<Int>(1); }",
+        "(BlockStmt (Return (Call id<Int> 1)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { var v: T; init(a: T) { v = a; } func get() -> T { return v; } } "
+        "func f() -> Int { let b = Box<Int>(2); return b.get(); }",
+        "(BlockStmt (LocalLet b:Box<Int> (Call Box<Int>.<Constructor> 2)) (Return (Call "
+        "Box<Int>.get (Read b))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { var v: T; } func f(b: Box<Int>) -> Int { var c = b; c.v = 3; return "
+        "c.v; }",
+        "(BlockStmt (LocalVar c:Box<Int> (Read b)) (Write (Member c v) 3) (Return (Read (Member "
+        "c v))))");
+
+    // A generic member of a generic type takes the arguments of both.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Pair<A, B> { func swap<C>(c: C) -> C { return c; } } "
+        "func f(p: Pair<Int, Bool>) -> Float { return p.swap<Float>(1.5); }",
+        "(BlockStmt (Return (Call Pair<Int, Bool>.swap<Float> (Read p) 1.5)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Outer<A> { static func make<B>(a: A, b: B) -> A { return a; } } "
+        "func f() -> Int { return Outer<Int>.make<Float>(1, 2.5); }",
+        "(BlockStmt (Return (Call Outer<Int>.make<Float> 1 2.5)))");
+
+    // A generic type alias, and a type alias of a generic type, denote their type with
+    // the arguments in it.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "typealias Two<T> = (T, T); struct Box<T> { typealias Elem = T; } "
+        "@Global var g: Two<Int>; @Global var h: Box<Bool>.Elem;",
+        "(Generic name:Two parameters:[(GenericTypeParam name:T)] inner:(TypeAlias "
+        "Signature:{(T, T)})) (Generic name:Box parameters:[(GenericTypeParam name:T)] "
+        "inner:(Struct members:[(TypeAlias name:Elem Signature:{T})])) (GlobalVar name:g "
+        "Signature:{(Int, Int)}) (GlobalVar name:h Signature:{Bool})");
+
+    // A case of a generic enum has the enum with its arguments as its type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum Option<T> { case none; case some; } func f() { let o = Option<Int>.none; }",
+        "(BlockStmt (LocalLet o:Option<Int> Option<Int>.none))");
+
+    // The generic arguments choose among the generic functions of one name by the number
+    // of their generic parameters.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g<T>(a: T) -> T { return a; } func g<T, U>(a: T, b: U) -> U { return b; } "
+        "func f() -> Float { return g<Int, Float>(1, 2.5); }",
+        "(BlockStmt (Return (Call g<Int, Float> 1 2.5)))");
+}
+
+// The test `genericArgumentsReportMisuse` checks the diagnostics for a generic argument
+// list that its term cannot take, and the generic declarations whose arguments the
+// checker does not support yet.
+//
+SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
+{
+    // The arguments are as many as the generic parameters.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<T> {} @Global var g: V<Int, Int>;",
+        "30438");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T) -> T { return a; } func g<T, U>(a: T, b: U) -> T { return a; } "
+        "func f() -> Int { return g<Int, Float, Bool>(1, 2.5); }",
+        "30438");
+
+    // Only a generic declaration takes generic arguments.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: S<Int>;", "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func plain() {} func f() { plain<Int>(); }",
+        "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { let b = a<Int>; }", "39999");
+
+    // An argument that names nothing gives the one diagnostic for its name.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<T> {} @Global var g: V<Nope>;",
+        "30015");
+
+    // Two specializations of one generic type with different arguments are different
+    // types, and the arguments of a generic function decide what its call takes.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> { var v: T; } func f(a: Box<Int>) { var b: Box<Float> = a; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T) -> T { return a; } func f() -> Int { return g<Int>(1.5); }",
+        "39999");
+
+    // The checker does not support the arguments of a generic declaration that states a
+    // constraint, that has a generic parameter which is no type, or whose arguments
+    // leave out one that has a default value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} @Global var g: V<Int>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T> where T: I {} @Global var g: V<Int>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<Int>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<T, U = Int> {} @Global var g: V<Int>;",
+        "31431");
 }
 
 //

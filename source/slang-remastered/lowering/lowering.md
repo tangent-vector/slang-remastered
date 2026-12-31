@@ -62,6 +62,8 @@ A type of the HIR becomes an IR type as follows:
 Lowering reports every other declaration: an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
 It also reports the initial value of a field, and a function that throws.
+It reports each expression that uses a declaration with generic arguments as well, as `id<Int>(1)` and a field of a `Box<Int>` do, and lowers it as a poison value.
+A type with generic arguments has the stand-in `void` of its generic declaration, which lowering reports at the declaration.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
 Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.

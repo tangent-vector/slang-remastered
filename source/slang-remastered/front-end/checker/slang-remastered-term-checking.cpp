@@ -27,6 +27,15 @@
 // it has reported the error, and reports nothing about a term whose part is the error
 // value. One mistake in the source text therefore gives one diagnostic.
 //
+// A term with generic arguments, as in `Box<Int>`, denotes what a generic declaration
+// wraps, at those arguments. `specializeStaticValue` builds the reference for it, once
+// `getFitOfGenericArguments` has said that the arguments fit the generic parameters of
+// the declaration. Code inside a generic declaration reaches the declaration at its
+// own generic parameters, without stating arguments: `getSelfReference` builds that
+// reference, so a member `x` of `struct Box<T>` is `Box<T>.x` for the code of the
+// struct. What such a member is for other code, which reaches it through `Box<Int>`,
+// follows by the substitution of the arguments of that reference for the parameters.
+//
 
 namespace SlangRemastered
 {
@@ -59,24 +68,88 @@ bool isExpressionTerm(const CSTTerm* term)
     }
 }
 
+/// Does `declaration`, the node of a declaration that can have generic parameters,
+/// state a `where` clause?
+///
+bool doesDeclarationStateWhereClause(const CSTNode* declaration)
+{
+    switch (declaration->nodeClass)
+    {
+    case CSTNodeClass::StructDeclaration:
+        return static_cast<const CSTStructDeclaration*>(declaration)->requirements.getCount() != 0;
+
+    case CSTNodeClass::InterfaceDeclaration:
+        return static_cast<const CSTInterfaceDeclaration*>(declaration)->requirements.getCount() !=
+               0;
+
+    case CSTNodeClass::EnumDeclaration:
+        return static_cast<const CSTEnumDeclaration*>(declaration)->requirements.getCount() != 0;
+
+    case CSTNodeClass::TypeAliasDeclaration:
+        return static_cast<const CSTTypeAliasDeclaration*>(declaration)->requirements.getCount() !=
+               0;
+
+    // Every other declaration that a reference can reach with generic parameters has
+    // a function signature, which holds its `where` clauses.
+    //
+    default:
+        return getSignatureOfDeclaration(declaration)->requirements.getCount() != 0;
+    }
+}
+
 } // namespace
+
+FitOfGenericArguments getFitOfGenericArguments(const DeclBinding* generic, Index argumentCount)
+{
+    // We take an argument for a type parameter alone, and cannot test a constraint
+    // yet: a type that a type parameter states after its name, or a `where` clause.
+    //
+    SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
+    const ConstArrayView<const DeclBinding*> parameters =
+        generic->content->parameterScope->bindings;
+    for (const DeclBinding* parameter : parameters)
+    {
+        auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
+        if (!typeParameter)
+            return FitOfGenericArguments::HasParameterThatIsNoType;
+        if (typeParameter->typeAscription)
+            return FitOfGenericArguments::HasConstraint;
+    }
+    if (doesDeclarationStateWhereClause(generic->syntaxNode))
+        return FitOfGenericArguments::HasConstraint;
+
+    // The arguments stand for the parameters in their order. Arguments that end before
+    // the parameters do fit when each parameter that is left has a default value.
+    //
+    const Index parameterCount = parameters.getCount();
+    if (argumentCount == parameterCount)
+        return FitOfGenericArguments::Fits;
+    if (argumentCount > parameterCount)
+        return FitOfGenericArguments::WrongCount;
+    for (Index i = argumentCount; i < parameterCount; i++)
+    {
+        auto typeParameter = static_cast<const CSTGenericTypeParameter*>(parameters[i]->syntaxNode);
+        if (!typeParameter->defaultValue)
+            return FitOfGenericArguments::WrongCount;
+    }
+    return FitOfGenericArguments::LeavesOutArgumentWithDefault;
+}
 
 const Scope* getMemberScopeOfContainer(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
         return nullptr;
-    const DeclBinding* binding = getBindingOfPath(value);
 
     // A reference to a generic declaration is not a reference to what the generic
     // wraps, so it has no members before it is specialized.
     //
-    if (binding->content->contentClass == DeclContentClass::Generic)
+    const DeclContent* content = getContentOfPath(value);
+    if (content->contentClass == DeclContentClass::Generic)
         return nullptr;
 
     // The member scope of a property or of a subscript holds its accessors, which no
     // name refers to.
     //
-    const DeclContent* content = binding->content;
     if (!getDeclContentClassInfo(content->contentClass).hasNamedMembers)
         return nullptr;
     return content->memberScope;
@@ -91,7 +164,7 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
     if (isValueOfClass(value, ValueClass::Path))
     {
         const DeclBinding* binding = getBindingOfPath(value);
-        builder << getDeclContentClassInfo(binding->content->contentClass).description;
+        builder << getDeclContentClassInfo(getContentOfPath(value)->contentClass).description;
         if (binding->name.getLength() != 0)
             builder << " '" << binding->name << "'";
         return;
@@ -146,8 +219,7 @@ bool Checker::isProperType(const Value* value) const
     //
     if (isValueOfClass(value, ValueClass::Path))
     {
-        const DeclBinding* binding = getBindingOfPath(value);
-        switch (binding->content->contentClass)
+        switch (getContentOfPath(value)->contentClass)
         {
         case DeclContentClass::Struct:
         case DeclContentClass::Enum:
@@ -245,13 +317,24 @@ const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTT
 ///
 const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNameTerm* term)
 {
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (term->genericArguments)
-    {
-        diagnoseNotSupportedYet(context, "a generic argument list", range);
-        return m_values.getErrorValue();
-    }
+    const Value* value = evaluateNameWithoutGenericArguments(context, term);
+    if (!term->genericArguments)
+        return value;
+    return specializeStaticValue(
+        context,
+        value,
+        term->genericArguments,
+        getRangeOfNode(*context.tree, term));
+}
 
+/// Get the static value that the name of `term` denotes, without the generic arguments
+/// that the term states after the name.
+///
+const Value* Checker::evaluateNameWithoutGenericArguments(
+    const CheckContext& context,
+    const CSTNameTerm* term)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
     const LookupResult result = lookUpName(context.scope, name);
     switch (result.kind)
@@ -261,7 +344,7 @@ const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNam
         return m_values.getErrorValue();
 
     case LookupResultKind::OneItem:
-        return getReferenceFromInside(context, result.items[0].binding, range);
+        return getReferenceFromInside(context, result.items[0].binding);
 
     // Several declarations have the name. Only a call, with its arguments, can choose
     // among overloaded declarations, and a term that is evaluated here is not the
@@ -279,16 +362,28 @@ const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNam
 ///
 const Value* Checker::evaluateMemberTerm(const CheckContext& context, const CSTMemberTerm* term)
 {
+    const Value* value = evaluateMemberWithoutGenericArguments(context, term);
+    if (!term->genericArguments)
+        return value;
+    return specializeStaticValue(
+        context,
+        value,
+        term->genericArguments,
+        getRangeOfNode(*context.tree, term));
+}
+
+/// Get the static value that the member access `term` denotes, without the generic
+/// arguments that the term states after the name of the member.
+///
+const Value* Checker::evaluateMemberWithoutGenericArguments(
+    const CheckContext& context,
+    const CSTMemberTerm* term)
+{
     const Value* base = evaluateStaticTerm(context, term->base);
     if (base == m_values.getErrorValue())
         return base;
 
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (term->genericArguments)
-    {
-        diagnoseNotSupportedYet(context, "a generic argument list", range);
-        return m_values.getErrorValue();
-    }
 
     // A member of a value of the program is a value of the program, and not a static
     // term.
@@ -327,14 +422,121 @@ const Value* Checker::evaluateMemberTerm(const CheckContext& context, const CSTM
         return m_values.getErrorValue();
     }
 
-    // A declaration directly in the scope of a module has a direct reference as its
-    // normal form, however a term reaches it. Any other member is reached through the
-    // reference to its container.
+    return getReferenceToMember(context, base, members[0]);
+}
+
+const Value* Checker::specializeStaticValue(
+    const CheckContext& context,
+    const Value* value,
+    const CSTGenericArgumentsClause* clause,
+    SourceRange range)
+{
+    if (value == m_values.getErrorValue())
+        return value;
+
+    // Only a generic declaration takes generic arguments.
     //
-    const DeclBinding* member = members[0];
-    if (memberScope->owner->contentClass == DeclContentClass::Module)
-        return normalizeReference(context, m_values.getDirectDeclRef(member));
-    return normalizeReference(context, m_values.getStaticMemberRef(base, member));
+    const bool isGeneric = isValueOfClass(value, ValueClass::Path) &&
+                           getContentOfPath(value)->contentClass == DeclContentClass::Generic;
+    if (!isGeneric)
+    {
+        StringBuilder found;
+        appendValue(found, value);
+        diagnose(
+            context,
+            Diagnostics::ExpectedAGeneric{.found = found.produceString(), .expr = range});
+        return m_values.getErrorValue();
+    }
+
+    // We ask whether the arguments fit before we evaluate them, because an argument
+    // for a parameter that is no type parameter is no type, and would be reported as
+    // one.
+    //
+    const DeclBinding* generic = getBindingOfPath(value);
+    const Index argumentCount = clause->arguments.getCount();
+    const FitOfGenericArguments fit = getFitOfGenericArguments(generic, argumentCount);
+    if (fit != FitOfGenericArguments::Fits)
+    {
+        reportUnfitGenericArguments(context, generic, fit, argumentCount, range);
+        return m_values.getErrorValue();
+    }
+
+    List<const Value*> arguments;
+    if (!evaluateTypeArguments(context, clause, arguments))
+        return m_values.getErrorValue();
+    return normalizeReference(
+        context,
+        m_values.getSpecializedValue(
+            value,
+            makeConstArrayView(arguments.getBuffer(), arguments.getCount())));
+}
+
+bool Checker::evaluateTypeArguments(
+    const CheckContext& context,
+    const CSTGenericArgumentsClause* clause,
+    List<const Value*>& outArguments)
+{
+    bool hasNoArgumentError = true;
+    const auto& argumentNodes = clause->arguments;
+    for (Index i = 0; i < argumentNodes.getCount(); i++)
+    {
+        auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
+        SLANG_ASSERT(positional);
+        const Value* type = checkTypeTerm(context, positional->value);
+        if (doesTypeHaveError(type))
+            hasNoArgumentError = false;
+        outArguments.add(type);
+    }
+    return hasNoArgumentError;
+}
+
+void Checker::reportUnfitGenericArguments(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    FitOfGenericArguments fit,
+    Index argumentCount,
+    SourceRange range)
+{
+    switch (fit)
+    {
+    case FitOfGenericArguments::WrongCount:
+        {
+            const Index parameterCount = generic->content->parameterScope->bindings.getCount();
+            diagnose(
+                context,
+                Diagnostics::GenericSpecializationArityMismatch{
+                    .expectedCount = String(int64_t(parameterCount)),
+                    .actualCount = String(int64_t(argumentCount)),
+                    .location = range});
+            return;
+        }
+
+    case FitOfGenericArguments::HasParameterThatIsNoType:
+        diagnoseNotSupportedYet(
+            context,
+            "generic arguments for a declaration with a generic value parameter or a pack "
+            "parameter",
+            range);
+        return;
+
+    case FitOfGenericArguments::HasConstraint:
+        diagnoseNotSupportedYet(
+            context,
+            "generic arguments for a declaration that states a constraint",
+            range);
+        return;
+
+    case FitOfGenericArguments::LeavesOutArgumentWithDefault:
+        diagnoseNotSupportedYet(
+            context,
+            "generic arguments that leave out an argument with a default value",
+            range);
+        return;
+
+    case FitOfGenericArguments::Fits:
+        break;
+    }
+    SLANG_UNREACHABLE("generic arguments that fit give nothing to report");
 }
 
 /// Get the function type that `term` denotes.
@@ -390,13 +592,12 @@ const Value* Checker::checkParameterTypeTerm(
 
 const Value* Checker::getReferenceFromInside(
     const CheckContext& context,
-    const DeclBinding* binding,
-    SourceRange range)
+    const DeclBinding* binding)
 {
     // The normal form of a reference is direct for a module, for a declaration
     // directly in the scope of a module, and for a parameter of any kind. Every other
     // declaration is a member of a declaration, and its reference goes through the
-    // reference to that declaration.
+    // self reference of that declaration.
     //
     const Scope* scope = binding->scope;
     if (!scope)
@@ -411,37 +612,56 @@ const Value* Checker::getReferenceFromInside(
     if (owner->contentClass == DeclContentClass::Module || scope == owner->parameterScope)
         return normalizeReference(context, m_values.getDirectDeclRef(binding));
 
-    // A member of a generic declaration is reached through the generic at its own
-    // parameters, which is a specialization that we do not build yet.
+    // The owner of a member is a type declaration, and never a type alias, so its
+    // self reference is a path.
     //
-    const DeclBinding* ownerBinding = owner->binding;
-    if (ownerBinding->content->contentClass == DeclContentClass::Generic)
-    {
-        diagnoseNotSupportedYet(context, "a reference to a member of a generic declaration", range);
-        return m_values.getErrorValue();
-    }
-
-    const Value* base = getReferenceFromInside(context, ownerBinding, range);
-    if (base == m_values.getErrorValue())
-        return base;
+    const Value* base = getSelfReference(context, owner->binding);
+    SLANG_ASSERT(isValueOfClass(base, ValueClass::Path));
     return normalizeReference(context, m_values.getStaticMemberRef(base, binding));
 }
 
-const Value* Checker::getTypeOfInstancesFromInside(
-    const CheckContext& context,
-    const DeclContent* owner,
-    SourceRange range)
+const Value* Checker::getSelfReference(const CheckContext& context, const DeclBinding* binding)
 {
-    // The instances of a generic type declaration have the type that is the generic at
-    // its own parameters, which is a specialization that we do not build yet.
+    const Value* reference = getReferenceFromInside(context, binding);
+    if (reference == m_values.getErrorValue())
+        return reference;
+
+    // Inside a generic declaration, each generic parameter stands for the argument
+    // that a use of the declaration gives it, so the declaration is reached there at
+    // the parameters themselves.
     //
-    const DeclBinding* ownerBinding = owner->binding;
-    if (ownerBinding->content->contentClass == DeclContentClass::Generic)
-    {
-        diagnoseNotSupportedYet(context, "a member of a generic declaration", range);
-        return m_values.getErrorValue();
-    }
-    return getReferenceFromInside(context, ownerBinding, range);
+    const DeclContent* content = binding->content;
+    if (content->contentClass != DeclContentClass::Generic)
+        return reference;
+    List<const Value*> arguments;
+    for (const DeclBinding* parameter : content->parameterScope->bindings)
+        arguments.add(m_values.getDirectDeclRef(parameter));
+    return normalizeReference(
+        context,
+        m_values.getSpecializedValue(
+            reference,
+            makeConstArrayView(arguments.getBuffer(), arguments.getCount())));
+}
+
+const Value* Checker::getReferenceToMember(
+    const CheckContext& context,
+    const Value* container,
+    const DeclBinding* member)
+{
+    // A declaration directly in the scope of a module has a direct reference as its
+    // normal form, however a term reaches it. Any other member is reached through the
+    // reference to its container.
+    //
+    if (member->scope->owner->contentClass == DeclContentClass::Module)
+        return normalizeReference(context, m_values.getDirectDeclRef(member));
+    return normalizeReference(context, m_values.getStaticMemberRef(container, member));
+}
+
+const Value* Checker::getTypeOfReference(const CheckContext& context, const Value* reference)
+{
+    const Value* type =
+        requireFact(context.run, Analysis::Signature, getBindingOfPath(reference)).value;
+    return m_values.substituteArgumentsOfPath(type, reference);
 }
 
 /// Get the normal form of `path`, a reference to a declaration.
@@ -450,11 +670,10 @@ const Value* Checker::normalizeReference(const CheckContext& context, const Valu
 {
     // A type alias is another name for a type, and the type is the normal form of a
     // reference to the alias. A generic alias names a type only once it is
-    // specialized.
+    // specialized, and then names its type at the generic arguments.
     //
-    const DeclBinding* binding = getBindingOfPath(path);
-    if (binding->content->contentClass == DeclContentClass::TypeAlias)
-        return requireFact(context.run, Analysis::Signature, binding).value;
+    if (getContentOfPath(path)->contentClass == DeclContentClass::TypeAlias)
+        return getTypeOfReference(context, path);
     return path;
 }
 
