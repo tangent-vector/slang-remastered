@@ -11,7 +11,8 @@ At present it has four parts, which work on the declarations of a module:
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker reads each base of a struct as a conformance, and does not look at the bases of any other declaration.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _rate_ and _category_.
+It reads the constraint that a generic type parameter states after its name as a witness parameter, and does not look at a `where` clause.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _witness_, _witness parameter_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
@@ -43,8 +44,9 @@ It is one walk over the declarations of each tree.
 The walk creates no binding for three kinds of declaration node, which [the description of the HIR](../hir/hir.md#declarations-without-a-binding) lists: a declaration of the head of a source unit, an erroneous declaration, and an accessor declaration that lacks its keyword.
 For every other declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
 
-The walk creates two kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-and-conformances) describes:
+The walk creates three kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-conformances-and-constraints) describes:
 
+- The binding of a witness parameter, for each generic type parameter that states a constraint, in the scope of the generic parameters and after the bindings of the parameters that the clause declares
 - The binding of the conforming type of an interface, which is the one binding of the parameter scope of the interface
 - The binding of a conformance, for each base of a `struct` declaration, in the member scope of the struct and before the bindings of the declarations of its body
 
@@ -182,12 +184,23 @@ The mode is not part of the type of the parameter: it is part of the function ty
 A variable other than a field can leave out its type when it has an initial value.
 The type of such a variable is the type of the expression that [the analysis `Initializer`](#the-analyses-initializer-and-body) computes as its initial value, and the checker reports a variable that has neither a type nor an initial value.
 
+The fact about a witness parameter is the proposition that a witness for the parameter proves: that the type parameter that states the constraint conforms to the interface that the constraint names.
+`Signature` evaluates the term of the constraint in the scope of the generic parameters, so the constraint can name another generic parameter, as `B : IBox<E>` does.
+It reports a constraint that names anything other than an interface, and the fact is then the error value.
+
 ### Type terms
 
 The grammar has one syntax for expressions and for types, so a term that must name a type can be a term of any form.
 The checker does not check such a term as it checks an expression: it evaluates the term to a static value, by rules of its own, and then tests that the value is a type.
 It has the two walks because a type term needs no expected type, no overload sets and no places, which are most of what the check of an expression is about.
 The two walks share the lookup of a name and the choice of the scope that holds the members of a container, so a change that adds a form of term, or a rule about members, has to consider `evaluateStaticTerm` and `prepareTerm` both.
+
+A generic type parameter has no member scope.
+Its members are the requirements of the interface that its constraint names, and a term reaches them through the witness parameter of the constraint.
+For a value `a` of the type parameter `T : I`, `prepareTerm` gives the term `a.m` the functions with the name `m` that `I` requires as the candidates of a call.
+The reference to such a candidate is a `DynamicMemberRef` to the requirement through the witness parameter, and its type is the function type of the requirement with `T` in the place of the conforming type and the generic arguments of the constraint in the place of the generic parameters of the interface.
+The checker reaches a requirement that is a function without generic parameters in this way, and reports any other requirement as not supported.
+`evaluateStaticTerm` reports every requirement that a term names through a type parameter as not supported: the requirement that a static term can name is an associated type, which the checker does not handle yet.
 The checker evaluates the terms that need no generic of the core module:
 
 | Term                                                            | Value                                                               |

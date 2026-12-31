@@ -3,9 +3,9 @@
 // This file tests the check of a module of the remastered front end, through
 // `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
 // `Body` and `Initializer` with the checking of expressions and statements, the generic
-// arguments of a term, the analyses `ConformanceTarget` and `Satisfaction`, the report
-// of a fact that depends on itself, the declarations of the core module, and the
-// verifier of body nodes.
+// arguments of a term, the analyses `ConformanceTarget` and `Satisfaction`, the
+// constraints of generic type parameters, the report of a fact that depends on itself,
+// the declarations of the core module, and the verifier of body nodes.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -39,6 +39,7 @@
 // | 30114 | `try` whose thrown error would leave a deferred statement      |
 // | 30115 | `throw` whose thrown error no clause and no caller takes       |
 // | 30116 | Thrown error of another type than the callable's error type    |
+// | 30401 | Constraint of a generic type parameter that is no interface    |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
@@ -2183,6 +2184,132 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { static func d() {} } struct S : I { static func d() {} }",
         "");
+}
+
+// The test `constraintsGiveMembersToTypeParameters` checks the witness parameter that
+// stands for the constraint of a generic type parameter: its proposition, the
+// diagnostic for a constraint that names no interface, and the calls of the functions
+// that the interface requires, on a value of the type parameter and on the type
+// parameter itself.
+//
+SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
+{
+    // The fact of `Signature` about a witness parameter is the proposition that the
+    // type parameter conforms to the interface of the constraint, which can name
+    // another generic parameter of the declaration.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface J<E> {} func f<E, B : J<E>>() {}",
+        "(Generic name:J parameters:[(GenericTypeParam name:E)] "
+        "inner:(Interface parameters:[(ConformingTypeParam)])) "
+        "(Generic name:f parameters:[(GenericTypeParam name:E) (GenericTypeParam name:B) "
+        "(WitnessParam Signature:{B : J<E>})] inner:(Func Signature:{() -> ()} "
+        "Body:{(BlockStmt)}))");
+
+    // The type of the instances of a generic struct with a constraint is written with
+    // the generic arguments that the source text writes, without the witness.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} struct V<T : I> { var x: T; }",
+        "(Interface name:I parameters:[(ConformingTypeParam)]) "
+        "(Generic name:V parameters:[(GenericTypeParam name:T) (WitnessParam Signature:{T : I})] "
+        "inner:(Struct members:[(Field name:x Signature:{T})]))");
+
+    // A constraint that names something other than an interface is reported, and its
+    // proposition is the error value: a struct, and a generic interface without
+    // generic arguments. A constraint whose term has a diagnostic of its own gets no
+    // second one.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} func f<T : A>() {}", "30401");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J<E> {} func f<T : J>() {}",
+        "30401");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>() {}", "30015");
+
+    // A value of a generic type parameter has the functions that the interface of the
+    // constraint requires, and a call of one names the requirement through the
+    // witness parameter. The type of the requirement there has the type parameter in
+    // the place of the conforming type, so the value is the instance of the call.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I { func m(a: Int) -> Int; } func f<T : I>(a: T) -> Int { return a.m(2); }",
+        "(BlockStmt (Return (Call <WitnessParam>.m (Read a) 2)))");
+
+    // A `static` function of the interface is called through the type parameter.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I { static func s() -> Int; } func f<T : I>(a: T) -> Int { return T.s(); }",
+        "(BlockStmt (Return (Call <WitnessParam>.s)))");
+
+    // Several requirements with one name are the candidates of a call, and the
+    // generic arguments of a generic interface give a requirement its type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I { func two(a: Int); func two(a: Float); } "
+        "func f<T : I>(a: T) { a.two(1.5); }",
+        "(BlockStmt (ExprStmt (Call <WitnessParam>.two (Read a) 1.5)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface IBox<E> { func get() -> E; } "
+        "func f<E, B : IBox<E>>(b: B) -> E { return b.get(); }",
+        "(BlockStmt (Return (Call <WitnessParam>.get (Read b))))");
+
+    // The constraint of a generic struct gives the members to a field of the type
+    // parameter as well.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int) -> Int; } "
+        "struct V<T : I> { var x: T; func get() -> Int { return x.m(1); } }",
+        "");
+
+    // A type parameter has no member that its constraint does not give it, and a
+    // type parameter without a constraint has none at all.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } func f<T : I>(a: T) { a.nope(); }",
+        "30027");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } func f<T : I, U>(a: T, b: U) { b.m(); }",
+        "30027");
+
+    // A call through a witness is checked as any other call: its arguments must fit
+    // the requirement, and a function that is called on an instance needs one.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } func f<T : I>(a: T) { a.m(1); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } func f<T : I>(a: T) { T.m(); }",
+        "31434");
+
+    // The checker reaches a function without generic parameters through a witness,
+    // and reports any other requirement as not supported: a generic function and a
+    // property.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func g<U>(a: U); } func f<T : I>(a: T) { a.g(1); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { property p: Int { get; } } func f<T : I>(a: T) { let x = a.p; }",
+        "31431");
+
+    // A member access on a type parameter whose constraint has a diagnostic gets no
+    // second one.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>(a: T) { a.m(); }", "30015");
 }
 
 //

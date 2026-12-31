@@ -135,6 +135,68 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     return result;
 }
 
+const Value* Checker::getPropositionOfWitnessParam(
+    const CheckContext& context,
+    const DeclBinding* binding)
+{
+    // The parser has reported a constraint that lacks its term.
+    //
+    auto clause = as<CSTTypeAscriptionClause>(binding->syntaxNode);
+    SLANG_ASSERT(clause);
+    const CSTTerm* term = getTypeTermOrNull(clause);
+    if (!term)
+        return m_values.getErrorValue();
+
+    const Value* constraint = evaluateStaticTerm(context, term);
+    if (isValueOfClass(constraint, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+
+    // A constraint names an interface, as a base of a struct does. A generic
+    // interface is an interface only at its generic arguments.
+    //
+    if (!isReferenceToInterface(constraint))
+    {
+        StringBuilder textOfConstraint;
+        appendValue(textOfConstraint, constraint);
+        diagnose(
+            context,
+            Diagnostics::InvalidTypeForConstraint{
+                .type = textOfConstraint.produceString(),
+                .typeExp = getRangeOfNode(*context.tree, term)});
+        return m_values.getErrorValue();
+    }
+
+    const Value* constrainedType =
+        getReferenceFromInside(context, getTypeParamOfWitnessParam(binding));
+    return m_values.getConformanceProposition(constraint, constrainedType);
+}
+
+const Value* Checker::findWitnessOfConstrainedType(const CheckContext& context, const Value* type)
+{
+    if (type->valueClass != ValueClass::DirectDeclRef)
+        return nullptr;
+    const DeclBinding* typeParam = getBindingOfPath(type);
+    if (typeParam->content->contentClass != DeclContentClass::GenericTypeParam)
+        return nullptr;
+    const DeclBinding* witnessParam = findWitnessParamOfTypeParam(typeParam);
+    if (!witnessParam)
+        return nullptr;
+    return getReferenceFromInside(context, witnessParam);
+}
+
+const Scope* Checker::getScopeOfRequirementsOfWitness(
+    const CheckContext& context,
+    const Value* witness)
+{
+    // The proposition that a witness proves is what the witness has in the place of
+    // a type.
+    //
+    const Value* proposition = getTypeOfReference(context, witness);
+    if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
+        return nullptr;
+    return getContentOfPath(getInterfaceOfConformanceProposition(proposition))->memberScope;
+}
+
 AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
 {
     SLANG_ASSERT(run.key.analysis == Analysis::Satisfaction);

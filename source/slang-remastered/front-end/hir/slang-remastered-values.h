@@ -303,8 +303,8 @@ const DeclBinding* getBindingOfPath(const Value* path);
 const DeclContent* getContentOfPath(const Value* path);
 
 /// Get the path that `path` goes through: the path to the container of the declaration
-/// for a `StaticMemberRef`, the path to the generic declaration for a
-/// `SpecializedValue`, and null for a `DirectDeclRef`.
+/// for a `StaticMemberRef`, the witness for a `DynamicMemberRef`, the path to the
+/// generic declaration for a `SpecializedValue`, and null for a `DirectDeclRef`.
 ///
 const Value* getBaseOfPath(const Value* path);
 
@@ -426,6 +426,14 @@ public:
     /// generic declaration is a `SpecializedValue`.
     ///
     const Value* getStaticMemberRef(const Value* base, const DeclBinding* member);
+
+    /// Get the reference to the requirement of `requirement` as the type that the
+    /// witness `witness` is about provides it.
+    ///
+    /// `witness` must be a path to a witness parameter, and `requirement` must be the
+    /// binding of a requirement of an interface.
+    ///
+    const Value* getDynamicMemberRef(const Value* witness, const DeclBinding* requirement);
 
     /// Get the reference to what the generic declaration of the path `generic` wraps,
     /// at the generic arguments `arguments`.

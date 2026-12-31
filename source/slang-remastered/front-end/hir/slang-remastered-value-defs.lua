@@ -92,7 +92,10 @@ local definitions = {
     -- the path to the container of the declaration as its one operand. A
     -- `SpecializedValue` refers to what a generic declaration wraps, with an argument
     -- for each generic parameter: it holds the path to the generic declaration as its
-    -- first operand, and then the arguments, in the order of the parameters. The
+    -- first operand, and then the arguments, in the order of the parameters. A
+    -- `DynamicMemberRef` refers to a requirement of an interface as a type that
+    -- conforms to the interface provides it: its payload is the binding of the
+    -- requirement, and its one operand is the witness that the type conforms. The
     -- classifier of a path follows from facts about the declaration, and its level from
     -- the content class of the declaration.
     --
@@ -100,6 +103,7 @@ local definitions = {
     { class = "Path",
         { class = "DirectDeclRef", level = "computed", classifier = "derived", payload = "binding" },
         { class = "StaticMemberRef", level = "computed", classifier = "derived", payload = "binding" },
+        { class = "DynamicMemberRef", level = "computed", classifier = "derived", payload = "binding" },
         { class = "SpecializedValue", level = "computed", classifier = "derived" },
     },
 

@@ -430,6 +430,7 @@ static ValueLevel getLevelOfValue(
     //
     case ValueClass::DirectDeclRef:
     case ValueClass::StaticMemberRef:
+    case ValueClass::DynamicMemberRef:
         {
             const DeclContentClass contentClass = getLeafContent(payload.binding)->contentClass;
             return getDeclContentClassInfo(contentClass).denotesType ? 1 : 0;
@@ -606,6 +607,16 @@ const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding
     return getUniqueValue(ValueClass::StaticMemberRef, makeConstArrayView(&base, 1), payload);
 }
 
+const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBinding* requirement)
+{
+    SLANG_ASSERT(isValueOfClass(witness, ValueClass::Path));
+    SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::WitnessParam);
+    SLANG_ASSERT(requirement->scope->owner->contentClass == DeclContentClass::Interface);
+    ValuePayload payload;
+    payload.binding = requirement;
+    return getUniqueValue(ValueClass::DynamicMemberRef, makeConstArrayView(&witness, 1), payload);
+}
+
 const Value* ValueTable::getSpecializedValue(
     const Value* generic,
     ConstArrayView<const Value*> arguments)
@@ -711,6 +722,11 @@ const Value* ValueTable::substituteInOperands(
 
     case ValueClass::StaticMemberRef:
         return getStaticMemberRef(
+            substituteInOperands(getBaseOfPath(value), argumentsOfParams),
+            getBindingOfPath(value));
+
+    case ValueClass::DynamicMemberRef:
+        return getDynamicMemberRef(
             substituteInOperands(getBaseOfPath(value), argumentsOfParams),
             getBindingOfPath(value));
 
@@ -929,6 +945,7 @@ void appendValue(StringBuilder& builder, const Value* value)
         return;
 
     case ValueClass::StaticMemberRef:
+    case ValueClass::DynamicMemberRef:
         appendValue(builder, getBaseOfPath(value));
         builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
@@ -936,10 +953,16 @@ void appendValue(StringBuilder& builder, const Value* value)
 
     case ValueClass::SpecializedValue:
         {
+            // The source text writes an argument for each generic parameter that a
+            // generic parameters clause declares, and none for a witness parameter,
+            // so we write the arguments of the declared parameters alone.
+            //
             appendValue(builder, getBaseOfPath(value));
             builder << "<";
             const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(value);
-            for (Index i = 0; i < arguments.getCount(); i++)
+            const Index declaredCount =
+                getDeclaredParamsOfGeneric(getBindingOfPath(value)->content).getCount();
+            for (Index i = 0; i < declaredCount; i++)
             {
                 if (i != 0)
                     builder << ", ";

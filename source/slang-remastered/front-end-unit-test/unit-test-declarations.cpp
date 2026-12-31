@@ -408,7 +408,8 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfCallables, NoRenderApi)
 
 // The test `collectionWrapsGenericDeclarations` checks that a declaration with a generic
 // parameters clause has a generic content, whose parameter scope holds the generic
-// parameters and surrounds the scopes of the content that it wraps.
+// parameters, with a witness parameter for each constraint, and surrounds the scopes
+// of the content that it wraps.
 //
 SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
 {
@@ -431,6 +432,17 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
         "typealias P<T> = V<T>;",
         "(Generic name:P parameters:[(GenericTypeParam name:T)] inner:(TypeAlias))");
 
+    // A constraint that a type parameter states is a witness parameter, without a
+    // name, in the scope of the generic parameters. The witness parameters stand
+    // after the parameters that the clause declares, in the order of the type
+    // parameters that state them.
+    //
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "func f<T : I, U, V : J<T>>() {}",
+        "(Generic name:f parameters:[(GenericTypeParam name:T) (GenericTypeParam name:U) "
+        "(GenericTypeParam name:V) (WitnessParam) (WitnessParam)] inner:(Func))");
+
     // The scopes of a generic function lie one inside another: the parameter scope of
     // the function, then the scope of the generic parameters, then the scope that holds
     // the binding.
@@ -446,6 +458,25 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
     SLANG_CHECK(genericContent->parameterScope->parent == moduleScope);
     SLANG_CHECK(leafContent->parameterScope->parent == genericContent->parameterScope);
     SLANG_CHECK(moduleScope->parent == nullptr);
+
+    // A witness parameter and the type parameter that states its constraint find each
+    // other, and the declared parameters of a generic content are its parameters
+    // without the witness parameters.
+    //
+    const UnownedStringSlice constrainedTexts[] = {
+        UnownedStringSlice::fromLiteral("func f<T : I, U, V : J<T>>() {}")};
+    const ValidatedModule constrainedModule(makeConstArrayView(constrainedTexts));
+    const DeclContent* constrainedContent =
+        constrainedModule.moduleBinding->content->memberScope->bindings[0]->content;
+    const ConstArrayView<const DeclBinding*> parameters =
+        constrainedContent->parameterScope->bindings;
+    SLANG_CHECK(parameters.getCount() == 5);
+    SLANG_CHECK(getDeclaredParamsOfGeneric(constrainedContent).getCount() == 3);
+    SLANG_CHECK(findWitnessParamOfTypeParam(parameters[0]) == parameters[3]);
+    SLANG_CHECK(findWitnessParamOfTypeParam(parameters[1]) == nullptr);
+    SLANG_CHECK(findWitnessParamOfTypeParam(parameters[2]) == parameters[4]);
+    SLANG_CHECK(getTypeParamOfWitnessParam(parameters[3]) == parameters[0]);
+    SLANG_CHECK(getTypeParamOfWitnessParam(parameters[4]) == parameters[2]);
 }
 
 // The test `collectionNestsScopesOfAccessors` checks that the accessors of a subscript

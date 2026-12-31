@@ -729,6 +729,35 @@ public:
     ///
     AnalysisResult computeSatisfaction(AnalysisRun& run);
 
+    /// Get the proposition that a witness for the witness parameter of `binding`
+    /// proves: that the type parameter that states the constraint conforms to the
+    /// interface that the constraint names.
+    ///
+    /// Returns the error value, after a report, when the constraint names no
+    /// interface, and without one when a diagnostic has already reported its term.
+    ///
+    const Value* getPropositionOfWitnessParam(
+        const CheckContext& context,
+        const DeclBinding* binding);
+
+    /// Find the witness through which a term reaches the members of `type`: the
+    /// reference to the witness parameter of the constraint that `type` states, when
+    /// `type` is a reference to a generic type parameter that states one.
+    ///
+    /// Returns null for any other type, whose members are the declarations of its
+    /// member scope.
+    ///
+    const Value* findWitnessOfConstrainedType(const CheckContext& context, const Value* type);
+
+    /// Get the scope that holds the requirements of the interface that the witness
+    /// `witness` is about, which are the members that a term reaches through the
+    /// witness.
+    ///
+    /// Returns null when the proposition of the witness is the error value, which a
+    /// diagnostic has reported.
+    ///
+    const Scope* getScopeOfRequirementsOfWitness(const CheckContext& context, const Value* witness);
+
     //
     // Terms, in `slang-remastered-term-checking.cpp`
     //

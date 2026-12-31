@@ -168,6 +168,10 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         result.value = getTypeOfEnumCase(context, binding);
         return result;
 
+    case DeclContentClass::WitnessParam:
+        result.value = getPropositionOfWitnessParam(context, binding);
+        return result;
+
     case DeclContentClass::Property:
         {
             auto property = as<CSTPropertyDeclaration>(binding->syntaxNode);

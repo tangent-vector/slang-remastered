@@ -361,6 +361,18 @@ bool isEveryBindingFunction(ConstArrayView<const DeclBinding*> bindings)
     return true;
 }
 
+/// Is each declaration of `bindings` a function without generic parameters?
+///
+bool isEveryBindingNonGenericFunction(ConstArrayView<const DeclBinding*> bindings)
+{
+    for (const DeclBinding* binding : bindings)
+    {
+        if (!isNonGenericFunction(binding))
+            return false;
+    }
+    return true;
+}
+
 /// Is each function of `functions` called on an instance?
 ///
 bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> functions)
@@ -1179,17 +1191,35 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     // we report nothing about its members.
     //
     const bool isBaseStatic = base.kind == PreparedTerm::Kind::StaticValue;
-    const Value* container = isBaseStatic ? base.value : base.type;
-    if (doesTypeHaveError(container))
+    const Value* typeOrModule = isBaseStatic ? base.value : base.type;
+    if (doesTypeHaveError(typeOrModule))
         return makeErrorTerm(term);
 
+    // A generic type parameter has no members of its own. It has the requirements of
+    // the interface that its constraint names, and a term reaches them through the
+    // witness that the parameter conforms to the interface, which then stands in the
+    // place of the container in the reference to a member. A diagnostic has reported
+    // a constraint whose proposition is the error value.
+    //
+    const Value* container = typeOrModule;
     ConstArrayView<const DeclBinding*> members;
-    if (const Scope* memberScope = getMemberScopeOfContainer(container))
+    const Value* witness = findWitnessOfConstrainedType(context, typeOrModule);
+    if (witness)
+    {
+        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
+        if (!requirements)
+            return makeErrorTerm(term);
+        members = findBindingsWithName(*requirements, name);
+        container = witness;
+    }
+    else if (const Scope* memberScope = getMemberScopeOfContainer(typeOrModule))
+    {
         members = findBindingsWithName(*memberScope, name);
+    }
     if (members.getCount() == 0)
     {
         StringBuilder containerText;
-        appendValue(containerText, container);
+        appendValue(containerText, typeOrModule);
         diagnose(
             context,
             Diagnostics::NoMemberOfNameInType{
@@ -1206,6 +1236,19 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (members.getCount() > 1 && !isEveryBindingOverloadable(members))
     {
         diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
+        return makeErrorTerm(term);
+    }
+
+    // Of the requirements that a term reaches through a witness, we handle a
+    // function without generic parameters, and no other kind of requirement yet.
+    //
+    if (witness && !isEveryBindingNonGenericFunction(members))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a member of a generic type parameter that is no function without generic "
+            "parameters",
+            range);
         return makeErrorTerm(term);
     }
 

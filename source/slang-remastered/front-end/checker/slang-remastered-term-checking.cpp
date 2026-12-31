@@ -118,9 +118,12 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
     const DeclBinding* generic,
     Index argumentCount)
 {
+    // The source text writes an argument for each parameter that the generic
+    // parameters clause declares, and none for a witness parameter.
+    //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
     const ConstArrayView<const DeclBinding*> parameters =
-        generic->content->parameterScope->bindings;
+        getDeclaredParamsOfGeneric(generic->content);
 
     // A pack parameter takes any number of arguments, so a declaration that has one
     // takes every count that leaves an argument for each of its other parameters that
@@ -167,7 +170,7 @@ ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* g
     // or a `where` clause.
     //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
-    for (const DeclBinding* parameter : generic->content->parameterScope->bindings)
+    for (const DeclBinding* parameter : getDeclaredParamsOfGeneric(generic->content))
     {
         auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
         if (!typeParameter)
@@ -444,12 +447,33 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    // The members that a name can find are the declarations in the member scope of a
-    // module or of a type. A type parameter or an associated type has members through
-    // the interfaces that it conforms to, which we do not look at yet, and no other
-    // type has a member.
+    // A generic type parameter has the requirements of the interface of its
+    // constraint as its members. The requirement that a static term can name is an
+    // associated type, which we do not handle yet, so we report a requirement here as
+    // not supported, whatever it is. A diagnostic has reported a constraint whose
+    // proposition is the error value.
     //
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+    if (const Value* witness = findWitnessOfConstrainedType(context, base))
+    {
+        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
+        if (!requirements)
+            return m_values.getErrorValue();
+        if (findBindingsWithName(*requirements, name).getCount() != 0)
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a member of a generic type parameter outside an expression",
+                range);
+            return m_values.getErrorValue();
+        }
+    }
+
+    // The other members that a name can find are the declarations in the member scope
+    // of a module or of a type. An associated type has members through the interfaces
+    // that it conforms to, which we do not look at yet, and no other type has a
+    // member.
+    //
     const Scope* memberScope = getMemberScopeOfContainer(base);
     ConstArrayView<const DeclBinding*> members;
     if (memberScope)
@@ -714,6 +738,13 @@ const Value* Checker::getReferenceToMember(
     //
     if (member->scope->owner->contentClass == DeclContentClass::Module)
         return normalizeReference(context, m_values.getDirectDeclRef(member));
+
+    // A term reaches a requirement of an interface through a witness that a type
+    // conforms to the interface, and the reference then says which type provides the
+    // requirement.
+    //
+    if (getContentOfPath(container)->contentClass == DeclContentClass::WitnessParam)
+        return m_values.getDynamicMemberRef(container, member);
     return normalizeReference(context, m_values.getStaticMemberRef(container, member));
 }
 
@@ -721,6 +752,18 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
 {
     const Value* type =
         requireFact(context.run, Analysis::Signature, getBindingOfPath(reference)).value;
+
+    // A requirement is stated in terms of the parameters of its interface, and a
+    // reference through a witness has the type of the requirement at the arguments
+    // of the proposition that the witness proves. The checker builds such a
+    // reference only after it has read that proposition.
+    //
+    if (reference->valueClass == ValueClass::DynamicMemberRef)
+    {
+        const Value* proposition = getTypeOfReference(context, getBaseOfPath(reference));
+        SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
+        return m_values.substituteArgumentsOfProposition(type, proposition);
+    }
     return m_values.substituteArgumentsOfPath(type, reference);
 }
 

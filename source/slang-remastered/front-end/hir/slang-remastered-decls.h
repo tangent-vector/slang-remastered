@@ -315,6 +315,31 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 ///
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent);
 
+/// Get the bindings of the generic parameters that the generic parameters clause of
+/// the generic content `genericContent` declares, in the order of the clause.
+///
+/// The parameter scope of a generic content holds those bindings, and after them the
+/// bindings of its witness parameters, which the result leaves out.
+///
+/// `genericContent` must be a content of the class `Generic`.
+///
+ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent* genericContent);
+
+/// Get the binding of the generic type parameter that states, after its name, the
+/// constraint that the witness parameter of `witnessParam` stands for.
+///
+/// `witnessParam` must be the binding of a witness parameter.
+///
+const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam);
+
+/// Get the binding of the witness parameter that stands for the constraint of the
+/// generic type parameter of `typeParam`, or null when the parameter states no
+/// constraint.
+///
+/// `typeParam` must be the binding of a generic type parameter.
+///
+const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam);
+
 /// Get the bindings of the requirements of the interface with the leaf content
 /// `interfaceContent`, in the order of their declarations. Each member of an interface
 /// is a requirement.

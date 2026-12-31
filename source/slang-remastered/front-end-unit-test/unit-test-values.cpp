@@ -423,3 +423,58 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
         values.substituteArgumentsOfProposition(conformingTypeOfJ, sConformsToI) ==
         conformingTypeOfJ);
 }
+
+// The test `valueTableRefersToRequirementsThroughWitnesses` checks the reference to a
+// requirement of an interface through a witness: its parts, its level and its
+// rendering, and that the same parts give the same value. It also checks that the
+// rendering of a reference to a generic declaration at its generic arguments leaves
+// out the argument of a witness parameter.
+//
+SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
+{
+    ParsedModule parsed(
+        UnownedStringSlice::fromLiteral("interface I { func m(); func n(); } func f<T : I>() {}"));
+    const SyntaxTree* tree = &parsed.getTree();
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        parsed.arena);
+    ValueTable values(parsed.arena);
+
+    const Scope* moduleScope = moduleBinding->content->memberScope;
+    const DeclBinding* bindingOfI = findBindingsWithName(*moduleScope, UnownedStringSlice("I"))[0];
+    const DeclBinding* bindingOfF = findBindingsWithName(*moduleScope, UnownedStringSlice("f"))[0];
+    const Scope* requirements = getLeafContent(bindingOfI)->memberScope;
+    const DeclBinding* requirementM =
+        findBindingsWithName(*requirements, UnownedStringSlice("m"))[0];
+    const DeclBinding* requirementN =
+        findBindingsWithName(*requirements, UnownedStringSlice("n"))[0];
+    const ConstArrayView<const DeclBinding*> parametersOfF =
+        bindingOfF->content->parameterScope->bindings;
+
+    // A reference to a witness parameter is an ordinary value, and so is the
+    // reference to a function requirement through it. The reference is rendered as
+    // the witness, a dot, and the name of the requirement.
+    //
+    const Value* witness = values.getDirectDeclRef(parametersOfF[1]);
+    SLANG_CHECK(witness->level == 0);
+    const Value* mThroughWitness = values.getDynamicMemberRef(witness, requirementM);
+    SLANG_CHECK_VALUE(mThroughWitness, "<WitnessParam>.m");
+    SLANG_CHECK(mThroughWitness->level == 0);
+    SLANG_CHECK(getBindingOfPath(mThroughWitness) == requirementM);
+    SLANG_CHECK(getBaseOfPath(mThroughWitness) == witness);
+    SLANG_CHECK(getContentOfPath(mThroughWitness)->contentClass == DeclContentClass::Func);
+    SLANG_CHECK(mThroughWitness == values.getDynamicMemberRef(witness, requirementM));
+    SLANG_CHECK(mThroughWitness != values.getDynamicMemberRef(witness, requirementN));
+
+    // A generic declaration takes an argument for each of its parameters, witness
+    // parameters included, and the rendering shows the arguments that the source text
+    // writes.
+    //
+    const Value* argumentsOfF[] = {values.getDirectDeclRef(parametersOfF[0]), witness};
+    SLANG_CHECK_VALUE(
+        values.getSpecializedValue(
+            values.getDirectDeclRef(bindingOfF),
+            makeConstArrayView(argumentsOfF)),
+        "f<T>");
+}

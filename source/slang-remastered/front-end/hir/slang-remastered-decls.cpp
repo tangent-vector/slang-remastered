@@ -197,6 +197,61 @@ const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfac
     return parameters[0];
 }
 
+ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent* genericContent)
+{
+    // Collection adds the witness parameters of a generic content after the
+    // parameters that the clause declares.
+    //
+    SLANG_ASSERT(genericContent->contentClass == DeclContentClass::Generic);
+    const ConstArrayView<const DeclBinding*> parameters = genericContent->parameterScope->bindings;
+    Index declaredCount = 0;
+    while (declaredCount < parameters.getCount())
+    {
+        const DeclContentClass contentClass = parameters[declaredCount]->content->contentClass;
+        if (contentClass == DeclContentClass::WitnessParam)
+            break;
+        declaredCount++;
+    }
+    return parameters.head(declaredCount);
+}
+
+const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
+{
+    // The node of a witness parameter is the clause that states the constraint, and
+    // the node of the type parameter that states it holds that clause.
+    //
+    SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
+    for (const DeclBinding* parameter : witnessParam->scope->bindings)
+    {
+        auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
+        if (!typeParameter)
+            continue;
+        if (typeParameter->typeAscription == witnessParam->syntaxNode)
+            return parameter;
+    }
+    SLANG_UNREACHABLE("a witness parameter that no type parameter of its scope states");
+}
+
+const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam)
+{
+    SLANG_ASSERT(typeParam->content->contentClass == DeclContentClass::GenericTypeParam);
+    auto typeParameter = as<CSTGenericTypeParameter>(typeParam->syntaxNode);
+    SLANG_ASSERT(typeParameter);
+    if (!typeParameter->typeAscription)
+        return nullptr;
+
+    // Collection creates a witness parameter for each type parameter that states a
+    // constraint, in the scope of the type parameter, with the clause that states the
+    // constraint as its node.
+    //
+    for (const DeclBinding* parameter : typeParam->scope->bindings)
+    {
+        if (parameter->syntaxNode == typeParameter->typeAscription)
+            return parameter;
+    }
+    SLANG_UNREACHABLE("a constraint of a type parameter without a witness parameter");
+}
+
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent)
 {
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
@@ -251,11 +306,12 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     if (binding->nameToken != kNoToken)
         return getRangeOfToken(tree, binding->nameToken);
 
-    // Four kinds of binding have a node that is not of a class of declarations: a
-    // generic parameter, a module without a `module` declaration, whose node is its
-    // first source unit, a conformance, whose node is the term of a base, and the
-    // conforming type of an interface, whose node is the body of the interface. None
-    // of these nodes has modifiers before its first token.
+    // Five kinds of binding have a node that is not of a class of declarations: a
+    // generic parameter, a witness parameter, whose node is the clause that states its
+    // constraint, a module without a `module` declaration, whose node is its first
+    // source unit, a conformance, whose node is the term of a base, and the conforming
+    // type of an interface, whose node is the body of the interface. None of these
+    // nodes has modifiers before its first token.
     //
     const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
     if (!declaration)

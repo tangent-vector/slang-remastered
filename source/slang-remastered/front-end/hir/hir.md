@@ -37,6 +37,10 @@ The description of the declarations uses the following terms:
 - The _conforming type_ of an interface is the type that conforms to the interface, which the declarations of the interface describe and which the text of the interface does not name.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
 - A _requirement_ of an interface is a member of the interface: something that a type provides in order to conform to the interface.
+- A _witness_ of a proposition is a value that shows that the proposition holds.
+  A witness that a type conforms to an interface says what the type provides for each requirement of the interface.
+- A _witness parameter_ is a generic parameter that takes a witness.
+  The constraint that a generic type parameter states after its name, as in `T : I`, is a witness parameter: a use of the declaration gives it a witness that the argument for `T` conforms to `I`.
 - A _rate_ says when the value of a variable is known, or to which unit of execution its storage belongs.
   The source text states a rate with a modifier that names it after an `@`, as in `@Global`.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
@@ -87,7 +91,7 @@ A parameter has the class `Param` whatever modifiers it carries.
 A `let` or a `var` without a rate modifier is a `Field` wherever it stands.
 Whether a field may stand there is a question of placement, which [the validation](../checker/checker.md#validation) answers.
 
-### Interfaces and conformances
+### Interfaces, conformances and constraints
 
 The conforming type of an interface is a parameter of the interface that the source text does not write, and the content of the interface holds it as a declaration.
 The parameter scope of a content of the class `Interface` holds one binding, whose content has the class `ConformingTypeParam`.
@@ -98,6 +102,12 @@ Each base of the bases clause of a `struct` declaration is a conformance, and ha
 For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the bindings of two conformances, in the order of the bases, and then the binding of `x`.
 The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
 A base of an enum, of an interface or of an extension has no binding yet.
+
+The constraint of a generic type parameter has a binding of its own as well, whose content has the class `WitnessParam`.
+For `func f<T : I, U>()`, the parameter scope of the generic content holds the bindings of `T` and of `U`, and then the binding of the witness parameter.
+The witness parameters stand after the parameters that the generic parameters clause declares, which `getDeclaredParamsOfGeneric` gives, in the order of the type parameters that state them.
+The binding of a witness parameter has no name, and it names the clause that states the constraint as the node that it came from.
+A `where` clause has no binding yet.
 
 ### Declarations without a binding
 
@@ -145,6 +155,7 @@ The schema `slang-remastered-value-defs.lua` lists the value classes:
 | `ConformanceProposition`                             | The path to an interface; the type that conforms to it                                                                                                   | None                                | 1                       | The proposition that a type conforms to an interface                                      |
 | `DirectDeclRef`                                      | None                                                                                                                                                     | A binding                           | By the declaration      | A reference to a declaration by itself                                                    |
 | `StaticMemberRef`                                    | The path to a container                                                                                                                                  | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                               |
+| `DynamicMemberRef`                                   | The witness that a type conforms to an interface                                                                                                         | The binding of a requirement        | By the declaration      | A reference to a requirement of the interface, as that type provides it                   |
 | `SpecializedValue`                                   | The path to a generic declaration; a generic argument for each generic parameter of that declaration                                                     | None                                | By the declaration      | A reference to what a generic declaration declares, at its generic arguments              |
 | `IntValue`, `FloatValue`, `BoolValue`, `StringValue` | None                                                                                                                                                     | The constant                        | 0                       | A constant of the type that is its classifier                                             |
 | `ErrorValue`                                         | None                                                                                                                                                     | None                                | Any                     | Something that the checker has already reported                                           |
@@ -158,16 +169,18 @@ Where the classifier of a value comes from depends on its value class:
   A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
   The error value stands in for a value of any level, and the schema gives it the level "any".
 
-A path has three forms:
+A path has four forms:
 
 - A `DirectDeclRef` names a declaration by itself, as the path to a module or to a declaration directly in a module does.
 - A `StaticMemberRef` names a declaration that is nested in another through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
 - A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
+- A `DynamicMemberRef` names a requirement of an interface as a type that conforms to the interface provides it, through a witness that the type conforms: in `func f<T : I>(a: T) { a.m(); }`, the callee of the call is the `DynamicMemberRef` of `m` whose operand is the `DirectDeclRef` of the witness parameter.
 
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
 A path therefore holds the generic arguments of each generic declaration that it goes through.
+The generic arguments of a `SpecializedValue` include an argument for each witness parameter, after the arguments of the declared parameters, and `appendValue` writes the arguments of the declared parameters alone.
 
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
 A path to a generic declaration has the level that its leaf content gives, with or without generic arguments.
@@ -335,6 +348,7 @@ There are five analyses at present:
 |                     | A type alias                                                                          | The type that the alias names                                                                                                                                                                               |
 |                     | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                                                                                      |
 |                     | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                                                                                     |
+|                     | A witness parameter                                                                   | The proposition that a witness for the parameter proves, or the error value when its constraint names no interface                                                                                          |
 | `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                   |
 | `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface |
 | `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when its base names no interface                                                                                                            |

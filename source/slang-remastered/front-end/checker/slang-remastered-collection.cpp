@@ -91,6 +91,7 @@ private:
     void collectDeclarationInto(const CSTDeclaration* declaration, ScopeBuilder& scope);
     void collectDeclarationsInto(CSTList<CSTDeclaration> declarations, ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
+    void collectWitnessParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
     const Scope* collectMembers(const DeclContent* owner, const CSTDeclarationBody* body);
     const Scope* collectMembersOfStruct(
@@ -342,6 +343,14 @@ DeclContent* DeclarationCollector::addDeclaration(
         const CSTSeparatedList<CSTGenericParameter> parameters = genericParameters->parameters;
         for (Index i = 0; i < parameters.getCount(); i++)
             collectGenericParameter(parameters[i], parameterScope);
+
+        // A constraint that a type parameter states is a generic parameter of its own.
+        // The witness parameters stand after the parameters that the clause declares,
+        // so that the position of a declared parameter in the scope is its position in
+        // the clause.
+        //
+        for (Index i = 0; i < parameters.getCount(); i++)
+            collectWitnessParameter(parameters[i], parameterScope);
         genericContent->parameterScope = finishScope(parameterScope);
     }
 
@@ -679,6 +688,27 @@ void DeclarationCollector::collectGenericParameter(
     default:
         SLANG_UNEXPECTED("a node class that is not a concrete class of generic parameters");
     }
+}
+
+/// Add to `scope` the binding of a witness parameter for the constraint of the generic
+/// parameter `parameter`, when `parameter` is a type parameter that states one.
+///
+void DeclarationCollector::collectWitnessParameter(
+    const CSTGenericParameter* parameter,
+    ScopeBuilder& scope)
+{
+    // A type parameter states a constraint as a type after its name, as in `T : I`:
+    // an argument for `T` must conform to `I`. A use of the generic declaration then
+    // passes, with the type, a witness that the type conforms, and the constraint is
+    // the parameter that takes the witness. The parameter has no name, and its node is
+    // the clause that states the constraint.
+    //
+    auto typeParameter = as<CSTGenericTypeParameter>(parameter);
+    if (!typeParameter)
+        return;
+    if (!typeParameter->typeAscription)
+        return;
+    addDeclaration(scope, typeParameter->typeAscription, kNoToken, DeclContentClass::WitnessParam);
 }
 
 /// Create the parameter scope of the leaf content `owner`, with the binding of each

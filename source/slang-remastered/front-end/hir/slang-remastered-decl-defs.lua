@@ -79,12 +79,15 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Six groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Seven groups of classes follow something other than one nonterminal:
 --
 -- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
+-- - `WitnessParam` is the class of a constraint that a generic type parameter states
+--   after its name. A constraint is a generic parameter of its own, which takes a
+--   witness that a type conforms to an interface.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body
@@ -126,6 +129,7 @@ local definitions = {
         { class = "GenericTypeParam", description = "generic type parameter", denotesType = true },
         { class = "GenericValueParam", description = "generic value parameter" },
         { class = "GenericPackParam", description = "generic pack parameter", denotesType = true },
+        { class = "WitnessParam", description = "generic constraint", analyses = { "Signature" } },
     },
 
     { class = "Var", analyses = { "Signature", "Initializer" },
@@ -158,7 +162,9 @@ local definitions = {
 -- callable, the type of a variable or of a property, the type that a type alias names,
 -- the type of an enum case, and the type of the elements of a subscript. A declaration
 -- states most of these types. A variable that states none has the type of its initial
--- value, and an enum case has the type of its enum.
+-- value, and an enum case has the type of its enum. The fact about a witness parameter
+-- is the proposition that a witness for the parameter proves, which is what a witness
+-- has in the place of a type.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,
