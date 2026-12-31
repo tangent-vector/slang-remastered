@@ -15,27 +15,40 @@
 namespace SlangRemastered
 {
 
-/// The key of a fact: an analysis, and the binding of the declaration that the fact is
-/// about.
+/// The key of a fact: an analysis, and what the fact is about.
+///
+/// A fact of most analyses is about one declaration. A fact of `Satisfaction` is about
+/// a conformance and one requirement of the interface that the conformance names.
 ///
 struct AnalysisKey
 {
     Analysis analysis = Analysis::Count;
+
+    /// The binding of the declaration that the fact is about, which is the conformance
+    /// for a fact of `Satisfaction`.
+    ///
     const DeclBinding* binding = nullptr;
+
+    /// The binding of the requirement that a fact of `Satisfaction` is about, and null
+    /// in the key of a fact of any other analysis.
+    ///
+    const DeclBinding* requirement = nullptr;
 
     bool operator==(const AnalysisKey& other) const
     {
-        return analysis == other.analysis && binding == other.binding;
+        if (analysis != other.analysis)
+            return false;
+        return binding == other.binding && requirement == other.requirement;
     }
     HashCode64 getHashCode() const;
 };
 
 /// The result of an analysis: the fact that it computed.
 ///
-/// The fact of `Signature` is a value. The fact of `Initializer` or of `Body` is a body
-/// node, or nothing when the declaration has no initial value or no body. The fact of
-/// `Body` is also nothing when the instance on which the body works has a type with an
-/// error, which a diagnostic has reported.
+/// The fact of `Signature`, of `ConformanceTarget` or of `Satisfaction` is a value.
+/// The fact of `Initializer` or of `Body` is a body node, or nothing when the
+/// declaration has no initial value or no body. The fact of `Body` is also nothing
+/// when the checker has reported that it does not check the body.
 ///
 struct AnalysisResult
 {
@@ -85,13 +98,15 @@ public:
     const AnalysisResult* findResult(const AnalysisKey& key) const;
 
     /// Record that the analysis of `key` has begun to compute its fact. The entry must
-    /// be absent, and the class of the leaf content of the declaration must have the
-    /// analysis.
+    /// be absent, the class of the leaf content of the declaration must have the
+    /// analysis, and the key must name a requirement exactly when the analysis is
+    /// `Satisfaction`.
     ///
     void beginEntry(const AnalysisKey& key);
 
     /// Store `result` as the fact with the key `key`. The entry must be running, and
-    /// `result` must hold a value when the analysis is `Signature`.
+    /// `result` must hold a value when the analysis is neither `Initializer` nor
+    /// `Body`.
     ///
     void completeEntry(const AnalysisKey& key, const AnalysisResult& result);
 
@@ -108,11 +123,30 @@ private:
     Dictionary<AnalysisKey, Entry> m_entries;
 };
 
+/// Append to `outKeys` the key of each fact that the analysis `analysis` computes
+/// about the declaration of `binding`, as far as `analyses` tells which facts those
+/// are. The content class of the declaration must have the analysis.
+///
+/// Every analysis but `Satisfaction` computes one fact about a declaration.
+/// `Satisfaction` computes one fact about a conformance for each requirement of the
+/// interface that the conformance names, and the function appends their keys in the
+/// order of the requirements. That interface is the one in the fact of
+/// `ConformanceTarget` about the conformance, so the function appends no key of
+/// `Satisfaction` while `analyses` does not hold that fact, or when that fact is the
+/// error value.
+///
+void appendKeysOfFacts(
+    const AnalysisTables& analyses,
+    Analysis analysis,
+    const DeclBinding* binding,
+    List<AnalysisKey>& outKeys);
+
 /// Check that `analyses` holds the facts of the module of `moduleBinding` that checking
 /// the module leaves behind, whatever source text the module came from.
 ///
 /// The function checks the following, for each declaration beneath `moduleBinding` and
-/// each analysis that the content class of the declaration has:
+/// each key that `appendKeysOfFacts` gives for the declaration and an analysis that its
+/// content class has:
 ///
 /// - The entry of the fact is complete.
 /// - The fact of `Signature` about a function, an entry point or a constructor is a
@@ -126,6 +160,7 @@ private:
 ///   block statement or nothing. A body node that is a fact has the parts that
 ///   `verifyBodyNode` checks.
 /// - The fact of `ConformanceTarget` is a conformance proposition or the error value.
+/// - The fact of `Satisfaction` is a path or the error value.
 ///
 /// Returns `true` when every property holds. Otherwise the function appends a
 /// description of the first property that it found broken to `outProblem`, and returns

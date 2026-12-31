@@ -36,6 +36,7 @@ The description of the declarations uses the following terms:
   Functions, constructors and subscripts are overloadable.
 - The _conforming type_ of an interface is the type that conforms to the interface, which the declarations of the interface describe and which the text of the interface does not name.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
+- A _requirement_ of an interface is a member of the interface: something that a type provides in order to conform to the interface.
 - A _rate_ says when the value of a variable is known, or to which unit of execution its storage belongs.
   The source text states a rate with a modifier that names it after an `@`, as in `@Global`.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
@@ -175,6 +176,7 @@ The level of a path therefore does not show that the path is a type that a varia
 A value that is stated in terms of the generic parameters of a declaration, as the type `T` of the field `v` is, says what holds at any generic arguments.
 `ValueTable::substituteArgumentsOfPath` gives what such a value is at the generic arguments of a path: it replaces each reference to a generic parameter by the argument that a `SpecializedValue` on the path gives that parameter, so the type `T` is `Int` at the path `Box<Int>.v`.
 A reference to a generic parameter of a declaration that the path does not specialize stays as it is.
+`ValueTable::substituteArgumentsOfProposition` does the same for a value that is stated in terms of the parameters of an interface, with the arguments of a conformance proposition: the conforming type of the proposition takes the place of the conforming type of the interface, and the generic arguments of the path to the interface take the place of its generic parameters.
 
 A _proposition_ is a value of the level 1 that says something that can hold of types, and `KindOfPropositions` is its classifier.
 The one class of propositions at present is `ConformanceProposition`: the proposition that a type conforms to an interface holds the path to the interface, with the generic arguments of a generic interface, and the type.
@@ -315,8 +317,8 @@ A body node does not say which declaration it is the body of, so `verifyBodyNode
 The description of facts uses the following terms:
 
 - An _analysis_ computes one kind of fact about a declaration.
-- A _fact_ is the result of one analysis for one declaration.
-  Its _key_ is the analysis and the binding of the declaration.
+- A _fact_ is the result of one analysis for one declaration, or, for the analysis `Satisfaction`, for one conformance and one requirement.
+  Its _key_ is the analysis and the binding of the declaration, with the binding of the requirement for a fact of `Satisfaction`.
   A fact is a value or a body node, and the fact of some analyses about some declarations is nothing at all.
   A fact about a generic declaration is stated in terms of the generic parameters of the declaration.
 - An _entry_ is what the analysis tables hold for one fact.
@@ -324,7 +326,7 @@ The description of facts uses the following terms:
   A complete entry never changes.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
-There are four analyses at present:
+There are five analyses at present:
 
 | Analysis            | Declaration                                                                           | Fact                                                                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -336,6 +338,7 @@ There are four analyses at present:
 | `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                   |
 | `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface |
 | `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when its base names no interface                                                                                                            |
+| `Satisfaction`      | A conformance, and a requirement of the interface that it names                       | The path to the member that satisfies the requirement, or the error value when the checker has reported the requirement or the conformance                                                                  |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
@@ -355,7 +358,10 @@ It does not check the body of a function that is called on an instance of an int
 The proposition that a conformance of a struct states holds the type of the instances of the struct, and the interface that the base of the conformance names, at the generic arguments that the base gives it.
 For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
 
-Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
+`Satisfaction` is the one analysis with several facts about a declaration: one for each requirement of the interface in the proposition of a conformance, and none for a conformance whose fact of `ConformanceTarget` is the error value.
+`appendKeysOfFacts` gives the keys of the facts of an analysis about a declaration, from the tables that hold the fact of `ConformanceTarget`.
+
+Once the checker has checked a module, the tables hold a complete entry for each fact of each analysis about each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.
 
 ## The Schema of the Content Classes

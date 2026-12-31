@@ -107,7 +107,7 @@ local definitions = {
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },
     { class = "ConformingTypeParam", description = "conforming type of an interface", denotesType = true },
-    { class = "Conformance", description = "conformance", analyses = { "ConformanceTarget" } },
+    { class = "Conformance", description = "conformance", analyses = { "ConformanceTarget", "Satisfaction" } },
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
     { class = "EnumCase", description = "enum case", analyses = { "Signature" } },
 
@@ -170,11 +170,18 @@ local definitions = {
 -- type of the declaration that states the conformance conforms to the interface that
 -- the base names.
 --
+-- `Satisfaction` computes what satisfies one requirement of that interface for the
+-- conforming type: a reference to a member of the type. It is the one analysis with
+-- several facts about a declaration: one for each requirement of the interface. The
+-- requirements are those of the interface in the fact of `ConformanceTarget`, so
+-- `ConformanceTarget` stands before `Satisfaction` in the list.
+--
 local analyses = {
     { name = "Signature" },
     { name = "Initializer" },
     { name = "Body" },
     { name = "ConformanceTarget" },
+    { name = "Satisfaction" },
 }
 
 local analysesByName = {}

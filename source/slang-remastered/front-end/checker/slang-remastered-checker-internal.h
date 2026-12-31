@@ -666,8 +666,8 @@ public:
     ///
     void checkDeclarationsOfModule(const DeclBinding* moduleBinding);
 
-    /// Get the fact that the analysis `analysis` computes about the declaration of
-    /// `binding`, and compute it first when nothing has asked for it before.
+    /// Get the fact with the key `key`, and compute it first when nothing has asked
+    /// for it before.
     ///
     /// `requester` is the run that asks for the fact, or null when no run does. When
     /// the fact is being computed already, the fact depends on itself: `requireFact`
@@ -675,7 +675,16 @@ public:
     /// result whose value is the error value and whose node is null, whichever of the
     /// two the fact of the analysis is.
     ///
-    /// The content class of the declaration must have the analysis.
+    /// The content class of the declaration of the key must have the analysis of the
+    /// key. A key of `Satisfaction` must be one that `appendKeysOfFacts` gives: its
+    /// requirement is a requirement of the interface of the conformance.
+    ///
+    AnalysisResult requireFact(AnalysisRun* requester, const AnalysisKey& key);
+
+    /// Get the one fact that the analysis `analysis` computes about the declaration of
+    /// `binding`, as `requireFact` gives the fact with the key of the two.
+    ///
+    /// `analysis` must not be `Satisfaction`, which has a fact for each requirement.
     ///
     AnalysisResult requireFact(
         AnalysisRun* requester,
@@ -715,6 +724,10 @@ public:
     /// `ConformanceTarget`.
     ///
     AnalysisResult computeConformanceTarget(AnalysisRun& run);
+
+    /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
+    ///
+    AnalysisResult computeSatisfaction(AnalysisRun& run);
 
     //
     // Terms, in `slang-remastered-term-checking.cpp`

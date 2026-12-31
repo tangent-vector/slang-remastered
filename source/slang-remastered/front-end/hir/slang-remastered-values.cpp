@@ -664,37 +664,63 @@ const Value* ValueTable::substituteArgumentsOfPath(const Value* value, const Val
     //
     if (!doesPathHaveGenericArguments(path))
         return value;
-    return substituteInOperands(value, path);
+    ArgumentsOfParams argumentsOfParams;
+    argumentsOfParams.path = path;
+    return substituteInOperands(value, argumentsOfParams);
 }
 
-const Value* ValueTable::substituteInOperands(const Value* value, const Value* path)
+const Value* ValueTable::substituteArgumentsOfProposition(
+    const Value* value,
+    const Value* proposition)
 {
-    // A value mentions a generic parameter as a direct reference to the parameter,
-    // which can stand at any depth among its operands. We build the value again from
-    // operands in which each such reference is replaced, with the function that builds
-    // a value of its class, so that the result is the one value of the table with its
-    // structure.
+    // A conformance proposition holds an argument for each parameter of its
+    // interface: the conforming type, for the parameter that the source text does not
+    // write, and the generic arguments of the path to the interface, for its generic
+    // parameters.
+    //
+    const Value* interfaceReference = getInterfaceOfConformanceProposition(proposition);
+    ArgumentsOfParams argumentsOfParams;
+    argumentsOfParams.path = interfaceReference;
+    argumentsOfParams.conformingTypeParam =
+        getConformingTypeParamOfInterface(getContentOfPath(interfaceReference));
+    argumentsOfParams.conformingType = getConformingTypeOfConformanceProposition(proposition);
+    return substituteInOperands(value, argumentsOfParams);
+}
+
+const Value* ValueTable::substituteInOperands(
+    const Value* value,
+    const ArgumentsOfParams& argumentsOfParams)
+{
+    // A value mentions a parameter as a direct reference to the parameter, which can
+    // stand at any depth among its operands. We build the value again from operands in
+    // which each such reference is replaced, with the function that builds a value of
+    // its class, so that the result is the one value of the table with its structure.
+    // What takes the place of a reference is not searched in turn, so a parameter
+    // that an argument mentions stays as it is.
     //
     switch (value->valueClass)
     {
     case ValueClass::DirectDeclRef:
         {
-            const Value* argument = findArgumentOfGenericParam(path, getBindingOfPath(value));
+            const DeclBinding* binding = getBindingOfPath(value);
+            if (binding == argumentsOfParams.conformingTypeParam)
+                return argumentsOfParams.conformingType;
+            const Value* argument = findArgumentOfGenericParam(argumentsOfParams.path, binding);
             return argument ? argument : value;
         }
 
     case ValueClass::StaticMemberRef:
         return getStaticMemberRef(
-            substituteInOperands(getBaseOfPath(value), path),
+            substituteInOperands(getBaseOfPath(value), argumentsOfParams),
             getBindingOfPath(value));
 
     case ValueClass::SpecializedValue:
         {
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfSpecializedValue(value))
-                arguments.add(substituteInOperands(argument, path));
+                arguments.add(substituteInOperands(argument, argumentsOfParams));
             return getSpecializedValue(
-                substituteInOperands(getBaseOfPath(value), path),
+                substituteInOperands(getBaseOfPath(value), argumentsOfParams),
                 makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
         }
 
@@ -705,29 +731,31 @@ const Value* ValueTable::substituteInOperands(const Value* value, const Value* p
             {
                 FuncTypeParamDesc desc;
                 desc.passingMode = getPassingModeOfFuncTypeParam(param);
-                desc.type = substituteInOperands(getTypeOfFuncTypeParam(param), path);
+                desc.type = substituteInOperands(getTypeOfFuncTypeParam(param), argumentsOfParams);
                 params.add(desc);
             }
             const Value* errorType = getErrorTypeOfFuncType(value);
             return getFuncType(
                 makeConstArrayView(params.getBuffer(), params.getCount()),
-                substituteInOperands(getResultTypeOfFuncType(value), path),
-                errorType ? substituteInOperands(errorType, path) : nullptr);
+                substituteInOperands(getResultTypeOfFuncType(value), argumentsOfParams),
+                errorType ? substituteInOperands(errorType, argumentsOfParams) : nullptr);
         }
 
     case ValueClass::TupleType:
         {
             List<const Value*> elementTypes;
             for (const Value* elementType : getElementsOfTupleType(value))
-                elementTypes.add(substituteInOperands(elementType, path));
+                elementTypes.add(substituteInOperands(elementType, argumentsOfParams));
             return getTupleType(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
         }
 
     case ValueClass::ConformanceProposition:
         return getConformanceProposition(
-            substituteInOperands(getInterfaceOfConformanceProposition(value), path),
-            substituteInOperands(getConformingTypeOfConformanceProposition(value), path));
+            substituteInOperands(getInterfaceOfConformanceProposition(value), argumentsOfParams),
+            substituteInOperands(
+                getConformingTypeOfConformanceProposition(value),
+                argumentsOfParams));
 
     // A universe, a kind and the type of modules have no operand that names a
     // declaration. A constant holds its type alone, which is a type of the core

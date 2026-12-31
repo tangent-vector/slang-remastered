@@ -336,8 +336,9 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
 
 // The test `valueTableMakesConformancePropositions` checks the proposition that a type
 // conforms to an interface: its parts, its level, its classifier and its rendering,
-// that the same parts give the same value, and the substitution of generic arguments
-// in its parts.
+// that the same parts give the same value, the substitution of generic arguments in
+// its parts, and the substitution of its arguments in a value that is stated in terms
+// of the parameters of its interface.
 //
 SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
 {
@@ -387,4 +388,38 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     const Value* boxConformsToJ = values.getConformanceProposition(jOfT, boxOfT);
     SLANG_CHECK_VALUE(boxConformsToJ, "Box<T> : J<T>");
     SLANG_CHECK_VALUE(values.substituteArgumentsOfPath(boxConformsToJ, boxOfS), "Box<S> : J<S>");
+
+    // The substitution of the arguments of a proposition puts the conforming type of
+    // the proposition in the place of the conforming type of its interface, and the
+    // generic arguments of the interface in the place of its generic parameters. The
+    // generic parameter `T` of `Box` in the conforming type `Box<T>` stays as it is,
+    // although the generic parameter of `J` has the same name.
+    //
+    const DeclBinding* bindingOfI = findBindingsWithName(*moduleScope, UnownedStringSlice("I"))[0];
+    const DeclBinding* bindingOfJ = findBindingsWithName(*moduleScope, UnownedStringSlice("J"))[0];
+    const Value* conformingTypeOfI =
+        values.getDirectDeclRef(getConformingTypeParamOfInterface(getLeafContent(bindingOfI)));
+    const Value* conformingTypeOfJ =
+        values.getDirectDeclRef(getConformingTypeParamOfInterface(getLeafContent(bindingOfJ)));
+    const Value* paramOfJ =
+        values.getDirectDeclRef(bindingOfJ->content->parameterScope->bindings[0]);
+    FuncTypeParamDesc params[2];
+    params[0].type = conformingTypeOfJ;
+    params[1].type = paramOfJ;
+    const Value* funcType = values.getFuncType(makeConstArrayView(params), paramOfJ, nullptr);
+    SLANG_CHECK_VALUE(funcType, "(<ConformingTypeParam>, T) -> T");
+    const Value* jOfS = values.getSpecializedValue(refToJ, makeConstArrayView(&refToS, 1));
+    const Value* boxConformsToJOfS = values.getConformanceProposition(jOfS, boxOfT);
+    SLANG_CHECK_VALUE(
+        values.substituteArgumentsOfProposition(funcType, boxConformsToJOfS),
+        "(Box<T>, S) -> S");
+
+    // A proposition of an interface without generic parameters has the conforming
+    // type as its one argument, and a reference to the conforming type of another
+    // interface stays as it is.
+    //
+    SLANG_CHECK(values.substituteArgumentsOfProposition(conformingTypeOfI, sConformsToI) == refToS);
+    SLANG_CHECK(
+        values.substituteArgumentsOfProposition(conformingTypeOfJ, sConformsToI) ==
+        conformingTypeOfJ);
 }

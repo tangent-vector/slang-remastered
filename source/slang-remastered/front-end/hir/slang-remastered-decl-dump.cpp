@@ -74,28 +74,42 @@ private:
         //
         for (Index i = 0; i < Index(Analysis::Count); i++)
         {
-            AnalysisKey key;
-            key.analysis = Analysis(i);
-            key.binding = content->binding;
-            if (!doesContentClassHaveAnalysis(content->contentClass, key.analysis))
-                continue;
-            const AnalysisResult* result = m_options.analyses->findResult(key);
-            if (!result)
+            const Analysis analysis = Analysis(i);
+            if (!doesContentClassHaveAnalysis(content->contentClass, analysis))
                 continue;
 
-            // A fact is a value, a body node, or nothing, and a fact that is nothing leaves
-            // no mark. Both have spaces and parentheses of their own, so braces mark where
-            // a fact begins and ends.
+            // An analysis with several facts about a declaration, as `Satisfaction`
+            // has one for each requirement, gets one mark for each fact, in the order
+            // of their keys.
             //
-            if (!result->value && !result->node)
-                continue;
-            m_builder << " " << getNameOfAnalysis(key.analysis) << ":{";
-            if (result->value)
-                appendValue(m_builder, result->value);
-            else
-                appendBodyNode(m_builder, result->node);
-            m_builder << "}";
+            List<AnalysisKey> keys;
+            appendKeysOfFacts(*m_options.analyses, analysis, content->binding, keys);
+            for (const AnalysisKey& key : keys)
+                dumpFact(key);
         }
+    }
+
+    /// Write the fact with the key `key`, when the analysis tables of the options hold
+    /// it.
+    ///
+    void dumpFact(const AnalysisKey& key)
+    {
+        const AnalysisResult* result = m_options.analyses->findResult(key);
+        if (!result)
+            return;
+
+        // A fact is a value, a body node, or nothing, and a fact that is nothing leaves
+        // no mark. Both have spaces and parentheses of their own, so braces mark where
+        // a fact begins and ends.
+        //
+        if (!result->value && !result->node)
+            return;
+        m_builder << " " << getNameOfAnalysis(key.analysis) << ":{";
+        if (result->value)
+            appendValue(m_builder, result->value);
+        else
+            appendBodyNode(m_builder, result->node);
+        m_builder << "}";
     }
 
     /// Write the part of the dump of a content for its scope `scope`, with the label

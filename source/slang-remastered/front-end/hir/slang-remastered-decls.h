@@ -315,6 +315,14 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 ///
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent);
 
+/// Get the bindings of the requirements of the interface with the leaf content
+/// `interfaceContent`, in the order of their declarations. Each member of an interface
+/// is a requirement.
+///
+/// `interfaceContent` must be a content of the class `Interface`.
+///
+ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent);
+
 /// Can the declaration of `binding` share its name with other declarations of its
 /// scope, as the class of its leaf content says?
 ///
@@ -351,7 +359,8 @@ InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding);
 
 /// Get the range of the source text at which a diagnostic reports something about the
 /// declaration of `binding` as a whole: the name of the declaration, or its keyword when
-/// it has no name.
+/// it has no name. For a binding that came from a node that is no declaration, as the
+/// binding of a conformance did, the range is the first token of that node.
 ///
 /// `binding` must not be null.
 ///

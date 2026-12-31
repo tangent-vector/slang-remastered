@@ -59,10 +59,15 @@ AnalysisResult Checker::requireFact(
     Analysis analysis,
     const DeclBinding* binding)
 {
+    SLANG_ASSERT(analysis != Analysis::Satisfaction);
     AnalysisKey key;
     key.analysis = analysis;
     key.binding = binding;
+    return requireFact(requester, key);
+}
 
+AnalysisResult Checker::requireFact(AnalysisRun* requester, const AnalysisKey& key)
+{
     AnalysisTables& tables = m_compileScope.analyses;
     switch (tables.getStateOfEntry(key))
     {
@@ -116,6 +121,9 @@ AnalysisResult Checker::runAnalysis(AnalysisRun& run)
 
     case Analysis::ConformanceTarget:
         return computeConformanceTarget(run);
+
+    case Analysis::Satisfaction:
+        return computeSatisfaction(run);
 
     case Analysis::Count:
         break;
@@ -192,6 +200,16 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     requester->diagnostics.add(diagnostic);
 }
 
+/// Append to `builder` a phrase that names the declaration of `binding`: the
+/// description of its content class, and its name when it has one, as in `field 'x'`.
+///
+static void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
+{
+    builder << getDeclContentClassInfo(getLeafContent(binding)->contentClass).description;
+    if (binding->name.getLength() != 0)
+        builder << " '" << binding->name << "'";
+}
+
 void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 {
     const DeclContentClass contentClass = getLeafContent(key.binding)->contentClass;
@@ -225,17 +243,27 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << "the body of ";
         break;
 
+    // A conformance has no name, so the phrase for a fact about one names the
+    // declaration that states the conformance: "the interface of a conformance of
+    // struct 'S'".
+    //
     case Analysis::ConformanceTarget:
-        builder << "the interface of ";
-        break;
+        builder << "the interface of a conformance of ";
+        appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+        return;
+
+    case Analysis::Satisfaction:
+        builder << "what satisfies ";
+        appendDescriptionOfDeclaration(builder, key.requirement);
+        builder << " for a conformance of ";
+        appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+        return;
 
     case Analysis::Count:
         SLANG_UNREACHABLE("an analysis key names no analysis");
     }
 
-    builder << getDeclContentClassInfo(contentClass).description;
-    if (key.binding->name.getLength() != 0)
-        builder << " '" << key.binding->name << "'";
+    appendDescriptionOfDeclaration(builder, key.binding);
 
     // The phrase for a type alias ends after the declaration: "the type that type alias
     // 'A' names".
@@ -262,8 +290,18 @@ void Checker::checkDeclaration(const DeclBinding* binding)
     for (Index i = 0; i < Index(Analysis::Count); i++)
     {
         const Analysis analysis = Analysis(i);
-        if (doesContentClassHaveAnalysis(leafClass, analysis))
-            requireFact(nullptr, analysis, binding);
+        if (!doesContentClassHaveAnalysis(leafClass, analysis))
+            continue;
+
+        // The keys of the facts of an analysis can follow from a fact of an earlier
+        // analysis about the declaration, which is complete by now: the requirements
+        // that the facts of `Satisfaction` are about are those of the interface in
+        // the fact of `ConformanceTarget`.
+        //
+        List<AnalysisKey> keys;
+        appendKeysOfFacts(m_compileScope.analyses, analysis, binding, keys);
+        for (const AnalysisKey& key : keys)
+            requireFact(nullptr, key);
     }
 
     // The declarations beneath a declaration are the bindings of the scopes that its

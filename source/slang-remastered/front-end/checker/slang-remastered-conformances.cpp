@@ -6,14 +6,29 @@
 //
 // A struct states each interface that it conforms to as a base of its bases clause,
 // and collection gives each base a declaration of its own: a *conformance*. This file
-// implements the analysis `ConformanceTarget`, which computes the proposition that a
-// conformance states: that the type of the struct conforms to the interface that the
-// base names.
+// implements the two analyses about a conformance:
+//
+// - `ConformanceTarget` computes the proposition that the conformance states: that the
+//   type of the struct conforms to the interface that the base names.
+// - `Satisfaction` computes, for one *requirement* of that interface, which is one
+//   member of the interface, the member of the struct that satisfies it.
 //
 // An interface is a contract with one parameter, which the source text does not
 // write: its *conforming type*. A function of the interface that is called on an
 // instance takes an instance of the conforming type, and the proposition of a
 // conformance gives the conforming type its argument: the type of the struct.
+//
+// A requirement is stated in terms of the parameters of the interface, which are the
+// conforming type and the generic parameters of a generic interface. What a struct
+// must provide for a requirement is the requirement at the arguments that the
+// proposition gives those parameters. For `interface IBox<T> { func get() -> T; }`
+// and `struct IntBox : IBox<Int>`, the requirement `get` has the function type
+// `(IntBox) -> Int` for the struct, and a function `get` of the struct with that type
+// satisfies it.
+//
+// Types are equal only when they are the same value, because the checker has no
+// conversion yet, so a member satisfies a function requirement only when it has
+// exactly the function type that the requirement has for the struct.
 //
 
 namespace SlangRemastered
@@ -29,6 +44,43 @@ bool isReferenceToInterface(const Value* value)
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
     return getContentOfPath(value)->contentClass == DeclContentClass::Interface;
+}
+
+/// Can the checker judge what satisfies the requirement of `requirement`? It judges a
+/// function without generic parameters, and no other kind of requirement yet.
+///
+bool canCheckerJudgeRequirement(const DeclBinding* requirement)
+{
+    // The binding of a generic function holds a generic content, so the class `Func`
+    // on the content of a binding says that the function has no generic parameters.
+    //
+    return requirement->content->contentClass == DeclContentClass::Func;
+}
+
+/// Is the requirement of `requirement` the first requirement of its interface that the
+/// checker cannot judge?
+///
+bool isFirstRequirementThatCheckerCannotJudge(const DeclBinding* requirement)
+{
+    const DeclContent* interfaceContent = requirement->scope->owner;
+    for (const DeclBinding* other : getRequirementsOfInterface(interfaceContent))
+    {
+        if (!canCheckerJudgeRequirement(other))
+            return other == requirement;
+    }
+    return false;
+}
+
+/// Does the function of `requirement` have a body, which a type that conforms to the
+/// interface uses when it has no function of its own for the requirement?
+///
+/// `requirement` must be the binding of a function.
+///
+bool doesFunctionRequirementHaveBody(const DeclBinding* requirement)
+{
+    auto function = as<CSTFunctionDeclaration>(requirement->syntaxNode);
+    SLANG_ASSERT(function);
+    return function->body != nullptr;
 }
 
 } // namespace
@@ -80,6 +132,154 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     }
 
     result.value = m_values.getConformanceProposition(base, conformingType);
+    return result;
+}
+
+AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
+{
+    SLANG_ASSERT(run.key.analysis == Analysis::Satisfaction);
+    const DeclBinding* conformance = run.key.binding;
+    const DeclBinding* requirement = run.key.requirement;
+
+    // Collection puts a conformance in the member scope of its struct, which is the
+    // scope of the members that can satisfy a requirement.
+    //
+    const Scope* membersOfStruct = conformance->scope;
+    CheckContext context;
+    context.run = &run;
+    context.scope = membersOfStruct;
+    context.tree = conformance->tree;
+    const SourceRange rangeOfBase = getRangeOfNode(*context.tree, conformance->syntaxNode);
+
+    // The error value stands for what satisfies a requirement that nothing satisfies,
+    // or whose satisfaction we cannot judge.
+    //
+    AnalysisResult result;
+    result.value = m_values.getErrorValue();
+
+    // The key of a fact of `Satisfaction` names a requirement of the interface of a
+    // proposition, so the conformance states one.
+    //
+    const Value* proposition = requireFact(&run, Analysis::ConformanceTarget, conformance).value;
+    SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
+
+    // An interface can have many requirements that we cannot judge, and each
+    // conformance to it would then get as many reports that say the same. We report
+    // the conformance once, for the first of those requirements.
+    //
+    if (!canCheckerJudgeRequirement(requirement))
+    {
+        if (isFirstRequirementThatCheckerCannotJudge(requirement))
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a conformance to an interface with a requirement other than a function "
+                "without generic parameters",
+                rangeOfBase);
+        }
+        return result;
+    }
+
+    // The parser has reported a function that lacks its name, and no member of the
+    // struct has the name of such a requirement.
+    //
+    if (requirement->name.getLength() == 0)
+        return result;
+
+    // The function type of the requirement is stated in terms of the parameters of
+    // the interface, and the member that satisfies the requirement has that type at
+    // the arguments of the proposition. A diagnostic has reported a requirement, or
+    // an argument of the proposition, whose type has an error.
+    //
+    const Value* typeOfRequirement = requireFact(&run, Analysis::Signature, requirement).value;
+    const Value* requiredType =
+        m_values.substituteArgumentsOfProposition(typeOfRequirement, proposition);
+    if (doesTypeHaveError(requiredType))
+        return result;
+
+    // A member satisfies the requirement when it is a function without generic
+    // parameters that has the name of the requirement, that is called in the same
+    // way, on an instance or on none, and that has the required type.
+    //
+    const InstanceSource instanceSource = getInstanceSourceOfCallable(requirement);
+    const ConstArrayView<const DeclBinding*> membersWithName =
+        findBindingsWithName(*membersOfStruct, requirement->name);
+    bool hasGenericFunctionWithName = false;
+    bool hasFunctionWithErrorInType = false;
+    for (const DeclBinding* member : membersWithName)
+    {
+        if (getLeafContent(member)->contentClass != DeclContentClass::Func)
+            continue;
+        if (member->content->contentClass == DeclContentClass::Generic)
+        {
+            hasGenericFunctionWithName = true;
+            continue;
+        }
+        if (getInstanceSourceOfCallable(member) != instanceSource)
+            continue;
+        const Value* typeOfMember = requireFact(&run, Analysis::Signature, member).value;
+        if (doesTypeHaveError(typeOfMember))
+        {
+            hasFunctionWithErrorInType = true;
+            continue;
+        }
+        if (typeOfMember != requiredType)
+            continue;
+        result.value = getReferenceFromInside(context, member);
+        return result;
+    }
+
+    // No member satisfies the requirement. A function whose type has an error could
+    // be the one that the struct means for the requirement, and a diagnostic has
+    // reported its type, so we report nothing more.
+    //
+    if (hasFunctionWithErrorInType)
+        return result;
+
+    // A generic function could satisfy the requirement at generic arguments that the
+    // required type implies, which we do not infer here yet.
+    //
+    if (hasGenericFunctionWithName)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a generic function as the member that satisfies a requirement of an interface",
+            rangeOfBase);
+        return result;
+    }
+
+    // A requirement with a body is satisfied by that body, which we do not check yet.
+    //
+    if (doesFunctionRequirementHaveBody(requirement))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a conformance that uses the body of a function of an interface",
+            rangeOfBase);
+        return result;
+    }
+
+    // The struct has either no member with the name of the requirement, or members
+    // with the name that are not what the requirement asks for. We report the first
+    // of those members, which stands for all of them.
+    //
+    if (membersWithName.getCount() == 0)
+    {
+        StringBuilder textOfType;
+        appendValue(textOfType, getConformingTypeOfConformanceProposition(proposition));
+        diagnose(
+            context,
+            Diagnostics::TypeDoesntImplementInterfaceRequirement{
+                .type = textOfType.produceString(),
+                .member = requirement->name,
+                .location = rangeOfBase});
+        return result;
+    }
+    diagnose(
+        context,
+        Diagnostics::MemberDoesNotMatchRequirementSignature{
+            .member = getRangeToReport(membersWithName[0]),
+            .memberText = requirement->name});
     return result;
 }
 

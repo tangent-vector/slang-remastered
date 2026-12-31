@@ -197,6 +197,12 @@ const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfac
     return parameters[0];
 }
 
+ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent)
+{
+    SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
+    return interfaceContent->memberScope->bindings;
+}
+
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;
@@ -245,9 +251,11 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     if (binding->nameToken != kNoToken)
         return getRangeOfToken(tree, binding->nameToken);
 
-    // Two kinds of binding have a node that is not of a class of declarations: a
-    // generic parameter, and a module without a `module` declaration, whose node is its
-    // first source unit. Neither node has modifiers before its first token.
+    // Four kinds of binding have a node that is not of a class of declarations: a
+    // generic parameter, a module without a `module` declaration, whose node is its
+    // first source unit, a conformance, whose node is the term of a base, and the
+    // conforming type of an interface, whose node is the body of the interface. None
+    // of these nodes has modifiers before its first token.
     //
     const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
     if (!declaration)

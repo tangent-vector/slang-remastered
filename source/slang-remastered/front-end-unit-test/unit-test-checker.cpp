@@ -3,9 +3,9 @@
 // This file tests the check of a module of the remastered front end, through
 // `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
 // `Body` and `Initializer` with the checking of expressions and statements, the generic
-// arguments of a term, the analysis `ConformanceTarget`, the report of a fact that
-// depends on itself, the declarations of the core module, and the verifier of body
-// nodes.
+// arguments of a term, the analyses `ConformanceTarget` and `Satisfaction`, the report
+// of a fact that depends on itself, the declarations of the core module, and the
+// verifier of body nodes.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -54,6 +54,8 @@
 // | 31436 | Expression statement whose value is lost                       |
 // | 31437 | Jump with a label that no statement around it has              |
 // | 31438 | Label on a statement of a kind that the jump cannot leave or continue |
+// | 38100 | Requirement that a struct has no member with the name of       |
+// | 38105 | Member that does not satisfy the requirement with its name     |
 // | 39999 | Ambiguous name, or call that no one function takes             |
 // | 39999 | Generic arguments after a term that names no generic declaration |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
@@ -156,6 +158,37 @@ String renderFacts(UnownedStringSlice text)
         if (builder.getLength() != 0)
             builder << " ";
         dumpDeclBinding(binding, options, builder);
+    }
+    return builder.produceString();
+}
+
+/// Render the dump, with facts, of each conformance of the struct with the name `S` of
+/// the module whose one source unit has the text `text`, on one line, with a space
+/// between two dumps.
+///
+String renderConformancesOfS(UnownedStringSlice text)
+{
+    const CheckedText checked(text);
+    const String problem = checked.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
+        *checked.module.binding->content->memberScope,
+        UnownedStringSlice("S"));
+    if (bindings.getCount() != 1)
+        return "NO STRUCT S";
+
+    DeclDumpOptions options;
+    options.analyses = &checked.compileScope.analyses;
+    StringBuilder builder;
+    for (const DeclBinding* member : getLeafContent(bindings[0])->memberScope->bindings)
+    {
+        if (member->content->contentClass != DeclContentClass::Conformance)
+            continue;
+        if (builder.getLength() != 0)
+            builder << " ";
+        dumpDeclBinding(member, options, builder);
     }
     return builder.produceString();
 }
@@ -1999,6 +2032,157 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I<T> {} struct S : I<Int, Int> {}",
         "30438");
+}
+
+// The test `conformancesFindMembersForRequirements` checks the facts of `Satisfaction`
+// about a conformance: the member of the struct that satisfies each requirement of
+// the interface that is a function, the diagnostics for a requirement that no member
+// satisfies, and the report of a conformance that the checker cannot judge yet.
+//
+SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
+{
+    // A function of the struct satisfies a requirement when it has the name of the
+    // requirement, is called in the same way, and has the function type of the
+    // requirement with the type of the struct in the place of the conforming type.
+    // The facts stand in the order of the requirements, whatever the order of the
+    // members is.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface I { func m(a: Int) -> Int; static func s(); } "
+        "struct S : I { static func s() {} func m(a: Int) -> Int { return a; } }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.m} Satisfaction:{S.s})");
+
+    // Among several functions with the name of a requirement, the one with the type
+    // of the requirement satisfies it, and the others are not reported.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { func m(a: Float) {} func m(a: Int) {} }",
+        "");
+
+    // A requirement of a generic interface is judged at the generic arguments of the
+    // base, and the members of a generic struct at the generic parameters of the
+    // struct.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface IBox<T> { func get() -> T; } "
+        "struct S : IBox<Int> { func get() -> Int { return 1; } }",
+        "(Conformance ConformanceTarget:{S : IBox<Int>} Satisfaction:{S.get})");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface IBox<T> { func get() -> T; func put(v: T); } "
+        "struct S<T> : IBox<T> { var v: T; func get() -> T { return v; } func put(v: T) {} }",
+        "(Conformance ConformanceTarget:{S<T> : IBox<T>} Satisfaction:{S<T>.get} "
+        "Satisfaction:{S<T>.put})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface IBox<T> { func get() -> T; } "
+        "struct S : IBox<Int> { func get() -> Float { return 1.0; } }",
+        "38105");
+
+    // A requirement whose name no member of the struct has is reported, once for each
+    // such requirement, and its fact is the error value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); static func s(); } struct S : I {}",
+        "38100 38100");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface I { func m(); static func s(); } struct S : I {}",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{<error>} Satisfaction:{<error>})");
+
+    // A struct with members that have the name of a requirement, none of which
+    // satisfies it, gets one report: for a function with another parameter type, with
+    // another result type, with another passing mode or with another error type, for
+    // a function that is called in another way, and for a member that is no function.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { func m(a: Float) {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m() -> Int; } struct S : I { func m() -> Float { return 1.0; } }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: inout Int); } struct S : I { func m(a: Int) {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct E {} interface I { func m() throws E; } struct S : I { func m() {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } struct S : I { static func m() {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { static func m(); } struct S : I { func m() {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } struct S : I { var m: Int; }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { func m(a: Float) {} func m(a: Bool) {} }",
+        "38105");
+
+    // A function whose type has a diagnostic of its own could be the one that was
+    // meant to satisfy the requirement, and a requirement whose type has one cannot
+    // be judged, so neither gets a second diagnostic.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { func m(a: Nope) {} }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Nope); } struct S : I {}",
+        "30015");
+
+    // The checker judges a requirement that is a function without generic parameters,
+    // and no other requirement yet. It reports a conformance to an interface with
+    // other requirements once, however many of them the interface has, and still
+    // judges the requirements that it can.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; property p: Int { get; } func m(); } "
+        "struct S : I { func m() {} }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface I { associatedtype A; property p: Int { get; } func m(); } "
+        "struct S : I { func m() {} }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{<error>} Satisfaction:{<error>} "
+        "Satisfaction:{S.m})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func g<T>(a: T); } struct S : I { func g<T>(a: T) {} }",
+        "31431");
+
+    // Two more conformances are reported as not supported: one whose struct has a
+    // generic function with the name of a requirement and no other function that
+    // satisfies it, and one that needs the body of a function of the interface,
+    // because the struct has no function of its own for the requirement.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { func m<T>(a: T) {} }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { static func d() {} } struct S : I {}",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { static func d() {} } struct S : I { static func d() {} }",
+        "");
 }
 
 //

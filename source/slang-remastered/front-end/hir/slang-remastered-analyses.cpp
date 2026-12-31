@@ -14,7 +14,24 @@ namespace SlangRemastered
 
 HashCode64 AnalysisKey::getHashCode() const
 {
-    return combineHash(HashCode64(analysis), HashCode64(uintptr_t(binding)));
+    const HashCode64 hashOfDeclaration =
+        combineHash(HashCode64(analysis), HashCode64(uintptr_t(binding)));
+    return combineHash(hashOfDeclaration, HashCode64(uintptr_t(requirement)));
+}
+
+/// Is the fact of the analysis `analysis` a value, and never a body node or nothing?
+///
+static bool isFactOfAnalysisValue(Analysis analysis)
+{
+    switch (analysis)
+    {
+    case Analysis::Initializer:
+    case Analysis::Body:
+        return false;
+
+    default:
+        return true;
+    }
 }
 
 AnalysisEntryState AnalysisTables::getStateOfEntry(const AnalysisKey& key) const
@@ -38,6 +55,7 @@ void AnalysisTables::beginEntry(const AnalysisKey& key)
     SLANG_ASSERT(key.binding);
     SLANG_ASSERT(
         doesContentClassHaveAnalysis(getLeafContent(key.binding)->contentClass, key.analysis));
+    SLANG_ASSERT((key.requirement != nullptr) == (key.analysis == Analysis::Satisfaction));
     SLANG_ASSERT(getStateOfEntry(key) == AnalysisEntryState::Absent);
 
     Entry entry;
@@ -47,12 +65,49 @@ void AnalysisTables::beginEntry(const AnalysisKey& key)
 
 void AnalysisTables::completeEntry(const AnalysisKey& key, const AnalysisResult& result)
 {
-    SLANG_ASSERT(key.analysis != Analysis::Signature || result.value);
+    SLANG_ASSERT(!isFactOfAnalysisValue(key.analysis) || result.value);
     Entry* entry = m_entries.tryGetValue(key);
     SLANG_ASSERT(entry && entry->state == AnalysisEntryState::Running);
 
     entry->state = AnalysisEntryState::Complete;
     entry->result = result;
+}
+
+void appendKeysOfFacts(
+    const AnalysisTables& analyses,
+    Analysis analysis,
+    const DeclBinding* binding,
+    List<AnalysisKey>& outKeys)
+{
+    AnalysisKey key;
+    key.analysis = analysis;
+    key.binding = binding;
+    if (analysis != Analysis::Satisfaction)
+    {
+        outKeys.add(key);
+        return;
+    }
+
+    // The facts of `Satisfaction` about a conformance are about the requirements of
+    // the interface that the conformance names, and only the fact of
+    // `ConformanceTarget` says which interface that is. A conformance whose base names
+    // no interface has no requirement to satisfy.
+    //
+    AnalysisKey keyOfTarget;
+    keyOfTarget.analysis = Analysis::ConformanceTarget;
+    keyOfTarget.binding = binding;
+    const AnalysisResult* target = analyses.findResult(keyOfTarget);
+    if (!target)
+        return;
+    if (!isValueOfClass(target->value, ValueClass::ConformanceProposition))
+        return;
+    const DeclContent* interfaceContent =
+        getContentOfPath(getInterfaceOfConformanceProposition(target->value));
+    for (const DeclBinding* requirement : getRequirementsOfInterface(interfaceContent))
+    {
+        key.requirement = requirement;
+        outKeys.add(key);
+    }
 }
 
 namespace
@@ -80,14 +135,20 @@ public:
             if (!doesContentClassHaveAnalysis(leafContent->contentClass, analysis))
                 continue;
 
-            AnalysisKey key;
-            key.analysis = analysis;
-            key.binding = binding;
-            const AnalysisResult* result = m_analyses.findResult(key);
-            if (!result)
-                return fail(key, "has no complete entry");
-            if (!verifyResult(key, leafContent, *result))
-                return false;
+            // The keys of the facts of `Satisfaction` follow from the fact of
+            // `ConformanceTarget`, which the loop has verified by then, because
+            // `ConformanceTarget` stands before `Satisfaction` among the analyses.
+            //
+            List<AnalysisKey> keys;
+            appendKeysOfFacts(m_analyses, analysis, binding, keys);
+            for (const AnalysisKey& key : keys)
+            {
+                const AnalysisResult* result = m_analyses.findResult(key);
+                if (!result)
+                    return fail(key, "has no complete entry");
+                if (!verifyResult(key, leafContent, *result))
+                    return false;
+            }
         }
 
         // The declarations beneath a declaration are the bindings of the scopes that its
@@ -140,6 +201,9 @@ private:
         case Analysis::ConformanceTarget:
             return verifyConformanceTarget(key, result.value);
 
+        case Analysis::Satisfaction:
+            return verifySatisfaction(key, result.value);
+
         case Analysis::Count:
             break;
         }
@@ -184,6 +248,24 @@ private:
             return true;
         if (!isValueOfClass(target, ValueClass::ConformanceProposition))
             return fail(key, "is no conformance proposition");
+        return true;
+    }
+
+    /// Verify `satisfier`, the fact of `Satisfaction` about a conformance and a
+    /// requirement.
+    ///
+    bool verifySatisfaction(const AnalysisKey& key, const Value* satisfier)
+    {
+        if (!satisfier)
+            return fail(key, "is no value");
+
+        // The error value stands for what satisfies a requirement that the checker
+        // has reported, or whose conformance it does not support yet.
+        //
+        if (isValueOfClass(satisfier, ValueClass::ErrorValue))
+            return true;
+        if (!isValueOfClass(satisfier, ValueClass::Path))
+            return fail(key, "is no reference to a declaration");
         return true;
     }
 
@@ -259,6 +341,8 @@ private:
                      << getDeclContentClassInfo(getLeafContent(key.binding)->contentClass).name;
         if (key.binding->name.getLength() != 0)
             m_outProblem << " with the name `" << key.binding->name << "`";
+        if (key.requirement)
+            m_outProblem << " and the requirement `" << key.requirement->name << "`";
     }
 
     /// Describe the problem `problem` with the fact that has the key `key`, and return

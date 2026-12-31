@@ -7,12 +7,11 @@ At present it has four parts, which work on the declarations of a module:
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
 - [Validation](#validation) reports each declaration that stands where the language does not allow it, each modifier that a declaration may not carry, and each declaration with a part that it cannot have or without a part that it needs.
 - [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
-- [Checking declarations](#checking-declarations) computes the facts of the analyses: the type of each variable and of each function, with the type terms that state them, the checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements), and the proposition that each [conformance](#the-analysis-conformancetarget) states.
+- [Checking declarations](#checking-declarations) computes the facts of the analyses: the type of each variable and of each function, with the type terms that state them, the checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements), the proposition that each [conformance](#the-analysis-conformancetarget) states, and the member of a struct that [satisfies](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to.
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker reads each base of a struct as a conformance, and does not look at the bases of any other declaration.
-It does not check that a struct has the members that an interface requires of a type that conforms to it.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _rate_ and _category_.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
@@ -290,9 +289,42 @@ The checker reports a base that names anything else, such as a struct, a functio
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
 Each base is judged alone, so a struct with one base that names no interface still conforms to the interfaces of its other bases.
 
-Nothing uses the proposition of a conformance yet.
-The checker does not compare the members of the struct with the requirements of the interface, a lookup does not reach a member of the interface through the conformance, and a generic parameter with a constraint does not accept a type because of it.
+Only the analysis `Satisfaction` uses the proposition of a conformance yet.
+A lookup does not reach a member of the interface through the conformance, and a generic parameter with a constraint does not accept a type because of it.
 The checker does not report two bases of one struct that name the same interface either.
+
+### The analysis `Satisfaction`
+
+`Satisfaction` computes which member of a struct satisfies one requirement of an interface that the struct conforms to.
+It has a fact for each conformance whose fact of `ConformanceTarget` is a proposition and each requirement of the interface of that proposition.
+The fact is the reference to the member, or the error value when the checker has reported the requirement or the conformance.
+
+A requirement is stated in terms of the parameters of its interface: the conforming type, and the generic parameters of a generic interface.
+The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of those parameters.
+For `interface IBox<T> { func get() -> T; }` and `struct IntBox : IBox<Int>`, the required type of `get` is `(IntBox) -> Int`.
+
+A member of the struct satisfies a requirement that is a function when the member meets three conditions:
+
+- It is a function without generic parameters that has the name of the requirement.
+- It is called on an instance exactly when the requirement is.
+- Its function type is the required type.
+
+The third condition asks for the same type, and not for a type that converts to the required type, because the checker has no conversion between types yet.
+A function with another passing mode on a parameter, another result type or another error type therefore does not satisfy the requirement.
+
+When no member satisfies a requirement, what the checker reports depends on the struct and on the requirement, and the first row of the following table that applies decides:
+
+| Case                                                                               | Report                                                                                                                                    |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A function of the struct with the name of the requirement has a type with an error | Nothing, because a diagnostic has reported that type                                                                                      |
+| The struct has a generic function with the name of the requirement                 | The conformance, as not supported: the function could satisfy the requirement at generic arguments, which the checker does not infer here |
+| The requirement has a body                                                         | The conformance, as not supported: the struct uses that body, which the checker does not check                                            |
+| The struct has no member with the name of the requirement                          | The conformance, with the name of the requirement that the struct lacks                                                                   |
+| The struct has members with the name of the requirement                            | The first of those members, as one that does not match the requirement                                                                    |
+
+The checker judges only a requirement that is a function without generic parameters.
+It reports a conformance to an interface with any other requirement, such as an associated type, a property or a generic function, as not supported, once for each such conformance, and the fact about each such requirement is the error value.
+A requirement whose own type has an error, which a diagnostic has reported, gets no report at a conformance.
 
 ### Expressions
 
@@ -629,7 +661,7 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
-- `slang-remastered-conformances.cpp` holds the analysis `ConformanceTarget`.
+- `slang-remastered-conformances.cpp` holds the analyses `ConformanceTarget` and `Satisfaction`.
 - `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.

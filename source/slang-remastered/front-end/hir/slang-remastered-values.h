@@ -446,6 +446,18 @@ public:
     ///
     const Value* substituteArgumentsOfPath(const Value* value, const Value* path);
 
+    /// Get what `value`, which is stated in terms of the parameters of an interface,
+    /// is for the conformance proposition `proposition`: `value`, with each reference
+    /// to the conforming type of the interface replaced by the conforming type of the
+    /// proposition, and each reference to a generic parameter replaced by the
+    /// argument that the path to the interface in the proposition gives that
+    /// parameter, as `substituteArgumentsOfPath` replaces it.
+    ///
+    /// For `interface IBox<T> { func get() -> T; }` and the proposition
+    /// `IntBox : IBox<Int>`, the function type of `get` becomes `(IntBox) -> Int`.
+    ///
+    const Value* substituteArgumentsOfProposition(const Value* value, const Value* proposition);
+
     //
     // Constants
     //
@@ -502,10 +514,33 @@ private:
     ///
     const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
 
-    /// Get `value` with each generic parameter that it mentions, at any depth among
-    /// its operands, replaced by the argument that `path` gives the parameter.
+    /// What a substitution puts in the place of the references to parameters in a
+    /// value.
     ///
-    const Value* substituteInOperands(const Value* value, const Value* path);
+    struct ArgumentsOfParams
+    {
+        /// The path whose `SpecializedValue`s give the arguments of the generic
+        /// parameters.
+        ///
+        const Value* path = nullptr;
+
+        /// The binding of the conforming type of an interface, or null when the
+        /// substitution leaves each reference to a conforming type as it is.
+        ///
+        const DeclBinding* conformingTypeParam = nullptr;
+
+        /// The type that takes the place of each reference to `conformingTypeParam`,
+        /// or null when `conformingTypeParam` is null.
+        ///
+        const Value* conformingType = nullptr;
+    };
+
+    /// Get `value` with each parameter that it mentions, at any depth among its
+    /// operands, replaced by what `argumentsOfParams` gives the parameter.
+    ///
+    const Value* substituteInOperands(
+        const Value* value,
+        const ArgumentsOfParams& argumentsOfParams);
 
     MemoryArena& m_arena;
     Dictionary<Key, const Value*> m_values;

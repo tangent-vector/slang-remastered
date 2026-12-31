@@ -37,10 +37,12 @@ struct DeclDumpOptions
 ///
 /// - `name:` and the name of the binding, when the content is the content of a binding
 ///   that has a name
-/// - For each analysis that the class of the content has, the name of the analysis, a
-///   `:`, and the fact about the declaration between braces, as `appendValue` or
-///   `appendBodyNode` writes it, when `DeclDumpOptions::analyses` holds the fact and
-///   the fact is a value or a body node
+/// - For each analysis that the class of the content has, and each fact of the
+///   analysis about the declaration, the name of the analysis, a `:`, and the fact
+///   between braces, as `appendValue` or `appendBodyNode` writes it, when
+///   `DeclDumpOptions::analyses` holds the fact and the fact is a value or a body node.
+///   The facts of `Satisfaction` about a conformance stand in the order of the
+///   requirements of its interface.
 /// - `parameters:` and the dumps of the bindings of the parameter scope, between square
 ///   brackets, with a space between two of them
 /// - `members:` and the dumps of the bindings of the member scope, in the same form
