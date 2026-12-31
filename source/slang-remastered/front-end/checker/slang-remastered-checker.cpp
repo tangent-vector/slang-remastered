@@ -123,6 +123,12 @@ AnalysisResult Checker::runAnalysis(AnalysisRun& run)
     case Analysis::Signature:
         return computeSignature(run);
 
+    case Analysis::Initializer:
+        return computeInitializer(run);
+
+    case Analysis::Body:
+        return computeBody(run);
+
     case Analysis::Count:
         break;
     }
@@ -215,6 +221,14 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
             builder << "the type of ";
         break;
 
+    case Analysis::Initializer:
+        builder << "the initial value of ";
+        break;
+
+    case Analysis::Body:
+        builder << "the body of ";
+        break;
+
     case Analysis::Count:
         SLANG_UNREACHABLE("an analysis key names no analysis");
     }
@@ -232,6 +246,7 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 
 void Checker::checkDeclarationsOfModule(const DeclBinding* moduleBinding)
 {
+    m_moduleBinding = moduleBinding;
     checkDeclaration(moduleBinding);
 }
 

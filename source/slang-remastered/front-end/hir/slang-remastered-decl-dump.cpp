@@ -83,11 +83,17 @@ private:
             if (!result)
                 continue;
 
-            // A value has spaces and parentheses of its own, so braces mark where it
-            // begins and ends.
+            // A fact is a value or a body node, and a fact that is neither leaves no
+            // mark. Both have spaces and parentheses of their own, so braces mark where
+            // a fact begins and ends.
             //
+            if (!result->value && !result->node)
+                continue;
             m_builder << " " << getNameOfAnalysis(key.analysis) << ":{";
-            appendValue(m_builder, result->value);
+            if (result->value)
+                appendValue(m_builder, result->value);
+            else
+                appendBodyNode(m_builder, result->node);
             m_builder << "}";
         }
     }

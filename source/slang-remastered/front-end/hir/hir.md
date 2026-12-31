@@ -1,14 +1,15 @@
 # The HIR
 
 The HIR, for "high-level intermediate representation", is the form in which the [remastered front end](../front-end.md) holds a module once it has been checked.
-At present the HIR has three families of objects:
+At present the HIR has four families of objects:
 
 - [The declarations](#the-shape-of-the-declarations) of a module, as scopes, bindings and contents.
   [The checker](../checker/checker.md) creates them from the [concrete syntax trees](../cst/cst.md) of the source units of the module.
 - [Values](#values): what the front end knows about a program before the program runs, such as a type or a reference to a declaration.
-- [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable.
+- [Body nodes](#bodies): the checked expressions and statements of the bodies of functions and of the initial values of variables.
+- [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable or the checked body of a function.
 
-The HIR does not hold the bases, the requirements, the initial values or the bodies of declarations.
+The HIR does not hold the bases or the requirements of declarations.
 
 ## Concepts
 
@@ -138,6 +139,57 @@ The level of a path follows from the content class of the declaration that it re
 
 `appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
 
+## Bodies
+
+A _body node_ is a checked expression or a checked statement.
+The description of body nodes uses the following terms:
+
+- An _expression_ is a body node that denotes a value or a place when the program runs, and it has a type.
+- A _place_ is somewhere that holds a value, such as a variable or a field of a variable.
+  An expression that denotes a place does not denote the value that the place holds: a `Read` node gets that value, and a `Write` node replaces it.
+- A _statement_ is a body node that the program runs for its effect.
+- The _node class_ of a body node says what the node is, and which parts it has.
+  Node classes are concrete or abstract, as content classes are, and the abstract classes are `Expr` and `Stmt`.
+
+A body node is a `BodyNode`, which `slang-remastered-bodies.h` declares, and the schema `slang-remastered-body-defs.lua` lists the node classes.
+Nothing changes a body node once the analysis that created it has stored its result.
+Every node names the node of the syntax tree that it came from.
+
+The node classes of expressions are the following:
+
+| Node class  | Type                                                          | Is it a place?                          | Nodes beneath it                               | Meaning                                                                                                  |
+| ----------- | ------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ValueExpr` | The type of the constant, of the variable, or of the function | When its value refers to a variable     | None                                           | Its value: a constant, a reference to a function, or a reference to a variable that is a place by itself |
+| `ThisExpr`  | The type of the instance                                      | Yes                                     | None                                           | The instance that a member of a type works on                                                            |
+| `Read`      | The type of the place                                         | No                                      | An expression that is a place                  | The value that a place holds                                                                             |
+| `Call`      | The result type of the callee                                 | No                                      | The callee, and then each argument             | The result of a call                                                                                     |
+| `Member`    | The type of the field                                         | When the expression beneath it is one   | An expression of the type of the field's owner | A field of an instance; its value is the reference to the field                                          |
+| `MakeTuple` | A tuple type                                                  | No                                      | An expression for each element                 | A tuple of the values of its elements                                                                    |
+| `ErrorExpr` | The error value                                               | No, and it can stand where a place must | None                                           | An expression that the checker has already reported                                                      |
+
+An argument of a `Call` for a parameter of the mode `out`, `inout` or `ref` is a place, and an argument for any other parameter is not.
+
+The node classes of statements are the following:
+
+| Node class             | Parts                                           | Nodes beneath it                                                                                                                | Meaning                                                         |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `LocalLet`, `LocalVar` | The binding of a local variable, and its type   | The initial value of the variable, when it has one                                                                              | The declaration of a local variable                             |
+| `Write`                | None                                            | An expression that is a place, and then the expression of the new value                                                         | The replacement of the value that a place holds                 |
+| `ExprStmt`             | None                                            | An expression                                                                                                                   | The evaluation of an expression for its effect                  |
+| `BlockStmt`            | None                                            | Statements                                                                                                                      | The statements of a block, in their order                       |
+| `If`                   | None                                            | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                     |
+| `While`                | None                                            | The condition, and then the statement to repeat                                                                                 | A loop that runs while its condition holds                      |
+| `Return`               | None                                            | The expression of the result, when the statement has one                                                                        | The end of the function                                         |
+| `Break`, `Continue`    | The loop that the statement leaves or continues | None                                                                                                                            | A jump out of a loop, or to its next iteration                  |
+| `ErrorStmt`            | None                                            | None                                                                                                                            | A statement that the checker or the parser has already reported |
+
+A local variable is a declaration, with a binding and a content of the class `LocalBinding`.
+Its binding stands alone in a scope of its own, whose parent is the scope of the statements before it, so that a [lookup](../checker/checker.md#lookup) from a later statement of the block finds the variable, and a lookup from an earlier statement does not.
+The declarations of the module hold neither that scope nor that binding: the body node of the declaration is what refers to the binding, and the type of the variable is a part of that node and no fact of an analysis.
+A `ValueExpr` whose value is the direct reference to the binding denotes the variable.
+
+`appendBodyNode` writes a body node in a form for a person to read, as in `(Return (Call + (Read a) 1))`, and `verifyBodyNode` checks that a node, and each node beneath it, has the parts that the tables above give its class.
+
 ## Analyses
 
 The description of facts uses the following terms:
@@ -145,31 +197,35 @@ The description of facts uses the following terms:
 - An _analysis_ computes one kind of fact about a declaration.
 - A _fact_ is the result of one analysis for one declaration.
   Its _key_ is the analysis and the binding of the declaration.
+  A fact is a value or a body node, and the fact of some analyses about some declarations is nothing at all.
   A fact about a generic declaration is stated in terms of the generic parameters of the declaration.
 - An _entry_ is the place of one fact in the analysis tables.
   An entry is absent until something asks for its fact, running while the analysis computes the fact, and complete from then on.
   A complete entry never changes.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
-There is one analysis at present:
+There are three analyses at present:
 
-| Analysis    | Declaration                                  | Fact                                                                    |
-| ----------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `Signature` | A variable of any category, or a property    | The type that the declaration states                                    |
-|             | A function, an entry point, or a constructor | A function type                                                         |
-|             | A type alias                                 | The type that the alias names                                           |
-|             | An enum case                                 | The type of the `enum` declaration that holds the case                  |
-|             | A subscript                                  | The type of the elements, which the subscript states as its result type |
+| Analysis      | Declaration                                  | Fact                                                                                          |
+| ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `Signature`   | A variable of any category, or a property    | The type that the declaration states, or the type of its initial value when it states no type |
+|               | A function, an entry point, or a constructor | A function type                                                                               |
+|               | A type alias                                 | The type that the alias names                                                                 |
+|               | An enum case                                 | The type of the `enum` declaration that holds the case                                        |
+|               | A subscript                                  | The type of the elements, which the subscript states as its result type                       |
+| `Initializer` | A variable of any category                   | The expression of the initial value of the variable, or nothing when it has none              |
+| `Body`        | A function, an entry point, or a constructor | The `BlockStmt` of the body of the declaration, or nothing when it has none                   |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
 The function type of a member of a type does not hold the instance that the member is called on.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
-A fact about a declaration with an error is still a value, in which the error value stands for each part that the error concerns.
+A fact about a declaration with an error is still a value or a body node, in which the error value, an `ErrorExpr` or an `ErrorStmt` stands for each part that the error concerns.
+The analysis `Body` gives nothing for a declaration whose body the checker cannot check yet.
 
 Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
-`verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it.
+`verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.
 
 ## The Schema of the Content Classes
 
@@ -178,6 +234,7 @@ It lists the content classes, says which scopes a content of each class holds, w
 [Text templates](../front-end.md#generated-code) generate the enumerations `DeclContentClass` and `Analysis`, and the tables behind `getDeclContentClassInfo`, `getNameOfAnalysis` and `findRateInfo`, from it.
 
 A change that adds a content class adds a definition to the schema, and then teaches the collection to create a content of the class.
+The class `LocalBinding` is the one class whose contents the collection does not create: the checking of a body creates the content of a local variable.
 A change that adds a rate, or a category of variables, edits only the schema, unless the category needs a new content class.
 
 ## Properties of the Declarations
@@ -213,7 +270,7 @@ The tests state the declarations that they expect in that form, and the dump too
 ./build/remastered/Release/bin/slang-remastered-dump -decls file.slang
 ```
 
-Given analysis tables, the dump writes each fact with the declaration that it is about, as in `(Field name:x Signature:{Float})`.
+Given analysis tables, the dump writes each fact with the declaration that it is about, as in `(Field name:x Signature:{Float})`, and it writes a fact that is a body node as `appendBodyNode` does.
 The mode `-hir` of the dump tool checks the declarations of a file, and shows them with their facts:
 
 ```bash
@@ -230,4 +287,6 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
 - `slang-remastered-value-defs.lua` is the schema of the node classes of values.
 - `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.
+- `slang-remastered-body-defs.lua` is the schema of the node classes of body nodes.
+- `slang-remastered-bodies.h` and `slang-remastered-bodies.cpp` hold the struct `BodyNode`, `appendBodyNode`, and `verifyBodyNode`.
 - `slang-remastered-analyses.h` and `slang-remastered-analyses.cpp` hold the analysis tables and their verifier.

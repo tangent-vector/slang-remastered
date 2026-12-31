@@ -4844,6 +4844,27 @@ err(
     span { loc = "name", message = "a variable needs a type or an initial value" }
 )
 
+err(
+    "no-instance-in-scope",
+    31434,
+    "no instance in scope",
+    span { loc = "location", message = "'~name' needs an instance, and this code has none" }
+)
+
+err(
+    "expected-a-value",
+    31435,
+    "expected a value",
+    span { loc = "location", message = "expected a value, got ~whatWeGot" }
+)
+
+err(
+    "value-not-used",
+    31436,
+    "value not used",
+    span { loc = "location", message = "the value of this expression is not used" }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

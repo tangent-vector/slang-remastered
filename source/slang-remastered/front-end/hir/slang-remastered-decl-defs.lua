@@ -74,10 +74,12 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Two groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Three groups of classes follow something other than one nonterminal:
 --
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
+-- - `LocalBinding` is the class of a variable that a statement of a function body
+--   declares.
 -- - The members of `Var` are the categories of variable. The grammar has one form for
 --   every variable declaration outside a function body, and `rates`, below, states how
 --   the keyword and the rate modifier of a declaration decide its category.
@@ -94,9 +96,9 @@ local definitions = {
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
     { class = "EnumCase", description = "enum case", analyses = { "Signature" } },
 
-    { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature" } },
-    { class = "EntryPoint", description = "entry point", scopes = { "parameter" }, analyses = { "Signature" } },
-    { class = "Constructor", description = "constructor", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature" } },
+    { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature", "Body" } },
+    { class = "EntryPoint", description = "entry point", scopes = { "parameter" }, analyses = { "Signature", "Body" } },
+    { class = "Constructor", description = "constructor", scopes = { "parameter" }, isOverloadable = true, analyses = { "Signature", "Body" } },
     { class = "Property", description = "property", scopes = { "member" }, analyses = { "Signature" } },
     { class = "Subscript", description = "subscript", scopes = { "parameter", "member" }, isOverloadable = true, analyses = { "Signature" } },
     { class = "Accessor",
@@ -111,7 +113,7 @@ local definitions = {
         { class = "GenericPackParam", description = "generic pack parameter", denotesType = true },
     },
 
-    { class = "Var", analyses = { "Signature" },
+    { class = "Var", analyses = { "Signature", "Initializer" },
         { class = "Field", description = "field" },
         { class = "Param", description = "parameter" },
         { class = "GlobalVar", description = "global variable" },
@@ -127,6 +129,11 @@ local definitions = {
         -- a binding, so that a use of its name finds a declaration.
         { class = "ErrorVar", description = "erroneous variable" },
     },
+
+    -- A variable that a statement of a function body declares. The checker creates the
+    -- binding of such a variable while it checks the body, and the body holds what the
+    -- checker knows about the variable, so the class has no analysis.
+    { class = "LocalBinding", description = "local variable" },
 }
 
 --
@@ -137,8 +144,15 @@ local definitions = {
 -- type alias names, the type of an enum case, and the type of the elements of a
 -- subscript.
 --
+-- `Initializer` computes the checked form of the initial value of a variable, or of the
+-- default value of a parameter, and `Body` the checked form of the body of a function,
+-- of an entry point or of a constructor. The fact of either is no body node when the
+-- declaration has no such part.
+--
 local analyses = {
     { name = "Signature" },
+    { name = "Initializer" },
+    { name = "Body" },
 }
 
 local analysesByName = {}

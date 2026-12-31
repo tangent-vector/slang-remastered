@@ -249,15 +249,16 @@ const Value* Checker::getTypeOfVariable(const CheckContext& context, const DeclB
         return m_values.getErrorValue();
 
     // Any other variable takes its type from its initial value when it states none, and
-    // we report a variable that has neither.
+    // we report a variable that has neither. The analysis `Initializer` settles the
+    // initial value of such a variable, and the type of the result is the type of the
+    // variable.
     //
     if (hasInitialValue)
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a variable that takes its type from its initial value",
-            getRangeToReport(binding));
-        return m_values.getErrorValue();
+        const BodyNode* initialValue = require(context.run, Analysis::Initializer, binding).node;
+        if (!initialValue)
+            return m_values.getErrorValue();
+        return initialValue->type;
     }
     diagnose(
         context,

@@ -1,0 +1,1299 @@
+// slang-remastered-expressions.cpp
+#include "slang-remastered/front-end/checker/slang-remastered-checker-internal.h"
+#include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
+#include "slang-remastered/front-end/parser/slang-remastered-operators.h"
+
+#include <stdlib.h>
+
+//
+// # Checking Expressions
+//
+// This file implements the part of the checker that turns a term of a function body
+// into a checked expression of the HIR.
+//
+// What a term means can depend on where it stands: the literal `1` is an `Int` where
+// nothing asks for another type and a `Float` where a `Float` is needed, and a call of
+// `+` on two literals has the type that its place needs. We therefore check a term in
+// two steps, as a bidirectional type checker does:
+//
+// - `prepareTerm` looks at the term without its place. The result is a *prepared term*:
+//   a checked term already, as most are, or one of the forms that wait for a place: an
+//   overload set, a literal, or a pending call.
+// - `checkTerm` finishes a prepared term for a place that needs a value of a given
+//   type, and `settleTerm` finishes it for a place that takes whatever the term gives.
+//
+// A checked term is a value that the front end knows, an expression that computes a
+// value, or an expression that denotes a place with the accesses that it allows. A use
+// of a place as a value is a read of it, which `checkTerm` and `settleTermAsValue` make
+// explicit as a `Read` node.
+//
+// A call chooses among the functions that its callee names:
+//
+// - The candidates that can take the arguments are the *applicable* candidates.
+// - One applicable candidate is the callee.
+// - Several applicable candidates make the call a pending call, and the type that the
+//   place of the call needs chooses among them. Without such a type, the call takes the
+//   candidate whose parameters have the types that the arguments have by default.
+//
+// An operator is a function whose name is the operator, so an application of an
+// operator is a call of the functions that a lookup of the operator finds.
+//
+// Two types are the same type exactly when they are the same value, because the
+// checker handles no conversion between types yet.
+//
+
+namespace SlangRemastered
+{
+
+namespace
+{
+
+/// Parse the spelling `spelling` of an integer literal that is not malformed.
+///
+/// Returns `false` when the literal has a suffix, or when its value does not fit an
+/// unsigned integer of 64 bits.
+///
+bool parseIntegerLiteral(UnownedStringSlice spelling, uint64_t& outValue)
+{
+    // A literal that begins with `0x` or `0b` is hexadecimal or binary, and any other
+    // literal is decimal.
+    //
+    uint64_t radix = 10;
+    Index digitOffset = 0;
+    if (spelling.getLength() > 2 && spelling[0] == '0')
+    {
+        const char specifier = spelling[1];
+        if (specifier == 'x' || specifier == 'X')
+            radix = 16;
+        else if (specifier == 'b' || specifier == 'B')
+            radix = 2;
+        if (radix != 10)
+            digitOffset = 2;
+    }
+
+    uint64_t value = 0;
+    for (Index i = digitOffset; i < spelling.getLength(); i++)
+    {
+        // An underscore among the digits separates digits, and adds nothing.
+        //
+        const char character = spelling[i];
+        if (character == '_')
+            continue;
+
+        uint64_t digit = radix;
+        if (character >= '0' && character <= '9')
+            digit = uint64_t(character - '0');
+        else if (character >= 'a' && character <= 'f')
+            digit = uint64_t(character - 'a') + 10;
+        else if (character >= 'A' && character <= 'F')
+            digit = uint64_t(character - 'A') + 10;
+
+        // A character that is no digit of the radix begins the suffix of the literal.
+        //
+        if (digit >= radix)
+            return false;
+        if (value > (~uint64_t(0) - digit) / radix)
+            return false;
+        value = value * radix + digit;
+    }
+    outValue = value;
+    return true;
+}
+
+/// Parse the spelling `spelling` of a decimal floating-point literal that is not
+/// malformed.
+///
+/// Returns `false` when the literal has a suffix, or is not decimal.
+///
+bool parseFloatingPointLiteral(UnownedStringSlice spelling, double& outValue)
+{
+    // `strtod` reads a number from a string that ends with a null character, and knows
+    // no digit separator, so it gets a copy of the spelling without the separators.
+    //
+    StringBuilder digits;
+    for (Index i = 0; i < spelling.getLength(); i++)
+    {
+        if (spelling[i] != '_')
+            digits.appendChar(spelling[i]);
+    }
+    if (digits.getLength() > 1 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X'))
+        return false;
+
+    char* end = nullptr;
+    const double value = strtod(digits.getBuffer(), &end);
+    if (end != digits.getBuffer() + digits.getLength())
+        return false;
+    outValue = value;
+    return true;
+}
+
+/// The largest value of the type `Int` of the core module.
+///
+const uint64_t kMaxValueOfInt = 0x7fffffff;
+
+/// Does the function of `binding` have the fixity modifier with the keyword `keyword`?
+///
+bool hasFixityModifier(const DeclBinding* binding, const char* keyword)
+{
+    auto declaration = as<CSTDeclaration>(binding->syntaxNode);
+    if (!declaration)
+        return false;
+    for (Index i = 0; i < declaration->modifiers.getCount(); i++)
+    {
+        auto fixityModifier = as<CSTFixityModifier>(declaration->modifiers[i]);
+        if (!fixityModifier)
+            continue;
+        if (getSpellingOrEmpty(*binding->tree, fixityModifier->keyword) ==
+            UnownedStringSlice(keyword))
+            return true;
+    }
+    return false;
+}
+
+/// Is the declaration of `binding` a function that a call can name: a function or a
+/// constructor that is not generic?
+///
+bool isCallableFunction(const DeclBinding* binding)
+{
+    switch (binding->content->contentClass)
+    {
+    case DeclContentClass::Func:
+    case DeclContentClass::Constructor:
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+// ## Body Nodes
+//
+
+BodyNode* Checker::newNode(BodyNodeClass nodeClass, const CSTNode* origin)
+{
+    MemoryArena& arena = m_compileScope.arena;
+    BodyNode* node = new (arena.allocateAligned(sizeof(BodyNode), alignof(BodyNode))) BodyNode();
+    node->nodeClass = nodeClass;
+    node->origin = origin;
+    return node;
+}
+
+void Checker::setChildren(BodyNode* node, const List<const BodyNode*>& children)
+{
+    const Index count = children.getCount();
+    if (count == 0)
+        return;
+    node->children = makeConstArrayView(
+        m_compileScope.arena.allocateAndCopyArray(children.getBuffer(), size_t(count)),
+        count);
+}
+
+BodyNode* Checker::newErrorExpr(const CSTNode* origin)
+{
+    BodyNode* node = newNode(BodyNodeClass::ErrorExpr, origin);
+    node->type = m_values.getErrorValue();
+    return node;
+}
+
+const Value* Checker::getTypeOfCoreModule(const char* name)
+{
+    // The core module is the module that the compile scope holds as such, or the
+    // module that the checker checks, while the checker checks the core module itself.
+    //
+    const DeclBinding* coreModule = m_compileScope.coreModule;
+    if (!coreModule)
+        coreModule = m_moduleBinding;
+
+    const ConstArrayView<const DeclBinding*> bindings =
+        findBindingsWithName(*coreModule->content->memberScope, UnownedStringSlice(name));
+    SLANG_ASSERT(bindings.getCount() == 1);
+    return m_values.getDirectDeclRef(bindings[0]);
+}
+
+PreparedTerm Checker::makeErrorTerm(const CSTTerm* term)
+{
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Error;
+    prepared.syntax = term;
+    return prepared;
+}
+
+PreparedTerm Checker::makeValueTerm(const CSTTerm* term, BodyNode* expr)
+{
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Value;
+    prepared.syntax = term;
+    prepared.expr = expr;
+    prepared.type = expr->type;
+    return prepared;
+}
+
+// ## Preparing a Term
+//
+
+PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* term)
+{
+    // The parser has reported a term that the source text lacks, and such a term has no
+    // parts to check.
+    //
+    if (term->hasFlag(CSTNodeFlag::IsMissing))
+        return makeErrorTerm(term);
+
+    switch (term->nodeClass)
+    {
+    case CSTNodeClass::NameTerm:
+        return prepareNameTerm(context, static_cast<const CSTNameTerm*>(term));
+
+    case CSTNodeClass::KeywordTerm:
+        return prepareKeywordTerm(context, static_cast<const CSTKeywordTerm*>(term));
+
+    case CSTNodeClass::LiteralTerm:
+        return prepareLiteralTerm(context, static_cast<const CSTLiteralTerm*>(term));
+
+    case CSTNodeClass::ParenthesizedTerm:
+        return prepareTerm(context, static_cast<const CSTParenthesizedTerm*>(term)->term);
+
+    case CSTNodeClass::TupleTerm:
+        return prepareTupleTerm(context, static_cast<const CSTTupleTerm*>(term));
+
+    case CSTNodeClass::MemberTerm:
+        return prepareMemberTerm(context, static_cast<const CSTMemberTerm*>(term));
+
+    case CSTNodeClass::CallTerm:
+        return prepareCallTerm(context, static_cast<const CSTCallTerm*>(term));
+
+    // An application of an operator is a call of the functions with the name of the
+    // operator, with the operands as the arguments.
+    //
+    case CSTNodeClass::InfixTerm:
+        {
+            auto infix = static_cast<const CSTInfixTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                infix->operatorToken,
+                infix->left,
+                infix->right);
+        }
+    case CSTNodeClass::PrefixOperatorTerm:
+        {
+            auto prefix = static_cast<const CSTPrefixOperatorTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                prefix->operatorToken,
+                prefix->operand,
+                nullptr);
+        }
+    case CSTNodeClass::PostfixOperatorTerm:
+        {
+            auto postfix = static_cast<const CSTPostfixOperatorTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                postfix->operatorToken,
+                postfix->operand,
+                nullptr);
+        }
+
+    // The parser has reported an erroneous term.
+    //
+    case CSTNodeClass::ErrorTerm:
+        return makeErrorTerm(term);
+
+    default:
+        break;
+    }
+    diagnoseNotSupportedYet(
+        context,
+        "an expression of this form",
+        getRangeOfNode(*context.tree, term));
+    return makeErrorTerm(term);
+}
+
+/// Prepare the name `term`.
+///
+PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTNameTerm* term)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (term->genericArguments)
+    {
+        diagnoseNotSupportedYet(context, "a generic argument list", range);
+        return makeErrorTerm(term);
+    }
+
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+    const LookupResult result = lookUpName(context.scope, name);
+    switch (result.kind)
+    {
+    case LookupResultKind::NotFound:
+        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
+        return makeErrorTerm(term);
+
+    case LookupResultKind::OneItem:
+        return prepareReferenceToBinding(context, term, result.items[0].binding);
+
+    case LookupResultKind::OverloadSet:
+        {
+            PreparedTerm prepared;
+            prepared.kind = PreparedTerm::Kind::OverloadSet;
+            prepared.syntax = term;
+            prepared.name = name;
+            for (const LookupItem& item : result.items)
+                prepared.candidates.add(item.binding);
+            return prepared;
+        }
+
+    case LookupResultKind::Ambiguous:
+        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
+        return makeErrorTerm(term);
+    }
+    SLANG_UNREACHABLE("a lookup result has no kind");
+}
+
+/// Prepare `term` as a use of the declaration of `binding`, which the name of the term
+/// found.
+///
+PreparedTerm Checker::prepareReferenceToBinding(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const DeclBinding* binding)
+{
+    const DeclContentClass leafClass = getLeafContent(binding)->contentClass;
+    if (leafClass == DeclContentClass::LocalBinding ||
+        isSameOrContainedClass(leafClass, DeclContentClass::Var))
+        return prepareVariable(context, term, binding);
+
+    // One function is an overload set of one candidate, so that a call treats every
+    // function that a name finds in the same way.
+    //
+    if (isCallableFunction(binding))
+    {
+        PreparedTerm prepared;
+        prepared.kind = PreparedTerm::Kind::OverloadSet;
+        prepared.syntax = term;
+        prepared.name = binding->name;
+        prepared.candidates.add(binding);
+        return prepared;
+    }
+
+    // Anything else is something that the front end knows: a type, a module, a generic
+    // declaration.
+    //
+    const Value* reference =
+        getReferenceFromInside(context, binding, getRangeOfNode(*context.tree, term));
+    if (reference == m_values.getErrorValue())
+        return makeErrorTerm(term);
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Normalized;
+    prepared.syntax = term;
+    prepared.value = reference;
+    return prepared;
+}
+
+/// Prepare `term` as a use of the variable of `binding`.
+///
+PreparedTerm Checker::prepareVariable(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const DeclBinding* binding)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    const DeclContentClass leafClass = getLeafContent(binding)->contentClass;
+
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Location;
+    prepared.syntax = term;
+
+    switch (leafClass)
+    {
+    // Validation has reported a variable whose keyword and rate state no category.
+    //
+    case DeclContentClass::ErrorVar:
+        return makeErrorTerm(term);
+
+    // The body that declares a local variable holds what the checker knows about it.
+    //
+    case DeclContentClass::LocalBinding:
+        {
+            SLANG_ASSERT(context.body);
+            const LocalInfo* local = context.body->locals.tryGetValue(binding);
+            SLANG_ASSERT(local);
+            BodyNode* expr = newNode(BodyNodeClass::ValueExpr, term);
+            expr->value = m_values.getDirectDeclRef(binding);
+            expr->type = local->type;
+            expr->isPlace = true;
+            prepared.expr = expr;
+            prepared.type = local->type;
+            prepared.accesses = local->accesses;
+            return prepared;
+        }
+
+    // A field is a part of an instance, and a name alone reaches the field of the
+    // instance that `this` denotes. The body has such an instance when it is the body
+    // of a member of the type that declares the field.
+    //
+    case DeclContentClass::Field:
+        {
+            const DeclBinding* typeOfField = binding->scope->owner->binding;
+            const Value* typeOfThis = context.body ? context.body->typeOfThis : nullptr;
+            if (!typeOfThis || getBindingOfPath(typeOfThis) != typeOfField)
+            {
+                diagnose(
+                    context,
+                    Diagnostics::NoInstanceInScope{.name = binding->name, .location = range});
+                return makeErrorTerm(term);
+            }
+
+            BodyNode* instance = newNode(BodyNodeClass::ThisExpr, term);
+            instance->type = typeOfThis;
+            instance->isPlace = true;
+
+            BodyNode* expr = newNode(BodyNodeClass::Member, term);
+            expr->value = m_values.getStaticMemberRef(typeOfThis, binding);
+            expr->type = require(context.run, Analysis::Signature, binding).value;
+            expr->isPlace = true;
+            List<const BodyNode*> children;
+            children.add(instance);
+            setChildren(expr, children);
+
+            prepared.expr = expr;
+            prepared.type = expr->type;
+            prepared.accesses = context.body->accessesOfThis;
+            return prepared;
+        }
+
+    default:
+        break;
+    }
+
+    // Any other variable is a place by itself, which a reference to its declaration
+    // denotes.
+    //
+    const Value* reference = getReferenceFromInside(context, binding, range);
+    if (reference == m_values.getErrorValue())
+        return makeErrorTerm(term);
+    BodyNode* expr = newNode(BodyNodeClass::ValueExpr, term);
+    expr->value = reference;
+    expr->type = require(context.run, Analysis::Signature, binding).value;
+    expr->isPlace = true;
+    prepared.expr = expr;
+    prepared.type = expr->type;
+    prepared.accesses = getAccessesOfVariable(binding);
+    return prepared;
+}
+
+/// Prepare the keyword term `term`.
+///
+PreparedTerm Checker::prepareKeywordTerm(const CheckContext& context, const CSTKeywordTerm* term)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    const UnownedStringSlice keyword = getSpellingOrEmpty(*context.tree, term->keyword);
+
+    const bool isTrue = keyword == UnownedStringSlice("true");
+    if (isTrue || keyword == UnownedStringSlice("false"))
+    {
+        const Value* typeOfBool = getTypeOfCoreModule("Bool");
+        BodyNode* expr = newNode(BodyNodeClass::ValueExpr, term);
+        expr->value = m_values.getBoolValue(typeOfBool, isTrue);
+        expr->type = typeOfBool;
+        return makeValueTerm(term, expr);
+    }
+
+    if (keyword == UnownedStringSlice("this"))
+    {
+        // `this` denotes the instance that a member of a type works on, and only the
+        // body of such a member has one.
+        //
+        if (!context.body || !context.body->typeOfThis)
+        {
+            diagnose(context, Diagnostics::NoInstanceInScope{.name = keyword, .location = range});
+            return makeErrorTerm(term);
+        }
+        BodyNode* expr = newNode(BodyNodeClass::ThisExpr, term);
+        expr->type = context.body->typeOfThis;
+        expr->isPlace = true;
+
+        PreparedTerm prepared;
+        prepared.kind = PreparedTerm::Kind::Location;
+        prepared.syntax = term;
+        prepared.expr = expr;
+        prepared.type = expr->type;
+        prepared.accesses = context.body->accessesOfThis;
+        return prepared;
+    }
+
+    // `none` and `nullptr` are values of types that need a generic of the core module.
+    //
+    diagnoseNotSupportedYet(context, "this keyword as an expression", range);
+    return makeErrorTerm(term);
+}
+
+/// Prepare the literal `term`.
+///
+PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term)
+{
+    // The lexer has reported a malformed literal, whose spelling need not have the form
+    // of a literal.
+    //
+    const Token& token = context.tree->tokenList->tokens[term->literal];
+    if (token.isMalformed())
+        return makeErrorTerm(term);
+
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Literal;
+    prepared.syntax = term;
+
+    // A numeric literal is held as the constant that it is when nothing asks for
+    // another type: an integer literal is an `Int`, and a floating-point literal is a
+    // `Float`.
+    //
+    switch (token.getKind())
+    {
+    case LexemeKind::IntegerLiteral:
+        {
+            uint64_t value = 0;
+            if (!parseIntegerLiteral(token.getSpelling(), value) || value > kMaxValueOfInt)
+            {
+                diagnoseNotSupportedYet(
+                    context,
+                    "an integer literal with a suffix, or one that does not fit the type 'Int'",
+                    range);
+                return makeErrorTerm(term);
+            }
+            prepared.type = getTypeOfCoreModule("Int");
+            prepared.value = m_values.getIntValue(prepared.type, int64_t(value));
+            return prepared;
+        }
+
+    case LexemeKind::FloatingPointLiteral:
+        {
+            double value = 0;
+            if (!parseFloatingPointLiteral(token.getSpelling(), value))
+            {
+                diagnoseNotSupportedYet(
+                    context,
+                    "a floating-point literal with a suffix, or one that is not decimal",
+                    range);
+                return makeErrorTerm(term);
+            }
+            prepared.type = getTypeOfCoreModule("Float");
+            prepared.value = m_values.getFloatValue(prepared.type, value);
+            return prepared;
+        }
+
+    default:
+        break;
+    }
+    diagnoseNotSupportedYet(context, "a literal of this kind", range);
+    return makeErrorTerm(term);
+}
+
+/// Prepare the tuple `term`.
+///
+PreparedTerm Checker::prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term)
+{
+    // A tuple settles each of its elements, because nothing gives an element a type
+    // from outside yet.
+    //
+    List<const BodyNode*> elements;
+    List<const Value*> elementTypes;
+    for (Index i = 0; i < term->elements.getCount(); i++)
+    {
+        BodyNode* element = settleTermAsValue(context, prepareTerm(context, term->elements[i]));
+        elements.add(element);
+        elementTypes.add(element->type);
+    }
+    BodyNode* expr = newNode(BodyNodeClass::MakeTuple, term);
+    expr->type = m_values.getTupleType(
+        makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+    setChildren(expr, elements);
+    return makeValueTerm(term, expr);
+}
+
+/// Prepare the member access `term`.
+///
+PreparedTerm Checker::prepareMemberTerm(const CheckContext& context, const CSTMemberTerm* term)
+{
+    const PreparedTerm base = settleTerm(context, prepareTerm(context, term->base));
+    if (base.kind == PreparedTerm::Kind::Error)
+        return makeErrorTerm(term);
+
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (term->genericArguments)
+    {
+        diagnoseNotSupportedYet(context, "a generic argument list", range);
+        return makeErrorTerm(term);
+    }
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+
+    // The members of a module or of a type are the declarations of its member scope.
+    // The base is such a container itself, or a value or a place whose type is one.
+    //
+    const bool isBaseContainer = base.kind == PreparedTerm::Kind::Normalized;
+    const Value* container = isBaseContainer ? base.value : base.type;
+    if (container == m_values.getErrorValue())
+        return makeErrorTerm(term);
+
+    const Scope* memberScope = nullptr;
+    if (isValueOfClass(container, ValueClass::Path))
+    {
+        const DeclContent* content = getBindingOfPath(container)->content;
+        if (getDeclContentClassInfo(content->contentClass).descriptionAsContainer)
+            memberScope = content->memberScope;
+    }
+    ConstArrayView<const DeclBinding*> members;
+    if (memberScope)
+        members = findBindingsWithName(*memberScope, name);
+    if (members.getCount() == 0)
+    {
+        StringBuilder containerText;
+        appendValue(containerText, container);
+        diagnose(
+            context,
+            Diagnostics::NoMemberOfNameInType{
+                .name = name,
+                .type = containerText.produceString(),
+                .expr = range});
+        return makeErrorTerm(term);
+    }
+
+    // A member of a module or of a type is used as a name that finds the member is:
+    // a variable is a place, a function is a candidate of a call, and anything else is
+    // a value that the front end knows.
+    //
+    const DeclBinding* member = members[0];
+    const DeclContentClass memberClass = getLeafContent(member)->contentClass;
+    if (isBaseContainer)
+    {
+        if (memberClass == DeclContentClass::Field)
+        {
+            diagnose(context, Diagnostics::NoInstanceInScope{.name = name, .location = range});
+            return makeErrorTerm(term);
+        }
+        if (members.getCount() == 1)
+            return prepareReferenceToBinding(context, term, member);
+
+        PreparedTerm prepared;
+        prepared.kind = PreparedTerm::Kind::OverloadSet;
+        prepared.syntax = term;
+        prepared.name = name;
+        for (const DeclBinding* candidate : members)
+            prepared.candidates.add(candidate);
+        return prepared;
+    }
+
+    // A field of an instance is a part of the instance: a place when the instance is a
+    // place, with the accesses of the instance, and a value otherwise.
+    //
+    if (memberClass != DeclContentClass::Field)
+    {
+        diagnoseNotSupportedYet(context, "a member of an instance that is not a field", range);
+        return makeErrorTerm(term);
+    }
+    BodyNode* expr = newNode(BodyNodeClass::Member, term);
+    expr->value = m_values.getStaticMemberRef(container, member);
+    expr->type = require(context.run, Analysis::Signature, member).value;
+    expr->isPlace = base.kind == PreparedTerm::Kind::Location;
+    List<const BodyNode*> children;
+    children.add(base.expr);
+    setChildren(expr, children);
+
+    PreparedTerm prepared;
+    prepared.kind = base.kind;
+    prepared.syntax = term;
+    prepared.expr = expr;
+    prepared.type = expr->type;
+    prepared.accesses = base.accesses;
+    return prepared;
+}
+
+// ## Calls
+//
+
+/// Prepare the call `term`.
+///
+PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCallTerm* term)
+{
+    // The arguments are prepared whatever the callee turns out to be, so that an error
+    // in an argument is reported once, here.
+    //
+    const PreparedTerm callee = prepareTerm(context, term->callee);
+    List<PreparedTerm> arguments;
+    const auto& argumentNodes = term->arguments->arguments;
+    for (Index i = 0; i < argumentNodes.getCount(); i++)
+    {
+        auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
+        SLANG_ASSERT(positional);
+        arguments.add(prepareTerm(context, positional->value));
+    }
+
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    switch (callee.kind)
+    {
+    case PreparedTerm::Kind::Error:
+        return makeErrorTerm(term);
+
+    case PreparedTerm::Kind::OverloadSet:
+        return resolveCall(context, term, callee.name, callee.candidates, arguments);
+
+    // A call of a type creates a value of the type, with one of its constructors.
+    //
+    case PreparedTerm::Kind::Normalized:
+        if (isProperType(callee.value) && isValueOfClass(callee.value, ValueClass::Path))
+        {
+            const DeclBinding* typeBinding = getBindingOfPath(callee.value);
+            List<const DeclBinding*> constructors;
+            if (const Scope* memberScope = typeBinding->content->memberScope)
+            {
+                for (const DeclBinding* member : memberScope->bindings)
+                {
+                    if (member->content->contentClass == DeclContentClass::Constructor)
+                        constructors.add(member);
+                }
+            }
+            return resolveCall(context, term, typeBinding->name, constructors, arguments);
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    // Anything else is not something that this checker can call: a value of a function
+    // type is, in the language, and we do not handle such a call yet.
+    //
+    diagnoseNotSupportedYet(context, "a call of something that is not a function or a type", range);
+    return makeErrorTerm(term);
+}
+
+/// Prepare `term` as an application of the operator at `operatorToken` to
+/// `firstOperand`, and to `secondOperand` when the operator stands between two operands.
+///
+PreparedTerm Checker::prepareOperatorTerm(
+    const CheckContext& context,
+    const CSTTerm* term,
+    TokenIndex operatorToken,
+    const CSTTerm* firstOperand,
+    const CSTTerm* secondOperand)
+{
+    List<PreparedTerm> arguments;
+    arguments.add(prepareTerm(context, firstOperand));
+    if (secondOperand)
+        arguments.add(prepareTerm(context, secondOperand));
+
+    // An operator is the name of the functions that implement it, and a lookup finds
+    // them as it finds the functions of any name.
+    //
+    const SourceRange operatorRange = getRangeOfToken(*context.tree, operatorToken);
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, operatorToken);
+    const LookupResult result = lookUpName(context.scope, name);
+    List<const DeclBinding*> candidates;
+    for (const LookupItem& item : result.items)
+    {
+        if (!isCallableFunction(item.binding))
+            continue;
+
+        // An operator before its operand and the same operator after it are different
+        // operators, and a function says which of them it is with a fixity modifier.
+        //
+        if (term->nodeClass == CSTNodeClass::PrefixOperatorTerm &&
+            !hasFixityModifier(item.binding, "prefix"))
+            continue;
+        if (term->nodeClass == CSTNodeClass::PostfixOperatorTerm &&
+            !hasFixityModifier(item.binding, "postfix"))
+            continue;
+        candidates.add(item.binding);
+    }
+    if (candidates.getCount() == 0)
+    {
+        diagnose(
+            context,
+            Diagnostics::UndefinedIdentifier{.name = name, .location = operatorRange});
+        return makeErrorTerm(term);
+    }
+    return resolveCall(context, term, name, candidates, arguments);
+}
+
+/// Append to `builder` the types of `arguments`, between parentheses, for a message.
+///
+void Checker::appendTypesOfArguments(
+    const CheckContext& context,
+    StringBuilder& builder,
+    const List<PreparedTerm>& arguments)
+{
+    builder << "(";
+    for (Index i = 0; i < arguments.getCount(); i++)
+    {
+        if (i != 0)
+            builder << ", ";
+        const Value* type = getDefaultType(context, arguments[i]);
+        if (type)
+            appendValue(builder, type);
+        else
+            builder << "<overloaded function>";
+    }
+    builder << ")";
+}
+
+/// Get the type that `prepared` has when nothing asks for another type, or null for a
+/// term that has no type of its own: an overload set, or a value that the front end
+/// knows and the program does not compute.
+///
+const Value* Checker::getDefaultType(const CheckContext& context, const PreparedTerm& prepared)
+{
+    switch (prepared.kind)
+    {
+    case PreparedTerm::Kind::Error:
+        return m_values.getErrorValue();
+
+    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Location:
+    case PreparedTerm::Kind::Literal:
+        return prepared.type;
+
+    // A pending call has the result type of the candidate that it takes when nothing
+    // asks for another type, and no type when it takes none.
+    //
+    case PreparedTerm::Kind::PendingCall:
+        for (const DeclBinding* candidate : prepared.candidates)
+        {
+            const Value* funcType = require(context.run, Analysis::Signature, candidate).value;
+            const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+            bool doParamsHaveDefaultTypes = true;
+            for (Index i = 0; i < params.getCount() && doParamsHaveDefaultTypes; i++)
+            {
+                doParamsHaveDefaultTypes = getTypeOfFuncTypeParam(params[i]) ==
+                                           getDefaultType(context, prepared.arguments[i]);
+            }
+            if (doParamsHaveDefaultTypes)
+                return getResultTypeOfFuncType(funcType);
+        }
+        return nullptr;
+
+    case PreparedTerm::Kind::Normalized:
+    case PreparedTerm::Kind::OverloadSet:
+        return nullptr;
+    }
+    SLANG_UNREACHABLE("a prepared term has no kind");
+}
+
+/// Can `argument` be passed to a parameter of the type `paramType` with the passing
+/// mode `passingMode`?
+///
+/// The function reports nothing. `passArgument` does the passing, and reports why an
+/// argument cannot be passed.
+///
+bool Checker::canPass(
+    const CheckContext& context,
+    const PreparedTerm& argument,
+    const Value* paramType,
+    PassingMode passingMode)
+{
+    // The error value stands in for any type, so that an argument or a parameter with
+    // an error rules no candidate out.
+    //
+    const Value* errorValue = m_values.getErrorValue();
+    if (argument.kind == PreparedTerm::Kind::Error || paramType == errorValue)
+        return true;
+
+    // A parameter that the callee writes to takes a place that allows the writing.
+    //
+    const bool doesCalleeWrite = passingMode == PassingMode::Out ||
+                                 passingMode == PassingMode::InOut ||
+                                 passingMode == PassingMode::Ref;
+    if (doesCalleeWrite)
+    {
+        if (argument.kind != PreparedTerm::Kind::Location)
+            return false;
+        if ((argument.accesses & Access::Write) == 0)
+            return false;
+        return argument.type == paramType || argument.type == errorValue;
+    }
+
+    switch (argument.kind)
+    {
+    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Location:
+        return argument.type == paramType || argument.type == errorValue;
+
+    // An integer literal can be a `Float` as well as the `Int` that it is by default.
+    //
+    case PreparedTerm::Kind::Literal:
+        if (argument.type == paramType)
+            return true;
+        return isValueOfClass(argument.value, ValueClass::IntValue) &&
+               paramType == getTypeOfCoreModule("Float");
+
+    case PreparedTerm::Kind::PendingCall:
+        for (const DeclBinding* candidate : argument.candidates)
+        {
+            const Value* funcType = require(context.run, Analysis::Signature, candidate).value;
+            if (getResultTypeOfFuncType(funcType) == paramType)
+                return true;
+        }
+        return false;
+
+    default:
+        return false;
+    }
+}
+
+/// Choose the callee of the call `term` among `candidates`, the functions with the name
+/// `name`, for the arguments `arguments`.
+///
+PreparedTerm Checker::resolveCall(
+    const CheckContext& context,
+    const CSTTerm* term,
+    UnownedStringSlice name,
+    const List<const DeclBinding*>& candidates,
+    const List<PreparedTerm>& arguments)
+{
+    // A candidate is applicable when it has a parameter for each argument, and each
+    // argument can be passed to its parameter.
+    //
+    List<const DeclBinding*> applicableCandidates;
+    for (const DeclBinding* candidate : candidates)
+    {
+        if (!isCallableFunction(candidate))
+            continue;
+        const Value* funcType = require(context.run, Analysis::Signature, candidate).value;
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        if (params.getCount() != arguments.getCount())
+            continue;
+
+        bool canPassEveryArgument = true;
+        for (Index i = 0; i < params.getCount() && canPassEveryArgument; i++)
+        {
+            canPassEveryArgument = canPass(
+                context,
+                arguments[i],
+                getTypeOfFuncTypeParam(params[i]),
+                getPassingModeOfFuncTypeParam(params[i]));
+        }
+        if (canPassEveryArgument)
+            applicableCandidates.add(candidate);
+    }
+
+    if (applicableCandidates.getCount() == 0)
+    {
+        StringBuilder argumentTypes;
+        appendTypesOfArguments(context, argumentTypes, arguments);
+        diagnose(
+            context,
+            Diagnostics::NoApplicableOverloadForNameWithArgs{
+                .name = name,
+                .args = argumentTypes.produceString(),
+                .expr = getRangeOfNode(*context.tree, term)});
+        return makeErrorTerm(term);
+    }
+    if (applicableCandidates.getCount() == 1)
+        return finishCall(context, term, applicableCandidates[0], arguments);
+
+    PreparedTerm pending;
+    pending.kind = PreparedTerm::Kind::PendingCall;
+    pending.syntax = term;
+    pending.name = name;
+    pending.candidates = applicableCandidates;
+    pending.arguments = arguments;
+    return pending;
+}
+
+/// Build the call `term` of the function of `callee` with the arguments `arguments`,
+/// each of which can be passed to its parameter.
+///
+PreparedTerm Checker::finishCall(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const DeclBinding* callee,
+    const List<PreparedTerm>& arguments)
+{
+    const Value* funcType = require(context.run, Analysis::Signature, callee).value;
+    const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+    SLANG_ASSERT(params.getCount() == arguments.getCount());
+
+    const Value* calleeReference =
+        getReferenceFromInside(context, callee, getRangeOfNode(*context.tree, term));
+    if (calleeReference == m_values.getErrorValue())
+        return makeErrorTerm(term);
+    BodyNode* calleeExpr = newNode(BodyNodeClass::ValueExpr, term);
+    calleeExpr->value = calleeReference;
+    calleeExpr->type = funcType;
+
+    List<const BodyNode*> children;
+    children.add(calleeExpr);
+    for (Index i = 0; i < params.getCount(); i++)
+    {
+        children.add(passArgument(
+            context,
+            arguments[i],
+            getTypeOfFuncTypeParam(params[i]),
+            getPassingModeOfFuncTypeParam(params[i])));
+    }
+
+    BodyNode* call = newNode(BodyNodeClass::Call, term);
+    call->type = getResultTypeOfFuncType(funcType);
+    setChildren(call, children);
+    return makeValueTerm(term, call);
+}
+
+/// Get the expression that passes `argument` to a parameter of the type `paramType`
+/// with the passing mode `passingMode`.
+///
+BodyNode* Checker::passArgument(
+    const CheckContext& context,
+    const PreparedTerm& argument,
+    const Value* paramType,
+    PassingMode passingMode)
+{
+    // A parameter that the callee writes to takes the place itself, and `canPass` has
+    // shown that the argument is a place that allows the writing. Any other parameter
+    // takes a value.
+    //
+    switch (passingMode)
+    {
+    case PassingMode::Out:
+    case PassingMode::InOut:
+    case PassingMode::Ref:
+        if (argument.kind == PreparedTerm::Kind::Location)
+            return argument.expr;
+        return newErrorExpr(argument.syntax);
+
+    case PassingMode::In:
+    case PassingMode::Borrow:
+        return checkTerm(context, argument, paramType);
+    }
+    SLANG_UNREACHABLE("a parameter has no passing mode");
+}
+
+/// Choose the callee of the pending call `pending`, for a place that needs a value of
+/// the type `expectedType`, or for a place that needs no type when `expectedType` is
+/// null.
+///
+PreparedTerm Checker::choosePendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const Value* expectedType)
+{
+    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
+
+    // The type that the place needs keeps the candidates that return it. One of them
+    // is the callee, and when none returns it, the call is checked as if the place
+    // needed no type, so that the caller reports the type that the call has.
+    //
+    List<const DeclBinding*> candidates;
+    if (expectedType)
+    {
+        for (const DeclBinding* candidate : pending.candidates)
+        {
+            const Value* funcType = require(context.run, Analysis::Signature, candidate).value;
+            if (getResultTypeOfFuncType(funcType) == expectedType)
+                candidates.add(candidate);
+        }
+        if (candidates.getCount() == 1)
+            return finishCall(context, pending.syntax, candidates[0], pending.arguments);
+    }
+    if (candidates.getCount() == 0)
+        candidates = pending.candidates;
+
+    // Without a type that decides, the call takes the candidate whose parameters have
+    // the types that the arguments have by default.
+    //
+    const DeclBinding* candidateOfDefaultTypes = nullptr;
+    Index countOfSuchCandidates = 0;
+    for (const DeclBinding* candidate : candidates)
+    {
+        const Value* funcType = require(context.run, Analysis::Signature, candidate).value;
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        bool doParamsHaveDefaultTypes = true;
+        for (Index i = 0; i < params.getCount() && doParamsHaveDefaultTypes; i++)
+        {
+            doParamsHaveDefaultTypes =
+                getTypeOfFuncTypeParam(params[i]) == getDefaultType(context, pending.arguments[i]);
+        }
+        if (doParamsHaveDefaultTypes)
+        {
+            candidateOfDefaultTypes = candidate;
+            countOfSuchCandidates++;
+        }
+    }
+    if (countOfSuchCandidates == 1)
+        return finishCall(context, pending.syntax, candidateOfDefaultTypes, pending.arguments);
+
+    StringBuilder argumentTypes;
+    appendTypesOfArguments(context, argumentTypes, pending.arguments);
+    Diagnostics::AmbiguousOverloadForNameWithArgs diagnostic{
+        .name = pending.name,
+        .args = argumentTypes.produceString(),
+        .expr = getRangeOfNode(*context.tree, pending.syntax)};
+    for (const DeclBinding* candidate : candidates)
+    {
+        StringBuilder signature;
+        appendValue(signature, require(context.run, Analysis::Signature, candidate).value);
+        diagnostic.candidates.add(Diagnostics::AmbiguousOverloadForNameWithArgs::Candidate{
+            .candidateSignature = signature.produceString(),
+            .candidate = getRangeToReport(candidate)});
+    }
+    diagnose(context, diagnostic);
+    return makeErrorTerm(pending.syntax);
+}
+
+// ## Finishing a Term
+//
+
+PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm& prepared)
+{
+    switch (prepared.kind)
+    {
+    case PreparedTerm::Kind::Error:
+    case PreparedTerm::Kind::Normalized:
+    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Location:
+        return prepared;
+
+    // A literal is the constant that it is by default.
+    //
+    case PreparedTerm::Kind::Literal:
+        {
+            BodyNode* expr = newNode(BodyNodeClass::ValueExpr, prepared.syntax);
+            expr->value = prepared.value;
+            expr->type = prepared.type;
+            return makeValueTerm(prepared.syntax, expr);
+        }
+
+    case PreparedTerm::Kind::PendingCall:
+        return choosePendingCall(context, prepared, nullptr);
+
+    // Only a call chooses among the functions of a name, and a function as a value
+    // needs a kind of expression that we do not have yet.
+    //
+    case PreparedTerm::Kind::OverloadSet:
+        diagnoseNotSupportedYet(
+            context,
+            "a function that is used as a value",
+            getRangeOfNode(*context.tree, prepared.syntax));
+        return makeErrorTerm(prepared.syntax);
+    }
+    SLANG_UNREACHABLE("a prepared term has no kind");
+}
+
+BodyNode* Checker::settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared)
+{
+    const PreparedTerm settled = settleTerm(context, prepared);
+    switch (settled.kind)
+    {
+    case PreparedTerm::Kind::Error:
+        return newErrorExpr(prepared.syntax);
+
+    case PreparedTerm::Kind::Value:
+        return settled.expr;
+
+    // A place that is used as a value is read.
+    //
+    case PreparedTerm::Kind::Location:
+        {
+            // Every place that the checker makes allows reading.
+            //
+            SLANG_ASSERT((settled.accesses & Access::Read) != 0);
+            BodyNode* read = newNode(BodyNodeClass::Read, settled.syntax);
+            read->type = settled.type;
+            List<const BodyNode*> children;
+            children.add(settled.expr);
+            setChildren(read, children);
+            return read;
+        }
+
+    // A type, a module or a generic declaration is no value of the program.
+    //
+    case PreparedTerm::Kind::Normalized:
+        {
+            StringBuilder whatWeGot;
+            appendDescriptionOfValue(whatWeGot, settled.value);
+            diagnose(
+                context,
+                Diagnostics::ExpectedAValue{
+                    .whatWeGot = whatWeGot.produceString(),
+                    .location = getRangeOfNode(*context.tree, settled.syntax)});
+            return newErrorExpr(prepared.syntax);
+        }
+
+    default:
+        break;
+    }
+    SLANG_UNREACHABLE("a settled term has a kind that waits for a place");
+}
+
+BodyNode* Checker::checkTerm(
+    const CheckContext& context,
+    const PreparedTerm& prepared,
+    const Value* expectedType)
+{
+    // A term with an error, and a place that needs a type with an error, give nothing
+    // more to report.
+    //
+    const Value* errorValue = m_values.getErrorValue();
+    if (prepared.kind == PreparedTerm::Kind::Error)
+        return newErrorExpr(prepared.syntax);
+    if (expectedType == errorValue)
+        return settleTermAsValue(context, prepared);
+
+    // A form that waits for a place takes what the place needs, when it can.
+    //
+    BodyNode* expr = nullptr;
+    switch (prepared.kind)
+    {
+    case PreparedTerm::Kind::Literal:
+        if (canPass(context, prepared, expectedType, PassingMode::In))
+            return makeConstantOfLiteral(prepared, expectedType);
+        expr = settleTermAsValue(context, prepared);
+        break;
+
+    case PreparedTerm::Kind::PendingCall:
+        expr = settleTermAsValue(context, choosePendingCall(context, prepared, expectedType));
+        break;
+
+    default:
+        expr = settleTermAsValue(context, prepared);
+        break;
+    }
+
+    if (expr->type == expectedType || expr->type == errorValue)
+        return expr;
+
+    StringBuilder expectedText;
+    appendValue(expectedText, expectedType);
+    StringBuilder actualText;
+    appendValue(actualText, expr->type);
+    diagnose(
+        context,
+        Diagnostics::TypeMismatch{
+            .expectedType = expectedText.produceString(),
+            .actualType = actualText.produceString(),
+            .expr = getRangeOfNode(*context.tree, prepared.syntax)});
+    return newErrorExpr(prepared.syntax);
+}
+
+/// Get the constant of the type `type` that the literal `literal` is, when `canPass`
+/// has shown that the literal can have that type.
+///
+BodyNode* Checker::makeConstantOfLiteral(const PreparedTerm& literal, const Value* type)
+{
+    SLANG_ASSERT(literal.kind == PreparedTerm::Kind::Literal);
+
+    // The literal is the constant of its default type, or an integer that a `Float` is
+    // to hold.
+    //
+    BodyNode* expr = newNode(BodyNodeClass::ValueExpr, literal.syntax);
+    expr->type = type;
+    expr->value = literal.value;
+    if (literal.type != type)
+    {
+        SLANG_ASSERT(isValueOfClass(literal.value, ValueClass::IntValue));
+        expr->value = m_values.getFloatValue(type, double(int64_t(literal.value->payload.bits)));
+    }
+    return expr;
+}
+
+} // namespace SlangRemastered

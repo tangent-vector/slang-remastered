@@ -39,7 +39,7 @@ void AnalysisTables::beginEntry(const AnalysisKey& key)
 
 void AnalysisTables::completeEntry(const AnalysisKey& key, const AnalysisResult& result)
 {
-    SLANG_ASSERT(result.value);
+    SLANG_ASSERT(key.analysis != Analysis::Signature || result.value);
     Entry* entry = m_entries.tryGetValue(key);
     SLANG_ASSERT(entry && entry->state == AnalysisEntryState::Running);
 
@@ -118,19 +118,66 @@ private:
         const DeclContent* leafContent,
         const AnalysisResult& result)
     {
-        SLANG_ASSERT(key.analysis == Analysis::Signature);
+        switch (key.analysis)
+        {
+        case Analysis::Signature:
+            return verifySignature(key, leafContent, result.value);
+
+        case Analysis::Initializer:
+            return verifyBodyNodeOfClass(key, result.node, BodyNodeClass::Expr);
+
+        case Analysis::Body:
+            return verifyBodyNodeOfClass(key, result.node, BodyNodeClass::BlockStmt);
+
+        case Analysis::Count:
+            break;
+        }
+        SLANG_UNREACHABLE("an analysis key names no analysis");
+    }
+
+    /// Verify `signature`, the fact of `Signature` about the declaration with the leaf
+    /// content `leafContent`.
+    ///
+    bool verifySignature(
+        const AnalysisKey& key,
+        const DeclContent* leafContent,
+        const Value* signature)
+    {
+        if (!signature)
+            return fail(key, "is no value");
         switch (leafContent->contentClass)
         {
         case DeclContentClass::Func:
         case DeclContentClass::EntryPoint:
         case DeclContentClass::Constructor:
-            return verifyFuncTypeOfCallable(key, leafContent, result.value);
+            return verifyFuncTypeOfCallable(key, leafContent, signature);
 
         default:
-            if (!isValueOfLevel(result.value, 1))
+            if (!isValueOfLevel(signature, 1))
                 return fail(key, "is not a type");
             return true;
         }
+    }
+
+    /// Verify `node`, a fact that is a body node of the class `nodeClass` or nothing.
+    ///
+    bool verifyBodyNodeOfClass(
+        const AnalysisKey& key,
+        const BodyNode* node,
+        BodyNodeClass nodeClass)
+    {
+        // A declaration without an initial value or without a body has no body node.
+        //
+        if (!node)
+            return true;
+        if (!isNodeOfClass(node, nodeClass))
+            return fail(key, "is a body node of the wrong class");
+        if (!verifyBodyNode(node, m_outProblem))
+        {
+            m_outProblem << ", in ";
+            return fail(key, "");
+        }
+        return true;
     }
 
     /// Verify that `funcType` is the function type of the callable with the leaf content

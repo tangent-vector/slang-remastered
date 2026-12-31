@@ -407,6 +407,12 @@ const Value* Checker::getReferenceFromInside(
     const Scope* scope = binding->scope;
     if (!scope)
         return m_values.getDirectDeclRef(binding);
+
+    // A local variable has a direct reference as well: it is declared in no
+    // declaration that a reference could go through.
+    //
+    if (binding->content->contentClass == DeclContentClass::LocalBinding)
+        return m_values.getDirectDeclRef(binding);
     const DeclContent* owner = scope->owner;
     if (owner->contentClass == DeclContentClass::Module || scope == owner->parameterScope)
         return normalizeReference(context, m_values.getDirectDeclRef(binding));

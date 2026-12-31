@@ -10,7 +10,7 @@
 /// result here.
 ///
 
-#include "slang-remastered/front-end/hir/slang-remastered-values.h"
+#include "slang-remastered/front-end/hir/slang-remastered-bodies.h"
 
 namespace SlangRemastered
 {
@@ -32,12 +32,19 @@ struct AnalysisKey
 
 /// The result of an analysis: the fact that it computed.
 ///
+/// The fact of `Signature` is a value. The fact of `Initializer` or of `Body` is a body
+/// node, or nothing when the declaration has no initial value or no body.
+///
 struct AnalysisResult
 {
-    /// The value that the analysis computed, which is never null in a result that a
-    /// table holds.
+    /// The value that the analysis computed, or null for an analysis whose fact is no
+    /// value.
     ///
     const Value* value = nullptr;
+
+    /// The body node that the analysis computed, or null.
+    ///
+    const BodyNode* node = nullptr;
 };
 
 /// How far the computation of one fact has come.
@@ -77,7 +84,8 @@ public:
     ///
     void beginEntry(const AnalysisKey& key);
 
-    /// Store `result` as the fact with the key `key`. The entry must be running.
+    /// Store `result` as the fact with the key `key`. The entry must be running, and
+    /// `result` must hold a value when the analysis is `Signature`.
     ///
     void completeEntry(const AnalysisKey& key, const AnalysisResult& result);
 
@@ -102,6 +110,9 @@ private:
 ///   function type, which has one parameter for each parameter of the declaration, with
 ///   the type that is the fact of `Signature` about that parameter.
 /// - The fact of `Signature` about any other declaration is a type or the error value.
+/// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a
+///   block statement or nothing. A body node that is a fact has the parts that
+///   `verifyBodyNode` checks.
 ///
 /// Returns `true` when every property holds. Otherwise the function appends a
 /// description of the first property that it found broken to `outProblem`, and returns

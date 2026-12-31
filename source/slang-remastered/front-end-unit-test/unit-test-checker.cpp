@@ -1,8 +1,9 @@
 // unit-test-checker.cpp
 //
 // This file tests the check of a module of the remastered front end, through
-// `checkModule`: the analysis `Signature`, the checking of a type term, the report of a
-// fact that depends on itself, and the declarations of the core module.
+// `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
+// `Body` and `Initializer` with the checking of expressions and statements, the report
+// of a fact that depends on itself, and the declarations of the core module.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -16,7 +17,12 @@
 //
 // | ID    | Diagnostic                                                     |
 // |-------|----------------------------------------------------------------|
+// | 30003 | `break` outside a loop                                         |
+// | 30004 | `continue` outside a loop                                      |
+// | 30006 | `return` without a value in a function that returns one        |
+// | 30011 | Assignment to something that cannot be written                 |
 // | 30015 | Name that no declaration has                                   |
+// | 30019 | Expression of another type than its place needs                |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
 // | 31418 | Field without a type                                           |
@@ -24,7 +30,11 @@
 // | 31431 | Construct that the compiler does not support yet               |
 // | 31432 | Passing mode on a type that is not the type of a parameter     |
 // | 31433 | Variable with neither a type nor an initial value              |
-// | 39999 | Name that several declarations have, where one is needed       |
+// | 31434 | Use of `this` or of a field where there is no instance         |
+// | 31435 | Type or module where a value is needed                         |
+// | 31436 | Expression statement whose value is lost                       |
+// | 39999 | Name that several declarations have, where one is needed; call |
+// |       | that no function, or more than one function, can take          |
 //
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
@@ -126,6 +136,32 @@ String renderFacts(UnownedStringSlice text)
     return builder.produceString();
 }
 
+/// Render the fact of the analysis `Body` about the function with the name `f` of the
+/// module whose one source unit has the text `text`, as `appendBodyNode` writes it.
+///
+String renderBodyOfF(UnownedStringSlice text)
+{
+    const CheckedText checked(text);
+    const String problem = checked.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
+        *checked.module.binding->content->memberScope,
+        UnownedStringSlice("f"));
+    if (bindings.getCount() != 1)
+        return "NO FUNCTION f";
+    AnalysisKey key;
+    key.analysis = Analysis::Body;
+    key.binding = bindings[0];
+    const AnalysisResult* result = checked.compileScope.analyses.findResult(key);
+    if (!result || !result->node)
+        return "NO BODY";
+    StringBuilder builder;
+    appendBodyNode(builder, result->node);
+    return builder.produceString();
+}
+
 /// Get the diagnostic IDs of the diagnostics that every step reports for the module
 /// whose one source unit has the text `text`, in the form of `getDiagnosticIDs`.
 ///
@@ -164,9 +200,9 @@ SLANG_UNIT_TEST(signatureGivesTypesOfVariables, NoRenderApi)
         "(Struct name:A) (Struct name:S members:[(Field name:a Signature:{A})])");
     SLANG_CHECK_RENDERING(
         renderFacts,
-        "struct A {} @Global var g: A; param p: A; @Compile let c: A = 1;",
+        "struct A {} @Global var g: A; param p: A; @Compile let c: Int = 1;",
         "(Struct name:A) (GlobalVar name:g Signature:{A}) (ProgramParam name:p Signature:{A}) "
-        "(CompileTimeConstant name:c Signature:{A})");
+        "(CompileTimeConstant name:c Signature:{Int} Initializer:{1})");
 
     // A type can be used before the place at which the source text declares it, and a
     // type can hold a field of its own type.
@@ -202,7 +238,7 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "struct A {} func f(a: A, b: inout A) -> A {}",
-        "(Struct name:A) (Func name:f Signature:{(A, inout A) -> A} "
+        "(Struct name:A) (Func name:f Signature:{(A, inout A) -> A} Body:{(BlockStmt)} "
         "parameters:[(Param name:a Signature:{A}) (Param name:b Signature:{A})])");
 
     // A function without a result type returns nothing, and a `throws` clause states the
@@ -211,12 +247,12 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "struct A {} func f() {} func g() throws A {}",
-        "(Struct name:A) (Func name:f Signature:{() -> ()}) "
-        "(Func name:g Signature:{() throws A -> ()})");
+        "(Struct name:A) (Func name:f Signature:{() -> ()} Body:{(BlockStmt)}) "
+        "(Func name:g Signature:{() throws A -> ()} Body:{(BlockStmt)})");
     SLANG_CHECK_RENDERING(
         renderFacts,
         "struct A {} entry_point main(a: A) {}",
-        "(Struct name:A) (EntryPoint name:main Signature:{(A) -> ()} "
+        "(Struct name:A) (EntryPoint name:main Signature:{(A) -> ()} Body:{(BlockStmt)} "
         "parameters:[(Param name:a Signature:{A})])");
 
     // A constructor returns a value of the type that holds it.
@@ -225,7 +261,7 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
         renderFacts,
         "struct S { struct T { init(s: S) {} } }",
         "(Struct name:S members:[(Struct name:T members:[(Constructor Signature:{(S) -> S.T} "
-        "parameters:[(Param name:s Signature:{S})])])])");
+        "Body:{(BlockStmt)} parameters:[(Param name:s Signature:{S})])])])");
 
     // The generic parameters of a function are in scope in its signature, and its
     // parameters are not.
@@ -233,8 +269,8 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "func f<T>(a: T) -> T {}",
-        "(Generic name:f parameters:[(GenericTypeParam name:T)] "
-        "inner:(Func Signature:{(T) -> T} parameters:[(Param name:a Signature:{T})]))");
+        "(Generic name:f parameters:[(GenericTypeParam name:T)] inner:(Func Signature:{(T) -> T} "
+        "Body:{(BlockStmt)} parameters:[(Param name:a Signature:{T})]))");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} func f(a: A, b: a) {}", "30015");
 }
 
@@ -342,11 +378,214 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
 SLANG_UNIT_TEST(signatureReportsVariablesWithoutType, NoRenderApi)
 {
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g;", "31433");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g = 1;", "31431");
 
     // Validation reports a field without a type, and the checker adds nothing.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { var x; }", "31418");
+}
+
+//
+// # Expressions
+//
+
+// The test `expressionsReadPlacesAndCallFunctions` checks the expressions that name a
+// variable, read a field, and call a function or a constructor.
+//
+SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int) -> Int { return a; }",
+        "(BlockStmt (Return (Read a)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func f(a: Int) -> Int { return g(g(a)); }",
+        "(BlockStmt (Return (Call g (Call g (Read a)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; } func f(s: S) -> Int { return s.x; }",
+        "(BlockStmt (Return (Read (Member s x))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int, b: Bool) -> (Int, Bool) { return (a, b); }",
+        "(BlockStmt (Return (MakeTuple (Read a) (Read b))))");
+
+    // A call of a type is a call of a constructor of the type, and the body of a
+    // constructor reaches the fields of the instance that it fills in.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; init(v: Int) { x = v; this.x = v; } } "
+        "func f() -> S { return S(1); }",
+        "(BlockStmt (Return (Call S.<Constructor> 1)))");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S { var x: Int; init(v: Int) { x = v; } }",
+        "(Struct name:S members:[(Field name:x Signature:{Int}) (Constructor Signature:{(Int) -> "
+        "S} "
+        "Body:{(BlockStmt (Write (Member (ThisExpr) x) (Read v)))} "
+        "parameters:[(Param name:v Signature:{Int})])])");
+
+    // A parameter that the callee writes to takes the place itself.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
+        "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
+}
+
+// The test `expressionsChooseAmongOverloads` checks how a call chooses its callee, and
+// how a literal and a call of an operator on literals take the type of their place.
+//
+SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int, b: Float) -> Float { let x = a + 1; return b * 2; }",
+        "(BlockStmt (LocalLet x:Int (Call + (Read a) 1)) (Return (Call * (Read b) 2)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { let x = 1 + 2; let y: Float = 1 + 2; let z = 1 + 2.5; }",
+        "(BlockStmt (LocalLet x:Int (Call + 1 2)) (LocalLet y:Float (Call + 1 2)) "
+        "(LocalLet z:Float (Call + 1 2.5)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int) -> Bool { return -a < 1 + 2 * 3; }",
+        "(BlockStmt (Return (Call < (Call - (Read a)) (Call + 1 (Call * 2 3)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func g(a: Bool) -> Bool { return a; } "
+        "func f() -> Bool { return g(true); }",
+        "(BlockStmt (Return (Call g true)))");
+
+    // No function takes an `Int` and a `Float`, and a literal is no `Bool`.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int, b: Float) { let x = a + b; }",
+        "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Bool = 1; }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return 1.5; }", "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) {} func f() { g(1, 2); }",
+        "39999");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f(a: Int, b: Float) { let x = a + b; }",
+        "no overload for '+' applicable to arguments of type (Int, Float)"));
+}
+
+// The test `expressionsReportMisuse` checks the terms that are no value where one is
+// needed.
+//
+SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Missing; }", "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Int; }", "31435");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = this; }", "31434");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; static func f() -> Int { return x; } }",
+        "31434");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; } func f(s: S) { let y = s.z; }",
+        "30027");
+
+    // One mistake gives one diagnostic, however many terms hold it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) -> Int { return a; } func f() -> Int { return g(Missing + 1) * 2; }",
+        "30015");
+}
+
+//
+// # Statements
+//
+
+// The test `statementsDeclareLocalsInOrder` checks that a local variable is in scope
+// after its statement and inside the blocks that follow, and nowhere else.
+//
+SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() -> Int { let x = 1; { let y = x; } return x; }",
+        "(BlockStmt (LocalLet x:Int 1) (BlockStmt (LocalLet y:Int (Read x))) (Return (Read x)))");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = y; let y = 1; }", "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = x; }", "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int { { let y = 1; } return y; }",
+        "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Int; }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x; }", "31433");
+}
+
+// The test `statementsCheckControlFlow` checks assignments, conditions, loops and
+// jumps.
+//
+SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) -> Int { var i = 0; while (i < n) { i = i + 1; "
+        "if (i > 9) { break; } else { continue; } } return i; }",
+        "(BlockStmt (LocalVar i:Int 0) (While (Call < (Read i) (Read n)) (BlockStmt "
+        "(Write i (Call + (Read i) 1)) (If (Call > (Read i) 9) (BlockStmt (Break)) "
+        "(BlockStmt (Continue))))) (Return (Read i)))");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a = 1; }", "30011");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x = 2; }", "30011");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: out Int) { a = 1; }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { var x = 1; x = true; }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { if (1) {} }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { break; }", "30003");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { continue; }", "30004");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return; }", "30006");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { return 1; }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { return; }", "");
+
+    // An expression that gives a value is no statement, because the value would be
+    // lost.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() -> Int { return 1; } func f() { g(); }",
+        "31436");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func g() {} func f() { g(); }", "");
+}
+
+//
+// # Initial Values
+//
+
+// The test `initializerGivesVariablesTheirTypes` checks the initial value of a variable
+// outside a function, and the type that a variable takes from it.
+//
+SLANG_UNIT_TEST(initializerGivesVariablesTheirTypes, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var g = 3 * 4; @Global let h: Float = 10;",
+        "(GlobalVar name:g Signature:{Int} Initializer:{(Call * 3 4)}) "
+        "(GlobalVar name:h Signature:{Float} Initializer:{10})");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var g = h; @Global var h = 1.5;",
+        "(GlobalVar name:g Signature:{Float} Initializer:{(Read h)}) "
+        "(GlobalVar name:h Signature:{Float} Initializer:{1.5})");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Bool = 1;", "30019");
+
+    // A variable whose type comes from a value that uses the variable depends on
+    // itself.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g = g;", "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Global var g = h; @Global var h = g;",
+        "31430");
 }
 
 //
@@ -362,7 +601,7 @@ SLANG_UNIT_TEST(moduleSeesDeclarationsOfCoreModule, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "func f(a: Int, b: Float) -> Bool {}",
-        "(Func name:f Signature:{(Int, Float) -> Bool} "
+        "(Func name:f Signature:{(Int, Float) -> Bool} Body:{(BlockStmt)} "
         "parameters:[(Param name:a Signature:{Int}) (Param name:b Signature:{Float})])");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int, b: Float) -> Bool {}", "");
 
