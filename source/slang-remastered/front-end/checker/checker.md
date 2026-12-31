@@ -267,7 +267,7 @@ The checker handles the following terms as expressions:
 
 | Term                                | Expression                                                                                                             |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| A name                              | What the lookup of the name finds: a variable, the functions with the name, a type                                     |
+| A name                              | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                       |
 | `true`, `false`, a numeric literal  | A constant                                                                                                             |
 | `this`                              | The instance of the body                                                                                               |
 | A term between parentheses          | The term                                                                                                               |
@@ -287,7 +287,7 @@ The checker reports each form that it does not handle yet as not supported:
 
 - A member of an expression that is neither a field nor a function that is called on an instance
 - A function that is used as a value
-- An enum case, a property, a generic value parameter or an entry point that is used as a value
+- A property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
 - Every form of term that the table leaves out
 

@@ -221,6 +221,13 @@ private:
             lowerDeclarationsOfScope(binding->content->memberScope);
             return;
 
+        // The cases of an enum have no instructions of their own: a use of a case is
+        // the value that the case stands for.
+        //
+        case DeclContentClass::Enum:
+            getTypeOfDeclaration(binding);
+            return;
+
         case DeclContentClass::Func:
         case DeclContentClass::EntryPoint:
         case DeclContentClass::Constructor:
@@ -267,6 +274,10 @@ private:
         {
             return createStruct(binding);
         }
+        else if (binding->content->contentClass == DeclContentClass::Enum)
+        {
+            type = createEnum(binding);
+        }
         else
         {
             // `void` stands for a type that we cannot lower in the instructions that
@@ -277,6 +288,77 @@ private:
         }
         m_instsOfDeclarations.add(binding, type);
         return type;
+    }
+
+    /// Create the IR type of the enum of `binding`.
+    ///
+    IRType* createEnum(const DeclBinding* binding)
+    {
+        // An enum is a type whose values are the values of its tag type that its cases
+        // stand for. The tag type is `Int` unless the enum states another in its bases
+        // clause, and a case stands for the number of cases before it unless a case
+        // states a value. We read neither the bases clause nor the value of a case yet,
+        // so we report an enum that has either, and lower it as if it had neither.
+        //
+        // The members of an enum are its cases alone, because the checker reports any
+        // other declaration in an enum, and we lower a module without errors.
+        //
+        auto declaration = as<CSTEnumDeclaration>(binding->syntaxNode);
+        SLANG_ASSERT(declaration);
+        if (declaration->bases)
+        {
+            reportNotSupported(
+                "an enum that states a tag type or a conformance",
+                getRangeToReport(binding));
+        }
+        for (const DeclBinding* enumCase : binding->content->memberScope->bindings)
+        {
+            if (doesEnumCaseStateValue(enumCase))
+                reportNotSupported(
+                    "an enum case that states its value",
+                    getRangeToReport(enumCase));
+        }
+
+        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
+        IRType* enumType = m_builder.createEnumType(m_builder.getIntType());
+        addNameHint(enumType, binding);
+        return enumType;
+    }
+
+    /// Does the declaration of `enumCase`, an enum case, state the value that the case
+    /// stands for?
+    ///
+    static bool doesEnumCaseStateValue(const DeclBinding* enumCase)
+    {
+        // The grammar has two forms for a case: an entry of a list of cases, and a
+        // declaration with the keyword `case`.
+        //
+        if (auto caseOfList = as<CSTEnumCase>(enumCase->syntaxNode))
+            return caseOfList->initialValue != nullptr;
+        auto caseDeclaration = as<CSTEnumCaseDeclaration>(enumCase->syntaxNode);
+        SLANG_ASSERT(caseDeclaration);
+        return caseDeclaration->initialValue != nullptr;
+    }
+
+    /// Get the IR value of the enum case that the value `reference` refers to, in
+    /// the code of `code`.
+    ///
+    IRInst* lowerEnumCase(CodeContext& code, const Value* reference)
+    {
+        // The value of a case is the value of the tag type that the case stands for,
+        // as a value of the enum: the number of cases before the case in its enum.
+        //
+        const DeclBinding* enumCase = getBindingOfPath(reference);
+        SLANG_ASSERT(getLeafContent(enumCase)->contentClass == DeclContentClass::EnumCase);
+        const DeclBinding* enumBinding = enumCase->scope->owner->binding;
+        IRInst* tag = m_builder.getIntValue(
+            m_builder.getIntType(),
+            enumCase->scope->bindings.indexOf(enumCase));
+        return code.builder.emitIntrinsicInst(
+            getTypeOfDeclaration(enumBinding),
+            Slang::kIROp_CastIntToEnum,
+            1,
+            &tag);
     }
 
     /// Is the declaration of `binding` a member of the core module?
@@ -846,10 +928,12 @@ private:
         const ConstArrayView<const BodyNode*> children = node->children;
         switch (node->nodeClass)
         {
-        // A `ValueExpr` that is no place and no callee is a constant: the checker
-        // does not let a function be used as a value.
+        // A `ValueExpr` that is no place and no callee is a constant or a reference
+        // to an enum case: the checker does not let a function be used as a value.
         //
         case BodyNodeClass::ValueExpr:
+            if (isValueOfClass(node->value, ValueClass::Path))
+                return lowerEnumCase(code, node->value);
             return lowerConstant(node->value);
 
         case BodyNodeClass::Read:

@@ -1,0 +1,30 @@
+[nameHint("favorite")]
+func %favorite	: Func(Enum(Int))
+{
+block %1:
+	let  %2	: Enum(Int)	= CastIntToEnum(1 : Int)
+	return_val(%2)
+}
+[nameHint("chosen")]
+func %chosen	: Func(Enum(Int), Bool)
+{
+block %3(
+		[nameHint("warm")]
+		param %warm	: Bool):
+	let  %4	: Enum(Int)	= CastIntToEnum(2 : Int)
+	let  %5	: Ptr(Enum(Int))	= var
+	ifElse(%warm, %6, %7, %8)
+
+block %6:
+	let  %9	: Enum(Int)	= CastIntToEnum(0 : Int)
+	store(%5, %9)
+	unconditionalBranch(%8)
+
+block %7:
+	store(%5, %4)
+	unconditionalBranch(%8)
+
+block %8:
+	let  %10	: Enum(Int)	= load(%5)
+	return_val(%10)
+}

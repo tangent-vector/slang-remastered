@@ -573,17 +573,26 @@ PreparedTerm Checker::prepareReferenceToBinding(
         return prepared;
     }
 
-    // An enum case, a property and a generic value parameter are values of the
-    // program, and we do not build the expressions for them yet. Nor do we build one
-    // for an entry point that code names.
+    // An enum case is a value of its enum, which a reference to the case denotes.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (leafClass == DeclContentClass::EnumCase)
+    {
+        const Value* reference = getReferenceFromInside(context, binding, range);
+        if (reference == m_values.getErrorValue())
+            return makeErrorTerm(term);
+        BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
+        expr->value = reference;
+        expr->type = requireFact(context.run, Analysis::Signature, binding).value;
+        return makeValueTerm(term, expr);
+    }
+
+    // A property and a generic value parameter are values of the program, and we do
+    // not build the expressions for them yet. Nor do we build one for an entry point
+    // that code names.
+    //
     switch (leafClass)
     {
-    case DeclContentClass::EnumCase:
-        diagnoseNotSupportedYet(context, "a use of an enum case as a value", range);
-        return makeErrorTerm(term);
-
     case DeclContentClass::EntryPoint:
         diagnoseNotSupportedYet(context, "a use of an entry point as a value", range);
         return makeErrorTerm(term);

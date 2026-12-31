@@ -5,11 +5,6 @@ module unsupported;
 // It also reports that declaration, which this test does not show, because the test
 // compares the IR alone.
 
-enum Color
-{
-    case red;
-}
-
 interface Shape
 {
 }

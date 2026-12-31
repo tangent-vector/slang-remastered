@@ -463,6 +463,13 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
         "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
 
+    // An enum case is a value of its enum, which a member of the enum names.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { a, b } func f(c: Bool) -> E { let e = E.a; return c ? e : E.b; }",
+        "(BlockStmt (LocalLet e:E E.a) (Return (Conditional (Read c) (Read e) E.b)))");
+
     // A conditional computes its condition and then one of its two values, and `&&` and
     // `||` are conditionals in which a constant is one of the values.
     //
@@ -691,7 +698,7 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "enum E { a, b } func f() { let e = E.a; }",
+        "struct S { property p: Int { get { return 1; } } } func f(s: S) { let x = s.p; }",
         "31431");
 
     // A call that a generic function could take, or a function with a default value

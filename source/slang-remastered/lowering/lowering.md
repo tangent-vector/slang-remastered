@@ -30,16 +30,17 @@ Lowering creates the instruction of a declaration when something first needs it:
 A table from each binding to its instruction makes every use of one declaration refer to one instruction.
 The body of a function is lowered after that, from a queue, so that a function can call itself, or a function that the source text declares later.
 
-| Declaration                              | Instructions                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| A struct                                 | A struct type, with a field for each field of the struct                             |
-| A field                                  | A struct key                                                                         |
-| A function, or an entry point            | A function, whose parameters are the parameters of the declaration                   |
-| A function that is called on an instance | A function whose first parameter is the instance, as in its function type in the HIR |
-| A constructor                            | A function that returns the instance, which is a variable of its body                |
-| A global variable                        | A global variable, with a block that returns its initial value when it has one       |
-| A compile-time constant                  | A global constant, whose value stands in the module                                  |
-| A type alias                             | None: a use of the alias is already the type that it names                           |
+| Declaration                              | Instructions                                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A struct                                 | A struct type, with a field for each field of the struct                                                                                      |
+| A field                                  | A struct key                                                                                                                                  |
+| An enum                                  | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum |
+| A function, or an entry point            | A function, whose parameters are the parameters of the declaration                                                                            |
+| A function that is called on an instance | A function whose first parameter is the instance, as in its function type in the HIR                                                          |
+| A constructor                            | A function that returns the instance, which is a variable of its body                                                                         |
+| A global variable                        | A global variable, with a block that returns its initial value when it has one                                                                |
+| A compile-time constant                  | A global constant, whose value stands in the module                                                                                           |
+| A type alias                             | None: a use of the alias is already the type that it names                                                                                    |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
@@ -56,7 +57,8 @@ A type of the HIR becomes an IR type as follows:
 | A parameter of the mode `in`              | The type of the parameter                                  |
 | A parameter of any other mode             | The pointer type of the mode, to the type of the parameter |
 
-Lowering reports every other declaration: an enum, an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
+Lowering reports every other declaration: an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
+It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
 It also reports the initial value of a field, and a function that throws.
 It ignores the default value of a parameter: no call can omit an argument yet, so nothing uses a default value.
 
