@@ -4,7 +4,7 @@ The checker is the part of the [remastered front end](../front-end.md) that turn
 At present it has two steps, which work on the declarations of a module:
 
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
-- [Validation](#validation) reports each declaration that stands where the language does not allow it, and each modifier that a declaration may not carry.
+- [Validation](#validation) reports each declaration that stands where the language does not allow it, each modifier that a declaration may not carry, and each declaration with a part that it cannot have or without a part that it needs.
 
 The checker looks up no name, and it does not look at the types, the bases, the requirements, the initial values or the bodies of declarations.
 [The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _rate_ and _category_.
@@ -49,6 +49,15 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
+
+The grammar is liberal about the parts of a declaration as well, and the validation checks the rules about them in code, in `validateForm`, for a declaration that stands where a placement rule allows it:
+
+- An entry point has no result type and no effect clause, and its name is an identifier.
+- A function has a fixity modifier exactly when it is an operator function with one parameter.
+- A constructor has no result type, and a subscript has one.
+- A field has a type.
+- An extension has a bases clause.
+- A parameter has no external label.
 
 A change to the language that moves where a declaration may stand, or which modifiers it takes, edits only the schema.
 The schema checks its own rules when a text template loads it: each name must be the name of a class, a required modifier must be an allowed one, and no two placement rules may apply to the same declaration.

@@ -26,6 +26,11 @@
 // the rate of a variable declaration has to give its keyword a category, and the rate
 // of a parameter has to be one that a parameter of an entry point can have.
 //
+// The grammar is liberal about the parts of a declaration as well: it gives an entry
+// point, a constructor and a subscript the signature of a function, for one. The rules
+// that say which parts a declaration of each kind takes are few and unlike one another,
+// so `validateForm` holds them as code, one case for each kind of declaration.
+//
 
 namespace SlangRemastered
 {
@@ -286,6 +291,22 @@ private:
         const SyntaxTree& tree,
         CSTList<CSTModifier> modifiers,
         ModifierClassSet allowedModifiers);
+    void validateForm(
+        const DeclBinding* binding,
+        const CSTDeclaration* declaration,
+        ModifierClassSet carriedModifiers);
+    void validateFixityOfFunction(
+        const SyntaxTree& tree,
+        const CSTFunctionDeclaration* function,
+        ModifierClassSet carriedModifiers);
+    void reportResultType(
+        const SyntaxTree& tree,
+        const CSTFunctionSignature* signature,
+        const char* description);
+    void reportEffectClauses(
+        const SyntaxTree& tree,
+        const CSTFunctionSignature* signature,
+        const char* description);
     SourceRange getRangeToReport(const DeclBinding* binding) const;
 
     /// The sink that receives the diagnostics.
@@ -435,6 +456,222 @@ void DeclarationValidator::validateDeclaration(const DeclBinding* binding)
     //
     if (is<CSTParameterDeclaration>(declaration))
         validateRatesOfParameter(tree, declaration->modifiers, rule->allowedModifiers);
+
+    // The rules so far judged where the declaration stands and what it carries. The
+    // rest judge the parts of the declaration itself.
+    //
+    validateForm(binding, declaration, carriedModifiers);
+}
+
+/// Report each part of the declaration of `binding` that a declaration of its kind
+/// cannot have, and each part that such a declaration needs and this one lacks.
+///
+/// `declaration` is the syntax node of `binding`, and `carriedModifiers` is the set of
+/// the classes of its modifiers that are of an allowed class. The declaration must
+/// stand in a scope in which a placement rule allows it.
+///
+void DeclarationValidator::validateForm(
+    const DeclBinding* binding,
+    const CSTDeclaration* declaration,
+    ModifierClassSet carriedModifiers)
+{
+    const SyntaxTree& tree = *binding->tree;
+    const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
+    const char* description = getDeclContentClassInfo(contentClass).description;
+
+    switch (declaration->nodeClass)
+    {
+    // The grammar gives an entry point the signature and the name of a function. The
+    // language gives it no result, because an entry point returns its results through
+    // its parameters, no effects, and an identifier for a name.
+    //
+    case CSTNodeClass::EntryPointDeclaration:
+        {
+            auto node = static_cast<const CSTEntryPointDeclaration*>(declaration);
+            reportResultType(tree, node->signature, description);
+            reportEffectClauses(tree, node->signature, description);
+
+            const bool hasName = node->name != kNoToken;
+            if (hasName && tree.tokenList->tokens[node->name].getKind() != LexemeKind::Identifier)
+            {
+                m_sink->diagnose(Diagnostics::EntryPointNameNotIdentifier{
+                    .name = getRangeOfToken(tree, node->name)});
+            }
+            return;
+        }
+
+    case CSTNodeClass::FunctionDeclaration:
+        validateFixityOfFunction(
+            tree,
+            static_cast<const CSTFunctionDeclaration*>(declaration),
+            carriedModifiers);
+        return;
+
+    // A constructor yields a value of the type that it is a member of, so its
+    // signature states no result type.
+    //
+    case CSTNodeClass::ConstructorDeclaration:
+        {
+            auto node = static_cast<const CSTConstructorDeclaration*>(declaration);
+            reportResultType(tree, node->signature, description);
+            return;
+        }
+
+    // The result type of a subscript is the type of the element that its accessors
+    // read and write, which nothing else states.
+    //
+    case CSTNodeClass::SubscriptDeclaration:
+        {
+            auto node = static_cast<const CSTSubscriptDeclaration*>(declaration);
+            if (!node->signature->resultType)
+            {
+                m_sink->diagnose(
+                    Diagnostics::SubscriptNeedsResultType{.subscript = getRangeToReport(binding)});
+            }
+            return;
+        }
+
+    // An extension exists to make a type conform to an interface, so one without a
+    // bases clause adds nothing.
+    //
+    case CSTNodeClass::ExtensionDeclaration:
+        {
+            auto node = static_cast<const CSTExtensionDeclaration*>(declaration);
+            if (!node->bases)
+            {
+                m_sink->diagnose(
+                    Diagnostics::ExtensionNeedsConformance{.extension = getRangeToReport(binding)});
+            }
+            return;
+        }
+
+    // A field states its type: the language does not take the type of a field from
+    // an initial value.
+    //
+    case CSTNodeClass::VariableDeclaration:
+        {
+            auto node = static_cast<const CSTVariableDeclaration*>(declaration);
+            if (contentClass == DeclContentClass::Field && !node->typeAscription)
+            {
+                m_sink->diagnose(Diagnostics::FieldNeedsType{.name = getRangeToReport(binding)});
+            }
+            return;
+        }
+
+    // The grammar reads two identifiers before the `:` of a parameter as an external
+    // label and a name. The language has no labelled arguments, so it allows no label.
+    // A parameter of the legacy language, which states its type before its name, reads
+    // as one with a label as well, which is why the diagnostic says where a type
+    // belongs.
+    //
+    case CSTNodeClass::ParameterDeclaration:
+        {
+            auto node = static_cast<const CSTParameterDeclaration*>(declaration);
+            if (node->externalLabel != kNoToken)
+            {
+                m_sink->diagnose(Diagnostics::ExternalLabelNotAllowed{
+                    .label = String(getSpellingOrEmpty(tree, node->externalLabel)),
+                    .name = String(getSpellingOrEmpty(tree, node->name)),
+                    .location = getRangeOfToken(tree, node->externalLabel)});
+            }
+            return;
+        }
+
+    // No rule speaks of the parts of a declaration of any other kind.
+    //
+    default:
+        return;
+    }
+}
+
+/// Report the result type clause of `signature`, when it has one, as a part that a
+/// declaration with the description `description` cannot have.
+///
+void DeclarationValidator::reportResultType(
+    const SyntaxTree& tree,
+    const CSTFunctionSignature* signature,
+    const char* description)
+{
+    if (!signature->resultType)
+        return;
+    m_sink->diagnose(Diagnostics::DeclCannotHaveResultType{
+        .childKind = description,
+        .resultType = getRangeOfNode(tree, signature->resultType)});
+}
+
+/// Report each effect clause of `signature` as a part that a declaration with the
+/// description `description` cannot have.
+///
+void DeclarationValidator::reportEffectClauses(
+    const SyntaxTree& tree,
+    const CSTFunctionSignature* signature,
+    const char* description)
+{
+    const CSTList<CSTEffectClause> effects = signature->effects;
+    for (Index i = 0; i < effects.getCount(); i++)
+    {
+        m_sink->diagnose(Diagnostics::DeclCannotHaveEffectClause{
+            .childKind = description,
+            .clause = getRangeOfNode(tree, effects[i])});
+    }
+}
+
+/// Is `function` an operator function with one parameter?
+///
+/// `function` is a node of `tree`.
+///
+bool isOperatorFunctionWithOneParameter(
+    const SyntaxTree& tree,
+    const CSTFunctionDeclaration* function)
+{
+    // The name of a function is an identifier or an operator, and a function that
+    // lacks its name is no operator function.
+    //
+    if (function->name == kNoToken)
+        return false;
+    if (tree.tokenList->tokens[function->name].getKind() == LexemeKind::Identifier)
+        return false;
+    return function->signature->parameters->parameters.getCount() == 1;
+}
+
+/// Report a function that needs a fixity modifier and has none, and each fixity
+/// modifier of a function that takes none.
+///
+/// `function` is a node of `tree`, and `carriedModifiers` is the set of the classes of
+/// its modifiers that are of an allowed class.
+///
+void DeclarationValidator::validateFixityOfFunction(
+    const SyntaxTree& tree,
+    const CSTFunctionDeclaration* function,
+    ModifierClassSet carriedModifiers)
+{
+    // An operator function with one parameter is written before its operand or after
+    // it, and only a fixity modifier says which. An operator function with two
+    // parameters is written between its operands, and a function with an identifier
+    // for a name is called by that name, so neither has a fixity to state.
+    //
+    const bool needsFixity = isOperatorFunctionWithOneParameter(tree, function);
+    const bool hasFixity =
+        (carriedModifiers & getSetOfModifierClass(CSTNodeClass::FixityModifier)) != 0;
+    if (needsFixity == hasFixity)
+        return;
+    if (needsFixity)
+    {
+        m_sink->diagnose(Diagnostics::OperatorFunctionNeedsFixity{
+            .name = getRangeOfToken(tree, function->name)});
+        return;
+    }
+
+    const CSTList<CSTModifier> modifiers = function->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        const CSTModifier* modifier = modifiers[i];
+        if (!is<CSTFixityModifier>(modifier))
+            continue;
+        m_sink->diagnose(Diagnostics::ModifierNotAllowed{
+            .modifier = getRangeOfNode(tree, modifier),
+            .modifierText = getTextOfTokens(tree, modifier)});
+    }
 }
 
 /// Report what is wrong with the rate modifier of the variable declaration of `binding`,

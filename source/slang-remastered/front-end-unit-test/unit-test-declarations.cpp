@@ -22,6 +22,14 @@
 // | 31410 | Rate modifier that names no rate of the language               |
 // | 31411 | Rate that no declaration with the keyword can have             |
 // | 31412 | Declaration that lacks a modifier that it must carry           |
+// | 31413 | Result type on a declaration that cannot have one              |
+// | 31414 | Effect clause on a declaration that cannot have one            |
+// | 31415 | Entry point with an operator for a name                        |
+// | 31416 | Operator function with one parameter and no fixity modifier    |
+// | 31417 | External label on a parameter                                  |
+// | 31418 | Field without a type                                           |
+// | 31419 | Extension without a bases clause                               |
+// | 31420 | Subscript without a result type                                |
 //
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
@@ -400,7 +408,7 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         getDiagnosticIDsOfModule,
         "module m; import a;"
         "func f(a: Int) {} entry_point main(@Uniform x: Int) {}"
-        "struct S {} enum E { a } interface I {} extension S {} typealias A = Int;"
+        "struct S {} enum E { a } interface I {} extension S : I {} typealias A = Int;"
         "@Global var g: Int; @Group var s: Int; @Strand var t: Int;"
         "@Compile let c = 1; @Link let l: Int; param p: Int; @Specialize param q: Int;",
         "");
@@ -422,7 +430,7 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         "");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "extension S {"
+        "extension S : I {"
         "  func f() {} init(x: Int) {} property p: Int { get; }"
         "  struct N {} static @Group var g: Int; @Link let l: Int;"
         "}",
@@ -454,7 +462,7 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { static @Global var g: Int; }",
         "31400");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S { let x: Int; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S : I { let x: Int; }", "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { case a; func f() {} }", "31400");
 
     // The validation says nothing about the modifiers of a misplaced declaration, and it
@@ -490,7 +498,7 @@ SLANG_UNIT_TEST(validationRejectsModifiersThatAreNotAllowed, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global struct S {}", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static @Global var g: Int;", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static @Compile let c = 1;", "31201");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public extension S {}", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public extension S : I {}", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { public init() {} }", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { static let x: Int; }", "31201");
     SLANG_CHECK_RENDERING(
@@ -542,7 +550,10 @@ SLANG_UNIT_TEST(validationRejectsModifiersThatExcludeEachOther, NoRenderApi)
 SLANG_UNIT_TEST(validationRequiresStaticOnStoredVariablesOfTypes, NoRenderApi)
 {
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Global var g: Int; }", "31412");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S { @Strand var t: Int; }", "31412");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "extension S : I { @Strand var t: Int; }",
+        "31412");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { static @Global var g: Int; }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Compile let c = 1; }", "");
 
@@ -595,4 +606,80 @@ SLANG_UNIT_TEST(validationChecksModifiersOfHeadDeclarations, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public module m;", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "module m; public include a;", "31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public implementing m;", "31201");
+}
+
+// The test `validationChecksFormOfCallables` checks the rules about the parts of an entry
+// point, of a constructor and of a subscript, to each of which the grammar gives the
+// signature of a function.
+//
+SLANG_UNIT_TEST(validationChecksFormOfCallables, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e() {}", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e() -> Int {}", "31413");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point e() throws E {}", "31414");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "entry_point +(a: Int, b: Int) {}", "31415");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "entry_point +() throws E -> Int {}",
+        "31413 31414 31415");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { init() -> S {} }", "31413");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { init() throws E {} }", "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { subscript(i: Int) { get; } }",
+        "31420");
+
+    // The validation says nothing about the parts of a misplaced declaration.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "init() -> Int {}", "31400");
+
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "entry_point e() -> Int {}",
+        "entry point declaration cannot have a result type"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct S { init() -> S {} }",
+        "constructor declaration cannot have a result type"));
+}
+
+// The test `validationChecksFixityOfFunctions` checks that exactly an operator function
+// with one parameter has a fixity modifier.
+//
+SLANG_UNIT_TEST(validationChecksFixityOfFunctions, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "prefix func -(a: Int) -> Int;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "postfix func ++(a: Int) -> Int;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func +(a: Int, b: Int) -> Int;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) -> Int;", "");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func -(a: Int) -> Int;", "31416");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "prefix func +(a: Int, b: Int) -> Int;",
+        "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "prefix func f(a: Int) -> Int;", "31201");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { postfix func f() {} }", "31201");
+}
+
+// The test `validationChecksFormOfOtherDeclarations` checks the rules about the label of
+// a parameter, the type of a field, and the bases clause of an extension.
+//
+SLANG_UNIT_TEST(validationChecksFormOfOtherDeclarations, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(label a: Int) {}", "31417");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { subscript(at i: Int) -> Int { set(to v: Int) {} } }",
+        "31417 31417");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f(float x: SV_Position) {}",
+        "if 'float' is the type of 'x', it belongs after the name and a ':'"));
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { let x = 1; }", "31418");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { var x: Int = 1; }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Compile let c = 1; }", "");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S {}", "31419");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S : I, J {}", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension<T> V<T> { func f() {} }", "31419");
 }

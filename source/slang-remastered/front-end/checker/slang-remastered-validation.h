@@ -14,7 +14,8 @@
 namespace SlangRemastered
 {
 
-/// Report each declaration of a module that breaks a rule of placement or of modifiers.
+/// Report each declaration of a module that breaks a rule of placement, of modifiers,
+/// or of the form of a declaration.
 ///
 /// The function reports the following to `sink`:
 ///
@@ -25,6 +26,13 @@ namespace SlangRemastered
 /// - A variable declaration whose keyword and rate modifier state no category
 /// - A rate modifier, on a parameter of an entry point, whose rate is not one that such
 ///   a parameter can have
+/// - A part of a declaration that a declaration of its kind cannot have: the result type
+///   of an entry point or of a constructor, an effect clause or an operator for a name
+///   on an entry point, a fixity modifier on a function that is not an operator function
+///   with one parameter, and the external label of a parameter
+/// - A declaration that lacks a part that it needs: the fixity modifier of an operator
+///   function with one parameter, the result type of a subscript, the type of a field,
+///   and the bases clause of an extension
 ///
 /// It judges the modifiers of the declarations of the head of a source unit as well,
 /// and it judges no attribute.

@@ -4744,6 +4744,71 @@ err(
     }
 )
 
+err(
+    "decl-cannot-have-result-type",
+    31413,
+    "result type not allowed",
+    span { loc = "resultType", message = "~childKind declaration cannot have a result type" }
+)
+
+err(
+    "decl-cannot-have-effect-clause",
+    31414,
+    "effect clause not allowed",
+    span { loc = "clause", message = "~childKind declaration cannot have an effect clause" }
+)
+
+err(
+    "entry-point-name-not-identifier",
+    31415,
+    "entry point named by an operator",
+    span { loc = "name", message = "the name of an entry point must be an identifier" }
+)
+
+err(
+    "operator-function-needs-fixity",
+    31416,
+    "operator function needs a fixity",
+    span {
+        loc = "name",
+        message = "an operator function with one parameter needs the modifier 'prefix' or 'postfix'",
+    }
+)
+
+err(
+    "external-label-not-allowed",
+    31417,
+    "external label not allowed",
+    span {
+        loc = "location",
+        message = "an external label is not allowed on a parameter; if '~label' is the type of '~name', it belongs after the name and a ':'",
+    }
+)
+
+err(
+    "field-needs-type",
+    31418,
+    "field needs a type",
+    span { loc = "name", message = "a field needs a type" }
+)
+
+err(
+    "extension-needs-conformance",
+    31419,
+    "extension needs a conformance",
+    span {
+        loc = "extension",
+        message = "an extension must name at least one interface to which it makes the type conform",
+    }
+)
+
+err(
+    "subscript-needs-result-type",
+    31420,
+    "subscript needs a result type",
+    span { loc = "subscript", message = "a subscript needs a result type" }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --
