@@ -21,7 +21,14 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
 - A _generic environment_ is the table that says which instruction of the IR stands for each generic parameter that the code at hand can name: a type parameter, or the witness parameter of a constraint.
   [Generics](#generics) says where those instructions come from.
-  For the type of a requirement of an interface, the table also gives the instruction that stands for the conforming type of the interface.
+  For the type of a requirement of an interface, and for the default value of a parameter of one, the table also gives the instruction that stands for the conforming type of the interface.
+- Three kinds of instruction of the IR stand for what the HIR says about interfaces:
+  - An _interface type_ is the type that an interface becomes.
+    It holds a _requirement entry_ for each requirement that lowering handles, which pairs the key of the requirement with the type of the requirement.
+  - A _witness table_ is what a conformance becomes, and what a [witness](../front-end/hir/hir.md#concepts) that names the conformance refers to.
+    It names an interface type and a conforming type, and holds an entry for each requirement entry of the interface type, which pairs the key of the requirement with the function that satisfies it.
+    The IR holds one witness table for an interface type and a conforming type.
+  - A _witness table type_ is the type of every witness table of one interface type, and of an IR parameter that takes one.
 
 ## What Lowering Requires
 
@@ -30,7 +37,7 @@ Such a module holds no error value, no `ErrorExpr` and no `ErrorStmt`, and lower
 
 Lowering reports each declaration, and each construct of a body, that it cannot lower yet, with the diagnostic that the checker uses for a construct that it does not support.
 The IR of a module with such a report is incomplete.
-It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value or for a place, and `void` for a type.
+It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value, for a place or for the witness of a conformance, and `void` for a type or for an interface.
 A struct whose field has an initial value lacks that value.
 An enum that states a tag type or a conformance, or whose case states its value, has the IR of an enum that states none of them.
 
@@ -44,9 +51,9 @@ The body of a function is lowered after that, from a queue, so that a function c
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | A struct                                 | A struct type, with a field for each field of the struct                                                                                      |
 | A field                                  | A struct key                                                                                                                                  |
-| An interface                             | An interface type, with an entry for each function that the interface requires                                                                |
-| A function of an interface               | A struct key, and the entry of the interface type that gives the key the type of the function                                                 |
-| A conformance of a struct                | A witness table, with an entry for each requirement: the key of the requirement and the function of the member that satisfies it              |
+| An interface                             | An interface type, with a requirement entry for each requirement that is a function without generic parameters                                |
+| A function of an interface               | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry      |
+| A conformance of a struct                | A witness table, with an entry for each requirement entry of the interface type                                                               |
 | An enum                                  | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum |
 | A function, or an entry point            | A function, whose parameters are the parameters of the declaration                                                                            |
 | A function that is called on an instance | A function whose first parameter is the instance, as in its function type in the HIR                                                          |
@@ -73,13 +80,21 @@ A type of the HIR becomes an IR type as follows:
 | A parameter of the mode `in`              | The type of the parameter                                                                    |
 | A parameter of any other mode             | The pointer type of the mode, to the type of the parameter                                   |
 
-A conformance proposition is no type of a variable: it is what a witness has in the place of a type, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
-The key of a requirement that is called on no instance carries the decoration of a static requirement.
+A conformance proposition is no type of a variable: it is the classifier of a witness, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
+
+A struct that states one interface twice has two conformances with the same proposition, which the checker does not report yet.
+Both are the one witness table that the IR holds for that interface type and that conforming type.
+
+Lowering creates the instruction of a struct, of an enum, of an interface, of a callable or of a conformance in an order that does not depend on the order of the declarations in the source text, although an interface, the types of its requirements and the conformances to it can each mention the others.
+Before it creates anything of a declaration, it lowers each interface that a constraint of the declaration, or of a generic declaration around it, names, and for a conformance also the interface and the struct of the conformance.
+It then records the instruction of the declaration before it lowers the parts of the declaration, so that a part that mentions the declaration finds the instruction.
 
 Lowering reports every other declaration: an extension, a property, a subscript, and a variable of any other category.
 It reports the following about interfaces:
 
-- An interface that is generic, or that lies in a generic declaration, is reported whole, and `void` stands for it where a conformance or a constraint names it.
+- A generic interface is reported whole, and `void` stands for it where a conformance or a constraint names it.
+  A conformance to such an interface gets no witness table, and no report of its own: a poison value of a witness table type stands for its witness.
+- The bases of an interface are reported, and the interface type has the requirements that the interface declares.
 - A requirement that is no function without generic parameters is reported, and the interface type has no entry for it.
 - The body of a function of an interface is reported, and not lowered.
 
@@ -122,7 +137,7 @@ Lowering adds every other instruction of such a declaration with a builder that 
 
 The IR builder finds the type of a field only in a struct type, and the type of a value of a generic struct is a `specialize` instruction, so lowering states the type of each field that code reads or takes the address of.
 
-Lowering reports a generic declaration that has a generic parameter which is no type, or that states a `where` clause, together with everything that it holds.
+Lowering reports a generic declaration that has a [declared parameter](../front-end/hir/hir.md#concepts) which is no type parameter, or that states a `where` clause, together with everything that it holds.
 Nothing that lowering reads uses such a declaration from outside it, because the checker reports each term of a signature or of a body that gives such a declaration generic arguments.
 Lowering also reports an entry point that can name a generic parameter, and a variable that can.
 
@@ -236,8 +251,10 @@ A jump to a clause and a `throw` instruction leave the scope as a `Break` and a 
 A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call.
 The expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
 The checker makes that so: it looks up the names of a default value from the scope around the callable, and checks the value without an instance.
-The expression can name every generic parameter that the callable can name, and the reference to the callable gives each of them an argument.
-Lowering therefore lowers the expression with a generic environment that gives, for each of those parameters, the IR type of its argument.
+The expression can name every generic parameter that the callable can name, and the call gives each of them an argument.
+Lowering therefore lowers the expression with a generic environment that gives, for each of those parameters, the instruction of its argument: an IR type for a type parameter, and a witness for a witness parameter.
+For most callables, the arguments are the generic arguments of the reference to the callable.
+A requirement that a call reaches through a witness is the exception: its reference holds no generic argument, and the proposition of the witness states the arguments, which are the generic arguments of its interface and, for the conforming type of the interface, its conforming type.
 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.

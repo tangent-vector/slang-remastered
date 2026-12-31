@@ -163,4 +163,14 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
     return result;
 }
 
+bool doesLookupResultHoldRequirement(const LookupResult& result)
+{
+    for (const LookupItem& item : result.items)
+    {
+        if (isRequirementOfInterface(item.binding))
+            return true;
+    }
+    return false;
+}
+
 } // namespace SlangRemastered

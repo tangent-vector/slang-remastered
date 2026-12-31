@@ -95,9 +95,12 @@ local definitions = {
     -- first operand, and then the arguments, in the order of the parameters. A
     -- `DynamicMemberRef` refers to a requirement of an interface as a type that
     -- conforms to the interface provides it: its payload is the binding of the
-    -- requirement, and its one operand is the witness that the type conforms. The
-    -- classifier of a path follows from facts about the declaration, and its level from
-    -- the content class of the declaration.
+    -- requirement, and its one operand is the witness that the type conforms, which is
+    -- a path to a witness parameter. The reference is *dynamic* in that the member
+    -- that it stands for depends on the witness: each conforming type provides a
+    -- member of its own for the requirement, whereas a `StaticMemberRef` names one
+    -- declaration. The classifier of a path follows from facts about the declaration,
+    -- and its level from the content class of the declaration.
     --
 
     { class = "Path",

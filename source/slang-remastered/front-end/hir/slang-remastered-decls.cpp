@@ -188,12 +188,15 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
 
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent)
 {
-    // The conforming type is the one parameter of an interface.
+    // The parameter scope of the content of an interface holds one binding, which is
+    // the conforming type. The generic parameters of a generic interface are in the
+    // parameter scope of the generic content around it.
     //
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
     const ConstArrayView<const DeclBinding*> parameters =
         interfaceContent->parameterScope->bindings;
     SLANG_ASSERT(parameters.getCount() == 1);
+    SLANG_ASSERT(parameters[0]->content->contentClass == DeclContentClass::ConformingTypeParam);
     return parameters[0];
 }
 
@@ -320,12 +323,15 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     if (binding->nameToken != kNoToken)
         return getRangeOfToken(tree, binding->nameToken);
 
-    // Five kinds of binding have a node that is not of a class of declarations: a
-    // generic parameter, a witness parameter, whose node is the clause that states its
-    // constraint, a module without a `module` declaration, whose node is its first
-    // source unit, a conformance, whose node is the term of a base, and the conforming
-    // type of an interface, whose node is the body of the interface. None of these
-    // nodes has modifiers before its first token.
+    // Five kinds of binding have a node that is not of a class of declarations:
+    //
+    // - A generic parameter
+    // - A witness parameter, whose node is the clause that states its constraint
+    // - A module without a `module` declaration, whose node is its first source unit
+    // - A conformance, whose node is the term of a base
+    // - The conforming type of an interface, whose node is the body of the interface
+    //
+    // None of these nodes has modifiers before its first token.
     //
     const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
     if (!declaration)

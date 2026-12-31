@@ -42,7 +42,7 @@ void checkDeclarations(
 
 /// Does the checker take generic arguments for the generic declaration of `generic`?
 ///
-/// The checker takes them for a declaration whose generic parameters are all type
+/// The checker takes them for a declaration whose declared parameters are all type
 /// parameters, and which states no `where` clause. For any other generic declaration,
 /// it reports as not supported each term of a signature or of a body that gives the
 /// declaration generic arguments, so no fact of a module without errors uses such a
@@ -51,5 +51,17 @@ void checkDeclarations(
 /// `generic` must be the binding of a generic declaration.
 ///
 bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic);
+
+/// Does the checker judge the requirement of `requirement`, a requirement of an
+/// interface?
+///
+/// The checker judges a requirement that is a function without generic parameters,
+/// and no other kind of requirement yet. For a requirement that it judges, it finds
+/// the member of each conforming struct that satisfies the requirement, and it lets a
+/// term name the requirement through a witness. It reports a conformance to an
+/// interface with any other requirement, and each term that names such a requirement,
+/// so no fact of a module without errors uses one.
+///
+bool doesCheckerJudgeRequirement(const DeclBinding* requirement);
 
 } // namespace SlangRemastered

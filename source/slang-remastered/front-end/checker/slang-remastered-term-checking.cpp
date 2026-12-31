@@ -31,12 +31,21 @@
 // A term with generic arguments, as in `Box<Int>`, denotes what a generic declaration
 // wraps, at those arguments. `specializeStaticValue` builds the reference for a term
 // that names one declaration, once `checkFitOfGenericArguments` has said that the
-// checker takes the arguments for the declaration. Code inside a generic declaration
+// checker takes the arguments for the declaration. The reference also states a
+// witness for each constraint of the declaration, which `specializeGenericAtTypes`
+// finds, and the term has an error when a constraint does not hold for the arguments.
+// Code inside a generic declaration
 // reaches the declaration at its own generic parameters, without stating arguments:
 // `getSelfReference` builds that reference, so a member `x` of `struct Box<T>` is
 // `Box<T>.x` for the code of the struct. Other code reaches the member as
 // `Box<Int>.x`, and `getTypeOfReference` gives its type there: the type of `x` with
 // `Int` substituted for `T`.
+//
+// A generic type parameter has the requirements of the interface of its constraint
+// as its members, and a term reaches them through the witness parameter of the
+// constraint. `getReferenceToMember` builds the reference to a requirement through
+// such a witness, and `getTypeOfReference` gives its type at the arguments that the
+// proposition of the witness states.
 //
 
 namespace SlangRemastered
@@ -70,9 +79,8 @@ bool isExpressionTerm(const CSTTerm* term)
     }
 }
 
-/// Does `declaration`, the node of a declaration that can have generic parameters,
-/// state a `where` clause?
-///
+} // namespace
+
 bool doesDeclarationStateWhereClause(const CSTNode* declaration)
 {
     switch (declaration->nodeClass)
@@ -95,15 +103,24 @@ bool doesDeclarationStateWhereClause(const CSTNode* declaration)
         return static_cast<const CSTExtensionDeclaration*>(declaration)->requirements.getCount() !=
                0;
 
-    // Every other declaration that can have generic parameters has a function
-    // signature, which holds its `where` clauses.
+    case CSTNodeClass::AssociatedTypeDeclaration:
+        return static_cast<const CSTAssociatedTypeDeclaration*>(declaration)
+                   ->requirements.getCount() != 0;
+
+    // A declaration with a function signature states its `where` clauses there.
+    //
+    case CSTNodeClass::FunctionDeclaration:
+    case CSTNodeClass::EntryPointDeclaration:
+    case CSTNodeClass::ConstructorDeclaration:
+    case CSTNodeClass::SubscriptDeclaration:
+        return getSignatureOfDeclaration(declaration)->requirements.getCount() != 0;
+
+    // The grammar gives no other declaration a `where` clause.
     //
     default:
-        return getSignatureOfDeclaration(declaration)->requirements.getCount() != 0;
+        return false;
     }
 }
-
-} // namespace
 
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
 {
@@ -265,7 +282,9 @@ bool Checker::isProperType(const Value* value) const
 
     // A reference to a declaration is a proper type when the declaration is a type
     // that has values of its own. An interface has none, a generic declaration is not
-    // a type before it is specialized, and a pack of types is several types.
+    // a type before it is specialized, and a pack of types is several types. The
+    // conforming type of an interface has values, but no term can name it, so no
+    // value that a term denotes refers to it.
     //
     if (isValueOfClass(value, ValueClass::Path))
     {
@@ -387,6 +406,16 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
     const LookupResult result = lookUpName(context.scope, name);
+
+    // A name inside an interface can find a requirement of the interface, as the
+    // name of an associated type does in the type of a function of the interface.
+    //
+    if (doesLookupResultHoldRequirement(result))
+    {
+        reportRequirementNamedInsideInterface(context, range);
+        return m_values.getErrorValue();
+    }
+
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
@@ -445,13 +474,13 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
     }
 
     // A generic type parameter has the requirements of the interface of its
-    // constraint as its members. The requirement that a static term can name is an
-    // associated type, which we do not handle yet, so we report a requirement here as
-    // not supported, whatever it is. A diagnostic has reported a constraint whose
+    // constraint as its members. The only kind of requirement that a static term
+    // could name is an associated type, which we do not handle yet, so we report every
+    // requirement here as not supported. A diagnostic has reported a constraint whose
     // proposition is the error value.
     //
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    if (const Value* witness = findWitnessOfConstrainedType(context, base))
+    if (const Value* witness = findWitnessOfTypeParameter(context, base))
     {
         const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
         if (!requirements)
@@ -493,16 +522,12 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    // A member of an interface is a requirement, and what a requirement is depends
-    // on the type that conforms to the interface, which a term that names the
-    // interface does not state.
+    // A member of an interface is a requirement, which a term cannot name through
+    // the interface.
     //
     if (isReferenceToInterface(base))
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a member of an interface without a type that conforms to the interface",
-            range);
+        reportMemberOfInterfaceWithoutWitness(context, range);
         return m_values.getErrorValue();
     }
 
@@ -547,27 +572,27 @@ const Value* Checker::specializeStaticValue(
     // The reference also states a witness for each constraint of the declaration,
     // which the source text does not write.
     //
-    const Value* specialized = nullptr;
-    UnmetConstraint unmetConstraint;
-    const OutcomeOfSpecialization outcome = specializeGenericAtTypes(
+    const SpecializationOfGeneric specialization = specializeGenericAtTypes(
         context,
         value,
-        makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
-        specialized,
-        unmetConstraint);
-    switch (outcome)
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+    switch (specialization.kind)
     {
-    case OutcomeOfSpecialization::Specialized:
-        return normalizeReference(context, specialized);
+    case SpecializationOfGeneric::Kind::Specialized:
+        return normalizeReference(context, specialization.reference);
 
-    case OutcomeOfSpecialization::LacksWitness:
-        reportUnmetConstraint(context, unmetConstraint, range);
+    case SpecializationOfGeneric::Kind::LacksWitness:
+        reportUnmetConstraint(context, specialization.unmetConstraint, range);
         return m_values.getErrorValue();
 
-    case OutcomeOfSpecialization::BlockedByError:
+    case SpecializationOfGeneric::Kind::BlockedByError:
+        return m_values.getErrorValue();
+
+    case SpecializationOfGeneric::Kind::NotSupported:
+        diagnoseNotSupportedYet(context, specialization.unsupportedConstruct, range);
         return m_values.getErrorValue();
     }
-    SLANG_UNREACHABLE("a specialization has no outcome");
+    SLANG_UNREACHABLE("a specialization has no kind");
 }
 
 bool Checker::checkGenericArgumentsAsTypes(
@@ -789,7 +814,9 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     // A requirement is stated in terms of the parameters of its interface, and a
     // reference through a witness has the type of the requirement at the arguments
     // of the proposition that the witness proves. The checker builds such a
-    // reference only after it has read that proposition.
+    // reference only for a requirement that it found in the scope that
+    // `getScopeOfRequirementsOfWitness` gives, and that function gives no scope for a
+    // witness whose proposition is the error value.
     //
     if (reference->valueClass == ValueClass::DynamicMemberRef)
     {

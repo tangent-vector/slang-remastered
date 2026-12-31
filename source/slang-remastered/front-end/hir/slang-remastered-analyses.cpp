@@ -2,11 +2,15 @@
 #include "slang-remastered/front-end/hir/slang-remastered-analyses.h"
 
 //
-// This file holds two separate things. The first is `AnalysisTables`, a dictionary
-// from a key to the state of its entry. The second is the verifier behind
-// `verifyAnalyses`, which walks the declarations beneath a binding and tests, for each
-// analysis that the schema gives the class of a declaration, that the tables hold a
-// fact of the right form.
+// This file holds three separate things:
+//
+// - `AnalysisTables`, a dictionary from a key to the state of its entry
+// - `appendKeysOfFacts`, which says which facts an analysis computes about a
+//   declaration
+// - The verifier behind `verifyAnalyses`, which walks the declarations beneath a
+//   binding and tests, for each analysis that the schema gives the class of a
+//   declaration and each key that `appendKeysOfFacts` gives, that the tables hold a
+//   fact of the right form
 //
 
 namespace SlangRemastered
@@ -19,19 +23,25 @@ HashCode64 AnalysisKey::getHashCode() const
     return combineHash(hashOfDeclaration, HashCode64(uintptr_t(requirement)));
 }
 
-/// Is the fact of the analysis `analysis` a value, and never a body node or nothing?
+/// Does the analysis `analysis` compute a value, and never a body node or nothing?
 ///
-static bool isFactOfAnalysisValue(Analysis analysis)
+static bool doesAnalysisComputeValue(Analysis analysis)
 {
     switch (analysis)
     {
+    case Analysis::Signature:
+    case Analysis::ConformanceTarget:
+    case Analysis::Satisfaction:
+        return true;
+
     case Analysis::Initializer:
     case Analysis::Body:
         return false;
 
-    default:
-        return true;
+    case Analysis::Count:
+        break;
     }
+    SLANG_UNREACHABLE("an analysis key names no analysis");
 }
 
 AnalysisEntryState AnalysisTables::getStateOfEntry(const AnalysisKey& key) const
@@ -65,7 +75,7 @@ void AnalysisTables::beginEntry(const AnalysisKey& key)
 
 void AnalysisTables::completeEntry(const AnalysisKey& key, const AnalysisResult& result)
 {
-    SLANG_ASSERT(!isFactOfAnalysisValue(key.analysis) || result.value);
+    SLANG_ASSERT(!doesAnalysisComputeValue(key.analysis) || result.value);
     Entry* entry = m_entries.tryGetValue(key);
     SLANG_ASSERT(entry && entry->state == AnalysisEntryState::Running);
 
@@ -139,6 +149,7 @@ public:
             // `ConformanceTarget`, which the loop has verified by then, because
             // `ConformanceTarget` stands before `Satisfaction` among the analyses.
             //
+            static_assert(Index(Analysis::ConformanceTarget) < Index(Analysis::Satisfaction));
             List<AnalysisKey> keys;
             appendKeysOfFacts(m_analyses, analysis, binding, keys);
             for (const AnalysisKey& key : keys)
@@ -199,7 +210,7 @@ private:
             return verifyBodyNodeOfClass(key, result.node, BodyNodeClass::BlockStmt);
 
         case Analysis::ConformanceTarget:
-            return verifyConformanceTarget(key, result.value);
+            return verifyConformanceProposition(key, result.value);
 
         case Analysis::Satisfaction:
             return verifySatisfaction(key, result.value);
@@ -227,26 +238,38 @@ private:
         case DeclContentClass::Constructor:
             return verifyFuncTypeOfCallable(key, leafContent, signature);
 
+        // The fact about a witness parameter is the proposition that its constraint
+        // states.
+        //
+        case DeclContentClass::WitnessParam:
+            return verifyConformanceProposition(key, signature);
+
+        // A proposition has the level of a type, and is the type of no declaration.
+        //
         default:
             if (!isValueOfLevel(signature, 1))
                 return fail(key, "is not a type");
+            if (isValueOfClass(signature, ValueClass::ConformanceProposition))
+                return fail(key, "is a proposition, and not a type");
             return true;
         }
     }
 
-    /// Verify `target`, the fact of `ConformanceTarget` about a conformance.
+    /// Verify `proposition`, a fact that is a conformance proposition or the error
+    /// value: the fact of `ConformanceTarget` about a conformance, or the fact of
+    /// `Signature` about a witness parameter.
     ///
-    bool verifyConformanceTarget(const AnalysisKey& key, const Value* target)
+    bool verifyConformanceProposition(const AnalysisKey& key, const Value* proposition)
     {
-        if (!target)
+        if (!proposition)
             return fail(key, "is no value");
 
-        // The error value stands for the proposition of a conformance that the checker
-        // has reported.
+        // The error value stands for the proposition of a conformance or of a
+        // constraint that the checker has reported.
         //
-        if (isValueOfClass(target, ValueClass::ErrorValue))
+        if (isValueOfClass(proposition, ValueClass::ErrorValue))
             return true;
-        if (!isValueOfClass(target, ValueClass::ConformanceProposition))
+        if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
             return fail(key, "is no conformance proposition");
         return true;
     }
@@ -259,8 +282,8 @@ private:
         if (!satisfier)
             return fail(key, "is no value");
 
-        // The error value stands for what satisfies a requirement that the checker
-        // has reported, or whose conformance it does not support yet.
+        // The fact is the error value when no member satisfies the requirement, or
+        // when the checker cannot judge whether one does.
         //
         if (isValueOfClass(satisfier, ValueClass::ErrorValue))
             return true;

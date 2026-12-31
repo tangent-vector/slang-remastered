@@ -70,13 +70,24 @@ extension<T> Holder<T> : Shape
 {
 }
 
-// An interface with generic parameters is reported whole. A conformance to it is
-// lowered as a witness table that has a placeholder for the interface, and a function
-// with a constraint that names it takes such a witness table.
+// An interface with generic parameters is reported whole, and a placeholder type
+// stands for it. A conformance to it gets no witness table: a placeholder stands for
+// its witness wherever a use passes it. A function with a constraint that names the
+// interface takes a witness table of the placeholder type, and a call of a requirement
+// looks the function up in that table. The default value of a parameter of such a
+// requirement can name a generic parameter of the interface, which stands for the
+// generic argument that the constraint states.
+
+func widthOf<T>() -> Int
+{
+    return 1;
+}
 
 interface Source<T>
 {
     func next() -> T;
+
+    func skip(count : Int = widthOf<T>()) -> Int;
 }
 
 struct Counter : Source<Int>
@@ -85,11 +96,29 @@ struct Counter : Source<Int>
     {
         return 1;
     }
+
+    func skip(count : Int) -> Int
+    {
+        return count;
+    }
 }
 
 func draw<S : Source<Int>>(source : S) -> Int
 {
-    return source.next();
+    return source.next() + source.skip();
+}
+
+func drawFromCounter(counter : Counter) -> Int
+{
+    return draw(counter);
+}
+
+// The bases of an interface are reported, and the interface is lowered with the
+// requirements that it declares.
+
+interface Solid : Shape
+{
+    func volume() -> Int;
 }
 
 // A requirement that is no function without generic parameters is reported, and so is

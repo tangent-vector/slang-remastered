@@ -725,6 +725,15 @@ const Value* ValueTable::substituteInOperands(
             substituteInOperands(getBaseOfPath(value), argumentsOfParams),
             getBindingOfPath(value));
 
+    // The witness of a `DynamicMemberRef` is a path to a witness parameter, and
+    // `getDynamicMemberRef` asserts that it still is one after the substitution. A
+    // substitution that gave the witness parameter a conformance of a struct would
+    // need the member of the struct that satisfies the requirement, which a fact of
+    // `Satisfaction` names and a value table cannot find. No such substitution takes
+    // place at present: the values in which the checker substitutes are types and
+    // propositions, and neither holds a `DynamicMemberRef` while the checker supports
+    // no associated type.
+    //
     case ValueClass::DynamicMemberRef:
         return getDynamicMemberRef(
             substituteInOperands(getBaseOfPath(value), argumentsOfParams),

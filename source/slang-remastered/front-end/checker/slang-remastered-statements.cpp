@@ -176,10 +176,9 @@ FormOfCatchClause getFormOfCatchClause(const CSTCatchClause* clause)
     return FormOfCatchClause::OnePlainParameter;
 }
 
-/// Is the callable of `binding` a member of an interface that is called on an
-/// instance?
+/// Is the callable of `binding` a member of an interface, and called on an instance?
 ///
-bool isCalledOnInstanceOfInterface(const DeclBinding* binding)
+bool isMemberOfInterfaceCalledOnInstance(const DeclBinding* binding)
 {
     // The binding of a callable has a scope, because only the binding of a module has
     // none.
@@ -296,14 +295,15 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
 
     // The body of a function of an interface is what a type that conforms to the
     // interface uses when it declares no function of its own for the requirement.
-    // Such a body works on an instance of the conforming type, whose members we do not
-    // look up yet, so we report it, and give the function no checked body.
+    // The body of a function that is called on an instance works on an instance of
+    // the conforming type, whose members we do not look up yet, so we report it, and
+    // give the function no checked body.
     //
-    if (isCalledOnInstanceOfInterface(binding))
+    if (isMemberOfInterfaceCalledOnInstance(binding))
     {
         diagnoseNotSupportedYet(
             context,
-            "the body of a function that is called on an instance of an interface",
+            "the body of a function of an interface that is called on an instance",
             getRangeToReport(binding));
         return result;
     }

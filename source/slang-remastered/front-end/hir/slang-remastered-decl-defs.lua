@@ -85,9 +85,9 @@
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
--- - `WitnessParam` is the class of a constraint that a generic type parameter states
---   after its name. A constraint is a generic parameter of its own, which takes a
---   witness that a type conforms to an interface.
+-- - `WitnessParam` is the class of the witness parameter of a constraint that a
+--   generic type parameter states after its name: a generic parameter of its own,
+--   which takes a witness that a type conforms to an interface.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body
@@ -163,8 +163,8 @@ local definitions = {
 -- the type of an enum case, and the type of the elements of a subscript. A declaration
 -- states most of these types. A variable that states none has the type of its initial
 -- value, and an enum case has the type of its enum. The fact about a witness parameter
--- is the proposition that a witness for the parameter proves, which is what a witness
--- has in the place of a type.
+-- is the proposition that a witness for the parameter proves, which is the classifier
+-- of such a witness.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,
@@ -172,9 +172,9 @@ local definitions = {
 -- declaration has no such part, and the fact of `Body` is none either when the
 -- checker has reported that it does not check the body.
 --
--- `ConformanceTarget` computes the proposition that a conformance states: that the
--- type of the declaration that states the conformance conforms to the interface that
--- the base names.
+-- `ConformanceTarget` computes the *target* of a conformance, which is the
+-- proposition that the conformance states: that the type of the declaration that
+-- states the conformance conforms to the interface that the base names.
 --
 -- `Satisfaction` computes what satisfies one requirement of that interface for the
 -- conforming type: a reference to a member of the type. It is the one analysis with

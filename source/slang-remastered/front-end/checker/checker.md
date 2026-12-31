@@ -7,12 +7,17 @@ At present it has four parts, which work on the declarations of a module:
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
 - [Validation](#validation) reports each declaration that stands where the language does not allow it, each modifier that a declaration may not carry, and each declaration with a part that it cannot have or without a part that it needs.
 - [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
-- [Checking declarations](#checking-declarations) computes the facts of the analyses: the type of each variable and of each function, with the type terms that state them, the checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements), the proposition that each [conformance](#the-analysis-conformancetarget) states, and the member of a struct that [satisfies](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to.
+- [Checking declarations](#checking-declarations) computes the facts of the analyses:
+  - The type of each variable and of each function, with the type terms that state them
+  - The proposition that the constraint of each generic type parameter states
+  - The checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements)
+  - The proposition that each [conformance](#the-analysis-conformancetarget) states
+  - The member of a struct that [satisfies](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker reads each base of a struct as a conformance, and does not look at the bases of any other declaration.
 It reads the constraint that a generic type parameter states after its name as a witness parameter, and does not look at a `where` clause.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _witness_, _witness parameter_, _rate_ and _category_.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _witness_, _generic parameter_, _declared parameter_, _witness parameter_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
@@ -46,7 +51,7 @@ For every other declaration node, the walk creates a binding and a content, and 
 
 The walk creates three kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-conformances-and-constraints) describes:
 
-- The binding of a witness parameter, for each generic type parameter that states a constraint, in the scope of the generic parameters and after the bindings of the parameters that the clause declares
+- The binding of a witness parameter, for each generic type parameter that states a constraint, in the scope of the generic parameters and after the bindings of the declared parameters
 - The binding of the conforming type of an interface, which is the one binding of the parameter scope of the interface
 - The binding of a conformance, for each base of a `struct` declaration, in the member scope of the struct and before the bindings of the declarations of its body
 
@@ -187,6 +192,7 @@ The type of such a variable is the type of the expression that [the analysis `In
 The fact about a witness parameter is the proposition that a witness for the parameter proves: that the type parameter that states the constraint conforms to the interface that the constraint names.
 `Signature` evaluates the term of the constraint in the scope of the generic parameters, so the constraint can name another generic parameter, as `B : IBox<E>` does.
 It reports a constraint that names anything other than an interface, and the fact is then the error value.
+The checker does not read the bases of an interface yet, so it also reports a constraint that names an interface that states bases, as not supported, and the fact is the error value then as well.
 
 ### Type terms
 
@@ -195,15 +201,7 @@ The checker does not check such a term as it checks an expression: it evaluates 
 It has the two walks because a type term needs no expected type, no overload sets and no places, which are most of what the check of an expression is about.
 The two walks share the lookup of a name and the choice of the scope that holds the members of a container, so a change that adds a form of term, or a rule about members, has to consider `evaluateStaticTerm` and `prepareTerm` both.
 
-A generic type parameter has no member scope.
-Its members are the requirements of the interface that its constraint names, and a term reaches them through the witness parameter of the constraint.
-For a value `a` of the type parameter `T : I`, `prepareTerm` gives the term `a.m` the functions with the name `m` that `I` requires as the candidates of a call.
-The reference to such a candidate is a `DynamicMemberRef` to the requirement through the witness parameter, and its type is the function type of the requirement with `T` in the place of the conforming type and the generic arguments of the constraint in the place of the generic parameters of the interface.
-The checker reaches a requirement that is a function without generic parameters in this way, and reports any other requirement as not supported.
-`evaluateStaticTerm` reports every requirement that a term names through a type parameter as not supported: the requirement that a static term can name is an associated type, which the checker does not handle yet.
-
-A requirement is whatever the conforming type provides for it, so a term that names a requirement needs a witness.
-The checker reports, as not supported, a term that names a requirement without one: a member of an interface that the term reaches through the interface, as in `I.make()`, and, in an expression, a name that finds a requirement from inside the interface.
+A term of either walk can name a member of a generic type parameter or a requirement of an interface, which [Members of a type parameter](#members-of-a-type-parameter) describes.
 
 The checker evaluates the terms that need no generic of the core module:
 
@@ -238,21 +236,21 @@ A reference to a generic declaration without arguments is no type: the checker r
 The checker handles the generic arguments that are types.
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
-- The arguments are as many as the generic parameters.
-- Each generic parameter of the declaration is a type parameter.
+- The arguments are as many as the declared parameters.
+- Each declared parameter of the declaration is a type parameter.
 - The declaration states no `where` clause.
 
 The checker reports the arguments that it does not take, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                 | Report                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                     | That generic arguments need a generic declaration, with what the term names instead |
-| Arguments in a number that the declaration does not take: more arguments than generic parameters, or fewer when a parameter without an argument has no default value | The number of the parameters and the number of the arguments                        |
-| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                       | Not supported                                                                       |
-| Arguments for a declaration that states a `where` clause                                                                                                             | Not supported                                                                       |
-| Fewer arguments than generic parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                       |
-| A type argument for which a constraint of the declaration does not hold                                                                                              | The type argument, its generic parameter, and the interface of the constraint       |
+| Term                                                                                                                                                                  | Report                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead |
+| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments               |
+| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                        | Not supported                                                                       |
+| Arguments for a declaration that states a `where` clause                                                                                                              | Not supported                                                                       |
+| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                       |
+| A type argument for which a constraint of the declaration does not hold                                                                                               | The type argument, its generic parameter, and the interface of the constraint       |
 
 A pack parameter takes any number of arguments, so a declaration that has one takes every number of arguments that leaves an argument for each of its other parameters without a default value.
 
@@ -260,14 +258,31 @@ Each argument is checked as a [type term](#type-terms), and only once the checke
 
 A declaration whose type parameter states a constraint takes a witness for the constraint at each choice of generic arguments.
 The source text does not write that witness: `specializeGenericAtTypes` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
-The proposition that needs a witness is the proposition of the witness parameter at the type arguments, and `findWitness` finds a witness of it as follows:
+The proposition that needs a witness is the proposition of the witness parameter at the type arguments, and at the witnesses of the other constraints that it mentions.
+For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
+`specializeGenericAtTypes` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the clause states the constraints.
+`findWitness` finds a witness of a proposition as follows:
 
-- For a struct as the conforming type, the witness is the reference to a conformance of the struct that states the proposition at the generic arguments of the type.
+- For a struct as the conforming type, the witness is the reference to the first conformance of the struct, in the order of its bases, that states the proposition at the generic arguments of the type.
 - For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of its constraint, when that constraint states the proposition.
 - No other type has a witness.
 
+The search passes over a conformance whose fact of `ConformanceTarget` the checker is computing, because the term of that base is what needs the witness.
+For `struct S : J<V<S>>, I {}`, the first base needs a witness of `S : I`, and the second base gives it.
+Only when no other conformance states the proposition does the search ask for that fact, and the checker then reports that the fact depends on itself, as it does for `struct S : J<V<S>> {}`.
+
 Two propositions are the same when they are the same value, so a struct conforms to an interface at the generic arguments that its base states, and at no others.
 A base or a constraint with a diagnostic of its own keeps the checker from telling whether a type conforms, so a term whose witness could come from one is an error term without a report of its own.
+
+The checker does not read every statement that a type conforms to an interface.
+When the search finds no witness and a statement that the checker does not read could state the proposition, the checker reports the term as not supported, and does not say that the constraint does not hold.
+It does so in three cases:
+
+- The conforming type is an enum that states bases.
+- A declaration around the term states a `where` clause, and the conforming type is one that the clause can name.
+  A generic type parameter of another declaration, such as that of a candidate of a call, is none.
+- The module of the term, or a module that it imports, holds an extension that states bases.
+  The checker does not compute which type an extension extends yet, so such an extension could be about any type.
 
 Generic arguments after a name that finds several functions choose among them before a call does: the generic functions that take the number of the arguments stay candidates of the call, each at the arguments.
 When the checker does not take the arguments for one of those functions, it reports the term as not supported, even when it takes them for another: the language can choose the function that the checker cannot judge.
@@ -282,6 +297,24 @@ The name of a generic declaration needs its arguments inside the declaration as 
 [A fact](../hir/hir.md#analyses) about a declaration is stated in terms of the generic parameters around the declaration.
 The type of what a reference names is the `Signature` fact about its declaration, with each generic parameter replaced by the argument that the reference gives it: the field `v` above has the type `T`, and the term `b.v` has the type `Int` for a `b` of the type `Box<Int>`.
 Two references with different arguments are different values, so `Box<Int>` and `Box<Float>` are different types.
+
+### Members of a type parameter
+
+A generic type parameter has no member scope.
+Its members are the requirements of the interface that its constraint names, and a term reaches them through the witness parameter of the constraint.
+For a value `a` of the type parameter `T : I`, `prepareTerm` gives the term `a.m` the functions with the name `m` that `I` requires and that are called on an instance, as the [candidates](#calls) of a call, and it gives the term `T.m` those that are called on none.
+The reference to such a candidate is a `DynamicMemberRef` to the requirement through the witness parameter, and its type is the function type of the requirement with `T` in the place of the conforming type and the generic arguments of the constraint in the place of the generic parameters of the interface.
+The checker reaches a requirement that is a function without generic parameters in this way, and reports any other requirement as not supported.
+`evaluateStaticTerm` reports every requirement that a type term names through a type parameter as not supported: the one kind of requirement that a type term can name is an associated type, which the checker does not handle yet.
+
+A type parameter has these members through the constraint that it states after its name alone.
+The checker does not read a `where` clause, so it reports a member that a type parameter has through one as no member of the type.
+
+What a term that names a requirement denotes depends on the conforming type, so such a term needs a witness.
+The checker reports, as not supported, a term that names a requirement without one:
+
+- A member of an interface that the term reaches through the interface, as in `I.make()`
+- A name that finds a requirement from inside the interface, in an expression or in a type term, as the name of an associated type in the type of another requirement does
 
 ### The analyses `Initializer` and `Body`
 
@@ -318,16 +351,16 @@ It evaluates the term of the base in the scope around the struct, in which the g
 The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, and the fact about the conformance of such a base is the error value.
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
 Each base is judged alone, so a struct with one base that names no interface still conforms to the interfaces of its other bases.
+The checker does not read the bases of an interface yet, so it reports a base that names an interface that states bases as not supported, and the fact about the conformance of such a base is the error value as well.
 
 The analysis `Satisfaction` uses the proposition of a conformance, and so does [the search for a witness](#generic-arguments) of a constraint.
 A lookup does not reach a member of the interface through the conformance.
-The checker does not report two bases of one struct that name the same interface either, and the conformance of the first of them is then the witness that the search finds.
 
 ### The analysis `Satisfaction`
 
 `Satisfaction` computes which member of a struct satisfies one requirement of an interface that the struct conforms to.
 It has a fact for each conformance whose fact of `ConformanceTarget` is a proposition and each requirement of the interface of that proposition.
-The fact is the reference to the member, or the error value when the checker has reported the requirement or the conformance.
+The fact is the reference to the member, or the error value when no member satisfies the requirement, or when the checker cannot judge whether one does.
 
 A requirement is stated in terms of the parameters of its interface: the conforming type, and the generic parameters of a generic interface.
 The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of those parameters.
@@ -344,17 +377,20 @@ A function with another passing mode on a parameter, another result type or anot
 
 When no member satisfies a requirement, what the checker reports depends on the struct and on the requirement, and the first row of the following table that applies decides:
 
-| Case                                                                               | Report                                                                                                                                    |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A function of the struct with the name of the requirement has a type with an error | Nothing, because a diagnostic has reported that type                                                                                      |
-| The struct has a generic function with the name of the requirement                 | The conformance, as not supported: the function could satisfy the requirement at generic arguments, which the checker does not infer here |
-| The requirement has a body                                                         | The conformance, as not supported: the struct uses that body, which the checker does not check                                            |
-| The struct has no member with the name of the requirement                          | The conformance, with the name of the requirement that the struct lacks                                                                   |
-| The struct has members with the name of the requirement                            | The first of those members, as one that does not match the requirement                                                                    |
+| Case                                                                                                                                  | Report                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| No member satisfies an earlier requirement of the interface that has the same name                                                    | Nothing, because the report about that requirement stands for every requirement of the name                                             |
+| A function of the struct with the name of the requirement has a type with an error                                                    | Nothing, because a diagnostic has reported that type                                                                                    |
+| The struct has a generic function with the name of the requirement that is called on an instance exactly when the requirement is      | The first such function, as not supported: it could satisfy the requirement at generic arguments, which the checker does not infer here |
+| The requirement has a body                                                                                                            | The conformance, as not supported, with the name of the requirement: the struct uses that body, which the checker does not check        |
+| A member of the struct with the name of the requirement satisfies no requirement of that name                                         | The first such member, as one that does not match the requirement                                                                       |
+| Any other struct: it has no member with the name of the requirement, or each such member satisfies another requirement with that name | The conformance, with the name of the requirement that the struct lacks                                                                 |
+
+Several requirements of an interface can share a name, as overloaded functions do, and one report then stands for all of them that no member satisfies.
 
 The checker judges only a requirement that is a function without generic parameters.
 It reports a conformance to an interface with any other requirement, such as an associated type, a property or a generic function, as not supported, once for each such conformance, and the fact about each such requirement is the error value.
-A requirement whose own type has an error, which a diagnostic has reported, gets no report at a conformance.
+A requirement whose own type has an error, which a diagnostic has reported, gets no report at a conformance, and neither does a requirement that lacks its name, which the parser has reported.
 
 ### Expressions
 
@@ -401,20 +437,21 @@ The declaration of a variable decides which accesses the variable allows, and a 
 
 The checker handles the following terms as expressions:
 
-| Term                                                     | Expression                                                                                                                          |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| A name                                                   | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                                    |
-| `true`, `false`, a numeric literal                       | A constant                                                                                                                          |
-| `this`                                                   | The instance of the body                                                                                                            |
-| A term between parentheses                               | The term                                                                                                                            |
-| A tuple                                                  | A `MakeTuple` of the values of its elements                                                                                         |
-| A member of a module or of a type                        | What the member with that name is                                                                                                   |
-| A member of an expression                                | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance |
-| A call                                                   | A `Call` of the function that [the call chooses](#calls)                                                                            |
-| An application of an operator other than `&&` and `\|\|` | A call of the functions with the name of the operator                                                                               |
-| A `try` term                                             | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                             |
-| A conditional, as in `c ? a : b`                         | A `Conditional` of the condition and of the two values                                                                              |
-| An application of `&&` or of `\|\|`                      | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                          |
+| Term                                                                        | Expression                                                                                                                                           |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A name                                                                      | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                                                     |
+| `true`, `false`, a numeric literal                                          | A constant                                                                                                                                           |
+| `this`                                                                      | The instance of the body                                                                                                                             |
+| A term between parentheses                                                  | The term                                                                                                                                             |
+| A tuple                                                                     | A `MakeTuple` of the values of its elements                                                                                                          |
+| A member of a module or of a type                                           | What the member with that name is                                                                                                                    |
+| A member of an expression                                                   | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance                  |
+| A member of a generic type parameter, or of an expression whose type is one | The functions with that name that the interface of its constraint requires, as [Members of a type parameter](#members-of-a-type-parameter) describes |
+| A call                                                                      | A `Call` of the function that [the call chooses](#calls)                                                                                             |
+| An application of an operator other than `&&` and `\|\|`                    | A call of the functions with the name of the operator                                                                                                |
+| A `try` term                                                                | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                              |
+| A conditional, as in `c ? a : b`                                            | A `Conditional` of the condition and of the two values                                                                                               |
+| An application of `&&` or of `\|\|`                                         | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                                           |
 
 A `throw` term is no expression.
 The checker handles it where it is a statement of its own, as [Error handling](#error-handling) describes, and reports it anywhere else as not supported.
@@ -430,14 +467,16 @@ The checker reports each form that it does not handle yet as not supported:
 - A function that is used as a value
 - A property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
+- A requirement of an interface that is no function without generic parameters, or that a term names without a witness, as [Members of a type parameter](#members-of-a-type-parameter) describes
 - Every form of term that the table leaves out
 
 Two gaps give another report, or none.
-A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
+A member that an extension declares, or that a type has through a base or through a `where` clause, is reported as no member of the type, because the lookup of a member looks at the member scope of the type, or at the interface of the constraint that a type parameter states after its name, and nowhere else.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report five mistakes in declarations yet:
+The checker does not report six mistakes in declarations yet:
 
+- A second base of a struct that states the proposition of an earlier base, of which [the search for a witness](#generic-arguments) finds the first
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
@@ -468,7 +507,8 @@ The description of how a call chooses its callee uses the following terms:
   A generic function that the term gives no generic arguments is a candidate as the term names it, without generic arguments.
 - The _callee of a candidate_ is the reference that the call calls when it chooses the candidate.
   It is the candidate itself, except for a generic function that the term gives no generic arguments.
-  The callee of that candidate is the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call, and the candidate has no callee when the checker infers none.
+  The callee of that candidate is the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call, with the witness of each constraint of the function for those arguments.
+  The candidate has no callee when the checker infers none, or when a constraint of the function does not hold for them.
 - A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a struct declares without `static` is.
@@ -489,10 +529,13 @@ The number of applicable candidates decides what the call is:
 - With one, the call calls the callee of that candidate.
 - With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
-  The comparison takes each candidate as the callee term names it, so a generic parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other.
+  The comparison takes each candidate as the callee term names it, so a generic type parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other.
   `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
+  A constraint makes a candidate less general in the same way: `f<T : I>(a: T)` is better than `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to an argument of the type `U`.
   The comparison is one of types alone, and the passing modes of the parameters take no part in it: neither of `f(a: Int)` and `f(a: inout Int)` is better than the other.
   A candidate whose function type has an error is neither better nor worse than another.
+  Neither of two candidates is better when the checker cannot tell whether one of them would be applicable to the parameter types of the other, because of an error that a diagnostic has reported or of a statement of conformance that the checker does not read.
+  A call that such a comparison leaves with several candidates is an error term, which the checker reports as not supported when the cause is such a statement.
   The specification states no rule for this choice yet, so the preference for a less general candidate is the checker's own.
 - With several candidates left, the call is a pending call, and what finishes it chooses among the callees of those candidates.
   A check against a type keeps the callees with that result type, and when exactly one is kept, the call calls it.
@@ -529,31 +572,32 @@ A call that chooses the candidate holds the reference to the function at those g
 The checker infers from the arguments of the call alone, by the following rules:
 
 - An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
-  The two types must be the same but for the generic parameters of the function, and each generic parameter is the type that stands in its place in the type of the argument.
+  The two types must be the same but for the declared parameters of the function, and each declared parameter is the type that stands in its place in the type of the argument.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`.
-  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one generic parameter to be two types.
+  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one declared parameter to be two types.
 - A literal and a pending call wait for the type that is expected of them.
-  Such an argument gives a generic parameter a type only when the type of its parameter is that generic parameter alone, and when no argument with a type of its own gives the generic parameter a type.
-  The generic parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
+  Such an argument gives a declared parameter a type only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter a type.
+  The declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
   `pair(1, 2.5)` therefore makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
-- A candidate with a generic parameter that the arguments leave without a type is not applicable, with the two exceptions that the end of this section states.
+- A candidate with a declared parameter that the arguments leave without a type is not applicable, with the two exceptions that the end of this section states.
   The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument makes `T` the type `Int`.
 
 The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
-In the code of a generic function, the generic parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own generic parameters as the generic arguments.
+In the code of a generic function, the generic type parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own type parameters as the generic arguments.
 
-The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose generic parameters are type parameters, and that state no `where` clause.
-It then finds the witnesses of the function for the inferred types, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
+The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters, and that state no `where` clause.
+The inference gives a type for each declared parameter, and no witness.
+The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtTypes`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
 The match lets the witness in the type of the argument stand in its place, whatever it is, because the test of each argument against the type of its parameter at the witnesses that the checker finds compares the two.
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
 - A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause, when the callee term does not state the generic arguments of that candidate
-- A call whose arguments leave a generic parameter of a candidate without a type, when each such generic parameter states a default value
+- A call whose arguments leave a declared parameter of a candidate without a type, when each such declared parameter states a default value
 
-An argument with an error says nothing about a generic parameter.
-When that leaves a generic parameter of a candidate without a type, the call is an error term, and gets no report of its own.
+An argument with an error says nothing about a declared parameter.
+When that leaves a declared parameter of a candidate without a type, the call is an error term, and gets no report of its own.
 
 ### Statements
 
@@ -676,7 +720,7 @@ The mode `-decls` collects and validates the declarations of the file alone, and
 ./build/remastered/Release/bin/slang-remastered-dump -hir file.slang
 ```
 
-The mode `-check-hir` of the tool runs `checkModule` on every file that its paths name, and checks that the declarations of each file have [the properties that the declarations of every module have](../hir/hir.md#properties-of-the-declarations), and that the analysis tables hold [a fact of the right form](../hir/hir.md#analyses) for each declaration.
+The mode `-check-hir` of the tool runs `checkModule` on every file that its paths name, and checks that the declarations of each file have [the properties that the declarations of every module have](../hir/hir.md#properties-of-the-declarations), and that the analysis tables hold [a fact of the right form](../hir/hir.md#analyses) for each fact that an analysis computes about a declaration.
 The mode `-check-decls` collects and validates the declarations of each file alone, and checks the first of those two things.
 The CTest test `slang-remastered-checker-covers-source-files` runs the mode `-check-hir` on every `.slang` file under `tests/` and `source/`.
 Most of those files are written in the legacy language, so the test shows that the steps finish on a syntax tree with many syntax errors, and it ignores every diagnostic.
@@ -694,7 +738,7 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
-- `slang-remastered-conformances.cpp` holds the analyses `ConformanceTarget` and `Satisfaction`.
+- `slang-remastered-conformances.cpp` holds the analyses `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration, and builds the reference to the declaration at its generic arguments.
 - `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.

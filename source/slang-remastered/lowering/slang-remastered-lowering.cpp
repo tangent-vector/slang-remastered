@@ -12,7 +12,7 @@
 // `lowering.md`, beside this file, says what each declaration and each body node
 // becomes, and defines the term *code context*.
 //
-// The HIR and the IR differ in four ways that shape the work:
+// The HIR and the IR differ in five ways that shape the work:
 //
 // - The HIR refers to a declaration by its binding, wherever the source text declares
 //   it, and an instruction of the IR can only refer to an instruction that exists. We
@@ -38,7 +38,18 @@
 //   type therefore take a *generic environment*: the table that says which
 //   instruction stands for each generic parameter that the code at hand can name. A
 //   reference with generic arguments becomes a `specialize` instruction of the
-//   generic at the IR types of the arguments.
+//   generic at the instructions of the arguments: the IR type of each type argument,
+//   and the witness of each constraint.
+// - An interface of the HIR holds its requirements, a conformance is a member of its
+//   struct, and a term reaches a requirement through a witness. In the IR, a
+//   requirement is a key, an interface type gives each key the type of its
+//   requirement, a conformance is a witness table that gives each key the function of
+//   the struct that satisfies the requirement, and a use of a requirement through a
+//   witness looks the key up in a witness table. An interface, the types of its
+//   requirements and the conformances to it can each mention the others. We
+//   therefore create each of them when something first needs it, record its
+//   instruction before we lower its parts, and lower what the IR generics of a
+//   declaration need before we create anything of the declaration.
 //
 // The functions of the core module have no body, because each stands for an operation
 // that the IR has an instruction for. A call of one applies that instruction to the
@@ -80,10 +91,12 @@ struct LoweredPlace
 };
 
 /// A *generic environment* says which instruction of the IR stands for each generic
-/// parameter that the code at hand can name: the IR parameter of a generic, for code
-/// inside that generic, or the instruction of a generic argument, for the default
-/// value of a parameter where a call passes it. A generic parameter is a type
-/// parameter or the witness parameter of a constraint.
+/// parameter that the code at hand can name. The instruction is the IR parameter of a
+/// generic, for code inside that generic. It is the instruction of a generic
+/// argument where we lower something at the generic arguments of a reference: the
+/// default value of a parameter where a call passes it, and the proposition of a
+/// conformance where a reference states the conformance as a witness. The instruction
+/// of a type parameter is an IR type, and that of a witness parameter is a witness.
 ///
 /// For the type of a requirement of an interface, the generic environment also gives
 /// the instruction that stands for the conforming type of the interface.
@@ -328,10 +341,11 @@ private:
     ///
     void lowerDeclaration(const DeclBinding* binding)
     {
-        // The generics that we build have an IR parameter for each generic parameter
-        // that is a type, and for each constraint that a type parameter states after
-        // its name. They have none yet for a generic parameter of another kind or for
-        // a `where` clause. We report a generic declaration that has either whole,
+        // The generics that we build have an IR parameter for each declared parameter
+        // that is a type parameter, and for the witness parameter of each constraint
+        // that a type parameter states after its name. They have none yet for a
+        // declared parameter of another kind or for a `where` clause. We report a
+        // generic declaration that has either whole,
         // with the declarations that it holds. Nothing that we lower uses such a
         // declaration from outside it, because the checker reports each term of a
         // signature or of a body that gives the declaration generic arguments.
@@ -427,10 +441,14 @@ private:
         }
         else if (contentClass == DeclContentClass::Struct)
         {
+            if (IRInst* created = lowerInterfacesThatGenericsNeed(binding))
+                return created;
             return createStruct(binding);
         }
         else if (contentClass == DeclContentClass::Enum)
         {
+            if (IRInst* created = lowerInterfacesThatGenericsNeed(binding))
+                return created;
             type = createEnum(binding);
         }
         else if (contentClass == DeclContentClass::Interface)
@@ -478,6 +496,42 @@ private:
         return false;
     }
 
+    /// Lower the interface that each constraint names, for each constraint of the
+    /// declaration of `binding` and of the generic declarations that it lies in. The
+    /// declaration must have no instruction yet.
+    ///
+    /// The IR generics of a declaration take a witness table for each such
+    /// constraint, whose type names the interface of the constraint, so
+    /// `beginGenerics` needs these interfaces. Lowering an interface lowers the types
+    /// of its requirements, which can use the declaration of `binding` itself, and
+    /// such a use creates the instruction of the declaration. The function that
+    /// creates that instruction therefore calls this function before it creates
+    /// anything, and creates nothing more when the result is not null.
+    ///
+    /// Returns the instruction that a use of the declaration refers to when lowering
+    /// the interfaces has created it, and null otherwise.
+    ///
+    IRInst* lowerInterfacesThatGenericsNeed(const DeclBinding* binding)
+    {
+        for (const DeclBinding* declaration = binding; declaration;
+             declaration = getBindingOfContainer(declaration))
+        {
+            if (declaration->content->contentClass != DeclContentClass::Generic)
+                continue;
+            for (const DeclBinding* parameter : declaration->content->parameterScope->bindings)
+            {
+                if (parameter->content->contentClass != DeclContentClass::WitnessParam)
+                    continue;
+                const Value* proposition = getFact(Analysis::Signature, parameter).value;
+                const Value* interface = getInterfaceOfConformanceProposition(proposition);
+                getInstOfTypeDeclaration(getBindingOfPath(interface));
+            }
+        }
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+        return nullptr;
+    }
+
     /// Start the IR generics that hold the instructions of the declaration of
     /// `binding`, and fill in `generics` with them: one generic for the declaration
     /// itself when it is generic, inside one for each generic declaration that it lies
@@ -522,13 +576,20 @@ private:
         const DeclContent* content,
         GenericEnvironment& environment)
     {
-        // `lowerDeclaration` lowers a generic declaration only when each generic
-        // parameter that it declares is a type. The parameter scope holds those
+        // `lowerDeclaration` lowers a generic declaration only when each of its
+        // declared parameters is a type parameter. The parameter scope holds those
         // parameters, and after them the witness parameter of each constraint. The
         // IR parameter of a witness parameter takes a witness table of the interface
         // that the constraint names, which the fact of `Signature` about the witness
-        // parameter states as a proposition. That proposition can name the type
-        // parameters before it, which `environment` holds by then.
+        // parameter states as a proposition.
+        //
+        // The type of a witness table names the interface alone, and we lower an
+        // interface only when it has no generic arguments: `void` stands for a
+        // generic interface at any arguments. The type of the IR parameter of a
+        // witness parameter therefore uses no other parameter of the generic, whatever
+        // the proposition mentions. That has to be thought through again when generic
+        // interfaces are lowered, because the generic arguments of an interface can
+        // mention a witness parameter that stands later in the scope.
         //
         builder.setInsertInto(generic);
         builder.setInsertInto(builder.emitBlock());
@@ -554,8 +615,9 @@ private:
 
     /// Get the instruction that a use of a declaration refers to, when `generics` holds
     /// the generics of the declaration and `innermostInst` is the instruction that
-    /// those generics hold, the type or the function itself: the outermost generic, or
-    /// `innermostInst` for a declaration without generics.
+    /// those generics hold, which is the type, the function or the witness table
+    /// itself: the outermost generic, or `innermostInst` for a declaration without
+    /// generics.
     ///
     static IRInst* getOutermostInst(const GenericsOfDeclaration& generics, IRInst* innermostInst)
     {
@@ -564,9 +626,9 @@ private:
         return generics.irGenerics[0];
     }
 
-    /// End the generics of `generics`: make `innermostInst`, the type or the function
-    /// of their declaration, the value of the innermost generic, and each generic the
-    /// value of the generic around it.
+    /// End the generics of `generics`: make `innermostInst`, the type, the function or
+    /// the witness table of their declaration, the value of the innermost generic, and
+    /// each generic the value of the generic around it.
     ///
     /// `typeOfDeclaration` is the value of the HIR that states the type of
     /// `innermostInst`: the function type of a callable, or the proposition of a
@@ -871,7 +933,7 @@ private:
         // The expression is also stated in terms of the generic parameters that the
         // callable can name, and the call gives each of them an argument. While we
         // lower the expression, the generic environment of the code therefore gives
-        // the IR type of its argument for each of those parameters.
+        // the instruction of its argument for each of those parameters.
         //
         const BodyNode* defaultValue = getFact(Analysis::Initializer, node->binding).node;
         SLANG_ASSERT(defaultValue);
@@ -879,11 +941,41 @@ private:
         const GenericEnvironment genericEnvironmentOfCode = code.genericEnvironment;
         code.tree = node->binding->tree;
         code.genericEnvironment =
-            getGenericEnvironmentAtReference(genericEnvironmentOfCode, calleeReference);
+            getGenericEnvironmentAtCallee(genericEnvironmentOfCode, calleeReference);
         IRInst* value = lowerExpr(code, defaultValue);
         code.tree = treeOfCode;
         code.genericEnvironment = genericEnvironmentOfCode;
         return value;
+    }
+
+    /// Get the generic environment that a call gives the callable that
+    /// `calleeReference` refers to: the table from each generic parameter that the
+    /// callable can name to the instruction of the argument that the call gives it.
+    /// `genericEnvironment` is the generic environment of the code that holds the call.
+    ///
+    GenericEnvironment getGenericEnvironmentAtCallee(
+        const GenericEnvironment& genericEnvironment,
+        const Value* calleeReference)
+    {
+        if (calleeReference->valueClass != ValueClass::DynamicMemberRef)
+            return getGenericEnvironmentAtReference(genericEnvironment, calleeReference);
+
+        // A requirement of an interface can name the generic parameters of the
+        // interface and its conforming type. A call that reaches the requirement
+        // through a witness gives them the arguments that the proposition of the
+        // witness states: the generic arguments of its interface, and its conforming
+        // type. The witness is a witness parameter, whose proposition is stated in
+        // terms of the generic parameters that the code around the call can name.
+        //
+        const DeclBinding* witnessParam = getBindingOfPath(getBaseOfPath(calleeReference));
+        SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
+        const Value* proposition = getFact(Analysis::Signature, witnessParam).value;
+        const Value* interface = getInterfaceOfConformanceProposition(proposition);
+        GenericEnvironment result = getGenericEnvironmentAtReference(genericEnvironment, interface);
+        result.add(
+            getConformingTypeParamOfInterface(getContentOfPath(interface)),
+            lowerType(genericEnvironment, getConformingTypeOfConformanceProposition(proposition)));
+        return result;
     }
 
     /// Get the generic environment that the generic arguments of the path `reference`
@@ -999,10 +1091,15 @@ private:
     /// requirement that we lower, and return the instruction that a use of the
     /// interface refers to.
     ///
+    /// For a generic interface, which we do not lower yet, the function reports the
+    /// interface and returns `void`, which stands for the interface at any generic
+    /// arguments.
+    ///
     IRInst* createInterface(const DeclBinding* binding)
     {
-        // We build no IR generic around an interface type yet, so we report an
-        // interface that can name a generic parameter, and `void` stands for it.
+        // We build no IR generic around an interface type yet. An interface lies in
+        // a module alone, so only an interface that is generic itself can name a
+        // generic parameter.
         //
         if (canNameGenericParams(binding))
         {
@@ -1012,16 +1109,27 @@ private:
             return standIn;
         }
 
+        // The checker reports each conformance to an interface that states bases, and
+        // each constraint that names one, so nothing that we lower uses the
+        // requirements that such an interface has through its bases. We report the
+        // bases, and lower the interface with the requirements that it declares.
+        //
+        auto declaration = as<CSTInterfaceDeclaration>(binding->syntaxNode);
+        SLANG_ASSERT(declaration);
+        if (declaration->bases)
+            reportNotSupported("the bases of an interface", getRangeToReport(binding));
+
         // A requirement has a key, which names it wherever code reaches it through a
         // witness, and an entry of the interface type, which gives the key the type
-        // of the requirement. We lower a requirement that is a function without
-        // generic parameters, and report each other requirement.
+        // of the requirement. We lower each requirement that the checker judges,
+        // which is a function without generic parameters, and report each other
+        // requirement.
         //
         const DeclContent* content = getLeafContent(binding);
         List<const DeclBinding*> functions;
         for (const DeclBinding* requirement : getRequirementsOfInterface(content))
         {
-            if (requirement->content->contentClass == DeclContentClass::Func)
+            if (doesCheckerJudgeRequirement(requirement))
                 functions.add(requirement);
             else
                 reportUnsupportedDeclaration(requirement);
@@ -1039,7 +1147,7 @@ private:
         m_instsOfDeclarations.add(binding, interfaceType);
 
         // The type of a requirement is stated in terms of the conforming type of the
-        // interface, which is the type `ThisType` of the interface type in the IR.
+        // interface, which is the type `this_type` of the interface type in the IR.
         //
         GenericEnvironment environment;
         environment.add(
@@ -1054,7 +1162,9 @@ private:
                 Slang::UInt(i),
                 m_builder.createInterfaceRequirementEntry(key, lowerType(environment, funcType)));
 
-            // The IR marks the key of a requirement that is called on no instance.
+            // The passes of the IR tell a requirement that is called on no instance
+            // from one that takes an instance by a decoration on its key, which we
+            // add here.
             //
             if (getInstanceSourceOfCallable(requirement) == InstanceSource::None)
                 m_builder.addStaticRequirementDecoration(key);
@@ -1080,10 +1190,12 @@ private:
     ///
     IRInst* getKeyOfRequirement(const DeclBinding* binding)
     {
-        // The key stands in the module, like the key of a field. We create it for the
-        // first use of the requirement, which can come before the interface type, and
-        // which is the only use of a requirement of an interface that we report
-        // whole.
+        // The key stands in the module, like the key of a field. We create it when
+        // something first asks for it, and not with the interface type, for two
+        // reasons. A witness table or a call can ask for the key while the interface
+        // type is still getting its entries. A generic interface, which we report
+        // whole, gets no interface type at all, and the witness tables and the calls
+        // that name its requirements still need their keys.
         //
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
@@ -1103,12 +1215,41 @@ private:
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
 
+        // The witness table names the interface and the struct of the conformance.
+        // Lowering either can lower a type that takes this conformance as the witness
+        // of a constraint, which creates the table. We therefore lower both, and what
+        // the generics of the conformance need, before we create anything.
+        //
+        const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
+        const DeclBinding* interfaceBinding =
+            getBindingOfPath(getInterfaceOfConformanceProposition(proposition));
+        getInstOfTypeDeclaration(interfaceBinding);
+        getInstOfTypeDeclaration(getBindingOfContainer(binding));
+        if (IRInst* created = lowerInterfacesThatGenericsNeed(binding))
+            return created;
+
+        // `void` stands for an interface that we do not lower, and a witness table of
+        // `void` would be the one table of every such interface that the struct
+        // conforms to. A conformance to such an interface therefore gets no witness
+        // table: a poison value of the type of a witness table stands for its witness
+        // at any generic arguments. The report of the interface says all that there
+        // is to say, so the conformance joins the reported declarations without a
+        // report of its own.
+        //
+        if (m_reportedDeclarations.contains(interfaceBinding))
+        {
+            m_reportedDeclarations.add(binding);
+            IRInst* standIn =
+                m_builder.getPoison(m_builder.getWitnessTableType(m_builder.getVoidType()));
+            m_instsOfDeclarations.add(binding, standIn);
+            return standIn;
+        }
+
         // The proposition of the conformance names the interface and the conforming
         // type, in terms of the generic parameters that the struct can name. A
         // conformance of a generic struct is a witness table at each choice of generic
         // arguments, so it lies in the same IR generics as a member of the struct.
         //
-        const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
         GenericsOfDeclaration generics;
         beginGenerics(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
@@ -1125,6 +1266,18 @@ private:
         //
         IRInst* instOfConformance = getOutermostInst(generics, witnessTable);
         m_instsOfDeclarations.add(binding, instOfConformance);
+
+        // The IR holds one witness table for an interface type and a conforming type.
+        // Two conformances of one struct that state the same proposition therefore
+        // share a table, which the checker does not report yet, and the members that
+        // satisfy the requirements are the same for both. The first of them to arrive
+        // here gives the table its entries.
+        //
+        if (!m_witnessTablesWithEntries.add(witnessTable))
+        {
+            endGenerics(generics, witnessTable, proposition);
+            return instOfConformance;
+        }
 
         // The table has an entry for each requirement of the interface: the key of
         // the requirement, and the function of the member that satisfies it, which
@@ -1163,6 +1316,8 @@ private:
     {
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
+        if (IRInst* created = lowerInterfacesThatGenericsNeed(binding))
+            return created;
 
         GenericsOfDeclaration generics;
         beginGenerics(binding, generics);
@@ -1356,8 +1511,8 @@ private:
     //
 
     /// Get the IR type of `type`, in code with the generic environment
-    /// `genericEnvironment`. `type` is a type, or the proposition that a witness
-    /// proves.
+    /// `genericEnvironment`. `type` is one of three kinds of value: a type, a
+    /// reference to an interface, or the proposition that a witness proves.
     ///
     IRType* lowerType(const GenericEnvironment& genericEnvironment, const Value* type)
     {
@@ -1410,9 +1565,9 @@ private:
         case ValueClass::SpecializedValue:
             return lowerTypeOfPath(genericEnvironment, type);
 
-        // A conformance proposition is what a witness has in the place of a type. A
-        // witness is a witness table of the interface of the proposition in the IR,
-        // whatever the conforming type is.
+        // A conformance proposition is the classifier of a witness. A witness is a
+        // witness table of the interface of the proposition in the IR, whatever the
+        // conforming type is.
         //
         case ValueClass::ConformanceProposition:
             return m_builder.getWitnessTableType(
@@ -1438,9 +1593,9 @@ private:
             contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
 
-        // Any other type is what a declaration declares, at the generic arguments of
-        // the path. `getInstOfTypeDeclaration` gives the stand-in for a declaration
-        // that we cannot lower.
+        // Any other path refers to the type or to the interface that a declaration
+        // declares, at the generic arguments of the path. `getInstOfTypeDeclaration`
+        // gives the stand-in for a declaration that we cannot lower.
         //
         IRInst* outermostInst = getInstOfTypeDeclaration(binding);
         return static_cast<IRType*>(specializeForReference(
@@ -2806,18 +2961,28 @@ private:
     /// - The witness table of a conformance
     /// - The global variable or the constant of a variable
     ///
-    /// For a type, a callable or a conformance that is generic, or that lies in a
-    /// generic declaration, the instruction is the outermost of the IR generics that
-    /// hold the type, the function or the witness table.
+    /// For a struct, an enum, a callable or a conformance that is generic, or that
+    /// lies in a generic declaration, the instruction is the outermost of the IR
+    /// generics that hold the type, the function or the witness table.
+    ///
+    /// For a declaration of `m_reportedDeclarations`, the instruction is a stand-in
+    /// that is no generic: `void` for a type or an interface, and a poison value for
+    /// a conformance.
     ///
     Dictionary<const DeclBinding*, IRInst*> m_instsOfDeclarations;
+
+    /// The witness tables that a conformance has given their entries.
+    ///
+    Slang::HashSet<IRInst*> m_witnessTablesWithEntries;
 
     /// The callables that have a body, in the order in which they got their IR
     /// function. `lowerQueuedBodies` lowers the body of each in that order.
     ///
     List<QueuedCallable> m_queuedCallables;
 
-    /// The declarations that `reportUnsupportedDeclaration` has reported.
+    /// The declarations that have a stand-in for their instruction: each declaration
+    /// that `reportUnsupportedDeclaration` has reported, and each conformance to an
+    /// interface among them, which the report of the interface covers.
     ///
     Slang::HashSet<const DeclBinding*> m_reportedDeclarations;
 };

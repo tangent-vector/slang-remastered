@@ -327,11 +327,14 @@ SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
     SLANG_CHECK(moduleWithoutName.moduleBinding->nameToken == kNoToken);
 }
 
-// The test `collectionCreatesScopesOfTypes` checks the member scope of a struct, of an
-// interface, of an enum and of an extension, the conformances that the bases of a
-// struct give its member scope, the parameter scope that holds the conforming type of
-// an interface, the two forms of the body of an enum declaration, and that a type
-// alias has no scope.
+// The test `collectionCreatesScopesOfTypes` checks the scopes of the declarations of
+// types:
+//
+// - The member scope of a struct, of an interface, of an enum and of an extension
+// - The conformances that the bases of a struct give its member scope
+// - The parameter scope that holds the conforming type of an interface
+// - The two forms of the body of an enum declaration
+// - That a type alias has no scope
 //
 SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
 {

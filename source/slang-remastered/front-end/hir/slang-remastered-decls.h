@@ -211,8 +211,10 @@ struct Scope
     const DeclContent* owner = nullptr;
 
     /// The bindings of the scope, in the order in which their declarations stand in the
-    /// source text. The bindings of the member scope of a module are in the order of
-    /// the source units of the module.
+    /// source text, with two exceptions. The bindings of the member scope of a module
+    /// are in the order of the source units of the module. The witness parameters of
+    /// the parameter scope of a generic content stand after its declared parameters,
+    /// in the order of the type parameters that state their constraints.
     ///
     ConstArrayView<const DeclBinding*> bindings;
 
@@ -253,9 +255,18 @@ struct DeclBinding
 
     /// The node of the syntax tree that the declaration came from.
     ///
-    /// The binding of a module came from the module declaration of the first source
-    /// unit that has one, and from the root of the first source unit when no source
-    /// unit has one.
+    /// Four kinds of binding came from a node that is not the node of a declaration
+    /// of their own:
+    ///
+    /// - The binding of a module came from the module declaration of the first
+    ///   source unit that has one, and from the root of the first source unit when no
+    ///   source unit has one.
+    /// - The binding of a conformance came from the term of its base.
+    /// - The binding of a witness parameter came from the clause in which a type
+    ///   parameter states its constraint.
+    /// - The binding of the conforming type of an interface came from the body of the
+    ///   `interface` declaration, because the source text does not write the
+    ///   conforming type.
     ///
     const CSTNode* syntaxNode = nullptr;
 
@@ -288,8 +299,9 @@ struct DeclContent
     const DeclContent* innerContent = nullptr;
 
     /// The parameter scope of the content, which holds the generic parameters of a
-    /// generic content and the parameters of a callable or of a subscript. It is null
-    /// when the class of the content has no parameter scope.
+    /// generic content, the parameters of a callable or of a subscript, and the
+    /// conforming type of an interface. It is null when the class of the content has
+    /// no parameter scope.
     ///
     const Scope* parameterScope = nullptr;
 

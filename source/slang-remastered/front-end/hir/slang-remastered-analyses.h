@@ -48,7 +48,8 @@ struct AnalysisKey
 /// The fact of `Signature`, of `ConformanceTarget` or of `Satisfaction` is a value.
 /// The fact of `Initializer` or of `Body` is a body node, or nothing when the
 /// declaration has no initial value or no body. The fact of `Body` is also nothing
-/// when the checker has reported that it does not check the body.
+/// when the checker does not check the body, for one of the reasons that `hir.md`
+/// lists.
 ///
 struct AnalysisResult
 {
@@ -82,8 +83,10 @@ enum class AnalysisEntryState : uint8_t
 /// The tables of the analysis results of one compile: one entry for each fact that
 /// something has asked for.
 ///
-/// Each analysis has a table of its own, in which the binding of a declaration finds
-/// the entry of a fact, and an `AnalysisKey` names an entry by both.
+/// Each analysis has a table of its own, in which what a fact is about finds the entry
+/// of the fact: the binding of a declaration, and for `Satisfaction` also the binding
+/// of a requirement. An `AnalysisKey` names an entry by the analysis and those
+/// bindings.
 ///
 class AnalysisTables
 {
@@ -155,7 +158,10 @@ void appendKeysOfFacts(
 ///   has a parameter of the mode `in` for the instance when the callable is called on
 ///   one. The function does not check the type of that parameter, because only the
 ///   checker computes the type of the instances of a declaration.
-/// - The fact of `Signature` about any other declaration is a type or the error value.
+/// - The fact of `Signature` about a witness parameter is a conformance proposition
+///   or the error value.
+/// - The fact of `Signature` about any other declaration is a type that is no
+///   proposition, or the error value.
 /// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a
 ///   block statement or nothing. A body node that is a fact has the parts that
 ///   `verifyBodyNode` checks.

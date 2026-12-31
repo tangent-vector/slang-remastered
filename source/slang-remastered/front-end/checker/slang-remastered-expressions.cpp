@@ -29,14 +29,19 @@
 // `checkTerm` and `settleTermAsValue` make explicit as a `Read` node.
 //
 // A call chooses among the functions that its callee term names, each of which is a
-// *candidate*:
+// *candidate*. For a value `a` whose type is a generic type parameter, the callee term
+// `a.m` names the functions with the name `m` that the interface of the constraint of
+// the type parameter requires, each as a reference through the witness parameter of
+// the constraint.
 //
 // - A candidate is *applicable* when each argument that the call states can be passed
 //   to a parameter of the candidate, and the call can leave out the argument of every
 //   other parameter of the candidate, which a parameter with a default value allows.
 //   A generic function whose generic arguments the callee term does not state is
 //   applicable at the generic arguments that `inferGenericArguments` infers from the
-//   arguments of the call, when it is applicable at those.
+//   arguments of the call, when it is applicable at those and each of its constraints
+//   holds for them. The callee of such a candidate states a witness for each
+//   constraint, which `specializeGenericAtTypes` finds.
 // - When exactly one candidate is applicable, the call calls it.
 // - Among several applicable candidates, one is *better* than another when it is less
 //   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
@@ -361,28 +366,42 @@ bool isEveryBindingFunction(ConstArrayView<const DeclBinding*> bindings)
     return true;
 }
 
-/// Is each declaration of `bindings` a function without generic parameters?
+/// Does the checker judge each requirement of `requirements`, which must be
+/// requirements of an interface?
 ///
-bool isEveryBindingNonGenericFunction(ConstArrayView<const DeclBinding*> bindings)
+bool doesCheckerJudgeEveryRequirement(ConstArrayView<const DeclBinding*> requirements)
 {
-    for (const DeclBinding* binding : bindings)
+    for (const DeclBinding* requirement : requirements)
     {
-        if (!isNonGenericFunction(binding))
+        if (!doesCheckerJudgeRequirement(requirement))
             return false;
     }
     return true;
 }
 
-/// Does `result` hold a declaration that is a requirement of an interface?
+/// Note in `ioObstacle` what `judgment` says has kept the checker from comparing two
+/// candidates, when it says so. `judgment` is the judgment of one of the candidates at
+/// the parameter types of the other.
 ///
-bool doesLookupResultHoldRequirement(const LookupResult& result)
+void noteObstacleToComparison(const JudgmentOfCandidate& judgment, ObstacleToComparison& ioObstacle)
 {
-    for (const LookupItem& item : result.items)
+    switch (judgment.kind)
     {
-        if (isRequirementOfInterface(item.binding))
-            return true;
+    case JudgmentOfCandidate::Kind::BlockedByError:
+        ioObstacle.isBlockedByError = true;
+        break;
+
+    // One report names what the checker lacks, so the first such judgment gives the
+    // report its subject.
+    //
+    case JudgmentOfCandidate::Kind::NotSupported:
+        if (!ioObstacle.unsupportedConstruct)
+            ioObstacle.unsupportedConstruct = judgment.unsupportedConstruct;
+        break;
+
+    default:
+        break;
     }
-    return false;
 }
 
 /// Is each function of `functions` called on an instance?
@@ -663,16 +682,12 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     //
     const LookupResult result = lookUpName(context.scope, name);
 
-    // A name inside an interface can find a requirement of the interface. What a
-    // requirement is depends on the type that conforms to the interface, and code of
-    // the interface has no witness for that type yet.
+    // A name inside an interface can find a requirement of the interface, as the name
+    // of a function of the interface does in the default value of a parameter.
     //
     if (doesLookupResultHoldRequirement(result))
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a use of a member of an interface by its name inside the interface",
-            range);
+        reportRequirementNamedInsideInterface(context, range);
         return makeErrorTerm(term);
     }
 
@@ -716,8 +731,9 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
 /// prepared term of `term` without its generic arguments.
 ///
 /// Returns the prepared term of what `prepared` names at the generic arguments, or an
-/// error term, after a report, when `prepared` names no generic declaration that takes
-/// the arguments.
+/// error term when there is no such term. The function reports a term that names
+/// neither a static value nor an overload set, and `specializeStaticValue` and
+/// `specializeOverloadSet` say when each of them reports.
 ///
 PreparedTerm Checker::applyGenericArguments(
     const CheckContext& context,
@@ -754,12 +770,22 @@ PreparedTerm Checker::applyGenericArguments(
 }
 
 /// Get the overload set that `term` names: the functions of `overloadSet` that take the
-/// generic arguments of `clause`, each at those arguments.
+/// generic arguments of `clause` and whose constraints hold for them, each at those
+/// arguments.
 ///
-/// Returns an error term, after a report, when no function of the set takes the
-/// number of the arguments, or when the checker does not take the arguments for a
-/// function of the set that takes their number. Returns an error term without a
-/// report when an argument has an error, which a diagnostic has reported.
+/// Returns an error term, after a report, in the following cases:
+///
+/// - No function of the set takes the number of the arguments.
+/// - The checker does not take the arguments for a function of the set that takes
+///   their number.
+/// - Each function that takes the arguments has a constraint that does not hold for
+///   them.
+/// - The checker cannot tell whether a constraint of a function holds, because a
+///   statement of conformance that it does not read yet could say that it does.
+///
+/// Returns an error term without a report when a diagnostic has reported what keeps
+/// the function from building the set: an argument has an error, or an error keeps the
+/// checker from telling whether a constraint of a function holds.
 ///
 PreparedTerm Checker::specializeOverloadSet(
     const CheckContext& context,
@@ -824,41 +850,41 @@ PreparedTerm Checker::specializeOverloadSet(
         return makeErrorTerm(term);
 
     // A function whose constraint does not hold for the arguments is no candidate of
-    // the term. An error that keeps us from telling whether a constraint holds has
-    // been reported, and the function that it concerns could be the one that the
-    // language chooses, so we refuse the term without another report.
+    // the term. A function of which we cannot tell whether its constraints hold could
+    // be the one that the language chooses, so we refuse the term. An error that keeps
+    // us from telling has been reported, and the term then gets no report of its own.
     //
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
     UnmetConstraint firstUnmetConstraint;
     for (const Value* candidate : candidatesThatFit)
     {
-        const Value* candidateAtArguments = nullptr;
-        UnmetConstraint unmetConstraint;
-        const OutcomeOfSpecialization outcome = specializeGenericAtTypes(
+        const SpecializationOfGeneric specialization = specializeGenericAtTypes(
             context,
             candidate,
-            makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
-            candidateAtArguments,
-            unmetConstraint);
-        switch (outcome)
+            makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+        switch (specialization.kind)
         {
-        case OutcomeOfSpecialization::Specialized:
-            specialized.candidates.add(candidateAtArguments);
+        case SpecializationOfGeneric::Kind::Specialized:
+            specialized.candidates.add(specialization.reference);
             break;
 
-        case OutcomeOfSpecialization::LacksWitness:
+        case SpecializationOfGeneric::Kind::LacksWitness:
             if (!firstUnmetConstraint.witnessParam)
-                firstUnmetConstraint = unmetConstraint;
+                firstUnmetConstraint = specialization.unmetConstraint;
             break;
 
-        case OutcomeOfSpecialization::BlockedByError:
+        case SpecializationOfGeneric::Kind::BlockedByError:
+            return makeErrorTerm(term);
+
+        case SpecializationOfGeneric::Kind::NotSupported:
+            diagnoseNotSupportedYet(context, specialization.unsupportedConstruct, range);
             return makeErrorTerm(term);
         }
     }
 
-    // With no candidate left, we report the constraint of the first function that
-    // the arguments do not meet, which stands for those of the other functions.
+    // With no candidate left, we report the unmet constraint of the first function,
+    // which stands for those of the other functions.
     //
     if (specialized.candidates.getCount() == 0)
     {
@@ -869,8 +895,8 @@ PreparedTerm Checker::specializeOverloadSet(
 }
 
 /// Prepare `term` as a use of the declaration of `binding`, which the term names.
-/// `container` is the reference to the module or to the type through which the term
-/// reaches the declaration, and is null when the name of the term found the
+/// `container` is the reference through which the term reaches the declaration, as
+/// `getReferenceToMember` takes it, and is null when the name of the term found the
 /// declaration.
 ///
 PreparedTerm Checker::prepareReferenceToBinding(
@@ -1263,7 +1289,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     //
     const Value* container = typeOrModule;
     ConstArrayView<const DeclBinding*> members;
-    const Value* witness = findWitnessOfConstrainedType(context, typeOrModule);
+    const Value* witness = findWitnessOfTypeParameter(context, typeOrModule);
     if (witness)
     {
         const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
@@ -1299,23 +1325,20 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
         return makeErrorTerm(term);
     }
 
-    // A member of an interface is a requirement, and what a requirement is depends
-    // on the type that conforms to the interface, which a term that names the
-    // interface does not state.
+    // A member of an interface is a requirement, which a term cannot name through
+    // the interface.
     //
     if (isReferenceToInterface(typeOrModule))
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a member of an interface without a type that conforms to the interface",
-            range);
+        reportMemberOfInterfaceWithoutWitness(context, range);
         return makeErrorTerm(term);
     }
 
-    // Of the requirements that a term reaches through a witness, we handle a
-    // function without generic parameters, and no other kind of requirement yet.
+    // Of the requirements that a term reaches through a witness, we handle those
+    // that the checker judges: a function without generic parameters, and no other
+    // kind of requirement yet.
     //
-    if (witness && !isEveryBindingNonGenericFunction(members))
+    if (witness && !doesCheckerJudgeEveryRequirement(members))
     {
         diagnoseNotSupportedYet(
             context,
@@ -1940,12 +1963,12 @@ bool Checker::canPass(
 /// - A pending call that holds the callees of the candidates that are left, when
 ///   several are
 /// - An error term, after a report, when no candidate is applicable, or when the
-///   checker cannot tell whether a candidate is applicable because it lacks an
-///   inference
+///   checker lacks what it needs in order to tell whether a candidate is applicable,
+///   or which of several applicable candidates is better
 /// - An error term without a report, when a diagnostic has already reported what keeps
 ///   the call from having a callee: an error that keeps the checker from telling
-///   whether a candidate is applicable, or an argument with an error where several
-///   candidates are applicable
+///   whether a candidate is applicable or which of several applicable candidates is
+///   better, or an argument with an error where several candidates are applicable
 ///
 PreparedTerm Checker::resolveCall(
     const CheckContext& context,
@@ -2041,15 +2064,30 @@ PreparedTerm Checker::resolveCall(
     // wait for the type that is expected of the call.
     //
     List<const Value*> calleesOfBestCandidates;
+    ObstacleToComparison obstacle;
     appendCalleesOfBestCandidates(
         context,
         applicableCandidates,
         arguments.getCount(),
-        calleesOfBestCandidates);
+        calleesOfBestCandidates,
+        obstacle);
     if (calleesOfBestCandidates.getCount() == 1)
     {
         const Value* callee = calleesOfBestCandidates[0];
         return buildCall(context, term, callee, arguments, instance, tryTerm);
+    }
+
+    // When we could not compare two of the candidates, one of the several that are
+    // left could be one that another is better than, so the call has no callee that
+    // we can name. An error that kept us from comparing them has been reported, and
+    // the call then gets no report of its own.
+    //
+    if (obstacle.isBlockedByError)
+        return makeErrorTerm(term);
+    if (obstacle.unsupportedConstruct)
+    {
+        diagnoseNotSupportedYet(context, obstacle.unsupportedConstruct, range);
+        return makeErrorTerm(term);
     }
 
     PreparedTerm pending;
@@ -2086,7 +2124,10 @@ JudgmentOfCandidate Checker::judgeCandidate(
 
     // A candidate is applicable when it declares a parameter for each argument of the
     // call, the call can leave out the argument of each parameter that the candidate
-    // declares after those, and each argument can be passed to its parameter.
+    // declares after those, and each argument can be passed to its parameter. A
+    // generic function whose generic arguments the callee term does not state is
+    // applicable only when, in addition, each of its constraints holds for the types
+    // that the arguments of the call imply for its declared parameters.
     //
     JudgmentOfCandidate judgment;
     judgment.kind = JudgmentOfCandidate::Kind::NotApplicable;
@@ -2098,13 +2139,15 @@ JudgmentOfCandidate Checker::judgeCandidate(
 
     // The types of the parameters of a generic function depend on its generic
     // arguments. The callee of a generic function whose generic arguments the callee
-    // term does not state is the function at the generic arguments that the arguments
-    // of the call imply, when they imply some.
+    // term does not state is the function at the types that the arguments of the call
+    // imply for its declared parameters, when they imply some, and at the witness of
+    // each of its constraints for those types.
     //
     const Value* callee = candidate;
     if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
     {
-        switch (inferGenericArguments(context, candidate, arguments, callee))
+        List<const Value*> inferredTypes;
+        switch (inferGenericArguments(context, candidate, arguments, inferredTypes))
         {
         case OutcomeOfInference::Inferred:
             break;
@@ -2129,6 +2172,29 @@ JudgmentOfCandidate Checker::judgeCandidate(
                 "a call that leaves a generic parameter to its default value";
             return judgment;
         }
+
+        const SpecializationOfGeneric specialization = specializeGenericAtTypes(
+            context,
+            candidate,
+            makeConstArrayView(inferredTypes.getBuffer(), inferredTypes.getCount()));
+        switch (specialization.kind)
+        {
+        case SpecializationOfGeneric::Kind::Specialized:
+            callee = specialization.reference;
+            break;
+
+        case SpecializationOfGeneric::Kind::LacksWitness:
+            return judgment;
+
+        case SpecializationOfGeneric::Kind::BlockedByError:
+            judgment.kind = JudgmentOfCandidate::Kind::BlockedByError;
+            return judgment;
+
+        case SpecializationOfGeneric::Kind::NotSupported:
+            judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
+            judgment.unsupportedConstruct = specialization.unsupportedConstruct;
+            return judgment;
+        }
     }
 
     const Value* funcType = getTypeOfReference(context, callee);
@@ -2148,8 +2214,8 @@ JudgmentOfCandidate Checker::judgeCandidate(
     return judgment;
 }
 
-/// Would `candidate` be applicable to a call whose arguments have the types of the
-/// first `parameterCount` parameters of `other`?
+/// Judge whether `candidate` would be applicable to a call whose arguments have the
+/// types of the first `parameterCount` parameters of `other`.
 ///
 /// `candidate` and `other` must be candidates of one call with `parameterCount`
 /// arguments that are both applicable to that call, and the function type of neither
@@ -2161,7 +2227,10 @@ JudgmentOfCandidate Checker::judgeCandidate(
 /// reference does not state is a type of its own there, which is the same type as no
 /// other.
 ///
-bool Checker::isApplicableToParameterTypesOf(
+/// The judgment is of the kind `BlockedByError` or `NotSupported` only when the
+/// checker cannot tell whether a constraint of `candidate` holds for those types.
+///
+JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const CheckContext& context,
     const Value* candidate,
     const Value* other,
@@ -2189,21 +2258,20 @@ bool Checker::isApplicableToParameterTypesOf(
         argumentsOfParameterTypes.add(argument);
     }
 
-    // We can always tell whether `candidate` is applicable to these arguments:
+    // Only a constraint of `candidate` can keep us from telling whether `candidate`
+    // is applicable to these arguments:
     //
-    // - No argument and no parameter type has an error, so no error blocks the
-    //   judgment.
+    // - No argument and no parameter type has an error.
     // - `candidate` is applicable to the call, so it is a function whose generic
-    //   arguments the checker infers, and each of its generic parameters stands in
+    //   arguments the checker infers, and each of its declared parameters stands in
     //   the type of one of its first `parameterCount` parameters. Each argument here
-    //   has a type of its own, so a match of every argument gives every generic
+    //   has a type of its own, so a match of every argument gives every declared
     //   parameter a type, and none is left to a default value.
+    // - Whether a constraint of `candidate` holds for those types can stay open: a
+    //   struct among them can have a base with an error, and a statement of
+    //   conformance that the checker does not read can be about one of them.
     //
-    const JudgmentOfCandidate judgment =
-        judgeCandidate(context, candidate, argumentsOfParameterTypes);
-    const bool isApplicable = judgment.kind == JudgmentOfCandidate::Kind::Applicable;
-    SLANG_ASSERT(isApplicable || judgment.kind == JudgmentOfCandidate::Kind::NotApplicable);
-    return isApplicable;
+    return judgeCandidate(context, candidate, argumentsOfParameterTypes);
 }
 
 /// Is `first` a better candidate than `second` for a call with `argumentCount`
@@ -2215,13 +2283,21 @@ bool Checker::isApplicableToParameterTypesOf(
 /// applicable to arguments of the types of the parameters of the other.
 /// `f(a: Int)` is better than `f<T>(a: T)`, because `f<T>` is applicable to an
 /// argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of
-/// the type `T`, which is a type of its own in the comparison.
+/// the type `T`, which is a type of its own in the comparison. A constraint makes a
+/// candidate less general in the same way: `f<T : I>(a: T)` is better than
+/// `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to
+/// an argument of the type `U`.
+///
+/// The function answers `false` when the checker cannot tell whether one of the two
+/// candidates is applicable to the parameter types of the other, and it then notes in
+/// `ioObstacle` what kept the checker from telling.
 ///
 bool Checker::isBetterCandidate(
     const CheckContext& context,
     const Value* first,
     const Value* second,
-    Index argumentCount)
+    Index argumentCount,
+    ObstacleToComparison& ioObstacle)
 {
     // An argument whose type has an error can be passed to every parameter, and a
     // parameter whose type has an error takes every argument, so a comparison with a
@@ -2235,21 +2311,36 @@ bool Checker::isBetterCandidate(
     if (doesTypeHaveError(getTypeOfReference(context, second)))
         return false;
 
-    if (!isApplicableToParameterTypesOf(context, second, first, argumentCount))
+    const JudgmentOfCandidate judgmentOfSecond =
+        judgeCandidateAtParameterTypesOf(context, second, first, argumentCount);
+    if (judgmentOfSecond.kind != JudgmentOfCandidate::Kind::Applicable)
+    {
+        noteObstacleToComparison(judgmentOfSecond, ioObstacle);
         return false;
-    return !isApplicableToParameterTypesOf(context, first, second, argumentCount);
+    }
+    const JudgmentOfCandidate judgmentOfFirst =
+        judgeCandidateAtParameterTypesOf(context, first, second, argumentCount);
+    noteObstacleToComparison(judgmentOfFirst, ioObstacle);
+    return judgmentOfFirst.kind == JudgmentOfCandidate::Kind::NotApplicable;
 }
 
 /// Append to `outCallees` the callee of each candidate of `applicableCandidates` that
 /// no other of those candidates is better than, for a call with `argumentCount`
 /// arguments. The function appends at least one callee when there is a candidate.
 ///
+/// The function sets `outObstacle` to what has kept it from comparing two of the
+/// candidates, when something has. A candidate whose callee it then appends could be
+/// one that another candidate is better than, unless it appends one callee only.
+///
 void Checker::appendCalleesOfBestCandidates(
     const CheckContext& context,
     const List<ApplicableCandidate>& applicableCandidates,
     Index argumentCount,
-    List<const Value*>& outCallees)
+    List<const Value*>& outCallees,
+    ObstacleToComparison& outObstacle)
 {
+    outObstacle = ObstacleToComparison();
+
     // We compare the candidates as the callee term names them, and not their
     // callees: the callee of `f<T>(a: T)` for the argument `1` is `f<Int>`, whose
     // parameter has the same type as that of `f(a: Int)`.
@@ -2260,7 +2351,13 @@ void Checker::appendCalleesOfBestCandidates(
         bool isAnotherBetter = false;
         for (const ApplicableCandidate& other : applicableCandidates)
         {
-            if (isBetterCandidate(context, other.candidate, applicable.candidate, argumentCount))
+            const bool isOtherBetter = isBetterCandidate(
+                context,
+                other.candidate,
+                applicable.candidate,
+                argumentCount,
+                outObstacle);
+            if (isOtherBetter)
             {
                 isAnotherBetter = true;
                 break;
@@ -2271,14 +2368,25 @@ void Checker::appendCalleesOfBestCandidates(
     }
 
     // Some candidate has no better one, because "better" has no cycle. A candidate is
-    // applicable to the parameter types of another exactly when the types that it
-    // declares for its parameters match those types, with one type for each of its
-    // generic parameters. A match with types that themselves match a third list of
-    // types is a match with that third list, so the relation "is applicable to the
-    // parameter types of" is transitive, and "better" is the part of it that does not
-    // hold in both directions, which then has no cycle. The argument rests on a
-    // parameter taking only an argument of exactly its own type, and it has to be
-    // made again once the checker handles a conversion between types or a constraint.
+    // applicable to the parameter types of another exactly when two things hold. The
+    // types that it declares for its parameters match those types, with one type for
+    // each of its declared parameters. Each of its constraints has a witness at the
+    // types of the match, where a type parameter of the other candidate has the
+    // witness parameters of that candidate as its witnesses.
+    //
+    // The relation "is applicable to the parameter types of" is transitive. A match
+    // with types that themselves match a third list of types is a match with that
+    // third list. A witness that the first match found is found again at the types of
+    // the third list: a witness parameter of the second candidate has a witness
+    // there, because the second candidate is applicable to those types, and a
+    // conformance of a struct states the same proposition at any generic arguments,
+    // which the search compares by identity. "Better" is the part of the relation
+    // that does not hold in both directions, which then has no cycle. A comparison
+    // that we cannot make drops no candidate, so it adds no cycle.
+    //
+    // The argument rests on a parameter taking only an argument of exactly its own
+    // type, and it has to be made again once the checker handles a conversion between
+    // types.
     //
     const bool hasAppendedCallee = outCallees.getCount() != countBefore;
     SLANG_ASSERT(hasAppendedCallee || applicableCandidates.getCount() == 0);

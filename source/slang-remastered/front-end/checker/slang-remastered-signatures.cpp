@@ -5,7 +5,8 @@
 // # The Analysis `Signature`
 //
 // This file implements the analysis that computes the type of what a declaration
-// declares. What the type is depends on the kind of the declaration:
+// declares, and the proposition of a witness parameter. What the fact is depends on
+// the kind of the declaration:
 //
 // - For a variable, it is the type that the declaration writes after its name, or the
 //   type of its initial value when the declaration writes none.
@@ -18,6 +19,8 @@
 // - For an enum case, it is the type of the `enum` declaration that holds the case.
 // - For a subscript, it is the type of the elements, which the declaration writes as
 //   its result type.
+// - For a witness parameter, it is no type: it is the proposition that the constraint
+//   of the parameter states, which `slang-remastered-conformances.cpp` computes.
 //
 // In each case the analysis checks the type terms of the declaration, and the names in
 // those terms are looked up from the scope around the declaration, so that a generic
@@ -360,10 +363,10 @@ const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     case DeclContentClass::Struct:
         return getSelfReference(context, owner->binding);
 
-    // A function of an interface works on an instance of the type that conforms to
-    // the interface, which is the parameter of the interface. We do not support a
-    // constructor of an interface yet: it would be a requirement that a type that
-    // conforms can be created from the parameters of the constructor.
+    // A function of an interface works on an instance of the conforming type of the
+    // interface. We do not support a constructor of an interface yet: it would be a
+    // requirement that an instance of a conforming type can be created from arguments
+    // for the parameters of the constructor.
     //
     case DeclContentClass::Interface:
         if (getInstanceSourceOfCallable(binding) == InstanceSource::Result)

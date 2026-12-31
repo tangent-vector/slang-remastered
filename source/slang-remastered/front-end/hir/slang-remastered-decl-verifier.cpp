@@ -1,6 +1,8 @@
 // slang-remastered-decl-verifier.cpp
 #include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
 
+#include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
+
 //
 // This file implements the verifier of the declarations of a module. The verifier is
 // one walk from the binding of the module over every content, scope and binding beneath
@@ -87,6 +89,8 @@ private:
                 "a content has a member scope that its class lacks, or the reverse");
         if (content->parameterScope && !verifyScope(content->parameterScope, content))
             return false;
+        if (content->parameterScope && !verifyBindingsOfParameterScope(content))
+            return false;
         if (content->memberScope && !verifyScope(content->memberScope, content))
             return false;
 
@@ -103,6 +107,79 @@ private:
         if (content->innerContent->contentClass == DeclContentClass::Generic)
             return fail(binding, "a generic content wraps a generic content");
         return verifyContent(content->innerContent, binding);
+    }
+
+    /// Verify what the parameter scope of `content` holds, for the two classes of
+    /// content whose parameter scope holds bindings that the source text does not
+    /// declare as parameters. `verifyScope` must have accepted the scope.
+    ///
+    bool verifyBindingsOfParameterScope(const DeclContent* content)
+    {
+        const ConstArrayView<const DeclBinding*> parameters = content->parameterScope->bindings;
+
+        // The parameter scope of an interface holds its conforming type, and nothing
+        // else: the generic parameters of a generic interface are in the scope of the
+        // generic content around it.
+        //
+        if (content->contentClass == DeclContentClass::Interface)
+        {
+            if (parameters.getCount() != 1)
+                return fail(
+                    content->binding,
+                    "the parameter scope of an interface does not hold one binding");
+            if (parameters[0]->content->contentClass != DeclContentClass::ConformingTypeParam)
+                return fail(
+                    content->binding,
+                    "the parameter scope of an interface holds no conforming type");
+            return true;
+        }
+        if (content->contentClass != DeclContentClass::Generic)
+            return true;
+
+        // The witness parameters of a generic content stand after its declared
+        // parameters, which is how `getDeclaredParamsOfGeneric` tells the two apart.
+        // Each of them came from the clause in which one type parameter of the scope
+        // states its constraint, which is how a type parameter and its witness
+        // parameter find each other.
+        //
+        bool hasWitnessParam = false;
+        for (const DeclBinding* parameter : parameters)
+        {
+            if (parameter->content->contentClass != DeclContentClass::WitnessParam)
+            {
+                if (hasWitnessParam)
+                    return fail(parameter, "a declared parameter stands after a witness parameter");
+                continue;
+            }
+            hasWitnessParam = true;
+            if (countTypeParamsThatStateConstraint(parameters, parameter->syntaxNode) != 1)
+                return fail(
+                    content->binding,
+                    "the node of a witness parameter is not the constraint of exactly one type "
+                    "parameter of its scope");
+        }
+        return true;
+    }
+
+    /// Count the type parameters among `parameters` whose type ascription clause is
+    /// `clause`.
+    ///
+    static Index countTypeParamsThatStateConstraint(
+        ConstArrayView<const DeclBinding*> parameters,
+        const CSTNode* clause)
+    {
+        Index count = 0;
+        for (const DeclBinding* parameter : parameters)
+        {
+            if (parameter->content->contentClass != DeclContentClass::GenericTypeParam)
+                continue;
+            auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
+            if (!typeParameter)
+                continue;
+            if (typeParameter->typeAscription == clause)
+                count++;
+        }
+        return count;
     }
 
     /// Verify `scope`, which the content `owner` holds, and every binding of the scope.

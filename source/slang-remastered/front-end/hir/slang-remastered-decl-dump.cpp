@@ -80,7 +80,7 @@ private:
 
             // An analysis with several facts about a declaration, as `Satisfaction`
             // has one for each requirement, gets one mark for each fact, in the order
-            // of their keys.
+            // in which `appendKeysOfFacts` gives their keys.
             //
             List<AnalysisKey> keys;
             appendKeysOfFacts(*m_options.analyses, analysis, content->binding, keys);

@@ -95,7 +95,8 @@ enum class ValuePayloadKind : uint8_t
     Flags,
 };
 
-/// The level of a value: 0 for an ordinary value, 1 for a type, 2 for a kind, and so on.
+/// The level of a value: 0 for an ordinary value, 1 for a type or a proposition, 2 for
+/// a kind, and so on.
 ///
 using ValueLevel = int8_t;
 
@@ -427,11 +428,14 @@ public:
     ///
     const Value* getStaticMemberRef(const Value* base, const DeclBinding* member);
 
-    /// Get the reference to the requirement of `requirement` as the type that the
-    /// witness `witness` is about provides it.
+    /// Get the reference to the requirement `requirement` through the witness
+    /// `witness`: the reference to what the conforming type of the witness provides
+    /// for the requirement.
     ///
     /// `witness` must be a path to a witness parameter, and `requirement` must be the
-    /// binding of a requirement of an interface.
+    /// binding of a requirement of an interface. A requirement through a conformance
+    /// of a struct is the member of the struct that satisfies it, which a fact of
+    /// `Satisfaction` names, and no `DynamicMemberRef` stands for it.
     ///
     const Value* getDynamicMemberRef(const Value* witness, const DeclBinding* requirement);
 
@@ -579,10 +583,16 @@ private:
 ///   type between the parentheses and the arrow when it has one. A parameter type has
 ///   its passing mode before it unless the mode is `in`.
 /// - A tuple type is written as its element types between parentheses.
+/// - A conformance proposition is written as its conforming type, ` : `, and its
+///   interface, as in `S : I`.
 /// - A path is written as the names of the declarations on it, with a `.` between two,
 ///   and a declaration without a name as the name of its content class between angle
-///   brackets. The generic arguments of a `SpecializedValue` follow the name of its
-///   generic declaration between angle brackets, as in `Box<Int>.get`.
+///   brackets. The generic arguments of a `SpecializedValue` for the declared
+///   parameters follow the name of its generic declaration between angle brackets, as
+///   in `Box<Int>.get`. The arguments for the witness parameters are left out, so two
+///   values that differ in a witness alone have one text. A requirement through a
+///   witness is written after the path to the witness, which has no name, as in
+///   `<WitnessParam>.m`.
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

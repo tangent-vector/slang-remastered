@@ -133,4 +133,8 @@ struct LookupResult
 ///
 LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name);
 
+/// Does `result` hold a declaration that is a requirement of an interface?
+///
+bool doesLookupResultHoldRequirement(const LookupResult& result);
+
 } // namespace SlangRemastered

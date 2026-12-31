@@ -1,8 +1,12 @@
 #language slang remastered
 module interfaces;
 
-// An interface is an interface type, with a key and an entry for each function that it
-// requires. The entry gives the key the type of the function, in which the type
+// This test shows the IR of an interface, of a conformance to one, and of each use of
+// a constraint, and that the order in which a module declares them does not matter.
+
+// An interface becomes, in the IR, an interface type, which has a key and an entry for
+// each function that the interface requires. A key names a requirement wherever the
+// IR refers to it. The entry gives the key the type of the function, in which the type
 // `this_type` of the interface stands for the conforming type. The key of a `static`
 // function carries a decoration.
 
@@ -13,7 +17,7 @@ interface Shape
     static func sides() -> Int;
 }
 
-// A conformance of a struct is a witness table, which gives the key of each
+// A conformance of a struct becomes a witness table, which gives the key of each
 // requirement the function of the struct that satisfies it.
 
 struct Square : Shape
@@ -81,4 +85,56 @@ struct Scaled<T : Shape> : Shape
 func measureScaled(shape : Scaled<Square>) -> Int
 {
     return measure(shape);
+}
+
+// An interface, a generic type with a constraint that names the interface, and a
+// conformance to the interface can each mention the others, and a module can declare
+// them in any order. Here the struct `Leaf` comes first. Its function mentions
+// `Branch<Leaf>`, which takes the witness table of the conformance of `Leaf`, and the
+// type of that witness table names the interface `Node`, whose requirement mentions
+// `Branch<Leaf>` again.
+
+struct Leaf : Node
+{
+    func attach(parent : Branch<Leaf>) -> Int
+    {
+        return 1;
+    }
+}
+
+struct Branch<T : Node>
+{
+    var child : T;
+}
+
+interface Node
+{
+    func attach(parent : Branch<Leaf>) -> Int;
+}
+
+func attachLeaf(leaf : Leaf, branch : Branch<Leaf>) -> Int
+{
+    return leaf.attach(branch);
+}
+
+// The IR has one witness table for an interface type and a conforming type. A struct
+// that states one interface twice has two conformances, which the checker does not
+// report yet, and both are that one table.
+
+struct Circle : Shape, Shape
+{
+    func area(scale : Int) -> Int
+    {
+        return 3 * scale;
+    }
+
+    static func sides() -> Int
+    {
+        return 0;
+    }
+}
+
+func measureCircle(circle : Circle) -> Int
+{
+    return measure(circle);
 }

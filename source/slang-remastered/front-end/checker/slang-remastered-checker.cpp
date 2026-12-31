@@ -217,14 +217,29 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         key.analysis == Analysis::Signature && contentClass == DeclContentClass::TypeAlias;
 
     // The phrase for the fact of `Signature` follows what the schema says that the
-    // analysis computes: the type that a type alias names, the element type of a
-    // subscript, the signature of a callable, and the type of any other declaration. A
-    // callable is a declaration with a parameter scope, and so is a subscript, which
-    // is why the test for a subscript comes first.
+    // analysis computes: the proposition of a witness parameter, the type that a type
+    // alias names, the element type of a subscript, the signature of a callable, and
+    // the type of any other declaration.
     //
     switch (key.analysis)
     {
     case Analysis::Signature:
+        // A witness parameter has no name, so the phrase for the fact about one names
+        // the type parameter that states the constraint: "the constraint of generic
+        // type parameter 'T'".
+        //
+        if (contentClass == DeclContentClass::WitnessParam)
+        {
+            builder << "the constraint of ";
+            appendDescriptionOfDeclaration(builder, getTypeParamOfWitnessParam(key.binding));
+            return;
+        }
+
+        // Among the declarations that have a fact of `Signature`, a callable is one
+        // with a parameter scope. A subscript has a parameter scope as well, which is
+        // why the test for a subscript comes first. An interface has one too, for its
+        // conforming type, and has no fact of `Signature`.
+        //
         if (isTypeOfTypeAlias)
             builder << "the type that ";
         else if (contentClass == DeclContentClass::Subscript)
@@ -244,14 +259,21 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         break;
 
     // A conformance has no name, so the phrase for a fact about one names the
-    // declaration that states the conformance: "the interface of a conformance of
-    // struct 'S'".
+    // declaration that states the conformance. The fact of `ConformanceTarget` is the
+    // proposition that a base of that declaration states: "what a base of struct 'S'
+    // states".
     //
     case Analysis::ConformanceTarget:
-        builder << "the interface of a conformance of ";
+        builder << "what a base of ";
         appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+        builder << " states";
         return;
 
+    // No cycle holds a fact of `Satisfaction` at present: the analysis asks for facts
+    // of `Signature` and for the facts of `Satisfaction` about earlier requirements
+    // of the same conformance, and neither asks for the fact in turn. The phrase is
+    // here so that a report is right once an analysis gives rise to such a cycle.
+    //
     case Analysis::Satisfaction:
         builder << "what satisfies ";
         appendDescriptionOfDeclaration(builder, key.requirement);
@@ -298,6 +320,7 @@ void Checker::checkDeclaration(const DeclBinding* binding)
         // that the facts of `Satisfaction` are about are those of the interface in
         // the fact of `ConformanceTarget`.
         //
+        static_assert(Index(Analysis::ConformanceTarget) < Index(Analysis::Satisfaction));
         List<AnalysisKey> keys;
         appendKeysOfFacts(m_compileScope.analyses, analysis, binding, keys);
         for (const AnalysisKey& key : keys)

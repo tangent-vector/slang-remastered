@@ -1,11 +1,17 @@
 // unit-test-checker.cpp
 //
 // This file tests the check of a module of the remastered front end, through
-// `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
-// `Body` and `Initializer` with the checking of expressions and statements, the generic
-// arguments of a term, the analyses `ConformanceTarget` and `Satisfaction`, the
-// constraints of generic type parameters, the report of a fact that depends on itself,
-// the declarations of the core module, and the verifier of body nodes.
+// `checkModule`:
+//
+// - The analysis `Signature`, and the checking of a type term
+// - The analyses `Body` and `Initializer`, with the checking of expressions and
+//   statements
+// - The generic arguments of a term, and their inference from the arguments of a call
+// - The analyses `ConformanceTarget` and `Satisfaction`
+// - The constraints of generic type parameters, and the witnesses of those constraints
+// - The report of a fact that depends on itself
+// - The declarations of the core module
+// - The verifier of body nodes
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -1683,16 +1689,17 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "interface I {} struct V<T> where T: I {} @Global var g: V<Int, Int>;",
         "30438");
 
-    // The diagnostic counts the parameters that the generic parameters clause
-    // declares, and not the witness parameter of a constraint.
-    //
-    SLANG_CHECK(doesDiagnosticOutputHold(
-        "interface I {} struct V<T: I> {} @Global var g: V<Int, Int>;",
-        "it expects 1 parameter(s) but the call provides 2 argument(s)"));
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<each T> {} @Global var g: V<Int, Int>;",
         "31431");
+
+    // The diagnostic counts the declared parameters, and not the witness parameter
+    // of a constraint.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} struct V<T: I> {} @Global var g: V<Int, Int>;",
+        "it expects 1 parameter(s) but the call provides 2 argument(s)"));
 
     // Only a generic declaration takes generic arguments.
     //
@@ -2038,6 +2045,19 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I<T> {} struct S : I<Int, Int> {}",
         "30438");
+
+    // The checker does not read the bases of an interface yet, so it reports a base
+    // that names an interface that states bases as not supported, and the fact about
+    // the conformance is the error value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface B {} interface I : B {} struct S : I {}",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface B {} interface I : B {} struct S : I {}",
+        "(Conformance ConformanceTarget:{<error>})");
 }
 
 // The test `conformancesFindMembersForRequirements` checks the facts of `Satisfaction`
@@ -2150,6 +2170,30 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { func m(a: Nope); } struct S : I {}",
         "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { static func m(a: Nope) {} }",
+        "30015");
+
+    // One report stands for the requirements of an interface that share a name. A
+    // struct without a member of the name gets one report for all of them. Among
+    // members of the name, the report points at the first that satisfies no
+    // requirement of the name, and not at one that satisfies another of them.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); func m(a: Float); } struct S : I {}",
+        "38100");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); func m(a: Float); } "
+        "struct S : I { func m(a: Int) {} func m(a: Bool) {} }",
+        "38105");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I { func m(a: Int); func m(a: Float); }\n"
+        "struct S : I { func m(a: Int) {}\n"
+        "func m(a: Bool) {} }",
+        "| func m(a: Bool) {} }"));
 
     // The checker judges a requirement that is a function without generic parameters,
     // and no other requirement yet. It reports a conformance to an interface with
@@ -2172,15 +2216,33 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         "interface I { func g<T>(a: T); } struct S : I { func g<T>(a: T) {} }",
         "31431");
 
+    // A requirement whose type names an associated type has a type with an error,
+    // because the name of an associated type inside its interface needs a witness.
+    // Such a requirement is not judged, so a member of the struct gets no report that
+    // it does not match. The two reports here are about the name of the associated
+    // type, and about the conformance to an interface with an associated type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; } "
+        "struct S : I { func m() -> Int { return 1; } }",
+        "31431 31431");
+
     // Two more conformances are reported as not supported: one whose struct has a
     // generic function with the name of a requirement and no other function that
     // satisfies it, and one that needs the body of a function of the interface,
-    // because the struct has no function of its own for the requirement.
+    // because the struct has no function of its own for the requirement. A generic
+    // function that is called in another way than the requirement could not satisfy
+    // it at any generic arguments, and is reported as a member that does not match.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { func m(a: Int); } struct S : I { func m<T>(a: T) {} }",
         "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(a: Int); } struct S : I { static func m<T>(a: T) {} }",
+        "38105");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { static func d() {} } struct S : I {}",
@@ -2189,6 +2251,14 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { static func d() {} } struct S : I { static func d() {} }",
         "");
+
+    // The report of a conformance that needs the body of a function of the
+    // interface names that function, so two such functions give two reports that
+    // differ.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I { static func d() {} static func e() {} } struct S : I {}",
+        "a conformance that uses the body of the function 'e' of an interface"));
 }
 
 // The test `constraintsGiveMembersToTypeParameters` checks the witness parameter that
@@ -2233,6 +2303,15 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface J<E> {} func f<T : J>() {}",
         "30401");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>() {}", "30015");
+
+    // The checker does not read the bases of an interface yet, so it reports a
+    // constraint that names an interface that states bases as not supported, and a
+    // member access on the type parameter gets no second diagnostic.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface B { func m(); } interface I : B {} func f<T : I>(a: T) { a.m(); }",
+        "31431");
 
     // A value of a generic type parameter has the functions that the interface of the
     // constraint requires, and a call of one names the requirement through the
@@ -2316,9 +2395,10 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>(a: T) { a.m(); }", "30015");
 
-    // A requirement is whatever the conforming type provides for it, so the checker
-    // does not support a term that names one without a witness: through the
-    // interface, in an expression and in a type, and by its name inside the interface.
+    // What a term that names a requirement denotes depends on the conforming type,
+    // so the checker does not support a term that names one without a witness:
+    // through the interface, in an expression and in a type, and by its name inside
+    // the interface, in an expression and in a type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2332,6 +2412,20 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { static func a() -> Int; static func b() -> Int { return a(); } }",
         "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; }",
+        "31431");
+
+    // The associated types of two type parameters are therefore never taken for one
+    // type: each use of the name in the interface is reported, and a call through a
+    // witness of a requirement whose type has that error gets no report of its own.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; func n(a: A); } "
+        "func f<T : I, U : I>(t: T, u: U) { t.n(u.m()); }",
+        "31431 31431");
 }
 
 // The test `genericArgumentsTakeWitnesses` checks the witness that a reference to a
@@ -2409,8 +2503,10 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "interface I {} struct N {} func g<T: I>(a: T) {} func f(n: N) { g(n); }",
         "39999");
 
-    // A function whose constraint does not hold is no candidate of a call, which can
-    // then choose another function of the name.
+    // A call can then choose another function of the name. Generic arguments after
+    // the name leave a function whose constraint does not hold for them out of the
+    // candidates of the call, and without generic arguments such a function is a
+    // candidate that is not applicable.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2438,6 +2534,79 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g<T: Nope>(a: T) {} func f() { g(1); }",
         "30015");
+
+    // A constraint can mention the witness of another constraint of its declaration:
+    // here `V<T>` in the constraint of `U` holds the witness that `T` conforms to
+    // `I`. The checker finds the witness of the constraint of `T` first, in whatever
+    // order the clause states the two, for stated and for inferred arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : I {} "
+        "struct K : J<V<S>> {} func g<T: I, U: J<V<T>>>(t: T, u: U) {} "
+        "func f(s: S, k: K) { g<S, K>(s, k); g(s, k); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : I {} "
+        "struct K : J<V<S>> {} func g<U: J<V<T>>, T: I>(u: U, t: T) {} "
+        "func f(s: S, k: K) { g<K, S>(k, s); g(k, s); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface J<E: I> {} struct S : I {} struct K : J<S> {} "
+        "func g<T: I, U: J<T>>(t: T, u: U) {} func f(s: S, k: K) { g<S, K>(s, k); g(s, k); }",
+        "");
+
+    // A constraint makes a candidate less general: of two applicable functions, a
+    // call chooses the one with the constraint, which here returns the `Int` that
+    // the function `f` returns.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func g<T: I>(a: T) -> Int { return 1; } "
+        "func g<U>(a: U) -> Float { return 1.5; } func f(s: S) -> Int { return g(s); }",
+        "");
+
+    // The checker cannot always tell which of two applicable candidates is less
+    // general. Here it cannot tell whether `Box<U>` conforms to `IBox<Int>`, because
+    // a base of `Box` has an error, so the call is an error term without a report of
+    // its own.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface IBox<E> {} struct Box<T> : IBox<T>, Nope {} func g<T: IBox<Int>>(a: T) {} "
+        "func g<U>(a: Box<U>) {} func f(b: Box<Int>) { g(b); }",
+        "30015");
+
+    // The checker does not read every statement that a type conforms to an
+    // interface. Where it finds no witness and such a statement could give one, it
+    // reports the term as not supported, and does not say that the constraint does
+    // not hold: for an enum that states bases, inside a declaration with a `where`
+    // clause, and in a module with an extension that states bases.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} enum E : I { x } func g<T: I>(a: T) {} func f(e: E) { g<E>(e); g(e); }",
+        "31431 31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func g<T: I>(a: T) {} func f<T>(a: T) where T : I { g<T>(a); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct R {} struct X {} extension X : I {} func g<T: I>(a: T) {} "
+        "func f(r: R) { g<R>(r); }",
+        "31431");
+
+    // Such a statement also keeps the checker from telling which of two applicable
+    // candidates is less general, and it then reports the call as not supported.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} struct X {} extension X : I {} func g<T: I>(a: T) {} "
+        "func g<U>(a: U) {} func f(s: S) { g(s); }",
+        "31431");
 }
 
 //
@@ -2550,6 +2719,34 @@ SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
     SLANG_CHECK(doesDiagnosticOutputHold(
         "typealias A = B; typealias B = A;",
         "the type that type alias 'B' names depends on the type that type alias 'A' names"));
+
+    // A base of a struct can need a witness that another base of the struct gives,
+    // in either order of the two bases, and that is no cycle. A base that needs a
+    // witness that only the base itself could give is one, and so is a constraint
+    // that needs its own witness.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : J<V<S>>, I {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : I, J<V<S>> {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : J<V<S>> {}",
+        "31430");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} struct V<T: I> {} interface J<E> {} struct S : J<V<S>> {}",
+        "what a base of struct 'S' states depends on itself"));
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J<E> {} struct V<T: J<V<T>>> {}",
+        "31430");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface J<E> {} struct V<T: J<V<T>>> {}",
+        "the constraint of generic type parameter 'T' depends on itself"));
 
     // A use of a declaration that needs no fact about the declaration is no cycle.
     //

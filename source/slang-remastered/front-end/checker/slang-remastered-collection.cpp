@@ -12,6 +12,14 @@
 // declarations that the node holds: its generic parameters, its parameters, its members
 // and its accessors. Each of those groups goes into a scope of the content.
 //
+// The walk also creates three kinds of binding for a node that is no declaration,
+// because a reference has to be able to name what each stands for:
+//
+// - A conformance, for the term of each base of a struct
+// - A witness parameter, for the clause in which a generic type parameter states a
+//   constraint
+// - The conforming type of an interface, for the body of the interface
+//
 // Nothing changes a scope, a binding or a content after the collection, but the three
 // refer to one another in cycles: a binding names its scope and its content, a content
 // names its binding and its scopes, and a scope names its owner and its bindings. The
@@ -35,7 +43,7 @@ struct ScopeBuilder
     ///
     Scope* scope = nullptr;
 
-    /// The bindings gathered so far, in the order of their declarations.
+    /// The bindings gathered so far, in the order in which the scope will hold them.
     ///
     List<const DeclBinding*> bindings;
 };
@@ -291,12 +299,14 @@ void DeclarationCollector::setOriginOfModule(
 }
 
 /// Add to `scope` the binding of the declaration that came from `syntaxNode`, and
-/// return the leaf content of the binding.
+/// return the leaf content of the binding. `syntaxNode` is a declaration node, or the
+/// node that a conformance, a witness parameter or a conforming type came from.
 ///
 /// `nameToken` is the token that gives the declaration its name, or `kNoToken`.
 /// `contentClass` is the class of the leaf content. When `genericParameters` is not
 /// null, the content of the binding is a generic content that wraps the leaf content,
-/// with a parameter scope that holds the parameters of the clause.
+/// with a parameter scope that holds the parameters of the clause, and after them the
+/// witness parameter of each constraint that a type parameter of the clause states.
 ///
 /// The leaf content that the function returns has no scopes: the caller creates the
 /// ones that the class of the content has.
@@ -344,10 +354,10 @@ DeclContent* DeclarationCollector::addDeclaration(
         for (Index i = 0; i < parameters.getCount(); i++)
             collectGenericParameter(parameters[i], parameterScope);
 
-        // A constraint that a type parameter states is a generic parameter of its own.
-        // The witness parameters stand after the parameters that the clause declares,
-        // so that the position of a declared parameter in the scope is its position in
-        // the clause.
+        // A constraint that a type parameter states has a generic parameter of its
+        // own, its witness parameter. The witness parameters stand after the declared
+        // parameters, so that the position of a declared parameter in the scope is its
+        // position in the clause.
         //
         for (Index i = 0; i < parameters.getCount(); i++)
             collectWitnessParameter(parameters[i], parameterScope);
@@ -660,7 +670,7 @@ void DeclarationCollector::collectGenericParameter(
     ScopeBuilder& scope)
 {
     // Each class of generic parameter has a content class of its own. Every generic
-    // parameter has a name, and none holds a scope.
+    // parameter that the clause declares has a name, and none holds a scope.
     //
     switch (parameter->nodeClass)
     {
@@ -699,9 +709,9 @@ void DeclarationCollector::collectWitnessParameter(
 {
     // A type parameter states a constraint as a type after its name, as in `T : I`:
     // an argument for `T` must conform to `I`. A use of the generic declaration then
-    // passes, with the type, a witness that the type conforms, and the constraint is
-    // the parameter that takes the witness. The parameter has no name, and its node is
-    // the clause that states the constraint.
+    // passes, with the type, a witness that the type conforms, and the witness
+    // parameter of the constraint is the parameter that takes the witness. The
+    // parameter has no name, and its node is the clause that states the constraint.
     //
     auto typeParameter = as<CSTGenericTypeParameter>(parameter);
     if (!typeParameter)
@@ -775,12 +785,12 @@ const Scope* DeclarationCollector::collectConformingTypeParam(
     const DeclContent* owner,
     const CSTInterfaceDeclaration* declaration)
 {
-    // An interface is a contract with one parameter that the source text does not
-    // write: the type that conforms to the interface. The declarations of the
-    // interface speak of that type, as a function that is called on an instance does
-    // of the type of its instance, so the type needs a binding. The binding has no
-    // name, so no lookup finds it. No node of the syntax tree declares the type, and
-    // the body of the interface, whose declarations speak of it, stands for one.
+    // An interface has a parameter that the source text does not write: the type
+    // that conforms to the interface. The declarations of the interface speak of that
+    // type, as a function that is called on an instance does of the type of its
+    // instance, so the type needs a binding. The binding has no name, so no lookup
+    // finds it. No node of the syntax tree declares the type, so we give the binding
+    // the body of the interface, whose declarations speak of the type, as its node.
     //
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
     addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::ConformingTypeParam);

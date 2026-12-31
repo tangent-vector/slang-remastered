@@ -456,14 +456,14 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 ///
 enum class ObstacleToGenericArguments : uint8_t
 {
-    /// Nothing does: each generic parameter of the declaration is a type parameter,
+    /// Nothing does: each declared parameter of the declaration is a type parameter,
     /// and the declaration states no `where` clause. The checker takes a type as the
-    /// argument of each parameter, when each constraint that a parameter states after
-    /// its name holds for those types.
+    /// argument of each declared parameter, when each constraint that a parameter
+    /// states after its name holds for those types.
     ///
     None,
 
-    /// The declaration has a generic parameter that is no type parameter, whose
+    /// The declaration has a declared parameter that is no type parameter, whose
     /// argument the checker cannot evaluate yet.
     ///
     HasParameterThatIsNoType,
@@ -495,51 +495,45 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 ///
 enum class OutcomeOfInference : uint8_t
 {
-    /// The arguments of the call give each generic parameter of the function a type.
+    /// The arguments of the call give each declared parameter of the function a type.
     ///
     Inferred,
 
-    /// No generic arguments that the arguments of the call imply make the function
-    /// applicable to the call, for one of the following reasons:
+    /// No types that the arguments of the call imply for the declared parameters make
+    /// the function applicable to the call, for one of the following reasons:
     ///
     /// - An argument has a type that the type of its parameter cannot be.
-    /// - Two arguments ask one generic parameter to be two types.
-    /// - No argument gives a generic parameter a type.
+    /// - Two arguments ask one declared parameter to be two types.
+    /// - No argument gives a declared parameter a type.
     /// - An argument is no value of the program: it is an overload set or a static
     ///   value.
-    /// - A constraint of the function does not hold for the types that the arguments
-    ///   give its generic parameters.
     ///
     NotApplicable,
 
-    /// A diagnostic has reported an error that keeps the checker from judging the
-    /// function, in one of the following ways:
-    ///
-    /// - An argument of the call, or the type of a parameter of the function, has the
-    ///   error, and the rest of the call leaves a generic parameter without a type.
-    /// - The error keeps the checker from telling whether a constraint of the function
-    ///   holds for the types that the arguments give its generic parameters.
+    /// An argument of the call, or the type of a parameter of the function, has an
+    /// error that a diagnostic has reported, and the rest of the call leaves a
+    /// declared parameter without a type.
     ///
     BlockedByError,
 
     /// The checker would not take stated generic arguments for the function, so it
-    /// infers none: the function has a generic parameter that is no type parameter,
+    /// infers none: the function has a declared parameter that is no type parameter,
     /// or states a `where` clause.
     ///
     FunctionBeyondInference,
 
-    /// The arguments leave a generic parameter without a type, and each such generic
+    /// The arguments leave a declared parameter without a type, and each such
     /// parameter states a default value, which the checker does not pass yet.
     ///
     NeedsDefaultValue,
 };
 
 /// A constraint of a generic declaration that does not hold for the types that a term
-/// or a call gives the generic parameters of the declaration.
+/// or a call gives the declared parameters of the declaration.
 ///
 struct UnmetConstraint
 {
-    /// The binding of the witness parameter that stands for the constraint.
+    /// The binding of the witness parameter of the constraint.
     ///
     const DeclBinding* witnessParam = nullptr;
 
@@ -550,24 +544,52 @@ struct UnmetConstraint
 };
 
 /// What the checker finds when it looks for the witnesses that a generic declaration
-/// takes at given types for its generic parameters.
+/// takes at given types for its declared parameters.
 ///
-enum class OutcomeOfSpecialization : uint8_t
+struct SpecializationOfGeneric
 {
-    /// Each constraint of the declaration holds for the types, and the checker has a
-    /// witness for each.
-    ///
-    Specialized,
+    enum class Kind : uint8_t
+    {
+        /// Each constraint of the declaration holds for the types, and `reference`
+        /// states a witness for each.
+        ///
+        Specialized,
 
-    /// A constraint of the declaration does not hold for the types.
-    ///
-    LacksWitness,
+        /// The constraint `unmetConstraint` does not hold for the types.
+        ///
+        LacksWitness,
 
-    /// A diagnostic has reported an error that keeps the checker from telling whether
-    /// a constraint holds: in the constraint itself, or in a conformance of a type
-    /// that the constraint is about.
+        /// A diagnostic has reported an error that keeps the checker from telling
+        /// whether a constraint holds. The error is in a constraint of the
+        /// declaration, in the constraint of a type parameter that is among the
+        /// types, or in a base of a struct that a constraint is about.
+        ///
+        BlockedByError,
+
+        /// The checker finds no witness for a constraint, and cannot tell whether the
+        /// constraint holds, because a statement that the checker does not read yet
+        /// could say that it does. `unsupportedConstruct` names that statement.
+        ///
+        NotSupported,
+    };
+
+    Kind kind = Kind::BlockedByError;
+
+    /// The reference to what the declaration wraps at the types and at the witnesses,
+    /// for a specialization of the kind `Specialized`, and null for any other.
     ///
-    BlockedByError,
+    const Value* reference = nullptr;
+
+    /// The first constraint, in the order in which the checker looks for the
+    /// witnesses, that does not hold, for a specialization of the kind
+    /// `LacksWitness`.
+    ///
+    UnmetConstraint unmetConstraint;
+
+    /// The noun phrase with which a report names what the checker does not support
+    /// yet, for a specialization of the kind `NotSupported`, and null for any other.
+    ///
+    const char* unsupportedConstruct = nullptr;
 };
 
 /// A candidate of a call that is applicable to the arguments of the call, with its
@@ -609,15 +631,17 @@ struct JudgmentOfCandidate
         ///
         NotApplicable,
 
-        /// The checker cannot tell whether the candidate is applicable, because an
-        /// argument of the call or the type of a parameter of the candidate has an
-        /// error that a diagnostic has reported.
+        /// The checker cannot tell whether the candidate is applicable, because of an
+        /// error that a diagnostic has reported: in an argument of the call, in the
+        /// type of a parameter of the candidate, or where it keeps the checker from
+        /// telling whether a constraint of the candidate holds.
         ///
         BlockedByError,
 
         /// The checker cannot tell whether the candidate is applicable, because it
-        /// does not infer the generic arguments of the candidate yet.
-        /// `unsupportedConstruct` names what the checker lacks.
+        /// lacks what `unsupportedConstruct` names: an inference of the generic
+        /// arguments of the candidate, or the reading of a statement that could say
+        /// that a constraint of the candidate holds.
         ///
         NotSupported,
     };
@@ -631,6 +655,22 @@ struct JudgmentOfCandidate
 
     /// The noun phrase with which a report names what the checker does not support
     /// yet, for a judgment of the kind `NotSupported`, and null for any other.
+    ///
+    const char* unsupportedConstruct = nullptr;
+};
+
+/// What has kept the checker from telling which of two applicable candidates of a
+/// call is better, when something has.
+///
+struct ObstacleToComparison
+{
+    /// Has an error that a diagnostic has reported kept the checker from comparing
+    /// two candidates?
+    ///
+    bool isBlockedByError = false;
+
+    /// The noun phrase with which a report names what the checker lacks in order to
+    /// compare two candidates, or null when it has lacked nothing.
     ///
     const char* unsupportedConstruct = nullptr;
 };
@@ -759,7 +799,7 @@ public:
     AnalysisResult computeSignature(AnalysisRun& run);
 
     //
-    // Conformances, in `slang-remastered-conformances.cpp`
+    // Conformances and witnesses, in `slang-remastered-conformances.cpp`
     //
 
     /// Compute the fact of `run`, which must be a run of the analysis
@@ -770,26 +810,58 @@ public:
     /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
     ///
     AnalysisResult computeSatisfaction(AnalysisRun& run);
+    const Value* getRequiredTypeOfRequirement(
+        const CheckContext& context,
+        const DeclBinding* requirement,
+        const Value* proposition);
+    bool doesMemberSatisfyRequirement(
+        const CheckContext& context,
+        const DeclBinding* member,
+        const DeclBinding* requirement,
+        const Value* proposition);
+    const DeclBinding* findMemberThatSatisfiesRequirement(
+        const CheckContext& context,
+        const DeclBinding* requirement,
+        const Value* proposition);
+    bool doesEarlierRequirementOfNameLackMember(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const DeclBinding* requirement);
+    bool doesMemberSatisfyAnyRequirement(
+        const CheckContext& context,
+        const DeclBinding* member,
+        ConstArrayView<const DeclBinding*> requirements,
+        const Value* proposition);
+    void reportRequirementWithoutMember(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const DeclBinding* requirement,
+        const Value* proposition);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
     /// proves: that the type parameter that states the constraint conforms to the
     /// interface that the constraint names.
     ///
+    /// The scope of `context` must be the scope from which the names of the constraint
+    /// are looked up, which is the parameter scope that holds `binding`.
+    ///
     /// Returns the error value, after a report, when the constraint names no
-    /// interface, and without one when a diagnostic has already reported its term.
+    /// interface, or names an interface that states bases, which the checker does not
+    /// read yet. Returns the error value without a report when a diagnostic has
+    /// already reported the term of the constraint.
     ///
     const Value* getPropositionOfWitnessParam(
         const CheckContext& context,
         const DeclBinding* binding);
 
-    /// Find the witness through which a term reaches the members of `type`: the
-    /// reference to the witness parameter of the constraint that `type` states, when
-    /// `type` is a reference to a generic type parameter that states one.
+    /// Find the witness that the generic type parameter of `type` conforms to the
+    /// interface of its constraint: the reference to the witness parameter of the
+    /// constraint that the type parameter states after its name.
     ///
-    /// Returns null for any other type, whose members are the declarations of its
-    /// member scope.
+    /// Returns null when `type` is no reference to a generic type parameter, and when
+    /// the type parameter states no constraint.
     ///
-    const Value* findWitnessOfConstrainedType(const CheckContext& context, const Value* type);
+    const Value* findWitnessOfTypeParameter(const CheckContext& context, const Value* type);
 
     /// Get the scope that holds the requirements of the interface that the witness
     /// `witness` is about, which are the members that a term reaches through the
@@ -818,32 +890,38 @@ public:
     /// the witness parameter of that constraint. No other type has a witness.
     ///
     /// Returns null when the conforming type of the proposition has no witness of it.
-    /// Returns the error value when the conforming type is a struct without such a
-    /// witness, and a base of that struct has an error that a diagnostic has reported,
-    /// so that the base could be what makes the proposition hold.
+    /// Returns the error value when the function finds no witness and a diagnostic has
+    /// reported an error that could be why:
+    ///
+    /// - The conforming type is a generic type parameter whose constraint has an
+    ///   error.
+    /// - The conforming type is a struct, and a base of that struct has an error.
+    /// - The conforming type is a struct, and the proposition of one of its bases is
+    ///   being computed and asks for this witness. The function then reports that
+    ///   this proposition depends on itself.
     ///
     const Value* findWitness(const CheckContext& context, const Value* proposition);
+    const char* findUnreadStatementOfConformance(
+        const CheckContext& context,
+        const Value* proposition);
 
     /// Get the reference to what the generic declaration of the path `generic` wraps,
-    /// at the types `typeArguments`: one type without an error for each generic
-    /// parameter that the generic parameters clause of the declaration declares, in
-    /// the order of the clause. Each generic parameter of the declaration must be a
-    /// type parameter.
+    /// at the types `typeArguments`: one type without an error for each declared
+    /// parameter of the declaration, in the order of its generic parameters clause.
+    /// Each declared parameter of the declaration must be a type parameter.
     ///
     /// The reference states the witness of each constraint of the declaration as a
-    /// generic argument after those types. When the result is `Specialized`, the
-    /// function sets `outSpecialized` to the reference. When the result is
-    /// `LacksWitness`, the function sets `outUnmetConstraint` to the first constraint
-    /// without a witness. It leaves both as they are otherwise.
+    /// generic argument after those types, and the result says whether the checker
+    /// has found each of those witnesses.
     ///
-    /// The function reports nothing.
+    /// The function reports nothing about a constraint. A fact that it asks for can
+    /// depend on itself, which the request reports, and the result is then of the
+    /// kind `BlockedByError`.
     ///
-    OutcomeOfSpecialization specializeGenericAtTypes(
+    SpecializationOfGeneric specializeGenericAtTypes(
         const CheckContext& context,
         const Value* generic,
-        ConstArrayView<const Value*> typeArguments,
-        const Value*& outSpecialized,
-        UnmetConstraint& outUnmetConstraint);
+        ConstArrayView<const Value*> typeArguments);
 
     /// Report, at `range`, that `unmetConstraint` does not hold: that a type argument
     /// does not conform to the interface that its generic parameter requires.
@@ -852,6 +930,19 @@ public:
         const CheckContext& context,
         const UnmetConstraint& unmetConstraint,
         SourceRange range);
+
+    /// Report, at `range`, a term that names a member of an interface through the
+    /// interface, as `I.make` does. A member of an interface is a requirement, and
+    /// what a term that names a requirement denotes depends on the type that conforms
+    /// to the interface, which such a term does not state.
+    ///
+    void reportMemberOfInterfaceWithoutWitness(const CheckContext& context, SourceRange range);
+
+    /// Report, at `range`, a name inside an interface that finds a requirement of the
+    /// interface. What the name denotes depends on the type that conforms to the
+    /// interface, and the code of an interface has no witness for that type yet.
+    ///
+    void reportRequirementNamedInsideInterface(const CheckContext& context, SourceRange range);
 
     //
     // Terms, in `slang-remastered-term-checking.cpp`
@@ -893,9 +984,13 @@ public:
     const Value* getSelfReference(const CheckContext& context, const DeclBinding* binding);
 
     /// Get the reference to the declaration of `member` as a term reaches it through
-    /// `container`, the reference to the module or to the type that holds the member.
+    /// `container`. `container` is the reference to the module or to the type that
+    /// holds the member, or, for a member that is a requirement of an interface, the
+    /// reference to a witness parameter whose proposition names that interface.
     ///
-    /// The result is in normal form, as the result of `getReferenceFromInside` is.
+    /// The result is in normal form, as the result of `getReferenceFromInside` is. For
+    /// a requirement that the term reaches through a witness, it is the
+    /// `DynamicMemberRef` of the witness and the requirement.
     ///
     const Value* getReferenceToMember(
         const CheckContext& context,
@@ -907,7 +1002,15 @@ public:
     /// with each generic parameter replaced by the argument that the path gives it.
     ///
     /// For a function, the result is its function type, for a variable or an enum
-    /// case, its type, and for a type alias, the type that the alias names.
+    /// case, its type, and for a type alias, the type that the alias names. For a
+    /// witness parameter, the result is no type: it is the proposition that a witness
+    /// for the parameter proves.
+    ///
+    /// A reference to a requirement through a witness, a `DynamicMemberRef`, takes its
+    /// arguments from the proposition of the witness, and not from the path. The
+    /// result is the type of the requirement, with the conforming type and each
+    /// generic parameter of the interface replaced by what the proposition states for
+    /// it. The proposition of the witness must not be the error value.
     ///
     const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
@@ -1038,10 +1141,18 @@ private:
     /// those arguments, in normal form. `range` is the range of the term that states
     /// `value` and the arguments.
     ///
-    /// Returns the error value, after a report, when `value` refers to no generic
-    /// declaration, or when the checker does not take the arguments for the
-    /// declaration. Returns the error value without a report when `value` is the error
-    /// value, or when an argument has an error, which a diagnostic has reported.
+    /// Returns the error value, after a report, in the following cases:
+    ///
+    /// - `value` refers to no generic declaration.
+    /// - The checker does not take the arguments for the declaration.
+    /// - A constraint of the declaration does not hold for the arguments.
+    /// - The checker cannot tell whether a constraint holds, because a statement of
+    ///   conformance that it does not read yet could say that it does.
+    ///
+    /// Returns the error value without a report when a diagnostic has reported what
+    /// keeps the function from building the reference: `value` is the error value, an
+    /// argument has an error, or an error keeps the checker from telling whether a
+    /// constraint holds.
     ///
     const Value* specializeStaticValue(
         const CheckContext& context,
@@ -1111,9 +1222,10 @@ private:
     PreparedTerm makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses);
 
     /// Make the prepared term of the kind `OverloadSet` for `term`, which names the
-    /// functions of `functions` by the name `name`. `container` is the reference to
-    /// the module or to the type through which the term reaches the functions, and is
-    /// null when the name of the term found them. `instance` computes the instance
+    /// functions of `functions` by the name `name`. `container` is the reference
+    /// through which the term reaches the functions, as `getReferenceToMember` takes
+    /// it, and is null when the name of the term found them. `instance` computes the
+    /// instance
     /// that the term gives a call of one of the functions, and is null when the term
     /// gives none.
     ///
@@ -1125,11 +1237,10 @@ private:
         const Value* container,
         BodyNode* instance);
 
-    /// Get the reference to the declaration of `binding` through `container`, the
-    /// reference to the module or to the type that holds the declaration, as
-    /// `getReferenceToMember` gives it. `container` is null when a name found the
-    /// declaration by lookup, and the result is then what `getReferenceFromInside`
-    /// gives.
+    /// Get the reference to the declaration of `binding` through `container`, as
+    /// `getReferenceToMember` gives it for that container. `container` is null when a
+    /// name found the declaration by lookup, and the result is then what
+    /// `getReferenceFromInside` gives.
     ///
     const Value* getReferenceThroughContainerOrFromInside(
         const CheckContext& context,
@@ -1241,7 +1352,7 @@ private:
         const CheckContext& context,
         const Value* candidate,
         const List<PreparedTerm>& arguments);
-    bool isApplicableToParameterTypesOf(
+    JudgmentOfCandidate judgeCandidateAtParameterTypesOf(
         const CheckContext& context,
         const Value* candidate,
         const Value* other,
@@ -1250,12 +1361,14 @@ private:
         const CheckContext& context,
         const Value* first,
         const Value* second,
-        Index argumentCount);
+        Index argumentCount,
+        ObstacleToComparison& ioObstacle);
     void appendCalleesOfBestCandidates(
         const CheckContext& context,
         const List<ApplicableCandidate>& applicableCandidates,
         Index argumentCount,
-        List<const Value*>& outCallees);
+        List<const Value*>& outCallees,
+        ObstacleToComparison& outObstacle);
     PreparedTerm buildCall(
         const CheckContext& context,
         const CSTTerm* term,
@@ -1290,15 +1403,16 @@ private:
         const Value* paramType,
         PassingMode passingMode);
 
-    /// Infer the generic arguments of `candidate`, the reference to a generic function
-    /// without its generic arguments, from `arguments`, the arguments of a call. The
-    /// function must declare a parameter for each argument.
+    /// Infer the types that `arguments`, the arguments of a call, give the declared
+    /// parameters of `candidate`, the reference to a generic function without its
+    /// generic arguments. The function must declare a parameter for each argument.
     ///
-    /// When the result is `Inferred`, the function sets `outSpecialized` to the
-    /// reference to the generic function at the inferred generic arguments, and
-    /// leaves it as it is otherwise. An argument can still be one that its parameter
-    /// does not take at those generic arguments: the caller tests each argument
-    /// against its parameter, as it does for a function that is not generic.
+    /// When the result is `Inferred`, the function adds to `outInferredTypes` one type
+    /// for each declared parameter of the function, in the order of the parameters,
+    /// and it leaves the list as it is otherwise. The function is not yet applicable
+    /// at those types: a constraint of the function can fail to hold for them, and an
+    /// argument can still be one that its parameter does not take, as it can for a
+    /// function that is not generic. The caller tests both.
     ///
     /// The function reports nothing.
     ///
@@ -1306,7 +1420,7 @@ private:
         const CheckContext& context,
         const Value* candidate,
         const List<PreparedTerm>& arguments,
-        const Value*& outSpecialized);
+        List<const Value*>& outInferredTypes);
     const Value* findDefaultTypeThatArgumentsShare(
         const CheckContext& context,
         const List<PreparedTerm>& arguments,
@@ -1476,6 +1590,11 @@ const Scope* getMemberScopeOfContainer(const Value* value);
 /// Is `value` a reference to an interface?
 ///
 bool isReferenceToInterface(const Value* value);
+
+/// Does `declaration`, the node from which a declaration came, state a `where`
+/// clause?
+///
+bool doesDeclarationStateWhereClause(const CSTNode* declaration);
 
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a
