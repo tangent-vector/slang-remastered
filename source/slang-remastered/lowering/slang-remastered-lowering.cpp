@@ -584,19 +584,33 @@ private:
         GenericEnvironment& environment)
     {
         // `lowerDeclaration` lowers a generic declaration only when each of its
-        // declared parameters is a type parameter. The parameter scope holds those
-        // parameters, and after them the witness parameter of each constraint.
+        // declared parameters is a type parameter or a value parameter. The parameter
+        // scope holds those parameters, and after them the witness parameter of each
+        // constraint.
         //
         builder.setInsertInto(generic);
         builder.setInsertInto(builder.emitBlock());
         for (const DeclBinding* parameter : content->parameterScope->bindings)
         {
             IRType* typeOfParam = nullptr;
-            if (parameter->content->contentClass != DeclContentClass::WitnessParam)
+            switch (parameter->content->contentClass)
             {
-                SLANG_ASSERT(
-                    parameter->content->contentClass == DeclContentClass::GenericTypeParam);
+            case DeclContentClass::GenericTypeParam:
                 typeOfParam = builder.getTypeType();
+                break;
+
+            // The IR parameter of a value parameter has the type that the parameter
+            // states, which the checker lets name no generic parameter.
+            //
+            case DeclContentClass::GenericValueParam:
+                typeOfParam = lowerType(
+                    m_emptyGenericEnvironment,
+                    getFact(Analysis::Signature, parameter).value);
+                break;
+
+            default:
+                SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::WitnessParam);
+                break;
             }
             IRInst* param = builder.emitParam(typeOfParam);
             addNameHint(param, parameter);
@@ -806,7 +820,8 @@ private:
         const Value* specializedValue,
         List<IRInst*>& outArguments)
     {
-        // The argument of a type parameter is a type, and the argument of the witness
+        // The argument of a type parameter is a type, the argument of a value
+        // parameter is a compile-time value, and the argument of the witness
         // parameter of a constraint is a witness.
         //
         const ConstArrayView<const DeclBinding*> parameters =
@@ -816,11 +831,34 @@ private:
         SLANG_ASSERT(parameters.getCount() == arguments.getCount());
         for (Index i = 0; i < parameters.getCount(); i++)
         {
-            if (parameters[i]->content->contentClass == DeclContentClass::WitnessParam)
+            switch (parameters[i]->content->contentClass)
+            {
+            case DeclContentClass::WitnessParam:
                 outArguments.add(lowerWitness(genericEnvironment, arguments[i]));
-            else
+                break;
+
+            case DeclContentClass::GenericValueParam:
+                outArguments.add(lowerCompileTimeValue(genericEnvironment, arguments[i]));
+                break;
+
+            default:
                 outArguments.add(lowerType(genericEnvironment, arguments[i]));
+                break;
+            }
         }
+    }
+
+    /// Get the instruction of the compile-time value `value`, in code with the generic
+    /// environment `genericEnvironment`: the IR constant of a constant, or the
+    /// instruction that `genericEnvironment` gives for a generic value parameter.
+    ///
+    IRInst* lowerCompileTimeValue(const GenericEnvironment& genericEnvironment, const Value* value)
+    {
+        if (!isValueOfClass(value, ValueClass::Path))
+            return lowerConstant(value);
+        const DeclBinding* binding = getBindingOfPath(value);
+        SLANG_ASSERT(binding->content->contentClass == DeclContentClass::GenericValueParam);
+        return genericEnvironment.getValue(binding);
     }
 
     /// Get the instruction of the witness that the path `witness` refers to, in code
@@ -2577,13 +2615,19 @@ private:
         const ConstArrayView<const BodyNode*> children = node->children;
         switch (node->nodeClass)
         {
-        // A `ValueExpr` that is no place and no callee is a constant or a reference
-        // to an enum case: the checker does not let a function be used as a value.
+        // A `ValueExpr` that is no place and no callee is a constant, a reference to
+        // a generic value parameter, or a reference to an enum case: the checker
+        // does not let a function be used as a value.
         //
         case BodyNodeClass::ValueExpr:
-            if (isValueOfClass(node->value, ValueClass::Path))
+            {
+                const Value* value = node->value;
+                if (!isValueOfClass(value, ValueClass::Path))
+                    return lowerConstant(value);
+                if (getContentOfPath(value)->contentClass == DeclContentClass::GenericValueParam)
+                    return lowerCompileTimeValue(code.genericEnvironment, value);
                 return lowerEnumCase(code, node);
-            return lowerConstant(node->value);
+            }
 
         case BodyNodeClass::Read:
             {
@@ -3156,6 +3200,7 @@ private:
         {
         case DeclContentClass::Param:
         case DeclContentClass::GenericTypeParam:
+        case DeclContentClass::GenericValueParam:
         case DeclContentClass::LocalBinding:
             return true;
         default:

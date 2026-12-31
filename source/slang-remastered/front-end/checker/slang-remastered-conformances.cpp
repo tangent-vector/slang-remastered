@@ -18,7 +18,7 @@
 //   requirement.
 // - `getPropositionOfWitnessParam` and `getPropositionOfConformanceRequirement`
 //   compute the propositions that the analysis `Signature` asks for.
-// - `findWitness` finds the witness of a proposition, and `specializeGenericAtTypes`
+// - `findWitness` finds the witness of a proposition, and `specializeGenericAtArguments`
 //   finds, for each constraint of a generic declaration, the witness that the
 //   constraint holds for given types.
 // - `findMembersThroughWitnesses` finds the members that a generic type parameter, an
@@ -2640,10 +2640,10 @@ const char* Checker::findUnreadStatementOfConformance(
     return nullptr;
 }
 
-SpecializationOfGeneric Checker::specializeGenericAtTypes(
+SpecializationOfGeneric Checker::specializeGenericAtArguments(
     const CheckContext& context,
     const Value* generic,
-    ConstArrayView<const Value*> typeArguments)
+    ConstArrayView<const Value*> declaredArguments)
 {
     // The parameter scope of a generic declaration holds its declared parameters, and
     // after them a witness parameter for each constraint. A reference to what the
@@ -2656,13 +2656,13 @@ SpecializationOfGeneric Checker::specializeGenericAtTypes(
     const ConstArrayView<const DeclBinding*> parameters = genericContent->parameterScope->bindings;
     const Index parameterCount = parameters.getCount();
     const Index declaredParameterCount = getDeclaredParamsOfGeneric(genericContent).getCount();
-    SLANG_ASSERT(typeArguments.getCount() == declaredParameterCount);
+    SLANG_ASSERT(declaredArguments.getCount() == declaredParameterCount);
 
     List<const Value*> arguments;
     List<bool> hasArgument;
-    for (const Value* typeArgument : typeArguments)
+    for (const Value* declaredArgument : declaredArguments)
     {
-        arguments.add(typeArgument);
+        arguments.add(declaredArgument);
         hasArgument.add(true);
     }
     for (Index i = declaredParameterCount; i < parameterCount; i++)

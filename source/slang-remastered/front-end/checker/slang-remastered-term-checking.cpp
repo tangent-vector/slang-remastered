@@ -36,7 +36,7 @@
 // wraps, at those arguments. `specializeStaticValue` builds the reference for a term
 // that names one declaration, once `checkFitOfGenericArguments` has said that the
 // checker takes the arguments for the declaration. The reference also states a
-// witness for each constraint of the declaration, which `specializeGenericAtTypes`
+// witness for each constraint of the declaration, which `specializeGenericAtArguments`
 // finds, and the term has an error when a constraint does not hold for the arguments.
 // Code inside a generic declaration
 // reaches the declaration at its own generic parameters, without stating arguments:
@@ -326,16 +326,17 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 
 ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic)
 {
-    // We take arguments only for type parameters. A declaration states a constraint
-    // either as a type that a type parameter states after its name, or in a `where`
-    // clause with a conformance proposition, and we read both. A `where` clause with
-    // any other proposition has no witness parameter, and we do not read it yet.
+    // We take an argument for a type parameter and for a value parameter, and none
+    // for a pack parameter yet. A declaration states a constraint either as a type
+    // that a type parameter states after its name, or in a `where` clause with a
+    // conformance proposition, and we read both. A `where` clause with any other
+    // proposition has no witness parameter, and we do not read it yet.
     //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
     for (const DeclBinding* parameter : getDeclaredParamsOfGeneric(generic->content))
     {
-        if (!as<CSTGenericTypeParameter>(parameter->syntaxNode))
-            return ObstacleToGenericArguments::HasParameterThatIsNoType;
+        if (parameter->content->contentClass == DeclContentClass::GenericPackParam)
+            return ObstacleToGenericArguments::HasPackParameter;
     }
     if (doesDeclarationStateWhereClauseWithoutWitnessParam(generic))
         return ObstacleToGenericArguments::HasWhereClauseWithoutWitnessParam;
@@ -794,22 +795,30 @@ const Value* Checker::specializeStaticValue(
         return m_values.getErrorValue();
     }
 
-    // We ask whether the checker takes the arguments before we check them, because an
-    // argument for a parameter that is no type parameter is no type, and would be
-    // reported as one.
+    // We ask whether the checker takes arguments for the declaration before we
+    // evaluate them, so that a declaration for which it takes none gets that report
+    // alone.
     //
     const DeclBinding* generic = getBindingOfPath(value);
     if (!checkFitOfGenericArguments(context, generic, clause->arguments.getCount(), range))
         return m_values.getErrorValue();
 
     List<const Value*> arguments;
-    if (!checkGenericArgumentsAsTypes(context, clause, arguments))
+    if (!evaluateGenericArguments(context, clause, arguments))
+        return m_values.getErrorValue();
+    const bool isEveryArgumentWhatItsParameterTakes = checkKindsOfGenericArguments(
+        context,
+        generic,
+        clause,
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
+        true);
+    if (!isEveryArgumentWhatItsParameterTakes)
         return m_values.getErrorValue();
 
     // The reference also states a witness for each constraint of the declaration,
     // which the source text does not write.
     //
-    const SpecializationOfGeneric specialization = specializeGenericAtTypes(
+    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
         context,
         value,
         makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
@@ -832,23 +841,152 @@ const Value* Checker::specializeStaticValue(
     SLANG_UNREACHABLE("a specialization has no kind");
 }
 
-bool Checker::checkGenericArgumentsAsTypes(
+bool Checker::evaluateGenericArguments(
     const CheckContext& context,
     const CSTGenericArgumentsClause* clause,
     List<const Value*>& outArguments)
 {
-    bool isEveryArgumentType = true;
+    bool hasEveryArgumentValue = true;
     const auto& argumentNodes = clause->arguments;
     for (Index i = 0; i < argumentNodes.getCount(); i++)
     {
         auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
         SLANG_ASSERT(positional);
-        const Value* type = checkTypeTerm(context, positional->value);
-        if (doesTypeHaveError(type))
-            isEveryArgumentType = false;
-        outArguments.add(type);
+        const Value* value = evaluateGenericArgument(context, positional->value);
+        if (doesTypeHaveError(value))
+            hasEveryArgumentValue = false;
+        outArguments.add(value);
     }
-    return isEveryArgumentType;
+    return hasEveryArgumentValue;
+}
+
+/// Get the value of the generic argument `term`, as `evaluateGenericArguments`
+/// describes it. Returns the error value for a term that a diagnostic has reported.
+///
+const Value* Checker::evaluateGenericArgument(const CheckContext& context, const CSTTerm* term)
+{
+    // A literal denotes no static value: it is an expression, whose value is a
+    // constant. The only constant that a generic parameter takes yet is an `Int`.
+    //
+    if (auto literal = as<CSTLiteralTerm>(term))
+    {
+        const PreparedTerm prepared = prepareLiteralTerm(context, literal);
+        if (prepared.kind == PreparedTerm::Kind::Error)
+            return m_values.getErrorValue();
+        if (isValueOfClass(prepared.value, ValueClass::IntValue))
+            return prepared.value;
+        diagnoseNotSupportedYet(
+            context,
+            "a generic argument that is a literal of another type than 'Int'",
+            getRangeOfNode(*context.tree, term));
+        return m_values.getErrorValue();
+    }
+
+    // Any other term that we take denotes a static value: a type, or a declaration
+    // such as a generic value parameter.
+    //
+    return evaluateStaticTerm(context, term);
+}
+
+/// Is `value` a compile-time value: a constant of the type `Int`, or a reference to
+/// a generic value parameter?
+///
+static bool isCompileTimeValue(const Value* value)
+{
+    if (isValueOfClass(value, ValueClass::IntValue))
+        return true;
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    return getContentOfPath(value)->contentClass == DeclContentClass::GenericValueParam;
+}
+
+bool Checker::checkKindsOfGenericArguments(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    const CSTGenericArgumentsClause* clause,
+    ConstArrayView<const Value*> arguments,
+    bool shouldReport)
+{
+    const ConstArrayView<const DeclBinding*> parameters =
+        getDeclaredParamsOfGeneric(generic->content);
+    SLANG_ASSERT(arguments.getCount() <= parameters.getCount());
+    for (Index i = 0; i < arguments.getCount(); i++)
+    {
+        const DeclBinding* parameter = parameters[i];
+        const Value* argument = arguments[i];
+        const SourceRange range = getRangeOfNode(*context.tree, clause->arguments[i]);
+
+        // A type parameter takes a type that a variable can have.
+        //
+        if (parameter->content->contentClass == DeclContentClass::GenericTypeParam)
+        {
+            if (isProperType(argument))
+                continue;
+            if (shouldReport)
+            {
+                StringBuilder whatWeGot;
+                appendDescriptionOfValue(whatWeGot, argument);
+                diagnose(
+                    context,
+                    Diagnostics::ExpectedAType{
+                        .whatWeGot = whatWeGot.produceString(),
+                        .expr = range});
+            }
+            return false;
+        }
+
+        // A value parameter takes a compile-time value of its type. A diagnostic
+        // has reported a parameter whose type has an error, and we cannot tell
+        // whether such a parameter takes the argument.
+        //
+        SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericValueParam);
+        const Value* typeOfParameter =
+            requireFact(context.run, Analysis::Signature, parameter).value;
+        if (isValueOfClass(typeOfParameter, ValueClass::ErrorValue))
+            return false;
+        if (!isCompileTimeValue(argument))
+        {
+            if (shouldReport)
+            {
+                StringBuilder whatWeGot;
+                appendDescriptionOfValue(whatWeGot, argument);
+                diagnose(
+                    context,
+                    Diagnostics::ExpectedAValue{
+                        .whatWeGot = whatWeGot.produceString(),
+                        .location = range});
+            }
+            return false;
+        }
+
+        // The type of a constant is its classifier, and the type of a reference to
+        // a value parameter is the type that the parameter states.
+        //
+        const Value* typeOfArgument = nullptr;
+        if (isValueOfClass(argument, ValueClass::IntValue))
+            typeOfArgument = getStoredClassifier(argument);
+        else
+            typeOfArgument = getTypeOfReference(context, argument);
+        if (isValueOfClass(typeOfArgument, ValueClass::ErrorValue))
+            return false;
+        if (typeOfArgument == typeOfParameter)
+            continue;
+        if (shouldReport)
+        {
+            StringBuilder expectedText;
+            appendValue(expectedText, typeOfParameter);
+            StringBuilder actualText;
+            appendValue(actualText, typeOfArgument);
+            diagnose(
+                context,
+                Diagnostics::TypeMismatch{
+                    .expectedType = expectedText.produceString(),
+                    .actualType = actualText.produceString(),
+                    .expr = range});
+        }
+        return false;
+    }
+    return true;
 }
 
 bool Checker::checkFitOfGenericArguments(
@@ -870,11 +1008,10 @@ bool Checker::checkFitOfGenericArguments(
 
     switch (getObstacleToGenericArgumentsFor(generic))
     {
-    case ObstacleToGenericArguments::HasParameterThatIsNoType:
+    case ObstacleToGenericArguments::HasPackParameter:
         diagnoseNotSupportedYet(
             context,
-            "generic arguments for a declaration with a generic value parameter or a pack "
-            "parameter",
+            "generic arguments for a declaration with a pack parameter",
             range);
         return false;
 

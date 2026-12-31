@@ -261,16 +261,21 @@ OutcomeOfInference Checker::inferGenericArguments(
     List<const Value*>& outInferredTypes)
 {
     // We infer nothing for a function for which the checker would not take stated
-    // generic arguments. An argument for a declared parameter that is no type
-    // parameter is no type, and we infer types only. A `where` clause whose
-    // proposition is no conformance proposition states something that the checker
-    // does not read, so it could not tell whether the function is applicable at the
-    // types that it infers.
+    // generic arguments. A `where` clause whose proposition is no conformance
+    // proposition states something that the checker does not read, so it could not
+    // tell whether the function is applicable at the types that it infers. Nor do we
+    // infer anything for a function with a value parameter: an argument for such a
+    // parameter is no type, and we infer types only.
     //
     const DeclBinding* function = getBindingOfPath(candidate);
     SLANG_ASSERT(function->content->contentClass == DeclContentClass::Generic);
     if (!doesCheckerTakeGenericArgumentsFor(function))
         return OutcomeOfInference::FunctionBeyondInference;
+    for (const DeclBinding* parameter : getDeclaredParamsOfGeneric(function->content))
+    {
+        if (parameter->content->contentClass == DeclContentClass::GenericValueParam)
+            return OutcomeOfInference::FunctionBeyondInference;
+    }
 
     // The declared types are the parameter types of the fact of `Signature` about the
     // function, which states them with the declared parameters of the function as

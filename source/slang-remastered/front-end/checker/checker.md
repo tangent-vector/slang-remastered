@@ -286,25 +286,32 @@ The checker _takes_ generic arguments for a generic declaration when all of the 
 The checker reports the arguments that it does not take, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                  | Report                                                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead                         |
-| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
-| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                        | Not supported                                                                                               |
-| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                          | Not supported                                                                                               |
-| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                                               |
-| A type argument for which a constraint that a type parameter states after its name does not hold                                                                      | The type argument, its generic parameter, and the interface of the constraint                               |
-| Type arguments for which the constraint of a `where` clause does not hold                                                                                             | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
+| Term                                                                                                                                                                  | Report                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead                                              |
+| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                                            |
+| Arguments for a declaration with a pack parameter                                                                                                                     | Not supported                                                                                                                    |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                          | Not supported                                                                                                                    |
+| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                                                                    |
+| An argument that is not what its parameter takes: no type for a type parameter, or no compile-time value of the type of the parameter for a value parameter           | That a type or a value is expected, with what the argument is instead, or the type of the parameter and the type of the argument |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                      | The type argument, its generic parameter, and the interface of the constraint                                                    |
+| Type arguments for which the constraint of a `where` clause does not hold                                                                                             | The type that does not conform, the interface of the constraint, and the declaration that states the clause                      |
 
 A pack parameter takes any number of arguments, so a declaration that has one takes every number of arguments that leaves an argument for each of its other parameters without a default value.
 
-Each argument is checked as a [type term](#type-terms), and only once the checker takes the arguments, because an argument for a parameter that is no type parameter is no type.
+The term of an argument does not say whether the argument is for a type parameter or for a value parameter, because a name can denote a type or a generic value parameter.
+`evaluateGenericArguments` therefore evaluates each argument on its own: an integer literal is the constant of the literal, and any other term is evaluated as a [type term](#type-terms) is, to the static value that it denotes.
+`checkKindsOfGenericArguments` then tests the values against the declared parameters of one declaration: a type parameter takes a proper type, and a value parameter takes a _compile-time value_ of its type, which is a constant of the type `Int` or a reference to a generic value parameter.
+For an overloaded name, a function whose parameters do not take the arguments is no candidate of the term, and the report is about the first function when none is left.
+The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name, which must be `Int`, because the checker holds compile-time values of no other type yet.
+A reference to a value parameter in an expression is a `ValueExpr` of that type.
+The checker evaluates the arguments only once it takes arguments for the declaration at all, so that a declaration for which it takes none gets that report alone.
 
 A declaration that states a constraint takes a witness for the constraint at each choice of generic arguments.
-The source text does not write that witness: `specializeGenericAtTypes` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
+The source text does not write that witness: `specializeGenericAtArguments` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
 The proposition that needs a witness is the proposition of the witness parameter at the type arguments, and at the witnesses of the other constraints that it mentions.
 For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
-`specializeGenericAtTypes` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
+`specializeGenericAtArguments` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
 `findWitness` finds a witness of a proposition as follows:
 
 - For a struct as the conforming type, the witness is the reference to the first conformance of the struct, in the order of its bases, that states the proposition at the generic arguments of the type.
@@ -629,7 +636,7 @@ The checker reports each form that it does not handle yet as not supported:
 - A member of an expression that is neither a field nor a function
 - A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
-- A property, a generic value parameter or an entry point that is used as a value
+- A property or an entry point that is used as a value
 - The keywords `none` and `nullptr`
 - A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members through a witness](#members-through-a-witness) describes
 - Every form of term that the table leaves out
@@ -644,7 +651,7 @@ A member that an extension declares, or that a type has through a `where` clause
 - The interface around the term, for a member of the conforming type that `This` denotes
 - The bases of each of those interfaces, and the bases of those in turn
 
-The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
+The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
 The checker does not report six mistakes in declarations yet:
 
@@ -759,7 +766,7 @@ In the code of a generic function, the generic type parameters of that function 
 
 The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters, and whose `where` clauses each state a conformance proposition.
 The inference gives a type for each declared parameter, and no witness.
-The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtTypes`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
+The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtArguments`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
 The match lets the witness in the type of the argument stand in its place, whatever it is, because the test of each argument against the type of its parameter at the witnesses that the checker finds compares the two.
 The declared type can also be an associated type through a witness parameter of the function, as `T.A` is in `func g<T : I>(a: T, b: T.A)`, or through a conformance requirement through one, as `T.A.B` is.
@@ -768,7 +775,8 @@ An associated type through an abstract witness whose witness parameter belongs t
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
-- A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate
+- A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate: the checker infers types only
+- A generic value parameter of another type than `Int`, which the checker reports with the diagnostic of the language for a type that a value parameter cannot have, and a generic argument that is a literal of another type than `Int`
 - A call whose arguments leave a declared parameter of a candidate without a type, when each such declared parameter states a default value
 
 An argument with an error says nothing about a declared parameter.

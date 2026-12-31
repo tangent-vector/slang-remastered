@@ -141,7 +141,7 @@ local definitions = {
 
     { class = "GenericParam",
         { class = "GenericTypeParam", description = "generic type parameter", denotesType = true },
-        { class = "GenericValueParam", description = "generic value parameter" },
+        { class = "GenericValueParam", description = "generic value parameter", analyses = { "Signature" } },
         { class = "GenericPackParam", description = "generic pack parameter", denotesType = true },
         { class = "WitnessParam", description = "generic constraint", analyses = { "Signature" } },
     },

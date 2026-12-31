@@ -43,7 +43,7 @@
 //   applicable at the generic arguments that `inferGenericArguments` infers from the
 //   arguments of the call, when it is applicable at those and each of its constraints
 //   holds for them. The callee of such a candidate states a witness for each
-//   constraint, which `specializeGenericAtTypes` finds.
+//   constraint, which `specializeGenericAtArguments` finds.
 // - When exactly one candidate is applicable, the call calls it.
 // - Among several applicable candidates, one is *better* than another when it is less
 //   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
@@ -879,8 +879,37 @@ PreparedTerm Checker::specializeOverloadSet(
     }
 
     List<const Value*> arguments;
-    if (!checkGenericArgumentsAsTypes(context, clause, arguments))
+    if (!evaluateGenericArguments(context, clause, arguments))
         return makeErrorTerm(term);
+    const ConstArrayView<const Value*> argumentsOfClause =
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount());
+
+    // A function whose parameters do not take the arguments, as a type parameter
+    // takes no value, is no candidate of the term either. With no candidate left, we
+    // report what the first function does not take, which stands for the others.
+    //
+    List<const Value*> candidatesThatTakeArguments;
+    for (const Value* candidate : candidatesThatFit)
+    {
+        const bool doesCandidateTakeArguments = checkKindsOfGenericArguments(
+            context,
+            getBindingOfPath(candidate),
+            clause,
+            argumentsOfClause,
+            false);
+        if (doesCandidateTakeArguments)
+            candidatesThatTakeArguments.add(candidate);
+    }
+    if (candidatesThatTakeArguments.getCount() == 0)
+    {
+        checkKindsOfGenericArguments(
+            context,
+            getBindingOfPath(candidatesThatFit[0]),
+            clause,
+            argumentsOfClause,
+            true);
+        return makeErrorTerm(term);
+    }
 
     // A function whose constraint does not hold for the arguments is no candidate of
     // the term. A function of which we cannot tell whether its constraints hold could
@@ -890,12 +919,10 @@ PreparedTerm Checker::specializeOverloadSet(
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
     UnmetConstraint firstUnmetConstraint;
-    for (const Value* candidate : candidatesThatFit)
+    for (const Value* candidate : candidatesThatTakeArguments)
     {
-        const SpecializationOfGeneric specialization = specializeGenericAtTypes(
-            context,
-            candidate,
-            makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+        const SpecializationOfGeneric specialization =
+            specializeGenericAtArguments(context, candidate, argumentsOfClause);
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
@@ -976,9 +1003,21 @@ PreparedTerm Checker::prepareReferenceToBinding(
         return makeValueTerm(term, expr);
     }
 
-    // A property and a generic value parameter are values of the program, and we do
-    // not build the expressions for them yet. Nor do we build one for an entry point
-    // that code names.
+    // A generic value parameter stands for the value that a use of its declaration
+    // states as the generic argument, and a reference to the parameter denotes that
+    // value. A parameter has a direct reference.
+    //
+    if (leafClass == DeclContentClass::GenericValueParam)
+    {
+        const Value* reference = getReferenceFromInside(context, binding);
+        BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
+        expr->value = reference;
+        expr->type = getTypeOfReference(context, reference);
+        return makeValueTerm(term, expr);
+    }
+
+    // A property is a value of the program, and we do not build the expression for
+    // it yet. Nor do we build one for an entry point that code names.
     //
     switch (leafClass)
     {
@@ -988,10 +1027,6 @@ PreparedTerm Checker::prepareReferenceToBinding(
 
     case DeclContentClass::Property:
         diagnoseNotSupportedYet(context, "a use of a property as a value", range);
-        return makeErrorTerm(term);
-
-    case DeclContentClass::GenericValueParam:
-        diagnoseNotSupportedYet(context, "a use of a generic value parameter as a value", range);
         return makeErrorTerm(term);
 
     default:
@@ -2176,7 +2211,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
             return judgment;
         }
 
-        const SpecializationOfGeneric specialization = specializeGenericAtTypes(
+        const SpecializationOfGeneric specialization = specializeGenericAtArguments(
             context,
             candidate,
             makeConstArrayView(inferredTypes.getBuffer(), inferredTypes.getCount()));

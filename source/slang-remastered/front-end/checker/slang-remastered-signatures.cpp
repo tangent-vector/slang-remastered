@@ -195,6 +195,10 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         result.value = getPropositionOfWitnessParam(context, binding);
         return result;
 
+    case DeclContentClass::GenericValueParam:
+        result.value = getTypeOfGenericValueParam(context, binding);
+        return result;
+
     case DeclContentClass::ConformanceRequirement:
         result.value = getPropositionOfConformanceRequirement(context, binding);
         return result;
@@ -239,6 +243,39 @@ const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const C
     if (!term)
         return m_values.getErrorValue();
     return checkTypeTerm(context, term);
+}
+
+/// Get the type of the generic value parameter of `binding`: the type that the
+/// parameter states after its name.
+///
+/// Returns the error value, after a report, for a parameter whose type is not `Int`.
+///
+const Value* Checker::getTypeOfGenericValueParam(
+    const CheckContext& context,
+    const DeclBinding* binding)
+{
+    auto parameter = as<CSTGenericValueParameter>(binding->syntaxNode);
+    SLANG_ASSERT(parameter);
+    const Value* type =
+        checkOptionalTypeTerm(context, getTypeTermOrNull(parameter->typeAscription));
+    if (isValueOfClass(type, ValueClass::ErrorValue))
+        return type;
+
+    // The argument of a value parameter is a value that the checker knows while it
+    // checks the program. The language allows a value of an integer type or of an
+    // enum there, and the only such values that the checker holds yet are those of
+    // `Int`.
+    //
+    if (type == getCoreType("Int"))
+        return type;
+    StringBuilder textOfType;
+    appendValue(textOfType, type);
+    diagnose(
+        context,
+        Diagnostics::GenericValueParameterTypeNotSupported{
+            .type = textOfType.produceString(),
+            .decl = getRangeToReport(binding)});
+    return m_values.getErrorValue();
 }
 
 /// Get the type of the variable of `binding`.

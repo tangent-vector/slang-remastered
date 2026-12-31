@@ -48,6 +48,7 @@
 // | 30401 | Constraint of a generic type parameter that is no interface    |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
+// | 30624 | Generic value parameter of another type than `Int`             |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
 // | 30811 | Base of a struct that is no interface                          |
@@ -1736,9 +1737,9 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "39999");
 
     // The checker does not support generic arguments for a declaration that states a
-    // `where` clause whose proposition is no conformance, or that has a generic
-    // parameter which is no type, and it does not support generic arguments that
-    // leave out the argument of a parameter with a default value.
+    // `where` clause whose proposition is no conformance, or that has a pack
+    // parameter, and it does not support generic arguments that leave out the
+    // argument of a parameter with a default value.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1746,11 +1747,84 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct V<let N: Int> {} @Global var g: V<Int>;",
+        "struct V<each T> {} @Global var g: V<Int>;",
         "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<T, U = Int> {} @Global var g: V<Int>;",
+        "31431");
+}
+
+// The test `genericValueParametersTakeCompileTimeValues` checks the generic arguments
+// of value parameters, and the use of a value parameter as a value.
+//
+SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
+{
+    // The argument of a value parameter is an integer literal, or a value parameter
+    // that the term can name. A reference to the declaration holds the argument as
+    // a value, and two references with the same arguments are one type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> { var x: Int; } "
+        "func g<let M: Int>(a: V<M>) -> V<M> { return a; } "
+        "func f(v: V<3>) -> V<3> { return g<3>(v); }",
+        "(BlockStmt (Return (Call g<3> (Read v))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func f(a: V<3>) -> V<4> { return a; }",
+        "30019");
+
+    // A value parameter is a value of its type in an expression.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f<let N: Int>(a: Int) -> Int { return a + N; }",
+        "(BlockStmt (Return (Call + (Read a) N)))");
+
+    // A type parameter takes a type, and a value parameter takes a compile-time
+    // value of its type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<Int>;",
+        "31435");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func f<T>(a: V<T>) {}",
+        "31435");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct P<T, let N: Int> {} @Global var g: P<3, 4>;",
+        "30060");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<3, 4>;",
+        "30438");
+
+    // Generic arguments choose among overloaded functions by what each parameter
+    // takes as well as by their count.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<T>(x: T) -> Int { return 1; } "
+        "func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func f(v: V<3>) -> Int { return g<3>(v) + g<Int>(2); }",
+        "(BlockStmt (Return (Call + (Call g<3> (Read v)) (Call g<Int> 2))))");
+
+    // The checker holds compile-time values of the type `Int` alone, so it reports a
+    // value parameter of another type, and an argument that is a literal of another
+    // type. It infers no generic argument of a function with a value parameter.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<1.5>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func f(v: V<3>) -> Int { return g(v); }",
         "31431");
 }
 

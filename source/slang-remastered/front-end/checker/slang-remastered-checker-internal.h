@@ -456,17 +456,18 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 ///
 enum class ObstacleToGenericArguments : uint8_t
 {
-    /// Nothing does: each declared parameter of the declaration is a type parameter,
-    /// and each `where` clause of the declaration states a conformance proposition.
-    /// The checker takes a type as the argument of each declared parameter, when
-    /// each constraint of the declaration holds for those types.
+    /// Nothing does: each declared parameter of the declaration is a type parameter
+    /// or a value parameter, and each `where` clause of the declaration states a
+    /// conformance proposition. The checker takes a type as the argument of each
+    /// type parameter and a compile-time value as the argument of each value
+    /// parameter, when each constraint of the declaration holds for those arguments.
     ///
     None,
 
-    /// The declaration has a declared parameter that is no type parameter, whose
-    /// argument the checker cannot evaluate yet.
+    /// The declaration has a pack parameter, whose arguments the checker cannot
+    /// evaluate yet.
     ///
-    HasParameterThatIsNoType,
+    HasPackParameter,
 
     /// The declaration states a `where` clause whose proposition is no conformance
     /// proposition, which the checker does not read yet.
@@ -517,9 +518,10 @@ enum class OutcomeOfInference : uint8_t
     ///
     BlockedByError,
 
-    /// The checker would not take stated generic arguments for the function, so it
-    /// infers none: the function has a declared parameter that is no type parameter,
-    /// or states a `where` clause whose proposition is no conformance proposition.
+    /// The checker infers no generic arguments for the function. It would not take
+    /// stated generic arguments for it, because the function has a pack parameter or
+    /// states a `where` clause whose proposition is no conformance proposition, or
+    /// the function has a value parameter, whose argument is no type.
     ///
     FunctionBeyondInference,
 
@@ -1320,10 +1322,10 @@ public:
     /// depend on itself, which the request reports, and the result is then of the
     /// kind `BlockedByError`.
     ///
-    SpecializationOfGeneric specializeGenericAtTypes(
+    SpecializationOfGeneric specializeGenericAtArguments(
         const CheckContext& context,
         const Value* generic,
-        ConstArrayView<const Value*> typeArguments);
+        ConstArrayView<const Value*> declaredArguments);
 
     /// Report, at `range`, that `unmetConstraint` does not hold: that a type does not
     /// conform to the interface that a constraint of a generic declaration requires
@@ -1590,6 +1592,9 @@ private:
     const Value* getTypeOfVariable(const CheckContext& context, const DeclBinding* binding);
     const Value* getFuncTypeOfCallable(const CheckContext& context, const DeclContent* content);
     const Value* getTypeOfEnumCase(const CheckContext& context, const DeclBinding* binding);
+    const Value* getTypeOfGenericValueParam(
+        const CheckContext& context,
+        const DeclBinding* binding);
     const Value* getTypeOfInstancesThatMemberWorksOn(
         const CheckContext& context,
         const DeclBinding* binding,
@@ -1630,16 +1635,45 @@ private:
         const CSTGenericArgumentsClause* clause,
         SourceRange range);
 
-    /// Check each generic argument of `clause` as a type term, and add the types to
+    /// Evaluate each generic argument of `clause`, and add the values to
     /// `outArguments`, in their order.
     ///
-    /// Returns whether every argument is a type without an error. An argument that is
-    /// none has been reported.
+    /// The term of a generic argument does not say whether the argument is for a type
+    /// parameter or for a value parameter: a name can denote a type or a generic
+    /// value parameter. The value of an integer literal is the constant of the
+    /// literal, and the value of any other term is the static value that the term
+    /// denotes. `checkKindsOfGenericArguments` tests the values against the
+    /// parameters of one declaration.
     ///
-    bool checkGenericArgumentsAsTypes(
+    /// Returns whether every argument has a value without an error. An argument that
+    /// has none has been reported.
+    ///
+    bool evaluateGenericArguments(
         const CheckContext& context,
         const CSTGenericArgumentsClause* clause,
         List<const Value*>& outArguments);
+    const Value* evaluateGenericArgument(const CheckContext& context, const CSTTerm* term);
+
+    /// Check that each of `arguments`, the values that `evaluateGenericArguments` gave
+    /// for the generic arguments of `clause`, is what the declared parameter of
+    /// `generic` at its position takes. `generic` must be a generic declaration that
+    /// takes the number of the arguments and that has no pack parameter.
+    ///
+    /// A type parameter takes a proper type. A value parameter takes a *compile-time
+    /// value* of the type of the parameter: a constant of the type `Int`, or a
+    /// reference to a generic value parameter.
+    ///
+    /// Returns whether every argument is what its parameter takes. When
+    /// `shouldReport` is true, the function reports the first argument that is not,
+    /// unless a diagnostic has reported why the function cannot tell: the type of a
+    /// value parameter has an error.
+    ///
+    bool checkKindsOfGenericArguments(
+        const CheckContext& context,
+        const DeclBinding* generic,
+        const CSTGenericArgumentsClause* clause,
+        ConstArrayView<const Value*> arguments,
+        bool shouldReport);
 
     /// Check that the checker takes `argumentCount` generic arguments for the
     /// declaration of `generic`, which must be a generic declaration, and report at

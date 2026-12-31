@@ -1,0 +1,217 @@
+[nameHint("Fixed.value")]
+let  %Fixedx5Fvalue	: _	= key
+[nameHint("Fixed")]
+generic %Fixed	: Type
+{
+block %1(
+		[nameHint("N")]
+		param %N	: Int):
+	[nameHint("Fixed")]
+	struct %Fixed1	: Type
+	{
+		field(%Fixedx5Fvalue, Int)
+	}
+
+	return_val(%Fixed1)
+}
+generic %2	: Generic
+{
+block %3(
+		[nameHint("N")]
+		param %N1	: Int):
+	return_val(Func(Int, specialize(%Fixed, %N1)))
+}
+[nameHint("Fixed.size")]
+generic %Fixedx5Fsize	: %2
+{
+block %4(
+		[nameHint("N")]
+		param %N2	: Int):
+	[nameHint("Fixed.size")]
+		func %Fixedx5Fsize1	: Func(Int, specialize(%Fixed, %N2))
+	{
+block %5(
+			[nameHint("this")]
+			param %this	: specialize(%Fixed, %N2)):
+		return_val(%N2)
+}
+	return_val(%Fixedx5Fsize1)
+}
+generic %6	: Generic
+{
+block %7(
+		[nameHint("N")]
+		param %N3	: Int):
+	return_val(Func(Int, specialize(%Fixed, %N3), specialize(%Fixed, %N3)))
+}
+[nameHint("Fixed.add")]
+generic %Fixedx5Fadd	: %6
+{
+block %8(
+		[nameHint("N")]
+		param %N4	: Int):
+	[nameHint("Fixed.add")]
+		func %Fixedx5Fadd1	: Func(Int, specialize(%Fixed, %N4), specialize(%Fixed, %N4))
+	{
+block %9(
+			[nameHint("this")]
+			param %this1	: specialize(%Fixed, %N4),
+			[nameHint("other")]
+			param %other	: specialize(%Fixed, %N4)):
+		let  %10	: Int	= get_field(%this1, %Fixedx5Fvalue)
+		let  %11	: Int	= get_field(%other, %Fixedx5Fvalue)
+		let  %12	: Int	= add(%10, %11)
+		let  %13	: Int	= add(%12, %N4)
+		return_val(%13)
+}
+	return_val(%Fixedx5Fadd1)
+}
+[nameHint("Slots.first")]
+let  %Slotsx5Ffirst	: _	= key
+[nameHint("Slots.rest")]
+let  %Slotsx5Frest	: _	= key
+[nameHint("Slots")]
+generic %Slots	: Type
+{
+block %14(
+		[nameHint("T")]
+		param %T	: type_t,
+		[nameHint("Count")]
+		param %Count	: Int):
+	[nameHint("Slots")]
+	struct %Slots1	: Type
+	{
+		field(%Slotsx5Ffirst, %T)
+		field(%Slotsx5Frest, specialize(%Fixed, %Count))
+	}
+
+	return_val(%Slots1)
+}
+generic %15	: Generic
+{
+block %16(
+		[nameHint("N")]
+		param %N5	: Int):
+	return_val(Func(Int, specialize(%Fixed, %N5)))
+}
+[nameHint("getSize")]
+generic %getSize	: %15
+{
+block %17(
+		[nameHint("N")]
+		param %N6	: Int):
+	[nameHint("getSize")]
+		func %getSize1	: Func(Int, specialize(%Fixed, %N6))
+	{
+block %18(
+			[nameHint("fixed")]
+			param %fixed	: specialize(%Fixed, %N6)):
+		let  %19	: Int	= call specialize(%Fixedx5Fsize, %N6)(%fixed)
+		let  %20	: Int	= add(%19, %N6)
+		return_val(%20)
+}
+	return_val(%getSize1)
+}
+generic %21	: Generic
+{
+block %22(
+		[nameHint("T")]
+		param %T1	: type_t,
+		[nameHint("Count")]
+		param %Count1	: Int):
+	return_val(Func(Int, specialize(%Slots, %T1, %Count1)))
+}
+[nameHint("getCount")]
+generic %getCount	: %21
+{
+block %23(
+		[nameHint("T")]
+		param %T2	: type_t,
+		[nameHint("Count")]
+		param %Count2	: Int):
+	[nameHint("getCount")]
+		func %getCount1	: Func(Int, specialize(%Slots, %T2, %Count2))
+	{
+block %24(
+			[nameHint("slots")]
+			param %slots	: specialize(%Slots, %T2, %Count2)):
+		[nameHint("count")]
+		let  %count	: Ptr(Int)	= var
+		store(%count, %Count2)
+		let  %25	: Int	= load(%count)
+		let  %26	: specialize(%Fixed, %Count2)	= get_field(%slots, %Slotsx5Frest)
+		let  %27	: Int	= call specialize(%getSize, %Count2)(%26)
+		let  %28	: Int	= add(%25, %27)
+		store(%count, %28)
+		let  %29	: Int	= load(%count)
+		return_val(%29)
+}
+	return_val(%getCount1)
+}
+generic %30	: Generic
+{
+block %31(
+		[nameHint("T")]
+		param %T3	: type_t):
+	return_val(Func(Int, %T3))
+}
+[nameHint("describe")]
+generic %describe	: %30
+{
+block %32(
+		[nameHint("T")]
+		param %T4	: type_t):
+	[nameHint("describe")]
+		func %describe1	: Func(Int, %T4)
+	{
+block %33(
+			[nameHint("value")]
+			param %value	: %T4):
+		return_val(0 : Int)
+}
+	return_val(%describe1)
+}
+generic %34	: Generic
+{
+block %35(
+		[nameHint("N")]
+		param %N7	: Int):
+	return_val(Func(Int, specialize(%Fixed, %N7)))
+}
+[nameHint("describe")]
+generic %describe2	: %34
+{
+block %36(
+		[nameHint("N")]
+		param %N8	: Int):
+	[nameHint("describe")]
+		func %describe3	: Func(Int, specialize(%Fixed, %N8))
+	{
+block %37(
+			[nameHint("fixed")]
+			param %fixed1	: specialize(%Fixed, %N8)):
+		return_val(%N8)
+}
+	return_val(%describe3)
+}
+[nameHint("useValueParameters")]
+func %useValueParameters	: Func(Int, specialize(%Fixed, 3 : Int), specialize(%Fixed, 3 : Int), specialize(%Slots, Bool, 4 : Int))
+{
+block %38(
+		[nameHint("a")]
+		param %a	: specialize(%Fixed, 3 : Int),
+		[nameHint("b")]
+		param %b	: specialize(%Fixed, 3 : Int),
+		[nameHint("slots")]
+		param %slots1	: specialize(%Slots, Bool, 4 : Int)):
+	let  %39	: Int	= call specialize(%Fixedx5Fadd, 3 : Int)(%a, %b)
+	let  %40	: Int	= call specialize(%getSize, 3 : Int)(%a)
+	let  %41	: Int	= add(%39, %40)
+	let  %42	: Int	= call specialize(%getCount, Bool, 4 : Int)(%slots1)
+	let  %43	: Int	= add(%41, %42)
+	let  %44	: Int	= call specialize(%describe2, 3 : Int)(%a)
+	let  %45	: Int	= add(%43, %44)
+	let  %46	: Int	= call specialize(%describe, Bool)(true)
+	let  %47	: Int	= add(%45, %46)
+	return_val(%47)
+}
