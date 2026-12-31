@@ -111,6 +111,10 @@ A statement that branches or jumps ends that block, and starts the blocks that i
 - An `If` ends its block with a conditional branch, has a block for each of its statements, and continues in a block after them.
 - A `While` has a block that tests its condition, a block for its statement, and a block after the loop.
   A `Continue` jumps to the first, and a `Break` to the last.
+- A `For` has the blocks of a `While` and a block for its step, which jumps to the block that tests the condition.
+  The end of its statement and a `Continue` jump to the block of the step.
+- A `DoWhile` starts with the block for its statement, and tests its condition in a block after that one, which a `Continue` jumps to.
+  The test has the form of `if (!condition) break;`: it leaves the loop when the condition does not hold, and otherwise goes on in a block that jumps back to the start.
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 

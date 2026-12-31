@@ -459,6 +459,10 @@ public:
     ///
     BodyNode* createErrorExpr(const CSTNode* syntaxNode);
 
+    /// Create the expression that denotes the constant `value` of the type `Bool`.
+    ///
+    BodyNode* createBoolConstant(const CSTNode* syntaxNode, bool value);
+
     /// Get the type that the core module declares with the name `name`, such as
     /// `Bool`.
     ///
@@ -622,13 +626,28 @@ private:
 
     BodyNode* checkStatement(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkBlock(const CheckContext& context, const CSTBlockStatement* block);
-    BodyNode* checkBindingStatement(CheckContext& context, const CSTBindingStatement* statement);
-    BodyNode* checkAssignment(const CheckContext& context, const CSTAssignmentStatement* statement);
-    BodyNode* checkExpressionStatement(
+    BodyNode* checkBinding(
+        CheckContext& context,
+        const CSTBinding* binding,
+        const CSTNode* syntaxNode);
+    BodyNode* checkAssignment(
         const CheckContext& context,
-        const CSTExpressionStatement* statement);
+        const CSTAssignment* assignment,
+        const CSTNode* syntaxNode);
+    BodyNode* checkExpressionAsStatement(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const CSTNode* syntaxNode);
     BodyNode* checkIf(const CheckContext& context, const CSTIfStatement* statement);
     BodyNode* checkWhile(const CheckContext& context, const CSTWhileStatement* statement);
+    BodyNode* checkDoWhile(const CheckContext& context, const CSTDoWhileStatement* statement);
+    BodyNode* checkFor(const CheckContext& context, const CSTCStyleForStatement* statement);
+    BodyNode* checkForInitializer(CheckContext& context, const CSTForInitializer* initializer);
+    BodyNode* checkForAction(const CheckContext& context, const CSTForAction* action);
+    BodyNode* checkBodyOfLoop(
+        const CheckContext& context,
+        BodyNode* loop,
+        const CSTStatement* body);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkCondition(const CheckContext& context, const CSTConditionClause* clause);

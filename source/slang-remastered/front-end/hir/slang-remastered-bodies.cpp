@@ -182,7 +182,7 @@ public:
         // node that it is at. `verifyPartsOfNode` has shown that no node beneath `node`
         // is null.
         //
-        const bool isLoop = node->nodeClass == BodyNodeClass::While;
+        const bool isLoop = isNodeOfClass(node, BodyNodeClass::Loop);
         if (isLoop)
             m_loopsAround.add(node);
         for (const BodyNode* child : node->children)
@@ -305,8 +305,17 @@ private:
         case BodyNodeClass::If:
             return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});
 
+        // A loop has a condition, and then the statement that it repeats.
+        //
         case BodyNodeClass::While:
+        case BodyNodeClass::DoWhile:
             return verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 1});
+
+        // A `For` can have a third node beneath it: the statement that it runs after
+        // each run of the statement that it repeats.
+        //
+        case BodyNodeClass::For:
+            return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});
 
         case BodyNodeClass::Return:
             return verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1});

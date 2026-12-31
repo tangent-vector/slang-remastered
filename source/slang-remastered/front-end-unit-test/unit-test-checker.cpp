@@ -786,8 +786,9 @@ SLANG_UNIT_TEST(literalsOutsideRangeOfFloatGiveWarnings, NoRenderApi)
 //
 
 // The test `statementsDeclareLocalsInOrder` checks that a local variable is in scope
-// after its statement and inside the blocks that follow, and nowhere else, and that a
-// local variable needs a type or an initial value.
+// after its statement and inside the blocks that follow, and nowhere else, that a
+// variable of the initializer of a `for` statement is in scope for that statement
+// alone, and that a local variable needs a type or an initial value.
 //
 SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
 {
@@ -803,6 +804,27 @@ SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
         "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Int; }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x; }", "31433");
+
+    // The initializer of a `for` statement and the loop are the statements of a block
+    // of their own, so the variable of the initializer is in scope for the condition,
+    // the step and the body, and for nothing after the statement.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) { for (var i = 0; i < n; i += 1) { let x = i; } }",
+        "(BlockStmt (BlockStmt (LocalVar i:Int 0) (For (Call < (Read i) (Read n)) "
+        "(BlockStmt (LocalLet x:Int (Read i))) (ExprStmt (Call += i 1)))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int { for (var i = 0; i < 3; i += 1) {} return i; }",
+        "30015");
+
+    // The condition of a `do`-`while` statement is outside the body.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { do { let d = true; } while (d); }",
+        "30015");
 }
 
 // The test `statementsCheckControlFlow` checks assignments, conditions, loops, jumps,
@@ -817,6 +839,42 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         "(BlockStmt (LocalVar i:Int 0) (While (Call < (Read i) (Read n)) (BlockStmt "
         "(Write i (Call + (Read i) 1)) (If (Call > (Read i) 9) (BlockStmt (Break)) "
         "(BlockStmt (Continue))))) (Return (Read i)))");
+
+    // A `for` statement without an initializer is a `For` alone, one without a
+    // condition has the constant `true` as its condition, and one without a step has
+    // no third node.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) -> Int { var i: Int; for (i = 0; i < n; i = i + 1) continue; "
+        "for (;;) { break; } return i; }",
+        "(BlockStmt (LocalVar i:Int) (BlockStmt (Write i 0) (For (Call < (Read i) (Read n)) "
+        "(Continue) (Write i (Call + (Read i) 1)))) (For true (BlockStmt (Break))) "
+        "(Return (Read i)))");
+
+    // A `DoWhile` holds its condition first, as every loop does.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) { var i = n; do { i -= 1; if (i == 5) continue; } while (i > 0); }",
+        "(BlockStmt (LocalVar i:Int (Read n)) (DoWhile (Call > (Read i) 0) (BlockStmt "
+        "(ExprStmt (Call -= i 1)) (If (Call == (Read i) 5) (Continue)))))");
+
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { for (;1;) {} }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} while (1); }", "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { for (var i = 0; i < 3; i) {} }",
+        "31436");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { for (let i = 0; i < 3; i = i + 1) {} }",
+        "30011");
+
+    // The parser reports a `do` statement without its `while` clause, and the checker
+    // adds nothing.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} }", "20001");
 
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a = 1; }", "30011");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x = 2; }", "30011");
@@ -1015,18 +1073,34 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     tuple.type = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&tuple, problem));
 
-    // A jump names a loop that is around it.
+    // A jump names a loop that is around it, whatever the class of the loop.
     //
     BodyNode loop;
     BodyNode otherLoop;
     BodyNode jump;
-    const BodyNode* const partsOfLoop[] = {&errorExpr, &jump};
+    const BodyNode* const partsOfLoop[] = {&errorExpr, &jump, &jump, &jump};
     loop.nodeClass = BodyNodeClass::While;
     loop.children = makeConstArrayView(partsOfLoop, 2);
     otherLoop.nodeClass = BodyNodeClass::While;
     jump.nodeClass = BodyNodeClass::Break;
     jump.target = &loop;
     SLANG_CHECK(verifyBodyNode(&loop, problem));
+    loop.nodeClass = BodyNodeClass::DoWhile;
+    SLANG_CHECK(verifyBodyNode(&loop, problem));
+    loop.nodeClass = BodyNodeClass::For;
+    SLANG_CHECK(verifyBodyNode(&loop, problem));
     jump.target = &otherLoop;
+    SLANG_CHECK(!verifyBodyNode(&loop, problem));
+    jump.target = &loop;
+
+    // A `For` can have a step after the statement that it repeats, and nothing after
+    // the step. No other loop has a step.
+    //
+    loop.children = makeConstArrayView(partsOfLoop, 3);
+    SLANG_CHECK(verifyBodyNode(&loop, problem));
+    loop.children = makeConstArrayView(partsOfLoop, 4);
+    SLANG_CHECK(!verifyBodyNode(&loop, problem));
+    loop.nodeClass = BodyNodeClass::DoWhile;
+    loop.children = makeConstArrayView(partsOfLoop, 3);
     SLANG_CHECK(!verifyBodyNode(&loop, problem));
 }

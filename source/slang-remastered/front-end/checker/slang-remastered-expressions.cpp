@@ -365,6 +365,15 @@ BodyNode* Checker::createErrorExpr(const CSTNode* syntaxNode)
     return node;
 }
 
+BodyNode* Checker::createBoolConstant(const CSTNode* syntaxNode, bool value)
+{
+    const Value* typeOfBool = getCoreType("Bool");
+    BodyNode* constant = createNode(BodyNodeClass::ValueExpr, syntaxNode);
+    constant->value = m_values.getBoolValue(typeOfBool, value);
+    constant->type = typeOfBool;
+    return constant;
+}
+
 const Value* Checker::getCoreType(const char* name)
 {
     // The core module is the module that the compile scope holds as such, or the
@@ -749,13 +758,7 @@ PreparedTerm Checker::prepareKeywordTerm(const CheckContext& context, const CSTK
 
     const bool isTrue = keyword == UnownedStringSlice("true");
     if (isTrue || keyword == UnownedStringSlice("false"))
-    {
-        const Value* typeOfBool = getCoreType("Bool");
-        BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
-        expr->value = m_values.getBoolValue(typeOfBool, isTrue);
-        expr->type = typeOfBool;
-        return makeValueTerm(term, expr);
-    }
+        return makeValueTerm(term, createBoolConstant(term, isTrue));
 
     if (keyword == UnownedStringSlice("this"))
     {
@@ -1077,9 +1080,7 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
     // otherwise.
     //
     const bool isOr = operatorGroup == InfixOperatorGroup::LogicalOr;
-    BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
-    constant->value = m_values.getBoolValue(typeOfBool, isOr);
-    constant->type = typeOfBool;
+    BodyNode* constant = createBoolConstant(term, isOr);
     BodyNode* conditional = isOr ? createConditional(term, typeOfBool, first, constant, second)
                                  : createConditional(term, typeOfBool, first, second, constant);
     return makeValueTerm(term, conditional);

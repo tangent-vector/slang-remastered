@@ -361,17 +361,22 @@ The initial value of a local variable is checked before the variable is in scope
 
 The checker handles the following statements:
 
-| Statement               | What the checker requires                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| `let` or `var`          | A pattern that is a name; a type or an initial value; an initial value of the stated type  |
-| An assignment           | A target that is a place and allows writing; a value of the type of the place              |
-| An expression statement | An expression of the type `()`, because the value of any other expression would be lost    |
-| A block                 | Nothing                                                                                    |
-| `if`, `while`           | A condition that is an expression of the type `Bool`                                       |
-| `return`                | A value of the result type of the function, or no value in a function that returns nothing |
-| `break`, `continue`     | A loop around the statement                                                                |
+| Statement                   | What the checker requires                                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                 |
+| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                             |
+| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                   |
+| A block                     | Nothing                                                                                                                                   |
+| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                      |
+| `for` with two `;`          | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require |
+| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                |
+| `break`, `continue`         | A loop around the statement                                                                                                               |
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, a statement with a label, and the other kinds of statement.
+The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
+A variable that the initializer declares is in scope for the rest of the `for` statement, and for nothing after it.
+The condition of a `do`-`while` statement is outside its body, so it cannot name a variable that the body declares.
+
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, a statement with a label, and the other kinds of statement, such as `for`-`in`, `switch`, `defer` and `do`-`catch`.
 A compound assignment is an expression statement whose expression is an application of an operator: a call of the functions with the name of the operator, such as `+=`, which take the first operand as a place that they change.
 It does not check that a function returns on every path, or that a variable has a value before it is read.
 

@@ -1,0 +1,117 @@
+[nameHint("sum")]
+func %sum	: Func(Int, Int)
+{
+block %1(
+		[nameHint("n")]
+		param %n	: Int):
+	[nameHint("total")]
+	let  %total	: Ptr(Int)	= var
+	store(%total, 0 : Int)
+	[nameHint("i")]
+	let  %i	: Ptr(Int)	= var
+	store(%i, 0 : Int)
+	loop(%2, %3, %4)
+
+block %2:
+	let  %5	: Int	= load(%i)
+	let  %6	: Bool	= cmpLT(%5, %n)
+	ifElse(%6, %7, %3, %7)
+
+block %7:
+	let  %8	: Int	= load(%i)
+	let  %9	: Bool	= cmpEQ(%8, 3 : Int)
+	ifElse(%9, %10, %11, %11)
+
+block %10:
+	unconditionalBranch(%4)
+
+block %11:
+	let  %12	: Int	= load(%i)
+	let  %13	: Int	= load(%total)
+	let  %14	: Int	= add(%13, %12)
+	store(%total, %14)
+	unconditionalBranch(%4)
+
+block %4:
+	let  %15	: Int	= load(%i)
+	let  %16	: Int	= add(%15, 1 : Int)
+	store(%i, %16)
+	unconditionalBranch(%2)
+
+block %3:
+	let  %17	: Int	= load(%total)
+	return_val(%17)
+}
+[nameHint("firstAbove")]
+func %firstAbove	: Func(Int, Int)
+{
+block %18(
+		[nameHint("limit")]
+		param %limit	: Int):
+	[nameHint("x")]
+	let  %x	: Ptr(Int)	= var
+	store(%x, 0 : Int)
+	loop(%19, %20, %21)
+
+block %19:
+	ifElse(true, %22, %20, %22)
+
+block %22:
+	let  %23	: Int	= load(%x)
+	let  %24	: Int	= add(%23, 1 : Int)
+	store(%x, %24)
+	let  %25	: Int	= load(%x)
+	let  %26	: Bool	= cmpGT(%25, %limit)
+	ifElse(%26, %27, %28, %28)
+
+block %27:
+	unconditionalBranch(%20)
+
+block %28:
+	unconditionalBranch(%21)
+
+block %21:
+	unconditionalBranch(%19)
+
+block %20:
+	let  %29	: Int	= load(%x)
+	return_val(%29)
+}
+[nameHint("countDown")]
+func %countDown	: Func(Int, Int)
+{
+block %30(
+		[nameHint("n")]
+		param %n1	: Int):
+	[nameHint("x")]
+	let  %x1	: Ptr(Int)	= var
+	store(%x1, %n1)
+	loop(%31, %32, %33)
+
+block %31:
+	let  %34	: Int	= load(%x1)
+	let  %35	: Int	= sub(%34, 1 : Int)
+	store(%x1, %35)
+	let  %36	: Int	= load(%x1)
+	let  %37	: Bool	= cmpEQ(%36, 5 : Int)
+	ifElse(%37, %38, %39, %39)
+
+block %38:
+	unconditionalBranch(%33)
+
+block %39:
+	unconditionalBranch(%33)
+
+block %33:
+	let  %40	: Int	= load(%x1)
+	let  %41	: Bool	= cmpGT(%40, 0 : Int)
+	let  %42	: Bool	= not(%41)
+	ifElse(%42, %32, %43, %43)
+
+block %43:
+	unconditionalBranch(%31)
+
+block %32:
+	let  %44	: Int	= load(%x1)
+	return_val(%44)
+}

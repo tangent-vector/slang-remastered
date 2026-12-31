@@ -73,7 +73,8 @@ struct LoopTargets
     ///
     IRBlock* breakBlock = nullptr;
 
-    /// The block that a `continue` jumps to: the block that tests the condition.
+    /// The block that a `continue` jumps to: the block that the loop goes to when the
+    /// statement that it repeats ends.
     ///
     IRBlock* continueBlock = nullptr;
 };
@@ -111,7 +112,7 @@ struct CodeContext
     ///
     Dictionary<const DeclBinding*, LoweredPlace> variables;
 
-    /// The targets of each `While` that lowering has met in the code so far.
+    /// The targets of each loop that lowering has met in the code so far.
     ///
     Dictionary<const BodyNode*, LoopTargets> loops;
 };
@@ -788,6 +789,14 @@ private:
             lowerWhile(code, node);
             return;
 
+        case BodyNodeClass::DoWhile:
+            lowerDoWhile(code, node);
+            return;
+
+        case BodyNodeClass::For:
+            lowerFor(code, node);
+            return;
+
         // A constructor returns the instance that it has filled in, wherever it
         // returns. The value that its `return` states is the unit value, which the
         // checker has shown, and we lower it only for what computing it does.
@@ -882,6 +891,86 @@ private:
         startBlock(code, bodyBlock);
         lowerStatement(code, node->children[1]);
         jumpIfBlockIsOpen(code, headBlock);
+        startBlock(code, afterBlock);
+    }
+
+    /// Lower the `DoWhile` statement `node`.
+    ///
+    void lowerDoWhile(CodeContext& code, const BodyNode* node)
+    {
+        // The loop runs its body before it tests its condition, so the body is the
+        // head of the loop, and the test has a block of its own after the body. A
+        // `continue` jumps to the test, and a `break` to the block after the loop.
+        //
+        IRBuilder& builder = code.builder;
+        IRBlock* bodyBlock = builder.createBlock();
+        IRBlock* testBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+
+        LoopTargets targets;
+        targets.breakBlock = afterBlock;
+        targets.continueBlock = testBlock;
+        code.loops.add(node, targets);
+
+        builder.emitLoop(bodyBlock, afterBlock, testBlock);
+        startBlock(code, bodyBlock);
+        lowerStatement(code, node->children[1]);
+        jumpIfBlockIsOpen(code, testBlock);
+
+        // The test leaves the loop when the condition does not hold. A conditional
+        // branch of the IR names the block in which control goes on after it, as the
+        // block after an `if` statement, and a jump back to the head of a loop is no
+        // such block. We therefore give the test the form of `if (!condition) break;`
+        // at the end of the body: the branch tests the opposite of the condition, leaves
+        // the loop when that holds, and otherwise goes on in a block of its own, which
+        // jumps back to the head.
+        //
+        startBlock(code, testBlock);
+        IRInst* condition = lowerExpr(code, node->children[0]);
+        IRInst* isLoopDone = builder.emitNot(builder.getBoolType(), condition);
+        IRBlock* repeatBlock = builder.createBlock();
+        builder.emitIfElse(isLoopDone, afterBlock, repeatBlock, repeatBlock);
+        startBlock(code, repeatBlock);
+        builder.emitBranch(bodyBlock);
+        startBlock(code, afterBlock);
+    }
+
+    /// Lower the `For` statement `node`.
+    ///
+    void lowerFor(CodeContext& code, const BodyNode* node)
+    {
+        // A `For` has the three blocks of a `While` and a fourth, which runs the step
+        // and then jumps to the head. The end of the body and a `continue` both jump
+        // to that block, so that the step runs before the loop tests its condition
+        // again.
+        //
+        IRBuilder& builder = code.builder;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        IRBlock* headBlock = builder.createBlock();
+        IRBlock* bodyBlock = builder.createBlock();
+        IRBlock* stepBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+
+        LoopTargets targets;
+        targets.breakBlock = afterBlock;
+        targets.continueBlock = stepBlock;
+        code.loops.add(node, targets);
+
+        builder.emitLoop(headBlock, afterBlock, stepBlock);
+        startBlock(code, headBlock);
+        IRInst* condition = lowerExpr(code, children[0]);
+        builder.emitLoopTest(condition, bodyBlock, afterBlock);
+
+        startBlock(code, bodyBlock);
+        lowerStatement(code, children[1]);
+        jumpIfBlockIsOpen(code, stepBlock);
+
+        // The step is an assignment or an expression, neither of which ends a block.
+        //
+        startBlock(code, stepBlock);
+        if (children.getCount() == 3)
+            lowerStatement(code, children[2]);
+        builder.emitBranch(headBlock);
         startBlock(code, afterBlock);
     }
 

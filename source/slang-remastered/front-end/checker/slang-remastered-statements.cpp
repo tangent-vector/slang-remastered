@@ -241,7 +241,7 @@ BodyNode* Checker::checkBlock(const CheckContext& context, const CSTBlockStateme
     {
         const CSTStatement* statement = block->statements[i];
         if (auto bindingStatement = as<CSTBindingStatement>(statement))
-            statements.add(checkBindingStatement(blockContext, bindingStatement));
+            statements.add(checkBinding(blockContext, bindingStatement->binding, statement));
         else
             statements.add(checkStatement(blockContext, statement));
     }
@@ -254,8 +254,7 @@ BodyNode* Checker::checkBlock(const CheckContext& context, const CSTBlockStateme
 ///
 /// A binding statement that is checked here declares a variable that no later
 /// statement can name. `checkBlock` checks the binding statements of a block with
-/// `checkBindingStatement` instead, so that the variable is in scope for the rest of
-/// the block.
+/// `checkBinding` instead, so that the variable is in scope for the rest of the block.
 ///
 BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatement* statement)
 {
@@ -270,24 +269,35 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::BindingStatement:
         {
             CheckContext bindingContext = context;
-            return checkBindingStatement(
+            return checkBinding(
                 bindingContext,
-                static_cast<const CSTBindingStatement*>(statement));
+                static_cast<const CSTBindingStatement*>(statement)->binding,
+                statement);
         }
 
     case CSTNodeClass::AssignmentStatement:
-        return checkAssignment(context, static_cast<const CSTAssignmentStatement*>(statement));
+        return checkAssignment(
+            context,
+            static_cast<const CSTAssignmentStatement*>(statement)->assignment,
+            statement);
 
     case CSTNodeClass::ExpressionStatement:
-        return checkExpressionStatement(
+        return checkExpressionAsStatement(
             context,
-            static_cast<const CSTExpressionStatement*>(statement));
+            static_cast<const CSTExpressionStatement*>(statement)->expression,
+            statement);
 
     case CSTNodeClass::IfStatement:
         return checkIf(context, static_cast<const CSTIfStatement*>(statement));
 
     case CSTNodeClass::WhileStatement:
         return checkWhile(context, static_cast<const CSTWhileStatement*>(statement));
+
+    case CSTNodeClass::DoWhileStatement:
+        return checkDoWhile(context, static_cast<const CSTDoWhileStatement*>(statement));
+
+    case CSTNodeClass::CStyleForStatement:
+        return checkFor(context, static_cast<const CSTCStyleForStatement*>(statement));
 
     case CSTNodeClass::ReturnStatement:
         return checkReturn(context, static_cast<const CSTReturnStatement*>(statement));
@@ -316,17 +326,22 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     return createErrorStmt(statement);
 }
 
-/// Check the binding statement `statement`, and make the scope of `context` a scope
-/// that holds the variable that the statement declares.
+/// Check `binding`, the binding of the binding statement or of the `for` initializer
+/// `syntaxNode`, and make the scope of `context` a scope that holds the variable that
+/// the binding declares.
 ///
-BodyNode* Checker::checkBindingStatement(
+/// Returns the statement that declares the variable, which has `syntaxNode` as its
+/// syntax node.
+///
+BodyNode* Checker::checkBinding(
     CheckContext& context,
-    const CSTBindingStatement* statement)
+    const CSTBinding* binding,
+    const CSTNode* syntaxNode)
 {
-    const CSTBinding* binding = statement->binding;
     const SyntaxTree& tree = *context.tree;
 
-    // The parser creates a binding statement only when it has read a binding.
+    // The parser creates a binding statement, or a `for` initializer that binds, only
+    // when it has read a binding.
     //
     SLANG_ASSERT(!binding->hasFlag(CSTNodeFlag::IsMissing));
 
@@ -344,7 +359,7 @@ BodyNode* Checker::checkBindingStatement(
                 "a pattern that is not a name",
                 getRangeOfNode(tree, binding->pattern));
         }
-        return createErrorStmt(statement);
+        return createErrorStmt(syntaxNode);
     }
 
     // The initial value is checked before the variable is in scope, so that it cannot
@@ -381,7 +396,7 @@ BodyNode* Checker::checkBindingStatement(
     const AccessSet accesses = isVar ? AccessSet(Access::Everything) : AccessSet(Access::Read);
 
     BodyNode* node =
-        createNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, statement);
+        createNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, syntaxNode);
     node->binding = createLocalVariable(context, pattern, type, accesses);
     node->type = type;
     if (initialValue)
@@ -447,15 +462,20 @@ const DeclBinding* Checker::createLocalVariable(
     return localBinding;
 }
 
-/// Check the assignment `statement`.
+/// Check `assignment`, the assignment of the assignment statement or of the action of
+/// a `for` statement `syntaxNode`.
+///
+/// Returns the statement that writes to the target, which has `syntaxNode` as its
+/// syntax node.
 ///
 BodyNode* Checker::checkAssignment(
     const CheckContext& context,
-    const CSTAssignmentStatement* statement)
+    const CSTAssignment* assignment,
+    const CSTNode* syntaxNode)
 {
-    // The parser creates an assignment statement only when it has read an assignment.
+    // The parser creates an assignment statement, or an action that assigns, only when
+    // it has read an assignment.
     //
-    const CSTAssignment* assignment = statement->assignment;
     SLANG_ASSERT(!assignment->hasFlag(CSTNodeFlag::IsMissing));
 
     // The target is a place that allows writing, and the value has the type of what the
@@ -467,7 +487,7 @@ BodyNode* Checker::checkAssignment(
     if (target.kind == PreparedTerm::Kind::Error)
     {
         settleTermAsValue(context, value);
-        return createErrorStmt(statement);
+        return createErrorStmt(syntaxNode);
     }
     const bool isWritablePlace =
         target.kind == PreparedTerm::Kind::Place && (target.accesses & Access::Write) != 0;
@@ -478,28 +498,32 @@ BodyNode* Checker::checkAssignment(
             Diagnostics::AssignNonLvalue{
                 .expr = getRangeOfNode(*context.tree, assignment->target)});
         settleTermAsValue(context, value);
-        return createErrorStmt(statement);
+        return createErrorStmt(syntaxNode);
     }
 
     List<const BodyNode*> children;
     children.add(target.expr);
     children.add(checkTerm(context, value, target.type));
-    BodyNode* node = createNode(BodyNodeClass::Write, statement);
+    BodyNode* node = createNode(BodyNodeClass::Write, syntaxNode);
     setChildren(node, children);
     return node;
 }
 
-/// Check the expression statement `statement`.
+/// Check `term`, the expression of the expression statement or of the action of a
+/// `for` statement `syntaxNode`.
 ///
-BodyNode* Checker::checkExpressionStatement(
+/// Returns the statement that runs the expression, which has `syntaxNode` as its
+/// syntax node.
+///
+BodyNode* Checker::checkExpressionAsStatement(
     const CheckContext& context,
-    const CSTExpressionStatement* statement)
+    const CSTTerm* term,
+    const CSTNode* syntaxNode)
 {
     // A statement runs an expression for what the expression does. A value that the
     // expression computes would be lost, so only an expression that gives nothing can
     // be a statement.
     //
-    const CSTTerm* term = statement->expression;
     BodyNode* expr = settleTermAsValue(context, prepareTerm(context, term));
     const bool givesNothing = expr->type == m_values.getUnitType() || doesTypeHaveError(expr->type);
     if (!givesNothing)
@@ -509,7 +533,7 @@ BodyNode* Checker::checkExpressionStatement(
             Diagnostics::ValueNotUsed{.location = getRangeOfNode(*context.tree, term)});
     }
 
-    BodyNode* node = createNode(BodyNodeClass::ExprStmt, statement);
+    BodyNode* node = createNode(BodyNodeClass::ExprStmt, syntaxNode);
     setChild(node, expr);
     return node;
 }
@@ -553,24 +577,142 @@ BodyNode* Checker::checkIf(const CheckContext& context, const CSTIfStatement* st
     return node;
 }
 
+/// Check `body`, the statement that the loop `loop` repeats.
+///
+/// `loop` is the node of the loop, which the caller creates before its body is
+/// checked, so that a `break` or a `continue` in the body can name the loop.
+///
+BodyNode* Checker::checkBodyOfLoop(
+    const CheckContext& context,
+    BodyNode* loop,
+    const CSTStatement* body)
+{
+    BodyNode* loopAround = context.body->innermostLoop;
+    context.body->innermostLoop = loop;
+    BodyNode* node = checkStatement(context, body);
+    context.body->innermostLoop = loopAround;
+    return node;
+}
+
 /// Check the `while` statement `statement`.
 ///
 BodyNode* Checker::checkWhile(const CheckContext& context, const CSTWhileStatement* statement)
 {
-    // The node of the loop exists before its body is checked, so that a `break` or a
-    // `continue` in the body can name the loop.
-    //
     BodyNode* node = createNode(BodyNodeClass::While, statement);
     List<const BodyNode*> children;
     children.add(checkCondition(context, statement->condition));
-
-    BodyNode* loopAround = context.body->innermostLoop;
-    context.body->innermostLoop = node;
-    children.add(checkStatement(context, statement->body));
-    context.body->innermostLoop = loopAround;
-
+    children.add(checkBodyOfLoop(context, node, statement->body));
     setChildren(node, children);
     return node;
+}
+
+/// Check the `do`-`while` statement `statement`.
+///
+BodyNode* Checker::checkDoWhile(const CheckContext& context, const CSTDoWhileStatement* statement)
+{
+    // The source text states the body before the condition, and the node of a loop
+    // holds the condition first. We check the two in the order of the source text, so
+    // that their diagnostics come in that order.
+    //
+    BodyNode* node = createNode(BodyNodeClass::DoWhile, statement);
+    BodyNode* body = checkBodyOfLoop(context, node, statement->body);
+
+    // The condition is an expression of the type `Bool`. The loop has run its body
+    // when it tests the condition, so a variable that the body declares is not in
+    // scope for the condition. The parser has reported a `while` clause that the
+    // source text lacks.
+    //
+    const CSTDoWhileClause* clause = statement->whileClause;
+    BodyNode* condition = nullptr;
+    if (clause->hasFlag(CSTNodeFlag::IsMissing))
+        condition = createErrorExpr(clause);
+    else
+        condition =
+            checkTerm(context, prepareTerm(context, clause->condition), getCoreType("Bool"));
+
+    List<const BodyNode*> children;
+    children.add(condition);
+    children.add(body);
+    setChildren(node, children);
+    return node;
+}
+
+/// Check the C-style `for` statement `statement`.
+///
+/// Returns the `For` of the statement, or a block that holds the statement of the
+/// initializer and then the `For`, when the statement has an initializer.
+///
+BodyNode* Checker::checkFor(const CheckContext& context, const CSTCStyleForStatement* statement)
+{
+    // A variable that the initializer declares is in scope for the rest of the
+    // statement, and for nothing after it. A block gives a local variable exactly that
+    // scope, so the initializer and the loop are the two statements of a block of
+    // their own, and the scope of this copy of the context is the scope of that block.
+    //
+    CheckContext loopContext = context;
+    BodyNode* initializer = nullptr;
+    if (statement->initializer)
+        initializer = checkForInitializer(loopContext, statement->initializer);
+
+    // A loop whose source text states no condition runs as if its condition always
+    // held.
+    //
+    BodyNode* loop = createNode(BodyNodeClass::For, statement);
+    List<const BodyNode*> children;
+    if (statement->condition)
+    {
+        const PreparedTerm condition = prepareTerm(loopContext, statement->condition);
+        children.add(checkTerm(loopContext, condition, getCoreType("Bool")));
+    }
+    else
+    {
+        children.add(createBoolConstant(statement, true));
+    }
+
+    // The step is not part of the body: a `continue` in the body runs the step before
+    // the loop tests its condition again.
+    //
+    children.add(checkBodyOfLoop(loopContext, loop, statement->body));
+    if (statement->step)
+        children.add(checkForAction(loopContext, statement->step));
+    setChildren(loop, children);
+
+    if (!initializer)
+        return loop;
+    List<const BodyNode*> statementsOfBlock;
+    statementsOfBlock.add(initializer);
+    statementsOfBlock.add(loop);
+    BodyNode* block = createNode(BodyNodeClass::BlockStmt, statement);
+    setChildren(block, statementsOfBlock);
+    return block;
+}
+
+/// Check `initializer`, the initializer of a `for` statement, and make the scope of
+/// `context` a scope that holds the variable that the initializer declares, when it
+/// declares one.
+///
+BodyNode* Checker::checkForInitializer(CheckContext& context, const CSTForInitializer* initializer)
+{
+    // An initializer either binds a variable or is an action, as the step of the
+    // statement is.
+    //
+    if (auto bindingInitializer = as<CSTBindingForInitializer>(initializer))
+        return checkBinding(context, bindingInitializer->binding, initializer);
+    auto action = as<CSTForAction>(initializer);
+    SLANG_ASSERT(action);
+    return checkForAction(context, action);
+}
+
+/// Check `action`, an action of a `for` statement: what an assignment statement or an
+/// expression statement holds before its `;`.
+///
+BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForAction* action)
+{
+    if (auto assignmentAction = as<CSTAssignmentForAction>(action))
+        return checkAssignment(context, assignmentAction->assignment, action);
+    auto expressionAction = as<CSTExpressionForAction>(action);
+    SLANG_ASSERT(expressionAction);
+    return checkExpressionAsStatement(context, expressionAction->expression, action);
 }
 
 /// Check the `return` statement `statement`.
