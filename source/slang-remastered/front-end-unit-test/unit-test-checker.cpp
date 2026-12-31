@@ -701,16 +701,11 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         "struct S { property p: Int { get { return 1; } } } func f(s: S) { let x = s.p; }",
         "31431");
 
-    // A call that a generic function could take, or a function with a default value
-    // for the argument that the call leaves out
+    // A call that a generic function could take
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g<T>(a: T) -> T { return a; } func f() -> Int { return g(1); }",
-        "31431");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func g(a: Int, b: Int = 0) -> Int { return a; } func f() -> Int { return g(1); }",
         "31431");
 
     // A `static` function that a call names through an instance
@@ -732,6 +727,69 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S<T> { var x: Int; init() { x = 1; } }",
         "31431");
+}
+
+// The test `callsPassDefaultValues` checks that a call can leave out the arguments of
+// the last parameters of its callee when each of them has a default value, and that
+// the call then passes the default value of each.
+//
+SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int, b: Int = 2, c: Int = 3) -> Int { return a; } "
+        "func f() -> Int { return g(1) + g(1, 5) + g(1, 5, 6); }",
+        "(BlockStmt (Return (Call + (Call + (Call g 1 (DefaultValue b:Int) (DefaultValue c:Int)) "
+        "(Call g 1 5 (DefaultValue c:Int))) (Call g 1 5 6))))");
+
+    // A constructor and a function that is called on an instance take default values
+    // as any function does.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; init(start: Int = 7) { x = start; } "
+        "func plus(n: Int = 1) -> Int { return x + n; } } "
+        "func f() -> Int { return S().plus(); }",
+        "(BlockStmt (Return (Call S.plus (Call S.<Constructor> (DefaultValue start:Int)) "
+        "(DefaultValue n:Int))))");
+
+    // A parameter for which the call passes a default value does not help to choose
+    // among the candidates: the types of the arguments that the call states do.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int, b: Float = 0) -> Float { return b; } "
+        "func g(a: Float, b: Int = 0) -> Int { return b; } "
+        "func f() -> Float { return g(1); }",
+        "(BlockStmt (Return (Call g 1 (DefaultValue b:Float))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) -> Int { return a; } func g(a: Int, b: Int = 0) -> Int { return a; } "
+        "func f() -> Int { return g(1); }",
+        "39999");
+
+    // A call cannot leave out the argument of a parameter without a default value, or
+    // of a parameter that takes a place.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int, b: Int = 0) -> Int { return a; } func f() -> Int { return g(); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int, b: out Int = 1) {} func f() { g(1); }",
+        "39999");
+
+    // A default value that needs itself is a cycle.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int = g()) -> Int { return a; }",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int = 1) -> Int { return g(); }",
+        "");
 }
 
 // The test `expressionsCheckAccessesOfPlaces` checks what a place allows: a field
@@ -1072,6 +1130,13 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     SLANG_CHECK(verifyBodyNode(&tuple, problem));
     tuple.type = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&tuple, problem));
+
+    // A `DefaultValue` names a parameter.
+    //
+    BodyNode defaultValue;
+    defaultValue.nodeClass = BodyNodeClass::DefaultValue;
+    defaultValue.type = typeOfThis;
+    SLANG_CHECK(!verifyBodyNode(&defaultValue, problem));
 
     // A jump names a loop that is around it, whatever the class of the loop.
     //

@@ -295,11 +295,12 @@ Two gaps give another report, or none.
 A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report three mistakes in declarations yet:
+The checker does not report four mistakes in declarations yet:
 
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
+- A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
 
 ### Conditionals
 
@@ -320,7 +321,8 @@ A prefix operator and a postfix operator consider only the functions that carry 
 The description of how a call chooses its callee uses the following terms:
 
 - A _candidate_ is a function that the callee term names.
-- A candidate is _applicable_ when it declares as many parameters as the call has arguments, and each argument can be passed to its parameter.
+- A candidate is _applicable_ when it declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the candidate declares after those.
+  A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is a function that is called on an instance.
   It is the value of the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
   A callee term that names a function through its type, as in `S.f()`, gives no instance.
@@ -347,7 +349,11 @@ The instance of a call is no argument, and does not help to choose the callee.
 A callee that is called on an instance takes the instance of the call as its first argument, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
 The body of a member of a nested type has an instance of another type than a function of the outer type takes.
 
-The language has two more ways for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies, and a function takes a call that leaves out an argument for a parameter with a default value.
+A call passes a `DefaultValue` for each argument that it leaves out, which names the parameter.
+The call asks for the `Initializer` fact of that parameter, so a default value that needs itself, as that of `func f(a: Int = f())` does, is reported as a cycle.
+A parameter for which a call passes a default value does not help to choose the callee, so a call that two candidates take with the same types for the arguments that it states is ambiguous.
+
+The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies.
 The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.

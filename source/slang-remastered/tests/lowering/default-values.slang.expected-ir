@@ -1,0 +1,69 @@
+[nameHint("base")]
+func %base	: Func(Int)
+{
+block %1:
+	return_val(2 : Int)
+}
+[nameHint("scaled")]
+func %scaled	: Func(Int, Int, Int, Int)
+{
+block %2(
+		[nameHint("value")]
+		param %value	: Int,
+		[nameHint("factor")]
+		param %factor	: Int,
+		[nameHint("offset")]
+		param %offset	: Int):
+	let  %3	: Int	= mul(%value, %factor)
+	let  %4	: Int	= add(%3, %offset)
+	return_val(%4)
+}
+[nameHint("Counter.count")]
+let  %Counterx5Fcount	: _	= key
+[nameHint("Counter")]
+struct %Counter	: Type
+{
+	field(%Counterx5Fcount, Int)
+}
+
+[nameHint("Counter.init")]
+func %Counterx5Finit	: Func(%Counter, Int)
+{
+block %5(
+		[nameHint("start")]
+		param %start	: Int):
+	[nameHint("this")]
+	let  %this	: Ptr(%Counter)	= var
+	let  %6	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Counterx5Fcount)
+	store(%6, %start)
+	let  %7	: %Counter	= load(%this)
+	return_val(%7)
+}
+[nameHint("Counter.plus")]
+func %Counterx5Fplus	: Func(Int, %Counter, Int)
+{
+block %8(
+		[nameHint("this")]
+		param %this1	: %Counter,
+		[nameHint("amount")]
+		param %amount	: Int):
+	let  %9	: Int	= get_field(%this1, %Counterx5Fcount)
+	let  %10	: Int	= add(%9, %amount)
+	return_val(%10)
+}
+[nameHint("callers")]
+func %callers	: Func(Int)
+{
+block %11:
+	let  %12	: %Counter	= call %Counterx5Finit(7 : Int)
+	let  %13	: Int	= call %base()
+	let  %14	: Int	= add(%13, 1 : Int)
+	let  %15	: Int	= call %scaled(1 : Int, %14, 0 : Int)
+	let  %16	: Int	= call %scaled(1 : Int, 2 : Int, 0 : Int)
+	let  %17	: Int	= add(%15, %16)
+	let  %18	: Int	= call %scaled(1 : Int, 2 : Int, 3 : Int)
+	let  %19	: Int	= add(%17, %18)
+	let  %20	: Int	= call %Counterx5Fplus(%12, 1 : Int)
+	let  %21	: Int	= add(%19, %20)
+	return_val(%21)
+}

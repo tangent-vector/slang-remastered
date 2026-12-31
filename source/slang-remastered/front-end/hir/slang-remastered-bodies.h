@@ -100,7 +100,8 @@ struct BodyNode
     ///
     const Value* value = nullptr;
 
-    /// The binding of the local variable of a `LocalLet` or of a `LocalVar`.
+    /// The binding of the local variable of a `LocalLet` or of a `LocalVar`, or of the
+    /// parameter of a `DefaultValue`.
     ///
     const DeclBinding* binding = nullptr;
 
@@ -134,6 +135,8 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
 /// - A `Member` is written with its base and then the name of its field.
 /// - A `LocalLet` or a `LocalVar` is written with the name of its variable, a `:`, and
 ///   the type of the variable, and then its initial value when it has one.
+/// - A `DefaultValue` is written with the name of its parameter, a `:`, and the type of
+///   the parameter.
 /// - Any other node is written with the nodes beneath it, in their order.
 ///
 /// `(Return (Call + (Read a) 1))` is the form of a statement that returns the sum of

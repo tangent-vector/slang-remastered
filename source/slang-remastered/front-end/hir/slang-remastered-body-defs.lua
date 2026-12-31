@@ -38,6 +38,7 @@ local definitions = {
         { class = "Member" },
         { class = "MakeTuple" },
         { class = "Conditional" },
+        { class = "DefaultValue" },
         { class = "ErrorExpr" },
     },
     { class = "Stmt",

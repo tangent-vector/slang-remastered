@@ -102,6 +102,7 @@ A `Write` is a `store`, and the checker has shown that its target allows writing
 
 An argument of a call for a parameter of the mode `out`, `inout` or `ref` is the address of its place.
 An argument for a parameter of the mode `borrow` is a value, which lowering stores to a variable of its own, whose address it passes.
+A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call: the expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
 
 ## Statements
 

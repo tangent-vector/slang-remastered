@@ -247,6 +247,15 @@ private:
         case BodyNodeClass::Call:
             return verifyCall(node);
 
+        case BodyNodeClass::DefaultValue:
+            if (!node->binding)
+                return fail(node, "names no parameter");
+            if (getLeafContent(node->binding)->contentClass != DeclContentClass::Param)
+                return fail(node, "names no parameter");
+            if (node->isPlace)
+                return fail(node, "is a place");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
         case BodyNodeClass::Member:
             if (!node->value || !isValueOfClass(node->value, ValueClass::Path))
                 return fail(node, "has no reference to a field");

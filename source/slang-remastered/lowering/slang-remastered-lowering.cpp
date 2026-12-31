@@ -362,6 +362,27 @@ private:
             &tag);
     }
 
+    /// Lower the `DefaultValue` expression `node` at the end of the code of `code`, and
+    /// return the instruction of the value.
+    ///
+    IRInst* lowerDefaultValue(CodeContext& code, const BodyNode* node)
+    {
+        // The default value of a parameter is an expression that names no parameter, no
+        // local variable and no instance, so it means the same wherever the program
+        // evaluates it, and we lower it where the call stands. Its body nodes came from
+        // the syntax tree of the declaration of the parameter, which can be another
+        // tree than that of the code around the call, so the code context names that
+        // tree while we lower the expression.
+        //
+        const BodyNode* defaultValue = getFact(Analysis::Initializer, node->binding).node;
+        SLANG_ASSERT(defaultValue);
+        const SyntaxTree* treeOfCode = code.tree;
+        code.tree = node->binding->tree;
+        IRInst* value = lowerExpr(code, defaultValue);
+        code.tree = treeOfCode;
+        return value;
+    }
+
     /// Is the declaration of `binding` a member of the core module?
     ///
     bool isDeclarationOfCoreModule(const DeclBinding* binding) const
@@ -1024,6 +1045,9 @@ private:
             if (isValueOfClass(node->value, ValueClass::Path))
                 return lowerEnumCase(code, node->value);
             return lowerConstant(node->value);
+
+        case BodyNodeClass::DefaultValue:
+            return lowerDefaultValue(code, node);
 
         case BodyNodeClass::Read:
             {

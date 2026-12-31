@@ -218,15 +218,28 @@ bool isGenericFunction(const DeclBinding* binding)
     }
 }
 
-/// Does each parameter of the function of `binding` from the index `firstIndex` on
-/// have a default value?
+/// Can a call leave out its argument for `parameter`?
 ///
-bool doParametersFromIndexHaveDefaultValues(const DeclBinding* binding, Index firstIndex)
+bool canCallLeaveOutArgumentOf(const DeclBinding* parameter)
+{
+    // A call that leaves out an argument passes the default value of the parameter,
+    // which is a value. A parameter that takes a place gets no place from it, so a
+    // default value that such a parameter states serves no call.
+    //
+    if (!getInitialValueOfVariable(parameter->syntaxNode))
+        return false;
+    return !doesPassingModeTakePlace(getPassingModeOfParameter(parameter));
+}
+
+/// Can a call leave out its argument for each parameter of the function of `binding`
+/// from the index `firstIndex` on?
+///
+bool canCallLeaveOutArgumentsFromIndex(const DeclBinding* binding, Index firstIndex)
 {
     const auto& parameters = getLeafContent(binding)->parameterScope->bindings;
     for (Index i = firstIndex; i < parameters.getCount(); i++)
     {
-        if (!getInitialValueOfVariable(parameters[i]->syntaxNode))
+        if (!canCallLeaveOutArgumentOf(parameters[i]))
             return false;
     }
     return true;
@@ -1261,7 +1274,9 @@ void Checker::appendTypesOfArguments(
 /// default types of `arguments`. Returns null when no candidate has them, or more than
 /// one.
 ///
-/// Each candidate must declare a parameter for each argument.
+/// Each candidate must declare a parameter for each argument. A parameter that a
+/// candidate declares after those, for which the call passes a default value, does not
+/// help to choose.
 ///
 const DeclBinding* Checker::findCandidateOfDefaultTypes(
     const CheckContext& context,
@@ -1280,9 +1295,9 @@ const DeclBinding* Checker::findCandidateOfDefaultTypes(
         const Value* funcType = requireFact(context.run, Analysis::Signature, candidate).value;
         const ConstArrayView<const Value*> params =
             getDeclaredParamsOfFuncType(funcType, candidate);
-        SLANG_ASSERT(params.getCount() == arguments.getCount());
+        SLANG_ASSERT(params.getCount() >= arguments.getCount());
         bool doParamsHaveDefaultTypes = true;
-        for (Index i = 0; i < params.getCount() && doParamsHaveDefaultTypes; i++)
+        for (Index i = 0; i < arguments.getCount() && doParamsHaveDefaultTypes; i++)
             doParamsHaveDefaultTypes = getTypeOfFuncTypeParam(params[i]) == defaultTypes[i];
         if (!doParamsHaveDefaultTypes)
             continue;
@@ -1445,16 +1460,17 @@ PreparedTerm Checker::resolveCall(
     const List<PreparedTerm>& arguments,
     BodyNode* instance)
 {
-    // A candidate is applicable when it declares as many parameters as the call has
-    // arguments, and each argument can be passed to its parameter. The instance of a
-    // candidate that is called on one is no argument of the call, and does not help
-    // to choose: `buildCall` passes it to the candidate that the call chooses. The
-    // language has two more ways for a candidate to take a call, which we do not handle
-    // yet, and we note each candidate that could take the call in one of them.
+    // A candidate is applicable when it declares a parameter for each argument of the
+    // call, each argument can be passed to its parameter, and the call can leave out
+    // the argument of each parameter that the candidate declares after those. The
+    // instance of a candidate that is called on one is no argument of the call, and
+    // does not help to choose: `buildCall` passes it to the candidate that the call
+    // chooses. A generic function takes a call in one more way, which we do not handle
+    // yet, and we note that the call has such a candidate.
     //
     List<const DeclBinding*> applicableCandidates;
     bool isAnyCandidateGeneric = false;
-    bool doesAnyCandidateNeedDefaultValues = false;
+    const Index argumentCount = arguments.getCount();
     for (const DeclBinding* candidate : candidates)
     {
         // The types of the parameters of a generic function depend on its generic
@@ -1474,20 +1490,13 @@ PreparedTerm Checker::resolveCall(
         const ConstArrayView<const Value*> params =
             getDeclaredParamsOfFuncType(funcType, candidate);
 
-        // A candidate with more parameters than the call has arguments takes the call
-        // when each parameter that is left has a default value.
-        //
-        if (params.getCount() > arguments.getCount())
-        {
-            if (doParametersFromIndexHaveDefaultValues(candidate, arguments.getCount()))
-                doesAnyCandidateNeedDefaultValues = true;
+        if (params.getCount() < argumentCount)
             continue;
-        }
-        if (params.getCount() != arguments.getCount())
+        if (!canCallLeaveOutArgumentsFromIndex(candidate, argumentCount))
             continue;
 
         bool canPassEveryArgument = true;
-        for (Index i = 0; i < params.getCount() && canPassEveryArgument; i++)
+        for (Index i = 0; i < argumentCount && canPassEveryArgument; i++)
         {
             canPassEveryArgument = canPass(
                 context,
@@ -1509,14 +1518,6 @@ PreparedTerm Checker::resolveCall(
         diagnoseNotSupportedYet(
             context,
             "a call with a generic function among its candidates",
-            range);
-        return makeErrorTerm(term);
-    }
-    if (doesAnyCandidateNeedDefaultValues)
-    {
-        diagnoseNotSupportedYet(
-            context,
-            "a call that leaves out an argument with a default value",
             range);
         return makeErrorTerm(term);
     }
@@ -1559,9 +1560,11 @@ PreparedTerm Checker::resolveCall(
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`,
-/// each of which can be passed to its parameter. `instance` computes the instance on
-/// which the callee is called when it takes one, and is null when the call gives no
-/// instance.
+/// each of which can be passed to its parameter. The call passes the default value of
+/// each parameter that the callee declares after the parameters of the arguments, and
+/// must be able to leave out the argument of each of them. `instance` computes the
+/// instance on which the callee is called when it takes one, and is null when the call
+/// gives no instance.
 ///
 /// Returns the call, or an error term in three cases. The callee takes an instance
 /// and the call gives none of its type, which the function reports. The call needs a
@@ -1578,7 +1581,7 @@ PreparedTerm Checker::buildCall(
 {
     const Value* funcType = requireFact(context.run, Analysis::Signature, callee).value;
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, callee);
-    SLANG_ASSERT(params.getCount() == arguments.getCount());
+    SLANG_ASSERT(params.getCount() >= arguments.getCount());
 
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const Value* calleeReference = getReferenceFromInside(context, callee, range);
@@ -1614,13 +1617,30 @@ PreparedTerm Checker::buildCall(
         children.add(instance);
     }
 
-    for (Index i = 0; i < params.getCount(); i++)
+    for (Index i = 0; i < arguments.getCount(); i++)
     {
         children.add(passArgument(
             context,
             arguments[i],
             getTypeOfFuncTypeParam(params[i]),
             getPassingModeOfFuncTypeParam(params[i])));
+    }
+
+    // The call leaves out the arguments of the parameters that are left, and passes
+    // the default value of each. The node names the parameter, whose `Initializer`
+    // fact is the expression of the default value. We ask for that fact here, although
+    // the node does not hold it, so that a default value that needs itself, as that
+    // of `func f(a: Int = f())` does, is reported as a cycle: no code could evaluate
+    // it.
+    //
+    const auto& parameters = getLeafContent(callee)->parameterScope->bindings;
+    for (Index i = arguments.getCount(); i < params.getCount(); i++)
+    {
+        requireFact(context.run, Analysis::Initializer, parameters[i]);
+        BodyNode* defaultValue = createNode(BodyNodeClass::DefaultValue, term);
+        defaultValue->binding = parameters[i];
+        defaultValue->type = getTypeOfFuncTypeParam(params[i]);
+        children.add(defaultValue);
     }
 
     BodyNode* call = createNode(BodyNodeClass::Call, term);
