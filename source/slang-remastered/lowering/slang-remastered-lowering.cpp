@@ -143,18 +143,19 @@ struct BlocksOfJumps
     IRBlock* continueBlock = nullptr;
 };
 
-/// The block in which the statement of one `CatchClause` begins, with the errors that
-/// the clause takes.
+/// The block in which the statement of one `CatchClause` begins, with the type of the
+/// thrown errors that the clause takes.
 ///
 struct BlockOfCatchClause
 {
-    /// The type of the errors that the clause takes, or null when the clause takes the
-    /// errors of every type.
+    /// The type of the thrown errors that the clause takes, or null when the clause
+    /// takes the thrown errors of every type.
     ///
-    const Value* typeOfErrors = nullptr;
+    const Value* typeOfThrownErrors = nullptr;
 
-    /// The block in which the statement of the clause begins. It takes the error as
-    /// its parameter when `typeOfErrors` is not null, and has no parameter otherwise.
+    /// The block in which the statement of the clause begins. It takes the thrown
+    /// error as its parameter when `typeOfThrownErrors` is not null, and has no
+    /// parameter otherwise.
     ///
     IRBlock* block = nullptr;
 };
@@ -213,11 +214,11 @@ struct CodeContext
     ///
     Index countOfPendingDefers = 0;
 
-    /// The clauses that take the errors of the statement that lowering is at: those of
-    /// each `DoCatch` whose first statement holds that statement. The clauses of an
-    /// outer `DoCatch` come before those of an inner one, and the clauses of one
+    /// The clauses that can take a thrown error of the statement that lowering is at:
+    /// those of each `DoCatch` whose first statement holds that statement. The clauses
+    /// of an outer `DoCatch` come before those of an inner one, and the clauses of one
     /// `DoCatch` stand in the reverse of their order, so that the last clause of the
-    /// list that takes an error is the clause that the error goes to.
+    /// list that takes a thrown error is the clause that the thrown error goes to.
     ///
     List<BlockOfCatchClause> catchClausesAround;
 };
@@ -1134,8 +1135,8 @@ private:
                 }
                 IRType* resultType = lowerType(genericEnvironment, getResultTypeOfFuncType(type));
 
-                // The type of a function that throws states the type of the errors as
-                // an attribute of the function type.
+                // The type of a function that throws states its error type as an
+                // attribute of the function type.
                 //
                 const Value* errorType = getErrorTypeOfFuncType(type);
                 if (!errorType)
@@ -1358,8 +1359,8 @@ private:
 
         case BodyNodeClass::Throw:
             {
-                IRInst* error = lowerExpr(code, children[0]);
-                sendErrorOn(code, children[0]->type, error);
+                IRInst* thrownError = lowerExpr(code, children[0]);
+                emitJumpToClauseOrThrow(code, children[0]->type, thrownError);
                 return;
             }
 
@@ -1373,55 +1374,74 @@ private:
         SLANG_UNREACHABLE("a statement that a module without errors does not hold");
     }
 
-    /// End the current block of `code` by sending the error `error`, of the type
-    /// `errorType`, on to where it goes.
+    /// Send the thrown error `thrownError`, of the type `typeOfThrownError`, on, as
+    /// `lowering.md` defines the term: end the current block of `code` with a jump to
+    /// the block of the `CatchClause` that takes the thrown error, or with a `throw`
+    /// instruction when no clause around the statement that lowering is at takes it.
     ///
-    void sendErrorOn(CodeContext& code, const Value* errorType, IRInst* error)
+    void emitJumpToClauseOrThrow(
+        CodeContext& code,
+        const Value* typeOfThrownError,
+        IRInst* thrownError)
     {
-        // The innermost clause that takes the error is the last such clause of the
-        // list. The block of a clause for the errors of one type takes the error as
-        // its parameter, and the block of a clause for the errors of every type takes
-        // nothing.
+        // The clause that the thrown error goes to is the last clause of the list
+        // that takes it. The block of a clause for the thrown errors of one type takes
+        // the thrown error as its parameter, and the block of a clause for the thrown
+        // errors of every type takes nothing.
+        //
+        // The list also holds the clauses around a `Defer` whose deferred statement
+        // lowering is in, and a thrown error cannot leave a deferred statement. We
+        // search those clauses all the same, because the search never reaches them:
+        // the checker has shown that a clause beneath the `Defer` takes each thrown
+        // error that arises there, and such a clause stands after them in the list.
         //
         IRBuilder& builder = code.builder;
         for (Index i = code.catchClausesAround.getCount() - 1; i >= 0; i--)
         {
             const BlockOfCatchClause& clause = code.catchClausesAround[i];
-            if (!clause.typeOfErrors)
+            if (!clause.typeOfThrownErrors)
             {
                 builder.emitBranch(clause.block);
                 return;
             }
-            if (clause.typeOfErrors == errorType)
+            if (clause.typeOfThrownErrors == typeOfThrownError)
             {
-                builder.emitBranch(clause.block, 1, &error);
+                builder.emitBranch(clause.block, 1, &thrownError);
                 return;
             }
         }
 
-        // An error that no clause takes leaves the function, which throws it.
+        // A thrown error that no clause takes leaves the function, which throws it.
+        // The `throw` instruction requires that the function type states the type of
+        // the thrown error as its error type, and the checker has shown that it does.
         //
-        builder.emitThrow(error);
+        builder.emitThrow(thrownError);
     }
 
     /// Lower the `DoCatch` statement `node`.
     ///
     void lowerDoCatch(CodeContext& code, const BodyNode* node)
     {
-        // An error leaves the first statement of the `DoCatch` by a jump to the block
-        // of the clause that takes it. The back ends need each such jump to be one
-        // that leaves a loop, so we give the statement the form of loops that run
-        // once, as the lowering of the legacy front end does for its `catch`
-        // statement. For two clauses, the form is the following, where each jump to a
-        // clause is a `break` of the loop that the label of the clause names:
+        // Control leaves the first statement of the `DoCatch` in two ways that are
+        // jumps forward: a thrown error jumps to the block of the clause that takes
+        // it, and control that reaches the end of the statement jumps past the
+        // clauses, as control that reaches the end of a clause does. A back end for a
+        // target with structured control flow needs each such jump to be one that
+        // leaves a loop. We therefore give the statement the form of loops that each
+        // run once, as the lowering of the legacy front end does for its `catch`
+        // statement: a loop for each clause, which a jump to that clause leaves, and
+        // a loop around them all, which a jump past the clauses leaves. For two
+        // clauses, the form is the following:
         //
         //     whole: for (;;)
         //     {
-        //         second: for (;;)
+        //         catch2: for (;;)
         //         {
-        //             first: for (;;)
+        //             catch1: for (;;)
         //             {
-        //                 <the first statement>
+        //                 <the first statement of the `DoCatch`, in which a jump to
+        //                  the first clause is `break catch1`, and a jump to the
+        //                  second clause is `break catch2`>
         //                 break whole;
         //             }
         //             <the statement of the first clause>
@@ -1442,7 +1462,7 @@ private:
 
         // The loop of the last clause is the outermost of the loops of the clauses.
         // We add the clauses to the code context in that order, the last clause
-        // first, which is the order that `sendErrorOn` needs.
+        // first, which is the order that `emitJumpToClauseOrThrow` needs.
         //
         List<IRBlock*> blocksOfClauses;
         for (Index i = 0; i < clauseCount; i++)
@@ -1455,13 +1475,13 @@ private:
             startBlock(code, headOfLoop);
 
             BlockOfCatchClause clause;
-            clause.typeOfErrors = children[i + 1]->type;
+            clause.typeOfThrownErrors = children[i + 1]->type;
             clause.block = blocksOfClauses[i];
             code.catchClausesAround.add(clause);
         }
 
-        // The clauses take the errors of the first statement alone, so they leave the
-        // code context before we lower the statement of a clause.
+        // The clauses take the thrown errors of the first statement alone, so they
+        // leave the code context before we lower the statement of a clause.
         //
         lowerStatementAsScope(code, children[0], afterBlock);
         code.catchClausesAround.setCount(countOfClausesOutside);
@@ -1469,7 +1489,7 @@ private:
         for (Index i = 0; i < clauseCount; i++)
         {
             // The variable of a clause is the parameter of the block of the clause,
-            // which holds the error that a jump to the block passes.
+            // which holds the thrown error that a jump to the block passes.
             //
             const BodyNode* clause = children[i + 1];
             startBlock(code, blocksOfClauses[i]);
@@ -1510,9 +1530,9 @@ private:
     }
 
     /// Lower `node`, a statement that is a scope by itself: a branch of an `If`, the
-    /// statement that a loop repeats, or the deferred statement of a `Defer`. Control
-    /// that reaches the end of the statement goes on in `endBlock`, which the caller
-    /// starts.
+    /// statement that a loop repeats, the first statement of a `DoCatch`, the statement
+    /// of a `CatchClause`, or the deferred statement of a `Defer`. Control that reaches
+    /// the end of the statement goes on in `endBlock`, which the caller starts.
     ///
     void lowerStatementAsScope(CodeContext& code, const BodyNode* node, IRBlock* endBlock)
     {
@@ -1884,8 +1904,9 @@ private:
         case BodyNodeClass::Call:
             return lowerCall(code, node);
 
-        // A `Try` holds a call of a function that throws, and `lowerCall` gives every
-        // such call the form that sends its errors on.
+        // A `Try` holds a call of a function that throws, and `lowerCall` lowers every
+        // such call to a `tryCall` instruction with a block that sends the thrown
+        // error on.
         //
         case BodyNodeClass::Try:
             return lowerCall(code, children[0]);
@@ -2207,10 +2228,11 @@ private:
             return builder.emitCallInst(resultType, func, arguments);
 
         // The IR calls a function that throws with a `tryCall` instruction, which ends
-        // a block and names two blocks. Control goes on in the first when the call
-        // returns, and that block takes the result of the call as its parameter. It
-        // goes on in the second when the call throws, and that block takes the error,
-        // which we send on from there as a `Throw` of it would.
+        // a block and names two blocks. When the call returns, control goes on in the
+        // first block, which takes the result of the call as its parameter. When the
+        // call throws, control goes on in the second block, which takes the thrown
+        // error as its parameter. We send the thrown error on from that block, as we
+        // do for a `Throw`.
         //
         IRBlock* successBlock = builder.createBlock();
         IRBlock* failureBlock = builder.createBlock();
@@ -2223,8 +2245,8 @@ private:
             arguments.getBuffer());
 
         startBlock(code, failureBlock);
-        IRInst* error = builder.emitParam(lowerType(code.genericEnvironment, errorType));
-        sendErrorOn(code, errorType, error);
+        IRInst* thrownError = builder.emitParam(lowerType(code.genericEnvironment, errorType));
+        emitJumpToClauseOrThrow(code, errorType, thrownError);
 
         startBlock(code, successBlock);
         return builder.emitParam(resultType);

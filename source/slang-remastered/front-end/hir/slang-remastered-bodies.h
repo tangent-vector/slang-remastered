@@ -3,9 +3,10 @@
 
 ///
 /// This file declares the body nodes of the HIR: the checked expressions and
-/// statements of a function body or of an initial value, and the cases of a checked
-/// `switch` statement. `hir.md` describes body nodes, and defines the terms *body
-/// node*, *expression*, *statement* and *place*.
+/// statements of a function body or of an initial value, the cases of a checked
+/// `switch` statement, and the clauses of a checked `do`-`catch` statement. `hir.md`
+/// describes body nodes, and defines the terms *body node*, *expression*, *statement*
+/// and *place*.
 ///
 /// A body node is a plain struct in a memory arena. The checker creates the nodes of a
 /// body while it checks the body, and nothing changes a node once the analysis that
@@ -70,8 +71,8 @@ const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass);
 ///
 bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass);
 
-/// A body node: a checked expression, a checked statement, or a case of a checked
-/// `switch` statement.
+/// A body node: a checked expression, a checked statement, a case of a checked
+/// `switch` statement, or a clause of a checked `do`-`catch` statement.
 ///
 /// `hir.md` lists, for each node class, what the members below hold for a node of the
 /// class. A member that the class does not use is at its default.
@@ -88,8 +89,8 @@ struct BodyNode
 
     /// For an expression, the type of the value that the expression denotes, or of the
     /// value that the place that it denotes holds. For a `LocalLet` or a `LocalVar`, the type
-    /// of the local variable. For a `CatchClause`, the type of the errors that the
-    /// clause takes, or null when the clause takes the errors of every type.
+    /// of the local variable. For a `CatchClause`, the type of the thrown errors that
+    /// the clause takes, or null when the clause takes the thrown errors of every type.
     ///
     const Value* type = nullptr;
 
@@ -104,8 +105,8 @@ struct BodyNode
     const Value* value = nullptr;
 
     /// The binding of the local variable of a `LocalLet` or of a `LocalVar`, of the
-    /// parameter of a `DefaultValue`, or of the variable that holds the error of a
-    /// `CatchClause` that takes the errors of one type.
+    /// parameter of a `DefaultValue`, or of the variable that holds the thrown error
+    /// of a `CatchClause` that takes the thrown errors of one type.
     ///
     const DeclBinding* binding = nullptr;
 
@@ -142,6 +143,10 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
 ///   the type of the variable, and then its initial value when it has one.
 /// - A `DefaultValue` is written with the name of its parameter, a `:`, and the type of
 ///   the parameter.
+/// - A `CatchClause` that has a variable is written with the name of the variable, a
+///   `:`, and the type of the variable, and then its statement, as in
+///   `(CatchClause e:E (BlockStmt))`. A `CatchClause` without a variable is written
+///   with its statement alone.
 /// - A `Break` or a `Continue` that names the innermost statement around it that a
 ///   jump of its class can name is written without a part. A `Break` can name a loop
 ///   or a `Switch`, and a `Continue` a loop. A jump that names a statement further out
@@ -157,14 +162,22 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
 void appendBodyNode(StringBuilder& builder, const BodyNode* node);
 
 /// Check that `node`, and each node beneath it, has the parts that `hir.md` gives a node
-/// of its class.
+/// of its class, and that the nodes keep the two rules that `hir.md` states for thrown
+/// errors:
 ///
-/// The check covers what the nodes themselves can show. It leaves out what only a fact
-/// of an analysis or a type of the core module can show: the type of a `ValueExpr`, of
-/// a `ThisExpr`, of a `Member` and of a `DefaultValue`, and that a condition is a
-/// `Bool`. It also leaves out where a `DefaultValue` stands, which is beneath a `Call`,
-/// after the arguments that the call states, for the parameter of the callee at that
-/// position.
+/// - The node that holds a call of a function that throws is a `Try`, so `node` itself
+///   is no such call.
+/// - No thrown error leaves a `Defer`.
+///
+/// The check covers what the nodes themselves can show. It leaves out the following:
+///
+/// - What only a fact of an analysis or a type of the core module can show: the type of
+///   a `ValueExpr`, of a `ThisExpr`, of a `Member` and of a `DefaultValue`, and that a
+///   condition is a `Bool`
+/// - Where a `DefaultValue` stands, which is beneath a `Call`, after the arguments that
+///   the call states, for the parameter of the callee at that position
+/// - That a thrown error that leaves `node` has the error type of the declaration whose
+///   body `node` is, because a body node does not say which declaration that is
 ///
 /// Returns `true` when every node does. Otherwise the function appends a description of
 /// the first node that it found wrong to `outProblem`, and returns `false`.

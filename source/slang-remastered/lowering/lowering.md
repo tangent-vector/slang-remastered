@@ -16,7 +16,7 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
   - The place of the instance that `this` denotes
   - The blocks that the jumps of each loop and of each `Switch` go to
   - The block at the end of the innermost scope around the statement that lowering is at, and the number of `Defer` statements that are pending at that statement
-  - The block of each `CatchClause` that takes [errors](#errors) of that statement
+  - The block of each `CatchClause` that can take a [thrown error](#thrown-errors) of that statement
 - A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
 - A _generic environment_ is the table that says which instruction of the IR stands for each generic parameter that the code at hand can name.
@@ -56,16 +56,16 @@ The name of a member of a type follows the names of the types around it, as in `
 
 A type of the HIR becomes an IR type as follows:
 
-| Type                                      | IR type                                                                                  |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                                                |
-| A struct                                  | Its struct type                                                                          |
-| An enum                                   | Its enum type                                                                            |
-| A tuple type without elements             | `Void`                                                                                   |
-| Any other tuple type                      | A tuple type                                                                             |
-| A function type                           | A function type, with the IR type of its errors as an attribute when the function throws |
-| A parameter of the mode `in`              | The type of the parameter                                                                |
-| A parameter of any other mode             | The pointer type of the mode, to the type of the parameter                               |
+| Type                                      | IR type                                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                                                    |
+| A struct                                  | Its struct type                                                                              |
+| An enum                                   | Its enum type                                                                                |
+| A tuple type without elements             | `Void`                                                                                       |
+| Any other tuple type                      | A tuple type                                                                                 |
+| A function type                           | A function type, with the IR type of its error type as an attribute when the function throws |
+| A parameter of the mode `in`              | The type of the parameter                                                                    |
+| A parameter of any other mode             | The pointer type of the mode, to the type of the parameter                                   |
 
 Lowering reports every other declaration: an interface, an extension, a property, a subscript, and a variable of any other category.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
@@ -173,7 +173,7 @@ A statement that branches or jumps ends that block, and starts the blocks that i
   The instruction names those two blocks, and the block at the end of the scope of the `Defer`.
   The pass `lowerDefer` of the IR, in `source/slang/ir-passes/slang-ir-lower-defer.cpp`, finds from that block where control leaves the scope, and copies the deferred statement to each of those places.
   A `BlockStmt` that holds a `Defer` therefore ends with a block of its own, which the end of its statements jumps to.
-  A `Defer` can also be the whole of another part of a statement, and [the description of body nodes](../front-end/hir/hir.md#bodies) lists those parts.
+  A `Defer` that no `BlockStmt` holds is the whole of a part of the statement that holds it, and [the description of body nodes](../front-end/hir/hir.md#bodies) lists those parts.
   The end of its scope is then the block in which control goes on after that part.
 - A `Discard` is a `discard` instruction, which does not end its block.
 - A statement after a jump can never run.
@@ -184,31 +184,31 @@ In a constructor it returns the instance, as each `Return` of a constructor does
 Lowering reports a `Return` of a constructor that stands after a `Defer` of a scope around it: the pass would run the deferred statement after the `Return` has read the instance, so the constructor would return the instance without what that statement does to it.
 In a function that returns a value, the IR marks the end as a missing return, because the checker does not require every path of a function to return.
 
-## Errors
+## Thrown Errors
 
-[An error](../front-end/hir/hir.md#errors) arises at a `Throw` or at a `Try`, and lowering _sends it on_ from there, which ends the block that the builder points at:
+[A thrown error](../front-end/hir/hir.md#thrown-errors) arises at a `Throw` or at a `Try`, and lowering _sends it on_ from there, which ends the block that the builder points at:
 
-- When a `CatchClause` takes the error, lowering jumps to the block in which the statement of that clause begins.
-  The clause is the first clause that takes the error, among the clauses of the innermost `DoCatch` that has such a clause and whose first statement holds the code.
-  The block of a clause with a type has a parameter, which is the variable of the clause, and the jump passes the error to it.
+- When a `CatchClause` takes the thrown error, lowering jumps to the block in which the statement of that clause begins.
+  The clause is the first clause that takes the thrown error, among the clauses of the innermost `DoCatch` that has such a clause and whose first statement holds the `Throw` or the `Try`.
+  The block of a clause with a type has a parameter, which is the variable of the clause, and the jump passes the thrown error to it.
   The block of a clause without a type has no parameter.
-- When no clause takes the error, lowering ends the block with a `throw` instruction, with which the function ends.
+- When no clause takes the thrown error, lowering ends the block with a `throw` instruction, with which the function ends.
 
-The nodes that have to do with errors lower as follows:
+The nodes that have to do with thrown errors lower as follows:
 
-- A `Throw` computes its error, and sends it on.
+- A `Throw` computes the thrown error, and sends it on.
 - A `Try` lowers its `Call` to a `tryCall` instruction, which ends its block and names two blocks.
   Control goes on in the first when the call returns, and that block takes the result of the call as its parameter.
-  Control goes on in the second when the call throws: that block takes the error as its parameter, and lowering sends the error on from it.
+  Control goes on in the second when the call throws: that block takes the thrown error as its parameter, and lowering sends the thrown error on from it.
 - A `DoCatch` becomes loops that each run once, one inside the other: a loop for the whole statement, and inside it a loop for each clause, with the loop of the first clause innermost.
   The first statement of the `DoCatch` is what the innermost loop repeats.
   The block after the loop of a clause is the block of that clause, so a jump to a clause leaves the loop of that clause and every loop inside it.
-  The end of the first statement, and the end of the statement of each clause, jump to the block after the loop of the whole statement, in which control goes on.
+  Control that reaches the end of the first statement, or the end of the statement of a clause, jumps to the block after the loop of the whole statement, and goes on there.
 
-A `DoCatch` has that form so that each jump to a clause leaves a loop, which is a jump that a back end for a target with structured control flow can emit.
+A `DoCatch` has that form so that each of those jumps leaves a loop, which is a jump that a back end for a target with structured control flow can emit: a jump to a clause leaves the loop of that clause, and a jump past the clauses leaves the loop of the whole statement.
 The lowering of the legacy front end gives its `catch` statement the same form.
 
-Lowering adds nothing for the `Defer` statements of a scope that an error leaves.
+Lowering adds nothing for the `Defer` statements of a scope that a thrown error leaves.
 A jump to a clause and a `throw` instruction leave the scope as a `Break` and a `Return` do, and the pass `lowerDefer` copies the deferred statements to each place where control leaves it.
 
 ## Default Values and Conditionals
@@ -243,7 +243,7 @@ Most of those files are written in the legacy language and do not check, so the 
 
 No test checks the diagnostics that lowering reports: the test `unsupported.slang` shows only that lowering goes on to the rest of a module after a report.
 No test runs a pass of the IR on what lowering emits either, so the tests of `Defer` show the `defer` instructions and their blocks, and not that the pass `lowerDefer` accepts them.
-The tests of errors likewise show the `tryCall` and `throw` instructions and the loops of a `DoCatch`, and not that a pass or a back end accepts them.
+The tests of thrown errors likewise show the `tryCall` and `throw` instructions and the loops of a `DoCatch`, and not that a pass or a back end accepts them.
 
 ## Decomposition and Ownership
 

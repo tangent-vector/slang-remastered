@@ -29,15 +29,15 @@
 // | 30060 | Term that must name a type, and names something else           |
 // | 30090 | `try` before something that is no call                         |
 // | 30091 | `try` before a call of a function that throws nothing          |
-// | 30093 | `try` whose error has nowhere to go: nothing around it throws  |
+// | 30093 | `try` whose thrown error no clause and no caller takes         |
 // | 30094 | Call of a function that throws, without `try`                  |
 // | 30108 | `break` out of a deferred statement                            |
 // | 30109 | `continue` out of a deferred statement                         |
 // | 30110 | `return` in a deferred statement                               |
-// | 30113 | `throw` whose error would leave a deferred statement           |
-// | 30114 | `try` whose error would leave a deferred statement             |
-// | 30115 | `throw` whose error has nowhere to go: nothing around it throws |
-// | 30116 | Error of another type than the callable around it throws       |
+// | 30113 | `throw` whose thrown error would leave a deferred statement    |
+// | 30114 | `try` whose thrown error would leave a deferred statement      |
+// | 30115 | `throw` whose thrown error no clause and no caller takes       |
+// | 30116 | Thrown error of another type than the callable's error type    |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
@@ -756,9 +756,8 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         "struct S { property p: Int { get { return 1; } } } func f(s: S) { let x = s.p; }",
         "31431");
 
-    // A call that leaves the checker to infer generic arguments that it does not infer
-    // yet: those of a function that states a constraint, and one that only the default
-    // value of a generic parameter gives
+    // Calls that need an inference that the checker lacks: of a function with a
+    // constraint, and of one that leaves a generic parameter to its default value
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -769,6 +768,16 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g<T = Int>(a: Int) -> Int { return a; } func f() -> Int { return g(1); }",
         "31431");
+
+    // A function with a constraint whose number of parameters does not fit the call
+    // is not applicable at any generic arguments, so the checker infers nothing for
+    // it, and reports nothing.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I {} func g<T: I>(a: T) {} func g(a: Int, b: Int) -> Int { return a; } "
+        "func f() -> Int { return g(1, 2); }",
+        "(BlockStmt (Return (Call g 1 2)))");
 
     // A `static` function that a call names through an instance, and with it the
     // functions of the same name that are called on an instance
@@ -1047,13 +1056,13 @@ SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
 }
 
 // The test `statementsCheckErrorHandling` checks `throw`, `try` and `do`-`catch`: the
-// nodes that they give, and where the checker lets an error go.
+// nodes that they give, and where the checker lets a thrown error go.
 //
 SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
 {
-    // A `throw` statement is a `Throw` of its error, and a `try` before a call of a
-    // function that throws is a `Try` of the call. In a function that throws errors of
-    // the same type, the errors leave the function.
+    // A `throw` statement is a `Throw` of the thrown error, and a `try` before a call
+    // of a function that throws is a `Try` of the call. A thrown error that no clause
+    // takes leaves a function whose error type is the type of the thrown error.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1066,10 +1075,29 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "(BlockStmt (LocalLet b:Int (Try (Call g 1))) (Return (Call + (Read b) (Try (Call g "
         "2)))))");
 
+    // A `throw` is also a statement of its own where it is the initializer or the step
+    // of a `for` statement.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func f() throws E { for (throw E.bad; true; throw E.bad) { } }",
+        "(BlockStmt (BlockStmt (Throw E.bad) (For true (BlockStmt) (Throw E.bad))))");
+
+    // An application of an operator is a call, so a `try` can stand before an
+    // application of an operator whose function throws.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } struct S { var x: Int; } "
+        "func +(a: S, b: S) throws E -> S { return a; } "
+        "func f(s: S) throws E -> S { return try (s + s); }",
+        "(BlockStmt (Return (Try (Call + (Read s) (Read s)))))");
+
     // A `do`-`catch` statement is a `DoCatch` of its `do` statement and of a
-    // `CatchClause` for each clause. A clause with a parameter takes the errors of the
-    // type of the parameter, which its statement can read, and a clause without
-    // parameters takes the errors of every type.
+    // `CatchClause` for each clause. A clause with a parameter takes the thrown errors
+    // of the type of the parameter, and its statement can read the parameter. A clause
+    // without a parameter, with or without parentheses, takes the thrown errors of
+    // every type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1083,9 +1111,21 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "func f() { do { throw E.bad; } catch (d: D) { } catch { } }",
         "(BlockStmt (DoCatch (BlockStmt (Throw E.bad)) (CatchClause d:D (BlockStmt)) "
         "(CatchClause (BlockStmt))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch () { } }",
+        "(BlockStmt (DoCatch (BlockStmt (Throw E.bad)) (CatchClause (BlockStmt))))");
 
-    // The clauses take the errors of the `do` statement alone: an error in the
-    // statement of a clause goes on to what is around the `do`-`catch` statement.
+    // The statement of a clause cannot write the parameter of the clause.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (e: E) { e = E.bad; } }",
+        "30011");
+
+    // The clauses take the thrown errors of the `do` statement alone: a thrown error
+    // that arises in the statement of a clause goes on to what is around the
+    // `do`-`catch` statement.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1097,8 +1137,8 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "func f() { do { do { throw E.bad; } catch (e: E) { throw e; } } catch { } }",
         "");
 
-    // An error that no clause takes has to leave a callable that throws errors of its
-    // type.
+    // A thrown error that no clause takes has to leave a callable whose error type is
+    // the type of the thrown error.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1122,8 +1162,8 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "enum E { case bad; } func g() throws E -> Int { return 1; } @Global let v: Int = try g();",
         "30093");
 
-    // An error cannot leave a deferred statement, so a `catch` clause in the deferred
-    // statement takes it.
+    // A thrown error cannot leave a deferred statement: only a `catch` clause in the
+    // deferred statement can take it.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1144,17 +1184,49 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "func f() { defer { do { try g(); } catch { } } }",
         "");
 
-    // A call of a function that throws needs a `try`, and a `try` needs such a call.
+    // A thrown error whose type has an error gets the one diagnostic for that type,
+    // and none about where it goes, in a deferred statement too. `verifyBodyNode`
+    // accepts the body that the checker gives.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { defer { throw nope; } }", "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() throws Nope {} func f() { defer { try g(); } }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func h() -> Nope {} func f() { defer { throw h(); } }",
+        "30015");
+
+    // A call of a function that throws needs a `try`, and a `try` needs such a call,
+    // of a function or of a constructor.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "enum E { case bad; } func g() throws E {} func f() throws E { g(); }",
         "30094");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func g() {} func f() { try g(); }", "30091");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; init(a: Int) { x = a; } } func f() { let s = try S(1); }",
+        "30091");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return try 1; }", "30090");
 
-    // A `try` before a call that several functions can take stays with the call until
-    // the type that is expected of the call chooses the callee.
+    // A `try` covers the one call that is its operand. A call among the arguments of
+    // that call needs a `try` of its own, and an application of `&&` is no call.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g(a: Int) throws E -> Int { return a; } "
+        "func f() throws E { let c = try (g(1) + 1); }",
+        "30094");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f(a: Bool, b: Bool) throws E { let c = try (a && b); }",
+        "30090");
+
+    // A `try` before a call whose arguments leave several candidates stays with the
+    // pending call until the type that is expected of the call chooses the callee.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1163,18 +1235,45 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         "func f() throws E -> Float { return try g(1); }",
         "(BlockStmt (Return (Try (Call g 1))))");
 
-    // The checker does not handle a `throw` that is not a statement of its own, or a
-    // clause whose parameters are not one plain parameter. A parameter whose type has
-    // an error gives the one diagnostic for that type.
+    // The checker does not handle a `throw` that is not a statement of its own.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "enum E { case bad; } func f(c: Bool) throws E -> Int { return c ? 1 : (throw E.bad); }",
         "31431");
+
+    // The checker does not handle a clause whose parameters are neither none nor one
+    // plain parameter: two parameters, or a parameter with an external label, a
+    // default value or a passing mode. It does not check the statement of such a
+    // clause, so a use of a parameter there gets no report of its own.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "enum E { case bad; } func f() { do { throw E.bad; } catch (a: E, b: E) { } }",
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (a: E, b: E) { let c = a; } }",
         "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (l e: E) { let c = e; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } "
+        "func f() { do { throw E.bad; } catch (e: E = E.bad) { let c = e; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (e: inout E) { let c = e; } }",
+        "31431");
+
+    // A parameter that lacks its type gets the one diagnostic of the parser, and a
+    // parameter whose type has an error gets the one diagnostic for that type. The
+    // clause declares its variable all the same, so a use of the variable gets no
+    // report of its own.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (e) { let c = e; } }",
+        "20001");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "enum E { case bad; } func f() { do { throw E.bad; } catch (e: Nope) { let c = e; } }",
@@ -1592,7 +1691,7 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
 //
 
 // The test `callsInferGenericArguments` checks that a call of a generic function that
-// states no generic arguments takes the function at the generic arguments that the
+// states no generic arguments calls the function at the generic arguments that the
 // arguments of the call imply.
 //
 SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
@@ -1624,7 +1723,8 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
 
     // A literal and a pending call wait for a type, and take the one that an argument
     // with a type of its own gives the generic parameter. Without such an argument,
-    // the generic parameter is the first default type that each of them can have.
+    // the generic parameter is a default type of one of them: the first, in the order
+    // of the arguments, that each of them can have.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1640,8 +1740,8 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
         "func pair<T>(a: T, b: T) -> T { return a; } func f() -> Int { return pair(1 + 2, 3); }",
         "(BlockStmt (Return (Call pair<Int> (Call + 1 2) 3)))");
 
-    // A generic function of a generic type is reached at the generic arguments of the
-    // type, and the call infers those of the function alone.
+    // A reference to a generic function of a generic type states the generic
+    // arguments of the type, and the checker infers those of the function alone.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1652,8 +1752,9 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
         "(Read b) 2.5))))");
 
     // In the code of a generic function, the generic parameters of the function are
-    // types like any other. A function that calls itself therefore takes itself at
-    // its own generic parameters, or at a type that mentions them.
+    // types like any other. For a function that calls itself, the checker therefore
+    // infers the generic parameters of the function, or types that mention them, as
+    // the generic arguments.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1666,15 +1767,16 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
         "(BlockStmt (Return (Call f<Box<T>> (Read b) (Call wrap<Box<T>> (Read b)))))");
 }
 
-// The test `callsPreferLessGeneralCandidates` checks that a call with several
-// applicable candidates takes the one that is less general than each of the others,
-// and stays ambiguous when no candidate is.
+// The test `callsPreferLessGeneralCandidates` checks that the checker drops, among
+// several applicable candidates of a call, each candidate that another is less general
+// than, and that the rules for a pending call choose among the candidates that are
+// left.
 //
 SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
 {
     // A function that is not generic is less general than a generic function that
-    // takes any type in the same place, and the generic function takes the call that
-    // the other cannot take.
+    // declares a generic parameter as the type of the same parameter. The generic
+    // function is the only applicable candidate for an argument of another type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1687,8 +1789,11 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
         "func f() -> Bool { return g(true); }",
         "(BlockStmt (Return (Call g<Bool> true)))");
 
-    // Of two generic functions, the one whose parameter types say more is less
-    // general.
+    // Of two generic functions, one is less general when the other is applicable to
+    // arguments of the types of its parameters, and it is not applicable to arguments
+    // of the types of the parameters of the other: `Box<T>` is a type that the
+    // parameter `a: T` takes, and two parameters of one type `T` are a pair that the
+    // parameters `a: T, b: U` take.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1701,13 +1806,35 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
         "func f(x: Float) -> Int { return g(x, x); }",
         "(BlockStmt (Return (Call g<Float> (Read x) (Read x))))");
 
-    // Two candidates of which neither is less general than the other leave the call
-    // ambiguous.
+    // The preference can leave several candidates, and the call is then a pending
+    // call. Here the checker drops the generic function, and the type that is
+    // expected of the call, or the default type of the literal, chooses between the
+    // two functions that are left.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func g(a: Float) -> Float { return a; } "
+        "func g<T>(a: T) -> T { return a; } "
+        "func f() -> Float { let x: Float = g(1); let y = g(1); return x; }",
+        "(BlockStmt (LocalLet x:Float (Call g 1)) (LocalLet y:Int (Call g 1)) (Return (Read "
+        "x)))");
+
+    // A call is ambiguous when neither of two candidates is less general than the
+    // other and no rule for a pending call chooses between them.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g<T>(a: T, b: Int) -> Int { return 1; } func g<T>(a: Int, b: T) -> Int { return 2; } "
         "func f() { let x = g(1, 2); }",
+        "39999");
+
+    // The comparison of two candidates is one of types alone, so two candidates that
+    // differ in a passing mode and in nothing else are neither less general than the
+    // other.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: inout Int) {} func g(a: Int) {} func f() { var x: Int = 1; g(x); }",
         "39999");
 }
 
@@ -1716,22 +1843,43 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
 //
 SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
 {
-    // The function takes the call at no generic arguments when two arguments ask one
-    // generic parameter to be two types, when an argument has a type that the type of
-    // its parameter cannot be, and when no argument gives a generic parameter a type.
+    // A generic function is not applicable when two arguments with types of their own
+    // ask one generic parameter to be two types, or when the type of an argument
+    // differs from the declared type of its parameter in more than a generic
+    // parameter.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func pair<T>(a: T, b: T) -> T { return a; } func f(k: Bool) { let x = pair(1, k); }",
+        "func pair<T>(a: T, b: T) -> T { return a; } "
+        "func f(x: Float, i: Int) { let y = pair(x, i); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> { var v: T; } func unbox<T>(b: Box<T>) -> T { return b.v; } "
+        "func f(i: Int) { let x = unbox(i); }",
+        "39999");
+
+    // A generic function is not applicable either when no argument gives a generic
+    // parameter a type: the function has no parameter that mentions the generic
+    // parameter, or the argument for that parameter is a literal, and the declared
+    // type of the parameter is more than the generic parameter alone.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func make<T>() -> T { return make<T>(); } func f() { let x = make(); }",
         "39999");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct Box<T> { var v: T; } func unbox<T>(b: Box<T>) -> T { return b.v; } "
         "func f() { let x = unbox(1); }",
         "39999");
+
+    // A literal takes the type that another argument gives its generic parameter, and
+    // the function is not applicable when the literal cannot have that type.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func make<T>() -> T { return make<T>(); } func f() { let x = make(); }",
+        "func pair<T>(a: T, b: T) -> T { return a; } func f(k: Bool) { let x = pair(1, k); }",
         "39999");
 
     // The type that is expected of the call does not help: the arguments alone decide
@@ -2076,8 +2224,8 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
 
 // The test `bodyVerifierChecksErrorHandling` checks that `verifyBodyNode` rejects a
 // `Try`, a `Throw`, a `DoCatch` and a `CatchClause` that lack what `hir.md` gives them,
-// and a call of a function that throws that stands beneath no `Try`. The checker creates
-// no such node, so the test builds each node by hand.
+// a call of a function that throws that no `Try` holds, and a thrown error that leaves
+// a `Defer`. The checker creates no such node, so the test builds each node by hand.
 //
 SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
 {
@@ -2085,9 +2233,10 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     ValueTable values(arena);
     StringBuilder problem;
 
-    // The callee is a function that takes nothing, returns nothing, and throws errors
-    // of the unit type, which serves as an error type here because the verifier asks
-    // nothing of an error type. The value of the callee stands for a function.
+    // The callee is a function that takes nothing, returns nothing, and has the unit
+    // type as its error type, which the verifier accepts because it asks nothing of
+    // an error type. The value of the callee stands in for a reference to a function,
+    // which the verifier does not check.
     //
     const Value* const unitType = values.getUnitType();
     const Value* const funcType =
@@ -2102,8 +2251,8 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     call.type = unitType;
     call.children = makeConstArrayView(&calleeOfCall, 1);
 
-    // A call of a function that throws stands beneath a `Try`, which has the type of
-    // the call.
+    // The node that holds a call of a function that throws is a `Try`, which has the
+    // type of the call.
     //
     const BodyNode* const callOfTry = &call;
     BodyNode tryExpr;
@@ -2133,8 +2282,7 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
     tryExpr.children = makeConstArrayView(&callOfTry, 1);
 
-    // A `DoCatch` holds a statement and then at least one `CatchClause`, and a
-    // `CatchClause` holds a statement, and has a variable exactly when it has a type.
+    // A `DoCatch` holds a statement and then at least one `CatchClause`.
     //
     BodyNode block;
     block.nodeClass = BodyNodeClass::BlockStmt;
@@ -2150,27 +2298,67 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     doCatch.children = makeConstArrayView(partsOfDoCatch, 1);
     SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
     doCatch.children = makeConstArrayView(partsOfDoCatch, 2);
+
+    // A `CatchClause` has a variable exactly when it has a type: the verifier rejects
+    // a type without a variable and a variable without a type, and accepts both
+    // together.
+    //
+    DeclBinding variableOfClause;
+    DeclContent contentOfVariable;
+    contentOfVariable.contentClass = DeclContentClass::LocalBinding;
+    contentOfVariable.binding = &variableOfClause;
+    variableOfClause.content = &contentOfVariable;
     clause.type = unitType;
     SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
     clause.type = nullptr;
+    clause.binding = &variableOfClause;
+    SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
+    clause.type = unitType;
+    SLANG_CHECK(verifyBodyNode(&doCatch, problem));
+    clause.type = nullptr;
+    clause.binding = nullptr;
 
-    // An error cannot leave a `Defer`: a `DoCatch` beneath the `Defer` takes the
-    // error of a `Try` or of a `Throw` beneath it.
+    // A `Throw` holds one expression, which is a value.
     //
-    const BodyNode* const statementOfDefer[] = {&exprStmt};
+    BodyNode thrownError;
+    thrownError.nodeClass = BodyNodeClass::ValueExpr;
+    thrownError.value = unitType;
+    thrownError.type = unitType;
+    const BodyNode* const thrownErrorOfThrow = &thrownError;
+    BodyNode throwStmt;
+    throwStmt.nodeClass = BodyNodeClass::Throw;
+    throwStmt.children = makeConstArrayView(&thrownErrorOfThrow, 1);
+    SLANG_CHECK(verifyBodyNode(&throwStmt, problem));
+    throwStmt.children = makeConstArrayView(&thrownErrorOfThrow, 0);
+    SLANG_CHECK(!verifyBodyNode(&throwStmt, problem));
+    throwStmt.children = makeConstArrayView(&thrownErrorOfThrow, 1);
+
+    // A thrown error cannot leave a `Defer`: a `DoCatch` beneath the `Defer` takes
+    // the thrown error of a `Try` or of a `Throw` beneath the `Defer`.
+    //
+    const BodyNode* const tryStatementOfDefer[] = {&exprStmt};
     const BodyNode* const doCatchOfDefer[] = {&doCatch};
     BodyNode defer;
     defer.nodeClass = BodyNodeClass::Defer;
-    defer.children = makeConstArrayView(statementOfDefer, 1);
+    defer.children = makeConstArrayView(tryStatementOfDefer, 1);
     SLANG_CHECK(!verifyBodyNode(&defer, problem));
     defer.children = makeConstArrayView(doCatchOfDefer, 1);
     SLANG_CHECK(verifyBodyNode(&defer, problem));
 
-    const BodyNode* const errorOfThrow = &errorExpr;
-    BodyNode throwStmt;
-    throwStmt.nodeClass = BodyNodeClass::Throw;
-    throwStmt.children = makeConstArrayView(&errorOfThrow, 1);
-    SLANG_CHECK(verifyBodyNode(&throwStmt, problem));
-    throwStmt.children = makeConstArrayView(&errorOfThrow, 0);
-    SLANG_CHECK(!verifyBodyNode(&throwStmt, problem));
+    const BodyNode* const throwOfDefer[] = {&throwStmt};
+    defer.children = makeConstArrayView(throwOfDefer, 1);
+    SLANG_CHECK(!verifyBodyNode(&defer, problem));
+    const BodyNode* const partsOfDoCatchOfThrow[] = {&throwStmt, &clause};
+    BodyNode doCatchOfThrow;
+    doCatchOfThrow.nodeClass = BodyNodeClass::DoCatch;
+    doCatchOfThrow.children = makeConstArrayView(partsOfDoCatchOfThrow, 2);
+    const BodyNode* const doCatchOfThrowOfDefer[] = {&doCatchOfThrow};
+    defer.children = makeConstArrayView(doCatchOfThrowOfDefer, 1);
+    SLANG_CHECK(verifyBodyNode(&defer, problem));
+
+    // A thrown error whose type has an error is not held to that rule.
+    //
+    throwStmt.children = makeConstArrayView(&errorOfTry, 1);
+    defer.children = makeConstArrayView(throwOfDefer, 1);
+    SLANG_CHECK(verifyBodyNode(&defer, problem));
 }

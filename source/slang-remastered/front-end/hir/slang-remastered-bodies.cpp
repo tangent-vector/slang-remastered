@@ -119,10 +119,9 @@ bool doesTypeFit(const Value* actualType, const Value* neededType)
     return doesTypeHaveError(actualType) || doesTypeHaveError(neededType);
 }
 
-/// Is `node` a `Call` of a function that throws errors?
+/// Is `node` a `Call` of a function that throws?
 ///
-/// The function reads no more of `node` than it tests, so `node` need not have been
-/// verified.
+/// `node` need not have been verified.
 ///
 bool isCallOfThrowingFunction(const BodyNode* node)
 {
@@ -139,19 +138,20 @@ bool isCallOfThrowingFunction(const BodyNode* node)
 }
 
 /// Does a `CatchClause` of `doCatch`, a `DoCatch` whose parts have been verified, take
-/// an error of the type `errorType`?
+/// a thrown error of the type `typeOfThrownError`?
 ///
-bool doesDoCatchTakeError(const BodyNode* doCatch, const Value* errorType)
+bool doesDoCatchTakeThrownError(const BodyNode* doCatch, const Value* typeOfThrownError)
 {
     for (Index i = 1; i < doCatch->children.getCount(); i++)
     {
-        // A clause without a type takes the errors of every type, and a type with an
-        // error stands in for any type.
+        // A clause without a type takes the thrown errors of every type. The type of
+        // a clause that the checker has reported can have an error, and such a type
+        // stands in for any type.
         //
         const Value* typeOfClause = doCatch->children[i]->type;
         if (!typeOfClause)
             return true;
-        if (doesTypeFit(errorType, typeOfClause))
+        if (doesTypeFit(typeOfThrownError, typeOfClause))
             return true;
     }
     return false;
@@ -332,9 +332,13 @@ private:
         // The program runs a deferred statement while control is leaving a scope, and
         // control then goes on as it was going. Control therefore cannot jump or
         // return out of a deferred statement: the target of a jump in it is a
-        // statement beneath the `Defer`, and no `Return` stands in it. While the walk
-        // is beneath the `Defer`, no jump can have a loop or a `Switch` around the
-        // `Defer` as its target.
+        // statement beneath the `Defer`, and no `Return` stands in it. A thrown error
+        // cannot leave a deferred statement either: only a `DoCatch` beneath the
+        // `Defer` can take it. We therefore record how many of the statements of each
+        // of our two lists stand around the `Defer`. While the walk is beneath the
+        // `Defer`, no jump can have one of those loops and `Switch` statements as its
+        // target, and no thrown error can go to a clause of one of those `DoCatch`
+        // statements.
         //
         const InnermostDefer outerDefer = m_innermostDefer;
         m_innermostDefer.exists = true;
@@ -349,8 +353,9 @@ private:
     ///
     bool verifyNodesBeneathDoCatch(const BodyNode* doCatch)
     {
-        // The clauses take the errors of the first statement alone, so the `DoCatch`
-        // is around the walk only while the walk is beneath that statement.
+        // The clauses take the thrown errors of the first statement alone, so
+        // `m_doCatchesAround` holds the `DoCatch` only while the walk is beneath that
+        // statement.
         //
         m_doCatchesAround.add(doCatch);
         const bool isFirstStatementValid = verifyNode(doCatch->children[0]);
@@ -366,23 +371,32 @@ private:
         return true;
     }
 
-    /// Verify that an error of the type `errorType`, which `node` gives rise to, does
-    /// not leave the innermost `Defer` around `node`, when there is one.
+    /// Verify that a thrown error of the type `typeOfThrownError`, which `node` gives
+    /// rise to, does not leave the innermost `Defer` around `node`, when there is one.
     ///
-    bool verifyErrorStaysBeneathDefer(const BodyNode* node, const Value* errorType)
+    /// A thrown error whose type has an error is not held to that rule.
+    ///
+    bool verifyThrownErrorStaysBeneathDefer(const BodyNode* node, const Value* typeOfThrownError)
     {
-        // An error leaves a `Defer` unless a `DoCatch` beneath the `Defer` takes it,
-        // as a jump leaves a `Defer` unless its target stands beneath the `Defer`.
-        //
         if (!m_innermostDefer.exists)
             return true;
+
+        // The checker has reported a type that has an error, and it does not decide
+        // where a thrown error of such a type goes.
+        //
+        if (doesTypeHaveError(typeOfThrownError))
+            return true;
+
+        // A thrown error leaves a `Defer` unless a `DoCatch` beneath the `Defer` takes
+        // it, as a jump leaves a `Defer` unless its target stands beneath the `Defer`.
+        //
         const Index countAroundDefer = m_innermostDefer.countOfDoCatchesAround;
         for (Index i = m_doCatchesAround.getCount() - 1; i >= countAroundDefer; i--)
         {
-            if (doesDoCatchTakeError(m_doCatchesAround[i], errorType))
+            if (doesDoCatchTakeThrownError(m_doCatchesAround[i], typeOfThrownError))
                 return true;
         }
-        return fail(node, "gives rise to an error that leaves a `Defer`");
+        return fail(node, "gives rise to a thrown error that leaves a `Defer`");
     }
 
     /// Can a jump at the node that the walk is at have `target` as its target: is
@@ -409,8 +423,8 @@ private:
         if (!isExpr(node) && node->isPlace)
             return fail(node, "is no expression and is a place");
 
-        // A `Try` says where the errors of a call go, so a call of a function that
-        // throws stands beneath a `Try`, and beneath no other node.
+        // A `Try` marks each call that can end with a thrown error, so the node that
+        // holds a call of a function that throws is a `Try`.
         //
         const ConstArrayView<const BodyNode*> children = node->children;
         if (node->nodeClass != BodyNodeClass::Try)
@@ -575,14 +589,14 @@ private:
         case BodyNodeClass::Try:
             return verifyTry(node);
 
-        // A `Throw` holds the error, which is a value.
+        // A `Throw` holds the expression of the thrown error, which is a value.
         //
         case BodyNodeClass::Throw:
             if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
                 return false;
             if (children[0]->isPlace)
                 return fail(node, "throws something that is no value");
-            return verifyErrorStaysBeneathDefer(node, children[0]->type);
+            return verifyThrownErrorStaysBeneathDefer(node, children[0]->type);
 
         case BodyNodeClass::DoCatch:
             return verifyPartsOfDoCatch(node);
@@ -688,7 +702,8 @@ private:
             return fail(node, "is a place");
         if (node->type != call->type)
             return fail(node, "has a type that is not the type of its call");
-        return verifyErrorStaysBeneathDefer(node, getErrorTypeOfFuncType(call->children[0]->type));
+        const Value* typeOfThrownError = getErrorTypeOfFuncType(call->children[0]->type);
+        return verifyThrownErrorStaysBeneathDefer(node, typeOfThrownError);
     }
 
     /// Verify the parts of `node`, a `DoCatch`: a statement, and then at least one
@@ -710,7 +725,7 @@ private:
     }
 
     /// Verify the parts of `node`, a `CatchClause`: a statement, and either both a type
-    /// and a local variable for the errors that the clause takes, or neither.
+    /// and a local variable for the thrown errors that the clause takes, or neither.
     ///
     bool verifyPartsOfCatchClause(const BodyNode* node)
     {
@@ -857,7 +872,8 @@ private:
     List<const BodyNode*> m_loopsAndSwitchesAround;
 
     /// The innermost `Defer` around the node that the walk is at: whether there is
-    /// one, and where it stands among the loops and the `Switch` statements.
+    /// one, and where it stands among the statements of `m_loopsAndSwitchesAround` and
+    /// among those of `m_doCatchesAround`.
     ///
     struct InnermostDefer
     {
@@ -878,8 +894,8 @@ private:
     InnermostDefer m_innermostDefer;
 
     /// The `DoCatch` statements whose first statement the node that the walk is at
-    /// stands beneath, from the outermost. The clauses of those statements take the
-    /// errors that the node gives rise to.
+    /// stands beneath, from the outermost. A thrown error that the node gives rise to
+    /// can go to a clause of one of those statements, and to no other clause.
     ///
     List<const BodyNode*> m_doCatchesAround;
 };
@@ -888,12 +904,13 @@ private:
 
 bool verifyBodyNode(const BodyNode* node, StringBuilder& outProblem)
 {
-    // The walk tests each call where it tests the node that holds the call, and no
-    // node holds `node` itself.
+    // The walk tests each call when it is at the node that holds the call. `node` is
+    // the root of the walk, which no node holds, so we test here whether `node` itself
+    // is a call of a function that throws.
     //
     if (isCallOfThrowingFunction(node))
     {
-        outProblem << "a call of a function that throws stands beneath no `Try`";
+        outProblem << "a call of a function that throws is held by no `Try`";
         return false;
     }
     BodyVerifier verifier(outProblem);

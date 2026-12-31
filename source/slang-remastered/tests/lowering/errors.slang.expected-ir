@@ -138,23 +138,122 @@ block %38(
 block %36:
 	missingReturn
 }
-generic %45	: Generic
+[nameHint("nested")]
+func %nested	: Func(Int, Int)
 {
-block %46(
+block %45(
+		[nameHint("value")]
+		param %value5	: Int):
+	loop(%46, %47, %46)
+
+block %46:
+	loop(%48, %49, %48)
+
+block %48:
+	loop(%50, %51, %50)
+
+block %50:
+	loop(%52, %53, %52)
+
+block %52:
+	let  %54	: Bool	= cmpGT(%value5, 100 : Int)
+	ifElse(%54, %55, %56, %56)
+
+block %55:
+	let  %57	: %Problem	= call %Problemx5Finit(%value5)
+	unconditionalBranch(%53, %57)
+
+block %56:
+	tryCall(%58, %59, %checked, %value5)
+
+block %59(
+		param %60	: Enum(Int)):
+	unconditionalBranch(%49, %60)
+
+block %58(
+		param %61	: Int):
+	return_val(%61)
+
+block %53(
+		[nameHint("problem")]
+		param %problem1	: %Problem):
+	let  %62	: Enum(Int)	= CastIntToEnum(1 : Int)
+	unconditionalBranch(%49, %62)
+
+block %51:
+	unconditionalBranch(%47)
+
+block %49(
+		[nameHint("failure")]
+		param %failure1	: Enum(Int)):
+	return_val(0 : Int)
+
+block %47:
+	missingReturn
+}
+[nameHint("cleanUp")]
+func %cleanUp	: Func(Int, Int)
+{
+block %63(
+		[nameHint("value")]
+		param %value6	: Int):
+	[nameHint("result")]
+	let  %result1	: Ptr(Int)	= var
+	store(%result1, 0 : Int)
+	loop(%64, %65, %64)
+
+block %64:
+	loop(%66, %67, %66)
+
+block %66:
+	defer(%68, %69, %70)
+
+block %68:
+	let  %71	: Int	= load(%result1)
+	let  %72	: Int	= add(%71, 1 : Int)
+	store(%result1, %72)
+	unconditionalBranch(%69)
+
+block %69:
+	tryCall(%73, %74, %checked, %value6)
+
+block %74(
+		param %75	: Enum(Int)):
+	unconditionalBranch(%67)
+
+block %73(
+		param %76	: Int):
+	store(%result1, %76)
+	unconditionalBranch(%70)
+
+block %70:
+	unconditionalBranch(%65)
+
+block %67:
+	store(%result1, 2 : Int)
+	unconditionalBranch(%65)
+
+block %65:
+	let  %77	: Int	= load(%result1)
+	return_val(%77)
+}
+generic %78	: Generic
+{
+block %79(
 		[nameHint("T")]
 		param %T	: type_t):
 	return_val(Func(Int))
 }
 [nameHint("countOf")]
-generic %countOf	: %45
+generic %countOf	: %78
 {
-block %47(
+block %80(
 		[nameHint("T")]
 		param %T1	: type_t):
 	[nameHint("countOf")]
 		func %countOf1	: Func(Int)
 	{
-block %48:
+block %81:
 		return_val(1 : Int)
 }
 	return_val(%countOf1)
@@ -162,7 +261,7 @@ block %48:
 [nameHint("countOfThrowing")]
 func %countOfThrowing	: Func(Int)
 {
-block %49:
-	let  %50	: Int	= call specialize(%countOf, Func(Int, %1))()
-	return_val(%50)
+block %82:
+	let  %83	: Int	= call specialize(%countOf, Func(Int, %1))()
+	return_val(%83)
 }

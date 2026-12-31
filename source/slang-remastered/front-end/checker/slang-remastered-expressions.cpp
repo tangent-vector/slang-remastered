@@ -28,19 +28,22 @@
 // accesses that it allows. A use of a place as a value is a read of it, which
 // `checkTerm` and `settleTermAsValue` make explicit as a `Read` node.
 //
-// A call chooses among the functions that its callee names:
+// A call chooses among the functions that its callee term names, each of which is a
+// *candidate*:
 //
-// - A candidate is *applicable* when it can take each argument that the call states,
-//   and the call can leave out the argument of every other parameter of the candidate,
-//   which a parameter with a default value allows. A generic function whose generic
-//   arguments the callee does not state can take the call at the generic arguments
-//   that `inferGenericArguments` infers from the arguments of the call.
-// - One applicable candidate is the callee.
+// - A candidate is *applicable* when each argument that the call states can be passed
+//   to a parameter of the candidate, and the call can leave out the argument of every
+//   other parameter of the candidate, which a parameter with a default value allows.
+//   A generic function whose generic arguments the callee term does not state is
+//   applicable at the generic arguments that `inferGenericArguments` infers from the
+//   arguments of the call, when it is applicable at those.
+// - When exactly one candidate is applicable, the call calls it.
 // - Among several applicable candidates, one is *better* than another when it is less
-//   general: `f(a: Int)` is better than `f<T>(a: T)`. The call drops each candidate
-//   that another is better than, and one candidate that is left is the callee.
+//   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
+//   candidate that another is better than, and when exactly one candidate is left,
+//   the call calls it.
 // - Several candidates that are left make the call a pending call, and the type that
-//   is expected of the call chooses among them. Without such a type, the call takes
+//   is expected of the call chooses among them. Without such a type, the call calls
 //   the one candidate whose parameters have the default types of the arguments.
 //
 // A function that a type declares without `static` is called on an instance. The
@@ -50,14 +53,16 @@
 // the callee that the call has chosen, before the arguments, and passes the default
 // value of each parameter whose argument the call leaves out, after them.
 //
-// A call of a function that throws can end with an error in place of a result, and
-// a `try` term before the call says that the error goes on from where the call
-// stands. The `try` term takes no part in the choice of the callee, so each function
-// that works toward the callee carries the term along, and `buildCall` looks at it
-// once the callee is known: it requires the term exactly for a callee that throws,
-// and `checkDestinationOfError` then requires that the error has somewhere to go,
-// which is a `catch` clause around the call, or the caller of a callable that throws
-// errors of the same type.
+// A call of a function that throws can end with a thrown error in place of a result.
+// The language requires a `try` term before such a call, which shows a reader that
+// the code after the call may not run. The `try` term takes no part in the choice of
+// the callee, so `prepareCallTerm` and `resolveCall` pass the term along, a pending
+// call holds it, and `buildCall` looks at it once the callee is known: it requires
+// the term exactly for a callee that throws. `checkDestinationOfThrownError` then
+// requires that the thrown error has somewhere to go: a `catch` clause of a
+// `do`-`catch` statement whose `do` statement holds the call, or the caller of the
+// callable that holds the call, when the error type of that callable is the type of
+// the thrown error.
 //
 // An operator other than `&&` and `||` is a function whose name is the operator, so an
 // application of such an operator is a call of the functions that a lookup of the
@@ -212,8 +217,8 @@ bool doesFixityOfFunctionFit(const DeclBinding* binding, CSTNodeClass termClass)
 }
 
 /// Is the declaration of `binding` a function or a constructor without generic
-/// parameters? A call can take such a function as it stands, where a generic function
-/// takes a call only at generic arguments.
+/// parameters? A call can call such a function as it stands, where it calls a generic
+/// function only at generic arguments.
 ///
 bool isNonGenericFunction(const DeclBinding* binding)
 {
@@ -271,23 +276,30 @@ bool canCallLeaveOutArgumentsFromIndex(const DeclBinding* binding, Index firstIn
     return true;
 }
 
-/// Get the noun phrase that names, for a report, the inference that `outcome` says the
-/// checker lacks. Returns null when `outcome` is no outcome of an inference that the
-/// checker does not carry out yet.
+/// Get the name with which a diagnostic names the function of `function`: the name of
+/// the function, or, for a constructor, which has no name of its own, the name of the
+/// type that declares it.
 ///
-const char* getInferenceThatCheckerLacks(OutcomeOfInference outcome)
+UnownedStringSlice getNameOfFunctionForReport(const DeclBinding* function)
 {
-    switch (outcome)
+    if (getLeafContent(function)->contentClass != DeclContentClass::Constructor)
+        return function->name;
+    return function->scope->owner->binding->name;
+}
+
+/// Is `term` an application of an operator: an infix term, a prefix operator term or a
+/// postfix operator term?
+///
+bool isOperatorApplication(const CSTTerm* term)
+{
+    switch (term->nodeClass)
     {
-    case OutcomeOfInference::FunctionBeyondInference:
-        return "the inference of generic arguments for a function with a generic value "
-               "parameter, a pack parameter or a constraint";
-
-    case OutcomeOfInference::NeedsDefaultValue:
-        return "a call that leaves a generic parameter to its default value";
-
+    case CSTNodeClass::InfixTerm:
+    case CSTNodeClass::PrefixOperatorTerm:
+    case CSTNodeClass::PostfixOperatorTerm:
+        return true;
     default:
-        return nullptr;
+        return false;
     }
 }
 
@@ -562,9 +574,10 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     case CSTNodeClass::TryTerm:
         return prepareTryTerm(context, static_cast<const CSTTryTerm*>(term));
 
-    // A `throw` gives no value, so it can stand only where no value is needed. We
-    // handle it where it is a statement of its own, which `checkThrow` checks, and
-    // nowhere else yet.
+    // A `throw` term gives no value, and the language lets one stand where a value is
+    // needed all the same, as in `c ? a : throw e`. We handle a `throw` term only
+    // where it is a statement of its own, which `checkThrow` checks, and report it
+    // anywhere else as not supported.
     //
     case CSTNodeClass::ThrowTerm:
         diagnoseNotSupportedYet(
@@ -576,40 +589,10 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     case CSTNodeClass::ConditionalTerm:
         return prepareConditionalTerm(context, static_cast<const CSTConditionalTerm*>(term));
 
-    // An application of an operator other than `&&` and `||` is a call of the functions
-    // with the name of the operator, with the operands as the arguments.
-    // `prepareOperatorTerm` tells those two operators from the others.
-    //
     case CSTNodeClass::InfixTerm:
-        {
-            auto infix = static_cast<const CSTInfixTerm*>(term);
-            return prepareOperatorTerm(
-                context,
-                term,
-                infix->operatorToken,
-                infix->left,
-                infix->right);
-        }
     case CSTNodeClass::PrefixOperatorTerm:
-        {
-            auto prefix = static_cast<const CSTPrefixOperatorTerm*>(term);
-            return prepareOperatorTerm(
-                context,
-                term,
-                prefix->operatorToken,
-                prefix->operand,
-                nullptr);
-        }
     case CSTNodeClass::PostfixOperatorTerm:
-        {
-            auto postfix = static_cast<const CSTPostfixOperatorTerm*>(term);
-            return prepareOperatorTerm(
-                context,
-                term,
-                postfix->operatorToken,
-                postfix->operand,
-                nullptr);
-        }
+        return prepareOperatorApplication(context, term, nullptr);
 
     // The parser has reported an erroneous term.
     //
@@ -1393,14 +1376,17 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
 ///
 PreparedTerm Checker::prepareTryTerm(const CheckContext& context, const CSTTryTerm* term)
 {
-    // A `try` says that the errors of a call go on from where the call stands, so its
-    // operand is a call, with or without parentheses around it.
+    // A `try` term stands before a call whose callee throws, so its operand is a
+    // call: a call term or an application of an operator, with or without parentheses
+    // around it.
     //
     const CSTTerm* operand = term->operand;
     while (auto parenthesized = as<CSTParenthesizedTerm>(operand))
         operand = parenthesized->term;
     if (auto call = as<CSTCallTerm>(operand))
         return prepareCallTerm(context, call, term);
+    if (isOperatorApplication(operand))
+        return prepareOperatorApplication(context, operand, term);
 
     // The parser has reported an operand that is an erroneous term. We report any
     // other operand, and go on with it as if the `try` did not stand before it.
@@ -1497,15 +1483,67 @@ PreparedTerm Checker::prepareCallTerm(
     return makeErrorTerm(term);
 }
 
+/// Prepare `term`, an application of an operator: an infix term, a prefix operator
+/// term or a postfix operator term. `tryTerm` is the `try` term whose operand the
+/// application is, or null when the application is the operand of no `try` term.
+///
+PreparedTerm Checker::prepareOperatorApplication(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const CSTTryTerm* tryTerm)
+{
+    switch (term->nodeClass)
+    {
+    case CSTNodeClass::InfixTerm:
+        {
+            auto infix = static_cast<const CSTInfixTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                infix->operatorToken,
+                infix->left,
+                infix->right,
+                tryTerm);
+        }
+    case CSTNodeClass::PrefixOperatorTerm:
+        {
+            auto prefix = static_cast<const CSTPrefixOperatorTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                prefix->operatorToken,
+                prefix->operand,
+                nullptr,
+                tryTerm);
+        }
+    case CSTNodeClass::PostfixOperatorTerm:
+        {
+            auto postfix = static_cast<const CSTPostfixOperatorTerm*>(term);
+            return prepareOperatorTerm(
+                context,
+                term,
+                postfix->operatorToken,
+                postfix->operand,
+                nullptr,
+                tryTerm);
+        }
+    default:
+        SLANG_UNREACHABLE("a term that is no application of an operator");
+    }
+}
+
 /// Prepare `term` as an application of the operator at `operatorToken` to
-/// `firstOperand`, and to `secondOperand` when the operator stands between two operands.
+/// `firstOperand`, and to `secondOperand` when the operator stands between two
+/// operands. `tryTerm` is the `try` term whose operand the application is, or null
+/// when the application is the operand of no `try` term.
 ///
 PreparedTerm Checker::prepareOperatorTerm(
     const CheckContext& context,
     const CSTTerm* term,
     TokenIndex operatorToken,
     const CSTTerm* firstOperand,
-    const CSTTerm* secondOperand)
+    const CSTTerm* secondOperand,
+    const CSTTryTerm* tryTerm)
 {
     List<PreparedTerm> arguments;
     arguments.add(prepareTerm(context, firstOperand));
@@ -1516,12 +1554,18 @@ PreparedTerm Checker::prepareOperatorTerm(
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, operatorToken);
 
     // `&&` and `||` are no calls, because they do not always evaluate their second
-    // operand.
+    // operand. A `try` term before one of them stands before no call, so we report
+    // the term, and go on as if it did not stand there.
     //
     const LexemeKind operatorKind = context.tree->tokenList->tokens[operatorToken].getKind();
     const InfixOperatorGroup operatorGroup = getOperatorInfo(operatorKind).infixGroup;
     if (secondOperand && isGroupOfLogicalOperator(operatorGroup))
     {
+        if (tryTerm)
+        {
+            const SourceRange rangeOfTry = getRangeOfNode(*context.tree, tryTerm);
+            diagnose(context, Diagnostics::TryClauseMustApplyToInvokeExpr{.expr = rangeOfTry});
+        }
         return prepareLogicalOperatorTerm(context, term, operatorGroup, arguments[0], arguments[1]);
     }
 
@@ -1549,10 +1593,9 @@ PreparedTerm Checker::prepareOperatorTerm(
         return makeErrorTerm(term);
     }
     // An operator works on its operands alone, so the call gives its function no
-    // instance. An application of an operator is the operand of no `try` term: the
-    // operand of such a term is a call term.
+    // instance.
     //
-    return resolveCall(context, term, name, candidates, arguments, nullptr, nullptr);
+    return resolveCall(context, term, name, candidates, arguments, nullptr, tryTerm);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -1639,10 +1682,6 @@ const Value* Checker::findCandidateOfDefaultTypes(
     return candidateOfDefaultTypes;
 }
 
-/// Get the default type of `prepared`: the type that the term has when no type is
-/// expected of it. Returns null for a term that has no default type: an overload set,
-/// a static value, or a pending call that its defaults do not decide.
-///
 const Value* Checker::getDefaultType(const CheckContext& context, const PreparedTerm& prepared)
 {
     switch (prepared.kind)
@@ -1673,9 +1712,6 @@ const Value* Checker::getDefaultType(const CheckContext& context, const Prepared
     SLANG_UNREACHABLE("a prepared term has no kind");
 }
 
-/// Does `prepared` have an error that a diagnostic has reported: is it of the kind
-/// `Error`, or a value or a place whose type has an error?
-///
 bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 {
     switch (prepared.kind)
@@ -1707,11 +1743,6 @@ bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
     return type == getCoreType("Float");
 }
 
-/// Can `argument` be passed to a parameter of the type `paramType` with the passing
-/// mode `passingMode`?
-///
-/// The function reports nothing. `passArgument` does the passing.
-///
 bool Checker::canPass(
     const CheckContext& context,
     const PreparedTerm& argument,
@@ -1779,16 +1810,26 @@ bool Checker::canPass(
     }
 }
 
-/// Resolve the call `term`: choose its callee among `candidates`, the functions with
-/// the name `name`, for the arguments `arguments`. `instance` computes the instance on
-/// which a candidate is called when it takes one, and is null when the call gives no
-/// instance. `tryTerm` is the `try` term whose operand the call is, or null.
+/// Resolve the call `term`: choose its callee among `candidates`, the candidates of
+/// the call, which are functions with the name `name`, for the arguments `arguments`.
+/// `instance` computes the instance on which a candidate is called when it takes one,
+/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
+/// operand the call is, or null.
 ///
-/// Returns the built call when one candidate is applicable, and a pending call when
-/// several are. Returns an error term, after a report, when no candidate is
-/// applicable, or when a candidate is one that the checker cannot judge yet. Returns
-/// an error term without a report when an argument with an error, which a diagnostic
-/// has reported, keeps the checker from judging a candidate.
+/// Returns one of the following:
+///
+/// - The built call, when exactly one candidate is applicable, or exactly one
+///   applicable candidate is left once the function has dropped each that another is
+///   better than
+/// - A pending call that holds the callees of the candidates that are left, when
+///   several are
+/// - An error term, after a report, when no candidate is applicable, or when the
+///   checker cannot tell whether a candidate is applicable because it lacks an
+///   inference
+/// - An error term without a report, when a diagnostic has already reported what keeps
+///   the call from having a callee: an error that keeps the checker from telling
+///   whether a candidate is applicable, or an argument with an error where several
+///   candidates are applicable
 ///
 PreparedTerm Checker::resolveCall(
     const CheckContext& context,
@@ -1799,39 +1840,52 @@ PreparedTerm Checker::resolveCall(
     BodyNode* instance,
     const CSTTryTerm* tryTerm)
 {
-    // We collect the applicable candidates, and note the candidates that we cannot
-    // judge: those whose generic arguments an error keeps us from inferring, and those
-    // whose generic arguments the checker cannot infer yet. The instance of the call
-    // is not among its arguments, and does not help to choose: `buildCall` passes it
-    // to the candidate that the call chooses.
+    // We collect the applicable candidates, and note the candidates of which we
+    // cannot tell whether they are applicable. The instance of the call is not among
+    // its arguments, and does not help to choose: `buildCall` passes it to the
+    // candidate that the call chooses.
     //
     List<ApplicableCandidate> applicableCandidates;
     bool isAnyCandidateBlockedByError = false;
-    const char* inferenceThatCheckerLacks = nullptr;
+    const char* unsupportedConstruct = nullptr;
     for (const Value* candidate : candidates)
     {
-        OutcomeOfInference outcomeOfInference = OutcomeOfInference::Inferred;
-        const Value* callee =
-            findCalleeForArguments(context, candidate, arguments, outcomeOfInference);
-        if (outcomeOfInference == OutcomeOfInference::BlockedByError)
+        const JudgmentOfCandidate judgment = judgeCandidate(context, candidate, arguments);
+        switch (judgment.kind)
+        {
+        case JudgmentOfCandidate::Kind::Applicable:
+            applicableCandidates.add(ApplicableCandidate{candidate, judgment.callee});
+            break;
+
+        case JudgmentOfCandidate::Kind::NotApplicable:
+            break;
+
+        case JudgmentOfCandidate::Kind::BlockedByError:
             isAnyCandidateBlockedByError = true;
-        if (!inferenceThatCheckerLacks)
-            inferenceThatCheckerLacks = getInferenceThatCheckerLacks(outcomeOfInference);
-        if (callee)
-            applicableCandidates.add(ApplicableCandidate{candidate, callee});
+            break;
+
+        // One report names what the checker lacks, so the first such candidate
+        // gives the report its subject.
+        //
+        case JudgmentOfCandidate::Kind::NotSupported:
+            if (!unsupportedConstruct)
+                unsupportedConstruct = judgment.unsupportedConstruct;
+            break;
+        }
     }
 
-    // A candidate that we cannot judge can be the one that the language chooses, even
-    // over an applicable candidate, so a call with such a candidate has no callee that
-    // we can name. When an error keeps us from judging the candidate, a diagnostic
-    // has reported the error, and the call gets no report of its own.
+    // A candidate of which we cannot tell whether it is applicable can be the one
+    // that the language chooses, even over an applicable candidate, so a call with
+    // such a candidate has no callee that we can name. When an error keeps us from
+    // telling, a diagnostic has reported the error, and the call gets no report of
+    // its own.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (isAnyCandidateBlockedByError)
         return makeErrorTerm(term);
-    if (inferenceThatCheckerLacks)
+    if (unsupportedConstruct)
     {
-        diagnoseNotSupportedYet(context, inferenceThatCheckerLacks, range);
+        diagnoseNotSupportedYet(context, unsupportedConstruct, range);
         return makeErrorTerm(term);
     }
 
@@ -1854,8 +1908,11 @@ PreparedTerm Checker::resolveCall(
     }
 
     // Several candidates are applicable. An argument with an error can be passed to
-    // every parameter, so it cannot help to choose among them, and its mistake has been
-    // reported: the call gets no report of its own.
+    // every parameter, so the candidates that are applicable to the call as it
+    // stands need not be those that are applicable to the call that the code means.
+    // A choice among them could then be one that the corrected call does not make,
+    // and a report that follows from that choice would be false. The mistake of the
+    // argument has been reported, so the call gets no callee and no report of its own.
     //
     for (const PreparedTerm& argument : arguments)
     {
@@ -1863,47 +1920,47 @@ PreparedTerm Checker::resolveCall(
             return makeErrorTerm(term);
     }
 
-    // The call drops each candidate that another applicable candidate is better than.
-    // One candidate that is left is the callee, and several wait for the type that is
-    // expected of the call.
+    // We drop each candidate that another applicable candidate is better than. When
+    // exactly one candidate is left, the call calls it, and several that are left
+    // wait for the type that is expected of the call.
     //
-    List<const Value*> callees;
-    appendCalleesOfBestCandidates(context, applicableCandidates, arguments.getCount(), callees);
-    if (callees.getCount() == 1)
-        return buildCall(context, term, callees[0], arguments, instance, tryTerm);
+    List<const Value*> calleesOfBestCandidates;
+    appendCalleesOfBestCandidates(
+        context,
+        applicableCandidates,
+        arguments.getCount(),
+        calleesOfBestCandidates);
+    if (calleesOfBestCandidates.getCount() == 1)
+    {
+        const Value* callee = calleesOfBestCandidates[0];
+        return buildCall(context, term, callee, arguments, instance, tryTerm);
+    }
 
     PreparedTerm pending;
     pending.kind = PreparedTerm::Kind::PendingCall;
     pending.syntax = term;
     pending.name = name;
-    pending.candidates = callees;
+    pending.candidates = calleesOfBestCandidates;
     pending.arguments = arguments;
     pending.instance = instance;
     pending.tryTerm = tryTerm;
-    pending.candidateOfDefaultTypes = findCandidateOfDefaultTypes(context, callees, arguments);
+    pending.candidateOfDefaultTypes =
+        findCandidateOfDefaultTypes(context, calleesOfBestCandidates, arguments);
     return pending;
 }
 
-/// Get the reference at which `candidate`, a function that the callee term of a call
-/// names, takes `arguments`, the arguments of the call. Returns null when the
-/// candidate is not applicable.
-///
-/// The reference is `candidate` itself, or, for a generic function that the callee
-/// term gives no generic arguments, the function at the generic arguments that
-/// `inferGenericArguments` infers. For such a function, the function sets
-/// `outOutcomeOfInference` to what the inference found, and it leaves
-/// `outOutcomeOfInference` as it is for any other candidate.
+/// Judge whether `candidate`, a candidate of a call, is applicable to `arguments`, the
+/// arguments of the call.
 ///
 /// The function reports nothing.
 ///
-const Value* Checker::findCalleeForArguments(
+JudgmentOfCandidate Checker::judgeCandidate(
     const CheckContext& context,
     const Value* candidate,
-    const List<PreparedTerm>& arguments,
-    OutcomeOfInference& outOutcomeOfInference)
+    const List<PreparedTerm>& arguments)
 {
-    // A subscript is overloadable as well, and has no name by which a call could find
-    // it.
+    // A candidate is a function or a constructor. A subscript can share its name with
+    // other subscripts too, but it has no name by which a call could find it.
     //
     const DeclBinding* function = getBindingOfPath(candidate);
     const DeclContent* callable = getLeafContent(function);
@@ -1915,23 +1972,47 @@ const Value* Checker::findCalleeForArguments(
     // call, the call can leave out the argument of each parameter that the candidate
     // declares after those, and each argument can be passed to its parameter.
     //
+    JudgmentOfCandidate judgment;
+    judgment.kind = JudgmentOfCandidate::Kind::NotApplicable;
     const Index argumentCount = arguments.getCount();
     if (callable->parameterScope->bindings.getCount() < argumentCount)
-        return nullptr;
+        return judgment;
     if (!canCallLeaveOutArgumentsFromIndex(function, argumentCount))
-        return nullptr;
+        return judgment;
 
     // The types of the parameters of a generic function depend on its generic
-    // arguments. A generic function whose generic arguments the callee term does not
-    // state takes the call at the generic arguments that the arguments of the call
-    // imply, when they imply some.
+    // arguments. The callee of a generic function whose generic arguments the callee
+    // term does not state is the function at the generic arguments that the arguments
+    // of the call imply, when they imply some.
     //
     const Value* callee = candidate;
     if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
     {
-        outOutcomeOfInference = inferGenericArguments(context, candidate, arguments, callee);
-        if (outOutcomeOfInference != OutcomeOfInference::Inferred)
-            return nullptr;
+        switch (inferGenericArguments(context, candidate, arguments, callee))
+        {
+        case OutcomeOfInference::Inferred:
+            break;
+
+        case OutcomeOfInference::NotApplicable:
+            return judgment;
+
+        case OutcomeOfInference::BlockedByError:
+            judgment.kind = JudgmentOfCandidate::Kind::BlockedByError;
+            return judgment;
+
+        case OutcomeOfInference::FunctionBeyondInference:
+            judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
+            judgment.unsupportedConstruct =
+                "the inference of generic arguments for a function with a generic value "
+                "parameter, a pack parameter or a constraint";
+            return judgment;
+
+        case OutcomeOfInference::NeedsDefaultValue:
+            judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
+            judgment.unsupportedConstruct =
+                "a call that leaves a generic parameter to its default value";
+            return judgment;
+        }
     }
 
     const Value* funcType = getTypeOfReference(context, callee);
@@ -1944,66 +2025,81 @@ const Value* Checker::findCalleeForArguments(
             getTypeOfFuncTypeParam(params[i]),
             getPassingModeOfFuncTypeParam(params[i]));
         if (!canPassArgument)
-            return nullptr;
+            return judgment;
     }
-    return callee;
+    judgment.kind = JudgmentOfCandidate::Kind::Applicable;
+    judgment.callee = callee;
+    return judgment;
 }
 
-/// Could the code of the function of `from` pass the first `parameterCount` parameters
-/// of that function on to the function of `to`, as the arguments of a call?
+/// Would `candidate` be applicable to a call whose arguments have the types of the
+/// first `parameterCount` parameters of `other`?
 ///
-/// `from` and `to` are references to functions as the callee term of a call names
-/// them, and the function of `from` must declare at least `parameterCount` parameters.
+/// `candidate` and `other` must be candidates of one call with `parameterCount`
+/// arguments that are both applicable to that call, and the function type of neither
+/// may have an error.
 ///
-bool Checker::canCodePassParametersOn(
+/// The types of the parameters of `other` are those of the reference `other`. A
+/// generic parameter whose generic argument the reference states is that argument
+/// there. A generic parameter of a generic function whose generic arguments the
+/// reference does not state is a type of its own there, which is the same type as no
+/// other.
+///
+bool Checker::isApplicableToParameterTypesOf(
     const CheckContext& context,
-    const Value* from,
-    const Value* to,
+    const Value* candidate,
+    const Value* other,
     Index parameterCount)
 {
-    // For the code of its function, a parameter is a place that holds a value of the
-    // type of the parameter and allows what the passing mode of the parameter says.
-    // The generic parameters of a generic function are types like any other there, so
-    // the type of the reference `from` gives the types that the code sees, also when
-    // `from` states no generic arguments for a generic function.
+    // We describe an argument of the type of each parameter as a prepared term, so
+    // that the question is whether `candidate` is applicable to those terms. Each
+    // term is a place that allows every access, which a parameter of any passing mode
+    // takes: the comparison is one of types, and the passing modes take no part in
+    // it. The terms stand for no term of the source text and have no expression:
+    // `judgeCandidate` reads their kind, their type and their accesses alone.
     //
-    // We describe each parameter as the prepared term that a use of it would be, so
-    // that the question is whether the function of `to` is applicable to those terms.
-    // The terms stand for no term of the source text and have no expression: the test
-    // of applicability reads their kind, their type and their accesses alone.
-    //
-    const DeclBinding* function = getBindingOfPath(from);
-    const Value* funcType = getTypeOfReference(context, from);
+    const DeclBinding* function = getBindingOfPath(other);
+    const Value* funcType = getTypeOfReference(context, other);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
-    const auto& parameters = getLeafContent(function)->parameterScope->bindings;
     SLANG_ASSERT(params.getCount() >= parameterCount);
 
-    List<PreparedTerm> parametersAsArguments;
+    List<PreparedTerm> argumentsOfParameterTypes;
     for (Index i = 0; i < parameterCount; i++)
     {
-        PreparedTerm parameter;
-        parameter.kind = PreparedTerm::Kind::Place;
-        parameter.type = getTypeOfFuncTypeParam(params[i]);
-        parameter.accesses = getAccessesOfVariable(parameters[i]);
-        parametersAsArguments.add(parameter);
+        PreparedTerm argument;
+        argument.kind = PreparedTerm::Kind::Place;
+        argument.type = getTypeOfFuncTypeParam(params[i]);
+        argument.accesses = AccessSet(Access::Everything);
+        argumentsOfParameterTypes.add(argument);
     }
 
-    OutcomeOfInference outcomeOfInference = OutcomeOfInference::Inferred;
-    const Value* callee =
-        findCalleeForArguments(context, to, parametersAsArguments, outcomeOfInference);
-    return callee != nullptr;
+    // We can always tell whether `candidate` is applicable to these arguments:
+    //
+    // - No argument and no parameter type has an error, so no error blocks the
+    //   judgment.
+    // - `candidate` is applicable to the call, so it is a function whose generic
+    //   arguments the checker infers, and each of its generic parameters stands in
+    //   the type of one of its first `parameterCount` parameters. Each argument here
+    //   has a type of its own, so a match of every argument gives every generic
+    //   parameter a type, and none is left to a default value.
+    //
+    const JudgmentOfCandidate judgment =
+        judgeCandidate(context, candidate, argumentsOfParameterTypes);
+    const bool isApplicable = judgment.kind == JudgmentOfCandidate::Kind::Applicable;
+    SLANG_ASSERT(isApplicable || judgment.kind == JudgmentOfCandidate::Kind::NotApplicable);
+    return isApplicable;
 }
 
 /// Is `first` a better candidate than `second` for a call with `argumentCount`
-/// arguments? `first` and `second` are references to functions as the callee term of
-/// the call names them, and each must be applicable to the call.
+/// arguments? `first` and `second` must be candidates of the call that are both
+/// applicable to it.
 ///
-/// A candidate is better than another when it is less general: the code of its
-/// function could pass its parameters on to the other function, as the arguments of
-/// the call, and the code of the other function could not pass its parameters on to
-/// it. `f(a: Int)` is better than `f<T>(a: T)`, because an `Int` can be passed where
-/// any type is taken, and a value of the type `T` cannot be passed where an `Int` is
-/// taken.
+/// A candidate is better than another when it is less general: the other would be
+/// applicable to arguments of the types of its parameters, and it would not be
+/// applicable to arguments of the types of the parameters of the other.
+/// `f(a: Int)` is better than `f<T>(a: T)`, because `f<T>` is applicable to an
+/// argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of
+/// the type `T`, which is a type of its own in the comparison.
 ///
 bool Checker::isBetterCandidate(
     const CheckContext& context,
@@ -2011,20 +2107,21 @@ bool Checker::isBetterCandidate(
     const Value* second,
     Index argumentCount)
 {
-    // A type with an error can be passed to every parameter, and a parameter whose
-    // type has an error takes every type, so a comparison with a candidate whose
-    // function type has an error says nothing. Such a candidate is neither better nor
-    // worse than another, which also keeps "better" an order: without this rule,
-    // three candidates with errors could each be better than the next.
+    // An argument whose type has an error can be passed to every parameter, and a
+    // parameter whose type has an error takes every argument, so a comparison with a
+    // candidate whose function type has an error says nothing. Such a candidate is
+    // neither better nor worse than another. Without this rule, three such candidates
+    // could form a cycle, in which each is better than the next and the last is
+    // better than the first, and every one of them would be dropped.
     //
     if (doesTypeHaveError(getTypeOfReference(context, first)))
         return false;
     if (doesTypeHaveError(getTypeOfReference(context, second)))
         return false;
 
-    if (!canCodePassParametersOn(context, first, second, argumentCount))
+    if (!isApplicableToParameterTypesOf(context, second, first, argumentCount))
         return false;
-    return !canCodePassParametersOn(context, second, first, argumentCount);
+    return !isApplicableToParameterTypesOf(context, first, second, argumentCount);
 }
 
 /// Append to `outCallees` the callee of each candidate of `applicableCandidates` that
@@ -2037,25 +2134,35 @@ void Checker::appendCalleesOfBestCandidates(
     Index argumentCount,
     List<const Value*>& outCallees)
 {
+    // We compare the candidates as the callee term names them, and not their
+    // callees: the callee of `f<T>(a: T)` for the argument `1` is `f<Int>`, whose
+    // parameter has the same type as that of `f(a: Int)`.
+    //
     const Index countBefore = outCallees.getCount();
-    for (const ApplicableCandidate& candidate : applicableCandidates)
+    for (const ApplicableCandidate& applicable : applicableCandidates)
     {
         bool isAnotherBetter = false;
         for (const ApplicableCandidate& other : applicableCandidates)
         {
-            if (other.named == candidate.named)
-                continue;
-            if (isBetterCandidate(context, other.named, candidate.named, argumentCount))
+            if (isBetterCandidate(context, other.candidate, applicable.candidate, argumentCount))
             {
                 isAnotherBetter = true;
                 break;
             }
         }
         if (!isAnotherBetter)
-            outCallees.add(candidate.callee);
+            outCallees.add(applicable.callee);
     }
 
-    // "Better" is an order, so some candidate has no better one.
+    // Some candidate has no better one, because "better" has no cycle. A candidate is
+    // applicable to the parameter types of another exactly when the types that it
+    // declares for its parameters match those types, with one type for each of its
+    // generic parameters. A match with types that themselves match a third list of
+    // types is a match with that third list, so the relation "is applicable to the
+    // parameter types of" is transitive, and "better" is the part of it that does not
+    // hold in both directions, which then has no cycle. The argument rests on a
+    // parameter taking only an argument of exactly its own type, and it has to be
+    // made again once the checker handles a conversion between types or a constraint.
     //
     const bool hasAppendedCallee = outCallees.getCount() != countBefore;
     SLANG_ASSERT(hasAppendedCallee || applicableCandidates.getCount() == 0);
@@ -2071,15 +2178,13 @@ void Checker::appendCalleesOfBestCandidates(
 /// declares after those parameters. The call passes the default value of each
 /// parameter whose argument it leaves out.
 ///
-/// Returns the call, or the `Try` of the call for a callee that throws, or an error
-/// term in the following cases:
+/// Returns the call, or what `checkTryOfCall` makes of the call and of `tryTerm`, or
+/// an error term in the following cases:
 ///
 /// - The callee takes an instance, and the call gives no instance of the type that the
 ///   callee takes. `buildCall` reports the call.
 /// - The type of the instance that the callee takes has an error, which a diagnostic
 ///   has reported.
-/// - The callee throws errors, and the call is the operand of no `try` term, or the
-///   errors have nowhere to go. `buildCall` reports the call.
 ///
 PreparedTerm Checker::buildCall(
     const CheckContext& context,
@@ -2160,79 +2265,111 @@ PreparedTerm Checker::buildCall(
     call->type = getResultTypeOfFuncType(funcType);
     setChildren(call, children);
 
-    // A call of a function that throws errors is the operand of a `try` term, which
-    // says that the errors go on from where the call stands. A `try` term before a
-    // call of any other function is a mistake, and the call is a call all the same.
-    //
-    const Value* errorType = getErrorTypeOfFuncType(funcType);
+    return checkTryOfCall(context, term, call, function, tryTerm);
+}
+
+/// Check that `call`, the `Call` that `buildCall` has built for the term `term`, is
+/// the operand of a `try` term exactly when its callee throws. `function` is the
+/// function that the call calls, and `tryTerm` is the `try` term whose operand the
+/// call is, or null when the call is the operand of no `try` term.
+///
+/// Returns one of the following:
+///
+/// - The call, for a callee that does not throw. The function reports a `try` term
+///   before such a call.
+/// - The `Try` of the call, for a callee that throws and a `try` term
+/// - An error term, after a report, for a callee that throws when there is no `try`
+///   term, or when the thrown error has nowhere to go
+///
+/// The term that the function returns stands for the `try` term when there is one.
+///
+PreparedTerm Checker::checkTryOfCall(
+    const CheckContext& context,
+    const CSTTerm* term,
+    BodyNode* call,
+    const DeclBinding* function,
+    const CSTTryTerm* tryTerm)
+{
+    const Value* typeOfThrownErrors = getErrorTypeOfFuncType(call->children[0]->type);
     if (!tryTerm)
     {
-        if (!errorType)
+        if (!typeOfThrownErrors)
             return makeValueTerm(term, call);
+        const SourceRange range = getRangeOfNode(*context.tree, term);
         diagnose(context, Diagnostics::MustUseTryClauseToCallAThrowFunc{.invoke = range});
         return makeErrorTerm(term);
     }
+
+    // A `try` term before a call whose callee does not throw is a mistake that takes
+    // nothing from the call, so we report the term and go on with the call.
+    //
     const SourceRange rangeOfTry = getRangeOfNode(*context.tree, tryTerm);
-    if (!errorType)
+    if (!typeOfThrownErrors)
     {
         diagnose(
             context,
             Diagnostics::TryInvokeCalleeShouldThrow{
-                .callee = String(function->name),
+                .callee = String(getNameOfFunctionForReport(function)),
                 .expr = rangeOfTry});
-        return makeValueTerm(term, call);
+        return makeValueTerm(tryTerm, call);
     }
-    if (!checkDestinationOfError(context, errorType, SourceOfError::Try, rangeOfTry))
-        return makeErrorTerm(term);
+    const bool hasDestination = checkDestinationOfThrownError(
+        context,
+        typeOfThrownErrors,
+        OriginOfThrownError::Try,
+        rangeOfTry);
+    if (!hasDestination)
+        return makeErrorTerm(tryTerm);
 
     BodyNode* tryExpr = createNode(BodyNodeClass::Try, tryTerm);
     tryExpr->type = call->type;
     setChild(tryExpr, call);
-    return makeValueTerm(term, tryExpr);
+    return makeValueTerm(tryTerm, tryExpr);
 }
 
-bool Checker::checkDestinationOfError(
+bool Checker::checkDestinationOfThrownError(
     const CheckContext& context,
-    const Value* errorType,
-    SourceOfError source,
+    const Value* typeOfThrownError,
+    OriginOfThrownError origin,
     SourceRange range)
 {
-    // An error type with an error has been reported, and we cannot tell where an error
-    // of the type that the code means would go.
+    // A diagnostic has reported a type that has an error, and we cannot tell where a
+    // thrown error of the type that the code means would go.
     //
-    if (doesTypeHaveError(errorType))
+    if (doesTypeHaveError(typeOfThrownError))
         return true;
 
-    // The innermost `do`-`catch` statement with a clause for the error takes it. An
-    // error cannot leave a deferred statement, so in a deferred statement only the
-    // `do`-`catch` statements of that statement can take the error.
+    // The innermost `do`-`catch` statement with a clause for the thrown error takes
+    // it. A thrown error cannot leave a deferred statement, so in a deferred
+    // statement only the `do`-`catch` statements of that statement can take it.
     //
     SLANG_ASSERT(context.body);
     const BodyContext& body = *context.body;
     const Index countAroundDefer = body.innermostDefer.countOfDoCatchesAround;
     for (Index i = body.doCatchesAround.getCount() - 1; i >= countAroundDefer; i--)
     {
-        const ErrorsThatDoCatchTakes& errorsTaken = body.doCatchesAround[i];
-        if (errorsTaken.takesEveryType)
+        const ThrownErrorsThatDoCatchTakes& thrownErrorsTaken = body.doCatchesAround[i];
+        if (thrownErrorsTaken.takesEveryType)
             return true;
-        if (errorsTaken.types.contains(errorType))
+        if (thrownErrorsTaken.types.contains(typeOfThrownError))
             return true;
     }
     if (body.innermostDefer.exists)
     {
-        if (source == SourceOfError::Throw)
+        if (origin == OriginOfThrownError::Throw)
             diagnose(context, Diagnostics::UncaughtThrowInsideDefer{.stmt = range});
         else
             diagnose(context, Diagnostics::UncaughtTryInsideDefer{.expr = range});
         return false;
     }
 
-    // Any other error leaves the callable, which must throw errors of its type. The
-    // initial value of a variable is code of no callable, and throws nothing.
+    // Any other thrown error goes to the caller of the callable, whose error type must
+    // be the type of the thrown error. The initial value of a variable is code of no
+    // callable, and has no error type.
     //
     if (!body.errorType)
     {
-        if (source == SourceOfError::Throw)
+        if (origin == OriginOfThrownError::Throw)
             diagnose(context, Diagnostics::UncaughtThrowInNonThrowFunc{.stmt = range});
         else
             diagnose(context, Diagnostics::UncaughtTryCallInNonThrowFunc{.expr = range});
@@ -2240,17 +2377,17 @@ bool Checker::checkDestinationOfError(
     }
     if (doesTypeHaveError(body.errorType))
         return true;
-    if (body.errorType == errorType)
+    if (body.errorType == typeOfThrownError)
         return true;
 
-    StringBuilder textOfErrorType;
-    appendValue(textOfErrorType, errorType);
+    StringBuilder textOfTypeOfThrownError;
+    appendValue(textOfTypeOfThrownError, typeOfThrownError);
     StringBuilder textOfErrorTypeOfCallable;
     appendValue(textOfErrorTypeOfCallable, body.errorType);
     diagnose(
         context,
         Diagnostics::ThrowTypeIncompatibleWithErrorType{
-            .throwType = textOfErrorType.produceString(),
+            .throwType = textOfTypeOfThrownError.produceString(),
             .errorType = textOfErrorTypeOfCallable.produceString(),
             .expr = range});
     return false;

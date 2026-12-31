@@ -58,21 +58,15 @@ const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration
     return subscript->signature;
 }
 
-namespace
-{
-
-/// Get the type term of the type ascription `clause`, or null when there is none.
-///
-/// There is none in two cases. `clause` is null for a declaration that may leave the
-/// clause out, and does. `clause` is a missing node, which the parser has created and
-/// reported, for a declaration that must have the clause, and lacks it.
-///
 const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause)
 {
     if (!clause)
         return nullptr;
     return clause->type;
 }
+
+namespace
+{
 
 /// Get the passing mode that the keyword of `term` states.
 ///

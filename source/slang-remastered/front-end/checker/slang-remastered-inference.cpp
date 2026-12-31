@@ -5,44 +5,46 @@
 // # Inferring Generic Arguments
 //
 // A call can name a generic function without stating its generic arguments, as
-// `identity(1)` does for `func identity<T>(value: T) -> T`. The language then takes
-// the function at the generic arguments that the call implies. This file finds those
-// arguments: `inferGenericArguments` takes the reference to the generic function and
-// the arguments of the call, and gives the reference to the function at the inferred
-// generic arguments. The code that resolves the call treats that reference as it
-// treats a function whose generic arguments the source text states.
+// `identity(1)` does for `func identity<T>(value: T) -> T`. The call then calls the
+// function at the generic arguments that its arguments imply. This file finds those
+// generic arguments: `inferGenericArguments` takes the reference to the generic
+// function and the arguments of the call, and gives the reference to the function at
+// the inferred generic arguments. The code that resolves the call treats that
+// reference as it treats a function whose generic arguments the source text states.
 //
-// Two types are the same type exactly when they are the same value, because the
-// checker handles no conversion between types yet. A generic parameter must therefore
-// be exactly the type that an argument has, and the inference needs no more than a
-// comparison of the type of each parameter with the type of its argument:
+// The checker handles no conversion between types yet, so a parameter takes an
+// argument only when the argument has exactly the type of the parameter, and the value
+// table holds one value for each type. The inference is therefore a comparison of
+// types, and how it reads an argument depends on whether the argument has a type of
+// its own:
 //
-// - The type that the function declares for a parameter is a *pattern*: a type in
-//   which the generic parameters of the function stand for types that are not known
-//   yet. We *match* the type of an argument with the pattern of its parameter when
-//   the argument has a type of its own. The match walks the two types together, and
-//   gives each generic parameter the type that stands in its place in the type of the
-//   argument. It fails when the two types differ anywhere else, or when a generic
-//   parameter would get two types.
+// - The *declared type* of a parameter is the type that the function states for it,
+//   in which the generic parameters of the function stand for types that are not
+//   known yet. We *match* the type of an argument with the declared type of its
+//   parameter when the argument has a type of its own. The match walks the two types
+//   together, and gives each generic parameter the type that stands in its place in
+//   the type of the argument. It fails when the two types differ anywhere else, or
+//   when a generic parameter would get two types.
 // - A literal and a pending call wait for the type that is expected of them. Such an
-//   argument gives a generic parameter a type only when the pattern of its parameter
-//   is that generic parameter alone, and no argument with a type of its own has given
-//   the generic parameter a type. The generic parameter then takes the first default
-//   type, among those of its arguments that wait, that each of them can have. The
-//   arguments `1` and `2.5` for one generic parameter therefore make it `Float`.
+//   argument gives a generic parameter a type only when the declared type of its
+//   parameter is that generic parameter alone, and no argument with a type of its own
+//   has given the generic parameter a type. The generic parameter then gets a default
+//   type of one of its arguments that wait: the first, in the order of the arguments
+//   of the call, that each of those arguments can have. The arguments `1` and `2.5`
+//   for one generic parameter therefore make it `Float`.
 //
 // We infer from the arguments alone: a generic parameter that no argument gives a
 // type has no inferred type, and the type that is expected of the call does not help.
 //
-// The generic parameters of the function stand in a pattern as themselves. The type
-// of an argument can mention the same generic parameters, as it does in a generic
+// The generic parameters of the function stand in a declared type as themselves. The
+// type of an argument can mention the same generic parameters, as it does in a generic
 // function that calls itself, and they are types like any other there: the match
-// looks for the generic parameters of the function in the pattern only.
+// looks for the generic parameters of the function in the declared type only.
 //
-// A pattern can also mention a generic parameter of a declaration around the
+// A declared type can also mention a generic parameter of a declaration around the
 // function, as a function of `struct Box<T>` can mention `T`. The reference to the
 // function states the argument of such a parameter, as `Box<Int>.make` states `Int`,
-// and the match takes the parameter as that argument.
+// and the match reads the parameter as that argument.
 //
 
 namespace SlangRemastered
@@ -62,7 +64,7 @@ struct Inference
     /// The reference to the generic function, which states no generic arguments for
     /// the function itself.
     ///
-    const Value* function = nullptr;
+    const Value* referenceToFunction = nullptr;
 
     /// The generic parameters of the function.
     ///
@@ -75,46 +77,33 @@ struct Inference
     List<const Value*> inferredTypes;
 };
 
-/// An argument of a call that waits for the type that is expected of it, and whose
-/// parameter has a generic parameter alone as its pattern.
-///
-struct WaitingArgument
-{
-    /// The index of the argument among the arguments of the call.
-    ///
-    Index indexOfArgument = 0;
-
-    /// The index of the generic parameter among the generic parameters of the
-    /// function.
-    ///
-    Index indexOfGenericParameter = 0;
-};
-
 /// Get the index, among the generic parameters of `inference`, of the generic
-/// parameter that `pattern` is, or -1 when `pattern` is no such generic parameter
-/// alone.
+/// parameter that `declaredType` is. Returns -1 when `declaredType` is anything but
+/// one of those generic parameters alone.
 ///
-Index findIndexOfGenericParameter(const Inference& inference, const Value* pattern)
+Index findIndexOfGenericParameter(const Inference& inference, const Value* declaredType)
 {
-    if (pattern->valueClass != ValueClass::DirectDeclRef)
+    if (declaredType->valueClass != ValueClass::DirectDeclRef)
         return -1;
-    return inference.genericParameters.indexOf(getBindingOfPath(pattern));
+    return inference.genericParameters.indexOf(getBindingOfPath(declaredType));
 }
 
-/// Match `type` with `pattern`. The two are the type of an argument and the pattern
-/// of its parameter in the function of `inference`, or a part of that pattern and the
-/// part of that type that stands in the same place. Neither may have an error.
+/// Match `type` with `declaredType`. The two are the type of an argument and the
+/// declared type of its parameter in the function of `inference`, or a part of that
+/// type and the part of that declared type that stands in the same place. Neither may
+/// have an error.
 ///
-/// Returns whether the two agree. Each generic parameter of the function that
-/// `pattern` mentions, and that has no inferred type yet, gets the type that stands
-/// in its place in `type`, also when the two do not agree.
+/// Returns whether the two agree. When they agree, each generic parameter of the
+/// function that `declaredType` mentions has the type that stands in its place in
+/// `type`. When they do not, the function has given a type to some of those generic
+/// parameters, to all of them or to none.
 ///
-bool matchTypeWithPattern(Inference& inference, const Value* pattern, const Value* type)
+bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Value* declaredType)
 {
-    // A generic parameter of the function takes the type that stands in its place,
-    // and agrees with each later type that is the same type.
+    // A generic parameter of the function gets the type that stands in its place, and
+    // agrees with each later type that is the same type.
     //
-    const Index indexOfGenericParameter = findIndexOfGenericParameter(inference, pattern);
+    const Index indexOfGenericParameter = findIndexOfGenericParameter(inference, declaredType);
     if (indexOfGenericParameter >= 0)
     {
         const Value*& inferredType = inference.inferredTypes[indexOfGenericParameter];
@@ -123,26 +112,68 @@ bool matchTypeWithPattern(Inference& inference, const Value* pattern, const Valu
         return inferredType == type;
     }
 
-    // A pattern without operands mentions no generic parameter of the function. It
-    // can be a generic parameter of a declaration around the function, whose argument
-    // the reference to the function states, so we compare what the pattern is at the
-    // generic arguments of that reference.
+    // Any other declared type without operands mentions no generic parameter of the
+    // function. It can be a generic parameter of a declaration around the function,
+    // whose argument the reference to the function states, so we compare what the
+    // declared type is at the generic arguments of that reference.
     //
-    const Index operandCount = pattern->operands.getCount();
+    const Index operandCount = declaredType->operands.getCount();
     if (operandCount == 0)
-        return inference.values.substituteArgumentsOfPath(pattern, inference.function) == type;
+    {
+        const Value* typeOfParameter =
+            inference.values.substituteArgumentsOfPath(declaredType, inference.referenceToFunction);
+        return typeOfParameter == type;
+    }
 
-    // Any other pattern agrees with a type that has the same head, when each operand
-    // of the pattern agrees with the operand of the type in the same place.
+    // A declared type with operands agrees with a type that has the same head, when
+    // each of its operands agrees with the operand of the type in the same place.
     //
-    if (!doValuesHaveSameHead(pattern, type))
+    if (!doValuesHaveSameHead(declaredType, type))
         return false;
     for (Index i = 0; i < operandCount; i++)
     {
-        if (!matchTypeWithPattern(inference, pattern->operands[i], type->operands[i]))
+        const bool doOperandsAgree =
+            matchTypeWithDeclaredType(inference, type->operands[i], declaredType->operands[i]);
+        if (!doOperandsAgree)
             return false;
     }
     return true;
+}
+
+/// Get what the inference of `inference` has found, once the arguments of the call
+/// have given the generic parameters every type that they give. `hasMetError` says
+/// whether an argument, the declared type of a parameter or a default type had an
+/// error that a diagnostic has reported.
+///
+/// Returns `Inferred` when each generic parameter has a type, and otherwise the
+/// outcome that says why one has none.
+///
+OutcomeOfInference getOutcomeOfInference(const Inference& inference, bool hasMetError)
+{
+    // A generic parameter that is left without a type keeps the function from being
+    // applicable, unless it states a default value, which the language then gives it.
+    //
+    bool isAnyGenericParameterWithoutType = false;
+    bool doesEachOneWithoutTypeStateDefaultValue = true;
+    for (Index i = 0; i < inference.genericParameters.getCount(); i++)
+    {
+        if (inference.inferredTypes[i])
+            continue;
+        isAnyGenericParameterWithoutType = true;
+        if (!doesGenericParameterStateDefaultValue(inference.genericParameters[i]->syntaxNode))
+            doesEachOneWithoutTypeStateDefaultValue = false;
+    }
+    if (!isAnyGenericParameterWithoutType)
+        return OutcomeOfInference::Inferred;
+
+    // What we skipped because of its error can be why a generic parameter has no
+    // type, so we blame nothing else for it.
+    //
+    if (hasMetError)
+        return OutcomeOfInference::BlockedByError;
+    if (doesEachOneWithoutTypeStateDefaultValue)
+        return OutcomeOfInference::NeedsDefaultValue;
+    return OutcomeOfInference::NotApplicable;
 }
 
 } // namespace
@@ -161,7 +192,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     if (!doesCheckerTakeGenericArgumentsFor(function))
         return OutcomeOfInference::FunctionBeyondInference;
 
-    // The patterns are the parameter types of the fact of `Signature` about the
+    // The declared types are the parameter types of the fact of `Signature` about the
     // function, which states them with the generic parameters of the function as
     // themselves.
     //
@@ -175,22 +206,25 @@ OutcomeOfInference Checker::inferGenericArguments(
     for (Index i = 0; i < genericParameterCount; i++)
         inference.inferredTypes.add(nullptr);
 
-    // First, we match each argument that has a type of its own with the pattern of
-    // its parameter, and note each argument that waits for a type and could give one
-    // to a generic parameter.
+    // First, we match each argument that has a type of its own with the declared type
+    // of its parameter. For each generic parameter, we also note the arguments that
+    // wait for a type and could give the generic parameter one, in the order of the
+    // arguments of the call.
     //
     bool hasMetError = false;
-    List<WaitingArgument> waitingArguments;
+    List<List<Index>> waitingArgumentsOfGenericParameters;
+    for (Index i = 0; i < genericParameterCount; i++)
+        waitingArgumentsOfGenericParameters.add(List<Index>());
     for (Index i = 0; i < argumentCount; i++)
     {
         const PreparedTerm& argument = arguments[i];
-        const Value* pattern = getTypeOfFuncTypeParam(params[i]);
+        const Value* declaredType = getTypeOfFuncTypeParam(params[i]);
 
         // An argument with an error rules no function out, and neither does a
         // parameter whose type has an error. Each has been reported, and neither says
         // what a generic parameter is.
         //
-        if (doesTermHaveError(argument) || doesTypeHaveError(pattern))
+        if (doesTermHaveError(argument) || doesTypeHaveError(declaredType))
         {
             hasMetError = true;
             continue;
@@ -200,22 +234,23 @@ OutcomeOfInference Checker::inferGenericArguments(
         {
         case PreparedTerm::Kind::Value:
         case PreparedTerm::Kind::Place:
-            if (!matchTypeWithPattern(inference, pattern, argument.type))
+            if (!matchTypeWithDeclaredType(inference, argument.type, declaredType))
                 return OutcomeOfInference::NotApplicable;
             break;
 
-        // An argument that waits for a type can have the type of its parameter only
-        // when that type is known. It is known after the inference for every pattern
-        // but a generic parameter alone that the other arguments leave without a
-        // type, and the caller tests the argument against it.
+        // An argument that waits for a type has no type to match, so it says nothing
+        // about a generic parameter that lies inside the declared type of its
+        // parameter, as `T` lies inside `Box<T>`. It can give a type only to a
+        // declared type that is a generic parameter alone, which then is whatever
+        // type the argument has.
         //
         case PreparedTerm::Kind::Literal:
         case PreparedTerm::Kind::PendingCall:
             {
                 const Index indexOfGenericParameter =
-                    findIndexOfGenericParameter(inference, pattern);
+                    findIndexOfGenericParameter(inference, declaredType);
                 if (indexOfGenericParameter >= 0)
-                    waitingArguments.add(WaitingArgument{i, indexOfGenericParameter});
+                    waitingArgumentsOfGenericParameters[indexOfGenericParameter].add(i);
                 break;
             }
 
@@ -227,73 +262,24 @@ OutcomeOfInference Checker::inferGenericArguments(
         }
     }
 
-    // Then, each generic parameter that is still without a type takes the first
-    // default type, among those of its arguments that wait, that each of those
-    // arguments can have.
+    // Then, each generic parameter that is still without a type gets one from its
+    // arguments that wait, when they agree on one.
     //
-    for (const WaitingArgument& waiting : waitingArguments)
-    {
-        const Value*& inferredType = inference.inferredTypes[waiting.indexOfGenericParameter];
-        if (inferredType)
-            continue;
-
-        // A pending call that its defaults do not decide has no default type. The
-        // default type of a pending call can have an error, which the declaration of
-        // its callee has reported.
-        //
-        const Value* defaultType = getDefaultType(context, arguments[waiting.indexOfArgument]);
-        if (!defaultType)
-            continue;
-        if (doesTypeHaveError(defaultType))
-        {
-            hasMetError = true;
-            continue;
-        }
-
-        bool canEveryWaitingArgumentHaveType = true;
-        for (const WaitingArgument& other : waitingArguments)
-        {
-            if (other.indexOfGenericParameter != waiting.indexOfGenericParameter)
-                continue;
-            const Index indexOfOther = other.indexOfArgument;
-            const bool canHaveType = canPass(
-                context,
-                arguments[indexOfOther],
-                defaultType,
-                getPassingModeOfFuncTypeParam(params[indexOfOther]));
-            if (!canHaveType)
-            {
-                canEveryWaitingArgumentHaveType = false;
-                break;
-            }
-        }
-        if (canEveryWaitingArgumentHaveType)
-            inferredType = defaultType;
-    }
-
-    // A generic parameter that is left without a type keeps the function from taking
-    // the call, unless it states a default value, which the language then gives it.
-    // An error that we met can be why the generic parameter has no type, so we blame
-    // nothing else for it.
-    //
-    bool isAnyGenericParameterWithoutType = false;
-    bool doesEachOneWithoutTypeStateDefaultValue = true;
     for (Index i = 0; i < genericParameterCount; i++)
     {
         if (inference.inferredTypes[i])
             continue;
-        isAnyGenericParameterWithoutType = true;
-        if (!doesGenericParameterStateDefaultValue(inference.genericParameters[i]->syntaxNode))
-            doesEachOneWithoutTypeStateDefaultValue = false;
+        inference.inferredTypes[i] = findDefaultTypeThatArgumentsShare(
+            context,
+            arguments,
+            params,
+            waitingArgumentsOfGenericParameters[i],
+            hasMetError);
     }
-    if (isAnyGenericParameterWithoutType)
-    {
-        if (hasMetError)
-            return OutcomeOfInference::BlockedByError;
-        if (doesEachOneWithoutTypeStateDefaultValue)
-            return OutcomeOfInference::NeedsDefaultValue;
-        return OutcomeOfInference::NotApplicable;
-    }
+
+    const OutcomeOfInference outcome = getOutcomeOfInference(inference, hasMetError);
+    if (outcome != OutcomeOfInference::Inferred)
+        return outcome;
 
     outSpecialized = m_values.getSpecializedValue(
         candidate,
@@ -301,6 +287,67 @@ OutcomeOfInference Checker::inferGenericArguments(
             inference.inferredTypes.getBuffer(),
             inference.inferredTypes.getCount()));
     return OutcomeOfInference::Inferred;
+}
+
+/// Get the first default type, among those of the arguments at `indicesOfArguments`,
+/// that each of those arguments can have. `arguments` are the arguments of a call,
+/// `params` are the parameters of the function type of a function that declares a
+/// parameter for each argument, and `indicesOfArguments` are indices into
+/// `arguments`, in their order, of arguments that wait for a type.
+///
+/// Returns null when the arguments share no such type, and when there are none. The
+/// function sets `outHasMetError` when it meets a default type that has an error,
+/// which it skips, and leaves `outHasMetError` as it is otherwise.
+///
+const Value* Checker::findDefaultTypeThatArgumentsShare(
+    const CheckContext& context,
+    const List<PreparedTerm>& arguments,
+    ConstArrayView<const Value*> params,
+    const List<Index>& indicesOfArguments,
+    bool& outHasMetError)
+{
+    for (const Index indexOfArgument : indicesOfArguments)
+    {
+        // A pending call that its defaults do not decide has no default type. The
+        // default type of a pending call can have an error, which the declaration of
+        // its callee has reported.
+        //
+        const Value* defaultType = getDefaultType(context, arguments[indexOfArgument]);
+        if (!defaultType)
+            continue;
+        if (doesTypeHaveError(defaultType))
+        {
+            outHasMetError = true;
+            continue;
+        }
+        if (canEachArgumentHaveType(context, arguments, params, indicesOfArguments, defaultType))
+            return defaultType;
+    }
+    return nullptr;
+}
+
+/// Can each of the arguments at `indicesOfArguments` be passed to its parameter when
+/// the type of that parameter is `type`? `arguments`, `params` and
+/// `indicesOfArguments` are as `findDefaultTypeThatArgumentsShare` takes them.
+///
+bool Checker::canEachArgumentHaveType(
+    const CheckContext& context,
+    const List<PreparedTerm>& arguments,
+    ConstArrayView<const Value*> params,
+    const List<Index>& indicesOfArguments,
+    const Value* type)
+{
+    for (const Index indexOfArgument : indicesOfArguments)
+    {
+        const bool canHaveType = canPass(
+            context,
+            arguments[indexOfArgument],
+            type,
+            getPassingModeOfFuncTypeParam(params[indexOfArgument]));
+        if (!canHaveType)
+            return false;
+    }
+    return true;
 }
 
 } // namespace SlangRemastered

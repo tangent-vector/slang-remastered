@@ -4,7 +4,8 @@
 -- # The Node Classes of Bodies
 --
 -- This file is the schema of the body nodes of the HIR of the remastered front end: the
--- checked expressions and statements, and the cases of a checked `switch` statement.
+-- checked expressions and statements, the cases of a checked `switch` statement, and
+-- the clauses of a checked `do`-`catch` statement.
 -- It states which node classes there are. The build generates code from this file
 -- alone, and `hir.md` repeats its tables for a reader. `hir.md`, beside this file,
 -- defines the terms *body node*, *expression*, *statement* and *place*, and

@@ -200,7 +200,8 @@ struct LabelsOfSwitch
 };
 
 /// The innermost `defer` statement around the statement that the checker is checking:
-/// whether there is one, and where it stands among the jump targets.
+/// whether there is one, and where it stands among the jump targets and among the
+/// `do`-`catch` statements.
 ///
 struct InnermostDefer
 {
@@ -215,34 +216,35 @@ struct InnermostDefer
     ///
     Index countOfJumpTargetsAround = 0;
 
-    /// The number of `do`-`catch` statements at the start of
-    /// `BodyContext::doCatchesAround` that stand around the `defer` statement, or zero
-    /// when `exists` does not hold. An error cannot leave a deferred statement, so no
-    /// `catch` clause of one of those statements takes an error of the deferred
+    /// The number of entries at the start of `BodyContext::doCatchesAround` whose
+    /// `do`-`catch` statements stand around the `defer` statement, or zero when
+    /// `exists` does not hold. A thrown error cannot leave a deferred statement, so no
+    /// `catch` clause of one of those statements takes a thrown error of the deferred
     /// statement.
     ///
     Index countOfDoCatchesAround = 0;
 };
 
-/// The errors that the `catch` clauses of one `do`-`catch` statement take.
+/// The thrown errors that the `catch` clauses of one `do`-`catch` statement take.
 ///
-struct ErrorsThatDoCatchTakes
+struct ThrownErrorsThatDoCatchTakes
 {
-    /// The types of the errors that the clauses with a parameter take.
+    /// The types of the thrown errors that the clauses with a parameter take.
     ///
     List<const Value*> types;
 
-    /// Does a clause take the errors of every type? A clause without parameters does,
-    /// and so does a clause whose parameters have an error, which a diagnostic has
-    /// reported.
+    /// Does a clause take the thrown errors of every type? A clause without a
+    /// parameter does. So does a clause that a diagnostic has reported, for the form
+    /// of its parameters or for the type of its parameter, so that a thrown error
+    /// that the clause was meant to take gets no report of its own.
     ///
     bool takesEveryType = false;
 };
 
-/// What gives rise to an error in the code of a body: a `throw`, or a `try` whose call
-/// throws.
+/// What gives rise to a thrown error in the code of a body: a `throw`, or a `try`
+/// whose call throws.
 ///
-enum class SourceOfError : uint8_t
+enum class OriginOfThrownError : uint8_t
 {
     Throw,
     Try,
@@ -262,8 +264,9 @@ struct BodyContext
     ///
     const Value* resultType = nullptr;
 
-    /// The type of the errors that the callable throws, or null when the callable
-    /// throws no errors, and for an initial value.
+    /// The error type of the callable, which is the type of the errors that the
+    /// callable throws, or null when the callable does not throw, and for an initial
+    /// value.
     ///
     const Value* errorType = nullptr;
 
@@ -288,11 +291,11 @@ struct BodyContext
     ///
     InnermostDefer innermostDefer;
 
-    /// The `do`-`catch` statements whose `do` statement holds the statement that the
-    /// checker is checking, from the outermost: for each, the errors that its `catch`
-    /// clauses take.
+    /// For each `do`-`catch` statement whose `do` statement holds the statement that
+    /// the checker is checking, from the outermost, the thrown errors that the `catch`
+    /// clauses of that statement take.
     ///
-    List<ErrorsThatDoCatchTakes> doCatchesAround;
+    List<ThrownErrorsThatDoCatchTakes> doCatchesAround;
 
     /// The local variables that the checker has met in the code so far.
     ///
@@ -340,12 +343,14 @@ struct PreparedTerm
         ///
         Literal,
 
-        /// The term is a call that several functions of `candidates`, which have the
-        /// name `name`, can take with the arguments `arguments`. `instance` computes
-        /// the instance of the call, when the call has one. The type that is expected
-        /// of the call can choose among the functions, and without one the call takes
-        /// `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose operand the
-        /// call is, when it is one.
+        /// The term is a call with the arguments `arguments` that has not chosen its
+        /// callee yet. Several functions with the name `name` are applicable to the
+        /// call, and several of them are left once the checker has dropped each that
+        /// another is better than: `candidates` holds those. `instance` computes the
+        /// instance of the call, when the call has one. The type that is expected of
+        /// the call can choose among `candidates`, and without such a type the call
+        /// calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose operand
+        /// the call is, when the call is the operand of one.
         ///
         PendingCall,
     };
@@ -382,14 +387,16 @@ struct PreparedTerm
     ///
     UnownedStringSlice name;
 
-    /// The functions that a term of the kind `OverloadSet` names, or the applicable
-    /// candidates of a term of the kind `PendingCall`. Each is the reference to a
-    /// function as the term reaches it, which holds the generic arguments that the
-    /// term gives the function. In an overload set, the reference to a generic
-    /// function that the term gives no generic arguments is the reference to its
-    /// generic declaration, whose content `getContentOfPath` gives as a generic
-    /// content. A candidate of a pending call holds the generic arguments at which
-    /// the function takes the call, stated or inferred.
+    /// The functions among which a term of the kind `OverloadSet` or `PendingCall`
+    /// still has to choose, each as a reference to the function:
+    ///
+    /// - For an overload set, the functions that the term names, each with the generic
+    ///   arguments that the term gives it. The reference to a generic function that
+    ///   the term gives no generic arguments is the reference to its generic
+    ///   declaration, whose content `getContentOfPath` gives as a generic content.
+    /// - For a pending call, the callees of the applicable candidates that no other
+    ///   applicable candidate is better than. Each holds the generic arguments at
+    ///   which the call would call the function, stated or inferred.
     ///
     List<const Value*> candidates;
 
@@ -475,6 +482,14 @@ ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* g
 ///
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter);
 
+/// Get the type term of the type ascription `clause`, or null when there is none.
+///
+/// There is none in two cases. `clause` is null for a declaration that may leave the
+/// clause out, and does. `clause` is a missing node, which the parser has created and
+/// reported, for a declaration that must have the clause, and lacks it.
+///
+const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
+
 /// What the checker finds when it infers the generic arguments of a generic function
 /// from the arguments of a call.
 ///
@@ -484,10 +499,14 @@ enum class OutcomeOfInference : uint8_t
     ///
     Inferred,
 
-    /// The function takes the arguments of the call at no generic arguments that the
-    /// arguments imply: an argument has a type that the type of its parameter cannot
-    /// be, two arguments ask one generic parameter to be two types, or no argument
-    /// gives a generic parameter a type.
+    /// No generic arguments that the arguments of the call imply make the function
+    /// applicable to the call, for one of the following reasons:
+    ///
+    /// - An argument has a type that the type of its parameter cannot be.
+    /// - Two arguments ask one generic parameter to be two types.
+    /// - No argument gives a generic parameter a type.
+    /// - An argument is no value of the program: it is an overload set or a static
+    ///   value.
     ///
     NotApplicable,
 
@@ -509,19 +528,69 @@ enum class OutcomeOfInference : uint8_t
     NeedsDefaultValue,
 };
 
-/// A candidate of a call that is applicable to the arguments of the call.
+/// A candidate of a call that is applicable to the arguments of the call, with its
+/// callee.
+///
+/// The two differ for a generic function whose generic arguments the callee term does
+/// not state, and each has a use of its own. The call is built with the callee, which
+/// holds the inferred generic arguments. Two candidates are compared for which is
+/// better by the candidates themselves, because the parameters of the callee of
+/// `f<T>(a: T)` no longer show that the function takes an argument of any type.
 ///
 struct ApplicableCandidate
 {
-    /// The reference to the function as the callee term of the call names it.
+    /// The candidate: the reference to the function with the generic arguments that
+    /// the callee term of the call gives the function.
     ///
-    const Value* named = nullptr;
+    const Value* candidate = nullptr;
 
-    /// The reference at which the function takes the call: `named` itself, or, for a
-    /// generic function that the callee term gives no generic arguments, the function
-    /// at the generic arguments that the checker infers.
+    /// The callee of the candidate, which is the reference that the call calls when it
+    /// chooses the candidate: `candidate` itself, or, for a generic function that the
+    /// callee term gives no generic arguments, the function at the generic arguments
+    /// that the checker infers.
     ///
     const Value* callee = nullptr;
+};
+
+/// What the checker finds when it judges whether one candidate of a call is applicable
+/// to the arguments of the call.
+///
+struct JudgmentOfCandidate
+{
+    enum class Kind : uint8_t
+    {
+        /// The candidate is applicable, and `callee` is its callee.
+        ///
+        Applicable,
+
+        /// The candidate is not applicable.
+        ///
+        NotApplicable,
+
+        /// The checker cannot tell whether the candidate is applicable, because an
+        /// argument of the call or the type of a parameter of the candidate has an
+        /// error that a diagnostic has reported.
+        ///
+        BlockedByError,
+
+        /// The checker cannot tell whether the candidate is applicable, because it
+        /// does not infer the generic arguments of the candidate yet.
+        /// `unsupportedConstruct` names what the checker lacks.
+        ///
+        NotSupported,
+    };
+
+    Kind kind = Kind::NotApplicable;
+
+    /// The callee of the candidate, for a judgment of the kind `Applicable`, and null
+    /// for any other.
+    ///
+    const Value* callee = nullptr;
+
+    /// The noun phrase with which a report names what the checker does not support
+    /// yet, for a judgment of the kind `NotSupported`, and null for any other.
+    ///
+    const char* unsupportedConstruct = nullptr;
 };
 
 /// The time for which a loop or a `switch` statement is a jump target. An object of
@@ -963,19 +1032,28 @@ private:
         const CSTTryTerm* tryTerm);
     PreparedTerm prepareTryTerm(const CheckContext& context, const CSTTryTerm* term);
 
-    /// Check that an error of the type `errorType` has somewhere to go from the code
-    /// that `context` checks, which must be code of a body or of an initial value:
-    /// that a `catch` clause of a `do`-`catch` statement around the code takes the
-    /// error, or that the callable of the code throws errors of that type.
+    /// Check that a thrown error of the type `typeOfThrownError` has somewhere to go
+    /// from the code that `context` checks, which must be code of a body or of an
+    /// initial value. `origin` says what gives rise to the thrown error, and `range`
+    /// is the range to report.
     ///
-    /// `source` says what gives rise to the error, and `range` is the range to report.
-    /// Returns whether the error has somewhere to go, and reports why it has not. An
-    /// error type with an error, which a diagnostic has reported, gets no report.
+    /// The thrown error has somewhere to go in two cases:
     ///
-    bool checkDestinationOfError(
+    /// - A `catch` clause takes it. The clause belongs to a `do`-`catch` statement
+    ///   whose `do` statement holds the code, and which stands inside the innermost
+    ///   deferred statement around the code when there is one.
+    /// - The code is part of no deferred statement, and the error type of the callable
+    ///   that holds the code is `typeOfThrownError`.
+    ///
+    /// Returns whether the thrown error has somewhere to go, and reports why it has
+    /// not. Returns true without a report where a type that has an error, which a
+    /// diagnostic has reported, keeps the checker from telling: `typeOfThrownError`,
+    /// or the error type of the callable when the thrown error would go to its caller.
+    ///
+    bool checkDestinationOfThrownError(
         const CheckContext& context,
-        const Value* errorType,
-        SourceOfError source,
+        const Value* typeOfThrownError,
+        OriginOfThrownError origin,
         SourceRange range);
     PreparedTerm prepareConditionalTerm(
         const CheckContext& context,
@@ -992,12 +1070,17 @@ private:
         const BodyNode* condition,
         const BodyNode* valueWhenTrue,
         const BodyNode* valueWhenFalse);
+    PreparedTerm prepareOperatorApplication(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const CSTTryTerm* tryTerm);
     PreparedTerm prepareOperatorTerm(
         const CheckContext& context,
         const CSTTerm* term,
         TokenIndex operatorToken,
         const CSTTerm* firstOperand,
-        const CSTTerm* secondOperand);
+        const CSTTerm* secondOperand,
+        const CSTTryTerm* tryTerm);
     BodyNode* createThisExpr(const CheckContext& context, const CSTTerm* term);
     BodyNode* createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term);
     PreparedTerm resolveCall(
@@ -1008,15 +1091,14 @@ private:
         const List<PreparedTerm>& arguments,
         BodyNode* instance,
         const CSTTryTerm* tryTerm);
-    const Value* findCalleeForArguments(
+    JudgmentOfCandidate judgeCandidate(
         const CheckContext& context,
         const Value* candidate,
-        const List<PreparedTerm>& arguments,
-        OutcomeOfInference& outOutcomeOfInference);
-    bool canCodePassParametersOn(
+        const List<PreparedTerm>& arguments);
+    bool isApplicableToParameterTypesOf(
         const CheckContext& context,
-        const Value* from,
-        const Value* to,
+        const Value* candidate,
+        const Value* other,
         Index parameterCount);
     bool isBetterCandidate(
         const CheckContext& context,
@@ -1035,10 +1117,22 @@ private:
         const List<PreparedTerm>& arguments,
         BodyNode* instance,
         const CSTTryTerm* tryTerm);
+    PreparedTerm checkTryOfCall(
+        const CheckContext& context,
+        const CSTTerm* term,
+        BodyNode* call,
+        const DeclBinding* function,
+        const CSTTryTerm* tryTerm);
     PreparedTerm settlePendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
         const Value* expectedType);
+
+    /// Can `argument` be passed to a parameter of the type `paramType` with the passing
+    /// mode `passingMode`?
+    ///
+    /// The function reports nothing. `passArgument` does the passing.
+    ///
     bool canPass(
         const CheckContext& context,
         const PreparedTerm& argument,
@@ -1067,11 +1161,32 @@ private:
         const Value* candidate,
         const List<PreparedTerm>& arguments,
         const Value*& outSpecialized);
+    const Value* findDefaultTypeThatArgumentsShare(
+        const CheckContext& context,
+        const List<PreparedTerm>& arguments,
+        ConstArrayView<const Value*> params,
+        const List<Index>& indicesOfArguments,
+        bool& outHasMetError);
+    bool canEachArgumentHaveType(
+        const CheckContext& context,
+        const List<PreparedTerm>& arguments,
+        ConstArrayView<const Value*> params,
+        const List<Index>& indicesOfArguments,
+        const Value* type);
+
+    /// Get the default type of `prepared`: the type that the term has when no type is
+    /// expected of it. Returns null for a term that has no default type: an overload
+    /// set, a static value, or a pending call that its defaults do not decide.
+    ///
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
         const CheckContext& context,
         const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments);
+
+    /// Does `prepared` have an error that a diagnostic has reported: is it of the kind
+    /// `Error`, or a value or a place whose type has an error?
+    ///
     bool doesTermHaveError(const PreparedTerm& prepared) const;
     bool canLiteralHaveType(const PreparedTerm& literal, const Value* type);
     BodyNode* createExprOfLiteral(const PreparedTerm& literal, const Value* type);
@@ -1126,11 +1241,13 @@ private:
         const CSTThrowTerm* term,
         const CSTNode* syntaxNode);
     BodyNode* checkDoCatch(const CheckContext& context, const CSTDoCatchStatement* statement);
-    const Value* checkTypeOfCatchClause(const CheckContext& context, const CSTCatchClause* clause);
+    const Value* checkParametersOfCatchClause(
+        const CheckContext& context,
+        const CSTCatchClause* clause);
     BodyNode* checkCatchClause(
         const CheckContext& context,
         const CSTCatchClause* clause,
-        const Value* typeOfErrors);
+        const Value* typeOfThrownErrors);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkLabeledStatement(CheckContext& context, const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);

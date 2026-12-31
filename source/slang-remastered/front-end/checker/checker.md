@@ -136,10 +136,10 @@ The description of the step uses the following terms:
 - A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
 - A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable:
   - The type that a `return` statement returns
-  - The type of the errors that the callable throws, when it throws
+  - The error type of the callable, when it throws
   - The type of the instance that `this` denotes, and the accesses that it allows
   - The jump targets: the loops, the `switch` statements and the statements with labels around the statement that the checker is at
-  - The `do`-`catch` statements whose `do` statement holds that statement, with the errors that their clauses take
+  - The `do`-`catch` statements whose `do` statement holds that statement, with the thrown errors that their clauses take
   - The innermost `defer` statement around that statement, and the jump targets and the `do`-`catch` statements that stand around it
   - The type and the accesses of each local variable
 
@@ -211,7 +211,7 @@ Each mistake in the source text gives one diagnostic: a term with an error has t
 A term can state generic arguments after a name or after the name of a member, as in `Box<Int>`, `id<Int>(1)` and `p.swap<Float>(1.5)`.
 Such a term names a generic declaration _at_ those arguments, and its value is the [`SpecializedValue`](../hir/hir.md#values) of the reference to the generic declaration and of the arguments.
 A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
-[A call](#calls) whose callee term names a generic function without generic arguments takes the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
+[A call](#calls) whose callee term names a generic function without generic arguments calls the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
 
 The checker handles the generic arguments that are types, for a generic declaration without constraints.
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
@@ -294,7 +294,7 @@ A prepared term has one of the following kinds:
 | Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                        |
 | Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value      |
 | Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type |
-| Pending call | A call that more than one function can take                                 | Chooses the callee, as [the section on calls](#calls) describes            |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes            |
 | Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                    |
 
 An integer literal can have the type `Int` or the type `Float`, and `Int` is its default type.
@@ -327,8 +327,12 @@ The checker handles the following terms as expressions:
 | A member of an expression                                | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance |
 | A call                                                   | A `Call` of the function that [the call chooses](#calls)                                                                            |
 | An application of an operator other than `&&` and `\|\|` | A call of the functions with the name of the operator                                                                               |
+| A `try` term                                             | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                             |
 | A conditional, as in `c ? a : b`                         | A `Conditional` of the condition and of the two values                                                                              |
 | An application of `&&` or of `\|\|`                      | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                          |
+
+A `throw` term is no expression.
+The checker handles it where it is a statement of its own, as [Error handling](#error-handling) describes, and reports it anywhere else as not supported.
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -376,8 +380,11 @@ A prefix operator and a postfix operator consider only the functions that carry 
 The description of how a call chooses its callee uses the following terms:
 
 - A _candidate_ is a reference to a function that the callee term names, with the generic arguments that the term gives the function.
-  A generic function that the term gives no generic arguments is a candidate at the generic arguments that the checker [infers](#inference-of-generic-arguments).
-- A candidate is _applicable_ when it declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the candidate declares after those.
+  A generic function that the term gives no generic arguments is a candidate as the term names it, without generic arguments.
+- The _callee of a candidate_ is the reference that the call calls when it chooses the candidate.
+  It is the candidate itself, except for a generic function that the term gives no generic arguments.
+  The callee of that candidate is the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call, and the candidate has no callee when the checker infers none.
+- A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a struct declares without `static` is.
   It is the value of the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
@@ -394,15 +401,18 @@ An argument can be passed to a parameter in the following cases:
 The number of applicable candidates decides what the call is:
 
 - With no applicable candidate, the checker reports the call, with the default types of its arguments.
-- With one, the call is a call of that candidate.
-- With several, the checker drops each candidate that another applicable candidate is _better_ than, and one candidate that is left is the callee.
-  A candidate is better than another when it is less general: the code of its function could pass its parameters on to the other function, as the arguments that the call states, and the code of the other function could not pass its parameters on to it.
-  `f(a: Int)` is better than `f<T>(a: T)`, because an `Int` can be passed where any type is taken, and a value of the type `T` cannot be passed where an `Int` is taken.
+- With one, the call calls the callee of that candidate.
+- With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
+  A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
+  The comparison takes each candidate as the callee term names it, so a generic parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other.
+  `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
+  The comparison is one of types alone, and the passing modes of the parameters take no part in it: neither of `f(a: Int)` and `f(a: inout Int)` is better than the other.
   A candidate whose function type has an error is neither better nor worse than another.
-- With several candidates left, the call is a pending call, and what finishes it chooses the callee.
-  A check against a type keeps the candidates with that result type, and one such candidate is the callee.
-  Settling takes the one candidate whose parameter types are the default types of the arguments, and so does a check that keeps several candidates, among those that it keeps.
-  The default type of a pending call is the result type of the candidate that settling takes.
+  The specification states no rule for this choice yet, so the preference for a less general candidate is the checker's own.
+- With several candidates left, the call is a pending call, and what finishes it chooses among the callees of those candidates.
+  A check against a type keeps the callees with that result type, and when exactly one is kept, the call calls it.
+  Settling takes the one callee whose parameter types are the default types of the arguments, and so does a check that keeps several callees, among those that it keeps.
+  The default type of a pending call is the result type of the callee that settling takes.
   The checker reports a call that this leaves without one callee as ambiguous.
   A pending call with an argument that has an error is not reported again: it is an error term.
 
@@ -416,38 +426,40 @@ The `try` term does not help to choose the callee: the checker chooses the calle
 
 For each argument that a call leaves out, the call passes a `DefaultValue`, which names the parameter of that argument.
 The call asks for the `Initializer` fact of that parameter, so a default value that needs itself, as that of `func f(a: Int = f())` does, is reported as a cycle.
-A parameter for which a call passes a default value does not help to choose the callee.
-When two candidates take the arguments that a call states with the same types, only the type that is expected of the call can choose between them, and the call is ambiguous when that type does not.
+A parameter for which a call passes a default value does not help to choose the callee: the comparison of two candidates looks at the parameters of the arguments that the call states, and at no other.
+When the candidates that are left declare the same types for those parameters, only the type that is expected of the call can choose between their callees, and the call is ambiguous when that type does not.
 
-The types of the parameters and of the result of a candidate are those of [the type of the reference](#generic-arguments).
+The types of the parameters and of the result of a candidate, and of its callee, are those of [the type of the reference](#generic-arguments).
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
-The rule about default types stands in for two things that the checker does not have yet: a ranking of the applicable candidates by the types of their parameters, and operators that the core module declares once, as generic functions, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
 
 ### Inference of generic arguments
 
 A call can name a generic function without stating its generic arguments, as `identity(1)` does for `func identity<T>(value: T) -> T`.
-Such a function is a candidate of the call at the generic arguments that the arguments of the call imply, which the checker _infers_.
-The call then holds the reference to the function at those generic arguments, as a call that states them does.
+The callee of such a candidate is the function at the generic arguments that the arguments of the call imply, which the checker _infers_.
+A call that chooses the candidate holds the reference to the function at those generic arguments, as a call that states them does.
 
 The checker infers from the arguments of the call alone, by the following rules:
 
 - An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
   The two types must be the same but for the generic parameters of the function, and each generic parameter is the type that stands in its place in the type of the argument.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` makes `T` the type `Int`.
-  Two arguments that ask one generic parameter to be two types keep the function from taking the call.
+  The candidate is not applicable when the two types differ anywhere else, or when two arguments ask one generic parameter to be two types.
 - A literal and a pending call wait for the type that is expected of them.
   Such an argument gives a generic parameter a type only when the type of its parameter is that generic parameter alone, and when no argument with a type of its own gives the generic parameter a type.
-  The generic parameter is then the first default type, among those of its arguments that wait, that each of them can have: `pair(1, 2.5)` makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
-- A generic parameter that the arguments leave without a type keeps the function from taking the call.
+  The generic parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
+  `pair(1, 2.5)` therefore makes the `T` of `func pair<T>(a: T, b: T)` the type `Float`.
+- A candidate with a generic parameter that the arguments leave without a type is not applicable, with the two exceptions that the end of this section states.
   The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument makes `T` the type `Int`.
 
-A function at its inferred generic arguments is applicable when it can take each argument, as any other candidate is.
-In the code of a generic function, the generic parameters of that function are types like any other, so a function that calls itself with its own parameters takes itself at its own generic parameters.
+The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
+In the code of a generic function, the generic parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own generic parameters as the generic arguments.
 
-The checker infers generic arguments for the functions for which it [takes stated ones](#generic-arguments): those whose generic parameters are type parameters, and that state no constraint.
-It reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
+The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose generic parameters are type parameters, and that state no constraint.
+A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
+For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
 - A call with a candidate that has a generic value parameter, a pack parameter or a constraint, when the callee term does not state the generic arguments of that candidate
 - A call whose arguments leave a generic parameter of a candidate without a type, when each such generic parameter states a default value
@@ -463,22 +475,22 @@ The initial value of a local variable is checked before the variable is in scope
 
 The checker handles the following statements:
 
-| Statement                   | What the checker requires                                                                                                                                                    |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                                    |
-| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                                |
-| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                                      |
-| A block                     | Nothing                                                                                                                                                                      |
-| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                         |
-| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                    |
-| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label            |
-| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                   |
-| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind              |
-| `throw`                     | An error that has [somewhere to go](#error-handling)                                                                                                                         |
-| `do`-`catch`                | What its statements require; in each clause, no parameter, or one parameter that states neither a label nor a default value                                                  |
-| `discard`                   | Nothing                                                                                                                                                                      |
-| `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement |
-| A statement with a label    | What the statement requires                                                                                                                                                  |
+| Statement                   | What the checker requires                                                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                                                                                            |
+| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                                                                                        |
+| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                                                                                              |
+| A block                     | Nothing                                                                                                                                                                                                                              |
+| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                 |
+| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                            |
+| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                    |
+| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                           |
+| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                      |
+| `throw`                     | A thrown error that has [somewhere to go](#error-handling)                                                                                                                                                                           |
+| `do`-`catch`                | What its statements require; in each clause, one of [the forms that the checker handles](#error-handling)                                                                                                                            |
+| `discard`                   | Nothing                                                                                                                                                                                                                              |
+| `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement, and no thrown error that leaves the deferred statement |
+| A statement with a label    | What the statement requires                                                                                                                                                                                                          |
 
 A _C-style `for` statement_ has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement in the rest of this section.
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
@@ -498,12 +510,13 @@ The _deferred statement_ of a `defer` statement is the statement that it defers.
 Once control has passed a `defer` statement, the program runs the deferred statement when control leaves the scope that the `defer` statement stands in, and control then goes on as it was going.
 Control therefore cannot jump or return out of a deferred statement: the checker reports a `return` in a deferred statement, and a `break` or a `continue` in it that would leave or continue a loop or a `switch` statement around the `defer` statement.
 A jump in a deferred statement can leave or continue a loop or a `switch` statement that stands inside the deferred statement.
+A thrown error cannot leave a deferred statement either, as [Error handling](#error-handling) describes.
 
 The checker does not report three mistakes in statements yet:
 
 - A case of a `switch` statement whose statements can reach their end, which the language does not allow: control that reaches the end of such a case leaves the statement
 - A `discard` statement in code that does not run in a fragment shader
-- A clause of a `do`-`catch` statement that can take no error, because an earlier clause of the statement takes each error that it would take
+- A clause of a `do`-`catch` statement that can take no thrown error, because an earlier clause of the statement takes each thrown error that it would take
 
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
@@ -513,46 +526,53 @@ The checker does not check that a function returns on every path, or that a vari
 
 ### Error handling
 
-A callable whose declaration states `throws` and a type is a _function that throws_: a call of it can end with an _error_ of that type in place of a result, as [the description of body nodes](../hir/hir.md#errors) says.
-Two terms give rise to an error:
+A callable whose declaration states `throws` and a type is a _function that throws_: a call of it can end with a _thrown error_ of that type in place of a result, as [the description of body nodes](../hir/hir.md#thrown-errors) says.
+That type is the _error type_ of the callable.
+A thrown error is a value of the program, and has nothing to do with a term or a type _with an error_, which is one that a diagnostic has reported.
+
+Two terms give rise to a thrown error:
 
 - A `throw` term gives rise to the value of its operand.
   The checker handles a `throw` term that is a statement of its own, which is an expression statement, or the initializer or the step of a `for` statement.
   It reports a `throw` term that stands anywhere else as not supported.
-- A `try` term gives rise to the errors of its operand, which is a call of a function that throws.
-  The operand is a call term, with or without parentheses around it.
-  An application of an operator is no call term, so code cannot call an operator that throws.
+- A `try` term gives rise to the thrown errors of its operand, which is a call of a function that throws.
+  The operand is a call term or an application of an operator other than `&&` and `||`, with or without parentheses around it.
+  The `try` term covers that one call, and not a call among its arguments: in `try (g(1) + 1)`, the call is the application of `+`, and `g(1)` is the operand of no `try` term.
 
-An error goes to the first of the following that exists:
+A thrown error goes to the first of the following that exists:
 
-1. The innermost `do`-`catch` statement whose `do` statement holds the term, and one of whose clauses takes the errors of the type of the error.
-   A clause with a parameter takes the errors of the type of that parameter, and a clause without a parameter takes the errors of every type.
-   The program runs the first clause of that statement that takes the error.
-   Nothing converts an error: a clause takes an error whose type is the type of its parameter, and no error of another type.
-2. The caller of the callable whose body holds the term, when that callable throws errors of the type of the error.
+1. The innermost `do`-`catch` statement whose `do` statement holds the term, and one of whose clauses takes the thrown errors of its type.
+   The program runs the first clause of that statement that takes the thrown error.
+   Nothing converts a thrown error: a clause with a parameter takes a thrown error whose type is the type of its parameter, and no thrown error of another type.
+2. The caller of the callable whose body holds the term, when the error type of that callable is the type of the thrown error.
 
-An error cannot leave a deferred statement, as a jump cannot.
-For a term in a deferred statement, only a `do`-`catch` statement inside the deferred statement takes the error, and the error does not go to the caller.
-The initial value of a variable is code of no callable, so an error does not go to a caller from it either.
+A thrown error cannot leave a deferred statement, as a jump cannot.
+For a term in a deferred statement, only a `do`-`catch` statement inside the deferred statement takes the thrown error, and the thrown error does not go to the caller.
+The initial value of a variable is code of no callable, so a thrown error does not go to a caller from it either.
 
 The checker reports the following mistakes, each with the diagnostic that the legacy front end has for it:
 
-| Mistake                                                                                                                | Diagnostic                             | What the checker goes on with                           |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
-| A `try` term whose operand is no call term                                                                             | 30090                                  | The operand, as if no `try` stood before it             |
-| A `try` term before a call of a function that does not throw                                                           | 30091                                  | The call                                                |
-| A call of a function that throws that is the operand of no `try` term                                                  | 30094                                  | An error term                                           |
-| A `throw` or a `try` in a deferred statement whose error no `do`-`catch` statement of that deferred statement takes    | 30113 for a `throw`, 30114 for a `try` | An `ErrorStmt` for a `throw`, an error term for a `try` |
-| A `throw` or a `try` whose error would go to the caller, in code whose callable does not throw, or in an initial value | 30115 for a `throw`, 30093 for a `try` | The same                                                |
-| A `throw` or a `try` whose error would go to the caller, in a callable that throws errors of another type              | 30116                                  | The same                                                |
+| Mistake                                                                                                                       | Diagnostic                             | What the checker goes on with                           |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| A `try` term whose operand is neither a call term nor an application of an operator other than `&&` and `\|\|`                | 30090                                  | The operand, as if no `try` stood before it             |
+| A `try` term before a call of a function that does not throw                                                                  | 30091                                  | The call                                                |
+| A call of a function that throws that is the operand of no `try` term                                                         | 30094                                  | An error term                                           |
+| A `throw` or a `try` in a deferred statement whose thrown error no `do`-`catch` statement of that deferred statement takes    | 30113 for a `throw`, 30114 for a `try` | An `ErrorStmt` for a `throw`, an error term for a `try` |
+| A `throw` or a `try` whose thrown error would go to the caller, in code whose callable does not throw, or in an initial value | 30115 for a `throw`, 30093 for a `try` | The same                                                |
+| A `throw` or a `try` whose thrown error would go to the caller, in a callable with another error type                         | 30116                                  | The same                                                |
 
-An error whose type has an error gets no report, and neither does an error that would go to the caller of a callable whose error type has an error.
+The checker reports nothing about where a thrown error goes when the type of the thrown error has an error, or when the thrown error would go to the caller of a callable whose error type has an error.
 
-The checker finds the errors that the clauses of a `do`-`catch` statement take before it checks the `do` statement, because those errors decide where an error of the `do` statement goes.
-A clause with a parameter declares a local variable that holds the error, which the statement of the clause can read and cannot write.
-The clauses take the errors of the `do` statement alone: an error that arises in the statement of a clause goes on as if the `do`-`catch` statement did not stand around it.
-The checker reports a clause whose parameters are not one parameter that states neither a label nor a default value as not supported.
-Such a clause, and a clause whose parameter has a type with an error, takes the errors of every type, so that the mistake in the clause leads to no report of an error that the clause was meant to take.
+The checker finds the thrown errors that the clauses of a `do`-`catch` statement take before it checks the `do` statement, because the clauses decide where a thrown error of the `do` statement goes.
+The clauses take the thrown errors of the `do` statement alone: one that arises in the statement of a clause goes on as if the `do`-`catch` statement did not stand around it.
+The checker handles two forms of clause:
+
+- A clause without a parameter, as in `catch { }` and in `catch () { }`, takes the thrown errors of every type.
+- A clause with one _plain parameter_, which states a name and a type and neither an external label, nor a passing mode, nor a default value, takes the thrown errors of the type of that parameter.
+  The parameter declares a local variable that holds the thrown error, which the statement of the clause can read and cannot write.
+
+The checker reports a clause of any other form as not supported, and does not check the statement of such a clause, which could name a parameter that the checker has not declared.
+A clause that the checker has reported, as not supported or for the type of its parameter, takes the thrown errors of every type, so that a thrown error that the clause was meant to take gets no report of its own.
 
 The checker does not report an entry point that throws, which the legacy front end reports.
 
