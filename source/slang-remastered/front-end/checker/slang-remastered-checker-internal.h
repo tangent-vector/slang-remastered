@@ -151,6 +151,25 @@ struct LocalInfo
     AccessSet accesses = 0;
 };
 
+/// A statement that a jump can name: a loop, or a statement with a label.
+///
+struct JumpTarget
+{
+    /// The label of the statement, or an empty slice when the statement has none.
+    ///
+    UnownedStringSlice label;
+
+    /// The statement that the label stands on, or null when the statement has no
+    /// label.
+    ///
+    const CSTStatement* labeledStatement = nullptr;
+
+    /// The node of the loop, or null when the statement is no loop, which a jump can
+    /// neither leave nor continue.
+    ///
+    BodyNode* loop = nullptr;
+};
+
 /// A body context: what the checker knows about the code that it is checking, which is
 /// the body of a callable or the initial value of a variable.
 ///
@@ -174,9 +193,10 @@ struct BodyContext
     ///
     AccessSet accessesOfThis = 0;
 
-    /// The innermost loop around the statement that the checker is checking, or null.
+    /// The loops and the statements with labels around the statement that the checker
+    /// is checking, from the outermost.
     ///
-    BodyNode* innermostLoop = nullptr;
+    List<JumpTarget> jumpTargetsAround;
 
     /// The local variables that the checker has met in the code so far.
     ///
@@ -649,6 +669,9 @@ private:
         BodyNode* loop,
         const CSTStatement* body);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
+    BodyNode* checkLabeledStatement(
+        const CheckContext& context,
+        const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkCondition(const CheckContext& context, const CSTConditionClause* clause);
     const DeclBinding* createLocalVariable(

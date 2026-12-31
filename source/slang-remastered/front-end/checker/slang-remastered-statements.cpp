@@ -45,6 +45,25 @@ const CSTBlockStatement* getBodyOfCallable(const CSTNode* declaration)
     return constructor->body;
 }
 
+/// Find, among `targets`, the target that a jump names: the innermost statement with
+/// the label `label`, or the innermost loop for a jump without a label, for which
+/// `label` is empty. `targets` lists the targets from the outermost.
+///
+/// Returns null when no target is the one that the jump names.
+///
+const JumpTarget* findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label)
+{
+    const bool hasLabel = label.getLength() != 0;
+    for (Index i = targets.getCount() - 1; i >= 0; i--)
+    {
+        const JumpTarget& target = targets[i];
+        if (hasLabel && target.label == label)
+            return &target;
+        if (!hasLabel && target.loop)
+            return &target;
+    }
+    return nullptr;
+}
 
 } // namespace
 
@@ -301,6 +320,9 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
 
     case CSTNodeClass::ReturnStatement:
         return checkReturn(context, static_cast<const CSTReturnStatement*>(statement));
+
+    case CSTNodeClass::LabeledStatement:
+        return checkLabeledStatement(context, static_cast<const CSTLabeledStatement*>(statement));
 
     case CSTNodeClass::BreakStatement:
     case CSTNodeClass::ContinueStatement:
@@ -587,10 +609,55 @@ BodyNode* Checker::checkBodyOfLoop(
     BodyNode* loop,
     const CSTStatement* body)
 {
-    BodyNode* loopAround = context.body->innermostLoop;
-    context.body->innermostLoop = loop;
+    // A label names the loop when it stands on the statement of the loop itself. The
+    // labeled statement is then the innermost jump target, because the checker comes
+    // from it to the loop without another statement between them, and the loop takes
+    // that target. Any other loop is a jump target of its own, without a label.
+    //
+    List<JumpTarget>& targets = context.body->jumpTargetsAround;
+    const bool isLoopLabeled =
+        targets.getCount() != 0 && targets.getLast().labeledStatement == loop->syntaxNode;
+    if (isLoopLabeled)
+    {
+        targets.getLast().loop = loop;
+    }
+    else
+    {
+        JumpTarget target;
+        target.loop = loop;
+        targets.add(target);
+    }
+
     BodyNode* node = checkStatement(context, body);
-    context.body->innermostLoop = loopAround;
+
+    // The loop is no target of a jump after its body. A labeled statement removes its
+    // own target, which `checkLabeledStatement` added.
+    //
+    if (!isLoopLabeled)
+        targets.removeLast();
+    return node;
+}
+
+/// Check the labeled statement `statement`.
+///
+/// Returns the checked form of the statement that the label stands on: a label has
+/// no body node of its own, because a jump names the node of the loop that it leaves
+/// or continues.
+///
+BodyNode* Checker::checkLabeledStatement(
+    const CheckContext& context,
+    const CSTLabeledStatement* statement)
+{
+    // The label is in scope for the statement that it stands on, and a label of an
+    // inner statement hides the same label of an outer one, because a jump takes the
+    // innermost target with its label.
+    //
+    JumpTarget target;
+    target.label = getSpellingOrEmpty(*context.tree, statement->label);
+    target.labeledStatement = statement->statement;
+    context.body->jumpTargetsAround.add(target);
+    BodyNode* node = checkStatement(context, statement->statement);
+    context.body->jumpTargetsAround.removeLast();
     return node;
 }
 
@@ -750,24 +817,29 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     auto breakStatement = as<CSTBreakStatement>(statement);
     auto continueStatement = as<CSTContinueStatement>(statement);
 
-    // A jump with a label names a labeled statement, which we do not handle yet.
+    // A jump with a label leaves or continues the innermost statement around it that
+    // has the label, which must be a loop. Without a label, a jump leaves or continues
+    // the innermost loop around it.
     //
-    const TokenIndex label = breakStatement ? breakStatement->label : continueStatement->label;
-    if (label != kNoToken)
+    const TokenIndex labelToken = breakStatement ? breakStatement->label : continueStatement->label;
+    const UnownedStringSlice label = getSpellingOrEmpty(*context.tree, labelToken);
+    const JumpTarget* target = findTargetOfJump(context.body->jumpTargetsAround, label);
+    if (!target)
     {
-        diagnoseNotSupportedYet(context, "a jump to a label", range);
-        return createErrorStmt(statement);
-    }
-
-    // Without a label, a jump leaves or continues the innermost loop around it.
-    //
-    BodyNode* loop = context.body->innermostLoop;
-    if (!loop)
-    {
-        if (breakStatement)
+        if (labelToken != kNoToken)
+            diagnose(context, Diagnostics::BreakLabelNotFound{.label = label, .stmt = range});
+        else if (breakStatement)
             diagnose(context, Diagnostics::BreakOutsideLoop{.stmt = range});
         else
             diagnose(context, Diagnostics::ContinueOutsideLoop{.stmt = range});
+        return createErrorStmt(statement);
+    }
+    BodyNode* loop = target->loop;
+    if (!loop)
+    {
+        diagnose(
+            context,
+            Diagnostics::TargetLabelDoesNotMarkBreakableStmt{.label = label, .stmt = range});
         return createErrorStmt(statement);
     }
     BodyNode* node =

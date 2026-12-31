@@ -199,6 +199,7 @@ The node classes of statements are the following:
 
 `Loop` contains `While`, `DoWhile` and `For`.
 A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
+A label of the source text has no body node: a `Break` or a `Continue` names the node of its loop, whether the source text names the loop with a label or not.
 A `for` statement without a condition gives a `For` whose condition is the constant `true`.
 The initializer of a `for` statement is no part of its `For`: a `for` statement with an initializer gives a `BlockStmt` that holds the statement of the initializer and then the `For`, so that a variable that the initializer declares is in scope to the end of that block, as any local variable is.
 

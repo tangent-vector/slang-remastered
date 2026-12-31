@@ -5,7 +5,8 @@ module loops;
 // `continue` both jump to, and which jumps to the block that tests the condition. Its
 // initializer runs before the loop, in the block that the statement stands in. A
 // `do`-`while` statement runs its body first, and tests its condition in a block after
-// the body, which a `continue` jumps to.
+// the body, which a `continue` jumps to. A jump with a label goes to the blocks of the
+// loop that the label stands on.
 
 func sum(n : Int) -> Int
 {
@@ -33,6 +34,27 @@ func firstAbove(limit : Int) -> Int
         }
     }
     return x;
+}
+
+func countPairs(n : Int) -> Int
+{
+    var count = 0;
+    rows: for (var i = 0; i < n; i += 1)
+    {
+        for (var j = 0; j < n; j += 1)
+        {
+            if (j > i)
+            {
+                continue rows;
+            }
+            if (i + j > 10)
+            {
+                break rows;
+            }
+            count += 1;
+        }
+    }
+    return count;
 }
 
 func countDown(n : Int) -> Int

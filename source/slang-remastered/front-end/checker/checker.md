@@ -376,13 +376,17 @@ The checker handles the following statements:
 | `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                      |
 | `for` with two `;`          | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                |
-| `break`, `continue`         | A loop around the statement                                                                                                               |
+| `break`, `continue`         | A loop around the statement; with a label, a statement around it that has the label and is a loop                                         |
+| A statement with a label    | What the statement requires                                                                                                               |
 
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
 A variable that the initializer declares is in scope for the rest of the `for` statement, and for nothing after it.
 The condition of a `do`-`while` statement is outside its body, so it cannot name a variable that the body declares.
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, a statement with a label, and the other kinds of statement, such as `for`-`in`, `switch`, `defer` and `do`-`catch`.
+A label is in scope for the statement that it stands on, and a jump with a label takes the innermost statement around it that has the label.
+The checker reports a jump whose label no statement around it has, and a jump whose label stands on a statement that is no loop.
+
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and the other kinds of statement, such as `for`-`in`, `switch`, `defer` and `do`-`catch`.
 A compound assignment is an expression statement whose expression is an application of an operator: a call of the functions with the name of the operator, such as `+=`, which take the first operand as a place that they change.
 It does not check that a function returns on every path, or that a variable has a value before it is read.
 

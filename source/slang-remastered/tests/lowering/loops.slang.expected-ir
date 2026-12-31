@@ -77,41 +77,115 @@ block %20:
 	let  %29	: Int	= load(%x)
 	return_val(%29)
 }
-[nameHint("countDown")]
-func %countDown	: Func(Int, Int)
+[nameHint("countPairs")]
+func %countPairs	: Func(Int, Int)
 {
 block %30(
 		[nameHint("n")]
 		param %n1	: Int):
-	[nameHint("x")]
-	let  %x1	: Ptr(Int)	= var
-	store(%x1, %n1)
+	[nameHint("count")]
+	let  %count	: Ptr(Int)	= var
+	store(%count, 0 : Int)
+	[nameHint("i")]
+	let  %i1	: Ptr(Int)	= var
+	store(%i1, 0 : Int)
 	loop(%31, %32, %33)
 
 block %31:
-	let  %34	: Int	= load(%x1)
-	let  %35	: Int	= sub(%34, 1 : Int)
-	store(%x1, %35)
-	let  %36	: Int	= load(%x1)
-	let  %37	: Bool	= cmpEQ(%36, 5 : Int)
-	ifElse(%37, %38, %39, %39)
+	let  %34	: Int	= load(%i1)
+	let  %35	: Bool	= cmpLT(%34, %n1)
+	ifElse(%35, %36, %32, %36)
+
+block %36:
+	[nameHint("j")]
+	let  %j	: Ptr(Int)	= var
+	store(%j, 0 : Int)
+	loop(%37, %38, %39)
+
+block %37:
+	let  %40	: Int	= load(%j)
+	let  %41	: Bool	= cmpLT(%40, %n1)
+	ifElse(%41, %42, %38, %42)
+
+block %42:
+	let  %43	: Int	= load(%j)
+	let  %44	: Int	= load(%i1)
+	let  %45	: Bool	= cmpGT(%43, %44)
+	ifElse(%45, %46, %47, %47)
+
+block %46:
+	unconditionalBranch(%33)
+
+block %47:
+	let  %48	: Int	= load(%i1)
+	let  %49	: Int	= load(%j)
+	let  %50	: Int	= add(%48, %49)
+	let  %51	: Bool	= cmpGT(%50, 10 : Int)
+	ifElse(%51, %52, %53, %53)
+
+block %52:
+	unconditionalBranch(%32)
+
+block %53:
+	let  %54	: Int	= load(%count)
+	let  %55	: Int	= add(%54, 1 : Int)
+	store(%count, %55)
+	unconditionalBranch(%39)
+
+block %39:
+	let  %56	: Int	= load(%j)
+	let  %57	: Int	= add(%56, 1 : Int)
+	store(%j, %57)
+	unconditionalBranch(%37)
 
 block %38:
 	unconditionalBranch(%33)
 
-block %39:
-	unconditionalBranch(%33)
-
 block %33:
-	let  %40	: Int	= load(%x1)
-	let  %41	: Bool	= cmpGT(%40, 0 : Int)
-	let  %42	: Bool	= not(%41)
-	ifElse(%42, %32, %43, %43)
-
-block %43:
+	let  %58	: Int	= load(%i1)
+	let  %59	: Int	= add(%58, 1 : Int)
+	store(%i1, %59)
 	unconditionalBranch(%31)
 
 block %32:
-	let  %44	: Int	= load(%x1)
-	return_val(%44)
+	let  %60	: Int	= load(%count)
+	return_val(%60)
+}
+[nameHint("countDown")]
+func %countDown	: Func(Int, Int)
+{
+block %61(
+		[nameHint("n")]
+		param %n2	: Int):
+	[nameHint("x")]
+	let  %x1	: Ptr(Int)	= var
+	store(%x1, %n2)
+	loop(%62, %63, %64)
+
+block %62:
+	let  %65	: Int	= load(%x1)
+	let  %66	: Int	= sub(%65, 1 : Int)
+	store(%x1, %66)
+	let  %67	: Int	= load(%x1)
+	let  %68	: Bool	= cmpEQ(%67, 5 : Int)
+	ifElse(%68, %69, %70, %70)
+
+block %69:
+	unconditionalBranch(%64)
+
+block %70:
+	unconditionalBranch(%64)
+
+block %64:
+	let  %71	: Int	= load(%x1)
+	let  %72	: Bool	= cmpGT(%71, 0 : Int)
+	let  %73	: Bool	= not(%72)
+	ifElse(%73, %63, %74, %74)
+
+block %74:
+	unconditionalBranch(%62)
+
+block %63:
+	let  %75	: Int	= load(%x1)
+	return_val(%75)
 }

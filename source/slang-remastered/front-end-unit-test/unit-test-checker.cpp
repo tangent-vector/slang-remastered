@@ -934,6 +934,28 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} }", "20001");
 
+    // A label has no body node, and a jump with a label names a loop around it that
+    // the label stands on. The rendering does not show which loop a jump names, and
+    // the lowering test `loops.slang` does.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { outer: while (true) { inner: for (;;) { continue outer; } break outer; } }",
+        "(BlockStmt (While true (BlockStmt (For true (BlockStmt (Continue))) (Break))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { while (true) { break missing; } }",
+        "30053");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { a: while (true) {} while (true) { continue a; } }",
+        "30053");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { a: { while (true) { break a; } } }",
+        "30054");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { a: { break; } }", "30003");
+
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a = 1; }", "30011");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x = 2; }", "30011");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: out Int) { a = 1; }", "");
