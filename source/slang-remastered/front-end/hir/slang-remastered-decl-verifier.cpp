@@ -110,13 +110,48 @@ private:
                 owner->binding,
                 "a scope lacks its parent, or the scope of a module has one");
 
+        Index namedBindingCount = 0;
         for (const DeclBinding* binding : scope->bindings)
         {
             if (binding->scope != scope)
                 return fail(binding, "a binding does not name the scope that holds it");
             if (!verifyBinding(binding, false))
                 return false;
+            if (binding->name.getLength() != 0)
+                namedBindingCount++;
         }
+
+        // The list by name holds the named bindings of the scope, each once. We check
+        // that it has as many entries as the scope has named bindings, that each entry
+        // is a binding of the scope, and that the entries are in the order of their
+        // names; two entries for one binding would then leave another binding out,
+        // which the lookup tests would show.
+        //
+        const ConstArrayView<const DeclBinding*> bindingsByName = scope->bindingsByName;
+        if (bindingsByName.getCount() != namedBindingCount)
+            return fail(
+                owner->binding,
+                "the list by name of a scope has the wrong number of bindings");
+        for (Index i = 0; i < bindingsByName.getCount(); i++)
+        {
+            const DeclBinding* binding = bindingsByName[i];
+            if (binding->scope != scope || binding->name.getLength() == 0)
+                return fail(
+                    owner->binding,
+                    "the list by name of a scope holds a binding that is not a named binding of "
+                    "the scope");
+            if (i > 0 && compare(bindingsByName[i - 1]->name, binding->name) > 0)
+                return fail(
+                    owner->binding,
+                    "the list by name of a scope is not in the order of the names");
+        }
+
+        // Only the member scope of a module imports a scope.
+        //
+        if (!isMemberScopeOfModule && scope->importedScopes.getCount() != 0)
+            return fail(
+                owner->binding,
+                "a scope that is not the member scope of a module imports a scope");
         return true;
     }
 

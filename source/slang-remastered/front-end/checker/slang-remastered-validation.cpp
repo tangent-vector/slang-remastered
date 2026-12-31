@@ -281,6 +281,7 @@ public:
 
 private:
     void validateScope(const Scope* scope);
+    void validateNamesOfScope(const Scope* scope);
     void validateDeclaration(const DeclBinding* binding);
     void reportVariableWithoutCategory(const DeclBinding* binding);
     ModifierClassSet validateModifiers(
@@ -356,6 +357,46 @@ void DeclarationValidator::validateScope(const Scope* scope)
     {
         validateDeclaration(binding);
         validateScopesOfContent(binding->content);
+    }
+    validateNamesOfScope(scope);
+}
+
+/// Report each declaration of `scope` whose name an earlier declaration of the scope
+/// has taken.
+///
+void DeclarationValidator::validateNamesOfScope(const Scope* scope)
+{
+    // The list by name holds the declarations with one name as a run of consecutive
+    // bindings, in the order of their declarations. We look at one run after another.
+    //
+    const ConstArrayView<const DeclBinding*> bindings = scope->bindingsByName;
+    Index runStart = 0;
+    while (runStart < bindings.getCount())
+    {
+        const UnownedStringSlice name = bindings[runStart]->name;
+        bool isEveryDeclarationOverloadable = true;
+        Index runEnd = runStart;
+        while (runEnd < bindings.getCount() && bindings[runEnd]->name == name)
+        {
+            if (!isOverloadable(bindings[runEnd]))
+                isEveryDeclarationOverloadable = false;
+            runEnd++;
+        }
+
+        // Overloadable declarations can share a name, because a call chooses among
+        // them by its arguments. A declaration of any other kind needs its name to
+        // itself, so we report every declaration of such a run after the first.
+        //
+        if (!isEveryDeclarationOverloadable)
+        {
+            for (Index i = runStart + 1; i < runEnd; i++)
+            {
+                m_sink->diagnose(Diagnostics::Redeclaration{
+                    .decl = getRangeToReport(bindings[i]),
+                    .declText = String(name)});
+            }
+        }
+        runStart = runEnd;
     }
 }
 

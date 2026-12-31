@@ -52,6 +52,7 @@ const DeclContentClassInfo kContentClassInfos[] = {
         $(class.containedClassCount),
         $(class.hasParameterScope and "true" or "false"),
         $(class.hasMemberScope and "true" or "false"),
+        $(class.isOverloadable and "true" or "false"),
     },
 % end
 };
@@ -108,6 +109,29 @@ const RateInfo& getInfoOfDeclarationsWithoutRate()
     return kInfoOfDeclarationsWithoutRate;
 }
 
+ConstArrayView<const DeclBinding*> findBindingsWithName(const Scope& scope, UnownedStringSlice name)
+{
+    // The bindings are in the order of their names, so the bindings with one name are
+    // consecutive. A binary search finds the first binding whose name is not less than
+    // `name`, and the bindings with the name run from there.
+    //
+    const ConstArrayView<const DeclBinding*> bindings = scope.bindingsByName;
+    Index first = 0;
+    Index end = bindings.getCount();
+    while (first < end)
+    {
+        const Index middle = first + (end - first) / 2;
+        if (compare(bindings[middle]->name, name) < 0)
+            first = middle + 1;
+        else
+            end = middle;
+    }
+    Index count = 0;
+    while (first + count < bindings.getCount() && bindings[first + count]->name == name)
+        count++;
+    return makeConstArrayView(bindings.getBuffer() + first, count);
+}
+
 const DeclContent* getLeafContent(const DeclBinding* binding)
 {
     // A declaration has at most one generic parameters clause, so a generic content
@@ -118,6 +142,11 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
         return content;
     SLANG_ASSERT(content->innerContent->contentClass != DeclContentClass::Generic);
     return content->innerContent;
+}
+
+bool isOverloadable(const DeclBinding* binding)
+{
+    return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;
 }
 
 } // namespace SlangRemastered

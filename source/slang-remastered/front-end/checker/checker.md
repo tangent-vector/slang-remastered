@@ -1,19 +1,23 @@
 # The Checker
 
 The checker is the part of the [remastered front end](../front-end.md) that turns the [concrete syntax trees](../cst/cst.md) of a module into [the HIR](../hir/hir.md), and reports what the module gets wrong beyond its syntax.
-At present it has two steps, which work on the declarations of a module:
+At present it has three parts, which work on the declarations of a module:
 
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
 - [Validation](#validation) reports each declaration that stands where the language does not allow it, each modifier that a declaration may not carry, and each declaration with a part that it cannot have or without a part that it needs.
+- [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
 
-The checker looks up no name, and it does not look at the types, the bases, the requirements, the initial values or the bodies of declarations.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _rate_ and _category_.
+Collection and validation are steps that run once for a module, in that order.
+No step of the checker calls lookup yet, and the checker does not look at the types, the bases, the requirements, the initial values or the bodies of declarations.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _overloadable_, _rate_ and _category_.
 
 ## Collection
 
 `collectDeclarations`, which `slang-remastered-collection.h` declares, takes the syntax trees of the source units of a module, and returns the binding of the module.
 It is one walk over the declarations of each tree.
 For each declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
+
+`collectDeclarations` also takes the bindings of the modules that the module imports, and makes the member scope of the module import the member scope of each.
 
 The class of a node decides the class of its content, with one exception: the content class of a variable declaration is its [category](../hir/hir.md#variables), which `getVariableCategory` reads from the keyword and the first rate modifier of the declaration.
 
@@ -50,6 +54,9 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
 
+A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
+The validation reports each declaration that takes a name after the first one that has it.
+
 The grammar is liberal about the parts of a declaration as well, and the validation checks the rules about them in code, in `validateForm`, for a declaration that stands where a placement rule allows it:
 
 - An entry point has no result type and no effect clause, and its name is an identifier.
@@ -61,6 +68,32 @@ The grammar is liberal about the parts of a declaration as well, and the validat
 
 A change to the language that moves where a declaration may stand, or which modifiers it takes, edits only the schema.
 The schema checks its own rules when a text template loads it: each name must be the name of a class, a required modifier must be an allowed one, and no two placement rules may apply to the same declaration.
+
+## Lookup
+
+`lookUpName`, which `slang-remastered-lookup.h` declares, takes a name and a starting scope, and returns the declarations that the name can refer to there.
+The description of lookup uses the following terms:
+
+- An _item_ is one declaration that the name can refer to, with every lookup path by which the lookup reached it.
+- A _lookup path_ is the sequence of steps that leads from the starting scope to the scope that holds a declaration.
+- A _step_ goes from a scope to its parent, or from a scope to a scope that it imports.
+- An item A _shadows_ an item B when A is not overloadable, and each path to B begins with all the steps of a path to A and has at least one step more.
+
+A lookup gathers the items of the starting scope, of each scope around it, and of each scope that one of those imports, and then removes each item that another item shadows.
+A declaration of an inner scope therefore hides a declaration of an outer scope with the same name, and a declaration of a module hides one of an imported module, unless the inner one is overloadable.
+An overloadable declaration shadows nothing, so that a function of an inner scope adds to the functions of the outer scopes with its name.
+
+The result says what the remaining items amount to:
+
+| Remaining items                           | Result                                                   |
+| ----------------------------------------- | -------------------------------------------------------- |
+| None                                      | The name is not found                                    |
+| One                                       | The item is the meaning of the name                      |
+| Several, each of them overloadable        | The items are an overload set, for a call to choose from |
+| Several, one of which is not overloadable | The name is ambiguous                                    |
+
+A lookup reports nothing, and it does not consider whether a declaration that it finds can be used where the name stands: an item is visible, which does not make it accessible.
+A lookup does not reach the members that a type has through its bases.
 
 ## Tests and Tools
 
@@ -83,3 +116,4 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-collection.h` and `slang-remastered-collection.cpp` hold the collection.
 - `slang-remastered-validation-defs.lua` is the schema of the rules of placement and of modifiers.
 - `slang-remastered-validation.h` and `slang-remastered-validation.cpp` hold the validation, and the tables that [text templates](../front-end.md#generated-code) generate from the schema.
+- `slang-remastered-lookup.h` and `slang-remastered-lookup.cpp` hold the lookup.

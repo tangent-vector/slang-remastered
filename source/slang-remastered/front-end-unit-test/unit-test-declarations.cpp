@@ -1,8 +1,9 @@
 // unit-test-declarations.cpp
 //
-// This file tests the two steps of the checker of the remastered front end that work on
-// the declarations of a module: the collection, through `collectDeclarations`, and the
-// validation, through `validateDeclarations`.
+// This file tests the parts of the checker of the remastered front end that work on the
+// declarations of a module: the collection, through `collectDeclarations`, the
+// validation, through `validateDeclarations`, and the lookup of a name, through
+// `lookUpName`.
 //
 // Most checks parse a text, run both steps on it, and compare either the dump of the
 // declarations or the diagnostics with a string that the check states.
@@ -16,6 +17,7 @@
 //
 // | ID    | Diagnostic                                                     |
 // |-------|----------------------------------------------------------------|
+// | 30200 | Declaration whose name an earlier declaration has taken        |
 // | 31201 | Modifier that the declaration may not carry                    |
 // | 31202 | Modifier that an earlier modifier excludes                     |
 // | 31400 | Declaration in a scope in which it may not stand               |
@@ -34,6 +36,7 @@
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
 #include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
 #include "slang-remastered/front-end/checker/slang-remastered-validation.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-dump.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
@@ -68,16 +71,19 @@ struct CheckedModule
     const DeclBinding* moduleBinding = nullptr;
 
     /// Parse a module with one source unit for each text of `texts`, and then collect
-    /// and validate its declarations.
+    /// and validate its declarations. The module imports the modules whose bindings
+    /// `importedModules` holds.
     ///
-    explicit CheckedModule(ConstArrayView<UnownedStringSlice> texts)
+    explicit CheckedModule(
+        ConstArrayView<UnownedStringSlice> texts,
+        ConstArrayView<const DeclBinding*> importedModules = ConstArrayView<const DeclBinding*>())
         : parsed(texts)
     {
         for (const ParsedSourceUnit& sourceUnit : parsed.sourceUnits)
             trees.add(&sourceUnit.tree);
         const ConstArrayView<const SyntaxTree*> treeView =
             makeConstArrayView(trees.getBuffer(), trees.getCount());
-        moduleBinding = collectDeclarations(treeView, parsed.arena);
+        moduleBinding = collectDeclarations(treeView, importedModules, parsed.arena);
         validateDeclarations(treeView, moduleBinding, &parsed.sink);
     }
 
@@ -167,6 +173,92 @@ bool doesDiagnosticOutputHold(const char* text, const char* message)
     return module.parsed.sink.outputBuffer.getUnownedSlice().indexOf(UnownedStringSlice(message)) >=
            0;
 }
+
+/// Get the scope that the path `path` names in the module of `moduleBinding`.
+///
+/// `path` holds the names of declarations, with a `/` between two names. The first name
+/// is the name of a member of the module, and each further name is the name of a
+/// declaration in the member scope of the declaration before it. The result is the
+/// innermost scope of the last declaration: its member scope when it has one, and its
+/// parameter scope otherwise. An empty path names the member scope of the module.
+///
+const Scope* findScope(const DeclBinding* moduleBinding, UnownedStringSlice path)
+{
+    const Scope* scope = moduleBinding->content->memberScope;
+    while (path.getLength() != 0)
+    {
+        // The next name runs to the next `/`, or to the end of the path.
+        //
+        const Index slash = path.indexOf('/');
+        const UnownedStringSlice name = slash < 0 ? path : path.head(slash);
+        path = slash < 0 ? UnownedStringSlice() : path.tail(slash + 1);
+
+        const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(*scope, name);
+        SLANG_RELEASE_ASSERT(bindings.getCount() != 0);
+        const DeclContent* content = getLeafContent(bindings[0]);
+        scope = content->memberScope ? content->memberScope : content->parameterScope;
+        SLANG_RELEASE_ASSERT(scope);
+    }
+    return scope;
+}
+
+/// Render the result of the lookup of `name` from the scope `startingScope`.
+///
+/// The rendering is the name of the kind of the result, and then each item after a
+/// space. An item is written as the name of the class of its leaf content, a colon, the
+/// name of its binding, and its lookup paths between square brackets, with a `|` between
+/// two paths. A path is written as one letter for each step: `P` for a step to a parent,
+/// and `I` and the index of the imported scope for a step to an imported scope.
+///
+String renderLookup(const Scope* startingScope, UnownedStringSlice name)
+{
+    static const char* const kKindNames[] = {"NotFound", "OneItem", "OverloadSet", "Ambiguous"};
+    const LookupResult result = lookUpName(startingScope, name);
+    StringBuilder builder;
+    builder << kKindNames[Index(result.kind)];
+    for (const LookupItem& item : result.items)
+    {
+        const DeclContentClass contentClass = getLeafContent(item.binding)->contentClass;
+        builder << " " << getDeclContentClassInfo(contentClass).name << ":" << item.binding->name;
+        builder << "[";
+        for (Index pathIndex = 0; pathIndex < item.paths.getCount(); pathIndex++)
+        {
+            if (pathIndex != 0)
+                builder << "|";
+            for (const LookupStep& step : item.paths[pathIndex].steps)
+            {
+                if (step.kind == LookupStep::Kind::Parent)
+                    builder << "P";
+                else
+                    builder << "I" << step.importedScopeIndex;
+            }
+        }
+        builder << "]";
+    }
+    return builder.produceString();
+}
+
+/// Check that the lookup of `name`, from the scope that `path` names in the module
+/// whose one source unit has the text `text`, renders as `expected`. `findScope`
+/// describes `path`, and `renderLookup` the rendering. `file` and `line` give the place
+/// of the check in the source of the test.
+///
+void checkLookup(
+    const char* text,
+    const char* path,
+    const char* name,
+    const char* expected,
+    const char* file,
+    int line)
+{
+    const UnownedStringSlice texts[] = {UnownedStringSlice(text)};
+    const CheckedModule module(makeConstArrayView(texts));
+    const Scope* scope = findScope(module.moduleBinding, UnownedStringSlice(path));
+    checkEqual(renderLookup(scope, UnownedStringSlice(name)), expected, name, file, line);
+}
+
+#define SLANG_CHECK_LOOKUP(text, path, name, expected) \
+    checkLookup(text, path, name, expected, __FILE__, __LINE__)
 
 } // namespace
 
@@ -418,7 +510,7 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         "  let x: Int; func f() {} static func g() {} init() {}"
         "  property p: Int { get; set; } subscript(i: Int) -> Int { get; }"
         "  struct N {} enum E { case a; } typealias A = Int;"
-        "  static @Global var g: Int; @Compile let c = 1; static @Link let l: Int;"
+        "  static @Global var v: Int; @Compile let c = 1; static @Link let l: Int;"
         "}",
         "");
     SLANG_CHECK_RENDERING(
@@ -682,4 +774,141 @@ SLANG_UNIT_TEST(validationChecksFormOfOtherDeclarations, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S {}", "31419");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S : I, J {}", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension<T> V<T> { func f() {} }", "31419");
+}
+
+// The test `validationRejectsRedeclarations` checks that a declaration cannot take a name
+// that an earlier declaration of its scope has, unless every declaration with that name
+// is overloadable.
+//
+SLANG_UNIT_TEST(validationRejectsRedeclarations, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} struct S {}", "30200");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} func S() {}", "30200");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S {} struct S {} struct S {}",
+        "30200 30200");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int, a: Int) {}", "30200");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T, T> {}", "30200");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { a, a }", "30200");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { let x: Int; let x: Int; }",
+        "30200");
+
+    // Functions share a name, and a name of an inner scope takes nothing from an outer
+    // one.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} func f(a: Int) {}", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { struct S {} }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct T<T> { let T: Int; }", "");
+
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct S {} struct S {}",
+        "declaration of 'S' conflicts with existing declaration"));
+}
+
+//
+// # Lookup
+//
+
+// The test `lookupWalksScopesOutward` checks that a lookup finds a declaration of the
+// starting scope and of each scope around it, with the steps that lead there.
+//
+SLANG_UNIT_TEST(lookupWalksScopesOutward, NoRenderApi)
+{
+    const char* text = "struct S { let x: Int; func f(a: Int) {} }"
+                       "struct V<T> { func g<U>(b: U) {} }"
+                       "func h() {}";
+    SLANG_CHECK_LOOKUP(text, "", "S", "OneItem Struct:S[]");
+    SLANG_CHECK_LOOKUP(text, "", "x", "NotFound");
+    SLANG_CHECK_LOOKUP(text, "S", "x", "OneItem Field:x[]");
+    SLANG_CHECK_LOOKUP(text, "S/f", "a", "OneItem Param:a[]");
+    SLANG_CHECK_LOOKUP(text, "S/f", "x", "OneItem Field:x[P]");
+    SLANG_CHECK_LOOKUP(text, "S/f", "h", "OneItem Func:h[PP]");
+    SLANG_CHECK_LOOKUP(text, "S/f", "nothing", "NotFound");
+
+    // The scope of the generic parameters of a declaration lies between the scopes of
+    // the declaration and the scope that holds it.
+    //
+    SLANG_CHECK_LOOKUP(text, "V/g", "b", "OneItem Param:b[]");
+    SLANG_CHECK_LOOKUP(text, "V/g", "U", "OneItem GenericTypeParam:U[P]");
+    SLANG_CHECK_LOOKUP(text, "V/g", "g", "OneItem Func:g[PP]");
+    SLANG_CHECK_LOOKUP(text, "V/g", "T", "OneItem GenericTypeParam:T[PPP]");
+    SLANG_CHECK_LOOKUP(text, "V/g", "V", "OneItem Struct:V[PPPP]");
+}
+
+// The test `lookupAppliesShadowing` checks which items of a lookup shadow which: a
+// declaration that is not overloadable shadows what lies farther out, and an
+// overloadable one shadows nothing.
+//
+SLANG_UNIT_TEST(lookupAppliesShadowing, NoRenderApi)
+{
+    SLANG_CHECK_LOOKUP(
+        "struct x {} struct S { let x: Int; func f(x: Int) {} }",
+        "S/f",
+        "x",
+        "OneItem Param:x[]");
+    SLANG_CHECK_LOOKUP(
+        "func f() {} struct S { func f(a: Int) {} func f(b: Float) {} func g() {} }",
+        "S/g",
+        "f",
+        "OverloadSet Func:f[P] Func:f[P] Func:f[PP]");
+    SLANG_CHECK_LOOKUP(
+        "func f() {} struct S { let f: Int; func g() {} }",
+        "S/g",
+        "f",
+        "OneItem Field:f[P]");
+
+    // A function of an inner scope does not shadow a declaration of an outer scope
+    // that is not overloadable, and that declaration does not shadow the function, so
+    // the name is ambiguous.
+    //
+    SLANG_CHECK_LOOKUP(
+        "struct f {} struct S { func f() {} func g() {} }",
+        "S/g",
+        "f",
+        "Ambiguous Func:f[P] Struct:f[PP]");
+
+    // Two declarations of one scope that are not both overloadable shadow nothing of
+    // each other.
+    //
+    SLANG_CHECK_LOOKUP("struct S {} struct S {}", "", "S", "Ambiguous Struct:S[] Struct:S[]");
+}
+
+// The test `lookupReachesImportedModules` checks that a lookup finds a declaration of a
+// module that the module imports, one step away from the member scope of the module,
+// and that a declaration of the module shadows it.
+//
+SLANG_UNIT_TEST(lookupReachesImportedModules, NoRenderApi)
+{
+    const UnownedStringSlice textsOfFirstImport[] = {
+        UnownedStringSlice::fromLiteral("struct A {} struct B {} func f() {} struct D {}"),
+    };
+    const UnownedStringSlice textsOfSecondImport[] = {
+        UnownedStringSlice::fromLiteral("struct C {} struct D {} func f(a: Int) {}"),
+    };
+    const UnownedStringSlice texts[] = {
+        UnownedStringSlice::fromLiteral("struct B {} func f(x: Float) {} func g() {}"),
+    };
+    const CheckedModule firstImport(makeConstArrayView(textsOfFirstImport));
+    const CheckedModule secondImport(makeConstArrayView(textsOfSecondImport));
+    const DeclBinding* importedModules[] = {firstImport.moduleBinding, secondImport.moduleBinding};
+    const CheckedModule module(makeConstArrayView(texts), makeConstArrayView(importedModules));
+    SLANG_CHECK(module.findProblem().getLength() == 0);
+
+    const Scope* scope = findScope(module.moduleBinding, UnownedStringSlice("g"));
+    auto check = [&](const char* name, const char* expected) {
+        checkEqual(
+            renderLookup(scope, UnownedStringSlice(name)),
+            expected,
+            name,
+            __FILE__,
+            __LINE__);
+    };
+    check("A", "OneItem Struct:A[PI0]");
+    check("C", "OneItem Struct:C[PI1]");
+    check("B", "OneItem Struct:B[P]");
+    check("D", "Ambiguous Struct:D[PI0] Struct:D[PI1]");
+    check("f", "OverloadSet Func:f[P] Func:f[PI0] Func:f[PI1]");
 }

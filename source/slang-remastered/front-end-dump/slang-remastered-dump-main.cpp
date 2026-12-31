@@ -308,7 +308,10 @@ static bool checkDeclarationsOfFile(const String& filePath)
     MemoryArena arena(kSyntaxTreeArenaBlockSize);
     const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     const SyntaxTree* tree = &parsedSourceUnit.tree;
-    const DeclBinding* moduleBinding = collectDeclarations(makeConstArrayView(&tree, 1), arena);
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        arena);
     validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
 
     StringBuilder problem;
@@ -428,7 +431,10 @@ static int dumpDeclarationsOfFile(const String& path)
     MemoryArena arena(kSyntaxTreeArenaBlockSize);
     const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     const SyntaxTree* tree = &parsedSourceUnit.tree;
-    const DeclBinding* moduleBinding = collectDeclarations(makeConstArrayView(&tree, 1), arena);
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        arena);
     validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
 
     DeclDumpOptions options;

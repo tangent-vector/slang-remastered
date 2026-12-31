@@ -20,8 +20,11 @@ The description of the declarations uses the following terms:
 - The _leaf content_ of a binding is the content of the binding, or the content that it wraps when the content of the binding is a generic content.
 - A _scope_ is the list of the bindings of the declarations that stand in one region of a module.
   A scope has a _parent_, which is the scope around it, and only the scope that holds the members of a module has none.
+  That scope _imports_ the member scope of each module that the module imports.
 - The _owner_ of a scope is the content that holds the scope.
   A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content and for the parameters of a function or of another declaration that takes parameters, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
+- A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
+  Functions, constructors and subscripts are overloadable.
 - A _rate_ is what the name after the `@` of a rate modifier stands for, as in `@Global`.
   The rate of a variable says when its value is known, or to which unit of execution its storage belongs.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
@@ -83,7 +86,7 @@ A declaration that lacks its name has a binding with an empty name.
 ## The Schema of the Content Classes
 
 `slang-remastered-decl-defs.lua` is the schema of the declarations.
-It lists the content classes, says which scopes a content of each class holds, gives each concrete class a description for diagnostics, and holds the table of rates above.
+It lists the content classes, says which scopes a content of each class holds and whether a declaration of the class is overloadable, gives each concrete class a description for diagnostics, and holds the table of rates above.
 [Text templates](../front-end.md#generated-code) generate the enumeration `DeclContentClass` and the tables behind `getDeclContentClassInfo` and `findRateInfo` from it.
 
 A change that adds a content class adds a definition to the schema, and then teaches the collection to create a content of the class.
@@ -104,7 +107,8 @@ The declarations of every module have the following properties, whatever source 
   A content holds a parameter scope and a member scope exactly when the schema gives its class one.
 - **Scopes.**
   The owner of a scope is the content that holds it.
-  Only the member scope of the module has no parent.
+  Only the member scope of the module has no parent, and only that scope imports a scope.
+  A scope holds its named bindings a second time, in the order of their names, for the lookup of a name.
 
 `verifyDeclarations`, which `slang-remastered-decl-verifier.h` declares, checks these properties.
 

@@ -23,6 +23,8 @@ namespace SlangRemastered
 /// - A modifier of a class that the declaration may not carry where it stands
 /// - A modifier that an earlier modifier of the same declaration excludes
 /// - A declaration that lacks a modifier that it must carry where it stands
+/// - A declaration whose name an earlier declaration of its scope has taken, unless
+///   every declaration of the scope with that name is overloadable
 /// - A variable declaration whose keyword and rate modifier state no category
 /// - A rate modifier, on a parameter of an entry point, whose rate is not one that such
 ///   a parameter can have

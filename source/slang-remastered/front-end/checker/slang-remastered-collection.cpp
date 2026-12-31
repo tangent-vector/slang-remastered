@@ -53,7 +53,9 @@ public:
     /// Collect the declarations of the module whose source units have the syntax trees
     /// `trees`, and return the binding of the module.
     ///
-    const DeclBinding* collectModule(ConstArrayView<const SyntaxTree*> trees);
+    const DeclBinding* collectModule(
+        ConstArrayView<const SyntaxTree*> trees,
+        ConstArrayView<const DeclBinding*> importedModules);
 
 private:
     //
@@ -145,6 +147,26 @@ const Scope* DeclarationCollector::finishScope(ScopeBuilder& builder)
             m_arena.allocateAndCopyArray(builder.bindings.getBuffer(), size_t(bindingCount)),
             bindingCount);
     }
+
+    // A lookup finds the bindings with one name by a binary search, so the scope also
+    // holds its named bindings in the order of their names. The sort is stable, which
+    // keeps the bindings with one name in the order of their declarations.
+    //
+    List<const DeclBinding*> namedBindings;
+    for (const DeclBinding* binding : builder.bindings)
+    {
+        if (binding->name.getLength() != 0)
+            namedBindings.add(binding);
+    }
+    namedBindings.stableSort([](const DeclBinding* first, const DeclBinding* second)
+                             { return compare(first->name, second->name) < 0; });
+    const Index namedBindingCount = namedBindings.getCount();
+    if (namedBindingCount != 0)
+    {
+        builder.scope->bindingsByName = makeConstArrayView(
+            m_arena.allocateAndCopyArray(namedBindings.getBuffer(), size_t(namedBindingCount)),
+            namedBindingCount);
+    }
     return builder.scope;
 }
 
@@ -173,7 +195,9 @@ const Scope* DeclarationCollector::getScopeAroundContent(const DeclContent* leaf
 // ## Bindings and Contents
 //
 
-const DeclBinding* DeclarationCollector::collectModule(ConstArrayView<const SyntaxTree*> trees)
+const DeclBinding* DeclarationCollector::collectModule(
+    ConstArrayView<const SyntaxTree*> trees,
+    ConstArrayView<const DeclBinding*> importedModules)
 {
     SLANG_ASSERT(trees.getCount() > 0);
 
@@ -197,6 +221,24 @@ const DeclBinding* DeclarationCollector::collectModule(ConstArrayView<const Synt
         SLANG_ASSERT(tree && tree->root);
         m_tree = tree;
         collectDeclarations(tree->root->declarations, memberScope);
+    }
+
+    // A name that the module does not declare can be a name of a module that it
+    // imports, so the member scope of the module imports the member scope of each of
+    // those modules.
+    //
+    List<const Scope*> importedScopes;
+    for (const DeclBinding* importedModule : importedModules)
+    {
+        SLANG_ASSERT(importedModule->content->contentClass == DeclContentClass::Module);
+        importedScopes.add(importedModule->content->memberScope);
+    }
+    const Index importedScopeCount = importedScopes.getCount();
+    if (importedScopeCount != 0)
+    {
+        memberScope.scope->importedScopes = makeConstArrayView(
+            m_arena.allocateAndCopyArray(importedScopes.getBuffer(), size_t(importedScopeCount)),
+            importedScopeCount);
     }
     content->memberScope = finishScope(memberScope);
     return binding;
@@ -732,10 +774,13 @@ VariableCategory getVariableCategory(const SyntaxTree& tree, const CSTDeclaratio
     return category;
 }
 
-const DeclBinding* collectDeclarations(ConstArrayView<const SyntaxTree*> trees, MemoryArena& arena)
+const DeclBinding* collectDeclarations(
+    ConstArrayView<const SyntaxTree*> trees,
+    ConstArrayView<const DeclBinding*> importedModules,
+    MemoryArena& arena)
 {
     DeclarationCollector collector(arena);
-    return collector.collectModule(trees);
+    return collector.collectModule(trees, importedModules);
 }
 
 } // namespace SlangRemastered

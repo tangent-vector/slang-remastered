@@ -79,6 +79,11 @@ struct DeclContentClassInfo
     /// Does a content of the class hold a member scope?
     ///
     bool hasMemberScope;
+
+    /// Can several declarations of the class share a name in one scope, as functions
+    /// can?
+    ///
+    bool isOverloadable;
 };
 
 /// Get what the schema states about the content class `contentClass`.
@@ -156,7 +161,24 @@ struct Scope
     /// the source units of the module.
     ///
     ConstArrayView<const DeclBinding*> bindings;
+
+    /// The bindings of the scope that have a name, in the order of their names.
+    /// Bindings with one name are in the order of `bindings`.
+    ///
+    ConstArrayView<const DeclBinding*> bindingsByName;
+
+    /// The member scopes of the modules that the scope imports. Only the member scope
+    /// of a module imports a scope.
+    ///
+    ConstArrayView<const Scope*> importedScopes;
 };
+
+/// Get the bindings of `scope` that have the name `name`, in the order of their
+/// declarations.
+///
+ConstArrayView<const DeclBinding*> findBindingsWithName(
+    const Scope& scope,
+    UnownedStringSlice name);
 
 /// A binding: the identity of one declaration, with its name and where it came from.
 ///
@@ -230,5 +252,12 @@ struct DeclContent
 /// `binding` must not be null.
 ///
 const DeclContent* getLeafContent(const DeclBinding* binding);
+
+/// Can the declaration of `binding` share its name with other declarations of its
+/// scope, as the class of its leaf content says?
+///
+/// `binding` must not be null.
+///
+bool isOverloadable(const DeclBinding* binding);
 
 } // namespace SlangRemastered

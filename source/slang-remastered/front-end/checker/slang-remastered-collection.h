@@ -55,11 +55,17 @@ VariableCategory getVariableCategory(const SyntaxTree& tree, const CSTDeclaratio
 /// The collection judges no declaration: it creates a binding for a declaration that
 /// stands where the language does not allow it, and reports no diagnostic.
 ///
+/// `importedModules` holds the binding of each module that the module imports, and the
+/// member scope of the module imports the member scope of each of them.
+///
 /// `trees` must hold at least one tree, and each tree must have a root. The function
 /// allocates the scopes, bindings and contents from `arena`, and they refer to the nodes
-/// and to the tokens of `trees`, so the result is valid only while `arena`, the trees,
-/// and their token lists exist.
+/// and to the tokens of `trees` and to the imported modules, so the result is valid only
+/// while `arena`, the trees, their token lists, and the imported modules exist.
 ///
-const DeclBinding* collectDeclarations(ConstArrayView<const SyntaxTree*> trees, MemoryArena& arena);
+const DeclBinding* collectDeclarations(
+    ConstArrayView<const SyntaxTree*> trees,
+    ConstArrayView<const DeclBinding*> importedModules,
+    MemoryArena& arena);
 
 } // namespace SlangRemastered

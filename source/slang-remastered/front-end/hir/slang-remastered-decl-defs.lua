@@ -28,6 +28,8 @@
 --   a declaration body, or of a module, has one.
 -- - `hasParameterScope` and `hasMemberScope` say which scopes a content of the class
 --   holds.
+-- - `isOverloadable` says whether several declarations of the class can share a name in
+--   one scope, as functions can.
 -- - `containedClassCount` is the number of classes that the class contains, without the
 --   class itself.
 --
@@ -57,7 +59,7 @@
 --
 -- A definition of a concrete class can have `scopes`, which lists the scopes that a
 -- content of the class holds: `"parameter"`, `"member"`, or both. It can also have
--- `descriptionAsContainer`.
+-- `descriptionAsContainer`, and `isOverloadable`.
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
@@ -81,11 +83,11 @@ local definitions = {
     { class = "TypeAlias", description = "type alias" },
     { class = "EnumCase", description = "enum case" },
 
-    { class = "Func", description = "function", scopes = { "parameter" } },
+    { class = "Func", description = "function", scopes = { "parameter" }, isOverloadable = true },
     { class = "EntryPoint", description = "entry point", scopes = { "parameter" } },
-    { class = "Constructor", description = "constructor", scopes = { "parameter" } },
+    { class = "Constructor", description = "constructor", scopes = { "parameter" }, isOverloadable = true },
     { class = "Property", description = "property", scopes = { "member" } },
-    { class = "Subscript", description = "subscript", scopes = { "parameter", "member" } },
+    { class = "Subscript", description = "subscript", scopes = { "parameter", "member" }, isOverloadable = true },
     { class = "Accessor",
         { class = "GetAccessor", description = "'get' accessor", scopes = { "parameter" } },
         { class = "SetAccessor", description = "'set' accessor", scopes = { "parameter" } },
@@ -161,6 +163,7 @@ local function addClass(definition, parent)
         descriptionAsContainer = definition.descriptionAsContainer,
         hasParameterScope = false,
         hasMemberScope = false,
+        isOverloadable = definition.isOverloadable == true,
     }
     assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
         "a definition of the declaration schema has the name " .. tostring(class.name) ..

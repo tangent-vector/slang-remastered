@@ -26,7 +26,10 @@ namespace SlangRemastered
 ///   holds a parameter scope and a member scope exactly when the schema gives its class
 ///   one.
 /// - **Scopes.** The owner of a scope is the content that holds it, and each binding of
-///   a scope names that scope. Only the member scope of the module has no parent.
+///   a scope names that scope. Only the member scope of the module has no parent, and
+///   only that scope imports a scope. The list by name of a scope holds as many
+///   bindings as the scope has named bindings, each of them a named binding of the
+///   scope, in the order of their names.
 ///
 /// Returns `true` when the declarations have every property. Otherwise the function
 /// appends a description of the first property that it found broken to `outProblem`,
