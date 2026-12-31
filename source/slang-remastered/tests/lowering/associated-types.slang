@@ -103,8 +103,8 @@ struct Slot<C : Container>
     var content : C.Element;
 }
 
-// At a struct as the type argument, the associated type is the type that the struct
-// has for it, so code outside the generic uses that type itself.
+// When the type argument is a struct, the associated type is the type with which the
+// struct satisfies it, so code outside the generic uses that type itself.
 
 func firstOfCounter(counter : Counter) -> Int
 {

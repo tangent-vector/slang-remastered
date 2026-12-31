@@ -255,19 +255,21 @@ struct DeclBinding
 
     /// The node of the syntax tree that the declaration came from.
     ///
-    /// Four kinds of binding came from a node that is not the node of a declaration
+    /// Six kinds of binding came from a node that is not the node of a declaration
     /// of their own:
     ///
     /// - The binding of a module came from the module declaration of the first
     ///   source unit that has one, and from the root of the first source unit when no
     ///   source unit has one.
-    /// - The binding of a conformance, and of a conformance requirement, came from
-    ///   the term of its base.
+    /// - The binding of a conformance came from the term of the base that states it.
+    /// - The binding of a conformance requirement came from the term of the base
+    ///   that states it.
     /// - The binding of the witness parameter of a constraint came from the clause in
     ///   which a type parameter states the constraint.
-    /// - The bindings of the conforming type and of the self witness of an interface
-    ///   came from the body of the `interface` declaration, because the source text
-    ///   writes neither.
+    /// - The binding of the conforming type of an interface came from the body of the
+    ///   `interface` declaration, because the source text does not write it.
+    /// - The binding of the self witness parameter of an interface came from that
+    ///   body as well.
     ///
     const CSTNode* syntaxNode = nullptr;
 
@@ -301,8 +303,8 @@ struct DeclContent
 
     /// The parameter scope of the content, which holds the generic parameters of a
     /// generic content, the parameters of a callable or of a subscript, and the
-    /// conforming type of an interface. It is null when the class of the content has
-    /// no parameter scope.
+    /// conforming type and the self witness parameter of an interface. It is null
+    /// when the class of the content has no parameter scope.
     ///
     const Scope* parameterScope = nullptr;
 
@@ -328,8 +330,8 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 ///
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent);
 
-/// Get the binding of the self witness of the interface with the leaf content
-/// `interfaceContent`: the witness parameter that takes the witness that the
+/// Get the binding of the self witness parameter of the interface with the leaf
+/// content `interfaceContent`: the witness parameter that takes the witness that the
 /// conforming type conforms to the interface, through which the declarations of the
 /// interface name its requirements.
 ///
@@ -347,10 +349,19 @@ const DeclBinding* getSelfWitnessParamOfInterface(const DeclContent* interfaceCo
 ///
 ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent* genericContent);
 
+/// Is the declaration of `binding` the self witness parameter of an interface?
+///
+/// A witness parameter is either the self witness parameter of an interface, or the
+/// witness parameter of a constraint, which is a generic parameter of the declaration
+/// whose type parameter states the constraint.
+///
+bool isSelfWitnessParam(const DeclBinding* binding);
+
 /// Get the binding of the generic type parameter that states, after its name, the
 /// constraint that the witness parameter of `witnessParam` stands for.
 ///
-/// `witnessParam` must be the binding of a witness parameter.
+/// `witnessParam` must be the binding of the witness parameter of a constraint, and
+/// not of a self witness parameter.
 ///
 const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam);
 
@@ -369,17 +380,26 @@ const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam);
 ///
 const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement);
 
+/// Get the bindings of the conformance requirements that the bases of the associated
+/// type of `associatedType` state, in the order of the bases.
+///
+/// `associatedType` must be the binding of an associated type.
+///
+ConstArrayView<const DeclBinding*> getConformanceRequirementsOfAssociatedType(
+    const DeclBinding* associatedType);
+
 /// Get the bindings of the requirements of the interface with the leaf content
 /// `interfaceContent`, in the order of their declarations. Each member of an interface
 /// is a requirement, and so is each conformance requirement of an associated type of
-/// the interface, which stands after its associated type.
+/// the interface. The conformance requirements of an associated type stand right
+/// after the associated type, in the order of its bases.
 ///
 /// `interfaceContent` must be a content of the class `Interface`.
 ///
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent);
 
 /// Is the declaration of `binding` a requirement of an interface: a member of an
-/// interface?
+/// interface, or a conformance requirement of an associated type of one?
 ///
 bool isRequirementOfInterface(const DeclBinding* binding);
 

@@ -111,27 +111,39 @@ private:
         return verifyContent(content->innerContent, binding);
     }
 
-    /// Verify that each conformance requirement of the interface of `content` stands
-    /// after an associated type, which is how `getAssociatedTypeOfConformanceRequirement`
-    /// finds the associated type that states it. `verifyScope` must have accepted the
-    /// member scope of `content`.
+    /// Verify, when `content` is the content of an interface, that the conformance
+    /// requirements of each associated type of the interface stand right after the
+    /// associated type: that the binding before a conformance requirement is an
+    /// associated type or another conformance requirement.
+    /// `getAssociatedTypeOfConformanceRequirement` and
+    /// `getConformanceRequirementsOfAssociatedType` rely on that position.
+    /// `verifyScope` must have accepted the member scope of `content`.
     ///
     bool verifyConformanceRequirementsOfInterface(const DeclContent* content)
     {
         if (content->contentClass != DeclContentClass::Interface)
             return true;
-        bool hasAssociatedType = false;
+        bool canConformanceRequirementFollow = false;
         for (const DeclBinding* requirement : content->memberScope->bindings)
         {
-            const DeclContentClass requirementClass = requirement->content->contentClass;
-            if (requirementClass == DeclContentClass::AssociatedType)
-                hasAssociatedType = true;
-            if (requirementClass != DeclContentClass::ConformanceRequirement)
-                continue;
-            if (!hasAssociatedType)
-                return fail(
-                    requirement,
-                    "a conformance requirement stands after no associated type");
+            switch (requirement->content->contentClass)
+            {
+            case DeclContentClass::AssociatedType:
+                canConformanceRequirementFollow = true;
+                break;
+
+            case DeclContentClass::ConformanceRequirement:
+                if (!canConformanceRequirementFollow)
+                    return fail(
+                        requirement,
+                        "a conformance requirement stands right after neither an associated "
+                        "type nor another conformance requirement");
+                break;
+
+            default:
+                canConformanceRequirementFollow = false;
+                break;
+            }
         }
         return true;
     }
@@ -161,7 +173,8 @@ private:
             if (parameters[1]->content->contentClass != DeclContentClass::WitnessParam)
                 return fail(
                     content->binding,
-                    "the parameter scope of an interface does not end with a self witness");
+                    "the parameter scope of an interface does not end with a self witness "
+                    "parameter");
             return true;
         }
         if (content->contentClass != DeclContentClass::Generic)

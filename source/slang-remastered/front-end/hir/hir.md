@@ -29,7 +29,7 @@ The description of the declarations uses the following terms:
   That scope _imports_ the scope that holds the members of each module that the module imports.
 - The _owner_ of a scope is the content that holds the scope.
   The scope of a [local variable](#bodies) is the one scope that no content holds, and its owner is the content of the callable whose body declares the variable.
-  A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content, for the parameters of a function or of another declaration that takes parameters, and for the conforming type and the self witness of an interface, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
+  A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content, for the parameters of a function or of another declaration that takes parameters, and for the conforming type and the self witness parameter of an interface, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
 - A _callable_ is a declaration with a body that a call runs: a function, an entry point, or a constructor.
   A subscript has parameters as well, and its accessors hold its code, so it is no callable.
 - A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
@@ -37,20 +37,27 @@ The description of the declarations uses the following terms:
 - The _conforming type_ of an interface is the parameter of the interface that stands for a type that conforms to it.
   The declarations of the interface describe that type, and the text of the interface does not name it.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
-- A _requirement_ of an interface is a member of the interface: something that a type provides in order to conform to the interface.
+- A _requirement_ of an interface is something that a type provides in order to conform to the interface.
+  Each member that the interface declares is a requirement, and a type _satisfies_ a requirement with what it provides for it.
+- An _associated type_ is a requirement that a conforming type name a type, as `associatedtype Element;` is for an interface of containers.
+  A type satisfies it with a type.
 - A _conformance requirement_ is the requirement that a base of an associated type states: that the type which satisfies the associated type conforms to the interface of the base.
+  It is a requirement of the interface that no member declares.
 - A _witness_ of a [proposition](#values) is a value that shows that the proposition holds.
   A witness that a type conforms to an interface says what the type provides for each requirement of the interface.
 - A _witness parameter_ is a parameter that takes a witness, and that no clause declares as a parameter.
-  Two kinds of declaration have one:
-  - The constraint that a generic type parameter states after its name, as in `T : I`, has a witness parameter: a use of the declaration of `T` gives it a witness that the argument for `T` conforms to `I`.
-  - An interface has a witness parameter that is called its _self witness_, which takes a witness that the conforming type conforms to the interface.
-    What a requirement is depends on the type that conforms, so the declarations of the interface reach its requirements through the self witness.
+  There are two kinds:
+  - A generic declaration has a witness parameter for each constraint that one of its type parameters states after its name, as in `T : I`.
+    A reference to the generic declaration at generic arguments gives that parameter a witness that the argument for `T` conforms to `I`.
+  - An interface has a witness parameter that is called its _self witness parameter_, which takes a witness that the conforming type conforms to the interface.
+    A reference to that parameter is the _self witness_ of the interface.
+    What a requirement is depends on the type that conforms to the interface, so the declarations of the interface reach its requirements through the self witness.
 - An _abstract witness_ is a witness that names no conformance of a struct: a path to a witness parameter, or a conformance requirement through an abstract witness.
-  What a requirement is through an abstract witness is not known before a use gives the witness parameter at its root a conformance.
+  The _root_ of an abstract witness is the path to a witness parameter that the witness is, or that such references lead back to.
+  What a requirement is through an abstract witness is not known before a use gives the witness parameter of the root a conformance.
 - A _generic parameter_ is a parameter of a generic declaration, and is of one of two kinds:
-  - A _declared parameter_ is a generic parameter that the generic parameters clause declares: a type parameter, a value parameter or a pack parameter.
-  - The witness parameter of a constraint is a generic parameter as well.
+  - A _declared parameter_, which the generic parameters clause declares: a type parameter, a value parameter or a pack parameter
+  - The witness parameter of a constraint
 - A _rate_ says when the value of a variable is known, or to which unit of execution its storage belongs.
   The source text states a rate with a modifier that names it after an `@`, as in `@Global`.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
@@ -103,16 +110,17 @@ Whether a field may stand there is a question of placement, which [the validatio
 
 ### Interfaces, conformances and constraints
 
-The conforming type of an interface and its self witness are parameters of the interface that the source text does not write, and the content of the interface holds each as a declaration.
-The parameter scope of a content of the class `Interface` holds two bindings: one whose content has the class `ConformingTypeParam`, and then one whose content has the class `WitnessParam`, for the self witness.
+The conforming type of an interface and its self witness parameter are parameters of the interface that the source text does not write, and the content of the interface holds each as a declaration.
+The parameter scope of a content of the class `Interface` holds two bindings: one whose content has the class `ConformingTypeParam`, and then one whose content has the class `WitnessParam`, for the self witness parameter.
 Neither binding has a name, so no lookup finds one, and each names the body of the `interface` declaration as the node that it came from.
 A reference to the first binding is a type, and stands for the conforming type wherever a declaration of the interface speaks of it.
-A reference to the second is a witness that the conforming type conforms to the interface, through which a declaration of the interface names a requirement: the name `A` of an associated type, in the type of a function of the interface, is the `DynamicMemberRef` of `A` through the self witness.
+A reference to the second is the self witness, a witness that the conforming type conforms to the interface, through which a declaration of the interface names a requirement: the name `A` of an associated type, in the type of a function of the interface, is the `DynamicMemberRef` of `A` through the self witness.
 
-Each base of an associated type of an interface is a conformance requirement, and has a binding of its own, whose content has the class `ConformanceRequirement`.
-For `interface I { associatedtype A : J, K; func m(); }`, the member scope of `I` holds the binding of `A`, the bindings of two conformance requirements, in the order of the bases, and then the binding of `m`.
-The binding of a conformance requirement has no name, and it names the term of its base as the node that it came from.
-`getAssociatedTypeOfConformanceRequirement` gives the associated type whose base states a conformance requirement.
+Each base of an associated type of an interface states a conformance requirement, which has a binding of its own, whose content has the class `ConformanceRequirement`.
+The conformance requirements of an associated type stand right after the associated type in the member scope of the interface, in the order of its bases.
+For `interface I { associatedtype A : J, K; func m(); }`, the member scope of `I` holds the binding of `A`, the bindings of two conformance requirements, and then the binding of `m`.
+The binding of a conformance requirement has no name, and it names the term of the base that states it as the node that it came from.
+`getAssociatedTypeOfConformanceRequirement` gives the associated type whose base states a conformance requirement, and `getConformanceRequirementsOfAssociatedType` gives the conformance requirements that the bases of an associated type state.
 An associated type outside an interface has no conformance requirement, and a `where` clause of an associated type states none yet.
 
 Each base of the bases clause of a `struct` declaration is a conformance, and has a binding of its own, whose content has the class `Conformance`.
@@ -193,13 +201,16 @@ A path has four forms:
 - A `DirectDeclRef` names a declaration by itself, as the path to a module or to a declaration directly in a module does.
 - A `StaticMemberRef` names a declaration that is nested in another through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
 - A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
-- A `DynamicMemberRef` names a requirement of an interface as a type that conforms to the interface provides it, through a witness that the type conforms: in `func f<T : I>(a: T) { a.m(); }`, the callee of the call is the `DynamicMemberRef` of `m` whose operand is the `DirectDeclRef` of the witness parameter.
+- A `DynamicMemberRef` names a requirement of an interface as a type that conforms to the interface provides it, through a witness that the type conforms to the interface: in `func f<T : I>(a: T) { a.m(); }`, the callee of the call is the `DynamicMemberRef` of `m` whose operand is the `DirectDeclRef` of the witness parameter.
   The reference is _dynamic_ in that the member that it stands for depends on the witness, whereas a `StaticMemberRef` names one declaration.
   Its witness is an abstract witness: a requirement through a conformance of a struct is what the struct provides for it, which a fact of `Satisfaction` states, and no `DynamicMemberRef` stands for it.
   The `DynamicMemberRef` of an associated type is a type: `T.A` in `func f<T : I>(a: T.A)` is the associated type `A` of `I` through the witness parameter of `T`.
   The `DynamicMemberRef` of a conformance requirement is an abstract witness in turn: for `interface I { associatedtype A : J; }`, the conformance requirement through the witness parameter of `T : I` is the witness that `T.A` conforms to `J`, through which a term reaches the requirements of `J`.
   `isAbstractWitness` says whether a value is an abstract witness.
-  `appendValue` writes a `DynamicMemberRef` as the source text names the requirement: after the name of the type parameter for the witness parameter of a constraint, as the name of the requirement alone for the self witness of an interface, and after the associated type of the conformance requirement for a conformance requirement through a witness, as in `T.A.m`.
+  `appendValue` writes a `DynamicMemberRef` as the source text names the requirement, after the conforming type of the proposition of its witness:
+  - `T.m`, through the witness parameter of the constraint of the type parameter `T`
+  - `m`, through the self witness of an interface, whose conforming type the source text does not name
+  - `T.A.m`, through the conformance requirement of a base of the associated type `T.A`
 
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
@@ -221,12 +232,13 @@ It replaces three kinds of reference:
 
 - The conforming type of the proposition takes the place of the conforming type of the interface.
 - The generic arguments of the path to the interface take the place of its generic parameters.
-- The witness takes the place of the self witness of the interface.
+- The witness takes the place of each reference to the self witness parameter of the interface.
 
-Either substitution can give the witness parameter at the root of a `DynamicMemberRef` a conformance of a struct, and the reference then becomes what the struct provides for the requirement: for `func f<T : I>(a: T.A)` and `struct S : I { typealias A = Int; }`, the type `T.A` is `Int` at the path `f<S>`.
+Either substitution can give the witness parameter of the root of the witness of a `DynamicMemberRef` a conformance of a struct, and the reference then becomes what the struct provides for the requirement: for `func f<T : I>(a: T.A)` and `struct S : I { typealias A = Int; }`, the type `T.A` is `Int` at the path `f<S>`.
 A fact of `Satisfaction` states what a struct provides, and a table of values reads no facts, so the caller of a substitution passes a _requirement reducer_ (`RequirementReducer`), which says what a requirement is through a conformance.
 A reference through a chain of conformance requirements asks the reducer once for each step: for `T.A.B`, the substitution asks first for the witness that satisfies the conformance requirement of `A`, and then for `B` through that witness.
 A step for which the reducer gives the error value makes the whole reference the error value.
+A reference to a generic declaration holds no generic argument with an error, so a substitution that gives an argument an error makes that whole reference the error value as well, and with it a member of the reference and a conformance proposition about it.
 
 `KindOfPropositions` is the classifier of a proposition, and a proposition is the classifier of each of its witnesses.
 The one class of propositions at present is `ConformanceProposition`: the proposition that a type conforms to an interface holds the path to the interface, with the generic arguments of a generic interface, and the type.
@@ -378,19 +390,19 @@ The description of facts uses the following terms:
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
 There are five analyses at present:
 
-| Analysis            | Declaration                                                                           | Fact                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Signature`         | A variable of any category, a parameter, a variable without a category, or a property | The type that the declaration states, or the type of its initial value when it states no type                                                                                                                                                                                                                           |
-|                     | A function, an entry point, or a constructor                                          | A function type                                                                                                                                                                                                                                                                                                         |
-|                     | A type alias                                                                          | The type that the alias names                                                                                                                                                                                                                                                                                           |
-|                     | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                                                                                                                                                                                                  |
-|                     | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                                                                                                                                                                                                 |
-|                     | A witness parameter                                                                   | The proposition that a witness for the parameter proves, or the error value when the checker has reported its constraint                                                                                                                                                                                                |
-|                     | A conformance requirement                                                             | The proposition that its base states about its associated type, or the error value when the checker has reported the base                                                                                                                                                                                               |
-| `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                               |
-| `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                             |
-| `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                  |
-| `Satisfaction`      | A conformance, and a requirement of the interface that it names                       | What the conforming type provides for the requirement: the path to the function that satisfies a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement. The error value when the type provides nothing for it, or when the checker cannot judge whether it does |
+| Analysis            | Declaration                                                                           | Fact                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Signature`         | A variable of any category, a parameter, a variable without a category, or a property | The type that the declaration states, or the type of its initial value when it states no type                                                                                                                                                                                                                                                 |
+|                     | A function, an entry point, or a constructor                                          | A function type                                                                                                                                                                                                                                                                                                                               |
+|                     | A type alias                                                                          | The type that the alias names                                                                                                                                                                                                                                                                                                                 |
+|                     | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                                                                                                                                                                                                                        |
+|                     | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                                                                                                                                                                                                                       |
+|                     | A witness parameter                                                                   | The proposition that a witness for the parameter proves, or the error value when the checker has reported its constraint                                                                                                                                                                                                                      |
+|                     | A conformance requirement                                                             | The proposition that its base states about its associated type, or the error value when the checker has reported the base                                                                                                                                                                                                                     |
+| `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                                                     |
+| `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                                                   |
+| `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                                        |
+| `Satisfaction`      | A conformance, and a requirement of the interface that it names                       | What the conforming type provides for the requirement: the path to the function that satisfies a requirement that is a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement. The error value when the type provides nothing for it, or when the checker cannot judge whether it does |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
@@ -413,7 +425,15 @@ For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
 `Satisfaction` is the one analysis with several facts about a declaration: one for each requirement of the interface in the proposition of a conformance, and none for a conformance whose fact of `ConformanceTarget` is the error value.
 `appendKeysOfFacts` gives the keys of the facts of an analysis about a declaration.
 It reads the keys of `Satisfaction` from the fact of `ConformanceTarget` about the conformance, and gives none while the tables do not hold that fact.
-A fact of `Satisfaction` that is the error value does not say that the checker reported the requirement or the conformance: the diagnostic can be about a member of the type that has the name of the requirement, about an earlier requirement with that name, or about the declaration of the requirement itself, as [the description of the analysis](../checker/checker.md#the-analysis-satisfaction) says.
+A fact of `Satisfaction` that is the error value does not say that the checker reported the requirement or the conformance.
+As [the description of the analysis](../checker/checker.md#the-analysis-satisfaction) says, the diagnostic can be about any of the following:
+
+- A member of the type that has the name of the requirement
+- An earlier requirement with that name
+- The declaration of the requirement itself
+- An associated type that the type of a function requirement or the base of a conformance requirement names, and that the type does not satisfy
+- The member that satisfies the associated type of a conformance requirement
+- An earlier base of the associated type of a conformance requirement
 
 Once the checker has checked a module, the tables hold a complete entry for each fact of each analysis about each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.
@@ -447,10 +467,10 @@ The declarations of every module have the following properties, whatever source 
   Only the member scope of the module has no parent, and only that scope imports a scope.
   A scope holds its named bindings a second time, in the order of their names, for the lookup of a name.
 - **Parameter scopes.**
-  The parameter scope of an interface holds two bindings: its conforming type, and then its self witness.
+  The parameter scope of an interface holds two bindings: its conforming type, and then its self witness parameter.
   In the parameter scope of a generic content, the witness parameters stand after the declared parameters, and the node of each witness parameter is the type ascription clause of exactly one type parameter of the scope.
 - **Conformance requirements.**
-  Each conformance requirement of an interface stands after an associated type of the interface.
+  The conformance requirements of an associated type of an interface stand right after the associated type: the binding before a conformance requirement is an associated type or another conformance requirement.
 
 `verifyDeclarations`, which `slang-remastered-decl-verifier.h` declares, checks these properties.
 

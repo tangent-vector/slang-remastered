@@ -32,7 +32,9 @@
 // *candidate*. For a value `a` whose type is a generic type parameter, the callee term
 // `a.m` names the functions with the name `m` that the interface of the constraint of
 // the type parameter requires, each as a reference through the witness parameter of
-// the constraint.
+// the constraint. For a value whose type is an associated type through a witness, it
+// names the functions that the interface of a base of the associated type requires,
+// each as a reference through the conformance requirement of that base.
 //
 // - A candidate is *applicable* when each argument that the call states can be passed
 //   to a parameter of the candidate, and the call can leave out the argument of every
@@ -687,7 +689,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     //
     if (doesLookupResultHoldRequirement(result))
     {
-        reportRequirementNamedInsideInterface(context, range);
+        reportRequirementNamedInExpressionInsideInterface(context, range);
         return makeErrorTerm(term);
     }
 
@@ -1281,45 +1283,13 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (doesTypeHaveError(typeOrModule))
         return makeErrorTerm(term);
 
-    // A generic type parameter and an associated type have no members of their own.
-    // Each has the requirements of the interfaces that it conforms to, and a term
-    // reaches them through the witness that it conforms, which then stands in the
-    // place of the container in the reference to a member. A diagnostic has reported
-    // a witness whose proposition is the error value.
+    // A diagnostic has reported a name that finds no member.
     //
-    const MembersThroughWitness membersThroughWitness =
-        findMembersThroughWitnesses(context, typeOrModule, name);
-    if (membersThroughWitness.kind == MembersThroughWitness::Kind::BlockedByError)
-        return makeErrorTerm(term);
-    if (membersThroughWitness.kind == MembersThroughWitness::Kind::Ambiguous)
-    {
-        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
-        return makeErrorTerm(term);
-    }
-    const Value* container = typeOrModule;
-    ConstArrayView<const DeclBinding*> members;
-    const Value* witness = membersThroughWitness.witness;
-    if (witness)
-    {
-        members = membersThroughWitness.members;
-        container = witness;
-    }
-    else if (const Scope* memberScope = getMemberScopeOfContainer(typeOrModule))
-    {
-        members = findBindingsWithName(*memberScope, name);
-    }
+    const MembersWithName membersWithName = findMembersWithName(context, typeOrModule, name, range);
+    const ConstArrayView<const DeclBinding*> members = membersWithName.members;
+    const Value* container = membersWithName.container;
     if (members.getCount() == 0)
-    {
-        StringBuilder containerText;
-        appendValue(containerText, typeOrModule);
-        diagnose(
-            context,
-            Diagnostics::NoMemberOfNameInType{
-                .name = name,
-                .type = containerText.produceString(),
-                .expr = range});
         return makeErrorTerm(term);
-    }
 
     // Several members with one name are the candidates of a call when each of them is
     // overloadable, and leave the name ambiguous otherwise, as they do for a name that
@@ -1343,7 +1313,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     // Of the requirements that a term reaches through a witness, we handle those
     // that the checker judges.
     //
-    if (witness && !doesCheckerJudgeEveryRequirement(members))
+    if (membersWithName.witness && !doesCheckerJudgeEveryRequirement(members))
     {
         reportRequirementThatCheckerDoesNotJudge(context, range);
         return makeErrorTerm(term);

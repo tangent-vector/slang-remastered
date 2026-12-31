@@ -121,8 +121,8 @@ interface Solid : Shape
     func volume() -> Int;
 }
 
-// A requirement that is no function without generic parameters is reported, and so is
-// the body of a function of an interface. The interface is lowered without either.
+// A requirement that the checker does not judge, such as a generic function, is reported,
+// and so is the body of a function of an interface. The interface is lowered without either.
 
 interface Labeled
 {

@@ -376,7 +376,7 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
 SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
 {
     ParsedModule parsed(UnownedStringSlice::fromLiteral(
-        "interface I {} interface J<T> {} struct S {} struct Box<T> {}"));
+        "interface I {} interface J<T> {} struct S : I {} struct Box<T> : J<S> {}"));
     const SyntaxTree* tree = &parsed.getTree();
     const DeclBinding* moduleBinding = collectDeclarations(
         makeConstArrayView(&tree, 1),
@@ -430,9 +430,9 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     // interface, and the generic arguments of the interface in the place of its
     // generic parameters. The generic parameter `T` of `Box` in the conforming type
     // `Box<T>` stays as it is, although the generic parameter of `J` has the same
-    // name. The values of these checks mention no self witness, so the witness that a
-    // check passes takes the place of nothing, and the self witness of the interface
-    // serves as one.
+    // name. Each check passes the conformance of the struct as the witness of the
+    // proposition. The values of these checks mention no self witness parameter, so
+    // that witness takes the place of nothing.
     //
     const DeclBinding* bindingOfI = findBindingsWithName(*moduleScope, UnownedStringSlice("I"))[0];
     const DeclBinding* bindingOfJ = findBindingsWithName(*moduleScope, UnownedStringSlice("J"))[0];
@@ -442,10 +442,13 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
         values.getDirectDeclRef(getConformingTypeParamOfInterface(getLeafContent(bindingOfJ)));
     const Value* paramOfJ =
         values.getDirectDeclRef(bindingOfJ->content->parameterScope->bindings[0]);
-    const Value* selfWitnessOfI =
-        values.getDirectDeclRef(getSelfWitnessParamOfInterface(getLeafContent(bindingOfI)));
     const Value* selfWitnessOfJ =
         values.getDirectDeclRef(getSelfWitnessParamOfInterface(getLeafContent(bindingOfJ)));
+    const DeclBinding* bindingOfS = findBindingsWithName(*moduleScope, UnownedStringSlice("S"))[0];
+    const Value* conformanceOfS =
+        values.getStaticMemberRef(refToS, getLeafContent(bindingOfS)->memberScope->bindings[0]);
+    const Value* conformanceOfBox =
+        values.getStaticMemberRef(boxOfT, getLeafContent(boxBinding)->memberScope->bindings[0]);
     FuncTypeParamDesc params[2];
     params[0].type = conformingTypeOfJ;
     params[1].type = paramOfJ;
@@ -454,7 +457,7 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     const Value* jOfS = values.getSpecializedValue(refToJ, makeConstArrayView(&refToS, 1));
     const Value* boxConformsToJOfS = values.getConformanceProposition(jOfS, boxOfT);
     SLANG_CHECK_VALUE(
-        values.substituteArgumentsOfWitness(funcType, selfWitnessOfJ, boxConformsToJOfS, reducer),
+        values.substituteArgumentsOfWitness(funcType, conformanceOfBox, boxConformsToJOfS, reducer),
         "(Box<T>, S) -> S");
 
     // A proposition of an interface without generic parameters has the conforming
@@ -463,19 +466,19 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     //
     const Value* conformingTypeOfIForS = values.substituteArgumentsOfWitness(
         conformingTypeOfI,
-        selfWitnessOfI,
+        conformanceOfS,
         sConformsToI,
         reducer);
     SLANG_CHECK(conformingTypeOfIForS == refToS);
     const Value* conformingTypeOfJForS = values.substituteArgumentsOfWitness(
         conformingTypeOfJ,
-        selfWitnessOfI,
+        conformanceOfS,
         sConformsToI,
         reducer);
     SLANG_CHECK(conformingTypeOfJForS == conformingTypeOfJ);
 
-    // The self witness of a generic interface is no generic parameter of the
-    // interface, so the generic arguments of a path to the interface leave a
+    // The self witness parameter of a generic interface is no generic parameter of
+    // the interface, so the generic arguments of a path to the interface leave a
     // reference to it as it is.
     //
     SLANG_CHECK(values.substituteArgumentsOfPath(selfWitnessOfJ, jOfS, reducer) == selfWitnessOfJ);
@@ -487,7 +490,7 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
 // rendering of a reference to a generic declaration at its generic arguments leaves
 // out the argument of a witness parameter, what a substitution makes of a reference
 // through a witness parameter that gets a witness, and the reference to a requirement
-// through a conformance requirement of a witness.
+// through a conformance requirement through a witness.
 //
 SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
 {
@@ -605,7 +608,7 @@ SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
     SLANG_CHECK(reducer.latestConformance == conformance);
     SLANG_CHECK(reducer.latestRequirement == requirementA);
 
-    // A base of an associated type is a conformance requirement of the interface,
+    // A base of an associated type states a conformance requirement of the interface,
     // which stands after the associated type. A path to a witness parameter is an
     // abstract witness, and so is the reference to a conformance requirement through
     // an abstract witness. A conformance of a struct is not, and neither is the
@@ -631,8 +634,8 @@ SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
     SLANG_CHECK(!isAbstractWitness(conformance));
     SLANG_CHECK(!isAbstractWitness(values.getDynamicMemberRef(witnessOfU, requirementB)));
 
-    // The reference to a requirement through a conformance requirement of a witness
-    // is rendered after the associated type of the conformance requirement.
+    // The reference to a requirement through a conformance requirement through a
+    // witness is rendered after the associated type of the conformance requirement.
     //
     const Value* aThroughWitnessOfB = values.getDynamicMemberRef(witnessOfB, requirementA);
     SLANG_CHECK_VALUE(aThroughWitnessOfB, "U.B.A");

@@ -210,6 +210,36 @@ static void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBin
         builder << " '" << binding->name << "'";
 }
 
+/// Append to `builder` a phrase that names what satisfies the requirement of
+/// `requirement`, without the conformance that it satisfies the requirement for, as in
+/// `what satisfies associated type 'A'`.
+///
+static void appendDescriptionOfSatisfier(StringBuilder& builder, const DeclBinding* requirement)
+{
+    builder << "what satisfies ";
+    if (requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
+    {
+        builder << "a base of ";
+        appendDescriptionOfDeclaration(
+            builder,
+            getAssociatedTypeOfConformanceRequirement(requirement));
+        return;
+    }
+    appendDescriptionOfDeclaration(builder, requirement);
+}
+
+void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduction)
+{
+    // A reduction is about a conformance at generic arguments, so the phrase names
+    // the conforming type with those arguments, where the phrase for the fact of
+    // `Satisfaction` names the struct that states the conformance.
+    //
+    appendDescriptionOfSatisfier(builder, reduction.requirement);
+    builder << " for a conformance of '";
+    appendValue(builder, getBaseOfPath(reduction.conformance));
+    builder << "'";
+}
+
 void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 {
     const DeclContentClass contentClass = getLeafContent(key.binding)->contentClass;
@@ -217,9 +247,9 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         key.analysis == Analysis::Signature && contentClass == DeclContentClass::TypeAlias;
 
     // The phrase for the fact of `Signature` follows what the schema says that the
-    // analysis computes: the proposition of a witness parameter, the type that a type
-    // alias names, the element type of a subscript, the signature of a callable, and
-    // the type of any other declaration.
+    // analysis computes: the proposition of a witness parameter or of a conformance
+    // requirement, the type that a type alias names, the element type of a subscript,
+    // the signature of a callable, and the type of any other declaration.
     //
     switch (key.analysis)
     {
@@ -227,16 +257,16 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         // A witness parameter has no name, so the phrase for the fact about one names
         // the declaration that gives rise to it. The witness parameter of a
         // constraint is named by the type parameter that states the constraint: "the
-        // constraint of generic type parameter 'T'". The self witness of an interface
-        // is named by the interface: "the conformance of a type to interface 'I'".
+        // constraint of generic type parameter 'T'". The self witness parameter of an
+        // interface is named by the interface: "the conformance of a type to interface
+        // 'I'".
         //
         if (contentClass == DeclContentClass::WitnessParam)
         {
-            const DeclContent* owner = key.binding->scope->owner;
-            if (owner->contentClass == DeclContentClass::Interface)
+            if (isSelfWitnessParam(key.binding))
             {
                 builder << "the conformance of a type to ";
-                appendDescriptionOfDeclaration(builder, owner->binding);
+                appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
                 return;
             }
             builder << "the constraint of ";
@@ -261,7 +291,8 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         // Among the declarations that have a fact of `Signature`, a callable is one
         // with a parameter scope. A subscript has a parameter scope as well, which is
         // why the test for a subscript comes first. An interface has one too, for its
-        // conforming type, and has no fact of `Signature`.
+        // conforming type and its self witness parameter, and has no fact of
+        // `Signature`.
         //
         if (isTypeOfTypeAlias)
             builder << "the type that ";
@@ -292,27 +323,16 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << " states";
         return;
 
-    // A cycle can hold the fact of `Satisfaction` about an associated type: the type
-    // alias that satisfies the associated type can name a type that is that
-    // associated type through the conformance itself. It can hold the fact about a
-    // conformance requirement of that associated type in the same way. A conformance
-    // requirement has no name, so the phrase for the fact about one names the
-    // associated type whose base states it: "what satisfies a base of associated type
-    // 'A' for a conformance of struct 'S'".
+    // A cycle can hold the fact of `Satisfaction` about an associated type. The type
+    // alias that satisfies the associated type can name the associated type itself,
+    // as the conformance that is being checked gives it, and the fact then asks for
+    // itself. A cycle can hold the fact about a conformance requirement of that
+    // associated type in the same way. A conformance requirement has no name, so the
+    // phrase for the fact about one names the associated type whose base states it:
+    // "what satisfies a base of associated type 'A' for a conformance of struct 'S'".
     //
     case Analysis::Satisfaction:
-        builder << "what satisfies ";
-        if (key.requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
-        {
-            builder << "a base of ";
-            appendDescriptionOfDeclaration(
-                builder,
-                getAssociatedTypeOfConformanceRequirement(key.requirement));
-        }
-        else
-        {
-            appendDescriptionOfDeclaration(builder, key.requirement);
-        }
+        appendDescriptionOfSatisfier(builder, key.requirement);
         builder << " for a conformance of ";
         appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
         return;

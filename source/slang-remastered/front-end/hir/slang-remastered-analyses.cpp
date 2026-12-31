@@ -259,15 +259,15 @@ private:
 
     /// Verify `proposition`, a fact that is a conformance proposition or the error
     /// value: the fact of `ConformanceTarget` about a conformance, or the fact of
-    /// `Signature` about a witness parameter.
+    /// `Signature` about a witness parameter or about a conformance requirement.
     ///
     bool verifyConformanceProposition(const AnalysisKey& key, const Value* proposition)
     {
         if (!proposition)
             return fail(key, "is no value");
 
-        // The error value stands for the proposition of a conformance or of a
-        // constraint that the checker has reported.
+        // The error value stands for a proposition whose base or constraint the
+        // checker has reported.
         //
         if (isValueOfClass(proposition, ValueClass::ErrorValue))
             return true;
@@ -284,17 +284,27 @@ private:
         if (!satisfier)
             return fail(key, "is no value");
 
-        // The fact is the error value when no member satisfies the requirement, or
-        // when the checker cannot judge whether one does.
+        // The fact is the error value when the type provides nothing for the
+        // requirement, or when the checker cannot judge whether it does.
         //
         if (isValueOfClass(satisfier, ValueClass::ErrorValue))
             return true;
+
+        // What satisfies a conformance requirement is a witness.
+        //
+        const DeclContentClass requirementClass = getLeafContent(key.requirement)->contentClass;
+        if (requirementClass == DeclContentClass::ConformanceRequirement)
+        {
+            if (!isWitness(satisfier))
+                return fail(key, "is no witness");
+            return true;
+        }
 
         // What satisfies an associated type is a type, which a type alias of the
         // struct can name, so it need not be a reference to a declaration. A
         // proposition has the level of a type, and is no type.
         //
-        if (getLeafContent(key.requirement)->contentClass == DeclContentClass::AssociatedType)
+        if (requirementClass == DeclContentClass::AssociatedType)
         {
             if (!isValueOfLevel(satisfier, 1))
                 return fail(key, "is not a type");
@@ -302,6 +312,9 @@ private:
                 return fail(key, "is a proposition, and not a type");
             return true;
         }
+
+        // What satisfies any other requirement is a member of the type.
+        //
         if (!isValueOfClass(satisfier, ValueClass::Path))
             return fail(key, "is no reference to a declaration");
         return true;

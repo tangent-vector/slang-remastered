@@ -5,8 +5,8 @@
 // # The Analysis `Signature`
 //
 // This file implements the analysis that computes the type of what a declaration
-// declares, and the proposition of a witness parameter. What the fact is depends on
-// the kind of the declaration:
+// declares, the proposition of a witness parameter, and the proposition of a
+// conformance requirement. What the fact is depends on the kind of the declaration:
 //
 // - For a variable, it is the type that the declaration writes after its name, or the
 //   type of its initial value when the declaration writes none.
@@ -19,10 +19,15 @@
 // - For an enum case, it is the type of the `enum` declaration that holds the case.
 // - For a subscript, it is the type of the elements, which the declaration writes as
 //   its result type.
-// - For a witness parameter, it is no type: it is the proposition that the constraint
-//   of the parameter states, which `slang-remastered-conformances.cpp` computes.
+// - For a witness parameter, it is no type: it is the proposition that a witness for
+//   the parameter proves, which `slang-remastered-conformances.cpp` computes. The
+//   constraint of a type parameter states the proposition of its witness parameter,
+//   and no term states the proposition of the self witness parameter of an
+//   interface.
+// - For a conformance requirement, it is no type either: it is the proposition that
+//   the base of its associated type states, which that file computes as well.
 //
-// In each case the analysis checks the type terms of the declaration, and the names in
+// The analysis checks the type terms that the declaration states, and the names in
 // those terms are looked up from the scope around the declaration, so that a generic
 // parameter of the declaration is found and a parameter of a function is not.
 //

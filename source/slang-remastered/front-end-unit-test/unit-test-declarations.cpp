@@ -332,7 +332,10 @@ SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
 //
 // - The member scope of a struct, of an interface, of an enum and of an extension
 // - The conformances that the bases of a struct give its member scope
-// - The parameter scope that holds the conforming type of an interface
+// - The conformance requirements that the bases of an associated type give the member
+//   scope of an interface
+// - The parameter scope that holds the conforming type and the self witness parameter
+//   of an interface
 // - The two forms of the body of an enum declaration
 // - That a type alias has no scope
 //
@@ -353,7 +356,7 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "(Struct name:S members:[(Conformance) (Conformance) (Field name:x)])");
 
     // The parameter scope of an interface holds its conforming type and then its
-    // self witness, neither of which has a name, and nothing else.
+    // self witness parameter, neither of which has a name, and nothing else.
     //
     SLANG_CHECK_RENDERING(
         renderMembers,
@@ -361,9 +364,10 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
         "members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
 
-    // Each base of an associated type of an interface is a conformance requirement,
-    // a member of the interface without a name that stands after the associated type
-    // and after the conformance requirements of the bases before it.
+    // Each base of an associated type of an interface states a conformance
+    // requirement. Its binding has no name, and stands in the member scope of the
+    // interface after the associated type and after the conformance requirements of
+    // the bases before it.
     //
     SLANG_CHECK_RENDERING(
         renderMembers,
@@ -371,6 +375,7 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
         "members:[(AssociatedType name:A) (ConformanceRequirement) (ConformanceRequirement) "
         "(AssociatedType name:B) (Func name:f)])");
+
     SLANG_CHECK_RENDERING(
         renderMembers,
         "enum E { a, b = 2 }",

@@ -47,7 +47,10 @@
 // interface of each of its bases as its members in the same way, and a term reaches
 // them through the conformance requirement of the base. `getReferenceToMember` builds
 // the reference to a requirement through such a witness, and `getTypeOfReference`
-// gives its type at the arguments that the proposition of the witness states.
+// gives its type at the arguments that the proposition of the witness states. A name
+// inside an interface that finds a requirement of the interface reaches it through
+// the self witness of the interface, and `evaluateNameWithoutGenericArguments`
+// builds that reference.
 //
 
 namespace SlangRemastered
@@ -415,16 +418,32 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     // name of an associated type does in the type of a function of the interface.
     // What the name denotes depends on the type that conforms to the interface, so
     // the reference goes through the self witness of the interface, which stands for
-    // the witness that the conforming type conforms. We build that reference for a
-    // name that finds one requirement that the checker judges.
+    // the witness that the conforming type conforms to the interface. We build that
+    // reference for a name that finds one requirement that the checker judges.
     //
     if (doesLookupResultHoldRequirement(result))
     {
+        // Only a call, with its arguments, can choose among several requirements
+        // with one name, and we do not check a call of a requirement inside its
+        // interface yet.
+        //
         const DeclBinding* requirement = result.items[0].binding;
-        const bool doesNameFindOneRequirement = result.kind == LookupResultKind::OneItem;
-        if (!doesNameFindOneRequirement || !doesCheckerJudgeRequirement(requirement))
+        if (result.kind != LookupResultKind::OneItem)
         {
-            reportRequirementNamedInsideInterface(context, range);
+            diagnoseNotSupportedYet(
+                context,
+                "a name inside an interface that several members of the interface have",
+                range);
+            return m_values.getErrorValue();
+        }
+        if (!doesCheckerJudgeRequirement(requirement))
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a use, inside an interface, of a member of the interface that is neither a "
+                "function without generic parameters nor an associated type without a `where` "
+                "clause",
+                range);
             return m_values.getErrorValue();
         }
         const DeclBinding* selfWitnessParam =
@@ -491,49 +510,17 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    // A generic type parameter and an associated type have no members of their own.
-    // Each has the requirements of the interfaces that it conforms to, and a term
-    // reaches them through the witness that it conforms, which then stands in the
-    // place of the container in the reference to a member. A diagnostic has reported
-    // a witness whose proposition is the error value.
-    //
-    // The other members that a name can find are the declarations in the member scope
-    // of a module or of a type, and no other type has a member.
+    // A diagnostic has reported a name that finds no member.
     //
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    const MembersThroughWitness membersThroughWitness =
-        findMembersThroughWitnesses(context, base, name);
-    if (membersThroughWitness.kind == MembersThroughWitness::Kind::BlockedByError)
-        return m_values.getErrorValue();
-    if (membersThroughWitness.kind == MembersThroughWitness::Kind::Ambiguous)
-    {
-        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
-        return m_values.getErrorValue();
-    }
-    const Value* container = base;
-    ConstArrayView<const DeclBinding*> members;
-    const Value* witness = membersThroughWitness.witness;
-    if (witness)
-    {
-        members = membersThroughWitness.members;
-        container = witness;
-    }
-    else if (const Scope* memberScope = getMemberScopeOfContainer(base))
-    {
-        members = findBindingsWithName(*memberScope, name);
-    }
+    const MembersWithName membersWithName = findMembersWithName(context, base, name, range);
+    const ConstArrayView<const DeclBinding*> members = membersWithName.members;
     if (members.getCount() == 0)
-    {
-        StringBuilder baseText;
-        appendValue(baseText, base);
-        diagnose(
-            context,
-            Diagnostics::NoMemberOfNameInType{
-                .name = name,
-                .type = baseText.produceString(),
-                .expr = range});
         return m_values.getErrorValue();
-    }
+
+    // Only a call, with its arguments, can choose among several members with one
+    // name, and a term that is evaluated here is not the callee of a call.
+    //
     if (members.getCount() > 1)
     {
         diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
@@ -552,13 +539,73 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
     // Of the requirements that a term reaches through a witness, we handle those
     // that the checker judges.
     //
-    if (witness && !doesCheckerJudgeRequirement(members[0]))
+    if (membersWithName.witness && !doesCheckerJudgeRequirement(members[0]))
     {
         reportRequirementThatCheckerDoesNotJudge(context, range);
         return m_values.getErrorValue();
     }
 
-    return getReferenceToMember(context, container, members[0]);
+    return getReferenceToMember(context, membersWithName.container, members[0]);
+}
+
+MembersWithName Checker::findMembersWithName(
+    const CheckContext& context,
+    const Value* typeOrModule,
+    UnownedStringSlice name,
+    SourceRange range)
+{
+    // A generic type parameter and an associated type have no members of their own.
+    // Each has the requirements of the interfaces that it conforms to, and a term
+    // reaches them through the witness of that conformance, which then stands in the
+    // place of the container in the reference to a member.
+    //
+    MembersWithName result;
+    const MembersThroughWitness membersThroughWitness =
+        findMembersThroughWitnesses(context, typeOrModule, name);
+    switch (membersThroughWitness.kind)
+    {
+    // A diagnostic has reported the witness that could give the member.
+    //
+    case MembersThroughWitness::Kind::BlockedByError:
+        return result;
+
+    case MembersThroughWitness::Kind::RequiredThroughTwoWitnesses:
+        diagnoseNotSupportedYet(
+            context,
+            "a member name that two of the interfaces that a type conforms to each require",
+            range);
+        return result;
+
+    case MembersThroughWitness::Kind::Found:
+        result.witness = membersThroughWitness.witness;
+        result.container = membersThroughWitness.witness;
+        result.members = membersThroughWitness.members;
+        return result;
+
+    case MembersThroughWitness::Kind::None:
+        break;
+    }
+
+    // The other members that a name can find are the declarations in the member scope
+    // of a module or of a type, and no other type has a member.
+    //
+    if (const Scope* memberScope = getMemberScopeOfContainer(typeOrModule))
+    {
+        result.container = typeOrModule;
+        result.members = findBindingsWithName(*memberScope, name);
+    }
+    if (result.members.getCount() == 0)
+    {
+        StringBuilder textOfTypeOrModule;
+        appendValue(textOfTypeOrModule, typeOrModule);
+        diagnose(
+            context,
+            Diagnostics::NoMemberOfNameInType{
+                .name = name,
+                .type = textOfTypeOrModule.produceString(),
+                .expr = range});
+    }
+    return result;
 }
 
 const Value* Checker::specializeStaticValue(
@@ -840,10 +887,20 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
 
     // A requirement is stated in terms of the parameters of its interface, and a
     // reference through a witness has the type of the requirement at the arguments
-    // of the proposition that the witness proves. The checker builds such a
-    // reference only for a requirement that it found in the scope that
-    // `getScopeOfRequirementsOfWitness` gives, and that function gives no scope for a
-    // witness whose proposition is the error value.
+    // of the proposition that the witness proves. That proposition is never the
+    // error value, by how such a reference comes about:
+    //
+    // - A term reaches a requirement through a witness whose scope of requirements
+    //   `getScopeOfRequirementsOfWitness` gives, and that function gives no scope
+    //   for a witness whose proposition is the error value.
+    // - A name inside an interface reaches a requirement through the self witness of
+    //   the interface, whose proposition is never the error value.
+    // - The reference to a conformance requirement through a witness is built for an
+    //   associated type through that same witness, and a type of that form comes
+    //   about in one of the two ways above.
+    // - A substitution replaces the witness of a reference by a witness that
+    //   `findWitness` found for a proposition, which is then the proposition of that
+    //   witness.
     //
     if (reference->valueClass == ValueClass::DynamicMemberRef)
     {

@@ -189,7 +189,7 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent)
 {
     // The parameter scope of the content of an interface holds two bindings: the
-    // conforming type, and then the self witness. The generic parameters of a generic
+    // conforming type, and then the self witness parameter. The generic parameters of a generic
     // interface are in the parameter scope of the generic content around it.
     //
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
@@ -228,13 +228,24 @@ ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent*
     return parameters.head(declaredCount);
 }
 
+bool isSelfWitnessParam(const DeclBinding* binding)
+{
+    // The witness parameter of a constraint stands in the parameter scope of a
+    // generic content, and the self witness parameter in that of an interface.
+    //
+    if (binding->content->contentClass != DeclContentClass::WitnessParam)
+        return false;
+    return binding->scope->owner->contentClass == DeclContentClass::Interface;
+}
+
 const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
 {
-    // The node of a witness parameter is the clause that states the constraint, and
-    // the node of the type parameter that states it holds that clause.
+    // The node of the witness parameter of a constraint is the clause that states
+    // the constraint, and the node of the type parameter that states it holds that
+    // clause.
     //
     SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
-    SLANG_ASSERT(witnessParam->scope->owner->contentClass == DeclContentClass::Generic);
+    SLANG_ASSERT(!isSelfWitnessParam(witnessParam));
     for (const DeclBinding* parameter : witnessParam->scope->bindings)
     {
         auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
@@ -268,9 +279,9 @@ const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam)
 
 const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement)
 {
-    // Collection adds the conformance requirements of an associated type right after
-    // the associated type, so the associated type is the last binding of its class
-    // before the requirement.
+    // The conformance requirements of an associated type stand right after the
+    // associated type, in the order of its bases, so the associated type is the last
+    // binding of its class before the requirement.
     //
     SLANG_ASSERT(requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
     const DeclBinding* associatedType = nullptr;
@@ -285,6 +296,28 @@ const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* 
     return associatedType;
 }
 
+ConstArrayView<const DeclBinding*> getConformanceRequirementsOfAssociatedType(
+    const DeclBinding* associatedType)
+{
+    // The conformance requirements of an associated type stand right after the
+    // associated type, in the order of its bases, so they are the bindings of their
+    // class that follow the associated type without another binding in between.
+    //
+    SLANG_ASSERT(associatedType->content->contentClass == DeclContentClass::AssociatedType);
+    const ConstArrayView<const DeclBinding*> bindings = associatedType->scope->bindings;
+    const Index indexOfAssociatedType = bindings.indexOf(associatedType);
+    SLANG_ASSERT(indexOfAssociatedType != -1);
+    const Index beginIndex = indexOfAssociatedType + 1;
+    Index endIndex = beginIndex;
+    for (; endIndex < bindings.getCount(); endIndex++)
+    {
+        const DeclContentClass contentClass = bindings[endIndex]->content->contentClass;
+        if (contentClass != DeclContentClass::ConformanceRequirement)
+            break;
+    }
+    return makeConstArrayView(bindings.getBuffer() + beginIndex, endIndex - beginIndex);
+}
+
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent)
 {
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
@@ -294,7 +327,8 @@ ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent*
 bool isRequirementOfInterface(const DeclBinding* binding)
 {
     // The binding of a module lies in no scope. An interface also owns the scope of
-    // its conforming type, which is no requirement.
+    // its conforming type and of its self witness parameter, which are no
+    // requirements.
     //
     const Scope* scope = binding->scope;
     if (!scope)
@@ -353,13 +387,18 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     if (binding->nameToken != kNoToken)
         return getRangeOfToken(tree, binding->nameToken);
 
-    // Five kinds of binding have a node that is not of a class of declarations:
+    // Seven kinds of binding have a node that is not of a class of declarations:
     //
     // - A generic parameter
-    // - A witness parameter, whose node is the clause that states its constraint
+    // - The witness parameter of a constraint, whose node is the clause that states
+    //   the constraint
     // - A module without a `module` declaration, whose node is its first source unit
-    // - A conformance, whose node is the term of a base
+    // - A conformance, whose node is the term of a base of a struct
+    // - A conformance requirement, whose node is the term of a base of an associated
+    //   type
     // - The conforming type of an interface, whose node is the body of the interface
+    // - The self witness parameter of an interface, whose node is the body of the
+    //   interface as well
     //
     // None of these nodes has modifiers before its first token.
     //

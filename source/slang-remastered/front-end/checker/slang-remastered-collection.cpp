@@ -12,13 +12,16 @@
 // declarations that the node holds: its generic parameters, its parameters, its members
 // and its accessors. Each of those groups goes into a scope of the content.
 //
-// The walk also creates three kinds of binding for a node that is no declaration,
+// The walk also creates five kinds of binding for a node that is no declaration,
 // because a reference has to be able to name what each stands for:
 //
 // - A conformance, for the term of each base of a struct
-// - A witness parameter, for the clause in which a generic type parameter states a
-//   constraint
+// - A conformance requirement, for the term of each base of an associated type of an
+//   interface
+// - The witness parameter of a constraint, for the clause in which a generic type
+//   parameter states the constraint
 // - The conforming type of an interface, for the body of the interface
+// - The self witness parameter of an interface, for the body of the interface as well
 //
 // Nothing changes a scope, a binding or a content after the collection, but the three
 // refer to one another in cycles: a binding names its scope and its content, a content
@@ -303,7 +306,8 @@ void DeclarationCollector::setOriginOfModule(
 
 /// Add to `scope` the binding of the declaration that came from `syntaxNode`, and
 /// return the leaf content of the binding. `syntaxNode` is a declaration node, or the
-/// node that a conformance, a witness parameter or a conforming type came from.
+/// node that a conformance, a conformance requirement, a witness parameter or a
+/// conforming type came from.
 ///
 /// `nameToken` is the token that gives the declaration its name, or `kNoToken`.
 /// `contentClass` is the class of the leaf content. When `genericParameters` is not
@@ -667,8 +671,9 @@ void DeclarationCollector::collectDeclarationInto(
     }
 }
 
-/// Add to `scope` a binding for each base of the associated type `declaration`, whose
-/// own binding `scope` already holds.
+/// Add to `scope`, when it is the member scope of an interface, the binding of a
+/// conformance requirement for each base of the associated type `declaration`, whose
+/// own binding `scope` already holds. Adds nothing to any other scope.
 ///
 void DeclarationCollector::collectConformanceRequirements(
     const CSTAssociatedTypeDeclaration* declaration,
@@ -684,11 +689,13 @@ void DeclarationCollector::collectConformanceRequirements(
     if (scope.scope->owner->contentClass != DeclContentClass::Interface)
         return;
 
-    // A base of an associated type states that the type that satisfies the
-    // associated type conforms to an interface, which a conforming type has to show
-    // as it shows what it provides for any other requirement. Each base is therefore
-    // a requirement of its own, without a name, whose syntax node is the term of the
-    // base, as the binding of a base of a struct is.
+    // A base of an associated type states that the type which satisfies the
+    // associated type conforms to the interface of the base. A struct that conforms
+    // to the interface of the associated type has to provide a witness of that, as
+    // it provides something for every other requirement. Each base is therefore a
+    // requirement of its own, without a name. The syntax node of its binding is the
+    // term of the base, as the term of a base of a struct is the syntax node of the
+    // binding of a conformance.
     //
     const auto& bases = declaration->bases->bases;
     for (Index i = 0; i < bases.getCount(); i++)
@@ -811,8 +818,8 @@ const Scope* DeclarationCollector::collectMembersOfStruct(
 }
 
 /// Create the parameter scope of `owner`, the leaf content of the interface declaration
-/// `declaration`, with the bindings of the conforming type and of the self witness of
-/// the interface.
+/// `declaration`, with the bindings of the conforming type and of the self witness
+/// parameter of the interface.
 ///
 const Scope* DeclarationCollector::collectImplicitParamsOfInterface(
     const DeclContent* owner,
@@ -828,11 +835,12 @@ const Scope* DeclarationCollector::collectImplicitParamsOfInterface(
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
     addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::ConformingTypeParam);
 
-    // What a declaration of the interface names by the name of a requirement depends
-    // on the conforming type, so the name stands for the requirement through a
-    // witness that the conforming type conforms to the interface. That witness is a
-    // second parameter that the source text does not write, the self witness, and
-    // its binding gets the body of the interface as its node as well.
+    // What the name of a requirement denotes depends on the conforming type, so in a
+    // declaration of the interface the name stands for the requirement through a
+    // witness that the conforming type conforms to the interface. The interface
+    // takes that witness as a second parameter that the source text does not write,
+    // the self witness parameter, whose binding gets the body of the interface as
+    // its node as well.
     //
     addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::WitnessParam);
     return finishScope(scope);

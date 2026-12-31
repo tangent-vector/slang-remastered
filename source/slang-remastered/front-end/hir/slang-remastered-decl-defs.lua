@@ -91,7 +91,10 @@
 -- - `WitnessParam` is the class of a witness parameter, which takes a witness that a
 --   type conforms to an interface. The constraint that a generic type parameter
 --   states after its name has one, which is a generic parameter of its own, and an
---   interface has one, its self witness, for the type that conforms to it.
+--   interface has one, its self witness parameter, for the type that conforms to it.
+--   The class stands under `GenericParam` for the first of the two. A binding of the
+--   class is a generic parameter only in the parameter scope of a generic content,
+--   and `isSelfWitnessParam` tells the two apart.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body
@@ -169,7 +172,9 @@ local definitions = {
 -- states most of these types. A variable that states none has the type of its initial
 -- value, and an enum case has the type of its enum. The fact about a witness parameter
 -- is the proposition that a witness for the parameter proves, which is the classifier
--- of such a witness.
+-- of such a witness. The fact about a conformance requirement is the proposition that
+-- the base of its associated type states, which is the classifier of a witness that
+-- satisfies the requirement.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,
@@ -182,10 +187,12 @@ local definitions = {
 -- states the conformance conforms to the interface that the base names.
 --
 -- `Satisfaction` computes what satisfies one requirement of that interface for the
--- conforming type: a reference to a member of the type. It is the one analysis with
--- several facts about a declaration: one for each requirement of the interface. The
--- requirements are those of the interface in the fact of `ConformanceTarget`, so
--- `ConformanceTarget` stands before `Satisfaction` in the list.
+-- conforming type: a function of the type for a requirement that is a function, a
+-- type for an associated type, and a witness for a conformance requirement. It is the
+-- one analysis with several facts about a declaration: one for each requirement of
+-- the interface. The requirements are those of the interface in the fact of
+-- `ConformanceTarget`, so `ConformanceTarget` stands before `Satisfaction` in the
+-- list.
 --
 local analyses = {
     { name = "Signature" },

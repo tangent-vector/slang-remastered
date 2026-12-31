@@ -131,8 +131,11 @@ bool doesTypeHaveError(const Value* type)
     if (isValueOfClass(type, ValueClass::ErrorValue))
         return true;
 
-    // A tuple type and a function type are the types that are built from other types,
-    // so they are the types that can have a type with an error as a part.
+    // A tuple type and a function type are built from other types, and can have a
+    // type with an error as a part. A reference to a generic declaration is built
+    // from its generic arguments as well, and no such reference holds an argument
+    // with an error: `getSpecializedValue` accepts none, and a substitution that
+    // gives an argument an error gives the error value for the whole reference.
     //
     if (isValueOfClass(type, ValueClass::TupleType))
     {
@@ -312,6 +315,23 @@ bool isAbstractWitness(const Value* value)
     default:
         return false;
     }
+}
+
+const Value* getRootOfAbstractWitness(const Value* witness)
+{
+    SLANG_ASSERT(isAbstractWitness(witness));
+    while (witness->valueClass == ValueClass::DynamicMemberRef)
+        witness = getBaseOfPath(witness);
+    return witness;
+}
+
+bool isWitness(const Value* value)
+{
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    if (isAbstractWitness(value))
+        return true;
+    return getContentOfPath(value)->contentClass == DeclContentClass::Conformance;
 }
 
 /// Does the path `path` have generic arguments: is `path`, or a path that it goes
@@ -647,7 +667,10 @@ const Value* ValueTable::getSpecializedValue(
     List<const Value*> operands;
     operands.add(generic);
     for (const Value* argument : arguments)
+    {
+        SLANG_ASSERT(!doesTypeHaveError(argument));
         operands.add(argument);
+    }
     return getUniqueValue(
         ValueClass::SpecializedValue,
         makeConstArrayView(operands.getBuffer(), operands.getCount()),
@@ -666,13 +689,14 @@ const Value* findArgumentOfGenericParam(const Value* path, const DeclBinding* bi
     if (!isSameOrContainedClass(binding->content->contentClass, DeclContentClass::GenericParam))
         return nullptr;
 
-    // The self witness of an interface is a witness parameter that is no generic
-    // parameter: it stands in the parameter scope of the interface, and no path
-    // states an argument for it.
+    // The self witness parameter of an interface is a witness parameter that is no
+    // generic parameter: it stands in the parameter scope of the interface, and no
+    // path states an argument for it.
     //
-    const Scope* parameterScope = binding->scope;
-    if (parameterScope->owner->contentClass != DeclContentClass::Generic)
+    if (isSelfWitnessParam(binding))
         return nullptr;
+    const Scope* parameterScope = binding->scope;
+    SLANG_ASSERT(parameterScope->owner->contentClass == DeclContentClass::Generic);
 
     // The scope of a generic parameter is the parameter scope of a generic content, and
     // a `SpecializedValue` that specializes the declaration of that content holds the
@@ -716,11 +740,12 @@ const Value* ValueTable::substituteArgumentsOfWitness(
     RequirementReducer& reducer)
 {
     // A conformance proposition holds an argument for each parameter of its
-    // interface that stands for a type: the conforming type, for the parameter that
-    // the source text does not write, and the generic arguments of the path to the
-    // interface, for its generic parameters. The witness of the proposition is the
-    // argument of the self witness of the interface.
+    // interface that stands for a type: the conforming type, for the parameter of
+    // the conforming type, and the generic arguments of the path to the interface,
+    // for its generic parameters. The witness of the proposition is the argument of
+    // the self witness parameter of the interface.
     //
+    SLANG_ASSERT(isWitness(witness));
     const Value* interfaceReference = getInterfaceOfConformanceProposition(proposition);
     const DeclContent* interfaceContent = getContentOfPath(interfaceReference);
     ArgumentsOfParams argumentsOfParams;
@@ -757,18 +782,26 @@ const Value* ValueTable::substituteInOperands(
             return argument ? argument : value;
         }
 
+    // The container of a member can be a reference to a generic declaration, which
+    // a substitution can make the error value, as the case of a `SpecializedValue`
+    // below explains. A member of that container is then the error value as well.
+    //
     case ValueClass::StaticMemberRef:
-        return getStaticMemberRef(
-            substituteInOperands(getBaseOfPath(value), argumentsOfParams),
-            getBindingOfPath(value));
+        {
+            const Value* base = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
+            if (isValueOfClass(base, ValueClass::ErrorValue))
+                return base;
+            return getStaticMemberRef(base, getBindingOfPath(value));
+        }
 
     // The witness of a `DynamicMemberRef` is an abstract witness. When the
     // substitution leaves it abstract, the result is the reference to the requirement
     // through the new witness. When it makes the witness a conformance of a struct,
     // the result is what the struct provides for the requirement, which a fact of
-    // `Satisfaction` states and the reducer reads. The witness can itself be a
-    // requirement through a conformance, and is then the error value when the struct
-    // provides nothing for it, which a diagnostic has reported.
+    // `Satisfaction` states and the reducer reads. The substitution of the witness
+    // can itself ask the reducer, for a conformance requirement through a conformance,
+    // and it gives the error value when the struct provides nothing for that
+    // requirement, which a diagnostic has reported.
     //
     case ValueClass::DynamicMemberRef:
         {
@@ -784,13 +817,26 @@ const Value* ValueTable::substituteInOperands(
                 requirement);
         }
 
+    // A generic argument can be a requirement through a witness, for which the
+    // reducer gives the error value when the conforming type provides nothing. A
+    // reference to a generic declaration holds no argument with an error, so the
+    // whole reference is then the error value, which every test for an error sees.
+    //
     case ValueClass::SpecializedValue:
         {
+            const Value* generic = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
+            if (isValueOfClass(generic, ValueClass::ErrorValue))
+                return generic;
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfSpecializedValue(value))
-                arguments.add(substituteInOperands(argument, argumentsOfParams));
+            {
+                const Value* newArgument = substituteInOperands(argument, argumentsOfParams);
+                if (doesTypeHaveError(newArgument))
+                    return getErrorValue();
+                arguments.add(newArgument);
+            }
             return getSpecializedValue(
-                substituteInOperands(getBaseOfPath(value), argumentsOfParams),
+                generic,
                 makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
         }
 
@@ -820,12 +866,24 @@ const Value* ValueTable::substituteInOperands(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
         }
 
+    // A proposition about a type with an error, or about an interface at generic
+    // arguments with an error, says nothing that a witness could prove, so it is the
+    // error value.
+    //
     case ValueClass::ConformanceProposition:
-        return getConformanceProposition(
-            substituteInOperands(getInterfaceOfConformanceProposition(value), argumentsOfParams),
-            substituteInOperands(
+        {
+            const Value* interfaceReference = substituteInOperands(
+                getInterfaceOfConformanceProposition(value),
+                argumentsOfParams);
+            if (isValueOfClass(interfaceReference, ValueClass::ErrorValue))
+                return interfaceReference;
+            const Value* conformingType = substituteInOperands(
                 getConformingTypeOfConformanceProposition(value),
-                argumentsOfParams));
+                argumentsOfParams);
+            if (doesTypeHaveError(conformingType))
+                return getErrorValue();
+            return getConformanceProposition(interfaceReference, conformingType);
+        }
 
     // A universe, a kind and the type of modules have no operand that names a
     // declaration. A constant holds its type alone, which is a type of the core
@@ -916,10 +974,11 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
     builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
 }
 
-/// Append the type that the abstract witness `witness` is about, as the source text
-/// names it, and return whether the function appended anything.
+/// Append the conforming type of the proposition of the abstract witness `witness`,
+/// as the source text names that type, and return whether the function appended
+/// anything.
 ///
-static bool appendTypeOfAbstractWitness(StringBuilder& builder, const Value* witness)
+static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const Value* witness)
 {
     // The witness of a conformance requirement is about an associated type, which
     // the source text reaches as a member of the type that the witness before it is
@@ -928,7 +987,7 @@ static bool appendTypeOfAbstractWitness(StringBuilder& builder, const Value* wit
     const DeclBinding* binding = getBindingOfPath(witness);
     if (witness->valueClass == ValueClass::DynamicMemberRef)
     {
-        if (appendTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
+        if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
             builder << ".";
         appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));
         return true;
@@ -938,7 +997,7 @@ static bool appendTypeOfAbstractWitness(StringBuilder& builder, const Value* wit
     // source text does not name. The witness parameter of a constraint is about the
     // type parameter that states the constraint.
     //
-    if (binding->scope->owner->contentClass == DeclContentClass::Interface)
+    if (isSelfWitnessParam(binding))
         return false;
     appendNameOfBinding(builder, getTypeParamOfWitnessParam(binding));
     return true;
@@ -1038,7 +1097,7 @@ void appendValue(StringBuilder& builder, const Value* value)
     // requirement alone.
     //
     case ValueClass::DynamicMemberRef:
-        if (appendTypeOfAbstractWitness(builder, getBaseOfPath(value)))
+        if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(value)))
             builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;

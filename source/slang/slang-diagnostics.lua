@@ -4880,6 +4880,16 @@ err(
     span { loc = "location", message = "the statement with the label '~label' is not ~neededStatement" }
 )
 
+err(
+    "chain-of-requirements-through-conformances-too-long",
+    31439,
+    "chain of requirements through conformances too long",
+    span {
+        loc = "decl",
+        message = "~fact depends on a chain of more than ~limit other requirements through conformances, which is more than the compiler follows",
+    }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

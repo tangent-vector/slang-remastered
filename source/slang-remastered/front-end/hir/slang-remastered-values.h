@@ -312,11 +312,21 @@ const Value* getBaseOfPath(const Value* path);
 /// Is `value` an *abstract witness*: a witness that names no conformance of a struct?
 ///
 /// An abstract witness is a path to a witness parameter, or the reference to a
-/// conformance requirement of an interface through an abstract witness. What a
-/// requirement is through an abstract witness is not known before a substitution
-/// gives the witness parameter at its root a conformance.
+/// conformance requirement of an interface through an abstract witness. The *root*
+/// of an abstract witness is the path to a witness parameter that the witness is, or
+/// that such references lead back to. What a requirement is through an abstract
+/// witness is not known before a substitution gives the witness parameter of the
+/// root a conformance.
 ///
 bool isAbstractWitness(const Value* value);
+
+/// Get the root of the abstract witness `witness`.
+///
+const Value* getRootOfAbstractWitness(const Value* witness);
+
+/// Is `value` a witness: an abstract witness, or a path to a conformance of a struct?
+///
+bool isWitness(const Value* value);
 
 /// Get the generic arguments of `specializedValue`, a `SpecializedValue`: one argument
 /// for each generic parameter of the generic declaration, in the order of the
@@ -330,6 +340,9 @@ int64_t getIntegerOfIntValue(const Value* intValue);
 
 /// Does the type `type` have an error: is it the error value, or a tuple type or a
 /// function type of which a part has an error?
+///
+/// No other type has a part with an error: a reference to a generic declaration holds
+/// no generic argument with an error.
 ///
 bool doesTypeHaveError(const Value* type);
 
@@ -477,7 +490,8 @@ public:
     /// at the generic arguments `arguments`.
     ///
     /// `generic` must reach a generic content, and `arguments` must hold one value for
-    /// each generic parameter of that content, in the order of the parameters.
+    /// each generic parameter of that content, in the order of the parameters. No
+    /// argument may have an error.
     ///
     const Value* getSpecializedValue(const Value* generic, ConstArrayView<const Value*> arguments);
 
@@ -496,6 +510,11 @@ public:
     /// requirements. The reference becomes the error value when `reducer` gives the
     /// error value for a conformance requirement of the chain.
     ///
+    /// Where a replacement puts an error into a generic argument, the reference with
+    /// that argument becomes the error value, and so does a member of that reference.
+    /// A conformance proposition whose interface or conforming type gets an error
+    /// becomes the error value as well.
+    ///
     const Value* substituteArgumentsOfPath(
         const Value* value,
         const Value* path,
@@ -510,7 +529,7 @@ public:
     /// - A reference to a generic parameter becomes the argument that the path to the
     ///   interface in the proposition gives that parameter, as
     ///   `substituteArgumentsOfPath` replaces it.
-    /// - A reference to the self witness of the interface becomes `witness`. A
+    /// - A reference to the self witness parameter of the interface becomes `witness`. A
     ///   reference to a requirement through the self witness is then one through
     ///   `witness`, or what `reducer` gives for the requirement when `witness` is a
     ///   path to a conformance.
@@ -518,7 +537,7 @@ public:
     /// For `interface IBox<T> { func get() -> T; }` and a witness of the proposition
     /// `IntBox : IBox<Int>`, the function type of `get` becomes `(IntBox) -> Int`.
     ///
-    /// `witness` must be an abstract witness or a path to a conformance.
+    /// `witness` must be a witness.
     ///
     const Value* substituteArgumentsOfWitness(
         const Value* value,
@@ -582,8 +601,9 @@ private:
     ///
     const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
 
-    /// What a substitution puts in the place of the references to parameters in a
-    /// value.
+    /// What a substitution works with: what it puts in the place of the references to
+    /// parameters in a value, and the reducer that it asks what a requirement is
+    /// through a conformance.
     ///
     struct ArgumentsOfParams
     {
@@ -602,8 +622,9 @@ private:
         ///
         const Value* conformingType = nullptr;
 
-        /// The binding of the self witness of an interface, or null when the
-        /// substitution leaves each reference to a self witness as it is.
+        /// The binding of the self witness parameter of an interface, or null when
+        /// the substitution leaves each reference to a self witness parameter as it
+        /// is.
         ///
         const DeclBinding* selfWitnessParam = nullptr;
 
@@ -660,11 +681,15 @@ private:
 ///   brackets. The generic arguments of a `SpecializedValue` for the declared
 ///   parameters follow the name of its generic declaration between angle brackets, as
 ///   in `Box<Int>.get`. The arguments for the witness parameters are left out, so two
-///   values that differ in a witness alone have one text. A requirement through a
-///   witness is written after the type that the witness is about: the name of the
-///   type parameter whose constraint has a witness parameter, as in `T.m`, nothing
-///   for the self witness of an interface, as in `m`, and the associated type
-///   through the witness of a conformance requirement, as in `T.A.m`.
+///   values that differ in a witness alone have one text.
+/// - A requirement through a witness is written after the conforming type of the
+///   proposition of the witness, as the source text names that type:
+///   - `T.m`, through the witness parameter of the constraint of the type parameter
+///     `T`
+///   - `m`, through the self witness of an interface, whose conforming type the
+///     source text does not name
+///   - `T.A.m`, through the conformance requirement of a base of the associated
+///     type `T.A`
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

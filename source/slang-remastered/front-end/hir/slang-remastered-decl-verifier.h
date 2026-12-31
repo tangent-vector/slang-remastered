@@ -32,10 +32,13 @@ namespace SlangRemastered
 ///   scope, in the order of their names.
 /// - **Parameter scopes.** The parameter scope of an interface holds two bindings: one
 ///   of the class `ConformingTypeParam`, and then one of the class `WitnessParam`. In
-///   the parameter scope of a generic
-///   content, no declared parameter stands after a witness parameter, and the node of
-///   each witness parameter is the type ascription clause of exactly one type
-///   parameter of the scope.
+///   the parameter scope of a generic content, no declared parameter stands after a
+///   witness parameter, and the node of each witness parameter is the type ascription
+///   clause of exactly one type parameter of the scope.
+/// - **Conformance requirements.** The conformance requirements of an associated type
+///   of an interface stand right after the associated type: the binding before a
+///   conformance requirement is an associated type or another conformance
+///   requirement.
 ///
 /// Returns `true` when the declarations have every property. Otherwise the function
 /// appends a description of the first property that it found broken to `outProblem`,

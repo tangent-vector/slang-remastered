@@ -330,3 +330,69 @@ block %94(
 	let  %100	: Int	= add(%97, %99)
 	return_val(%100)
 }
+generic %101	: Generic
+{
+block %102(
+		[nameHint("S")]
+		param %S7	: type_t,
+		param %103	: witness_table_t(%Shape)):
+	return_val(Func(Int))
+}
+[nameHint("sidesOf")]
+generic %sidesOf	: %101
+{
+block %104(
+		[nameHint("S")]
+		param %S8	: type_t,
+		param %105	: witness_table_t(%Shape)):
+	let  %106	: Func(Int)	= lookupWitness(%105, %Shapex5Fsides)
+	[nameHint("sidesOf")]
+		func %sidesOf1	: Func(Int)
+	{
+block %107:
+		let  %108	: Int	= call %106()
+		return_val(%108)
+}
+	return_val(%sidesOf1)
+}
+[nameHint("Crate")]
+let  %Crate	: Type	= interface(%109, %110, %111)
+let  %112	: witness_table_t(%Crate)	= thisTypeWitness
+[nameHint("Crate.Content")]
+let  %Cratex5FContent	: _	= key
+let  %109	: _	= interface_req_entry(%Cratex5FContent, associated_type)
+let  %113	: _	= key
+let  %110	: _	= interface_req_entry(%113, witness_table_t(%Shape))
+[nameHint("Crate.count")]
+let  %Cratex5Fcount	: _	= key
+let  %111	: _	= interface_req_entry(%Cratex5Fcount, Func(Int, this_type(%Crate), Int))
+generic %114	: Generic
+{
+block %115(
+		[nameHint("C")]
+		param %C4	: type_t,
+		param %116	: witness_table_t(%Crate)):
+	return_val(Func(Int, %C4))
+}
+[nameHint("countInCrate")]
+generic %countInCrate	: %114
+{
+block %117(
+		[nameHint("C")]
+		param %C5	: type_t,
+		param %118	: witness_table_t(%Crate)):
+	let  %119	: Func(Int, %C5, Int)	= lookupWitness(%118, %Cratex5Fcount)
+	let  %120	: witness_table_t(%Shape)	= lookupWitness(%118, %113)
+	let  %121	: Type	= lookupWitness(%118, %Cratex5FContent)
+	[nameHint("countInCrate")]
+		func %countInCrate1	: Func(Int, %C5)
+	{
+block %122(
+			[nameHint("crate")]
+			param %crate	: %C5):
+		let  %123	: Int	= call specialize(%sidesOf, %121, %120)()
+		let  %124	: Int	= call %119(%crate, %123)
+		return_val(%124)
+}
+	return_val(%countInCrate1)
+}

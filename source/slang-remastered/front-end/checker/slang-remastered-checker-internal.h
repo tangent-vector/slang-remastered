@@ -539,19 +539,22 @@ struct MembersThroughWitness
         ///
         None,
 
-        /// The interface of `witness` requires `members`, and no other witness of the
-        /// type gives a member of the name.
+        /// The interface of `witness` requires `members`. No other witness of the
+        /// type gives a member of the name, where a witness whose proposition has an
+        /// error, or is being computed, gives none.
         ///
         Found,
 
         /// The interfaces of two witnesses of the type each require a member of the
-        /// name.
+        /// name. The checker does not gather members through more than one witness
+        /// yet.
         ///
-        Ambiguous,
+        RequiredThroughTwoWitnesses,
 
-        /// No witness gives a member of the name, and the proposition of a witness of
-        /// the type has an error that a diagnostic has reported, so that witness could
-        /// be the one that gives it.
+        /// No witness gives a member of the name, and a diagnostic has reported a
+        /// witness of the type that could be the one that gives it: a witness whose
+        /// proposition has an error, or one whose proposition is being computed and
+        /// therefore depends on itself.
         ///
         BlockedByError,
     };
@@ -565,6 +568,42 @@ struct MembersThroughWitness
     /// The requirements with the name, when `kind` is `Found`.
     ///
     ConstArrayView<const DeclBinding*> members;
+};
+
+/// A conformance of a struct, with the proposition that it states.
+///
+struct StatedConformance
+{
+    /// The binding of the conformance.
+    ///
+    const DeclBinding* binding = nullptr;
+
+    /// The proposition that the conformance states, which is the fact of
+    /// `ConformanceTarget` about it: a conformance proposition.
+    ///
+    const Value* proposition = nullptr;
+};
+
+/// The result of `Checker::findMembersWithName`: the members with one name that a
+/// module or a type has, and what a reference to one of them goes through.
+///
+struct MembersWithName
+{
+    /// The members with the name. Empty when a diagnostic has reported why the name
+    /// finds no member.
+    ///
+    ConstArrayView<const DeclBinding*> members;
+
+    /// The witness through which the type has `members`, which are then requirements
+    /// of the interface of the witness. Null when `members` are declarations in the
+    /// member scope of the module or of the type.
+    ///
+    const Value* witness = nullptr;
+
+    /// What stands in the place of the container in a reference to one of `members`:
+    /// `witness` when it is not null, and the module or the type otherwise.
+    ///
+    const Value* container = nullptr;
 };
 
 /// A constraint of a generic declaration that does not hold for the types that a term
@@ -600,8 +639,9 @@ struct SpecializationOfGeneric
 
         /// A diagnostic has reported an error that keeps the checker from telling
         /// whether a constraint holds. The error is in a constraint of the
-        /// declaration, in the constraint of a type parameter that is among the
-        /// types, or in a base of a struct that a constraint is about.
+        /// declaration, or in what could state that a type conforms as a constraint
+        /// asks: the constraint of a type parameter, a base of a struct, or a base of
+        /// an associated type.
         ///
         BlockedByError,
 
@@ -745,6 +785,25 @@ private:
     bool m_didAddTarget = false;
 };
 
+/// A *reduction* computes what a requirement of an interface is through a conformance
+/// of a struct, at the generic arguments of a path to that conformance.
+///
+struct Reduction
+{
+    /// The path to the conformance.
+    ///
+    const Value* conformance = nullptr;
+
+    /// The binding of the requirement.
+    ///
+    const DeclBinding* requirement = nullptr;
+
+    bool operator==(const Reduction& other) const
+    {
+        return conformance == other.conformance && requirement == other.requirement;
+    }
+};
+
 /// What varies while the checker checks a piece of syntax.
 ///
 struct CheckContext
@@ -849,57 +908,74 @@ public:
     /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
     ///
     AnalysisResult computeSatisfaction(AnalysisRun& run);
-    const Value* findWitnessThatSatisfiesConformanceRequirement(
+    const Value* requireSatisfaction(
         const CheckContext& context,
         const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
-    const Value* findTypeThatSatisfiesAssociatedType(
-        const CheckContext& context,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
-    const Value* getRequiredTypeOfRequirement(
-        const CheckContext& context,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
-    bool doesMemberSatisfyRequirement(
+        const DeclBinding* requirement);
+    void reportMemberThatDoesNotMatchRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
-    const DeclBinding* findMemberThatSatisfiesRequirement(
+        UnownedStringSlice nameOfRequirement);
+    void reportStructWithoutMemberForRequirement(
         const CheckContext& context,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
+        const StatedConformance& conformance,
+        UnownedStringSlice nameOfRequirement);
+    const Value* getRequiredPropositionOfConformanceRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    bool doesConformanceLackWitnessForRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    bool doesEarlierConformanceRequirementLackWitness(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    const Value* computeSatisfactionOfConformanceRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    const Value* computeSatisfactionOfAssociatedType(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    const Value* computeSatisfactionOfFunctionRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    const Value* getRequiredTypeOfFunctionRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    bool doesMemberSatisfyFunctionRequirement(
+        const CheckContext& context,
+        const DeclBinding* member,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
+    const DeclBinding* findMemberThatSatisfiesFunctionRequirement(
+        const CheckContext& context,
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
     bool doesEarlierRequirementOfNameLackMember(
         const CheckContext& context,
         const DeclBinding* conformance,
         const DeclBinding* requirement);
-    bool doesEarlierConformanceRequirementLackWitness(
-        const CheckContext& context,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement);
-    bool doesMemberSatisfyAnyRequirement(
+    bool doesMemberSatisfyAnyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const DeclBinding* conformance,
-        ConstArrayView<const DeclBinding*> requirements,
-        const Value* proposition);
-    void reportRequirementWithoutMember(
+        const StatedConformance& conformance,
+        ConstArrayView<const DeclBinding*> requirements);
+    void reportFunctionRequirementWithoutMember(
         const CheckContext& context,
-        const DeclBinding* conformance,
-        const DeclBinding* requirement,
-        const Value* proposition);
+        const StatedConformance& conformance,
+        const DeclBinding* requirement);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
     /// proves. For the witness parameter of a constraint, the proposition is that the
     /// type parameter that states the constraint conforms to the interface that the
-    /// constraint names. For the self witness of an interface, it is that the
-    /// conforming type of the interface conforms to the interface.
+    /// constraint names. For the self witness parameter of an interface, it is that
+    /// the conforming type of the interface conforms to the interface.
     ///
     /// The scope of `context` must be the scope from which the names of the constraint
     /// are looked up, which is the parameter scope that holds `binding`.
@@ -908,7 +984,7 @@ public:
     /// interface, or names an interface that states bases, which the checker does not
     /// read yet. Returns the error value without a report when a diagnostic has
     /// already reported the term of the constraint. The proposition of a self witness
-    /// is never the error value.
+    /// parameter is never the error value.
     ///
     const Value* getPropositionOfWitnessParam(
         const CheckContext& context,
@@ -929,12 +1005,19 @@ public:
     const Value* getPropositionOfConformanceRequirement(
         const CheckContext& context,
         const DeclBinding* binding);
-    const Value* evaluateInterfaceOfConstraint(const CheckContext& context, const CSTTerm* term);
+    const Value* evaluateInterfaceOfConstraintOrBase(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const char* nounPhraseOfTerm);
+    void appendAbstractWitnessesOfType(
+        const CheckContext& context,
+        const Value* type,
+        List<const Value*>& outWitnesses);
     void appendWitnessesOfType(
         const CheckContext& context,
         const Value* type,
         List<const Value*>& outWitnesses);
-    const Value* findWitnessOfAssociatedType(const CheckContext& context, const Value* proposition);
+    bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
     /// Find the members with the name `name` that the type `type` has through a
     /// witness that it conforms to an interface: the requirements of that interface
@@ -950,6 +1033,25 @@ public:
         const CheckContext& context,
         const Value* type,
         UnownedStringSlice name);
+
+    /// Find the members with the name `name` that the module or the type
+    /// `typeOrModule` has, for the member access at `range`.
+    ///
+    /// A module and a type have the declarations of their member scope. A generic
+    /// type parameter and an associated type have the requirements that
+    /// `findMembersThroughWitnesses` finds instead.
+    ///
+    /// Returns no member, after a report at `range`, when `typeOrModule` has no
+    /// member of the name, and when two of the interfaces that a type conforms to
+    /// each require the name, which the checker does not support yet. Returns no
+    /// member without a report when a diagnostic has already reported a witness of
+    /// the type that could give the member.
+    ///
+    MembersWithName findMembersWithName(
+        const CheckContext& context,
+        const Value* typeOrModule,
+        UnownedStringSlice name,
+        SourceRange range);
 
     /// Find the witness that the generic type parameter of `type` conforms to the
     /// interface of its constraint: the reference to the witness parameter of the
@@ -973,8 +1075,9 @@ public:
     /// of `witness`. `witness` must be an abstract witness or a path to a
     /// conformance.
     ///
-    /// Returns the error value when the constraint of the witness parameter, or the
-    /// base of the conformance, has an error that a diagnostic has reported.
+    /// Returns the error value when a diagnostic has reported an error in what states
+    /// the proposition: the constraint of the witness parameter, the base that states
+    /// the conformance requirement, or the base that states the conformance.
     ///
     const Value* getPropositionOfWitness(const CheckContext& context, const Value* witness);
 
@@ -982,6 +1085,11 @@ public:
     /// `ValueTable::substituteArgumentsOfPath` gives it. A reference to a requirement
     /// through a witness parameter that gets a conformance as its argument becomes
     /// what `getRequirementThroughConformance` gives for the requirement.
+    ///
+    /// This function and `substituteArgumentsOfWitness` read the facts of the
+    /// analysis `Satisfaction` for the caller. A caller that must supply what a
+    /// requirement becomes itself calls the functions of the same names of
+    /// `ValueTable`, with a requirement reducer of its own.
     ///
     const Value* substituteArgumentsOfPath(
         const CheckContext& context,
@@ -1006,12 +1114,22 @@ public:
     /// path.
     ///
     /// Returns the error value when the fact is the error value, which a diagnostic
-    /// has reported.
+    /// has reported. Returns the error value, after one report for the reduction,
+    /// when the reduction cannot end because it needs itself, and when it needs a
+    /// chain of more than `kMaxCountOfReductionsInProgress` other reductions.
     ///
     const Value* getRequirementThroughConformance(
         const CheckContext& context,
         const Value* conformance,
         const DeclBinding* requirement);
+
+    /// The largest number of reductions that can be in progress at one time, each of
+    /// which needs the one after it.
+    ///
+    static const Index kMaxCountOfReductionsInProgress = 64;
+
+    bool beginReduction(const CheckContext& context, const Reduction& reduction);
+    void reportReductionThatNeedsItself(const CheckContext& context, Index indexOfReduction);
 
     /// Find a witness of `proposition`, a conformance proposition whose operands have
     /// no error.
@@ -1021,19 +1139,20 @@ public:
     /// has one for the interface of the constraint that it states: the reference to
     /// the witness parameter of that constraint. An associated type through an
     /// abstract witness has one for each conformance requirement that its declaration
-    /// states: the reference to that requirement through the same witness. No other
-    /// type has a witness.
+    /// states: the reference to that requirement through the same witness. The search
+    /// gives no other type a witness. The conforming type of an interface has the
+    /// self witness of the interface, and no proposition that the search gets is
+    /// about that type, because no term names it.
     ///
     /// Returns null when the conforming type of the proposition has no witness of it.
     /// Returns the error value when the function finds no witness and a diagnostic has
     /// reported an error that could be why:
     ///
-    /// - The conforming type is a generic type parameter whose constraint has an
-    ///   error.
-    /// - The conforming type is a struct, and a base of that struct has an error.
-    /// - The conforming type is a struct, and the proposition of one of its bases is
-    ///   being computed and asks for this witness. The function then reports that
-    ///   this proposition depends on itself.
+    /// - The constraint of the generic type parameter, or a base of the struct or of
+    ///   the associated type, has an error.
+    /// - The proposition of the constraint or of a base is being computed and asks
+    ///   for this witness. The function then reports that this proposition depends
+    ///   on itself.
     ///
     const Value* findWitness(const CheckContext& context, const Value* proposition);
     const char* findUnreadStatementOfConformance(
@@ -1075,18 +1194,18 @@ public:
 
     /// Report, at `range`, a term that names, through a witness, a requirement that
     /// the checker does not judge, as `T.make` does for a generic function `make` of
-    /// the interface that `T` conforms to. The type that the witness is about is a
-    /// generic type parameter or an associated type.
+    /// the interface that `T` conforms to.
     ///
     void reportRequirementThatCheckerDoesNotJudge(const CheckContext& context, SourceRange range);
 
-    /// Report, at `range`, a name inside an interface that finds a requirement of the
-    /// interface and that the checker gives no value. What the name denotes depends on
-    /// the type that conforms to the interface, and the checker reaches a requirement
-    /// through the self witness of the interface only for a name in a static term
-    /// that finds one requirement that it judges.
+    /// Report, at `range`, a name in an expression inside an interface that finds a
+    /// requirement of the interface. What the name denotes depends on the type that
+    /// conforms to the interface, and the checker reaches a requirement through the
+    /// self witness of the interface only for a name in a static term.
     ///
-    void reportRequirementNamedInsideInterface(const CheckContext& context, SourceRange range);
+    void reportRequirementNamedInExpressionInsideInterface(
+        const CheckContext& context,
+        SourceRange range);
 
     //
     // Terms, in `slang-remastered-term-checking.cpp`
@@ -1129,8 +1248,8 @@ public:
 
     /// Get the reference to the declaration of `member` as a term reaches it through
     /// `container`. `container` is the reference to the module or to the type that
-    /// holds the member, or, for a member that is a requirement of an interface, the
-    /// reference to a witness parameter whose proposition names that interface.
+    /// holds the member, or, for a member that is a requirement of an interface, an
+    /// abstract witness whose proposition names that interface.
     ///
     /// The result is in normal form, as the result of `getReferenceFromInside` is. For
     /// a requirement that the term reaches through a witness, it is the
@@ -1147,14 +1266,19 @@ public:
     ///
     /// For a function, the result is its function type, for a variable or an enum
     /// case, its type, and for a type alias, the type that the alias names. For a
-    /// witness parameter, the result is no type: it is the proposition that a witness
-    /// for the parameter proves.
+    /// witness parameter or a conformance requirement, the result is no type: it is
+    /// the proposition that a witness for the parameter, or a witness that satisfies
+    /// the requirement, proves.
     ///
     /// A reference to a requirement through a witness, a `DynamicMemberRef`, takes its
     /// arguments from the proposition of the witness, and not from the path. The
-    /// result is the type of the requirement, with the conforming type and each
-    /// generic parameter of the interface replaced by what the proposition states for
-    /// it. The proposition of the witness must not be the error value.
+    /// result is the fact of `Signature` about the requirement, with the conforming
+    /// type and each generic parameter of the interface replaced by what the
+    /// proposition states for it, and with the self witness parameter of the
+    /// interface replaced by the witness of the reference. The last replacement is
+    /// what makes the associated type `A` in the type of a requirement the type `T.A`
+    /// for a witness about `T`. The proposition of the witness must not be the error
+    /// value.
     ///
     const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
@@ -1674,6 +1798,14 @@ private:
     /// The binding of the module that the checker checks.
     ///
     const DeclBinding* m_moduleBinding = nullptr;
+
+    /// The reductions that are in progress, each of which needs the one after it.
+    ///
+    List<Reduction> m_reductionsInProgress;
+
+    /// The reductions that have no result, each of which a diagnostic has reported.
+    ///
+    List<Reduction> m_reductionsWithoutResult;
 };
 
 /// The requirement reducer of a checker, which reads what a requirement is through a
@@ -1746,6 +1878,11 @@ const CSTThrowsClause* findThrowsClause(const CSTList<CSTEffectClause>& effects)
 /// a person, such as `the type of field 'x'`.
 ///
 void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key);
+
+/// Append to `builder` a phrase that names the reduction `reduction` in a message for
+/// a person, such as `what satisfies associated type 'A' for a conformance of 'P<S>'`.
+///
+void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduction);
 
 /// Append to `builder` a phrase that says what `value` is in a message for a person,
 /// such as `function 'f'`.

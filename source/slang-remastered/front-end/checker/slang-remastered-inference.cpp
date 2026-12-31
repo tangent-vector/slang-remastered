@@ -57,9 +57,10 @@
 //
 // A declared type can name an associated type through such a witness parameter, as
 // `T.Element` does for `func first<T : IBox>(box: T, fallback: T.Element)`. Which type
-// that is depends on the witness, so it says nothing about a declared parameter, and
-// the match lets it agree with any type. The code that resolves the call tests the
-// argument against the type that the associated type is at the witness that it finds.
+// the associated type is depends on the witness, so a declared type that names it
+// says nothing about a declared parameter, and the match lets the associated type
+// agree with any type. The code that resolves the call tests the argument against the
+// type that the associated type is at the witness that this code finds.
 //
 
 namespace SlangRemastered
@@ -106,17 +107,6 @@ Index findIndexOfDeclaredParameter(const Inference& inference, const Value* decl
     if (declaredType->valueClass != ValueClass::DirectDeclRef)
         return -1;
     return inference.declaredParameters.indexOf(getBindingOfPath(declaredType));
-}
-
-/// Get the witness parameter at the root of the abstract witness `witness`: the
-/// witness itself, or the witness parameter through which a chain of conformance
-/// requirements reaches it.
-///
-const Value* getRootOfAbstractWitness(const Value* witness)
-{
-    while (witness->valueClass == ValueClass::DynamicMemberRef)
-        witness = getBaseOfPath(witness);
-    return witness;
 }
 
 /// Is `declaredType` a witness parameter of the function of `inference` alone?
@@ -172,9 +162,10 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
     // satisfies the requirement for the witness that the caller of
     // `inferGenericArguments` finds, so we let it agree with anything, as we do for
     // the witness parameter itself. Any other witness parameter belongs to a
-    // declaration around the function, and the requirement is then something that
-    // the reference to the function settles, so we compare what the declared type
-    // is at the generic arguments of that reference.
+    // declaration around the function. The reference to the function states the
+    // generic arguments of that declaration, which settle what satisfies the
+    // requirement, so we compare what the declared type is at the generic arguments
+    // of that reference.
     //
     if (declaredType->valueClass == ValueClass::DynamicMemberRef)
     {
@@ -185,6 +176,13 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
             declaredType,
             inference.referenceToFunction,
             inference.reducer);
+
+        // The reference can give the witness a conformance of a struct that does not
+        // satisfy the requirement, which a diagnostic has reported. The type of the
+        // parameter then has an error, and such a type rules no candidate out.
+        //
+        if (doesTypeHaveError(typeOfParameter))
+            return true;
         return typeOfParameter == type;
     }
 

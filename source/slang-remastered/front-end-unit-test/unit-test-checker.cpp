@@ -350,8 +350,9 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
     // A function of an interface that is called on an instance takes an instance of
     // the conforming type of the interface, which the dump shows by its content class
     // because it has no name. A `static` function of an interface takes no instance.
-    // The parameter scope of the interface also holds its self witness, whose fact is
-    // the proposition that the conforming type conforms to the interface.
+    // The parameter scope of the interface also holds its self witness parameter,
+    // whose fact is the proposition that the conforming type conforms to the
+    // interface.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2070,8 +2071,9 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
 
 // The test `conformancesFindMembersForRequirements` checks the facts of `Satisfaction`
 // about a conformance: the member of the struct that satisfies each requirement of
-// the interface that is a function, the diagnostics for a requirement that no member
-// satisfies, and the report of a conformance that the checker cannot judge yet.
+// the interface that is a function, the type that satisfies each associated type, the
+// diagnostics for a requirement that the struct does not satisfy, and the report of a
+// conformance that the checker cannot judge yet.
 //
 SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
 {
@@ -2203,11 +2205,10 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         "func m(a: Bool) {} }",
         "| func m(a: Bool) {} }"));
 
-    // The checker judges a requirement that is a function without generic parameters,
-    // an associated type without a `where` clause, or a conformance requirement, and
-    // no other requirement yet. It reports a conformance to an interface with other
-    // requirements once, however many of them the interface has, and still judges the
-    // requirements that it can.
+    // The checker judges some kinds of requirement, which `doesCheckerJudgeRequirement`
+    // lists, and no other requirement yet. It reports a conformance to an interface
+    // with other requirements once, however many of them the interface has, and still
+    // judges the requirements that it can.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2227,8 +2228,9 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         "interface I { func g<T>(a: T); } struct S : I { func g<T>(a: T) {} }",
         "31431");
 
-    // A struct satisfies an associated type with a member of its name that is a type
-    // without generic parameters. The fact is the type: the type that a type alias
+    // A struct satisfies an associated type with a member that has the name of the
+    // associated type and is a type without generic parameters. The fact of
+    // `Satisfaction` about the associated type is the type: the type that a type alias
     // names, or the reference to a struct or to an enum of the struct. The required
     // type of a function that names the associated type has that type in its place,
     // so a function of the struct with another type does not match.
@@ -2284,6 +2286,23 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         "interface I { associatedtype A; } struct S : I { typealias A<X> = Int; }",
         "38105");
 
+    // The required type of a function can also name such an associated type inside a
+    // generic argument, and the function gets no report of its own then either.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<X> {} interface I { associatedtype A; func m() -> V<A>; } "
+        "struct S : I { func m() -> V<Int> { return this.m(); } }",
+        "38100");
+
+    // One report stands for an associated type and another requirement with its name,
+    // which only an interface with a redeclaration has.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func A(); } struct S : I {}",
+        "30200 38100");
+
     // A type alias whose type has a diagnostic of its own gets no second one.
     //
     SLANG_CHECK_RENDERING(
@@ -2329,7 +2348,9 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
 // stands for the constraint of a generic type parameter: its proposition, the
 // diagnostic for a constraint that names no interface, and the calls of the functions
 // that the interface requires, on a value of the type parameter and on the type
-// parameter itself. It also checks that a term reaches a requirement in no other way.
+// parameter itself, and the associated types of the type parameter. It also checks
+// what a name inside an interface that finds a requirement of the interface denotes,
+// and the report of each other term that names a requirement without a witness.
 //
 SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
 {
@@ -2444,9 +2465,9 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "31434");
 
     // An associated type of the interface is a member of the type parameter as well,
-    // which a type names through the type parameter. The type of a requirement that
-    // names the associated type has the associated type of the type parameter in its
-    // place.
+    // which a type term names through the type parameter. The type of a requirement
+    // that names the associated type has the associated type of the type parameter in
+    // its place.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2479,18 +2500,18 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "func f<T : I>(a: T) { a.m().nope(); }",
         "30027");
 
-    // A function of the interface that a type names through the type parameter is no
-    // type.
+    // A function of the interface that a type term names through the type parameter
+    // is no type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { func m(); } func f<T : I>(a: T.m) {}",
         "30060");
 
-    // The checker reaches a function without generic parameters and an associated
-    // type without a `where` clause through a witness, and reports any other
-    // requirement as not supported: a generic function, a property, and an associated
-    // type that states a `where` clause.
+    // A term reaches, through a witness, a requirement with a name that the checker
+    // judges. The checker reports a term that names any other requirement as not
+    // supported: a generic function, a property, and an associated type that states a
+    // `where` clause.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2529,10 +2550,11 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface I { static func a() -> Int; static func b() -> Int { return a(); } }",
         "31431");
 
-    // A type inside the interface names a requirement of the interface through the
-    // self witness of the interface, and the dump writes such a reference as the name
-    // of the requirement alone. A function that a type names in that way is no type,
-    // and the checker reports the name of a requirement that it does not judge.
+    // A type term inside the interface names a requirement of the interface through
+    // the self witness of the interface, and the dump writes such a reference as the
+    // name of the requirement alone. A function that a type term names in that way is
+    // no type, and the checker reports the name of a requirement that it does not
+    // judge.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2621,8 +2643,8 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "struct V<T: I> { var x: T.A; } func f(v: V<S>) -> Int { return v.x; }",
         "");
 
-    // At a witness that is a witness parameter, it is the associated type of the type
-    // parameter of that witness parameter.
+    // At a witness that is a witness parameter, an associated type is the associated
+    // type of the type parameter of that witness parameter.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2647,14 +2669,21 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "39999");
 
     // An associated type through a witness parameter of a declaration around the
-    // function is settled by the reference to the function.
+    // function is settled by the reference to the function, so the inference compares
+    // the type of an argument with the type that the associated type is there.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A; } struct S : I { typealias A = Int; } "
         "struct V<T: I> { static func k<U>(a: T.A, b: U) {} } "
-        "func f() { V<S>.k(1, true); }",
+        "func f(i: Int) { V<S>.k(i, true); }",
         "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; } struct S : I { typealias A = Int; } "
+        "struct V<T: I> { static func k<U>(a: T.A, b: U) {} } "
+        "func f(x: Bool) { V<S>.k(x, true); }",
+        "39999");
 
     // A type argument that a term states must conform to the interface of the
     // constraint. A struct without the base does not, a type of the core module does
@@ -2716,6 +2745,24 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g<T: Nope>(a: T) {} func f() { g(1); }",
         "30015");
+
+    // A struct that does not satisfy an associated type, or a conformance requirement
+    // of one, has a diagnostic of its own as well. A constraint or a declared type
+    // that names the associated type at that struct is then an error, and a call
+    // that needs it gets no second diagnostic.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J<E> {} interface I { associatedtype A; } struct S : I {} "
+        "struct X : J<Int> {} func g<T : I, U : J<T.A>>(t: T, u: U) {} "
+        "func f(s: S, x: X) { g(s, x); }",
+        "38100");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface I { associatedtype A : J; } struct V<W : J> {} "
+        "struct S : I { typealias A = Int; } func g<T : I>(t: T) -> V<T.A> { return g(t); } "
+        "func f(s: S) { g(s); }",
+        "38105");
 
     // A constraint can mention the witness of another constraint of its declaration:
     // here `V<T>` in the constraint of `U` holds the witness that `T` conforms to
@@ -2792,17 +2839,22 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
 }
 
 // The test `basesOfAssociatedTypesAreRequirements` checks the conformance requirement
-// that each base of an associated type states: its proposition, the witness with
-// which a struct satisfies it and the report for a struct that has none, the members
-// and the witnesses that it gives the associated type of a type parameter, and the
-// requirements that a term reaches through it.
+// that each base of an associated type states:
+//
+// - Its proposition
+// - The witness with which a struct satisfies it, and the report for a struct that
+//   has none
+// - The members and the witnesses that it gives the associated type of a type
+//   parameter
+// - The requirements that a term reaches through it
+// - The reports of a requirement that needs itself through conformances
 //
 SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
 {
-    // A base of an associated type is a requirement of the interface that stands
-    // after the associated type. Its proposition says that the associated type, which
-    // the interface names through its self witness, conforms to the interface of the
-    // base.
+    // A base of an associated type states a conformance requirement, which is a
+    // requirement of the interface that stands after the associated type. Its
+    // proposition says that the associated type, which the interface names through
+    // its self witness, conforms to the interface of the base.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2836,6 +2888,21 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "struct S { associatedtype A : Nope; }",
         "31400");
 
+    // A base with a diagnostic of its own does not keep the checker from judging a
+    // later base of the associated type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface K {} interface I { associatedtype A : Nope, K; } "
+        "struct S : I { typealias A = Int; }",
+        "30015 38105");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface K {} interface I { associatedtype A : Nope, K; } "
+        "struct X : K {} struct S : I { typealias A = X; }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{X} Satisfaction:{<error>} "
+        "Satisfaction:{X.<Conformance>})");
+
     // A struct satisfies a conformance requirement with a witness that the type with
     // which it satisfies the associated type conforms to the interface of the base:
     // a conformance of a struct, or a witness parameter of the struct. The dump
@@ -2856,7 +2923,8 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "Satisfaction:{<WitnessParam>})");
 
     // The base can name another associated type of the interface, and the struct
-    // must then conform at the type with which it satisfies that associated type.
+    // must then conform at the type with which it satisfies that associated type. A
+    // struct that lacks that other associated type gets the report of that alone.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2868,6 +2936,11 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J<E> {} interface I { associatedtype B; associatedtype A : J<B>; } "
         "struct X : J<Int> {} struct S : I { typealias B = Float; typealias A = X; }",
         "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J<E> {} interface I { associatedtype B; associatedtype A : J<B>; } "
+        "struct X : J<Int> {} struct S : I { typealias A = X; }",
+        "38100");
 
     // A type that does not conform is reported at the member that satisfies the
     // associated type, once for all the bases of the associated type. A struct that
@@ -2897,6 +2970,36 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J {} interface I { associatedtype A : J; } struct S : I {}",
         "38100");
 
+    // The checker does not read every statement that a type conforms to an
+    // interface. Where it finds no witness for a conformance requirement and such a
+    // statement could give one, it reports the conformance as not supported.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface I { associatedtype A : J; } enum E : J { x } "
+        "struct S : I { typealias A = E; }",
+        "31431");
+
+    // A base can need a witness that another base of the same associated type
+    // states, for a generic argument or for a member of the associated type. A base
+    // that needs a witness of its own proposition depends on itself.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface K {} interface J<E> {} struct V<T : K> {} "
+        "interface I { associatedtype A : J<V<A>>, K; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface K { associatedtype B; } interface J<E> {} "
+        "interface I { associatedtype A : J<A.B>, K; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface K {} interface J<E> {} struct V<T : K> {} "
+        "interface I { associatedtype A : J<V<A>>; }",
+        "31430");
+
     // An associated type may conform to the interface that declares it, and a struct
     // may satisfy such an associated type with itself.
     //
@@ -2909,8 +3012,9 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "");
 
     // The associated type of a type parameter has the members of the interfaces of
-    // its bases, which a term reaches through the conformance requirement of the
-    // witness parameter. The dump writes such a member after the associated type.
+    // its bases, which a term reaches through the reference to a conformance
+    // requirement through the witness parameter. The dump writes such a member after
+    // the associated type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2924,8 +3028,19 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "func f<T : I>(t: T) { t.m().nope(); }",
         "30027");
 
-    // A name that two bases give the associated type is ambiguous, and names that
-    // the bases give apart are not.
+    // A member access on an associated type whose base has a diagnostic gets no
+    // second one.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J { func n() -> Int; } interface I { associatedtype A : Nope; func m() -> A; } "
+        "func f<T : I>(t: T) -> Int { let z = t.m().n(); return t.m().q(); }",
+        "30015");
+
+    // A name that the interface of only one base requires is a member of the
+    // associated type. The checker does not gather the members that the interfaces
+    // of two bases require under one name yet, and reports such a name as not
+    // supported, in an expression and in a type term.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2938,12 +3053,17 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J { func n() -> Int; } interface K { func n() -> Int; } "
         "interface I { associatedtype A : J, K; func m() -> A; } "
         "func f<T : I>(t: T) -> Int { return t.m().n(); }",
-        "39999");
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J { associatedtype B; } interface K { associatedtype B; } "
+        "interface I { associatedtype A : J, K; } func f<T : I>(t: T.A.B) {}",
+        "31431");
 
     // An associated type of the interface of a base is a member as well, inside the
     // interface and through a type parameter, and so on along a chain of bases. At a
-    // conformance of a struct, each step of the chain is what the struct of that
-    // step states.
+    // conformance of a struct, `T.A.B` is the type with which the struct that
+    // satisfies `A` satisfies `B`.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2984,10 +3104,12 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "func h<T : I>(t: T, c: T.A.C) {} func f(s: S, z: Z) { h(s, z); }",
         "");
 
-    // The conformance requirement of a witness is the witness that the associated
-    // type conforms, which a generic declaration with a constraint takes for the
-    // associated type as a type argument, stated or inferred. The associated type has
-    // no witness for an interface that none of its bases names.
+    // The reference to a conformance requirement through a witness is a witness that
+    // the associated type conforms to the interface of the base. A generic
+    // declaration with a constraint takes it for the associated type as a type
+    // argument, stated or inferred. The associated type has no witness for an
+    // interface that none of its bases names, and a base with a diagnostic of its own
+    // keeps the checker from telling whether the associated type conforms.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -3006,15 +3128,44 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J {} interface K {} interface I { associatedtype A : J; func m() -> A; } "
         "func k<U : K>(u: U) {} func f<T : I>(t: T) { k(t.m()); }",
         "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface I { associatedtype A : Nope, J; func m() -> A; } "
+        "func k<U : J>(u: U) {} func f<T : I>(t: T) { k(t.m()); }",
+        "30015");
 
-    // We do not read a `where` clause of an associated type yet, and report a term
-    // or a conformance that needs such an associated type as not supported.
+    // We do not read a `where` clause of an associated type yet, so we judge neither
+    // such an associated type nor its conformance requirements, and report a
+    // conformance to the interface as not supported.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J {} interface K {} interface I { associatedtype A : J where A : K; } "
         "struct X : J {} struct S : I { typealias A = X; }",
         "31431");
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface J {} interface K {} interface I { associatedtype A : J where A : K; } "
+        "struct X : J {} struct S : I { typealias A = X; }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{<error>} Satisfaction:{<error>})");
+
+    // What a struct states for a requirement can name a requirement through a
+    // conformance, so one such requirement can need another. The checker reports a
+    // requirement that needs itself in that way as a fact that depends on itself, and
+    // a chain of such requirements that goes on without a repeat as too long. It
+    // reports each once, however many terms need it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A : I; } struct P<T : I> : I { typealias A = T.A.A; } "
+        "struct S : I { typealias A = P<S>; } func f(x: P<S>.A, y: P<S>.A) {}",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A : I; } struct P<T : I> : I { typealias A = T.A.A; } "
+        "struct S<X> : I { typealias A = P<S<S<X>>>; } "
+        "func f(x: P<S<Int>>.A, y: P<S<Int>>.A) {}",
+        "31439");
 }
 
 //

@@ -3,7 +3,8 @@ module constrainedAssociatedTypes;
 
 // This test shows the IR of a base of an associated type: the entry of its conformance
 // requirement in the interface type, the witness that a witness table gives its key,
-// and the witness that code reaches through another witness.
+// the witness that code reaches through another witness, and the default value of a
+// parameter that names the associated type.
 
 interface Shape
 {
@@ -12,10 +13,10 @@ interface Shape
     static func sides() -> Int;
 }
 
-// A base of an associated type is a requirement of its own, with a key and an entry in
-// the interface type after the entry of the associated type. Its entry holds the type
-// of the witness that satisfies it: the witness table type of the interface of the
-// base.
+// A base of an associated type states a conformance requirement, which has a key and an
+// entry in the interface type after the entry of the associated type. Its entry holds
+// the type of the witness that satisfies it: the witness table type of the interface of
+// the base.
 
 interface Container
 {
@@ -24,9 +25,9 @@ interface Container
     func first() -> Element;
 }
 
-// The witness table of a conformance gives the key of the conformance requirement the
-// witness that the type of the associated type conforms: here, the witness table of
-// the conformance of `Square` to `Shape`.
+// The witness table of a conformance pairs the key of the conformance requirement with
+// a witness that the type which satisfies the associated type conforms to the interface
+// of the base: here, the witness table of the conformance of `Square` to `Shape`.
 
 struct Square : Shape
 {
@@ -108,8 +109,8 @@ func areaInWarehouse<W : Warehouse>(warehouse : W) -> Int
     return element.area();
 }
 
-// At a struct as the type argument, each witness is the witness table that the struct
-// states.
+// When the type argument is a struct, each witness is the witness table of a conformance
+// that the struct states.
 
 struct Depot : Warehouse
 {
@@ -126,4 +127,26 @@ struct Depot : Warehouse
 func areaInDepot(depot : Depot, shelf : Shelf<Square>) -> Int
 {
     return areaInWarehouse(depot) + areaOfFirst(shelf) + areaOfFirstShape(depot.box);
+}
+
+// The default value of a parameter of a requirement is lowered at each call that leaves
+// the argument out. Where the default value names an associated type of the interface,
+// the call uses the witness through which it reaches the requirement in the place of
+// the self witness of the interface.
+
+func sidesOf<S : Shape>() -> Int
+{
+    return S.sides();
+}
+
+interface Crate
+{
+    associatedtype Content : Shape;
+
+    func count(perSide : Int = sidesOf<Content>()) -> Int;
+}
+
+func countInCrate<C : Crate>(crate : C) -> Int
+{
+    return crate.count();
 }
