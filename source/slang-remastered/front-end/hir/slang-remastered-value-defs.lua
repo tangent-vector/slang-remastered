@@ -97,7 +97,10 @@ local definitions = {
     -- conforms to the interface provides it: its payload is the binding of the
     -- requirement, and its one operand is the witness that the type conforms, which is
     -- an abstract witness: a path to a witness parameter, or the `DynamicMemberRef` of
-    -- a conformance requirement through an abstract witness. The reference is
+    -- a conformance requirement through an abstract witness. An implied witness is
+    -- the one `DynamicMemberRef` whose operand is no abstract witness: it refers to
+    -- the conformance requirement of a base of an interface through a path to a
+    -- conformance of a struct, or through another implied witness. The reference is
     -- *dynamic* in that the member that it stands for depends on the witness: each
     -- conforming type provides a member of its own for the requirement, whereas a
     -- `StaticMemberRef` names one declaration. The classifier of a path follows from

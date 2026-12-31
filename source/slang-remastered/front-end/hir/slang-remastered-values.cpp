@@ -303,35 +303,76 @@ bool isAbstractWitness(const Value* value)
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
 
-    // The reference to a conformance requirement is a `DynamicMemberRef`, whose
-    // witness is an abstract witness in turn, so the content class of the path
-    // decides.
-    //
     switch (getContentOfPath(value)->contentClass)
     {
     case DeclContentClass::WitnessParam:
-    case DeclContentClass::ConformanceRequirement:
         return true;
+
+    // The reference to a conformance requirement is a `DynamicMemberRef`, and it is
+    // an abstract witness when the witness that it goes through is one.
+    //
+    case DeclContentClass::ConformanceRequirement:
+        return isAbstractWitness(getBaseOfPath(value));
+
     default:
         return false;
     }
 }
 
-const Value* getRootOfAbstractWitness(const Value* witness)
+/// Get the path that the witness `witness` is, or that its references to conformance
+/// requirements lead back to: a path to a witness parameter or to a conformance of a
+/// struct.
+///
+static const Value* getRootOfWitness(const Value* witness)
 {
-    SLANG_ASSERT(isAbstractWitness(witness));
     while (witness->valueClass == ValueClass::DynamicMemberRef)
         witness = getBaseOfPath(witness);
     return witness;
+}
+
+const Value* getRootOfAbstractWitness(const Value* witness)
+{
+    SLANG_ASSERT(isAbstractWitness(witness));
+    return getRootOfWitness(witness);
+}
+
+bool isImpliedWitness(const Value* value)
+{
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    if (getContentOfPath(value)->contentClass != DeclContentClass::ConformanceRequirement)
+        return false;
+
+    // The reference goes through a witness. A witness that is not abstract is a path
+    // to a conformance of a struct, or an implied witness.
+    //
+    return !isAbstractWitness(getBaseOfPath(value));
+}
+
+const Value* getPathToStatedConformance(const Value* witness)
+{
+    const Value* root = getRootOfWitness(witness);
+    SLANG_ASSERT(getContentOfPath(root)->contentClass == DeclContentClass::Conformance);
+    return root;
 }
 
 bool isWitness(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
-    if (isAbstractWitness(value))
+    switch (getContentOfPath(value)->contentClass)
+    {
+    // A path to a witness parameter or to a conformance of a struct is a witness,
+    // and so is the reference to a conformance requirement, through either kind of
+    // witness.
+    //
+    case DeclContentClass::WitnessParam:
+    case DeclContentClass::Conformance:
+    case DeclContentClass::ConformanceRequirement:
         return true;
-    return getContentOfPath(value)->contentClass == DeclContentClass::Conformance;
+    default:
+        return false;
+    }
 }
 
 /// Does the path `path` have generic arguments: is `path`, or a path that it goes
@@ -648,8 +689,19 @@ const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding
 
 const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBinding* requirement)
 {
-    SLANG_ASSERT(isAbstractWitness(witness));
+    SLANG_ASSERT(isWitness(witness));
     SLANG_ASSERT(requirement->scope->owner->contentClass == DeclContentClass::Interface);
+
+    // A struct provides a declaration or a type for every requirement but the
+    // conformance requirement of a base that it does not state, so only an implied
+    // witness is a reference through a witness that is not abstract.
+    //
+    if (!isAbstractWitness(witness))
+    {
+        SLANG_ASSERT(
+            requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
+        SLANG_ASSERT(isConformanceRequirementOfBaseOfInterface(requirement));
+    }
     ValuePayload payload;
     payload.binding = requirement;
     return getUniqueValue(ValueClass::DynamicMemberRef, makeConstArrayView(&witness, 1), payload);
@@ -794,11 +846,13 @@ const Value* ValueTable::substituteInOperands(
             return getStaticMemberRef(base, getBindingOfPath(value));
         }
 
-    // The witness of a `DynamicMemberRef` is an abstract witness. When the
-    // substitution leaves it abstract, the result is the reference to the requirement
-    // through the new witness. When it makes the witness a conformance of a struct,
-    // the result is what the struct provides for the requirement, which a fact of
-    // `Satisfaction` states and the reducer reads. The substitution of the witness
+    // When the substitution leaves the witness of a `DynamicMemberRef` abstract, the
+    // result is the reference to the requirement through the new witness. When the
+    // new witness is a conformance of a struct or an implied witness, the result is
+    // what the struct provides for the requirement, which a fact of `Satisfaction`
+    // states and the reducer reads. The witness of an implied witness is such a
+    // witness before the substitution already, and the reducer then gives the
+    // implied witness through the new witness. The substitution of the witness
     // can itself ask the reducer, for a conformance requirement through a conformance,
     // and it gives the error value when the struct provides nothing for that
     // requirement, which a diagnostic has reported.
@@ -829,7 +883,7 @@ const Value* ValueTable::substituteInOperands(
                 }
                 return getDynamicMemberRef(witness, requirement);
             }
-            SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::Conformance);
+            SLANG_ASSERT(isWitness(witness));
             return argumentsOfParams.reducer->getRequirementThroughConformance(
                 witness,
                 requirement);
@@ -1002,13 +1056,21 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
     builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
 }
 
-/// Append the conforming type of the proposition of the abstract witness `witness`,
-/// as the source text names that type, and return whether the function appended
-/// anything.
+/// Append the conforming type of the proposition of the witness `witness`, as the
+/// source text names that type, and return whether the function appended anything.
 ///
-static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const Value* witness)
+static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* witness)
 {
     const DeclBinding* binding = getBindingOfPath(witness);
+
+    // A conformance of a struct is about the struct, which is the container that the
+    // path to the conformance goes through.
+    //
+    if (binding->content->contentClass == DeclContentClass::Conformance)
+    {
+        appendValue(builder, getBaseOfPath(witness));
+        return true;
+    }
     if (witness->valueClass == ValueClass::DynamicMemberRef)
     {
         // The conformance requirement of a base of an interface is about the
@@ -1016,13 +1078,13 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
         // before it is about.
         //
         if (isConformanceRequirementOfBaseOfInterface(binding))
-            return appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness));
+            return appendConformingTypeOfWitness(builder, getBaseOfPath(witness));
 
         // The conformance requirement of a base of an associated type is about
         // that associated type, which the source text reaches as a member of the
         // type that the witness before it is about.
         //
-        if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
+        if (appendConformingTypeOfWitness(builder, getBaseOfPath(witness)))
             builder << ".";
         appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));
         return true;
@@ -1160,7 +1222,7 @@ void appendValue(StringBuilder& builder, const Value* value)
     // requirement alone.
     //
     case ValueClass::DynamicMemberRef:
-        if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(value)))
+        if (appendConformingTypeOfWitness(builder, getBaseOfPath(value)))
             builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;

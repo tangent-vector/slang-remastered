@@ -58,6 +58,9 @@ The description of the declarations uses the following terms:
 - An _abstract witness_ is a witness that names no conformance of a struct: a path to a witness parameter, or a conformance requirement through an abstract witness.
   The _root_ of an abstract witness is the path to a witness parameter that the witness is, or that such references lead back to.
   What a requirement is through an abstract witness is not known before a use gives the witness parameter of the root a conformance.
+- An _implied conformance_ is the conformance of a struct to a base of an interface that the struct conforms to, when the struct states no conformance to that base itself.
+  No declaration states an implied conformance, so its witness, an _implied witness_, is the conformance requirement of the base through the witness that the struct conforms to the interface: a path to a conformance of the struct, or another implied witness.
+  The _root_ of an implied witness is the path to a conformance of a struct that such references lead back to.
 - A _generic parameter_ is a parameter of a generic declaration, and is of one of two kinds:
   - A _declared parameter_, which the generic parameters clause declares: a type parameter, a value parameter or a pack parameter
   - The witness parameter of a constraint
@@ -208,11 +211,12 @@ A path has four forms:
 - A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
 - A `DynamicMemberRef` names a requirement of an interface as a type that conforms to the interface provides it, through a witness that the type conforms to the interface: in `func f<T : I>(a: T) { a.m(); }`, the callee of the call is the `DynamicMemberRef` of `m` whose operand is the `DirectDeclRef` of the witness parameter.
   The reference is _dynamic_ in that the member that it stands for depends on the witness, whereas a `StaticMemberRef` names one declaration.
-  Its witness is an abstract witness: a requirement through a conformance of a struct is what the struct provides for it, which a fact of `Satisfaction` states, and no `DynamicMemberRef` stands for it.
+  Its witness is an abstract witness, with one exception: a requirement through a conformance of a struct is what the struct provides for it, which a fact of `Satisfaction` states, and no `DynamicMemberRef` stands for it, unless what the struct provides is an implied conformance.
+  An implied witness is the `DynamicMemberRef` of the conformance requirement of a base of an interface whose witness is a path to a conformance of a struct or another implied witness: for `interface K : I` and `struct S : K`, the witness that `S` conforms to `I` is the conformance requirement of the base through the conformance of `S` to `K`.
   The `DynamicMemberRef` of an associated type is a type: `T.A` in `func f<T : I>(a: T.A)` is the associated type `A` of `I` through the witness parameter of `T`.
   The `DynamicMemberRef` of a conformance requirement is an abstract witness in turn: for `interface I { associatedtype A : J; }`, the conformance requirement through the witness parameter of `T : I` is the witness that `T.A` conforms to `J`, through which a term reaches the requirements of `J`.
   For `interface K : I`, the conformance requirement of the base through the witness parameter of `T : K` is the witness that `T` conforms to `I`.
-  `isAbstractWitness` says whether a value is an abstract witness.
+  `isAbstractWitness` says whether a value is an abstract witness, and `isImpliedWitness` whether it is an implied witness.
   `appendValue` writes a `DynamicMemberRef` as the source text names the requirement, after the conforming type of the proposition of its witness:
   - `T.m`, through the witness parameter of the constraint that the type parameter `T` states after its name
   - `T.A.m`, through the witness parameter of a `where` clause with the subject `T.A`: the subject as the source text of the clause spells it, which can differ from the text of the same type that a value reaches in another way
@@ -225,7 +229,7 @@ A path to a generic declaration without a `SpecializedValue` refers to the gener
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
 A path therefore holds the generic arguments of each generic declaration that it goes through.
 The generic arguments of a `SpecializedValue` include an argument for each witness parameter, after the arguments of the declared parameters, and `appendValue` writes the arguments of the declared parameters alone.
-The argument of a witness parameter is a witness: the path to a conformance of a struct, which is a member of the struct, or an abstract witness.
+The argument of a witness parameter is a witness: the path to a conformance of a struct, which is a member of the struct, an implied witness, or an abstract witness.
 For `struct S : I {}` and `struct V<T : I> {}`, the type `V<S>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `V`, the type `S`, and the `StaticMemberRef` of the conformance of `S`.
 
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
@@ -246,6 +250,8 @@ Either substitution can give the witness parameter of the root of the witness of
 A fact of `Satisfaction` states what a struct provides, and a table of values reads no facts, so the caller of a substitution passes a _requirement reducer_ (`RequirementReducer`), which says what a requirement is through a conformance.
 A reference through a chain of conformance requirements asks the reducer once for each step: for `T.A.B`, the substitution asks first for the witness that satisfies the conformance requirement of `A`, and then for `B` through that witness.
 A step for which the reducer gives the error value makes the whole reference the error value.
+What a struct provides for the conformance requirement of a base that it does not state is an implied witness, so the reducer then gives a `DynamicMemberRef` again: the reference to the requirement through the conformance, or an earlier witness of the struct that proves the same proposition.
+A substitution into an implied witness asks the reducer in the same way, with the witness of the implied witness at the new generic arguments.
 A substitution can also give the witness of a `DynamicMemberRef` another abstract witness.
 The reference to a conformance requirement through an abstract witness is an abstract witness itself, and another witness can prove the same proposition, so the substitution asks the reducer for the witness to use in the place of that reference.
 A reducer gives one witness for every reference that proves one proposition, so that the values of a compile hold one witness for one proposition, or gives none, and the substitution then keeps the reference.
@@ -434,8 +440,10 @@ The proposition that a conformance of a struct states holds the type of the inst
 For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
 
 `Satisfaction` is the one analysis with several facts about a declaration: one for each requirement of the interface in the proposition of a conformance, and none for a conformance whose fact of `ConformanceTarget` is the error value.
+The fact about the conformance requirement of a base that the struct does not state can _introduce_ an implied witness: it is then the reference to that requirement through the witness of its own key.
+`Satisfaction` has a fact for each requirement of the interface of each implied witness that a fact introduces, and the key of such a fact holds the implied witness, in terms of the generic parameters that the struct can name, beside the conformance that the struct states and the requirement.
 `appendKeysOfFacts` gives the keys of the facts of an analysis about a declaration.
-It reads the keys of `Satisfaction` from the fact of `ConformanceTarget` about the conformance, and gives none while the tables do not hold that fact.
+It reads the keys of `Satisfaction` from the fact of `ConformanceTarget` about the conformance and from the facts that introduce implied witnesses, so it gives none while the tables do not hold the first, and gives more as the tables come to hold more of the others.
 A fact of `Satisfaction` that is the error value does not say that the checker reported the requirement or the conformance.
 As [the description of the analysis](../checker/checker.md#the-analysis-satisfaction) says, the diagnostic can be about any of the following:
 

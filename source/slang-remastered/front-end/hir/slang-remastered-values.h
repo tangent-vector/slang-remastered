@@ -324,7 +324,27 @@ bool isAbstractWitness(const Value* value);
 ///
 const Value* getRootOfAbstractWitness(const Value* witness);
 
-/// Is `value` a witness: an abstract witness, or a path to a conformance of a struct?
+/// Is `value` an *implied witness*: the witness of an implied conformance?
+///
+/// A struct that conforms to an interface conforms to each base of that interface as
+/// well. When the struct states no conformance to such a base itself, its conformance
+/// to the base is an *implied conformance*, which no declaration states. The witness
+/// of an implied conformance is the reference to the conformance requirement of the
+/// base through the witness that the struct conforms to the interface, which is a
+/// path to a conformance of the struct or another implied witness. The *root* of an
+/// implied witness is the path to a conformance of a struct that such references
+/// lead back to.
+///
+bool isImpliedWitness(const Value* value);
+
+/// Get the path to the conformance that a struct states behind `witness`, a path to a
+/// conformance of a struct or an implied witness: the path itself, or the root of the
+/// implied witness.
+///
+const Value* getPathToStatedConformance(const Value* witness);
+
+/// Is `value` a witness: an abstract witness, a path to a conformance of a struct, or
+/// an implied witness?
 ///
 bool isWitness(const Value* value);
 
@@ -377,10 +397,16 @@ struct FuncTypeParamDesc
 class RequirementReducer
 {
 public:
-    /// Get what the requirement of `requirement` is through `conformance`, a path to
-    /// a conformance to the interface of the requirement, at the generic arguments of
-    /// that path. The result is the error value when a diagnostic has reported why
-    /// nothing satisfies the requirement.
+    /// Get what the requirement of `requirement` is through `conformance`, at the
+    /// generic arguments of the path to a conformance of a struct that `conformance`
+    /// is or has as its root. `conformance` is the witness of a conformance of a
+    /// struct to the interface of the requirement: a path to a conformance, or an
+    /// implied witness. The result is the error value when a diagnostic has reported
+    /// why nothing satisfies the requirement.
+    ///
+    /// What a conformance requirement of a base of an interface is through
+    /// `conformance` can be an implied witness: the reference to the requirement
+    /// through `conformance` itself, for a base that the struct does not state.
     ///
     virtual const Value* getRequirementThroughConformance(
         const Value* conformance,

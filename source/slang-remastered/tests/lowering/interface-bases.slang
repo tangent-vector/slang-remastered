@@ -34,8 +34,9 @@ interface Light : Shape
 }
 
 // A struct conforms to each base of an interface that it states. `Cube` states the
-// bases `Shape` and `Named` of `Solid` itself, because the checker does not yet find
-// the conformance of a struct to a base that the struct does not state.
+// bases `Shape` and `Named` of `Solid` itself, so each base has a conformance of its
+// own, which the witness table of `Solid` refers to. The test
+// `implied-conformances.slang` covers a struct that leaves a base to be implied.
 
 struct Cube : Solid, Shape, Named
 {

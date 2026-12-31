@@ -31,6 +31,8 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
   - A _witness table_ is what a conformance becomes, and what a [witness](../front-end/hir/hir.md#concepts) that names the conformance refers to.
     It names an interface type and a conforming type, and holds an entry for each requirement entry of the interface type, which pairs the key of the requirement with the function, with the type or with the witness that satisfies it.
     The IR holds one witness table for an interface type and a conforming type.
+    An [implied conformance](../front-end/hir/hir.md#concepts) becomes a witness table as well, which the witness table of the conformance that implies it holds for the key of the base.
+    That table lies beside the table that holds it, directly before it and inside the same generics, and nothing else refers to it.
   - A _witness table type_ is the type of every witness table of one interface type, and of an IR parameter that takes one.
 
 ## What Lowering Requires
@@ -50,22 +52,22 @@ Lowering creates the instruction of a declaration when something first needs it:
 A table from each binding to its instruction makes every use of one declaration refer to one instruction.
 The body of a function is lowered after that, from a queue, so that a function can call itself, or a function that the source text declares later.
 
-| Declaration                               | Instructions                                                                                                                                                                  |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A struct                                  | A struct type, with a field for each field of the struct                                                                                                                      |
-| A field                                   | A struct key                                                                                                                                                                  |
-| An interface                              | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface [at its own generic parameters](#generics) |
-| A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                      |
-| An associated type of an interface        | A struct key, and its requirement entry                                                                                                                                       |
-| A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                                                        |
-| A conformance of a struct                 | A witness table, with an entry for each requirement entry of the interface type                                                                                               |
-| An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                 |
-| A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                                                            |
-| A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                                          |
-| A constructor                             | A function that returns the instance, which is a variable of its body                                                                                                         |
-| A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                                                |
-| A compile-time constant                   | A global constant, whose value stands in the module                                                                                                                           |
-| A type alias                              | None: a use of the alias is already the type that it names                                                                                                                    |
+| Declaration                               | Instructions                                                                                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A struct                                  | A struct type, with a field for each field of the struct                                                                                                                       |
+| A field                                   | A struct key                                                                                                                                                                   |
+| An interface                              | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface [at its own generic parameters](#generics)  |
+| A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                       |
+| An associated type of an interface        | A struct key, and its requirement entry                                                                                                                                        |
+| A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                                                         |
+| A conformance of a struct                 | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that a fact about the conformance introduces |
+| An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                  |
+| A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                                                             |
+| A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                                           |
+| A constructor                             | A function that returns the instance, which is a variable of its body                                                                                                          |
+| A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                                                 |
+| A compile-time constant                   | A global constant, whose value stands in the module                                                                                                                            |
+| A type alias                              | None: a use of the alias is already the type that it names                                                                                                                     |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.

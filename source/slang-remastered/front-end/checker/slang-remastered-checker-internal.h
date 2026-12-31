@@ -581,16 +581,30 @@ struct MembersThroughWitness
     ConstArrayView<const DeclBinding*> members;
 };
 
-/// A conformance of a struct, with the proposition that it states.
+/// A conformance of a struct that the facts of `Satisfaction` are about: a
+/// conformance that the struct states, or an implied conformance.
 ///
-struct StatedConformance
+struct ConformanceOfStruct
 {
-    /// The binding of the conformance.
+    /// The binding of the conformance that the struct states, or, for an implied
+    /// conformance, of the conformance at the root of its witness.
     ///
-    const DeclBinding* binding = nullptr;
+    const DeclBinding* statedBinding = nullptr;
 
-    /// The proposition that the conformance states, which is the fact of
-    /// `ConformanceTarget` about it: a conformance proposition.
+    /// The implied witness of an implied conformance, in terms of the generic
+    /// parameters that the struct can name, and null for a conformance that the
+    /// struct states.
+    ///
+    const Value* impliedWitness = nullptr;
+
+    /// The witness of the conformance, in terms of the generic parameters that the
+    /// struct can name: the reference to the conformance of `statedBinding` from
+    /// inside the struct, or `impliedWitness`.
+    ///
+    const Value* witness = nullptr;
+
+    /// The proposition of the witness, a conformance proposition: the fact of
+    /// `ConformanceTarget` about a conformance that the struct states.
     ///
     const Value* proposition = nullptr;
 };
@@ -810,11 +824,13 @@ private:
 };
 
 /// A *reduction* computes what a requirement of an interface is through a conformance
-/// of a struct, at the generic arguments of a path to that conformance.
+/// of a struct, at the generic arguments of a path to a conformance that the struct
+/// states.
 ///
 struct Reduction
 {
-    /// The path to the conformance.
+    /// The witness of the conformance: that path, or an implied witness with that
+    /// path as its root.
     ///
     const Value* conformance = nullptr;
 
@@ -887,8 +903,9 @@ public:
     /// two the fact of the analysis is.
     ///
     /// The content class of the declaration of the key must have the analysis of the
-    /// key. A key of `Satisfaction` must be one that `appendKeysOfFacts` gives: its
-    /// requirement is a requirement of the interface of the conformance.
+    /// key. The requirement of a key of `Satisfaction` must be a requirement of the
+    /// interface of the witness that the key names: of the conformance, or of the
+    /// implied witness of the key.
     ///
     AnalysisResult requireFact(AnalysisRun* requester, const AnalysisKey& key);
 
@@ -941,7 +958,8 @@ public:
     AnalysisResult computeSatisfaction(AnalysisRun& run);
     const Value* requireSatisfaction(
         const CheckContext& context,
-        const DeclBinding* conformance,
+        const DeclBinding* statedConformance,
+        const Value* impliedWitness,
         const DeclBinding* requirement);
     void reportMemberThatDoesNotMatchRequirement(
         const CheckContext& context,
@@ -949,57 +967,57 @@ public:
         UnownedStringSlice nameOfRequirement);
     void reportStructWithoutMemberForRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         UnownedStringSlice nameOfRequirement);
     const Value* getRequiredPropositionOfConformanceRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     bool doesConformanceLackWitnessForRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     bool doesEarlierConformanceRequirementLackWitness(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfConformanceRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfAssociatedType(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfFunctionRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     const Value* getRequiredTypeOfFunctionRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     bool doesMemberSatisfyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     const DeclBinding* findMemberThatSatisfiesFunctionRequirement(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     bool doesEarlierRequirementOfNameLackMember(
         const CheckContext& context,
-        const DeclBinding* conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
     bool doesMemberSatisfyAnyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         ConstArrayView<const DeclBinding*> requirements);
     void reportFunctionRequirementWithoutMember(
         const CheckContext& context,
-        const StatedConformance& conformance,
+        const ConformanceOfStruct& conformance,
         const DeclBinding* requirement);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
@@ -1119,6 +1137,11 @@ public:
         const Value* type,
         const WitnessSearch& search,
         List<const Value*>& outWitnesses);
+    void appendImpliedWitnessesOfStruct(
+        const CheckContext& context,
+        const Value* type,
+        List<const Value*>& outWitnesses);
+    const Value* getWitnessOfStructFromInside(const CheckContext& context, const Value* witness);
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
     /// Find the members with the name `name` that the type `type` has through a
@@ -1215,10 +1238,16 @@ public:
         const Value* witness,
         const Value* proposition);
 
-    /// Get what the requirement of `requirement` is through `conformance`, a path to
-    /// a conformance to the interface of the requirement: the fact of `Satisfaction`
-    /// about the conformance and the requirement, at the generic arguments of the
-    /// path.
+    /// Get what the requirement of `requirement` is through `conformance`, the
+    /// witness of a conformance of a struct to the interface of the requirement: the
+    /// fact of `Satisfaction` about the conformance and the requirement, at the
+    /// generic arguments of the path to a conformance that the struct states.
+    /// `conformance` is that path, or an implied witness with that path as its root.
+    ///
+    /// What the conformance requirement of a base that the struct does not state is
+    /// through `conformance` is an implied witness: the reference to the requirement
+    /// through `conformance`, unless an earlier witness of the struct proves the same
+    /// proposition.
     ///
     /// Returns the error value when the fact is the error value, which a diagnostic
     /// has reported. Returns the error value, after one report for the reduction,
@@ -1242,7 +1271,11 @@ public:
     /// no error.
     ///
     /// A struct has a witness for each interface that a base of its bases clause
-    /// names: the reference to the conformance of that base. A generic type parameter
+    /// names: the reference to the conformance of that base. It also has one for each
+    /// base of an interface that it has a witness for, when no conformance that it
+    /// states proves the same proposition: an implied witness, which is the
+    /// reference to the conformance requirement of the base through that witness. A
+    /// generic type parameter
     /// has one for the interface of the constraint that it states: the reference to
     /// the witness parameter of that constraint. An associated type through an
     /// abstract witness has one for each conformance requirement that its declaration
@@ -1265,18 +1298,11 @@ public:
     /// - The proposition of the constraint or of a base is being computed and asks
     ///   for this witness. The function then reports that this proposition depends
     ///   on itself.
-    /// - The conforming type is a struct, and a conformance of it names an interface
-    ///   with a base that the struct does not state itself, by way of which the
-    ///   struct could conform to the interface of the proposition. The checker does
-    ///   not find the witness of such a base yet, and it reports the conformance.
     /// - A `where` clause whose subject the checker does not read could be about
     ///   the conforming type, as `couldUnreadWhereClauseBeAboutType` says.
     ///
     const Value* findWitness(const CheckContext& context, const Value* proposition);
     const Value* findStatedWitness(const CheckContext& context, const Value* proposition);
-    bool couldStructConformByWayOfUnstatedBase(
-        const CheckContext& context,
-        const Value* proposition);
     const char* findUnreadStatementOfConformance(
         const CheckContext& context,
         const Value* proposition);

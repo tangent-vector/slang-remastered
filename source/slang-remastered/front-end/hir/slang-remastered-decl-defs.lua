@@ -196,9 +196,10 @@ local definitions = {
 -- conforming type: a function of the type for a requirement that is a function, a
 -- type for an associated type, and a witness for a conformance requirement. It is the
 -- one analysis with several facts about a declaration: one for each requirement of
--- the interface. The requirements are those of the interface in the fact of
--- `ConformanceTarget`, so `ConformanceTarget` stands before `Satisfaction` in the
--- list.
+-- the interface, and one for each requirement of the interface of each implied
+-- conformance that the conformance leads to, which `hir.md` describes. The
+-- requirements are those of the interface in the fact of `ConformanceTarget`, so
+-- `ConformanceTarget` stands before `Satisfaction` in the list.
 --
 local analyses = {
     { name = "Signature" },

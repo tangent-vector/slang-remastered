@@ -34,11 +34,19 @@ struct AnalysisKey
     ///
     const DeclBinding* requirement = nullptr;
 
+    /// The implied witness whose interface has the requirement of `requirement`, in
+    /// terms of the generic parameters that the struct of the conformance can name,
+    /// when a fact of `Satisfaction` is about a requirement of the interface of a
+    /// base that the struct does not state itself. The root of the implied witness is
+    /// then the path to the conformance of `binding`. Null in every other key.
+    ///
+    const Value* impliedWitness = nullptr;
+
     bool operator==(const AnalysisKey& other) const
     {
-        if (analysis != other.analysis)
+        if (analysis != other.analysis || binding != other.binding)
             return false;
-        return binding == other.binding && requirement == other.requirement;
+        return requirement == other.requirement && impliedWitness == other.impliedWitness;
     }
     HashCode64 getHashCode() const;
 };
@@ -132,17 +140,55 @@ private:
 ///
 /// Every analysis but `Satisfaction` computes one fact about a declaration.
 /// `Satisfaction` computes one fact about a conformance for each requirement of the
-/// interface that the conformance names, and the function appends their keys in the
-/// order of the requirements. That interface is the one in the fact of
-/// `ConformanceTarget` about the conformance, so the function appends no key of
-/// `Satisfaction` while `analyses` does not hold that fact, or when that fact is the
-/// error value.
+/// interface that the conformance names, and one for each requirement of the
+/// interface of each implied witness that one of these facts introduces. The function
+/// appends the keys that `appendKeysOfFactsOfSatisfaction` gives for the conformance
+/// itself, and directly after a key whose fact introduces an implied witness, the
+/// keys that it appends in the same way for that witness. It therefore appends more
+/// keys as `analyses` comes to hold more facts.
 ///
 void appendKeysOfFacts(
     const AnalysisTables& analyses,
     Analysis analysis,
     const DeclBinding* binding,
     List<AnalysisKey>& outKeys);
+
+/// Append to `outKeys` the key of the fact of `Satisfaction` about each requirement of
+/// the interface of one witness of a struct, in the order of the requirements.
+///
+/// `conformance` is the binding of a conformance that the struct states. The witness
+/// is the path to that conformance when `impliedWitness` is null. Otherwise it is
+/// `impliedWitness`, an implied witness that has the path to the conformance as its
+/// root, in terms of the generic parameters that the struct can name.
+///
+/// The interface is the one in the fact that states the proposition of the witness:
+/// the fact of `ConformanceTarget` about the conformance, or the fact of `Signature`
+/// about the conformance requirement that an implied witness refers to. The function
+/// appends nothing while `analyses` does not hold that fact, or when that fact is the
+/// error value.
+///
+void appendKeysOfFactsOfSatisfaction(
+    const AnalysisTables& analyses,
+    const DeclBinding* conformance,
+    const Value* impliedWitness,
+    List<AnalysisKey>& outKeys);
+
+/// Find the implied witness that the fact with the key `key` *introduces*: the fact
+/// itself, when it is the reference to the requirement of the key through the witness
+/// of the key.
+///
+/// The fact of `Satisfaction` about the conformance requirement of a base of an
+/// interface is the witness that the struct conforms to the base. That witness is
+/// such a reference when the struct states no conformance to the base and no earlier
+/// witness of the struct proves the same proposition, and the struct then has
+/// something to provide for each requirement of the interface of the base, which
+/// the facts with the keys of that implied witness state.
+///
+/// Returns null for any other fact, and while `analyses` does not hold the fact.
+///
+const Value* findImpliedWitnessThatFactIntroduces(
+    const AnalysisTables& analyses,
+    const AnalysisKey& key);
 
 /// Check that `analyses` holds the facts of the module of `moduleBinding` that checking
 /// the module leaves behind, whatever source text the module came from.

@@ -20,7 +20,9 @@ HashCode64 AnalysisKey::getHashCode() const
 {
     const HashCode64 hashOfDeclaration =
         combineHash(HashCode64(analysis), HashCode64(uintptr_t(binding)));
-    return combineHash(hashOfDeclaration, HashCode64(uintptr_t(requirement)));
+    const HashCode64 hashOfRequirement =
+        combineHash(hashOfDeclaration, HashCode64(uintptr_t(requirement)));
+    return combineHash(hashOfRequirement, HashCode64(uintptr_t(impliedWitness)));
 }
 
 /// Does the analysis `analysis` compute a value, and never a body node or nothing?
@@ -66,6 +68,7 @@ void AnalysisTables::beginEntry(const AnalysisKey& key)
     SLANG_ASSERT(
         doesContentClassHaveAnalysis(getLeafContent(key.binding)->contentClass, key.analysis));
     SLANG_ASSERT((key.requirement != nullptr) == (key.analysis == Analysis::Satisfaction));
+    SLANG_ASSERT(!key.impliedWitness || key.analysis == Analysis::Satisfaction);
     SLANG_ASSERT(getStateOfEntry(key) == AnalysisEntryState::Absent);
 
     Entry entry;
@@ -83,41 +86,119 @@ void AnalysisTables::completeEntry(const AnalysisKey& key, const AnalysisResult&
     entry->result = result;
 }
 
+void appendKeysOfFactsOfSatisfaction(
+    const AnalysisTables& analyses,
+    const DeclBinding* conformance,
+    const Value* impliedWitness,
+    List<AnalysisKey>& outKeys)
+{
+    // The facts of `Satisfaction` about a witness are about the requirements of the
+    // interface of its proposition, and only a fact says which interface that is:
+    // the fact of `ConformanceTarget` about a conformance that the struct states, and
+    // the fact of `Signature` about the conformance requirement of the base for an
+    // implied witness. Both facts name the interface in a conformance proposition. A
+    // base that names no interface has no requirement to satisfy.
+    //
+    AnalysisKey keyOfProposition;
+    keyOfProposition.analysis = Analysis::ConformanceTarget;
+    keyOfProposition.binding = conformance;
+    if (impliedWitness)
+    {
+        SLANG_ASSERT(isImpliedWitness(impliedWitness));
+        SLANG_ASSERT(getBindingOfPath(getPathToStatedConformance(impliedWitness)) == conformance);
+        keyOfProposition.analysis = Analysis::Signature;
+        keyOfProposition.binding = getBindingOfPath(impliedWitness);
+    }
+    const AnalysisResult* proposition = analyses.findResult(keyOfProposition);
+    if (!proposition)
+        return;
+    if (!isValueOfClass(proposition->value, ValueClass::ConformanceProposition))
+        return;
+    const DeclContent* interfaceContent =
+        getContentOfPath(getInterfaceOfConformanceProposition(proposition->value));
+
+    AnalysisKey key;
+    key.analysis = Analysis::Satisfaction;
+    key.binding = conformance;
+    key.impliedWitness = impliedWitness;
+    for (const DeclBinding* requirement : getRequirementsOfInterface(interfaceContent))
+    {
+        key.requirement = requirement;
+        outKeys.add(key);
+    }
+}
+
+const Value* findImpliedWitnessThatFactIntroduces(
+    const AnalysisTables& analyses,
+    const AnalysisKey& key)
+{
+    if (key.analysis != Analysis::Satisfaction)
+        return nullptr;
+    const AnalysisResult* result = analyses.findResult(key);
+    if (!result)
+        return nullptr;
+
+    // Only the fact about the conformance requirement of a base of an interface can
+    // be an implied witness. It can also be another witness that the struct conforms
+    // to the base: a path to a conformance that the struct states, or an implied
+    // witness that the fact with another key introduces.
+    //
+    const Value* satisfier = result->value;
+    if (!isImpliedWitness(satisfier) || getBindingOfPath(satisfier) != key.requirement)
+        return nullptr;
+    const Value* witnessOfSatisfier = getBaseOfPath(satisfier);
+    if (key.impliedWitness)
+        return witnessOfSatisfier == key.impliedWitness ? satisfier : nullptr;
+    return getBindingOfPath(witnessOfSatisfier) == key.binding ? satisfier : nullptr;
+}
+
+/// Append to `outKeys` the keys that `appendKeysOfFactsOfSatisfaction` gives for the
+/// witness that `conformance` and `impliedWitness` name, and directly after a key
+/// whose fact introduces an implied witness, the keys that this function appends for
+/// that witness.
+///
+static void appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(
+    const AnalysisTables& analyses,
+    const DeclBinding* conformance,
+    const Value* impliedWitness,
+    List<AnalysisKey>& outKeys)
+{
+    // The walk ends, because each implied witness that a fact introduces is a longer
+    // chain of references than the witness of its key, and no chain of bases goes
+    // around a cycle of interfaces: the fact of `Signature` about a base that closes
+    // such a cycle is the error value.
+    //
+    List<AnalysisKey> keysOfWitness;
+    appendKeysOfFactsOfSatisfaction(analyses, conformance, impliedWitness, keysOfWitness);
+    for (const AnalysisKey& key : keysOfWitness)
+    {
+        outKeys.add(key);
+        const Value* introducedWitness = findImpliedWitnessThatFactIntroduces(analyses, key);
+        if (!introducedWitness)
+            continue;
+        appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(
+            analyses,
+            conformance,
+            introducedWitness,
+            outKeys);
+    }
+}
+
 void appendKeysOfFacts(
     const AnalysisTables& analyses,
     Analysis analysis,
     const DeclBinding* binding,
     List<AnalysisKey>& outKeys)
 {
+    if (analysis == Analysis::Satisfaction)
+    {
+        appendKeysOfFactsOfSatisfactionAndOfImpliedWitnesses(analyses, binding, nullptr, outKeys);
+        return;
+    }
     AnalysisKey key;
     key.analysis = analysis;
     key.binding = binding;
-    if (analysis != Analysis::Satisfaction)
-    {
-        outKeys.add(key);
-        return;
-    }
-
-    // The facts of `Satisfaction` about a conformance are about the requirements of
-    // the interface that the conformance names, and only the fact of
-    // `ConformanceTarget` says which interface that is. A conformance whose base names
-    // no interface has no requirement to satisfy.
-    //
-    AnalysisKey keyOfTarget;
-    keyOfTarget.analysis = Analysis::ConformanceTarget;
-    keyOfTarget.binding = binding;
-    const AnalysisResult* target = analyses.findResult(keyOfTarget);
-    if (!target)
-        return;
-    if (!isValueOfClass(target->value, ValueClass::ConformanceProposition))
-        return;
-    const DeclContent* interfaceContent =
-        getContentOfPath(getInterfaceOfConformanceProposition(target->value));
-    for (const DeclBinding* requirement : getRequirementsOfInterface(interfaceContent))
-    {
-        key.requirement = requirement;
-        outKeys.add(key);
-    }
+    outKeys.add(key);
 }
 
 namespace
@@ -395,6 +476,8 @@ private:
             m_outProblem << " with the name `" << key.binding->name << "`";
         if (key.requirement)
             m_outProblem << " and the requirement `" << key.requirement->name << "`";
+        if (key.impliedWitness)
+            m_outProblem << " of the interface of an implied witness";
     }
 
     /// Describe the problem `problem` with the fact that has the key `key`, and return

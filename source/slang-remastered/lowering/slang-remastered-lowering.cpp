@@ -832,7 +832,9 @@ private:
     ///   an IR parameter of a generic, the instruction of a generic argument, or the
     ///   `thisTypeWitness` of an interface type.
     /// - For a conformance requirement through a witness, a `lookupWitness`
-    ///   instruction.
+    ///   instruction. An implied witness is such a reference, through the witness of
+    ///   a conformance of a struct, whose witness table holds the witness table of
+    ///   the implied conformance for the key of the requirement.
     ///
     IRInst* lowerWitness(const GenericEnvironment& genericEnvironment, const Value* witness)
     {
@@ -1057,13 +1059,28 @@ private:
         // is then stated in terms of the parameters of the interface of that
         // requirement, and the other witness gives those parameters their arguments.
         //
+        // The witness of an implied witness can also be a conformance that a struct
+        // states. Its proposition is stated in terms of the generic parameters that
+        // the struct can name, and the path to the conformance gives those their
+        // arguments.
+        //
         const Value* witness = getBaseOfPath(reference);
-        SLANG_ASSERT(isAbstractWitness(witness));
-        const Value* proposition = getFact(Analysis::Signature, getBindingOfPath(witness)).value;
+        const DeclBinding* bindingOfWitness = getBindingOfPath(witness);
+        const Value* proposition = nullptr;
         GenericEnvironment environmentOfProposition = genericEnvironment;
-        if (witness->valueClass == ValueClass::DynamicMemberRef)
+        if (bindingOfWitness->content->contentClass == DeclContentClass::Conformance)
+        {
+            proposition = getFact(Analysis::ConformanceTarget, bindingOfWitness).value;
             environmentOfProposition =
-                getGenericEnvironmentAtRequirement(genericEnvironment, witness);
+                getGenericEnvironmentAtReference(genericEnvironment, witness);
+        }
+        else
+        {
+            proposition = getFact(Analysis::Signature, bindingOfWitness).value;
+            if (witness->valueClass == ValueClass::DynamicMemberRef)
+                environmentOfProposition =
+                    getGenericEnvironmentAtRequirement(genericEnvironment, witness);
+        }
 
         const Value* interface = getInterfaceOfConformanceProposition(proposition);
         const DeclContent* interfaceContent = getContentOfPath(interface);
@@ -1451,6 +1468,27 @@ private:
         IRInst* instOfConformance =
             recordInstUnlessGenericIsRecorded(binding, generics, witnessTable);
 
+        addEntriesOfWitnessTable(binding, generics, nullptr, witnessTable);
+        endGenerics(generics, witnessTable, proposition);
+        return instOfConformance;
+    }
+
+    /// Give `witnessTable` its entries, unless it has them: one for each requirement
+    /// of the interface of a conformance of a struct, which pairs the key of the
+    /// requirement with what the struct provides for it.
+    ///
+    /// `conformance` is the binding of a conformance that the struct states, and
+    /// `generics` holds its IR generics. The table is the one of that conformance when
+    /// `impliedWitness` is null. Otherwise it is the one of the implied conformance of
+    /// `impliedWitness`, an implied witness that a fact about the conformance
+    /// introduces.
+    ///
+    void addEntriesOfWitnessTable(
+        const DeclBinding* conformance,
+        GenericsOfDeclaration& generics,
+        const Value* impliedWitness,
+        Slang::IRWitnessTable* witnessTable)
+    {
         // The IR holds one witness table for an interface type and a conforming type.
         // Two conformances of one struct that state the same proposition therefore
         // share a table, which the checker does not report yet, and the members that
@@ -1458,31 +1496,92 @@ private:
         // here gives the table its entries.
         //
         if (!m_witnessTablesWithEntries.add(witnessTable))
-        {
-            endGenerics(generics, witnessTable, proposition);
-            return instOfConformance;
-        }
+            return;
 
-        // The table has an entry for each requirement of the interface: the key of
-        // the requirement, and what the struct provides for it, which the fact of
-        // `Satisfaction` states in terms of the generic parameters that the struct
-        // can name.
+        // What the struct provides for a requirement is the fact of `Satisfaction`
+        // about it, which states it in terms of the generic parameters that the
+        // struct can name.
         //
         List<AnalysisKey> keysOfSatisfaction;
-        appendKeysOfFacts(
+        appendKeysOfFactsOfSatisfaction(
             m_compileScope.analyses,
-            Analysis::Satisfaction,
-            binding,
+            conformance,
+            impliedWitness,
             keysOfSatisfaction);
         for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
         {
+            // A fact that introduces an implied witness is about a base that the
+            // struct does not state, and no declaration has the witness table of that
+            // implied conformance. The table of the conformance that implies it holds
+            // that table for the key of the base, so we create it here. Any other
+            // fact names something that has an instruction of its own.
+            //
+            const Value* introducedWitness =
+                findImpliedWitnessThatFactIntroduces(m_compileScope.analyses, keyOfSatisfaction);
+            IRInst* valueOfEntry = nullptr;
+            if (introducedWitness)
+            {
+                valueOfEntry = createWitnessTableOfImpliedConformance(
+                    conformance,
+                    generics,
+                    introducedWitness,
+                    witnessTable);
+            }
+            else
+            {
+                valueOfEntry = getValueOfWitnessTableEntry(generics.environment, keyOfSatisfaction);
+            }
             generics.builder.createWitnessTableEntry(
                 witnessTable,
                 getKeyOfRequirement(keyOfSatisfaction.requirement),
-                getValueOfWitnessTableEntry(environment, keyOfSatisfaction));
+                valueOfEntry);
         }
-        endGenerics(generics, witnessTable, proposition);
-        return instOfConformance;
+    }
+
+    /// Create the witness table of the implied conformance of `impliedWitness`, with
+    /// its entries, and return it.
+    ///
+    /// `impliedWitness` is an implied witness that a fact about the conformance of
+    /// `conformance` introduces, and `generics` holds the IR generics of that
+    /// conformance. `tableOfImplyingConformance` is the witness table of the
+    /// conformance that implies the implied one, which holds the new table for the
+    /// key of the base. The new table lies in the same generics, so that it can name
+    /// the generic parameters of the struct, and nothing but
+    /// `tableOfImplyingConformance` refers to it: a use of the implied witness looks
+    /// the table up there, as `lowerWitness` describes.
+    ///
+    IRInst* createWitnessTableOfImpliedConformance(
+        const DeclBinding* conformance,
+        GenericsOfDeclaration& generics,
+        const Value* impliedWitness,
+        Slang::IRWitnessTable* tableOfImplyingConformance)
+    {
+        // The proposition of an implied witness is the proposition of its conformance
+        // requirement, which is stated in terms of the parameters of the interface of
+        // the requirement. The witness that the implied witness goes through gives
+        // those parameters their arguments, and the struct is the conforming type.
+        //
+        const Value* propositionOfRequirement =
+            getFact(Analysis::Signature, getBindingOfPath(impliedWitness)).value;
+        const GenericEnvironment environmentOfProposition =
+            getGenericEnvironmentAtRequirement(generics.environment, impliedWitness);
+        IRType* interfaceType = lowerType(
+            environmentOfProposition,
+            getInterfaceOfConformanceProposition(propositionOfRequirement));
+        IRType* conformingType = lowerType(
+            environmentOfProposition,
+            getConformingTypeOfConformanceProposition(propositionOfRequirement));
+
+        // The IR asks that an instruction of the block of a generic stand before an
+        // instruction of that block whose entry refers to it, so the new table goes
+        // directly before the table that holds it.
+        //
+        IRBuilder builderBeforeImplyingTable = generics.builder;
+        builderBeforeImplyingTable.setInsertBefore(tableOfImplyingConformance);
+        Slang::IRWitnessTable* witnessTable =
+            builderBeforeImplyingTable.createWitnessTable(interfaceType, conformingType);
+        addEntriesOfWitnessTable(conformance, generics, impliedWitness, witnessTable);
+        return witnessTable;
     }
 
     /// Get the instruction that a use of the callable of `binding` refers to: its IR

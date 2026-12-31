@@ -308,6 +308,7 @@ For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the
 `findWitness` finds a witness of a proposition as follows:
 
 - For a struct as the conforming type, the witness is the reference to the first conformance of the struct, in the order of its bases, that states the proposition at the generic arguments of the type.
+  When the struct states no such conformance, the witness is an implied witness that proves the proposition: the reference to the conformance requirement of a base of an interface through a witness that the struct conforms to that interface.
 - For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of the constraint that the type parameter states after its name, when that constraint states the proposition.
 - For an associated type through an abstract witness as the conforming type, the witness is the reference, through that same witness, to the conformance requirement of the associated type whose proposition, at that witness, is the one that the search looks for.
 - For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
@@ -324,6 +325,10 @@ The checker therefore gives each proposition one witness, its _first witness_, w
 1. The witnesses that the declaration of the type gives it: the constraint that a type parameter states after its name, the conformance requirements of an associated type, or the self witness of an interface
 2. The witnesses of the bases of the interfaces of those witnesses, and of the bases of those in turn
 3. For each generic declaration around the term, from the outermost inward, the witness parameters of its `where` clauses about the type, and then the witnesses of the bases of their interfaces
+
+A proposition about a struct can have several witnesses too: a conformance that the struct states, and an implied witness through each conformance to an interface that reaches the interface of the proposition through bases.
+Its first witness is the first conformance that the struct states for it, in the order of the bases clause.
+When the struct states none, it is the first implied witness that proves it, in the order of a walk that goes over the conformances that the struct states and then over the implied witnesses that it has added, and that adds for each the reference to the conformance requirement of each base of its interface.
 
 The search finds the first witness and no other.
 Code inside a declaration sees the witnesses of the code around it, in the same order, before those of its own `where` clauses, so a proposition has the same first witness wherever code can name that witness.
@@ -350,7 +355,6 @@ Two propositions are the same when they are the same value, so a struct conforms
 A base or a constraint with a diagnostic of its own keeps the checker from telling whether a type conforms, so a term whose witness could come from one is an error term without a report of its own.
 A `where` clause that the checker reads and that has a diagnostic of its own could be about any generic type parameter or associated type of the depth of its subject.
 A `where` clause whose subject the checker does not read could be about any type that its code can name, so while such a clause stands around a term, a search that finds no witness, and a lookup that finds no member, reports nothing more about such a type.
-A struct that leaves out a base of an interface that it states has a report at that conformance, and the search then reports nothing more about a proposition that could hold by way of that base.
 
 The checker does not read every statement that a type conforms to an interface.
 When the search finds no witness and a statement that the checker does not read could state the proposition, the checker reports the term as not supported, and does not say that the constraint does not hold.
@@ -496,8 +500,12 @@ For a base of an associated type, it is that the type with which the struct sati
 [The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a struct, or an abstract witness that the struct can name, such as the witness parameter of a constraint of a generic struct.
 
 A struct that conforms to an interface conforms to each base of the interface as well, whether or not the struct states that base.
-The search finds only the conformances that a struct states, so the checker finds the witness for a base of the interface when the struct states that base itself, as `struct S : J, I` does for `interface J : I`.
-The HIR has no declaration yet for the conformance of a struct to a base that the struct does not state itself, so the checker reports a conformance to an interface with such a base as not supported.
+When the struct states the base itself, as `struct S : J, I` does for `interface J : I`, the search finds that conformance, and the fact is the reference to it.
+Otherwise the conformance of the struct to the base is an [implied conformance](../hir/hir.md#concepts), and the fact is an implied witness: the reference to the conformance requirement of the base through the witness of the conformance that implies it, or an earlier witness of the struct that proves the same proposition.
+A fact that is the reference to its own requirement through the witness of its own conformance _introduces_ that implied witness.
+The struct must then provide something for each requirement of the interface of the base as well, and `Satisfaction` computes a fact for each of them, whose key holds the implied witness beside the conformance that the struct states.
+A report about such a fact points at the base that the struct states, as a report about that conformance does.
+`findImpliedWitnessThatFactIntroduces`, which `slang-remastered-analyses.h` declares, says whether a fact introduces an implied witness, and `checkDeclaration` asks for the keys of the facts about a conformance until the facts that it has asked for add none.
 
 A requirement is stated in terms of the parameters of its interface: the conforming type, the self witness parameter, and the generic parameters of a generic interface.
 The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of the conforming type and of the generic parameters, and with the conformance in the place of the self witness.
@@ -533,7 +541,6 @@ It reports nothing when no member satisfies an earlier requirement of the interf
 
 When the search finds no witness for the conformance requirement of a base of an associated type, the checker reports the member of the struct that satisfies the associated type as one that does not match the requirement.
 The report names the member and not the base, so one report stands for all the conformance requirements of an associated type for which the search finds no witness: the first of them gets it.
-The report of a conformance to an interface with a base that the struct does not state names the conformance, so one such report stands for all the bases of the interface in the same way.
 A base with a diagnostic of its own does not take the report from a later base.
 The checker reports nothing about a conformance requirement when the struct does not satisfy the associated type, or when a diagnostic has reported the base of the conformance requirement.
 When a statement that the checker does not read could state the proposition, it reports the conformance as not supported instead.

@@ -2988,20 +2988,44 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "func g<T : B>(x: T) -> Int { return x.a(); } func f(s: S) -> Int { return g(s); }",
         "(BlockStmt (Return (Call g<S> (Read s))))");
 
-    // The HIR has no declaration yet for the conformance of a struct to a base that
-    // the struct does not state itself, so the checker reports a conformance to an
-    // interface with such a base, once for all the bases of the interface.
+    // A struct conforms to a base that it does not state itself by implication. The
+    // fact about the conformance requirement of such a base is an implied witness,
+    // which the dump writes as the requirement through the struct, and the facts
+    // about the requirements of the interface of the base follow it directly.
     //
     SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "interface A {} interface C {} interface B : A, C {} struct S : B {}",
-        "31431");
-    SLANG_CHECK(doesDiagnosticOutputHold(
-        "interface A {} interface B : A {} struct S : B {}",
-        "a conformance to an interface with a base that the struct does not state itself"));
+        renderConformancesOfS,
+        "interface A { func a() -> Int; } interface B : A { func b() -> Int; } "
+        "struct S : B { func a() -> Int { return 1; } func b() -> Int { return 2; } }",
+        "(Conformance ConformanceTarget:{S : B} Satisfaction:{S.<ConformanceRequirement>} "
+        "Satisfaction:{S.a} Satisfaction:{S.b})");
 
-    // That report is the only one for the base that the struct leaves out: a use
-    // that needs the struct to conform to the base, or to a base of it, gets none.
+    // A base of a base is implied in turn, and two bases that reach one interface
+    // share the first witness of that interface: the fact about `C : A` below is the
+    // implied witness that the fact about `B : A` introduces, so the requirement
+    // `a` has one fact.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface A { func a() -> Int; } interface B : A {} interface C : A {} "
+        "interface D : B, C {} struct S : D { func a() -> Int { return 1; } }",
+        "(Conformance ConformanceTarget:{S : D} Satisfaction:{S.<ConformanceRequirement>} "
+        "Satisfaction:{S.<ConformanceRequirement>} Satisfaction:{S.a} "
+        "Satisfaction:{S.<ConformanceRequirement>} Satisfaction:{S.<ConformanceRequirement>})");
+
+    // A conformance that the struct states comes before an implied one, wherever it
+    // stands among the bases.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface A { func a() -> Int; } interface B : A {} interface C : B {} "
+        "struct S : C, B { func a() -> Int { return 1; } }",
+        "(Conformance ConformanceTarget:{S : C} Satisfaction:{S.<Conformance>}) "
+        "(Conformance ConformanceTarget:{S : B} Satisfaction:{S.<ConformanceRequirement>} "
+        "Satisfaction:{S.a})");
+
+    // A use that needs the struct to conform to a base that it does not state finds
+    // the implied witness.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3009,7 +3033,29 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "struct S : C, B { func a() -> Int { return 1; } } "
         "func g<T : A>(x: T) -> Int { return x.a(); } struct V<T : A> {} "
         "func f(s: S, v: V<S>) -> Int { return g(s) + g<S>(s); }",
-        "31431");
+        "");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface A { associatedtype E; func a() -> E; } interface B : A {} "
+        "struct S<T> : B { typealias E = T; var t: T; func a() -> T { return t; } } "
+        "func g<T : A>(x: T) -> T.E { return x.a(); } "
+        "func f(s: S<Bool>) -> Bool { return g(s); }",
+        "(BlockStmt (Return (Call g<S<Bool>> (Read s))))");
+
+    // A struct that lacks a member for a requirement of an implied conformance gets
+    // one report, at the base that it states, however many bases imply the
+    // conformance.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A {} interface C : A {} "
+        "struct S : B, C {}",
+        "38100");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A {} interface C : A {} "
+        "struct S : B, C { func a() -> Bool { return true; } }",
+        "38105");
 
     // A declaration of an interface names a requirement of a base by its name
     // alone, as it names a requirement of the interface itself. That requirement is

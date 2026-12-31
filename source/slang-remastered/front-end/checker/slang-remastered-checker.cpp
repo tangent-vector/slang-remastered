@@ -233,7 +233,7 @@ void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduc
     //
     appendDescriptionOfSatisfier(builder, reduction.requirement);
     builder << " for a conformance of '";
-    appendValue(builder, getBaseOfPath(reduction.conformance));
+    appendValue(builder, getBaseOfPath(getPathToStatedConformance(reduction.conformance)));
     builder << "'";
 }
 
@@ -380,13 +380,24 @@ void Checker::checkDeclaration(const DeclBinding* binding)
         // The keys of the facts of an analysis can follow from a fact of an earlier
         // analysis about the declaration, which is complete by now: the requirements
         // that the facts of `Satisfaction` are about are those of the interface in
-        // the fact of `ConformanceTarget`.
+        // the fact of `ConformanceTarget`. They can also follow from a fact of the
+        // analysis itself: a fact of `Satisfaction` can introduce an implied witness,
+        // and further facts are then about the requirements of its interface. We
+        // therefore ask for the keys again until the facts that we asked for add no
+        // key. A request for a fact that is complete costs one lookup.
         //
         static_assert(Index(Analysis::ConformanceTarget) < Index(Analysis::Satisfaction));
-        List<AnalysisKey> keys;
-        appendKeysOfFacts(m_compileScope.analyses, analysis, binding, keys);
-        for (const AnalysisKey& key : keys)
-            requireFact(nullptr, key);
+        Index countOfKeysWithFacts = 0;
+        for (;;)
+        {
+            List<AnalysisKey> keys;
+            appendKeysOfFacts(m_compileScope.analyses, analysis, binding, keys);
+            if (keys.getCount() == countOfKeysWithFacts)
+                break;
+            for (const AnalysisKey& key : keys)
+                requireFact(nullptr, key);
+            countOfKeysWithFacts = keys.getCount();
+        }
     }
 
     // The declarations beneath a declaration are the bindings of the scopes that its

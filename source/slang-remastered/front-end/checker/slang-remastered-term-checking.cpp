@@ -1063,9 +1063,9 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //   type through a witness is built for the associated type through that same
     //   witness, and a type of that form comes about in one of the two ways above.
     // - The reference to the conformance requirement of a base of an interface
-    //   through a witness is built by `appendAbstractWitnessesOfType`, for a witness
-    //   whose proposition `findKnownPropositionOfWitness` gives, which is never the
-    //   error value.
+    //   through a witness is built by `appendAbstractWitnessesOfType` and by
+    //   `appendImpliedWitnessesOfStruct`, for a witness whose proposition
+    //   `findKnownPropositionOfWitness` gives, which is never the error value.
     // - A substitution replaces the witness of a reference by a witness that
     //   `findWitness` found for a proposition, which is then the proposition of that
     //   witness.
@@ -1073,7 +1073,7 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     if (reference->valueClass == ValueClass::DynamicMemberRef)
     {
         const Value* witness = getBaseOfPath(reference);
-        const Value* proposition = getTypeOfReference(context, witness);
+        const Value* proposition = getPropositionOfWitness(context, witness);
         SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
         return substituteArgumentsOfWitness(context, type, witness, proposition);
     }
