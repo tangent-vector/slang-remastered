@@ -10,7 +10,7 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
 ## Concepts
 
 - A _code context_ is what lowering knows about the code that it is building: the body of one function, or the initial value of one variable.
-  It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop go to.
+  It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop and of each `Switch` go to.
 - A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
 
@@ -122,6 +122,11 @@ A statement that branches or jumps ends that block, and starts the blocks that i
 - A `DoWhile` starts with the block for its statement, and the computation of its condition begins in a block after that one, which a `Continue` jumps to.
   A `Break` jumps to the block after the loop.
   The test has the form of `if (!condition) break;`: it leaves the loop when the condition does not hold, and otherwise goes on in a block that jumps back to the start.
+- A `Switch` ends its block with a `switch` instruction, has a block for the statements of each case, and continues in a block after them, which a `Break` jumps to.
+  The instruction names the block of a case for each value of the case, the block of the case without a value as its default, and the block after the statement as its default when the `Switch` has no such case.
+  The end of the statements of a case jumps to the block after the statement.
+  The instruction compares integers: a subject of an enum is turned into the number of its case with `CastEnumToInt`, and a value of a case that is an enum case is that number.
+  A `Switch` without cases has the instructions of its subject alone.
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 

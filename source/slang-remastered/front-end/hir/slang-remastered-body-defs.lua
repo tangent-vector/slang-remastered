@@ -53,11 +53,13 @@ local definitions = {
             { class = "DoWhile" },
             { class = "For" },
         },
+        { class = "Switch" },
         { class = "Return" },
         { class = "Break" },
         { class = "Continue" },
         { class = "ErrorStmt" },
     },
+    { class = "SwitchCase" },
 }
 
 --

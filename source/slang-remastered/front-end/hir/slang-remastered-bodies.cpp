@@ -71,6 +71,20 @@ bool isExpr(const BodyNode* node)
     return isNodeOfClass(node, BodyNodeClass::Expr);
 }
 
+/// Is `node` a statement?
+///
+bool isStmt(const BodyNode* node)
+{
+    return isNodeOfClass(node, BodyNodeClass::Stmt);
+}
+
+/// Is `node` a statement that a `Break` can leave: a loop, or a `Switch`?
+///
+bool isLoopOrSwitch(const BodyNode* node)
+{
+    return isNodeOfClass(node, BodyNodeClass::Loop) || node->nodeClass == BodyNodeClass::Switch;
+}
+
 /// Is `node` an expression that can stand where a place is needed: a place, or the
 /// expression that stands for something already reported?
 ///
@@ -124,32 +138,45 @@ bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass)
 namespace
 {
 
-/// Append to `builder` the part of the jump `jump` that says which loop it names, when
-/// that loop is not the innermost of `loopsAround`, the loops around the jump from the
-/// outermost.
+/// Append to `builder` the part of the jump `jump` that says which statement it names,
+/// when that statement is not the innermost one that a jump of its class can name.
+/// `loopsAndSwitchesAround` holds the loops and the `Switch` statements around the
+/// jump, from the outermost.
 ///
 void appendTargetOfJump(
     StringBuilder& builder,
     const BodyNode* jump,
-    const List<const BodyNode*>& loopsAround)
+    const List<const BodyNode*>& loopsAndSwitchesAround)
 {
-    // The number that we write is the number of loops around the jump that stand
-    // inside the loop that the jump names. The verifier reports a jump that names no
-    // loop around it, and the dump of such a jump says that it found none.
+    // The verifier reports a jump that names no statement around it, and the dump of
+    // such a jump says that it found none.
     //
-    const Index indexOfTarget = loopsAround.lastIndexOf(jump->target);
+    const Index indexOfTarget = loopsAndSwitchesAround.lastIndexOf(jump->target);
     if (indexOfTarget < 0)
     {
         builder << " outer:?";
         return;
     }
-    const Index countOfLoopsInside = loopsAround.getCount() - 1 - indexOfTarget;
-    if (countOfLoopsInside != 0)
-        builder << " outer:" << countOfLoopsInside;
+
+    // The number that we write is the number of statements that stand around the jump
+    // inside the statement that the jump names, and that a jump of its class can name
+    // too: a `Continue` cannot name a `Switch`, so it does not count one.
+    //
+    const bool isContinue = jump->nodeClass == BodyNodeClass::Continue;
+    Index countOfTargetsInside = 0;
+    for (Index i = indexOfTarget + 1; i < loopsAndSwitchesAround.getCount(); i++)
+    {
+        if (isContinue && !isNodeOfClass(loopsAndSwitchesAround[i], BodyNodeClass::Loop))
+            continue;
+        countOfTargetsInside++;
+    }
+    if (countOfTargetsInside != 0)
+        builder << " outer:" << countOfTargetsInside;
 }
 
 /// Append `node` to `builder` as `appendBodyNode` does, as a node that stands inside
-/// the loops `loopsAround`, which the list holds from the outermost.
+/// the loops and the `Switch` statements `loopsAround`, which the list holds from the
+/// outermost.
 ///
 void appendBodyNodeInsideLoops(
     StringBuilder& builder,
@@ -178,17 +205,17 @@ void appendBodyNodeInsideLoops(
     if (isNodeOfClass(node, BodyNodeClass::Break) || isNodeOfClass(node, BodyNodeClass::Continue))
         appendTargetOfJump(builder, node, loopsAround);
 
-    // A loop is around each node beneath it.
+    // A loop or a `Switch` is around each node beneath it.
     //
-    const bool isLoop = isNodeOfClass(node, BodyNodeClass::Loop);
-    if (isLoop)
+    const bool isTargetOfJumps = isLoopOrSwitch(node);
+    if (isTargetOfJumps)
         loopsAround.add(node);
     for (const BodyNode* child : node->children)
     {
         builder << " ";
         appendBodyNodeInsideLoops(builder, child, loopsAround);
     }
-    if (isLoop)
+    if (isTargetOfJumps)
         loopsAround.removeLast();
 
     if (node->nodeClass == BodyNodeClass::Member)
@@ -230,20 +257,26 @@ public:
         if (!verifyPartsOfNode(node))
             return false;
 
-        // A jump names a loop that is around it, so the walk keeps the loops around the
-        // node that it is at. `verifyPartsOfNode` has shown that no node beneath `node`
-        // is null.
+        // A jump names a loop or a `Switch` that is around it, so the walk keeps those
+        // statements around the node that it is at. `verifyPartsOfNode` has shown that
+        // no node beneath `node` is null.
         //
-        const bool isLoop = isNodeOfClass(node, BodyNodeClass::Loop);
-        if (isLoop)
-            m_loopsAround.add(node);
+        const bool isTargetOfJumps = isLoopOrSwitch(node);
+        if (isTargetOfJumps)
+            m_loopsAndSwitchesAround.add(node);
         for (const BodyNode* child : node->children)
         {
             if (!verifyNode(child))
                 return false;
         }
-        if (isLoop)
-            m_loopsAround.removeLast();
+        if (isTargetOfJumps)
+            m_loopsAndSwitchesAround.removeLast();
+
+        // What the cases of a `Switch` must have between them can be told only once
+        // each case has the parts of a case.
+        //
+        if (node->nodeClass == BodyNodeClass::Switch)
+            return verifyCasesOfSwitch(node);
         return true;
     }
 
@@ -258,7 +291,7 @@ private:
         if (isExpr(node) && !node->type)
             return fail(node, "is an expression without a type");
         if (!isExpr(node) && node->isPlace)
-            return fail(node, "is a statement that is a place");
+            return fail(node, "is no expression and is a place");
 
         const ConstArrayView<const BodyNode*> children = node->children;
         switch (node->nodeClass)
@@ -378,19 +411,121 @@ private:
         case BodyNodeClass::For:
             return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});
 
+        case BodyNodeClass::Switch:
+            return verifyPartsOfSwitch(node);
+
+        case BodyNodeClass::SwitchCase:
+            return verifyPartsOfSwitchCase(node);
+
         case BodyNodeClass::Return:
             return verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1});
 
+        // A `Break` leaves a loop or a `Switch`, and a `Continue` continues a loop.
+        //
         case BodyNodeClass::Break:
+            if (!node->target || !m_loopsAndSwitchesAround.contains(node->target))
+                return fail(node, "names no loop or `Switch` that is around it");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
         case BodyNodeClass::Continue:
-            if (!node->target || !m_loopsAround.contains(node->target))
+            if (!node->target || !m_loopsAndSwitchesAround.contains(node->target))
                 return fail(node, "names no loop that is around it");
+            if (!isNodeOfClass(node->target, BodyNodeClass::Loop))
+                return fail(node, "names a statement that is no loop");
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         default:
             break;
         }
         SLANG_UNREACHABLE("a concrete node class that the verifier does not know");
+    }
+
+    /// Verify the parts of `node`, a `Switch`: a subject, which is a value, and then
+    /// its cases.
+    ///
+    bool verifyPartsOfSwitch(const BodyNode* node)
+    {
+        const ConstArrayView<const BodyNode*> children = node->children;
+        if (children.getCount() == 0)
+            return fail(node, "has the wrong number of nodes beneath it");
+        for (const BodyNode* child : children)
+        {
+            if (!child)
+                return fail(node, "holds a null node");
+        }
+        if (!isExpr(children[0]) || children[0]->isPlace)
+            return fail(node, "has a subject that is no value");
+        for (Index i = 1; i < children.getCount(); i++)
+        {
+            if (children[i]->nodeClass != BodyNodeClass::SwitchCase)
+                return fail(node, "holds a node that is no case after its subject");
+        }
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `SwitchCase`: the values of the case, each of
+    /// which is a constant, or an `ErrorExpr` for a value that the checker has
+    /// reported, and then the block of its statements.
+    ///
+    bool verifyPartsOfSwitchCase(const BodyNode* node)
+    {
+        const ConstArrayView<const BodyNode*> children = node->children;
+        if (children.getCount() == 0)
+            return fail(node, "has the wrong number of nodes beneath it");
+        for (const BodyNode* child : children)
+        {
+            if (!child)
+                return fail(node, "holds a null node");
+        }
+        const Index valueCount = children.getCount() - 1;
+        for (Index i = 0; i < valueCount; i++)
+        {
+            if (children[i]->nodeClass == BodyNodeClass::ErrorExpr)
+                continue;
+            if (children[i]->nodeClass != BodyNodeClass::ValueExpr || children[i]->isPlace)
+                return fail(node, "has a value that is no constant");
+        }
+        if (children[valueCount]->nodeClass != BodyNodeClass::BlockStmt)
+            return fail(node, "does not end with the block of its statements");
+        return true;
+    }
+
+    /// Verify what the cases of `node`, a `Switch`, must have between them: values of
+    /// the type of the subject, no value twice, and at most one case without a value.
+    /// Each case must have the parts of a case.
+    ///
+    bool verifyCasesOfSwitch(const BodyNode* node)
+    {
+        const ConstArrayView<const BodyNode*> children = node->children;
+        const Value* typeOfSubject = children[0]->type;
+        bool hasCaseWithoutValue = false;
+        List<const Value*> values;
+        for (Index i = 1; i < children.getCount(); i++)
+        {
+            const ConstArrayView<const BodyNode*> partsOfCase = children[i]->children;
+            const Index valueCount = partsOfCase.getCount() - 1;
+            if (valueCount == 0)
+            {
+                if (hasCaseWithoutValue)
+                    return fail(node, "has two cases without a value");
+                hasCaseWithoutValue = true;
+            }
+            for (Index j = 0; j < valueCount; j++)
+            {
+                // A value of the program is one node of the value table, so two equal
+                // values are the same pointer.
+                //
+                const BodyNode* value = partsOfCase[j];
+                if (value->nodeClass == BodyNodeClass::ErrorExpr)
+                    continue;
+                if (!doesTypeFit(value->type, typeOfSubject))
+                    return fail(node, "has a case value whose type is not the type of its subject");
+                if (values.contains(value->value))
+                    return fail(node, "has one value in two cases");
+                values.add(value->value);
+            }
+        }
+        return true;
     }
 
     /// Verify the parts of `node`, a `Conditional`: a condition, and two values of
@@ -488,6 +623,8 @@ private:
                 return fail(node, "holds a null node");
             if (isExpr(children[i]) != (i < shape.exprCount))
                 return fail(node, "holds a statement in place of an expression, or the reverse");
+            if (!isExpr(children[i]) && !isStmt(children[i]))
+                return fail(node, "holds a node that is neither an expression nor a statement");
         }
         return true;
     }
@@ -503,9 +640,10 @@ private:
 
     StringBuilder& m_outProblem;
 
-    /// The loops around the node that the walk is at, from the outermost.
+    /// The loops and the `Switch` statements around the node that the walk is at, from
+    /// the outermost.
     ///
-    List<const BodyNode*> m_loopsAround;
+    List<const BodyNode*> m_loopsAndSwitchesAround;
 };
 
 } // namespace

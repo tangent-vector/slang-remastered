@@ -134,7 +134,7 @@ The description of the step uses the following terms:
 - A _run_ is the computation of one fact by its analysis.
 - The _requester_ of a run is the run that asked for its fact, when a run did.
 - A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
-- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the loops and the statements with labels around the statement that the checker is at, and the type and the accesses of each local variable.
+- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the loops, the `switch` statements and the statements with labels around the statement that the checker is at, and the type and the accesses of each local variable.
   An initial value has none of these, and its body context says so.
 
 ### How the analyses run
@@ -297,13 +297,14 @@ Two gaps give another report, or none.
 A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report five mistakes in declarations yet:
+The checker does not report six mistakes in declarations yet:
 
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
 - A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
 - A function with the name `&&` or `||`, which no application of the operator calls
+- A case of a `switch` statement whose statements can reach their end, which the language does not allow: such a case leaves the statement
 
 ### Conditionals
 
@@ -374,17 +375,18 @@ The initial value of a local variable is checked before the variable is in scope
 
 The checker handles the following statements:
 
-| Statement                   | What the checker requires                                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                 |
-| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                             |
-| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                   |
-| A block                     | Nothing                                                                                                                                   |
-| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                      |
-| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require |
-| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                |
-| `break`, `continue`         | A loop around the statement; with a label, a statement around it that has the label and is a loop                                         |
-| A statement with a label    | What the statement requires                                                                                                               |
+| Statement                   | What the checker requires                                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                         |
+| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                     |
+| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                           |
+| A block                     | Nothing                                                                                                                                                           |
+| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                              |
+| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                         |
+| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label |
+| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                        |
+| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind   |
+| A statement with a label    | What the statement requires                                                                                                                                       |
 
 A _C-style `for` statement_ has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement in the rest of this section.
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
@@ -393,12 +395,17 @@ The condition of a `do`-`while` statement is outside its body, so it cannot name
 
 A label is in scope for the statement that it stands on, and a jump with a label takes the innermost statement around it that has the label.
 Several labels can stand on one statement, as in `a: b: while (c) {}`, and each of them names that statement.
-The checker reports a jump whose label no statement around it has, and a jump whose label stands on a statement that is no loop.
+A `break` without a label leaves the innermost loop or `switch` statement around it, and a `continue` without a label continues the innermost loop around it, so a `continue` in a case of a `switch` statement continues a loop around that statement.
+The checker reports a jump whose label no statement around it has, and a jump whose label stands on a statement that the jump cannot leave or continue.
+
+The statements of a case of a `switch` statement are the statements of a block of their own, so a variable that one of them declares is in scope to the end of the case.
+The value of a `case` label must be known without running the program.
+Nothing evaluates an expression to a constant yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
 
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and the other kinds of statement, such as `for`-`in`, `switch`, `defer` and `do`-`catch`.
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and the other kinds of statement, such as `for`-`in`, `defer` and `do`-`catch`.
 The checker does not check that a function returns on every path, or that a variable has a value before it is read.
 
 ## Tests and Tools

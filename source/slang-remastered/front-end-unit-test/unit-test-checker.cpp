@@ -27,6 +27,9 @@
 // | 30019 | Expression of another type than the type that is expected      |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
+// | 30602 | Second `default` label in a `switch` statement                 |
+// | 30605 | Value that two `case` labels of a `switch` statement state     |
+// | 30607 | Subject of a `switch` statement that is no integer or enum     |
 // | 31418 | Field without a type                                           |
 // | 31430 | Fact that depends on itself                                    |
 // | 31431 | Construct that the compiler does not support yet               |
@@ -36,7 +39,7 @@
 // | 31435 | Type or module where a value is needed                         |
 // | 31436 | Expression statement whose value is lost                       |
 // | 31437 | Jump with a label that no statement around it has              |
-// | 31438 | Jump with a label that stands on a statement that is no loop   |
+// | 31438 | Jump with a label of a statement that the jump cannot name     |
 // | 39999 | Ambiguous name, or call without exactly one function to take it |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
@@ -844,6 +847,114 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         "");
 }
 
+// The test `statementsCheckSwitch` checks `switch` statements: the nodes that they
+// give, what a `break` and a `continue` in a case name, and what the checker requires
+// of the subject and of the labels.
+//
+SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
+{
+    // A `Switch` holds its subject and a `SwitchCase` for each case, which holds the
+    // values of the `case` labels and then the block of the statements. The case of
+    // the label `default` has no value, and neither has one that states a value
+    // beside that label.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) -> Int { switch (n) { case 0: return 1; case 1: case 2: let x = 2; "
+        "return x; default: break; } return 0; }",
+        "(BlockStmt (Switch (Read n) (SwitchCase 0 (BlockStmt (Return 1))) (SwitchCase 1 2 "
+        "(BlockStmt (LocalLet x:Int 2) (Return (Read x)))) (SwitchCase (BlockStmt (Break)))) "
+        "(Return 0))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) { switch (n) { case 0: break; case 1: default: break; } switch (n) {} }",
+        "(BlockStmt (Switch (Read n) (SwitchCase 0 (BlockStmt (Break))) (SwitchCase (BlockStmt "
+        "(Break)))) (Switch (Read n)))");
+
+    // The subject can be a value of an enum, and a case then states cases of the enum.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { a, b } func f(e: E) { switch (e) { case E.a: break; case E.b: break; } }",
+        "(BlockStmt (Switch (Read e) (SwitchCase E.a (BlockStmt (Break))) (SwitchCase E.b "
+        "(BlockStmt (Break)))))");
+
+    // A `break` without a label leaves the `switch` statement, and a `continue`
+    // continues the loop around it. A `break` with the label of that loop leaves the
+    // loop, which the rendering writes as `outer:1`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) { a: while (true) { switch (n) { case 0: break; case 1: continue; "
+        "default: break a; } } }",
+        "(BlockStmt (While true (BlockStmt (Switch (Read n) (SwitchCase 0 (BlockStmt (Break))) "
+        "(SwitchCase 1 (BlockStmt (Continue))) (SwitchCase (BlockStmt (Break outer:1)))))))");
+
+    // A `continue` cannot name a `switch` statement, with or without a label, and the
+    // report of a label says which statements each kind of jump can name.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case 0: continue; } }",
+        "30004");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { a: switch (n) { case 0: continue a; } }",
+        "31438");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f(n: Int) { a: switch (n) { case 0: continue a; } }",
+        "the statement with the label 'a' is not a loop"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f() { a: { while (true) { break a; } } }",
+        "the statement with the label 'a' is not a loop or a `switch` statement"));
+
+    // The statements of a case are a block of their own, so a variable of one case is
+    // not in scope in the next.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) -> Int { switch (n) { case 0: let x = 1; break; case 1: return x; } "
+        "return 0; }",
+        "30015");
+
+    // The subject has the type `Int` or the type of an enum, and the value of a `case`
+    // label has the type of the subject.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(b: Bool) { switch (b) { case true: break; } }",
+        "30607");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { a } func f(e: E) { switch (e) { case 1: break; } }",
+        "30019");
+
+    // No value stands in two `case` labels of one statement, and a statement has at
+    // most one `default` label.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case 1: break; case 1: break; } }",
+        "30605");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { default: break; default: break; } }",
+        "30602");
+
+    // The checker takes a literal or an enum case as the value of a `case` label, and
+    // reports any other expression, and a pattern that is no expression, as not
+    // supported.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case n: break; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case _: break; } }",
+        "31431");
+}
+
 // The test `expressionsCheckAccessesOfPlaces` checks what a place allows: a field
 // allows what its instance and its own keyword allow, and a parameter that takes a
 // place takes one that allows what the callee does to it.
@@ -1284,4 +1395,31 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     loop.nodeClass = BodyNodeClass::DoWhile;
     loop.children = makeConstArrayView(partsOfLoop, 3);
     SLANG_CHECK(!verifyBodyNode(&loop, problem));
+
+    // A `Switch` holds its subject and then its cases, at most one of which has no
+    // value. A `Break` can name a `Switch`, and a `Continue` cannot.
+    //
+    BodyNode blockOfCase;
+    BodyNode switchCase;
+    BodyNode otherSwitchCase;
+    BodyNode switchNode;
+    const BodyNode* const statementsOfCase[] = {&jump};
+    const BodyNode* const partsOfCase[] = {&blockOfCase};
+    const BodyNode* const partsOfSwitch[] = {&read, &switchCase, &otherSwitchCase};
+    blockOfCase.nodeClass = BodyNodeClass::BlockStmt;
+    blockOfCase.children = makeConstArrayView(statementsOfCase, 1);
+    switchCase.nodeClass = BodyNodeClass::SwitchCase;
+    switchCase.children = makeConstArrayView(partsOfCase, 1);
+    otherSwitchCase.nodeClass = BodyNodeClass::SwitchCase;
+    otherSwitchCase.children = makeConstArrayView(partsOfCase, 1);
+    switchNode.nodeClass = BodyNodeClass::Switch;
+    switchNode.children = makeConstArrayView(partsOfSwitch, 2);
+    jump.nodeClass = BodyNodeClass::Break;
+    jump.target = &switchNode;
+    SLANG_CHECK(verifyBodyNode(&switchNode, problem));
+    jump.nodeClass = BodyNodeClass::Continue;
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+    jump.nodeClass = BodyNodeClass::Break;
+    switchNode.children = makeConstArrayView(partsOfSwitch, 3);
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
 }

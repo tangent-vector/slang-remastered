@@ -67,16 +67,17 @@ struct LoweredPlace
     bool isAddress = false;
 };
 
-/// The blocks that the jumps of one loop go to.
+/// The blocks that the jumps of one loop, or of one `Switch`, go to.
 ///
-struct LoopTargets
+struct BlocksOfJumps
 {
-    /// The block that a `break` jumps to: the block after the loop.
+    /// The block that a `break` jumps to: the block after the statement.
     ///
     IRBlock* breakBlock = nullptr;
 
-    /// The block that a `continue` jumps to: the block that the loop goes to when the
-    /// statement that it repeats ends.
+    /// The block that a `continue` jumps to: the block that a loop goes to when the
+    /// statement that it repeats ends. It is null for a `Switch`, which no `continue`
+    /// names.
     ///
     IRBlock* continueBlock = nullptr;
 };
@@ -114,9 +115,10 @@ struct CodeContext
     ///
     Dictionary<const DeclBinding*, LoweredPlace> variables;
 
-    /// The targets of each loop that lowering has met in the code so far.
+    /// The blocks of the jumps of each loop and of each `Switch` that lowering has met
+    /// in the code so far.
     ///
-    Dictionary<const BodyNode*, LoopTargets> loops;
+    Dictionary<const BodyNode*, BlocksOfJumps> blocksOfJumps;
 };
 
 /// A function of the core module that stands for one operation of the IR.
@@ -845,6 +847,10 @@ private:
             lowerFor(code, node);
             return;
 
+        case BodyNodeClass::Switch:
+            lowerSwitch(code, node);
+            return;
+
         // A constructor returns the instance that it has filled in, wherever it
         // returns. The value that its `return` states is the unit value, which the
         // checker has shown, and we lower it only for what computing it does.
@@ -867,11 +873,11 @@ private:
             return;
 
         case BodyNodeClass::Break:
-            builder.emitBranch(code.loops.getValue(node->target).breakBlock);
+            builder.emitBranch(code.blocksOfJumps.getValue(node->target).breakBlock);
             return;
 
         case BodyNodeClass::Continue:
-            builder.emitBranch(code.loops.getValue(node->target).continueBlock);
+            builder.emitBranch(code.blocksOfJumps.getValue(node->target).continueBlock);
             return;
 
         default:
@@ -928,10 +934,10 @@ private:
         IRBlock* bodyBlock = builder.createBlock();
         IRBlock* afterBlock = builder.createBlock();
 
-        LoopTargets targets;
+        BlocksOfJumps targets;
         targets.breakBlock = afterBlock;
         targets.continueBlock = headBlock;
-        code.loops.add(node, targets);
+        code.blocksOfJumps.add(node, targets);
 
         builder.emitLoop(headBlock, afterBlock, headBlock);
         startBlock(code, headBlock);
@@ -958,10 +964,10 @@ private:
         IRBlock* testBlock = builder.createBlock();
         IRBlock* afterBlock = builder.createBlock();
 
-        LoopTargets targets;
+        BlocksOfJumps targets;
         targets.breakBlock = afterBlock;
         targets.continueBlock = testBlock;
-        code.loops.add(node, targets);
+        code.blocksOfJumps.add(node, targets);
 
         builder.emitLoop(bodyBlock, afterBlock, testBlock);
         startBlock(code, bodyBlock);
@@ -1003,10 +1009,10 @@ private:
         IRBlock* stepBlock = builder.createBlock();
         IRBlock* afterBlock = builder.createBlock();
 
-        LoopTargets targets;
+        BlocksOfJumps targets;
         targets.breakBlock = afterBlock;
         targets.continueBlock = stepBlock;
-        code.loops.add(node, targets);
+        code.blocksOfJumps.add(node, targets);
 
         builder.emitLoop(headBlock, afterBlock, stepBlock);
         startBlock(code, headBlock);
@@ -1026,6 +1032,99 @@ private:
             lowerStatement(code, children[2]);
         jumpIfBlockIsOpen(code, headBlock);
         startBlock(code, afterBlock);
+    }
+
+    /// Lower the `Switch` statement `node`.
+    ///
+    void lowerSwitch(CodeContext& code, const BodyNode* node)
+    {
+        // The IR has a `switch` instruction, which ends a block: it jumps to the block
+        // of the case that states the value of the subject, and to a default block
+        // when no case states it. The instruction compares integers, so we turn a
+        // subject of an enum into the number of its case, which is how
+        // `lowerValueOfSwitchCase` lowers the values of the cases as well.
+        //
+        IRBuilder& builder = code.builder;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        IRInst* subject = lowerExpr(code, children[0]);
+        if (Slang::as<Slang::IREnumType>(subject->getDataType()))
+        {
+            subject = builder.emitIntrinsicInst(
+                builder.getIntType(),
+                Slang::kIROp_CastEnumToInt,
+                1,
+                &subject);
+        }
+
+        // A `Switch` without cases runs nothing but the computation of its subject.
+        //
+        const Index caseCount = children.getCount() - 1;
+        if (caseCount == 0)
+            return;
+
+        // A `break` in a case jumps to the block after the statement.
+        //
+        IRBlock* afterBlock = builder.createBlock();
+        BlocksOfJumps blocksOfJumps;
+        blocksOfJumps.breakBlock = afterBlock;
+        code.blocksOfJumps.add(node, blocksOfJumps);
+
+        // Each case has a block for its statements. The instruction holds each value
+        // of a case, followed by the block of that case. The case without a value is
+        // the default one, and a `Switch` without such a case goes on after the
+        // statement when no case states the value of the subject.
+        //
+        List<IRBlock*> blocksOfCases;
+        List<IRInst*> valuesAndBlocks;
+        IRBlock* defaultBlock = afterBlock;
+        for (Index i = 0; i < caseCount; i++)
+        {
+            const ConstArrayView<const BodyNode*> partsOfCase = children[i + 1]->children;
+            const Index valueCount = partsOfCase.getCount() - 1;
+            IRBlock* blockOfCase = builder.createBlock();
+            blocksOfCases.add(blockOfCase);
+            if (valueCount == 0)
+                defaultBlock = blockOfCase;
+            for (Index j = 0; j < valueCount; j++)
+            {
+                valuesAndBlocks.add(lowerValueOfSwitchCase(partsOfCase[j]));
+                valuesAndBlocks.add(blockOfCase);
+            }
+        }
+        builder.emitSwitch(
+            subject,
+            afterBlock,
+            defaultBlock,
+            Slang::UInt(valuesAndBlocks.getCount()),
+            valuesAndBlocks.getBuffer());
+
+        // The last node of a case is the block of its statements. A case whose
+        // statements reach their end leaves the `Switch`: control never goes on to the
+        // next case.
+        //
+        for (Index i = 0; i < caseCount; i++)
+        {
+            const ConstArrayView<const BodyNode*> partsOfCase = children[i + 1]->children;
+            startBlock(code, blocksOfCases[i]);
+            lowerStatement(code, partsOfCase[partsOfCase.getCount() - 1]);
+            jumpIfBlockIsOpen(code, afterBlock);
+        }
+        startBlock(code, afterBlock);
+    }
+
+    /// Get the integer of the IR that stands for `value`, a value of a `SwitchCase`:
+    /// the integer of a constant of the type `Int`, or the number of the cases that
+    /// stand before an enum case in its enum, which is the number that `lowerEnumCase`
+    /// gives the case.
+    ///
+    IRInst* lowerValueOfSwitchCase(const BodyNode* value)
+    {
+        IRType* intType = m_builder.getIntType();
+        if (isValueOfClass(value->value, ValueClass::IntValue))
+            return m_builder.getIntValue(intType, getIntegerOfIntValue(value->value));
+        const DeclBinding* enumCase = getBindingOfPath(value->value);
+        SLANG_ASSERT(getLeafContent(enumCase)->contentClass == DeclContentClass::EnumCase);
+        return m_builder.getIntValue(intType, getCountOfEnumCasesBefore(enumCase));
     }
 
     /// Is the block that the builder of `code` points at still open: does it lack the

@@ -4874,10 +4874,10 @@ err(
 )
 
 err(
-    "jump-label-not-on-loop",
+    "jump-label-on-wrong-statement",
     31438,
-    "label does not stand on a loop",
-    span { loc = "location", message = "the statement with the label '~label' is not a loop" }
+    "label stands on a statement that the jump cannot name",
+    span { loc = "location", message = "the statement with the label '~label' is not ~neededStatement" }
 )
 
 --

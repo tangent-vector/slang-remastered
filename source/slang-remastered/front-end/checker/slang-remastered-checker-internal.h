@@ -152,10 +152,11 @@ struct LocalInfo
 };
 
 /// A *jump target*: a statement around the statement that the checker is checking,
-/// which a jump in that statement can name. It is a loop, or a statement with a label.
+/// which a jump in that statement can name. It is a loop, a `switch` statement, or a
+/// statement with a label.
 ///
-/// A jump can leave or continue only a loop, so a jump that names a target that is no
-/// loop is a mistake.
+/// A `break` can leave only a loop or a `switch` statement, and a `continue` can
+/// continue only a loop, so a jump that names a target of another kind is a mistake.
 ///
 struct JumpTarget
 {
@@ -168,16 +169,31 @@ struct JumpTarget
     ///
     const CSTStatement* statementBeneathLabels = nullptr;
 
-    /// The node of the loop when the target is a loop, and null when the target is a
-    /// statement of any other kind.
+    /// The node of the loop or of the `Switch` when the target is a loop or a `switch`
+    /// statement, and null when the target is a statement of any other kind.
     ///
-    /// The target of a label on a loop exists before the checker reaches the loop, so
-    /// `loop` is null in it until `Checker::checkBodyOfLoop` fills it in. No jump meets
-    /// the target in that state: between the label and the body of the loop, the
-    /// checker checks only the initializer and the condition of the loop, which hold
-    /// no jump.
+    /// The target of a label on such a statement exists before the checker reaches
+    /// the statement, so `loopOrSwitch` is null in it until `Checker::beginJumpTarget`
+    /// fills it in. No jump meets the target in that state: between the label and the
+    /// body of the loop or the cases of the `switch` statement, the checker checks
+    /// only the initializer and the condition of the loop, or the subject of the
+    /// `switch` statement, which hold no jump.
     ///
-    BodyNode* loop = nullptr;
+    BodyNode* loopOrSwitch = nullptr;
+};
+
+/// What the cases of one `switch` statement that the checker has checked so far have
+/// stated, which the cases after them must not state again.
+///
+struct LabelsOfSwitch
+{
+    /// Has a case stated the label `default`?
+    ///
+    bool hasDefault = false;
+
+    /// The values that the `case` labels have stated.
+    ///
+    List<const Value*> values;
 };
 
 /// A body context: what the checker knows about the code that it is checking, which is
@@ -203,9 +219,10 @@ struct BodyContext
     ///
     AccessSet accessesOfThis = 0;
 
-    /// The jump targets: the loops and the statements with labels around the
-    /// statement that the checker is checking, from the outermost. A loop with labels
-    /// has a target for each label, and no other.
+    /// The jump targets: the loops, the `switch` statements and the statements with
+    /// labels around the statement that the checker is checking, from the outermost.
+    /// A loop or a `switch` statement with labels has a target for each label, and no
+    /// other.
     ///
     List<JumpTarget> jumpTargetsAround;
 
@@ -699,6 +716,23 @@ private:
         const CheckContext& context,
         BodyNode* loop,
         const CSTStatement* body);
+    bool beginJumpTarget(const CheckContext& context, BodyNode* loopOrSwitch);
+    void endJumpTarget(const CheckContext& context, bool didAddTarget);
+    BodyNode* checkStatementsOfBlock(
+        const CheckContext& context,
+        const CSTList<CSTStatement>& statements,
+        const CSTNode* syntaxNode);
+    BodyNode* checkSwitch(const CheckContext& context, const CSTSwitchStatement* statement);
+    BodyNode* checkSwitchCase(
+        const CheckContext& context,
+        const CSTSwitchCase* switchCase,
+        const Value* typeOfSubject,
+        LabelsOfSwitch& labelsSoFar);
+    BodyNode* checkValueOfCaseLabel(
+        const CheckContext& context,
+        const CSTCaseLabel* label,
+        const Value* typeOfSubject,
+        LabelsOfSwitch& labelsSoFar);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkLabeledStatement(CheckContext& context, const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);

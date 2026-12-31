@@ -105,7 +105,8 @@ struct BodyNode
     ///
     const DeclBinding* binding = nullptr;
 
-    /// The loop that a `Break` leaves or that a `Continue` continues.
+    /// The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue`
+    /// continues.
     ///
     const BodyNode* target = nullptr;
 
@@ -137,10 +138,11 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
 ///   the type of the variable, and then its initial value when it has one.
 /// - A `DefaultValue` is written with the name of its parameter, a `:`, and the type of
 ///   the parameter.
-/// - A `Break` or a `Continue` that names the innermost loop around it is written
-///   without a part. One that names a loop further out is written with `outer:` and
-///   the number of loops that stand around the jump inside the loop that it names, as
-///   in `(Break outer:1)`.
+/// - A `Break` or a `Continue` that names the innermost statement around it that a
+///   jump of its class can name is written without a part. A `Break` can name a loop
+///   or a `Switch`, and a `Continue` a loop. A jump that names a statement further out
+///   is written with `outer:` and the number of such statements that stand around the
+///   jump inside the statement that it names, as in `(Break outer:1)`.
 /// - Any other node is written with the nodes beneath it, in their order.
 ///
 /// `(Return (Call + (Read a) 1))` is the form of a statement that returns the sum of

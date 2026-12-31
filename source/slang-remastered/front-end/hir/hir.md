@@ -150,7 +150,7 @@ Nothing but the unit tests creates a value of the classes `KindOfPropositions`, 
 
 ## Bodies
 
-A _body node_ is a checked expression or a checked statement.
+A _body node_ is a checked expression, a checked statement, or a case of a checked `switch` statement.
 The description of body nodes uses the following terms:
 
 - An _expression_ is a body node that denotes a value or a place when the program runs, and it has a type.
@@ -159,6 +159,7 @@ The description of body nodes uses the following terms:
 - A _statement_ is a body node that the program runs for its effect.
 - The _node class_ of a body node says what the node is, and which parts it has.
   Node classes are concrete or abstract, as content classes are, and the abstract classes are `Expr`, `Stmt`, and `Loop`, which `Stmt` contains.
+  One concrete class, `SwitchCase`, is neither an expression nor a statement: it is a part of a `Switch`.
 
 A body node is a `BodyNode`, which `slang-remastered-bodies.h` declares, and the schema `slang-remastered-body-defs.lua` lists the node classes.
 Nothing changes a body node once the analysis that created it has stored its result.
@@ -184,23 +185,32 @@ A `Call` of a function that is called on an instance therefore has the expressio
 
 The node classes of statements are the following:
 
-| Node class             | Parts                                           | Nodes beneath it                                                                                                                | Meaning                                                                                            |
-| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `LocalLet`, `LocalVar` | The binding of a local variable, and its type   | The initial value of the variable, when it has one                                                                              | The declaration of a local variable                                                                |
-| `Write`                | None                                            | An expression that is a place, and then the expression of the new value                                                         | The replacement of the value that a place holds                                                    |
-| `ExprStmt`             | None                                            | An expression                                                                                                                   | The evaluation of an expression for its effect                                                     |
-| `BlockStmt`            | None                                            | Statements                                                                                                                      | The statements of a block, in their order                                                          |
-| `If`                   | None                                            | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                                                        |
-| `While`                | None                                            | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition before each run of its statement                                   |
-| `DoWhile`              | None                                            | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition after each run of its statement                                    |
-| `For`                  | None                                            | The condition, the statement to repeat, and then the step, which is a statement, when the source text has one                   | A loop that tests its condition before each run of its statement, and runs its step after each run |
-| `Return`               | None                                            | The expression of the result, when the statement has one                                                                        | A return from the function                                                                         |
-| `Break`, `Continue`    | The loop that the statement leaves or continues | None                                                                                                                            | A jump out of a loop, or to its next iteration                                                     |
-| `ErrorStmt`            | None                                            | None                                                                                                                            | A statement that the checker or the parser has already reported                                    |
+| Node class             | Parts                                                                                   | Nodes beneath it                                                                                                                | Meaning                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `LocalLet`, `LocalVar` | The binding of a local variable, and its type                                           | The initial value of the variable, when it has one                                                                              | The declaration of a local variable                                                                |
+| `Write`                | None                                                                                    | An expression that is a place, and then the expression of the new value                                                         | The replacement of the value that a place holds                                                    |
+| `ExprStmt`             | None                                                                                    | An expression                                                                                                                   | The evaluation of an expression for its effect                                                     |
+| `BlockStmt`            | None                                                                                    | Statements                                                                                                                      | The statements of a block, in their order                                                          |
+| `If`                   | None                                                                                    | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                                                        |
+| `While`                | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition before each run of its statement                                   |
+| `DoWhile`              | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition after each run of its statement                                    |
+| `For`                  | None                                                                                    | The condition, the statement to repeat, and then the step, which is a statement, when the source text has one                   | A loop that tests its condition before each run of its statement, and runs its step after each run |
+| `Switch`               | None                                                                                    | The subject, which is an expression, and then a `SwitchCase` for each case                                                      | A choice among statements by the value of the subject                                              |
+| `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                         |
+| `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                          |
+| `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                    |
 
 `Loop` contains `While`, `DoWhile` and `For`.
 A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
-A label of the source text has no body node: a `Break` or a `Continue` names the node of its loop, whether the source text names the loop with a label or not.
+A label of the source text has no body node: a `Break` or a `Continue` names the node of its loop or of its `Switch`, whether the source text names that statement with a label or not.
+
+A `SwitchCase` holds the values of a case, each of which is a constant of the type of the subject, and then the `BlockStmt` of the statements of the case.
+The program runs the statements of the case that holds the value of the subject.
+A `SwitchCase` without a value is the case of the label `default`, whose statements run when no case holds the value of the subject, and a `Switch` has at most one.
+The values that the source text states beside a `default` label are not in the node, because they do not change when the case runs.
+No value stands in two cases of one `Switch`.
+A case whose statements reach their end leaves the `Switch`: control never goes on to the next case.
+An `ErrorExpr` stands in the place of a value for a `case` label that the checker has reported, and for a `default` label that follows another `default` label of its `switch` statement.
 A `For` is the loop of a _C-style `for` statement_, which has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement here.
 A `for` statement without a condition gives a `For` whose condition is the constant `true`.
 The initializer of a `for` statement is no part of its `For`: a `for` statement with an initializer gives a `BlockStmt` that holds the statement of the initializer and then the `For`, so that a variable that the initializer declares is in scope to the end of that block, as any local variable is.
