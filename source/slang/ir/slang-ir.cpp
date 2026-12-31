@@ -573,7 +573,11 @@ static IRBlock::SuccessorList getSuccessors(IRInst* terminator)
     auto operands = terminator->getOperands();
     switch (terminator->getOp())
     {
+    // These terminators name no block in which control goes on, so a block that
+    // one of them ends has no successor.
+    //
     case kIROp_Return:
+    case kIROp_Throw:
     case kIROp_Unreachable:
     case kIROp_MissingReturn:
     case kIROp_GenericAsm:
