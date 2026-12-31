@@ -1678,6 +1678,33 @@ private:
         const CSTGenericArgumentsClause* clause,
         ConstArrayView<const Value*> arguments,
         bool shouldReport);
+    bool checkKindOfGenericArgument(
+        const CheckContext& context,
+        const DeclBinding* parameter,
+        const Value* argument,
+        SourceRange range,
+        bool shouldReport);
+
+    /// Get the array type that the subscript term `term` denotes when its base
+    /// denotes the static value `elementType`: the struct `Array` of the core module
+    /// at the generic arguments `elementType` and the element count that the term
+    /// states between its brackets.
+    ///
+    /// Returns the error value when the term denotes no array type that the checker
+    /// handles: `elementType` is no proper type, or the term does not state exactly
+    /// one element count that is a compile-time value of the type `Int`. The function
+    /// has then reported why, unless `elementType` is the error value, which a
+    /// diagnostic has reported.
+    ///
+    const Value* getArrayTypeOfSubscriptTerm(
+        const CheckContext& context,
+        const CSTSubscriptTerm* term,
+        const Value* elementType);
+
+    /// Is `type` an array type: the struct `Array` of the core module at its generic
+    /// arguments?
+    ///
+    bool isArrayType(const Value* type);
 
     /// Check that the checker takes `argumentCount` generic arguments for the
     /// declaration of `generic`, which must be a generic declaration, and report at
@@ -1791,6 +1818,7 @@ private:
     PreparedTerm prepareMemberWithoutGenericArguments(
         const CheckContext& context,
         const CSTMemberTerm* term);
+    PreparedTerm prepareSubscriptTerm(const CheckContext& context, const CSTSubscriptTerm* term);
     PreparedTerm prepareCallTerm(
         const CheckContext& context,
         const CSTCallTerm* term,

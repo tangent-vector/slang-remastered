@@ -1168,8 +1168,29 @@ private:
         return binding->scope == coreModule->content->memberScope;
     }
 
+    /// Is the declaration of `binding` the struct `Array` of the core module, whose
+    /// references are the array types?
+    ///
+    bool isArrayStructOfCoreModule(const DeclBinding* binding) const
+    {
+        if (!isDeclarationOfCoreModule(binding))
+            return false;
+        return binding->name == UnownedStringSlice("Array");
+    }
+
+    /// Is `type` an array type: the struct `Array` of the core module at its generic
+    /// arguments?
+    ///
+    bool isArrayType(const Value* type) const
+    {
+        if (type->valueClass != ValueClass::SpecializedValue)
+            return false;
+        return isArrayStructOfCoreModule(getBindingOfPath(type));
+    }
+
     /// Get the basic type of the IR that the type of `binding`, a type of the core
-    /// module, stands for.
+    /// module, stands for. The type must not be the struct `Array`, which stands for
+    /// no one type of the IR.
     ///
     IRType* getBasicTypeOfCoreModule(const DeclBinding* binding)
     {
@@ -1913,6 +1934,18 @@ private:
         if (contentClass == DeclContentClass::GenericTypeParam ||
             contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
+
+        // The IR has a type of its own for arrays, which states the type of the
+        // elements and the element count: the two generic arguments of the struct
+        // `Array` of the core module.
+        //
+        if (isArrayType(path))
+        {
+            const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(path);
+            IRType* elementType = lowerType(genericEnvironment, arguments[0]);
+            IRInst* elementCount = lowerCompileTimeValue(genericEnvironment, arguments[1]);
+            return m_builder.getArrayTypeBase(Slang::kIROp_ArrayType, elementType, elementCount);
+        }
 
         // Any other path refers to the type or to the interface that a declaration
         // declares, at the generic arguments of the path. `getInstOfTypeDeclaration`
@@ -2673,6 +2706,17 @@ private:
                 return builder.emitFieldExtract(fieldType, base, key);
             }
 
+        // An `Element` that is no place has an array that is none either. The array
+        // stands before the index in the source text, so we compute it first.
+        //
+        case BodyNodeClass::Element:
+            {
+                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRInst* array = lowerExpr(code, children[0]);
+                IRInst* index = lowerExpr(code, children[1]);
+                return builder.emitElementExtract(elementType, array, index);
+            }
+
         case BodyNodeClass::MakeTuple:
             {
                 // The tuple without elements is the value of the type `void`.
@@ -2727,12 +2771,40 @@ private:
                 if (basePlace.isAddress)
                 {
                     IRType* typeOfAddress =
-                        getTypeOfFieldAddress(builder, basePlace.inst, fieldType);
+                        getTypeOfAddressOfPart(builder, basePlace.inst, fieldType);
                     place.inst = builder.emitFieldAddress(typeOfAddress, basePlace.inst, key);
                 }
                 else
                 {
                     place.inst = builder.emitFieldExtract(fieldType, basePlace.inst, key);
+                }
+                return place;
+            }
+
+        // An `Element` that is a place has an array that is a place. The element has
+        // an address of its own when the array has one, and is otherwise the element
+        // of the value that the array is. The array stands before the index in the
+        // source text, so we lower its place before we compute the index.
+        //
+        case BodyNodeClass::Element:
+            {
+                const BodyNode* array = node->children[0];
+                SLANG_ASSERT(array->isPlace);
+                const LoweredPlace arrayPlace = lowerPlace(code, array);
+                IRInst* index = lowerExpr(code, node->children[1]);
+
+                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                LoweredPlace place;
+                place.isAddress = arrayPlace.isAddress;
+                if (arrayPlace.isAddress)
+                {
+                    IRType* typeOfAddress =
+                        getTypeOfAddressOfPart(builder, arrayPlace.inst, elementType);
+                    place.inst = builder.emitElementAddress(typeOfAddress, arrayPlace.inst, index);
+                }
+                else
+                {
+                    place.inst = builder.emitElementExtract(elementType, arrayPlace.inst, index);
                 }
                 return place;
             }
@@ -2809,18 +2881,18 @@ private:
         return m_instsOfDeclarations.getValue(field);
     }
 
-    /// Get the type of the address of a field of the type `fieldType`, in the struct
-    /// whose address is `baseAddress`.
+    /// Get the type of the address of a part of the type `partType`, in the value
+    /// whose address is `baseAddress`: a field of a struct, or an element of an array.
     ///
-    static IRType* getTypeOfFieldAddress(IRBuilder& builder, IRInst* baseAddress, IRType* fieldType)
+    static IRType* getTypeOfAddressOfPart(IRBuilder& builder, IRInst* baseAddress, IRType* partType)
     {
-        // The address of a field is a pointer that allows what the address of its
-        // struct allows, and that points into the same address space.
+        // The address of a part is a pointer that allows what the address of the
+        // whole allows, and that points into the same address space.
         //
         auto typeOfBase = Slang::as<Slang::IRPtrTypeBase>(baseAddress->getDataType());
         SLANG_ASSERT(typeOfBase);
         return builder.getPtrType(
-            fieldType,
+            partType,
             typeOfBase->getAccessQualifier(),
             typeOfBase->getAddressSpace(),
             typeOfBase->getDataLayout());
@@ -3094,6 +3166,11 @@ private:
         SLANG_ASSERT(coreModule);
         for (const DeclBinding* binding : coreModule->content->memberScope->bindings)
         {
+            // `lowerTypeOfPath` gives the IR type of an array type, which depends on
+            // the generic arguments of the struct `Array`.
+            //
+            if (isArrayStructOfCoreModule(binding))
+                continue;
             const DeclContent* content = getLeafContent(binding);
             if (content->contentClass == DeclContentClass::Struct)
                 getBasicTypeOfCoreModule(binding);

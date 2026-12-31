@@ -52,6 +52,7 @@
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
 // | 30811 | Base of a struct that is no interface                          |
+// | 30900 | Array type or subscript with more than one count or index      |
 // | 31418 | Field without a type                                           |
 // | 31430 | Fact that depends on itself                                    |
 // | 31431 | Construct that the compiler does not support yet               |
@@ -482,9 +483,53 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     // argument either.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "30060");
+}
 
-    // A form of type that needs a generic of the core module is not supported yet.
+// The test `subscriptsAfterTypesNameArrayTypes` checks the array types that a
+// subscript term whose base is a type denotes.
+//
+SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
+{
+    // The type `T[N]` is the struct `Array` of the core module at the generic
+    // arguments `T` and `N`, whichever way the source text writes it.
     //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var a: Int[3]; @Global var b: Array<Int, 3>;",
+        "(GlobalVar name:a Signature:{Array<Int, 3>}) (GlobalVar name:b Signature:{Array<Int, "
+        "3>})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) -> Array<Int, 3> { return a; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) -> Int[4] { return a; }",
+        "30019");
+
+    // The element type can be an array type, whose element count the source text
+    // states first, and the element count can be a generic value parameter.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var m: Float[2][3];",
+        "(GlobalVar name:m Signature:{Array<Array<Float, 2>, 3>})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<T, let N: Int> { var items: T[N]; }",
+        "");
+
+    // The element type is a proper type, and the element count is a compile-time
+    // value of the type `Int`.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I {} @Global var g: I[3];", "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[Int];", "31435");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "31431");
+
+    // An array type states one element count. The checker does not handle the array
+    // type that states none yet.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[2, 3];", "30900");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: S[];", "31431");
 }
 
@@ -1405,6 +1450,69 @@ SLANG_UNIT_TEST(literalsOutsideRangeOfFloatGiveWarnings, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e30; }", "");
 }
 
+// The test `subscriptsOfArraysDenoteElements` checks the subscript terms whose base
+// is a value or a place of an array type.
+//
+SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
+{
+    // An element of an array that is a place is a place, which allows what the array
+    // allows.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: inout Int[3], i: Int) { a[i] = a[0]; }",
+        "(BlockStmt (Write (Element a (Read i)) (Read (Element a 0))))");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int[3]) { a[0] = 1; }", "30011");
+
+    // An element of an array that is a value is a value.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int[3]) -> Int[3] { return a; } "
+        "func f(a: Int[3]) -> Int { return g(a)[1]; }",
+        "(BlockStmt (Return (Element (Call g (Read a)) 1)))");
+
+    // The type of an element is the element type of the array, which a call can
+    // infer a generic argument from, as it can from the element count.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g<T, let N: Int>(a: T[N]) -> T { return a[0]; } "
+        "func f(a: Float[4]) -> Float { return g(a); }",
+        "(BlockStmt (Return (Call g<Float, 4> (Read a))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Float[4]) -> Int { return a[0]; }",
+        "30019");
+
+    // An array takes one index, of the type `Int`.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) -> Int { return a[1.5]; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) -> Int { return a[0, 1]; }",
+        "30900");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) -> Int { return a[]; }",
+        "31431");
+
+    // The checker does not handle the subscripts that a type declares yet.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S {} func f(s: S) -> Int { return s[0]; }",
+        "31431");
+
+    // A subscript term whose base is a type is an array type in an expression too,
+    // and a type is no value.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return Int[3]; }", "31435");
+}
+
 //
 // # Statements
 //
@@ -1823,70 +1931,6 @@ SLANG_UNIT_TEST(genericValueParametersTakeCompileTimeValues, NoRenderApi)
         "31431");
 }
 
-// The test `callsInferArgumentsOfValueParameters` checks that a call infers the
-// generic argument of a value parameter from the types of its arguments.
-//
-SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
-{
-    // A value parameter is the compile-time value that stands in its place in the
-    // type of an argument: a constant, or a value parameter of the code around the
-    // call.
-    //
-    SLANG_CHECK_RENDERING(
-        renderBodyOfF,
-        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
-        "func f(v: V<3>) -> Int { return g(v); }",
-        "(BlockStmt (Return (Call g<3> (Read v))))");
-    SLANG_CHECK_RENDERING(
-        renderBodyOfF,
-        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
-        "func f<let M: Int>(v: V<M>) -> Int { return g(v); }",
-        "(BlockStmt (Return (Call g<M> (Read v))))");
-
-    // A call infers type parameters and value parameters together, and the result
-    // type of the call is the result type of the function at both.
-    //
-    SLANG_CHECK_RENDERING(
-        renderBodyOfF,
-        "struct P<T, let N: Int> { var first: T; } "
-        "func g<T, let N: Int>(p: P<T, N>) -> P<T, N> { return p; } "
-        "func f(p: P<Float, 2>) -> P<Float, 2> { return g(p); }",
-        "(BlockStmt (Return (Call g<Float, 2> (Read p))))");
-
-    // Two arguments that ask one value parameter to be two values make the function
-    // not applicable, and so does an argument whose type states another value than
-    // the declared type of its parameter does.
-    //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N>) {} "
-        "func f(a: V<3>, b: V<4>) { g(a, b); }",
-        "39999");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct V<let N: Int> {} func g<T>(a: V<3>, b: T) {} "
-        "func f(a: V<4>) { g(a, 1); }",
-        "39999");
-
-    // A function that states a compile-time value where another states a value
-    // parameter is the less general of the two, so it is the better candidate.
-    //
-    SLANG_CHECK_RENDERING(
-        renderBodyOfF,
-        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
-        "func g(x: V<3>) -> Int { return 0; } "
-        "func f(a: V<3>, b: V<4>) -> Int { return g(a) + g(b); }",
-        "(BlockStmt (Return (Call + (Call g (Read a)) (Call g<4> (Read b)))))");
-
-    // No argument gives a value parameter that stands in the type of no parameter a
-    // generic argument, so the function is not applicable.
-    //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func g<let N: Int>(a: Int) -> Int { return N; } func f() -> Int { return g(1); }",
-        "39999");
-}
-
 //
 // # Inference of Generic Arguments
 //
@@ -2103,6 +2147,70 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "func pair<T>(a: T, b: T) -> T { return a; } "
         "func f(x: Float) { let y = pair(x, nope); }",
         "30015");
+}
+
+// The test `callsInferArgumentsOfValueParameters` checks that a call infers the
+// generic argument of a value parameter from the types of its arguments.
+//
+SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
+{
+    // A value parameter is the compile-time value that stands in its place in the
+    // type of an argument: a constant, or a value parameter of the code around the
+    // call.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func f(v: V<3>) -> Int { return g(v); }",
+        "(BlockStmt (Return (Call g<3> (Read v))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func f<let M: Int>(v: V<M>) -> Int { return g(v); }",
+        "(BlockStmt (Return (Call g<M> (Read v))))");
+
+    // A call infers type parameters and value parameters together, and the result
+    // type of the call is the result type of the function at both.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct P<T, let N: Int> { var first: T; } "
+        "func g<T, let N: Int>(p: P<T, N>) -> P<T, N> { return p; } "
+        "func f(p: P<Float, 2>) -> P<Float, 2> { return g(p); }",
+        "(BlockStmt (Return (Call g<Float, 2> (Read p))))");
+
+    // Two arguments that ask one value parameter to be two values make the function
+    // not applicable, and so does an argument whose type states another value than
+    // the declared type of its parameter does.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N>) {} "
+        "func f(a: V<3>, b: V<4>) { g(a, b); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<T>(a: V<3>, b: T) {} "
+        "func f(a: V<4>) { g(a, 1); }",
+        "39999");
+
+    // A function that states a compile-time value where another states a value
+    // parameter is the less general of the two, so it is the better candidate.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
+        "func g(x: V<3>) -> Int { return 0; } "
+        "func f(a: V<3>, b: V<4>) -> Int { return g(a) + g(b); }",
+        "(BlockStmt (Return (Call + (Call g (Read a)) (Call g<4> (Read b)))))");
+
+    // No argument gives a value parameter that stands in the type of no parameter a
+    // generic argument, so the function is not applicable.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<let N: Int>(a: Int) -> Int { return N; } func f() -> Int { return g(1); }",
+        "39999");
 }
 
 //
@@ -4272,6 +4380,15 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     defaultValue.nodeClass = BodyNodeClass::DefaultValue;
     defaultValue.type = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&defaultValue, problem));
+
+    // An `Element` has an array whose type is an array type, which no tuple type is.
+    //
+    const BodyNode* const partsOfElement[] = {&thisExpr, &read};
+    BodyNode element;
+    element.nodeClass = BodyNodeClass::Element;
+    element.type = typeOfThis;
+    element.children = makeConstArrayView(partsOfElement, 2);
+    SLANG_CHECK(!verifyBodyNode(&element, problem));
 
     // A jump names a loop that is around it, whatever the class of the loop.
     //

@@ -74,19 +74,20 @@ The name of a member of a type follows the names of the types around it, as in `
 
 A type of the HIR becomes an IR type as follows:
 
-| Type                                      | IR type                                                                                      |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                                                    |
-| A struct                                  | Its struct type                                                                              |
-| An enum                                   | Its enum type                                                                                |
-| The conforming type of an interface       | The type `this_type` of the interface [at its own generic parameters](#generics)             |
-| An associated type through a witness      | A `lookupWitness` of the key of the associated type in the instruction of the witness        |
-| A conformance proposition                 | The witness table type of the interface of the proposition                                   |
-| A tuple type without elements             | `Void`                                                                                       |
-| Any other tuple type                      | A tuple type                                                                                 |
-| A function type                           | A function type, with the IR type of its error type as an attribute when the function throws |
-| A parameter of the mode `in`              | The type of the parameter                                                                    |
-| A parameter of any other mode             | The pointer type of the mode, to the type of the parameter                                   |
+| Type                                                                                   | IR type                                                                                       |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `Int`, `Float`, `Bool` of the core module                                              | The basic types `Int`, `Float` and `Bool`                                                     |
+| An array type, which is the struct `Array` of the core module at its generic arguments | The array type of the IR type of the element type and of the instruction of the element count |
+| A struct                                                                               | Its struct type                                                                               |
+| An enum                                                                                | Its enum type                                                                                 |
+| The conforming type of an interface                                                    | The type `this_type` of the interface [at its own generic parameters](#generics)              |
+| An associated type through a witness                                                   | A `lookupWitness` of the key of the associated type in the instruction of the witness         |
+| A conformance proposition                                                              | The witness table type of the interface of the proposition                                    |
+| A tuple type without elements                                                          | `Void`                                                                                        |
+| Any other tuple type                                                                   | A tuple type                                                                                  |
+| A function type                                                                        | A function type, with the IR type of its error type as an attribute when the function throws  |
+| A parameter of the mode `in`                                                           | The type of the parameter                                                                     |
+| A parameter of any other mode                                                          | The pointer type of the mode, to the type of the parameter                                    |
 
 A conformance proposition is no type of a variable: it is the classifier of a witness, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
 
@@ -166,7 +167,7 @@ Lowering also reports an entry point that can name a generic parameter, and a va
 
 A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
 Lowering does not lower the core module.
-It finds the declarations that a module uses from it by their names: the three types above, and the functions in the table below.
+It finds the declarations that a module uses from it by their names: the three types and the struct `Array` above, and the functions in the table below.
 A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment also reads and writes the place of its first operand.
 
 | Function                         | Instruction                                          |
@@ -185,18 +186,23 @@ The value of a compile-time constant has no block that could hold the `load` and
 
 An expression that denotes a place lowers to an address or to a value, and the code that lowers a body node that uses the place handles both:
 
-| Place                                      | What it lowers to                                   |
-| ------------------------------------------ | --------------------------------------------------- |
-| A local `var`                              | The address of a variable of the function           |
-| A local `let`                              | Its initial value, or poison when it has none       |
-| A parameter of the mode `in`               | The parameter, as a value                           |
-| A parameter of any other mode              | The parameter, as an address                        |
-| A global variable                          | The global variable, as an address                  |
-| A compile-time constant                    | The global constant, as a value                     |
-| `this` in a function called on an instance | The first parameter, as a value                     |
-| `this` in a constructor                    | The address of the variable that holds the instance |
-| A field of a place with an address         | The address of the field                            |
-| A field of a place that is a value         | The field of the value                              |
+| Place                                      | What it lowers to                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| A local `var`                              | The address of a variable of the function                                                                |
+| A local `let`                              | Its initial value, or poison when it has none                                                            |
+| A parameter of the mode `in`               | The parameter, as a value                                                                                |
+| A parameter of any other mode              | The parameter, as an address                                                                             |
+| A global variable                          | The global variable, as an address                                                                       |
+| A compile-time constant                    | The global constant, as a value                                                                          |
+| `this` in a function called on an instance | The first parameter, as a value                                                                          |
+| `this` in a constructor                    | The address of the variable that holds the instance                                                      |
+| A field of a place with an address         | The address of the field                                                                                 |
+| A field of a place that is a value         | The field of the value                                                                                   |
+| An element of a place with an address      | The address of the element, which a `getElementPtr` computes from the address of the array and the index |
+| An element of a place that is a value      | The element of the value, which a `getElement` computes from the array and the index                     |
+
+A `Member` or an `Element` that is no place is the field or the element of the value that its expression computes: a `get_field` or a `getElement`.
+Lowering computes the array of an `Element` before the index, as the source text states them.
 
 A `Read` of a place with an address is a `load`, and a `Read` of a value is the value.
 A `Write` is a `store`, and the checker has shown that its target allows writing, which only a place with an address does.

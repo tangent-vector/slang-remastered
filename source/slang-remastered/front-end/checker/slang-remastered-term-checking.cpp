@@ -12,9 +12,9 @@
 //
 // A *static value* is a value that the front end knows without running the program: a
 // type, a module, or a reference to a declaration. The name has nothing to do with the
-// modifier `static`. The checker finds the static value of the terms that need no
-// generic of the core module: a name, a member of a module or of a type, a tuple, and
-// a function type. The work has three parts:
+// modifier `static`. The checker finds the static value of a name, of a member of a
+// module or of a type, of a tuple, of a function type, and of a subscript term
+// whose base is a type, which is an array type. The work has three parts:
 //
 // - `evaluateStaticTerm` finds the static value that a term denotes. It looks up each
 //   name, and builds the reference to the declaration that the name finds. Two kinds
@@ -38,6 +38,11 @@
 // checker takes the arguments for the declaration. The reference also states a
 // witness for each constraint of the declaration, which `specializeGenericAtArguments`
 // finds, and the term has an error when a constraint does not hold for the arguments.
+//
+// The type `T[N]`, of the arrays of `N` elements of the type `T`, is the struct
+// `Array` of the core module at the generic arguments `T` and `N`.
+// `getArrayTypeOfSubscriptTerm` builds that reference from a subscript term whose
+// base denotes a static value, for a type term and for an expression alike.
 // Code inside a generic declaration
 // reaches the declaration at its own generic parameters, without stating arguments:
 // `getSelfReference` builds that reference, so a member `x` of `struct Box<T>` is
@@ -493,6 +498,18 @@ const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTT
     case CSTNodeClass::FunctionTypeTerm:
         return evaluateFunctionTypeTerm(context, static_cast<const CSTFunctionTypeTerm*>(term));
 
+    // A subscript term that stands where a static value is expected is an array
+    // type, whose base is the type of the elements.
+    //
+    case CSTNodeClass::SubscriptTerm:
+        {
+            auto subscript = static_cast<const CSTSubscriptTerm*>(term);
+            return getArrayTypeOfSubscriptTerm(
+                context,
+                subscript,
+                evaluateStaticTerm(context, subscript->base));
+        }
+
     // A passing mode belongs to a parameter, and the code that checks the type of a
     // parameter takes the mode off before it checks the type. A mode that arrives here
     // stands somewhere else. We report it, and go on with the type that it stands
@@ -518,7 +535,7 @@ const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTT
     }
 
     // Every other term is an expression, or a form of type that needs a generic of the
-    // core module: an array, an optional, a pointer, a pack.
+    // core module that it does not declare yet: an optional, a pointer, a pack.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (isExpressionTerm(term))
@@ -912,81 +929,99 @@ bool Checker::checkKindsOfGenericArguments(
     SLANG_ASSERT(arguments.getCount() <= parameters.getCount());
     for (Index i = 0; i < arguments.getCount(); i++)
     {
-        const DeclBinding* parameter = parameters[i];
-        const Value* argument = arguments[i];
-        const SourceRange range = getRangeOfNode(*context.tree, clause->arguments[i]);
+        const bool doesParameterTakeArgument = checkKindOfGenericArgument(
+            context,
+            parameters[i],
+            arguments[i],
+            getRangeOfNode(*context.tree, clause->arguments[i]),
+            shouldReport);
+        if (!doesParameterTakeArgument)
+            return false;
+    }
+    return true;
+}
 
-        // A type parameter takes a type that a variable can have.
-        //
-        if (parameter->content->contentClass == DeclContentClass::GenericTypeParam)
-        {
-            if (isProperType(argument))
-                continue;
-            if (shouldReport)
-            {
-                StringBuilder whatWeGot;
-                appendDescriptionOfValue(whatWeGot, argument);
-                diagnose(
-                    context,
-                    Diagnostics::ExpectedAType{
-                        .whatWeGot = whatWeGot.produceString(),
-                        .expr = range});
-            }
-            return false;
-        }
-
-        // A value parameter takes a compile-time value of its type. A diagnostic
-        // has reported a parameter whose type has an error, and we cannot tell
-        // whether such a parameter takes the argument.
-        //
-        SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericValueParam);
-        const Value* typeOfParameter =
-            requireFact(context.run, Analysis::Signature, parameter).value;
-        if (isValueOfClass(typeOfParameter, ValueClass::ErrorValue))
-            return false;
-        if (!isCompileTimeValue(argument))
-        {
-            if (shouldReport)
-            {
-                StringBuilder whatWeGot;
-                appendDescriptionOfValue(whatWeGot, argument);
-                diagnose(
-                    context,
-                    Diagnostics::ExpectedAValue{
-                        .whatWeGot = whatWeGot.produceString(),
-                        .location = range});
-            }
-            return false;
-        }
-
-        // The type of a constant is its classifier, and the type of a reference to
-        // a value parameter is the type that the parameter states.
-        //
-        const Value* typeOfArgument = nullptr;
-        if (isValueOfClass(argument, ValueClass::IntValue))
-            typeOfArgument = getStoredClassifier(argument);
-        else
-            typeOfArgument = getTypeOfReference(context, argument);
-        if (isValueOfClass(typeOfArgument, ValueClass::ErrorValue))
-            return false;
-        if (typeOfArgument == typeOfParameter)
-            continue;
+/// Check that `argument`, the value of a generic argument that the source text states
+/// at `range`, is what `parameter` takes, as `checkKindsOfGenericArguments` describes
+/// it. `parameter` must be a type parameter or a value parameter.
+///
+/// Returns whether the parameter takes the argument. When `shouldReport` is true, the
+/// function reports an argument that the parameter does not take, unless the type of
+/// a value parameter has an error.
+///
+bool Checker::checkKindOfGenericArgument(
+    const CheckContext& context,
+    const DeclBinding* parameter,
+    const Value* argument,
+    SourceRange range,
+    bool shouldReport)
+{
+    // A type parameter takes a type that a variable can have.
+    //
+    if (parameter->content->contentClass == DeclContentClass::GenericTypeParam)
+    {
+        if (isProperType(argument))
+            return true;
         if (shouldReport)
         {
-            StringBuilder expectedText;
-            appendValue(expectedText, typeOfParameter);
-            StringBuilder actualText;
-            appendValue(actualText, typeOfArgument);
+            StringBuilder whatWeGot;
+            appendDescriptionOfValue(whatWeGot, argument);
             diagnose(
                 context,
-                Diagnostics::TypeMismatch{
-                    .expectedType = expectedText.produceString(),
-                    .actualType = actualText.produceString(),
-                    .expr = range});
+                Diagnostics::ExpectedAType{.whatWeGot = whatWeGot.produceString(), .expr = range});
         }
         return false;
     }
-    return true;
+
+    // A value parameter takes a compile-time value of its type. A diagnostic has
+    // reported a parameter whose type has an error, and we cannot tell whether such a
+    // parameter takes the argument.
+    //
+    SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericValueParam);
+    const Value* typeOfParameter = requireFact(context.run, Analysis::Signature, parameter).value;
+    if (isValueOfClass(typeOfParameter, ValueClass::ErrorValue))
+        return false;
+    if (!isCompileTimeValue(argument))
+    {
+        if (shouldReport)
+        {
+            StringBuilder whatWeGot;
+            appendDescriptionOfValue(whatWeGot, argument);
+            diagnose(
+                context,
+                Diagnostics::ExpectedAValue{
+                    .whatWeGot = whatWeGot.produceString(),
+                    .location = range});
+        }
+        return false;
+    }
+
+    // The type of a constant is its classifier, and the type of a reference to a
+    // value parameter is the type that the parameter states.
+    //
+    const Value* typeOfArgument = nullptr;
+    if (isValueOfClass(argument, ValueClass::IntValue))
+        typeOfArgument = getStoredClassifier(argument);
+    else
+        typeOfArgument = getTypeOfReference(context, argument);
+    if (isValueOfClass(typeOfArgument, ValueClass::ErrorValue))
+        return false;
+    if (typeOfArgument == typeOfParameter)
+        return true;
+    if (shouldReport)
+    {
+        StringBuilder expectedText;
+        appendValue(expectedText, typeOfParameter);
+        StringBuilder actualText;
+        appendValue(actualText, typeOfArgument);
+        diagnose(
+            context,
+            Diagnostics::TypeMismatch{
+                .expectedType = expectedText.produceString(),
+                .actualType = actualText.produceString(),
+                .expr = range});
+    }
+    return false;
 }
 
 bool Checker::checkFitOfGenericArguments(
@@ -1054,6 +1089,79 @@ void Checker::reportWrongCountOfGenericArguments(
             .expectedCount = String(int64_t(parameterCount)),
             .actualCount = String(int64_t(argumentCount)),
             .location = range});
+}
+
+const Value* Checker::getArrayTypeOfSubscriptTerm(
+    const CheckContext& context,
+    const CSTSubscriptTerm* term,
+    const Value* elementType)
+{
+    // The type `T[N]` is the struct `Array` of the core module at the generic
+    // arguments `T` and `N`, so the term must state exactly one element count. The
+    // language also has the type `T[]`, of an array whose type does not state how
+    // many elements it has, which we do not handle yet.
+    //
+    const auto& argumentNodes = term->arguments->arguments;
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (argumentNodes.getCount() == 0)
+    {
+        diagnoseNotSupportedYet(context, "an array type that states no element count", range);
+        return m_values.getErrorValue();
+    }
+    if (argumentNodes.getCount() > 1)
+    {
+        diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        return m_values.getErrorValue();
+    }
+
+    // The element count is the generic argument of a value parameter, so we evaluate
+    // it as we evaluate a generic argument. A diagnostic has reported an element type
+    // or an element count that has an error.
+    //
+    auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
+    SLANG_ASSERT(positional);
+    const Value* elementCount = evaluateGenericArgument(context, positional->value);
+    if (doesTypeHaveError(elementType) || doesTypeHaveError(elementCount))
+        return m_values.getErrorValue();
+
+    // The parameters of the struct say what the two generic arguments must be: a
+    // proper type, and a compile-time value of the type `Int`. We test both, so that
+    // each mistake gets its report.
+    //
+    const Value* arrayStruct = getCoreType("Array");
+    const ConstArrayView<const DeclBinding*> parameters =
+        getDeclaredParamsOfGeneric(getBindingOfPath(arrayStruct)->content);
+    SLANG_ASSERT(parameters.getCount() == 2);
+    const bool isElementTypeProper = checkKindOfGenericArgument(
+        context,
+        parameters[0],
+        elementType,
+        getRangeOfNode(*context.tree, term->base),
+        true);
+    const bool isElementCountValue = checkKindOfGenericArgument(
+        context,
+        parameters[1],
+        elementCount,
+        getRangeOfNode(*context.tree, positional),
+        true);
+    if (!isElementTypeProper || !isElementCountValue)
+        return m_values.getErrorValue();
+
+    // The struct `Array` states no constraint, so nothing keeps it from having a
+    // reference at these generic arguments.
+    //
+    const Value* arguments[] = {elementType, elementCount};
+    const SpecializationOfGeneric specialization =
+        specializeGenericAtArguments(context, arrayStruct, makeConstArrayView(arguments, 2));
+    SLANG_ASSERT(specialization.kind == SpecializationOfGeneric::Kind::Specialized);
+    return specialization.reference;
+}
+
+bool Checker::isArrayType(const Value* type)
+{
+    if (!isValueOfClass(type, ValueClass::SpecializedValue))
+        return false;
+    return getBindingOfPath(type) == getBindingOfPath(getCoreType("Array"));
 }
 
 /// Get the function type that `term` denotes.

@@ -235,7 +235,7 @@ The two walks share the lookup of a name and the choice of the scope that holds 
 
 A term of either walk can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
 
-The checker evaluates the terms that need no generic of the core module:
+The checker evaluates the following terms:
 
 | Term                                                            | Value                                                                  |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -245,6 +245,7 @@ The checker evaluates the terms that need no generic of the core module:
 | A name or a member with [generic arguments](#generic-arguments) | The reference to what the generic declaration is at those arguments    |
 | A tuple of types                                                | A tuple type                                                           |
 | A function type                                                 | A function type                                                        |
+| A subscript term whose base is a type                           | An array type, as the paragraphs below describe                        |
 | A term between parentheses                                      | The value of the term                                                  |
 
 The checker builds one [value](../hir/hir.md#values) for one declaration, however a term reaches it.
@@ -262,10 +263,16 @@ The terms that a declaration states before its body are outside it in this sense
 In the bases clause of `struct S : I<This> {}`, the name is therefore undefined, and in that of a struct inside another struct it denotes the outer struct.
 Inside an extension, it would denote the type that the extension extends, which the checker does not compute yet, so the checker reports the name there as not supported.
 
+The type `T[N]` is the type of the arrays of `N` elements of the type `T`.
+It is the struct `Array` of the core module at the generic arguments `T` and `N`, so `Int[3]` and `Array<Int, 3>` are one type.
+`getArrayTypeOfSubscriptTerm` builds the type from a subscript term whose base denotes a static value, and tests the two parts of the term as the checker tests [generic arguments](#generic-arguments): the base must be a proper type, and the element count a compile-time value of the type `Int`.
+The brackets of a subscript term follow its base, so the element type of `Float[2][3]` is `Float[2]`, and the type is that of the arrays of three arrays of two elements.
+The checker reports an array type with more than one element count with the diagnostic of the language for a multi-dimensional array.
+
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
 
-The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic of the core module, such as an array.
+The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic that the core module does not declare yet, such as an optional type, and the array type `T[]`, which states no element count.
 
 Each mistake in the source text gives one diagnostic: a term with an error has the error value as its value, and the checker reports nothing about a term whose part is the error value.
 
@@ -604,6 +611,7 @@ The declaration of a variable decides which accesses the variable allows, and a 
 | A parameter of the mode `out`, `inout` or `ref`       | Every access                                                          |
 | A field of `this` in a constructor                    | Every access, because the constructor gives each field its value      |
 | A field that is reached through any other instance    | The accesses that both the instance and the field's own keyword allow |
+| An element of an array                                | The accesses that the array allows                                    |
 
 The checker handles the following terms as expressions:
 
@@ -619,6 +627,8 @@ The checker handles the following terms as expressions:
 | A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance       |
 | A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
 | A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                  |
+| A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
+| A subscript term whose base is an expression of an array type                                                                                                  | An `Element` of the array and of the index, which must have the type `Int`                                                                |
 | An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                     |
 | A `try` term                                                                                                                                                   | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                   |
 | A conditional, as in `c ? a : b`                                                                                                                               | A `Conditional` of the condition and of the two values                                                                                    |
@@ -626,6 +636,10 @@ The checker handles the following terms as expressions:
 
 A `throw` term is no expression.
 The checker handles it where it is a statement of its own, as [Error handling](#error-handling) describes, and reports it anywhere else as not supported.
+
+An element of an array is a part of the array, as a field is a part of an instance: the `Element` is a place when the array is a place, and a value otherwise.
+An array takes one index, and the checker reports a subscript term that states more than one index for an array with the diagnostic of the language for a multi-dimensional array.
+The checker does not compare an index that is a constant with the element count of the array.
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -637,6 +651,7 @@ The checker reports each form that it does not handle yet as not supported:
 - A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
 - A property or an entry point that is used as a value
+- A subscript term whose base is an expression of another type than an array type, because the checker does not handle the subscripts that a type declares, and a subscript term that states no index
 - The keywords `none` and `nullptr`
 - A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members through a witness](#members-through-a-witness) describes
 - Every form of term that the table leaves out

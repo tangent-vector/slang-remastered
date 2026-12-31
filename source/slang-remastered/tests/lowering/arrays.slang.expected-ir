@@ -1,0 +1,170 @@
+[nameHint("Grid.cells")]
+let  %Gridx5Fcells	: _	= key
+[nameHint("Grid.scale")]
+let  %Gridx5Fscale	: _	= key
+[nameHint("Grid")]
+struct %Grid	: Type
+{
+	field(%Gridx5Fcells, Array(Int, 4 : Int))
+	field(%Gridx5Fscale, Float)
+}
+
+[nameHint("sumOfThree")]
+func %sumOfThree	: Func(Int, Array(Int, 3 : Int))
+{
+block %1(
+		[nameHint("values")]
+		param %values	: Array(Int, 3 : Int)):
+	let  %2	: Int	= getElement(%values, 0 : Int)
+	let  %3	: Int	= getElement(%values, 1 : Int)
+	let  %4	: Int	= add(%2, %3)
+	let  %5	: Int	= getElement(%values, 2 : Int)
+	let  %6	: Int	= add(%4, %5)
+	return_val(%6)
+}
+[nameHint("fill")]
+func %fill	: Func(Void, BorrowInOutParam(Array(Int, 3 : Int)), Int)
+{
+block %7(
+		[nameHint("values")]
+		param %values1	: BorrowInOutParam(Array(Int, 3 : Int)),
+		[nameHint("value")]
+		param %value	: Int):
+	[nameHint("i")]
+	let  %i	: Ptr(Int)	= var
+	store(%i, 0 : Int)
+	loop(%8, %9, %8)
+
+block %8:
+	let  %10	: Int	= load(%i)
+	let  %11	: Bool	= cmpLT(%10, 3 : Int)
+	ifElse(%11, %12, %9, %12)
+
+block %12:
+	let  %13	: Int	= load(%i)
+	let  %14	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%values1, %13)
+	store(%14, %value)
+	let  %15	: Int	= load(%i)
+	let  %16	: Int	= add(%15, 1 : Int)
+	store(%i, %16)
+	unconditionalBranch(%8)
+
+block %9:
+	let  %17	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%values1, 0 : Int)
+	let  %18	: Int	= load(%17)
+	let  %19	: Int	= add(%18, 1 : Int)
+	store(%17, %19)
+	return_val(void_constant)
+}
+generic %20	: Generic
+{
+block %21(
+		[nameHint("N")]
+		param %N	: Int):
+	return_val(Func(Int, Array(Int, %N)))
+}
+[nameHint("total")]
+generic %total	: %20
+{
+block %22(
+		[nameHint("N")]
+		param %N1	: Int):
+	[nameHint("total")]
+		func %total1	: Func(Int, Array(Int, %N1))
+	{
+block %23(
+			[nameHint("values")]
+			param %values2	: Array(Int, %N1)):
+		[nameHint("result")]
+		let  %result	: Ptr(Int)	= var
+		store(%result, 0 : Int)
+		[nameHint("i")]
+		let  %i1	: Ptr(Int)	= var
+		store(%i1, 0 : Int)
+		loop(%24, %25, %24)
+
+block %24:
+		let  %26	: Int	= load(%i1)
+		let  %27	: Bool	= cmpLT(%26, %N1)
+		ifElse(%27, %28, %25, %28)
+
+block %28:
+		let  %29	: Int	= load(%result)
+		let  %30	: Int	= load(%i1)
+		let  %31	: Int	= getElement(%values2, %30)
+		let  %32	: Int	= add(%29, %31)
+		store(%result, %32)
+		let  %33	: Int	= load(%i1)
+		let  %34	: Int	= add(%33, 1 : Int)
+		store(%i1, %34)
+		unconditionalBranch(%24)
+
+block %25:
+		let  %35	: Int	= load(%result)
+		return_val(%35)
+}
+	return_val(%total1)
+}
+generic %36	: Generic
+{
+block %37(
+		[nameHint("T")]
+		param %T	: type_t,
+		[nameHint("N")]
+		param %N2	: Int):
+	return_val(Func(%T, Array(%T, %N2)))
+}
+[nameHint("first")]
+generic %first	: %36
+{
+block %38(
+		[nameHint("T")]
+		param %T1	: type_t,
+		[nameHint("N")]
+		param %N3	: Int):
+	[nameHint("first")]
+		func %first1	: Func(%T1, Array(%T1, %N3))
+	{
+block %39(
+			[nameHint("values")]
+			param %values3	: Array(%T1, %N3)):
+		let  %40	: %T1	= getElement(%values3, 0 : Int)
+		return_val(%40)
+}
+	return_val(%first1)
+}
+[nameHint("getElementOfNestedArray")]
+func %getElementOfNestedArray	: Func(Float, Array(Array(Float, 2 : Int), 3 : Int))
+{
+block %41(
+		[nameHint("rows")]
+		param %rows	: Array(Array(Float, 2 : Int), 3 : Int)):
+	let  %42	: Array(Float, 2 : Int)	= getElement(%rows, 2 : Int)
+	let  %43	: Float	= getElement(%42, 1 : Int)
+	return_val(%43)
+}
+[nameHint("useArrays")]
+func %useArrays	: Func(Int, BorrowInOutParam(%Grid))
+{
+block %44(
+		[nameHint("grid")]
+		param %grid	: BorrowInOutParam(%Grid)):
+	[nameHint("local")]
+	let  %local	: Ptr(Array(Int, 3 : Int))	= var
+	call %fill(%local, 7 : Int)
+	let  %45	: Ptr(Array(Int, 4 : Int), 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%grid, %Gridx5Fcells)
+	let  %46	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%45, 2 : Int)
+	let  %47	: Array(Int, 3 : Int)	= load(%local)
+	let  %48	: Int	= call %sumOfThree(%47)
+	store(%46, %48)
+	let  %49	: Array(Int, 3 : Int)	= load(%local)
+	let  %50	: Array(Int, 3 : Int)	= load(%local)
+	let  %51	: Int	= call specialize(%total, 3 : Int)(%50)
+	let  %52	: Ptr(Array(Int, 4 : Int), 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%grid, %Gridx5Fcells)
+	let  %53	: Array(Int, 4 : Int)	= load(%52)
+	let  %54	: Int	= call specialize(%total, 4 : Int)(%53)
+	let  %55	: Int	= add(%51, %54)
+	let  %56	: Int	= call specialize(%first, Int, 3 : Int)(%49)
+	let  %57	: Int	= add(%55, %56)
+	return_val(%57)
+}

@@ -495,6 +495,9 @@ private:
                 return fail(node, "is a place whose base is not a place");
             return true;
 
+        case BodyNodeClass::Element:
+            return verifyElement(node);
+
         case BodyNodeClass::MakeTuple:
             if (!verifyChildren(
                     node,
@@ -758,6 +761,36 @@ private:
                                             doesTypeFit(node->children[2]->type, node->type);
         if (!doValuesHaveTypeOfNode)
             return fail(node, "has a value whose type is not the type of the node");
+        return true;
+    }
+
+    /// Verify the parts of `node`, an `Element`: an array, and an index that is a
+    /// value.
+    ///
+    bool verifyElement(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 2}))
+            return false;
+        const BodyNode* array = node->children[0];
+        const BodyNode* index = node->children[1];
+        if (node->isPlace && !isPlaceOrError(array))
+            return fail(node, "is a place whose array is not a place");
+        if (index->isPlace)
+            return fail(node, "has a place where it needs the value of an index");
+
+        // An array type is a generic struct of the core module at its generic
+        // arguments, and the first of them is the type of the elements. A body node
+        // does not say which module is the core module, so we check that the type of
+        // the array has that form, and not which struct it refers to.
+        //
+        const Value* typeOfArray = array->type;
+        if (!isValueOfClass(typeOfArray, ValueClass::SpecializedValue))
+            return fail(node, "has an array whose type is no array type");
+        const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(typeOfArray);
+        if (arguments.getCount() == 0)
+            return fail(node, "has an array whose type is no array type");
+        if (node->type != arguments[0])
+            return fail(node, "has a type that is not the type of the elements of its array");
         return true;
     }
 

@@ -38,6 +38,7 @@ local definitions = {
         { class = "Read" },
         { class = "Call" },
         { class = "Member" },
+        { class = "Element" },
         { class = "MakeTuple" },
         { class = "Conditional" },
         { class = "DefaultValue" },

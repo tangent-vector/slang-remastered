@@ -77,6 +77,15 @@
 // application of one of them is a conditional, as a term of the form `c ? a : b` is:
 // an expression that computes one of two values of one type.
 //
+// A *subscript term* is a term of the form `base[arguments]`. When its base is a
+// type, the term is an array type, which is a static value. When its base is a value
+// or a place of an array type, the term denotes an element of the array, which is a
+// part of the array as a field is a part of an instance. The language lets a type
+// declare subscripts, which a subscript term then calls. The checker does not handle
+// those declarations yet, so `prepareSubscriptTerm` gives a subscript term whose base
+// is an array its meaning itself, and the core module declares no subscript for the
+// struct `Array`.
+//
 // Two types are the same type exactly when they are the same value, because the
 // checker handles no conversion between types yet.
 //
@@ -615,6 +624,9 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
 
     case CSTNodeClass::CallTerm:
         return prepareCallTerm(context, static_cast<const CSTCallTerm*>(term), nullptr);
+
+    case CSTNodeClass::SubscriptTerm:
+        return prepareSubscriptTerm(context, static_cast<const CSTSubscriptTerm*>(term));
 
     case CSTNodeClass::TryTerm:
         return prepareTryTerm(context, static_cast<const CSTTryTerm*>(term));
@@ -1573,6 +1585,86 @@ PreparedTerm Checker::prepareTryTerm(const CheckContext& context, const CSTTryTe
         context,
         Diagnostics::TryClauseMustApplyToInvokeExpr{.expr = getRangeOfNode(*context.tree, term)});
     return prepareTerm(context, operand);
+}
+
+/// Prepare the subscript term `term`: an array type when the base of the term is a
+/// static value, and an element of an array when the base is a value or a place.
+///
+PreparedTerm Checker::prepareSubscriptTerm(
+    const CheckContext& context,
+    const CSTSubscriptTerm* term)
+{
+    const PreparedTerm base = settleTerm(context, prepareTerm(context, term->base));
+    if (base.kind == PreparedTerm::Kind::Error)
+        return makeErrorTerm(term);
+
+    // A subscript term whose base is a type is an array type, which is a static value
+    // like any other type.
+    //
+    if (base.kind == PreparedTerm::Kind::StaticValue)
+    {
+        const Value* arrayType = getArrayTypeOfSubscriptTerm(context, term, base.value);
+        if (isValueOfClass(arrayType, ValueClass::ErrorValue))
+            return makeErrorTerm(term);
+        PreparedTerm prepared;
+        prepared.kind = PreparedTerm::Kind::StaticValue;
+        prepared.syntax = term;
+        prepared.value = arrayType;
+        return prepared;
+    }
+
+    // Any other base is a value or a place. A diagnostic has reported a type with an
+    // error, and we report nothing about a subscript term whose base has such a type.
+    //
+    if (doesTypeHaveError(base.type))
+        return makeErrorTerm(term);
+
+    // The language lets a type declare subscripts, which the term then calls. We do
+    // not handle the declarations of subscripts yet, so the one base that we handle
+    // is an array, after which the term states one index of the type `Int`.
+    //
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (!isArrayType(base.type))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a subscript of a value whose type is no array type",
+            range);
+        return makeErrorTerm(term);
+    }
+    const auto& argumentNodes = term->arguments->arguments;
+    if (argumentNodes.getCount() == 0)
+    {
+        diagnoseNotSupportedYet(context, "a subscript that states no index", range);
+        return makeErrorTerm(term);
+    }
+    if (argumentNodes.getCount() > 1)
+    {
+        diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        return makeErrorTerm(term);
+    }
+    auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
+    SLANG_ASSERT(positional);
+    BodyNode* index =
+        checkTerm(context, prepareTerm(context, positional->value), getCoreType("Int"));
+
+    // An element of an array is a part of the array: a place when the array is a
+    // place, and a value otherwise. Its type is the first generic argument of the
+    // array type.
+    //
+    BodyNode* expr = createNode(BodyNodeClass::Element, term);
+    expr->type = getArgumentsOfSpecializedValue(base.type)[0];
+    expr->isPlace = base.kind == PreparedTerm::Kind::Place;
+    List<const BodyNode*> children;
+    children.add(base.expr);
+    children.add(index);
+    setChildren(expr, children);
+    if (!expr->isPlace)
+        return makeValueTerm(term, expr);
+
+    // The element allows what its array allows.
+    //
+    return makePlaceTerm(term, expr, base.accesses);
 }
 
 /// Prepare the call `term`. `tryTerm` is the `try` term whose operand the call is, or

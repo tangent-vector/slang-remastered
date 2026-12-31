@@ -28,6 +28,11 @@ public struct Int {}
 ///
 public struct Float {}
 
+/// The type of the arrays of `N` elements of the type `T`, which is also written
+/// `T[N]`.
+///
+public struct Array<T, let N : Int> {}
+
 //
 // The arithmetic operators
 //
