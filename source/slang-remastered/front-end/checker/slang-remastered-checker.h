@@ -58,8 +58,8 @@ bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic);
 /// The checker judges two kinds of requirement, and no other kind yet:
 ///
 /// - A function without generic parameters
-/// - An associated type that states no constraint: no bases clause and no `where`
-///   clause
+/// - An associated type that states no `where` clause, and each conformance
+///   requirement that a base of an associated type states
 ///
 /// For a requirement that it judges, the checker finds what each conforming struct
 /// provides for the requirement, and it lets a term name the requirement through a

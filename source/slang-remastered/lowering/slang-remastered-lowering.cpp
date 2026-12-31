@@ -790,10 +790,28 @@ private:
     ///
     IRInst* lowerWitness(const GenericEnvironment& genericEnvironment, const Value* witness)
     {
-        // The witness parameter of a constraint is the instruction that the generic
-        // environment gives for it.
+        // The witness of a conformance requirement through another witness is what
+        // the witness table of that witness holds for the key of the requirement.
+        // Its type is the witness table type of the proposition of the requirement,
+        // which is stated in terms of the parameters of the interface of the
+        // requirement.
         //
         const DeclBinding* binding = getBindingOfPath(witness);
+        if (witness->valueClass == ValueClass::DynamicMemberRef)
+        {
+            const Value* propositionOfRequirement = getFact(Analysis::Signature, binding).value;
+            IRType* typeOfWitnessTable = lowerType(
+                getGenericEnvironmentAtRequirement(genericEnvironment, witness),
+                propositionOfRequirement);
+            return m_builder.emitLookupInterfaceMethodInst(
+                typeOfWitnessTable,
+                lowerWitness(genericEnvironment, getBaseOfPath(witness)),
+                getKeyOfRequirement(binding));
+        }
+
+        // A witness parameter is the instruction that the generic environment gives
+        // for it.
+        //
         if (binding->content->contentClass == DeclContentClass::WitnessParam)
             return genericEnvironment.getValue(binding);
 
@@ -959,26 +977,49 @@ private:
     {
         if (calleeReference->valueClass != ValueClass::DynamicMemberRef)
             return getGenericEnvironmentAtReference(genericEnvironment, calleeReference);
+        return getGenericEnvironmentAtRequirement(genericEnvironment, calleeReference);
+    }
 
+    /// Get the generic environment that the witness of `reference`, a reference to a
+    /// requirement of an interface through a witness, gives the requirement: the
+    /// table from each parameter of the interface that the requirement can name to
+    /// the instruction of its argument. `genericEnvironment` is the generic
+    /// environment of the code that holds the reference.
+    ///
+    GenericEnvironment getGenericEnvironmentAtRequirement(
+        const GenericEnvironment& genericEnvironment,
+        const Value* reference)
+    {
         // A requirement of an interface can name the generic parameters of the
-        // interface, its conforming type, and its self witness. A call that reaches
-        // the requirement through a witness gives the first two the arguments that
-        // the proposition of the witness states: the generic arguments of its
-        // interface, and its conforming type. The witness itself is the argument of
-        // the self witness. The witness is a witness parameter, whose proposition is
-        // stated in terms of the generic parameters that the code around the call can
-        // name.
+        // interface, its conforming type, and its self witness. A reference that
+        // reaches the requirement through a witness gives the first two the
+        // arguments that the proposition of the witness states: the generic
+        // arguments of its interface, and its conforming type. The witness itself is
+        // the argument of the self witness.
         //
-        const Value* witness = getBaseOfPath(calleeReference);
-        const DeclBinding* witnessParam = getBindingOfPath(witness);
-        SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
-        const Value* proposition = getFact(Analysis::Signature, witnessParam).value;
+        // The proposition of a witness parameter is stated in terms of the generic
+        // parameters that the code around the reference can name. The witness can
+        // also be a conformance requirement through another witness, and its
+        // proposition is then stated in terms of the parameters of the interface of
+        // that requirement, which the other witness gives their arguments.
+        //
+        const Value* witness = getBaseOfPath(reference);
+        SLANG_ASSERT(isAbstractWitness(witness));
+        const Value* proposition = getFact(Analysis::Signature, getBindingOfPath(witness)).value;
+        GenericEnvironment environmentOfProposition = genericEnvironment;
+        if (witness->valueClass == ValueClass::DynamicMemberRef)
+            environmentOfProposition =
+                getGenericEnvironmentAtRequirement(genericEnvironment, witness);
+
         const Value* interface = getInterfaceOfConformanceProposition(proposition);
         const DeclContent* interfaceContent = getContentOfPath(interface);
-        GenericEnvironment result = getGenericEnvironmentAtReference(genericEnvironment, interface);
+        GenericEnvironment result =
+            getGenericEnvironmentAtReference(environmentOfProposition, interface);
         result.add(
             getConformingTypeParamOfInterface(interfaceContent),
-            lowerType(genericEnvironment, getConformingTypeOfConformanceProposition(proposition)));
+            lowerType(
+                environmentOfProposition,
+                getConformingTypeOfConformanceProposition(proposition)));
         result.add(
             getSelfWitnessParamOfInterface(interfaceContent),
             lowerWitness(genericEnvironment, witness));
@@ -1129,8 +1170,9 @@ private:
         // A requirement has a key, which names it wherever code reaches it through a
         // witness, and an entry of the interface type, which says what a witness
         // table holds for the key. We lower each requirement that the checker judges,
-        // which is a function without generic parameters or an associated type
-        // without a constraint, and report each other requirement.
+        // which is a function without generic parameters, an associated type without
+        // a `where` clause or a conformance requirement, and report each other
+        // requirement.
         //
         const DeclContent* content = getLeafContent(binding);
         List<const DeclBinding*> judgedRequirements;
@@ -1171,10 +1213,27 @@ private:
             const DeclBinding* requirement = judgedRequirements[i];
             IRInst* key = getKeyOfRequirement(requirement);
 
-            // The entry of an associated type holds an `associated_type` instruction,
-            // whose operands are the interfaces that a type must conform to in order
-            // to satisfy the associated type. An associated type that the checker
-            // judges states no constraint, so the instruction has no operand.
+            // The entry of a conformance requirement holds the type of the witness
+            // that satisfies it: the witness table type of the interface that the
+            // base of the associated type names.
+            //
+            if (requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
+            {
+                const Value* propositionOfRequirement =
+                    getFact(Analysis::Signature, requirement).value;
+                interfaceType->setOperand(
+                    Slang::UInt(i),
+                    m_builder.createInterfaceRequirementEntry(
+                        key,
+                        lowerType(environment, propositionOfRequirement)));
+                continue;
+            }
+
+            // The entry of an associated type holds an `associated_type` instruction.
+            // The IR can state there the interfaces that a type must conform to in
+            // order to satisfy the associated type. We state none, as the legacy
+            // lowering does: each conformance requirement of the associated type has
+            // an entry of its own.
             //
             if (requirement->content->contentClass == DeclContentClass::AssociatedType)
             {
@@ -1214,10 +1273,10 @@ private:
         return interfaceType;
     }
 
-    /// Get the key of the requirement of `binding`, a function or an associated type
-    /// of an interface: the instruction that names the requirement in the interface
-    /// type, in each witness table of the interface, and wherever code reaches the
-    /// requirement through a witness.
+    /// Get the key of the requirement of `binding`, a function, an associated type or
+    /// a conformance requirement of an interface: the instruction that names the
+    /// requirement in the interface type, in each witness table of the interface, and
+    /// wherever code reaches the requirement through a witness.
     ///
     IRInst* getKeyOfRequirement(const DeclBinding* binding)
     {
@@ -1325,6 +1384,17 @@ private:
         {
             const DeclBinding* requirement = keyOfSatisfaction.requirement;
             IRInst* keyOfRequirement = getKeyOfRequirement(requirement);
+
+            // What satisfies a conformance requirement is a witness.
+            //
+            if (requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
+            {
+                generics.builder.createWitnessTableEntry(
+                    witnessTable,
+                    keyOfRequirement,
+                    lowerWitness(environment, getFact(keyOfSatisfaction).value));
+                continue;
+            }
 
             // What satisfies an associated type is a type.
             //

@@ -295,6 +295,25 @@ const Value* getBaseOfPath(const Value* path)
     return path->operands[0];
 }
 
+bool isAbstractWitness(const Value* value)
+{
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+
+    // The reference to a conformance requirement is a `DynamicMemberRef`, whose
+    // witness is an abstract witness in turn, so the content class of the path
+    // decides.
+    //
+    switch (getContentOfPath(value)->contentClass)
+    {
+    case DeclContentClass::WitnessParam:
+    case DeclContentClass::ConformanceRequirement:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /// Does the path `path` have generic arguments: is `path`, or a path that it goes
 /// through, a `SpecializedValue`?
 ///
@@ -609,8 +628,7 @@ const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding
 
 const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBinding* requirement)
 {
-    SLANG_ASSERT(isValueOfClass(witness, ValueClass::Path));
-    SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::WitnessParam);
+    SLANG_ASSERT(isAbstractWitness(witness));
     SLANG_ASSERT(requirement->scope->owner->contentClass == DeclContentClass::Interface);
     ValuePayload payload;
     payload.binding = requirement;
@@ -744,17 +762,21 @@ const Value* ValueTable::substituteInOperands(
             substituteInOperands(getBaseOfPath(value), argumentsOfParams),
             getBindingOfPath(value));
 
-    // The witness of a `DynamicMemberRef` is a path to a witness parameter. When the
-    // substitution gives that parameter another witness parameter, the result is the
-    // reference to the requirement through that one. When it gives the parameter a
-    // conformance of a struct, the result is what the struct provides for the
-    // requirement, which a fact of `Satisfaction` states and the reducer reads.
+    // The witness of a `DynamicMemberRef` is an abstract witness. When the
+    // substitution leaves it abstract, the result is the reference to the requirement
+    // through the new witness. When it makes the witness a conformance of a struct,
+    // the result is what the struct provides for the requirement, which a fact of
+    // `Satisfaction` states and the reducer reads. The witness can itself be a
+    // requirement through a conformance, and is then the error value when the struct
+    // provides nothing for it, which a diagnostic has reported.
     //
     case ValueClass::DynamicMemberRef:
         {
             const Value* witness = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
             const DeclBinding* requirement = getBindingOfPath(value);
-            if (getContentOfPath(witness)->contentClass == DeclContentClass::WitnessParam)
+            if (isValueOfClass(witness, ValueClass::ErrorValue))
+                return witness;
+            if (isAbstractWitness(witness))
                 return getDynamicMemberRef(witness, requirement);
             SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::Conformance);
             return argumentsOfParams.reducer->getRequirementThroughConformance(
@@ -894,6 +916,34 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
     builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
 }
 
+/// Append the type that the abstract witness `witness` is about, as the source text
+/// names it, and return whether the function appended anything.
+///
+static bool appendTypeOfAbstractWitness(StringBuilder& builder, const Value* witness)
+{
+    // The witness of a conformance requirement is about an associated type, which
+    // the source text reaches as a member of the type that the witness before it is
+    // about.
+    //
+    const DeclBinding* binding = getBindingOfPath(witness);
+    if (witness->valueClass == ValueClass::DynamicMemberRef)
+    {
+        if (appendTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
+            builder << ".";
+        appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));
+        return true;
+    }
+
+    // The self witness of an interface is about the conforming type, which the
+    // source text does not name. The witness parameter of a constraint is about the
+    // type parameter that states the constraint.
+    //
+    if (binding->scope->owner->contentClass == DeclContentClass::Interface)
+        return false;
+    appendNameOfBinding(builder, getTypeParamOfWitnessParam(binding));
+    return true;
+}
+
 void appendValue(StringBuilder& builder, const Value* value)
 {
     switch (value->valueClass)
@@ -982,22 +1032,16 @@ void appendValue(StringBuilder& builder, const Value* value)
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;
 
-    // The witness of a `DynamicMemberRef` is a witness parameter, which has no name.
-    // The source text reaches a requirement through the witness parameter of a
-    // constraint as a member of the type parameter that states the constraint, and
-    // through the self witness of an interface by the name of the requirement alone.
+    // The witness of a `DynamicMemberRef` has no name. The source text reaches a
+    // requirement through a witness as a member of the type that the witness is
+    // about, and through the self witness of an interface by the name of the
+    // requirement alone.
     //
     case ValueClass::DynamicMemberRef:
-        {
-            const DeclBinding* witnessParam = getBindingOfPath(getBaseOfPath(value));
-            if (witnessParam->scope->owner->contentClass != DeclContentClass::Interface)
-            {
-                appendNameOfBinding(builder, getTypeParamOfWitnessParam(witnessParam));
-                builder << ".";
-            }
-            appendNameOfBinding(builder, getBindingOfPath(value));
-            return;
-        }
+        if (appendTypeOfAbstractWitness(builder, getBaseOfPath(value)))
+            builder << ".";
+        appendNameOfBinding(builder, getBindingOfPath(value));
+        return;
 
     case ValueClass::SpecializedValue:
         {

@@ -175,6 +175,10 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         result.value = getPropositionOfWitnessParam(context, binding);
         return result;
 
+    case DeclContentClass::ConformanceRequirement:
+        result.value = getPropositionOfConformanceRequirement(context, binding);
+        return result;
+
     case DeclContentClass::Property:
         {
             auto property = as<CSTPropertyDeclaration>(binding->syntaxNode);

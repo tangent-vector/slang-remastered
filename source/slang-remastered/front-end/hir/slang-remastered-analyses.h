@@ -158,8 +158,8 @@ void appendKeysOfFacts(
 ///   has a parameter of the mode `in` for the instance when the callable is called on
 ///   one. The function does not check the type of that parameter, because only the
 ///   checker computes the type of the instances of a declaration.
-/// - The fact of `Signature` about a witness parameter is a conformance proposition
-///   or the error value.
+/// - The fact of `Signature` about a witness parameter or about a conformance
+///   requirement is a conformance proposition or the error value.
 /// - The fact of `Signature` about any other declaration is a type that is no
 ///   proposition, or the error value.
 /// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a

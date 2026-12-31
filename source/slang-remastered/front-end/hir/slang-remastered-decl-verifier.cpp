@@ -93,6 +93,8 @@ private:
             return false;
         if (content->memberScope && !verifyScope(content->memberScope, content))
             return false;
+        if (!verifyConformanceRequirementsOfInterface(content))
+            return false;
 
         // Only a generic content wraps a content, and a declaration has at most one
         // generic parameters clause, so the content that it wraps is not generic.
@@ -107,6 +109,31 @@ private:
         if (content->innerContent->contentClass == DeclContentClass::Generic)
             return fail(binding, "a generic content wraps a generic content");
         return verifyContent(content->innerContent, binding);
+    }
+
+    /// Verify that each conformance requirement of the interface of `content` stands
+    /// after an associated type, which is how `getAssociatedTypeOfConformanceRequirement`
+    /// finds the associated type that states it. `verifyScope` must have accepted the
+    /// member scope of `content`.
+    ///
+    bool verifyConformanceRequirementsOfInterface(const DeclContent* content)
+    {
+        if (content->contentClass != DeclContentClass::Interface)
+            return true;
+        bool hasAssociatedType = false;
+        for (const DeclBinding* requirement : content->memberScope->bindings)
+        {
+            const DeclContentClass requirementClass = requirement->content->contentClass;
+            if (requirementClass == DeclContentClass::AssociatedType)
+                hasAssociatedType = true;
+            if (requirementClass != DeclContentClass::ConformanceRequirement)
+                continue;
+            if (!hasAssociatedType)
+                return fail(
+                    requirement,
+                    "a conformance requirement stands after no associated type");
+        }
+        return true;
     }
 
     /// Verify what the parameter scope of `content` holds, for the two classes of

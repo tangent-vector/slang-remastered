@@ -528,6 +528,45 @@ enum class OutcomeOfInference : uint8_t
     NeedsDefaultValue,
 };
 
+/// The result of `Checker::findMembersThroughWitnesses`: the members of one name that
+/// a type has through a witness that it conforms to an interface.
+///
+struct MembersThroughWitness
+{
+    enum class Kind
+    {
+        /// The type has no witness whose interface requires a member of the name.
+        ///
+        None,
+
+        /// The interface of `witness` requires `members`, and no other witness of the
+        /// type gives a member of the name.
+        ///
+        Found,
+
+        /// The interfaces of two witnesses of the type each require a member of the
+        /// name.
+        ///
+        Ambiguous,
+
+        /// No witness gives a member of the name, and the proposition of a witness of
+        /// the type has an error that a diagnostic has reported, so that witness could
+        /// be the one that gives it.
+        ///
+        BlockedByError,
+    };
+
+    Kind kind = Kind::None;
+
+    /// The witness through which the type has `members`, when `kind` is `Found`.
+    ///
+    const Value* witness = nullptr;
+
+    /// The requirements with the name, when `kind` is `Found`.
+    ///
+    ConstArrayView<const DeclBinding*> members;
+};
+
 /// A constraint of a generic declaration that does not hold for the types that a term
 /// or a call gives the declared parameters of the declaration.
 ///
@@ -810,6 +849,11 @@ public:
     /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
     ///
     AnalysisResult computeSatisfaction(AnalysisRun& run);
+    const Value* findWitnessThatSatisfiesConformanceRequirement(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const DeclBinding* requirement,
+        const Value* proposition);
     const Value* findTypeThatSatisfiesAssociatedType(
         const CheckContext& context,
         const DeclBinding* conformance,
@@ -832,6 +876,10 @@ public:
         const DeclBinding* requirement,
         const Value* proposition);
     bool doesEarlierRequirementOfNameLackMember(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const DeclBinding* requirement);
+    bool doesEarlierConformanceRequirementLackWitness(
         const CheckContext& context,
         const DeclBinding* conformance,
         const DeclBinding* requirement);
@@ -866,6 +914,43 @@ public:
         const CheckContext& context,
         const DeclBinding* binding);
 
+    /// Get the proposition that the conformance requirement of `binding` states: that
+    /// its associated type, through the self witness of the interface, conforms to
+    /// the interface that the base names.
+    ///
+    /// The scope of `context` must be the member scope of the interface, from which
+    /// the names of the base are looked up.
+    ///
+    /// Returns the error value, after a report, when the base names no interface, or
+    /// names an interface that states bases, which the checker does not read yet.
+    /// Returns the error value without a report when a diagnostic has already
+    /// reported the term of the base.
+    ///
+    const Value* getPropositionOfConformanceRequirement(
+        const CheckContext& context,
+        const DeclBinding* binding);
+    const Value* evaluateInterfaceOfConstraint(const CheckContext& context, const CSTTerm* term);
+    void appendWitnessesOfType(
+        const CheckContext& context,
+        const Value* type,
+        List<const Value*>& outWitnesses);
+    const Value* findWitnessOfAssociatedType(const CheckContext& context, const Value* proposition);
+
+    /// Find the members with the name `name` that the type `type` has through a
+    /// witness that it conforms to an interface: the requirements of that interface
+    /// with the name.
+    ///
+    /// A generic type parameter has the witness parameter of its constraint as its
+    /// witness. An associated type through an abstract witness has a witness for each
+    /// conformance requirement that its declaration states. No other type has a
+    /// witness here: the members of a struct are the declarations of its member
+    /// scope.
+    ///
+    MembersThroughWitness findMembersThroughWitnesses(
+        const CheckContext& context,
+        const Value* type,
+        UnownedStringSlice name);
+
     /// Find the witness that the generic type parameter of `type` conforms to the
     /// interface of its constraint: the reference to the witness parameter of the
     /// constraint that the type parameter states after its name.
@@ -885,7 +970,7 @@ public:
     const Scope* getScopeOfRequirementsOfWitness(const CheckContext& context, const Value* witness);
 
     /// Get the proposition that the witness `witness` proves, at the generic arguments
-    /// of `witness`. `witness` must be a path to a witness parameter or to a
+    /// of `witness`. `witness` must be an abstract witness or a path to a
     /// conformance.
     ///
     /// Returns the error value when the constraint of the witness parameter, or the
@@ -934,7 +1019,10 @@ public:
     /// A struct has a witness for each interface that a base of its bases clause
     /// names: the reference to the conformance of that base. A generic type parameter
     /// has one for the interface of the constraint that it states: the reference to
-    /// the witness parameter of that constraint. No other type has a witness.
+    /// the witness parameter of that constraint. An associated type through an
+    /// abstract witness has one for each conformance requirement that its declaration
+    /// states: the reference to that requirement through the same witness. No other
+    /// type has a witness.
     ///
     /// Returns null when the conforming type of the proposition has no witness of it.
     /// Returns the error value when the function finds no witness and a diagnostic has
@@ -987,7 +1075,8 @@ public:
 
     /// Report, at `range`, a term that names, through a witness, a requirement that
     /// the checker does not judge, as `T.make` does for a generic function `make` of
-    /// the interface that `T` conforms to.
+    /// the interface that `T` conforms to. The type that the witness is about is a
+    /// generic type parameter or an associated type.
     ///
     void reportRequirementThatCheckerDoesNotJudge(const CheckContext& context, SourceRange range);
 

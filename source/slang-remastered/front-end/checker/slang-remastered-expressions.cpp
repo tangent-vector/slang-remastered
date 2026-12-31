@@ -1281,21 +1281,27 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (doesTypeHaveError(typeOrModule))
         return makeErrorTerm(term);
 
-    // A generic type parameter has no members of its own. It has the requirements of
-    // the interface that its constraint names, and a term reaches them through the
-    // witness that the parameter conforms to the interface, which then stands in the
+    // A generic type parameter and an associated type have no members of their own.
+    // Each has the requirements of the interfaces that it conforms to, and a term
+    // reaches them through the witness that it conforms, which then stands in the
     // place of the container in the reference to a member. A diagnostic has reported
-    // a constraint whose proposition is the error value.
+    // a witness whose proposition is the error value.
     //
+    const MembersThroughWitness membersThroughWitness =
+        findMembersThroughWitnesses(context, typeOrModule, name);
+    if (membersThroughWitness.kind == MembersThroughWitness::Kind::BlockedByError)
+        return makeErrorTerm(term);
+    if (membersThroughWitness.kind == MembersThroughWitness::Kind::Ambiguous)
+    {
+        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
+        return makeErrorTerm(term);
+    }
     const Value* container = typeOrModule;
     ConstArrayView<const DeclBinding*> members;
-    const Value* witness = findWitnessOfTypeParameter(context, typeOrModule);
+    const Value* witness = membersThroughWitness.witness;
     if (witness)
     {
-        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
-        if (!requirements)
-            return makeErrorTerm(term);
-        members = findBindingsWithName(*requirements, name);
+        members = membersThroughWitness.members;
         container = witness;
     }
     else if (const Scope* memberScope = getMemberScopeOfContainer(typeOrModule))

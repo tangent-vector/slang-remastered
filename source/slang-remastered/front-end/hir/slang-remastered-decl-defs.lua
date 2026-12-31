@@ -79,12 +79,15 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Seven groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Eight groups of classes follow something other than one nonterminal:
 --
 -- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
+-- - `ConformanceRequirement` is the class of the conformance requirement that one
+--   base of the bases clause of an associated type states: that the type which
+--   satisfies the associated type conform to the interface of the base.
 -- - `WitnessParam` is the class of a witness parameter, which takes a witness that a
 --   type conforms to an interface. The constraint that a generic type parameter
 --   states after its name has one, which is a generic parameter of its own, and an
@@ -110,6 +113,7 @@ local definitions = {
     { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "parameter", "member" }, hasNamedMembers = true, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },
+    { class = "ConformanceRequirement", description = "conformance requirement of an associated type", analyses = { "Signature" } },
     { class = "ConformingTypeParam", description = "conforming type of an interface", denotesType = true },
     { class = "Conformance", description = "conformance", analyses = { "ConformanceTarget", "Satisfaction" } },
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },

@@ -261,7 +261,8 @@ struct DeclBinding
     /// - The binding of a module came from the module declaration of the first
     ///   source unit that has one, and from the root of the first source unit when no
     ///   source unit has one.
-    /// - The binding of a conformance came from the term of its base.
+    /// - The binding of a conformance, and of a conformance requirement, came from
+    ///   the term of its base.
     /// - The binding of the witness parameter of a constraint came from the clause in
     ///   which a type parameter states the constraint.
     /// - The bindings of the conforming type and of the self witness of an interface
@@ -361,9 +362,17 @@ const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam);
 ///
 const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam);
 
+/// Get the binding of the associated type whose bases clause states the conformance
+/// requirement of `requirement`.
+///
+/// `requirement` must be the binding of a conformance requirement.
+///
+const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement);
+
 /// Get the bindings of the requirements of the interface with the leaf content
 /// `interfaceContent`, in the order of their declarations. Each member of an interface
-/// is a requirement.
+/// is a requirement, and so is each conformance requirement of an associated type of
+/// the interface, which stands after its associated type.
 ///
 /// `interfaceContent` must be a content of the class `Interface`.
 ///

@@ -12,8 +12,8 @@
 // - `ConformanceTarget` computes the proposition that the conformance states: that the
 //   type of the struct conforms to the interface that the base names.
 // - `Satisfaction` computes what the struct provides for one requirement of that
-//   interface: the function that satisfies a function, or the type that satisfies an
-//   associated type.
+//   interface: the function that satisfies a function, the type that satisfies an
+//   associated type, or the witness that satisfies a conformance requirement.
 // - `specializeGenericAtTypes` finds, for each constraint of a generic declaration,
 //   the witness that the constraint holds for given types.
 //
@@ -44,21 +44,30 @@
 // type, so the required type of a function can depend on what satisfies an associated
 // type.
 //
-// A *witness* is a value that shows that a type conforms to an interface, and
-// `hir.md` describes its two forms: the reference to a conformance of a struct, and
-// the reference to the *witness parameter* that collection creates for the constraint
-// that a generic type parameter states after its name. A reference to a generic
-// declaration states a witness for each constraint of the declaration, after the types
-// that the source text writes as generic arguments.
+// A base of an associated type, as in `associatedtype Element : IShape;`, states a
+// requirement of its own, a *conformance requirement*: that the type which satisfies
+// the associated type conform to the interface of the base. Collection gives each
+// such base a declaration of its own, and a struct satisfies it with a witness that
+// its type for the associated type conforms.
 //
-// A reference to a requirement through a witness parameter is a value of its own: for
+// A *witness* is a value that shows that a type conforms to an interface, and
+// `hir.md` describes its forms. The reference to a conformance of a struct is one.
+// The others are *abstract witnesses*: the reference to the *witness parameter* that
+// collection creates for the constraint that a generic type parameter states after
+// its name, and the reference to a conformance requirement through an abstract
+// witness, which shows that an associated type conforms to the interface of its base.
+// A reference to a generic declaration states a witness for each constraint of the
+// declaration, after the types that the source text writes as generic arguments.
+//
+// A reference to a requirement through an abstract witness is a value of its own: for
 // `func f<T : IBox>`, the type `T.Element` is the associated type `Element` through
 // the witness parameter of `T`. The declarations of an interface reach its
 // requirements in the same way, through the *self witness* of the interface, which
-// `hir.md` describes. When a substitution gives such a witness parameter a conformance
-// of a struct, the reference becomes what the struct provides for the requirement. The
-// table of values reads no facts, so the checker passes each substitution a
-// `RequirementReducerOfChecker`, which reads that from the fact of `Satisfaction`.
+// `hir.md` describes. When a substitution gives the witness parameter of such a
+// reference a conformance of a struct, the reference becomes what the struct provides
+// for the requirement. The table of values reads no facts, so the checker passes each
+// substitution a `RequirementReducerOfChecker`, which reads that from the fact of
+// `Satisfaction`.
 //
 
 namespace SlangRemastered
@@ -82,34 +91,28 @@ static bool isFunctionThatCheckerJudges(const DeclBinding* requirement)
     return requirement->content->contentClass == DeclContentClass::Func;
 }
 
-/// Does the associated type of `requirement` state a constraint on the type that
-/// satisfies it: a bases clause or a `where` clause?
-///
-/// `requirement` must be the binding of an associated type.
-///
-static bool doesAssociatedTypeStateConstraint(const DeclBinding* requirement)
-{
-    auto declaration = as<CSTAssociatedTypeDeclaration>(requirement->syntaxNode);
-    SLANG_ASSERT(declaration);
-    if (declaration->bases)
-        return true;
-    return declaration->requirements.getCount() != 0;
-}
-
 bool doesCheckerJudgeRequirement(const DeclBinding* requirement)
 {
     SLANG_ASSERT(isRequirementOfInterface(requirement));
     if (isFunctionThatCheckerJudges(requirement))
         return true;
-
-    // A type that satisfies an associated type with a constraint must conform to the
-    // interface of the constraint, and a term reaches the requirements of that
-    // interface through the associated type. We read no constraint of an associated
-    // type yet.
+    switch (requirement->content->contentClass)
+    {
+    // A `where` clause of an associated type states constraints that we do not read
+    // yet, so we cannot say which types satisfy such an associated type.
     //
-    if (requirement->content->contentClass == DeclContentClass::AssociatedType)
-        return !doesAssociatedTypeStateConstraint(requirement);
-    return false;
+    case DeclContentClass::AssociatedType:
+        return !doesDeclarationStateWhereClause(requirement->syntaxNode);
+
+    // A base of an associated type is a requirement of its own, which we judge
+    // whatever its associated type states besides.
+    //
+    case DeclContentClass::ConformanceRequirement:
+        return true;
+
+    default:
+        return false;
+    }
 }
 
 namespace
@@ -118,6 +121,22 @@ namespace
 /// Is `member` a declaration whose name is a type without generic arguments: a struct,
 /// an enum or a type alias that has no generic parameters?
 ///
+bool doesMemberNameTypeWithoutGenericArguments(const DeclBinding* member);
+
+/// Find the first member of `scope`, the member scope of a struct, that has the name
+/// `name` and that can satisfy an associated type: a struct, an enum or a type alias
+/// without generic parameters. Returns null when the scope holds no such member.
+///
+const DeclBinding* findMemberThatNamesType(const Scope& scope, UnownedStringSlice name)
+{
+    for (const DeclBinding* member : findBindingsWithName(scope, name))
+    {
+        if (doesMemberNameTypeWithoutGenericArguments(member))
+            return member;
+    }
+    return nullptr;
+}
+
 bool doesMemberNameTypeWithoutGenericArguments(const DeclBinding* member)
 {
     // The binding of a generic declaration holds a generic content, so the class of
@@ -391,9 +410,22 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
             diagnoseNotSupportedYet(
                 context,
                 "a conformance to an interface with a requirement that is neither a function "
-                "without generic parameters nor an associated type without a constraint",
+                "without generic parameters nor an associated type without a `where` clause",
                 getRangeOfNode(*context.tree, conformance->syntaxNode));
         }
+        return result;
+    }
+
+    // What satisfies a conformance requirement is a witness. The requirement has no
+    // name, so this test stands before the one for a requirement that lacks its name.
+    //
+    if (requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
+    {
+        result.value = findWitnessThatSatisfiesConformanceRequirement(
+            context,
+            conformance,
+            requirement,
+            proposition);
         return result;
     }
 
@@ -433,6 +465,84 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     return result;
 }
 
+/// Find the witness that satisfies the conformance requirement of `requirement` for
+/// the conformance of `conformance`, which states `proposition`: a witness that the
+/// type with which the struct satisfies the associated type of the requirement
+/// conforms to the interface of the requirement. The scope of `context` must be the
+/// member scope of the struct of the conformance.
+///
+/// `requirement` must be a conformance requirement of the interface of `proposition`.
+///
+/// Returns the error value, after a report, when that type has no such witness,
+/// unless a diagnostic already covers the mistake. Returns the error value without a
+/// report when a diagnostic has reported the base of the requirement, the associated
+/// type of the struct, or something that could be why the search finds no witness.
+///
+const Value* Checker::findWitnessThatSatisfiesConformanceRequirement(
+    const CheckContext& context,
+    const DeclBinding* conformance,
+    const DeclBinding* requirement,
+    const Value* proposition)
+{
+    // The fact of `Signature` about the requirement is the proposition that its base
+    // states about its associated type, in terms of the parameters of the interface.
+    // What the struct has to show is that proposition at the conformance, in which
+    // the type that satisfies the associated type stands for the associated type.
+    //
+    const Value* propositionOfRequirement =
+        requireFact(context.run, Analysis::Signature, requirement).value;
+    if (isValueOfClass(propositionOfRequirement, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+    const Value* requiredProposition = substituteArgumentsOfWitness(
+        context,
+        propositionOfRequirement,
+        getReferenceFromInside(context, conformance),
+        proposition);
+
+    // The struct can lack the associated type, or another associated type that the
+    // base names, and the fact about that associated type has then reported it.
+    //
+    if (doesTypeHaveError(getConformingTypeOfConformanceProposition(requiredProposition)))
+        return m_values.getErrorValue();
+    if (doesTypeHaveError(getInterfaceOfConformanceProposition(requiredProposition)))
+        return m_values.getErrorValue();
+
+    const Value* witness = findWitness(context, requiredProposition);
+    if (witness)
+        return witness;
+
+    // An associated type can state several bases, and a type that conforms to none
+    // of them is one mistake. One report therefore stands for all the conformance
+    // requirements of an associated type: the first of them that lacks a witness
+    // gets it.
+    //
+    if (doesEarlierConformanceRequirementLackWitness(context, conformance, requirement))
+        return m_values.getErrorValue();
+
+    // Without a witness, the type does not conform, unless a statement that we do
+    // not read could be what makes it conform.
+    //
+    const SourceRange rangeOfBase = getRangeOfNode(*context.tree, conformance->syntaxNode);
+    if (const char* construct = findUnreadStatementOfConformance(context, requiredProposition))
+    {
+        diagnoseNotSupportedYet(context, construct, rangeOfBase);
+        return m_values.getErrorValue();
+    }
+
+    // The member of the struct that satisfies the associated type is what does not
+    // meet the requirement.
+    //
+    const DeclBinding* associatedType = getAssociatedTypeOfConformanceRequirement(requirement);
+    const DeclBinding* member = findMemberThatNamesType(*context.scope, associatedType->name);
+    SLANG_ASSERT(member);
+    diagnose(
+        context,
+        Diagnostics::MemberDoesNotMatchRequirementSignature{
+            .member = getRangeToReport(member),
+            .memberText = associatedType->name});
+    return m_values.getErrorValue();
+}
+
 /// Find the type that satisfies the associated type of `requirement` for the
 /// conformance of `conformance`, which states `proposition`: the type that a member of
 /// the struct of the conformance with the name of the associated type declares or
@@ -457,13 +567,10 @@ const Value* Checker::findTypeThatSatisfiesAssociatedType(
     // A generic declaration names a type only at generic arguments, and an associated
     // type takes none.
     //
+    if (const DeclBinding* member = findMemberThatNamesType(*context.scope, requirement->name))
+        return getReferenceFromInside(context, member);
     const ConstArrayView<const DeclBinding*> membersWithName =
         findBindingsWithName(*context.scope, requirement->name);
-    for (const DeclBinding* member : membersWithName)
-    {
-        if (doesMemberNameTypeWithoutGenericArguments(member))
-            return getReferenceFromInside(context, member);
-    }
 
     // One report stands for all the requirements of a name, as it does for the
     // functions of an interface: the first of them that the struct does not satisfy
@@ -602,6 +709,48 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
         if (other == requirement)
             return false;
         if (other->name != requirement->name)
+            continue;
+        AnalysisKey key;
+        key.analysis = Analysis::Satisfaction;
+        key.binding = conformance;
+        key.requirement = other;
+        if (isValueOfClass(requireFact(context.run, key).value, ValueClass::ErrorValue))
+            return true;
+    }
+    SLANG_UNREACHABLE("a requirement is not among the requirements of its interface");
+}
+
+/// Does the conformance of `conformance` lack a witness for a conformance requirement
+/// that has the associated type of `requirement` and that stands before `requirement`
+/// in their interface?
+///
+/// `requirement` must be a conformance requirement.
+///
+bool Checker::doesEarlierConformanceRequirementLackWitness(
+    const CheckContext& context,
+    const DeclBinding* conformance,
+    const DeclBinding* requirement)
+{
+    // The conformance requirements of an associated type stand right after it in
+    // their interface, so those before `requirement` are the requirements between
+    // the two. The fact of `Satisfaction` about a conformance requirement is the
+    // error value when the conformance has no witness for it. The fact about a
+    // conformance requirement asks, among the facts about conformance requirements,
+    // only for those about requirements that stand before it, so these requests form
+    // no cycle.
+    //
+    const DeclBinding* associatedType = getAssociatedTypeOfConformanceRequirement(requirement);
+    bool isAfterAssociatedType = false;
+    for (const DeclBinding* other : getRequirementsOfInterface(requirement->scope->owner))
+    {
+        if (other == requirement)
+            return false;
+        if (other == associatedType)
+        {
+            isAfterAssociatedType = true;
+            continue;
+        }
+        if (!isAfterAssociatedType)
             continue;
         AnalysisKey key;
         key.analysis = Analysis::Satisfaction;
@@ -769,7 +918,45 @@ const Value* Checker::getPropositionOfWitnessParam(
     const CSTTerm* term = getTypeTermOrNull(clause);
     if (!term)
         return m_values.getErrorValue();
+    const Value* constraint = evaluateInterfaceOfConstraint(context, term);
+    if (isValueOfClass(constraint, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+    const Value* constrainedType =
+        getReferenceFromInside(context, getTypeParamOfWitnessParam(binding));
+    return m_values.getConformanceProposition(constraint, constrainedType);
+}
 
+const Value* Checker::getPropositionOfConformanceRequirement(
+    const CheckContext& context,
+    const DeclBinding* binding)
+{
+    // The base of an associated type states a constraint on the type that satisfies
+    // the associated type. A declaration of the interface names that type as the
+    // associated type through the self witness of the interface.
+    //
+    const CSTTerm* term = static_cast<const CSTTerm*>(binding->syntaxNode);
+    const Value* constraint = evaluateInterfaceOfConstraint(context, term);
+    if (isValueOfClass(constraint, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+    const DeclBinding* selfWitnessParam = getSelfWitnessParamOfInterface(binding->scope->owner);
+    const Value* constrainedType = m_values.getDynamicMemberRef(
+        getReferenceFromInside(context, selfWitnessParam),
+        getAssociatedTypeOfConformanceRequirement(binding));
+    return m_values.getConformanceProposition(constraint, constrainedType);
+}
+
+/// Get the reference to the interface that `term` names, the term of a constraint: of
+/// the constraint that a generic type parameter states after its name, or of a base of
+/// an associated type.
+///
+/// Returns the error value, after a report, when the term names no interface, or
+/// names an interface that states bases, which the checker does not read yet. Returns
+/// the error value without a report when a diagnostic has already reported the term.
+///
+const Value* Checker::evaluateInterfaceOfConstraint(
+    const CheckContext& context,
+    const CSTTerm* term)
+{
     const Value* constraint = evaluateStaticTerm(context, term);
     if (isValueOfClass(constraint, ValueClass::ErrorValue))
         return m_values.getErrorValue();
@@ -803,10 +990,7 @@ const Value* Checker::getPropositionOfWitnessParam(
             rangeOfTerm);
         return m_values.getErrorValue();
     }
-
-    const Value* constrainedType =
-        getReferenceFromInside(context, getTypeParamOfWitnessParam(binding));
-    return m_values.getConformanceProposition(constraint, constrainedType);
+    return constraint;
 }
 
 const Value* Checker::findWitnessOfTypeParameter(const CheckContext& context, const Value* type)
@@ -822,6 +1006,124 @@ const Value* Checker::findWitnessOfTypeParameter(const CheckContext& context, co
     return getReferenceFromInside(context, witnessParam);
 }
 
+/// Append to `outWitnesses` each abstract witness that the type `type` conforms to an
+/// interface: the witness parameter of the constraint of a generic type parameter,
+/// and the reference to each conformance requirement of an associated type through
+/// the witness through which `type` names that associated type.
+///
+/// Appends nothing for any other type, and nothing for a type parameter or an
+/// associated type that states no constraint or base.
+///
+void Checker::appendWitnessesOfType(
+    const CheckContext& context,
+    const Value* type,
+    List<const Value*>& outWitnesses)
+{
+    // An associated type through an abstract witness conforms to the interface of
+    // each conformance requirement that its declaration states, and the reference to
+    // such a requirement through the same witness is the witness of that.
+    //
+    if (type->valueClass == ValueClass::DynamicMemberRef)
+    {
+        const Value* witnessOfInterface = getBaseOfPath(type);
+        const DeclBinding* associatedType = getBindingOfPath(type);
+        SLANG_ASSERT(associatedType->content->contentClass == DeclContentClass::AssociatedType);
+        for (const DeclBinding* requirement : associatedType->scope->bindings)
+        {
+            if (requirement->content->contentClass != DeclContentClass::ConformanceRequirement)
+                continue;
+            if (getAssociatedTypeOfConformanceRequirement(requirement) != associatedType)
+                continue;
+            outWitnesses.add(m_values.getDynamicMemberRef(witnessOfInterface, requirement));
+        }
+        return;
+    }
+
+    // A generic type parameter conforms to the interface of the constraint that it
+    // states.
+    //
+    if (const Value* witness = findWitnessOfTypeParameter(context, type))
+        outWitnesses.add(witness);
+}
+
+/// Find the witness of `proposition`, a conformance proposition whose conforming type
+/// is an associated type through an abstract witness.
+///
+/// Returns null when no conformance requirement of the associated type states the
+/// proposition. Returns the error value when none does and a diagnostic has reported
+/// the base of one, which could name the interface of the proposition.
+///
+const Value* Checker::findWitnessOfAssociatedType(
+    const CheckContext& context,
+    const Value* proposition)
+{
+    // The witness is the one whose proposition is the proposition that we look for.
+    // A base with an error could name the interface of that proposition, and a
+    // diagnostic has reported it.
+    //
+    List<const Value*> witnesses;
+    appendWitnessesOfType(
+        context,
+        getConformingTypeOfConformanceProposition(proposition),
+        witnesses);
+    bool hasWitnessWithError = false;
+    for (const Value* witness : witnesses)
+    {
+        const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
+        if (propositionOfWitness == proposition)
+            return witness;
+        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+            hasWitnessWithError = true;
+    }
+    return hasWitnessWithError ? m_values.getErrorValue() : nullptr;
+}
+
+MembersThroughWitness Checker::findMembersThroughWitnesses(
+    const CheckContext& context,
+    const Value* type,
+    UnownedStringSlice name)
+{
+    // A type has, through each of its witnesses, the requirements of the interface
+    // of that witness. A witness whose proposition has an error gives no scope, and a
+    // diagnostic has reported it.
+    //
+    List<const Value*> witnesses;
+    appendWitnessesOfType(context, type, witnesses);
+    MembersThroughWitness result;
+    bool hasWitnessWithError = false;
+    for (const Value* witness : witnesses)
+    {
+        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
+        if (!requirements)
+        {
+            hasWitnessWithError = true;
+            continue;
+        }
+        const ConstArrayView<const DeclBinding*> members =
+            findBindingsWithName(*requirements, name);
+        if (members.getCount() == 0)
+            continue;
+
+        // Two interfaces can each require a member of the name, and nothing says
+        // which of the two a term means.
+        //
+        if (result.kind == MembersThroughWitness::Kind::Found)
+        {
+            result.kind = MembersThroughWitness::Kind::Ambiguous;
+            return result;
+        }
+        result.kind = MembersThroughWitness::Kind::Found;
+        result.witness = witness;
+        result.members = members;
+    }
+
+    // A witness with an error could be the one whose interface requires the member.
+    //
+    if (result.kind == MembersThroughWitness::Kind::None && hasWitnessWithError)
+        result.kind = MembersThroughWitness::Kind::BlockedByError;
+    return result;
+}
+
 const Scope* Checker::getScopeOfRequirementsOfWitness(
     const CheckContext& context,
     const Value* witness)
@@ -835,12 +1137,12 @@ const Scope* Checker::getScopeOfRequirementsOfWitness(
 const Value* Checker::getPropositionOfWitness(const CheckContext& context, const Value* witness)
 {
     // The proposition that a witness proves is the classifier of the witness. The
-    // fact of `Signature` about a witness parameter states it, and so does the fact
-    // of `ConformanceTarget` about a conformance, each in terms of the generic
-    // parameters that its declaration can name.
+    // fact of `Signature` about a witness parameter or about a conformance
+    // requirement states it, and so does the fact of `ConformanceTarget` about a
+    // conformance, each in terms of the parameters that its declaration can name.
     //
     const DeclBinding* binding = getBindingOfPath(witness);
-    if (binding->content->contentClass == DeclContentClass::WitnessParam)
+    if (isAbstractWitness(witness))
         return getTypeOfReference(context, witness);
 
     SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
@@ -890,6 +1192,12 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
     SLANG_ASSERT(isReferenceToInterface(getInterfaceOfConformanceProposition(proposition)));
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
     SLANG_ASSERT(!doesTypeHaveError(conformingType));
+
+    // An associated type through an abstract witness conforms to the interface of
+    // each base that its declaration states, and to no other interface.
+    //
+    if (conformingType->valueClass == ValueClass::DynamicMemberRef)
+        return findWitnessOfAssociatedType(context, proposition);
 
     // A generic type parameter conforms to the interface of the constraint that it
     // states, and to no other interface. A constraint with an error could name the
@@ -1155,8 +1463,8 @@ void Checker::reportRequirementThatCheckerDoesNotJudge(
 {
     diagnoseNotSupportedYet(
         context,
-        "a member of a generic type parameter that is neither a function without generic "
-        "parameters nor an associated type without a constraint",
+        "a requirement that a term reaches through a witness and that is neither a function "
+        "without generic parameters nor an associated type without a `where` clause",
         range);
 }
 

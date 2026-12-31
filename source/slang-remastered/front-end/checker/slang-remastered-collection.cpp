@@ -98,6 +98,9 @@ private:
 
     void collectDeclarationInto(const CSTDeclaration* declaration, ScopeBuilder& scope);
     void collectDeclarationsInto(CSTList<CSTDeclaration> declarations, ScopeBuilder& scope);
+    void collectConformanceRequirements(
+        const CSTAssociatedTypeDeclaration* declaration,
+        ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     void collectWitnessParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
@@ -648,6 +651,7 @@ void DeclarationCollector::collectDeclarationInto(
         {
             auto node = static_cast<const CSTAssociatedTypeDeclaration*>(declaration);
             addDeclaration(scope, node, node->name, DeclContentClass::AssociatedType);
+            collectConformanceRequirements(node, scope);
             return;
         }
 
@@ -661,6 +665,34 @@ void DeclarationCollector::collectDeclarationInto(
     default:
         SLANG_UNEXPECTED("a node class that is not a concrete class of declarations");
     }
+}
+
+/// Add to `scope` a binding for each base of the associated type `declaration`, whose
+/// own binding `scope` already holds.
+///
+void DeclarationCollector::collectConformanceRequirements(
+    const CSTAssociatedTypeDeclaration* declaration,
+    ScopeBuilder& scope)
+{
+    if (!declaration->bases)
+        return;
+
+    // Validation reports an associated type that is declared outside an interface,
+    // and a binding for a base of such a declaration would get a report of its own
+    // for the same mistake.
+    //
+    if (scope.scope->owner->contentClass != DeclContentClass::Interface)
+        return;
+
+    // A base of an associated type states that the type that satisfies the
+    // associated type conforms to an interface, which a conforming type has to show
+    // as it shows what it provides for any other requirement. Each base is therefore
+    // a requirement of its own, without a name, whose syntax node is the term of the
+    // base, as the binding of a base of a struct is.
+    //
+    const auto& bases = declaration->bases->bases;
+    for (Index i = 0; i < bases.getCount(); i++)
+        addDeclaration(scope, bases[i], kNoToken, DeclContentClass::ConformanceRequirement);
 }
 
 /// Add to `scope` the binding of the generic parameter `parameter`.

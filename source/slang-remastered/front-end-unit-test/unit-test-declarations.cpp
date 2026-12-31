@@ -360,6 +360,17 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "interface I { associatedtype A; func f(); init(); }",
         "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
         "members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
+
+    // Each base of an associated type of an interface is a conformance requirement,
+    // a member of the interface without a name that stands after the associated type
+    // and after the conformance requirements of the bases before it.
+    //
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "interface I { associatedtype A : J, K; associatedtype B; func f(); }",
+        "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
+        "members:[(AssociatedType name:A) (ConformanceRequirement) (ConformanceRequirement) "
+        "(AssociatedType name:B) (Func name:f)])");
     SLANG_CHECK_RENDERING(
         renderMembers,
         "enum E { a, b = 2 }",
@@ -617,6 +628,7 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { extension T {} }", "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { param p: Int; }", "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { associatedtype A; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { associatedtype A : J; }", "31400");
 
     // In an interface, an extension and an enum
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { let x: Int; }", "31400");

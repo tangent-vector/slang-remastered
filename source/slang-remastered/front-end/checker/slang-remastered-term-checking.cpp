@@ -43,9 +43,11 @@
 //
 // A generic type parameter has the requirements of the interface of its constraint
 // as its members, and a term reaches them through the witness parameter of the
-// constraint. `getReferenceToMember` builds the reference to a requirement through
-// such a witness, and `getTypeOfReference` gives its type at the arguments that the
-// proposition of the witness states.
+// constraint. An associated type through a witness has the requirements of the
+// interface of each of its bases as its members in the same way, and a term reaches
+// them through the conformance requirement of the base. `getReferenceToMember` builds
+// the reference to a requirement through such a witness, and `getTypeOfReference`
+// gives its type at the arguments that the proposition of the witness states.
 //
 
 namespace SlangRemastered
@@ -489,27 +491,31 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    // A generic type parameter has no members of its own. It has the requirements of
-    // the interface that its constraint names, and a term reaches them through the
-    // witness that the parameter conforms to the interface, which then stands in the
+    // A generic type parameter and an associated type have no members of their own.
+    // Each has the requirements of the interfaces that it conforms to, and a term
+    // reaches them through the witness that it conforms, which then stands in the
     // place of the container in the reference to a member. A diagnostic has reported
-    // a constraint whose proposition is the error value.
+    // a witness whose proposition is the error value.
     //
     // The other members that a name can find are the declarations in the member scope
-    // of a module or of a type. An associated type has members through the interfaces
-    // of its constraints, and a term names an associated type only when it states no
-    // constraint, so it has no members here. No other type has a member.
+    // of a module or of a type, and no other type has a member.
     //
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+    const MembersThroughWitness membersThroughWitness =
+        findMembersThroughWitnesses(context, base, name);
+    if (membersThroughWitness.kind == MembersThroughWitness::Kind::BlockedByError)
+        return m_values.getErrorValue();
+    if (membersThroughWitness.kind == MembersThroughWitness::Kind::Ambiguous)
+    {
+        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
+        return m_values.getErrorValue();
+    }
     const Value* container = base;
     ConstArrayView<const DeclBinding*> members;
-    const Value* witness = findWitnessOfTypeParameter(context, base);
+    const Value* witness = membersThroughWitness.witness;
     if (witness)
     {
-        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
-        if (!requirements)
-            return m_values.getErrorValue();
-        members = findBindingsWithName(*requirements, name);
+        members = membersThroughWitness.members;
         container = witness;
     }
     else if (const Scope* memberScope = getMemberScopeOfContainer(base))
@@ -822,7 +828,7 @@ const Value* Checker::getReferenceToMember(
     // conforms to the interface, and the reference then says which type provides the
     // requirement.
     //
-    if (getContentOfPath(container)->contentClass == DeclContentClass::WitnessParam)
+    if (isAbstractWitness(container))
         return m_values.getDynamicMemberRef(container, member);
     return normalizeReference(context, m_values.getStaticMemberRef(container, member));
 }

@@ -266,6 +266,25 @@ const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam)
     SLANG_UNREACHABLE("a constraint of a type parameter without a witness parameter");
 }
 
+const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement)
+{
+    // Collection adds the conformance requirements of an associated type right after
+    // the associated type, so the associated type is the last binding of its class
+    // before the requirement.
+    //
+    SLANG_ASSERT(requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
+    const DeclBinding* associatedType = nullptr;
+    for (const DeclBinding* binding : requirement->scope->bindings)
+    {
+        if (binding == requirement)
+            break;
+        if (binding->content->contentClass == DeclContentClass::AssociatedType)
+            associatedType = binding;
+    }
+    SLANG_ASSERT(associatedType);
+    return associatedType;
+}
+
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent)
 {
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);

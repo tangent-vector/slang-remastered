@@ -239,9 +239,11 @@ private:
             return verifyFuncTypeOfCallable(key, leafContent, signature);
 
         // The fact about a witness parameter is the proposition that its constraint
-        // states.
+        // states, and the fact about a conformance requirement is the proposition
+        // that its base states about its associated type.
         //
         case DeclContentClass::WitnessParam:
+        case DeclContentClass::ConformanceRequirement:
             return verifyConformanceProposition(key, signature);
 
         // A proposition has the level of a type, and is the type of no declaration.

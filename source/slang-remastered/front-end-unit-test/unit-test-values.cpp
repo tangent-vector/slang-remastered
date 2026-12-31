@@ -485,14 +485,16 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
 // requirement of an interface through a witness: its parts, its level and its
 // rendering, and that the same parts give the same value. It also checks that the
 // rendering of a reference to a generic declaration at its generic arguments leaves
-// out the argument of a witness parameter, and what a substitution makes of a
-// reference through a witness parameter that gets a witness.
+// out the argument of a witness parameter, what a substitution makes of a reference
+// through a witness parameter that gets a witness, and the reference to a requirement
+// through a conformance requirement of a witness.
 //
 SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
 {
     ParsedModule parsed(UnownedStringSlice::fromLiteral(
         "interface I { associatedtype A; func m(); func n(); } struct S : I {} "
-        "func f<T : I>() {}"));
+        "func f<T : I>() {} "
+        "interface J { associatedtype B : I; } struct R : J {} func h<U : J>() {}"));
     const SyntaxTree* tree = &parsed.getTree();
     const DeclBinding* moduleBinding = collectDeclarations(
         makeConstArrayView(&tree, 1),
@@ -602,4 +604,98 @@ SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
         values.substituteArgumentsOfPath(aThroughWitness, fAtS, reducer) == values.getUnitType());
     SLANG_CHECK(reducer.latestConformance == conformance);
     SLANG_CHECK(reducer.latestRequirement == requirementA);
+
+    // A base of an associated type is a conformance requirement of the interface,
+    // which stands after the associated type. A path to a witness parameter is an
+    // abstract witness, and so is the reference to a conformance requirement through
+    // an abstract witness. A conformance of a struct is not, and neither is the
+    // reference to another requirement through a witness.
+    //
+    const DeclBinding* bindingOfJ = findBindingsWithName(*moduleScope, UnownedStringSlice("J"))[0];
+    const DeclBinding* bindingOfH = findBindingsWithName(*moduleScope, UnownedStringSlice("h"))[0];
+    const DeclContent* contentOfJ = getLeafContent(bindingOfJ);
+    const ConstArrayView<const DeclBinding*> requirementsOfJ =
+        getRequirementsOfInterface(contentOfJ);
+    SLANG_CHECK_ABORT(requirementsOfJ.getCount() == 2);
+    const DeclBinding* requirementB = requirementsOfJ[0];
+    const DeclBinding* requirementBConformsToI = requirementsOfJ[1];
+    SLANG_CHECK_ABORT(
+        requirementBConformsToI->content->contentClass == DeclContentClass::ConformanceRequirement);
+    SLANG_CHECK(getAssociatedTypeOfConformanceRequirement(requirementBConformsToI) == requirementB);
+    const Value* witnessOfU =
+        values.getDirectDeclRef(bindingOfH->content->parameterScope->bindings[1]);
+    const Value* witnessOfB = values.getDynamicMemberRef(witnessOfU, requirementBConformsToI);
+    SLANG_CHECK(isAbstractWitness(witnessOfU));
+    SLANG_CHECK(isAbstractWitness(witnessOfB));
+    SLANG_CHECK(witnessOfB->level == 0);
+    SLANG_CHECK(!isAbstractWitness(conformance));
+    SLANG_CHECK(!isAbstractWitness(values.getDynamicMemberRef(witnessOfU, requirementB)));
+
+    // The reference to a requirement through a conformance requirement of a witness
+    // is rendered after the associated type of the conformance requirement.
+    //
+    const Value* aThroughWitnessOfB = values.getDynamicMemberRef(witnessOfB, requirementA);
+    SLANG_CHECK_VALUE(aThroughWitnessOfB, "U.B.A");
+    SLANG_CHECK(aThroughWitnessOfB->level == 1);
+    SLANG_CHECK_VALUE(values.getDynamicMemberRef(witnessOfB, requirementM), "U.B.m");
+    const Value* selfWitnessOfJ =
+        values.getDirectDeclRef(getSelfWitnessParamOfInterface(contentOfJ));
+    const Value* aThroughSelfWitnessOfJ = values.getDynamicMemberRef(
+        values.getDynamicMemberRef(selfWitnessOfJ, requirementBConformsToI),
+        requirementA);
+    SLANG_CHECK_VALUE(aThroughSelfWitnessOfJ, "B.A");
+
+    // A substitution that gives the root of such a reference an abstract witness
+    // leaves a reference through that witness, and asks the reducer for nothing.
+    //
+    const Value* refToJ = values.getDirectDeclRef(bindingOfJ);
+    const Value* typeParamOfH =
+        values.getDirectDeclRef(bindingOfH->content->parameterScope->bindings[0]);
+    const Value* uConformsToJ = values.getConformanceProposition(refToJ, typeParamOfH);
+    reducer.latestConformance = nullptr;
+    reducer.latestRequirement = nullptr;
+    SLANG_CHECK(
+        values.substituteArgumentsOfWitness(
+            aThroughSelfWitnessOfJ,
+            witnessOfU,
+            uConformsToJ,
+            reducer) == aThroughWitnessOfB);
+    SLANG_CHECK(reducer.latestRequirement == nullptr);
+
+    // A substitution that gives the root a conformance asks the reducer for the
+    // conformance requirement through that conformance, and then for the requirement
+    // through the witness that the reducer gave.
+    //
+    const DeclBinding* bindingOfR = findBindingsWithName(*moduleScope, UnownedStringSlice("R"))[0];
+    const Value* refToR = values.getDirectDeclRef(bindingOfR);
+    const DeclBinding* conformanceOfR = nullptr;
+    for (const DeclBinding* member : bindingOfR->content->memberScope->bindings)
+    {
+        if (member->content->contentClass == DeclContentClass::Conformance)
+            conformanceOfR = member;
+    }
+    SLANG_CHECK_ABORT(conformanceOfR != nullptr);
+    const Value* rConformsToJ = values.getConformanceProposition(refToJ, refToR);
+    reducer.valueToGive = conformance;
+    SLANG_CHECK(
+        values.substituteArgumentsOfWitness(
+            aThroughSelfWitnessOfJ,
+            values.getStaticMemberRef(refToR, conformanceOfR),
+            rConformsToJ,
+            reducer) == conformance);
+    SLANG_CHECK(reducer.latestConformance == conformance);
+    SLANG_CHECK(reducer.latestRequirement == requirementA);
+
+    // A conformance requirement that the reducer gives the error value for makes the
+    // reference through it the error value.
+    //
+    reducer.valueToGive = values.getErrorValue();
+    reducer.latestRequirement = nullptr;
+    SLANG_CHECK(
+        values.substituteArgumentsOfWitness(
+            aThroughSelfWitnessOfJ,
+            values.getStaticMemberRef(refToR, conformanceOfR),
+            rConformsToJ,
+            reducer) == values.getErrorValue());
+    SLANG_CHECK(reducer.latestRequirement == requirementBConformsToI);
 }

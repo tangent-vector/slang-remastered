@@ -108,6 +108,17 @@ Index findIndexOfDeclaredParameter(const Inference& inference, const Value* decl
     return inference.declaredParameters.indexOf(getBindingOfPath(declaredType));
 }
 
+/// Get the witness parameter at the root of the abstract witness `witness`: the
+/// witness itself, or the witness parameter through which a chain of conformance
+/// requirements reaches it.
+///
+const Value* getRootOfAbstractWitness(const Value* witness)
+{
+    while (witness->valueClass == ValueClass::DynamicMemberRef)
+        witness = getBaseOfPath(witness);
+    return witness;
+}
+
 /// Is `declaredType` a witness parameter of the function of `inference` alone?
 ///
 bool isWitnessParameterOfFunction(const Inference& inference, const Value* declaredType)
@@ -155,18 +166,20 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
     if (isWitnessParameterOfFunction(inference, declaredType))
         return true;
 
-    // A requirement through a witness is an associated type here, because the two
-    // values are types. Through a witness parameter of the function, it is whatever
-    // type satisfies the associated type for the witness that the caller of
-    // `inferGenericArguments` finds, so we let it agree with any type, as we do for
-    // the witness parameter itself. Through any other witness parameter, which
-    // belongs to a declaration around the function, it is a type that the reference
-    // to the function settles, so we compare what the declared type is at the
-    // generic arguments of that reference.
+    // A requirement through a witness is an associated type, or the witness of a
+    // conformance requirement where a type takes a witness. When the witness
+    // parameter at the root of its witness is one of the function, it is whatever
+    // satisfies the requirement for the witness that the caller of
+    // `inferGenericArguments` finds, so we let it agree with anything, as we do for
+    // the witness parameter itself. Any other witness parameter belongs to a
+    // declaration around the function, and the requirement is then something that
+    // the reference to the function settles, so we compare what the declared type
+    // is at the generic arguments of that reference.
     //
     if (declaredType->valueClass == ValueClass::DynamicMemberRef)
     {
-        if (isWitnessParameterOfFunction(inference, getBaseOfPath(declaredType)))
+        const Value* rootWitness = getRootOfAbstractWitness(getBaseOfPath(declaredType));
+        if (isWitnessParameterOfFunction(inference, rootWitness))
             return true;
         const Value* typeOfParameter = inference.values.substituteArgumentsOfPath(
             declaredType,

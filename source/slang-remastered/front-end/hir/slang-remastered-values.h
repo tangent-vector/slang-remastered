@@ -309,6 +309,15 @@ const DeclContent* getContentOfPath(const Value* path);
 ///
 const Value* getBaseOfPath(const Value* path);
 
+/// Is `value` an *abstract witness*: a witness that names no conformance of a struct?
+///
+/// An abstract witness is a path to a witness parameter, or the reference to a
+/// conformance requirement of an interface through an abstract witness. What a
+/// requirement is through an abstract witness is not known before a substitution
+/// gives the witness parameter at its root a conformance.
+///
+bool isAbstractWitness(const Value* value);
+
 /// Get the generic arguments of `specializedValue`, a `SpecializedValue`: one argument
 /// for each generic parameter of the generic declaration, in the order of the
 /// parameters.
@@ -343,11 +352,11 @@ struct FuncTypeParamDesc
 /// A *requirement reducer* says what a requirement of an interface is through a
 /// witness that is a conformance.
 ///
-/// A reference to a requirement through a witness parameter is a value of its own, a
-/// `DynamicMemberRef`. When a substitution gives the witness parameter a conformance,
-/// the reference is what the conforming type provides for the requirement, which a
-/// fact of the analysis `Satisfaction` states. A table of values reads no facts, so
-/// whoever asks for a substitution passes a reducer that does.
+/// A reference to a requirement through an abstract witness is a value of its own, a
+/// `DynamicMemberRef`. When a substitution gives the witness a conformance, the
+/// reference is what the conforming type provides for the requirement, which a fact
+/// of the analysis `Satisfaction` states. A table of values reads no facts, so whoever
+/// asks for a substitution passes a reducer that does.
 ///
 class RequirementReducer
 {
@@ -457,10 +466,10 @@ public:
     /// `witness`: the reference to what the conforming type of the witness provides
     /// for the requirement.
     ///
-    /// `witness` must be a path to a witness parameter, and `requirement` must be the
-    /// binding of a requirement of an interface. A requirement through a conformance
-    /// of a struct is the member of the struct that satisfies it, which a fact of
-    /// `Satisfaction` names, and no `DynamicMemberRef` stands for it.
+    /// `witness` must be an abstract witness, and `requirement` must be the binding
+    /// of a requirement of an interface. A requirement through a conformance of a
+    /// struct is what the struct provides for it, which a fact of `Satisfaction`
+    /// states, and no `DynamicMemberRef` stands for it.
     ///
     const Value* getDynamicMemberRef(const Value* witness, const DeclBinding* requirement);
 
@@ -482,7 +491,10 @@ public:
     /// without a `SpecializedValue`.
     ///
     /// A reference to a requirement through a witness parameter that gets a
-    /// conformance as its argument becomes what `reducer` gives for the requirement.
+    /// conformance as its argument becomes what `reducer` gives for the requirement,
+    /// and so does each step of a reference through a chain of conformance
+    /// requirements. The reference becomes the error value when `reducer` gives the
+    /// error value for a conformance requirement of the chain.
     ///
     const Value* substituteArgumentsOfPath(
         const Value* value,
@@ -506,7 +518,7 @@ public:
     /// For `interface IBox<T> { func get() -> T; }` and a witness of the proposition
     /// `IntBox : IBox<Int>`, the function type of `get` becomes `(IntBox) -> Int`.
     ///
-    /// `witness` must be a path to a witness parameter or to a conformance.
+    /// `witness` must be an abstract witness or a path to a conformance.
     ///
     const Value* substituteArgumentsOfWitness(
         const Value* value,
@@ -649,9 +661,10 @@ private:
 ///   parameters follow the name of its generic declaration between angle brackets, as
 ///   in `Box<Int>.get`. The arguments for the witness parameters are left out, so two
 ///   values that differ in a witness alone have one text. A requirement through a
-///   witness parameter is written after the name of the type parameter whose
-///   constraint has the witness parameter, as in `T.m`, and a requirement through
-///   the self witness of an interface as its name alone.
+///   witness is written after the type that the witness is about: the name of the
+///   type parameter whose constraint has a witness parameter, as in `T.m`, nothing
+///   for the self witness of an interface, as in `m`, and the associated type
+///   through the witness of a conformance requirement, as in `T.A.m`.
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

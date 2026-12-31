@@ -244,6 +244,20 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
             return;
         }
 
+        // A conformance requirement has no name either, so the phrase names the
+        // associated type whose base states it: "what a base of associated type 'A'
+        // states".
+        //
+        if (contentClass == DeclContentClass::ConformanceRequirement)
+        {
+            builder << "what a base of ";
+            appendDescriptionOfDeclaration(
+                builder,
+                getAssociatedTypeOfConformanceRequirement(key.binding));
+            builder << " states";
+            return;
+        }
+
         // Among the declarations that have a fact of `Signature`, a callable is one
         // with a parameter scope. A subscript has a parameter scope as well, which is
         // why the test for a subscript comes first. An interface has one too, for its
@@ -280,11 +294,25 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 
     // A cycle can hold the fact of `Satisfaction` about an associated type: the type
     // alias that satisfies the associated type can name a type that is that
-    // associated type through the conformance itself.
+    // associated type through the conformance itself. It can hold the fact about a
+    // conformance requirement of that associated type in the same way. A conformance
+    // requirement has no name, so the phrase for the fact about one names the
+    // associated type whose base states it: "what satisfies a base of associated type
+    // 'A' for a conformance of struct 'S'".
     //
     case Analysis::Satisfaction:
         builder << "what satisfies ";
-        appendDescriptionOfDeclaration(builder, key.requirement);
+        if (key.requirement->content->contentClass == DeclContentClass::ConformanceRequirement)
+        {
+            builder << "a base of ";
+            appendDescriptionOfDeclaration(
+                builder,
+                getAssociatedTypeOfConformanceRequirement(key.requirement));
+        }
+        else
+        {
+            appendDescriptionOfDeclaration(builder, key.requirement);
+        }
         builder << " for a conformance of ";
         appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
         return;
