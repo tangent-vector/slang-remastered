@@ -1,10 +1,10 @@
 // unit-test-checker.cpp
 //
-// This file tests the part of the checker of the remastered front end that computes the
-// facts of the analyses, through `checkDeclarations`: the analysis `Signature`, the
-// checking of a type term, and the report of a fact that depends on itself.
+// This file tests the check of a module of the remastered front end, through
+// `checkModule`: the analysis `Signature`, the checking of a type term, the report of a
+// fact that depends on itself, and the declarations of the core module.
 //
-// Each check parses a text, collects, validates and checks its declarations, and
+// Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
 // string that the check states. `slang-remastered-decl-dump.h` describes the dump. The
 // functions that render such a string return the problem that `verifySyntaxTree`,
@@ -28,9 +28,8 @@
 //
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
-#include "slang-remastered/front-end/checker/slang-remastered-checker.h"
-#include "slang-remastered/front-end/checker/slang-remastered-collection.h"
-#include "slang-remastered/front-end/checker/slang-remastered-validation.h"
+#include "slang-remastered/front-end/checker/slang-remastered-module.h"
+#include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-dump.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
 #include "unit-test/slang-unit-test.h"
@@ -45,51 +44,62 @@ namespace
 // # Rendering What the Checker Makes of a Text
 //
 
-/// A module whose declarations the checker has collected, validated and checked, with
+/// A text that the front end has checked as a module of one source unit, with
 /// everything that owns a part of the result.
 ///
-struct CheckedModule
+struct CheckedText
 {
-    /// The module as the parser left it. Its sink holds the diagnostics of every step.
+    /// The source manager that holds the text, and the text of the core module. The sink
+    /// refers to it, so it is declared before the sink.
     ///
-    ParsedModule parsed;
+    SourceManager sourceManager;
 
-    /// The compile scope that holds the facts about the declarations of the module.
+    /// The sink that holds the diagnostics of every step.
+    ///
+    DiagnosticSink sink;
+
+    /// The compile scope that owns the module and the core module.
     ///
     CompileScope compileScope;
 
-    /// The binding of the module, which the collection returned.
+    /// The module, as `checkModule` returned it.
     ///
-    const DeclBinding* moduleBinding = nullptr;
+    CheckedModule module;
 
-    /// Parse a module whose one source unit has the text `text`, and then collect,
-    /// validate and check its declarations.
+    /// Check `text` as a module of one source unit.
     ///
-    explicit CheckedModule(UnownedStringSlice text)
-        : parsed(makeConstArrayView(&text, 1))
+    explicit CheckedText(UnownedStringSlice text)
     {
-        const SyntaxTree* tree = &parsed.sourceUnits[0].tree;
-        const ConstArrayView<const SyntaxTree*> trees = makeConstArrayView(&tree, 1);
-        moduleBinding =
-            collectDeclarations(trees, ConstArrayView<const DeclBinding*>(), parsed.arena);
-        validateDeclarations(trees, moduleBinding, &parsed.sink);
-        checkDeclarations(compileScope, moduleBinding, &parsed.sink);
+        sourceManager.initialize(nullptr, nullptr);
+        sink.init(&sourceManager, nullptr);
+        SourceFile* sourceFile = sourceManager.createSourceFileWithString(
+            PathInfo::makeFromString("test"),
+            String(text));
+        SourceView* sourceView = sourceManager.createSourceView(sourceFile, nullptr, SourceLoc());
+        const SourceUnit sourceUnit = makePlainSourceUnit(sourceView);
+        module = checkModule(compileScope, makeConstArrayView(&sourceUnit, 1), &sink);
     }
 
     /// Get the problem that a verifier finds in the syntax tree, in the declarations or
-    /// in the facts of the module, with a word before it that says which of them it is.
-    /// The result is an empty string when no verifier finds one.
+    /// in the facts of the module or of the core module, with a word before it that says
+    /// which of them it is. The result is an empty string when no verifier finds one.
     ///
     String findProblem() const
     {
-        const String problemOfTree = parsed.findProblem();
-        if (problemOfTree.getLength() != 0)
-            return problemOfTree;
         StringBuilder problem;
-        if (!verifyDeclarations(moduleBinding, problem))
-            return String("INVALID DECLARATIONS: ") + problem.produceString();
-        if (!verifyAnalyses(moduleBinding, compileScope.analyses, problem))
-            return String("INVALID FACTS: ") + problem.produceString();
+        for (const SyntaxTree* tree : module.syntax->trees)
+        {
+            if (!verifySyntaxTree(*tree, problem))
+                return String("INVALID TREE: ") + problem.produceString();
+        }
+        const DeclBinding* const modules[] = {module.binding, compileScope.coreModule};
+        for (const DeclBinding* binding : modules)
+        {
+            if (!verifyDeclarations(binding, problem))
+                return String("INVALID DECLARATIONS: ") + problem.produceString();
+            if (!verifyAnalyses(binding, compileScope.analyses, problem))
+                return String("INVALID FACTS: ") + problem.produceString();
+        }
         return String();
     }
 };
@@ -99,15 +109,15 @@ struct CheckedModule
 ///
 String renderFacts(UnownedStringSlice text)
 {
-    const CheckedModule module(text);
-    const String problem = module.findProblem();
+    const CheckedText checked(text);
+    const String problem = checked.findProblem();
     if (problem.getLength() != 0)
         return problem;
 
     DeclDumpOptions options;
-    options.analyses = &module.compileScope.analyses;
+    options.analyses = &checked.compileScope.analyses;
     StringBuilder builder;
-    for (const DeclBinding* binding : module.moduleBinding->content->memberScope->bindings)
+    for (const DeclBinding* binding : checked.module.binding->content->memberScope->bindings)
     {
         if (builder.getLength() != 0)
             builder << " ";
@@ -121,11 +131,11 @@ String renderFacts(UnownedStringSlice text)
 ///
 String getDiagnosticIDsOfModule(UnownedStringSlice text)
 {
-    const CheckedModule module(text);
-    const String problem = module.findProblem();
+    const CheckedText checked(text);
+    const String problem = checked.findProblem();
     if (problem.getLength() != 0)
         return problem;
-    return getDiagnosticIDs(module.parsed.sink);
+    return getDiagnosticIDs(checked.sink);
 }
 
 /// Does the text that the sink has written for the module whose one source unit has the
@@ -133,9 +143,8 @@ String getDiagnosticIDsOfModule(UnownedStringSlice text)
 ///
 bool doesDiagnosticOutputHold(const char* text, const char* message)
 {
-    const CheckedModule module{UnownedStringSlice(text)};
-    return module.parsed.sink.outputBuffer.getUnownedSlice().indexOf(UnownedStringSlice(message)) >=
-           0;
+    const CheckedText checked{UnownedStringSlice(text)};
+    return checked.sink.outputBuffer.getUnownedSlice().indexOf(UnownedStringSlice(message)) >= 0;
 }
 
 } // namespace
@@ -338,6 +347,33 @@ SLANG_UNIT_TEST(signatureReportsVariablesWithoutType, NoRenderApi)
     // Validation reports a field without a type, and the checker adds nothing.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { var x; }", "31418");
+}
+
+//
+// # The Core Module
+//
+
+// The test `moduleSeesDeclarationsOfCoreModule` checks that a module can name a type of
+// the core module without an import, and that a declaration of the module hides one of
+// the core module with the same name.
+//
+SLANG_UNIT_TEST(moduleSeesDeclarationsOfCoreModule, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "func f(a: Int, b: Float) -> Bool {}",
+        "(Func name:f Signature:{(Int, Float) -> Bool} "
+        "parameters:[(Param name:a Signature:{Int}) (Param name:b Signature:{Float})])");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int, b: Float) -> Bool {}", "");
+
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct Int { struct Inner {} } @Global var g: Int.Inner;",
+        "(Struct name:Int members:[(Struct name:Inner)]) (GlobalVar name:g Signature:{Int.Inner})");
+
+    // The front end cannot find a module that an `import` declaration names yet.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "import other; struct S {}", "31431");
 }
 
 //

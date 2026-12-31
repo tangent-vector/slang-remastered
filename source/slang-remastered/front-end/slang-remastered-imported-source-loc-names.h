@@ -15,6 +15,7 @@
 namespace SlangRemastered
 {
 
+using Slang::PathInfo;
 using Slang::SourceFile;
 using Slang::SourceLoc;
 using Slang::SourceManager;

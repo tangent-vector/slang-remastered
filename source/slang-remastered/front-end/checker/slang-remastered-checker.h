@@ -8,7 +8,7 @@
 /// the values that their results are.
 ///
 
-#include "slang-remastered/front-end/hir/slang-remastered-analyses.h"
+#include "slang-remastered/front-end/checker/slang-remastered-compile-scope.h"
 #include "slang-remastered/front-end/slang-remastered-imported-diagnostic-names.h"
 
 namespace SlangRemastered

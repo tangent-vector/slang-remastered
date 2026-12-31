@@ -1,0 +1,86 @@
+// slang-remastered-core-module.cpp
+#include "slang-remastered/front-end/checker/slang-remastered-module.h"
+
+//
+// This file holds the text of the core module, as a string literal. The text is
+// written in the language that the front end implements, and `checkModule` checks it
+// like the text of any other module.
+//
+
+namespace SlangRemastered
+{
+
+namespace
+{
+
+const char kTextOfCoreModule[] = R"slang(#language slang remastered
+module core;
+
+/// The type of the truth values `true` and `false`.
+///
+public struct Bool {}
+
+/// The type of the signed integers of 32 bits.
+///
+public struct Int {}
+
+/// The type of the floating-point numbers of 32 bits.
+///
+public struct Float {}
+
+//
+// The arithmetic operators
+//
+
+public func +(left: Int, right: Int) -> Int;
+public func -(left: Int, right: Int) -> Int;
+public func *(left: Int, right: Int) -> Int;
+public func /(left: Int, right: Int) -> Int;
+public func %(left: Int, right: Int) -> Int;
+public prefix func -(value: Int) -> Int;
+
+public func +(left: Float, right: Float) -> Float;
+public func -(left: Float, right: Float) -> Float;
+public func *(left: Float, right: Float) -> Float;
+public func /(left: Float, right: Float) -> Float;
+public prefix func -(value: Float) -> Float;
+
+//
+// The comparison operators
+//
+// The lexer reads a `<` as a comparison operator only where whitespace stands on both
+// of its sides.
+//
+
+public func ==(left: Int, right: Int) -> Bool;
+public func !=(left: Int, right: Int) -> Bool;
+public func < (left: Int, right: Int) -> Bool;
+public func <=(left: Int, right: Int) -> Bool;
+public func >(left: Int, right: Int) -> Bool;
+public func >=(left: Int, right: Int) -> Bool;
+
+public func ==(left: Float, right: Float) -> Bool;
+public func !=(left: Float, right: Float) -> Bool;
+public func < (left: Float, right: Float) -> Bool;
+public func <=(left: Float, right: Float) -> Bool;
+public func >(left: Float, right: Float) -> Bool;
+public func >=(left: Float, right: Float) -> Bool;
+
+public func ==(left: Bool, right: Bool) -> Bool;
+public func !=(left: Bool, right: Bool) -> Bool;
+
+//
+// The logical operators
+//
+
+public prefix func !(value: Bool) -> Bool;
+)slang";
+
+} // namespace
+
+UnownedStringSlice getTextOfCoreModule()
+{
+    return UnownedStringSlice(kTextOfCoreModule);
+}
+
+} // namespace SlangRemastered

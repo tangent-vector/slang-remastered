@@ -4,16 +4,6 @@
 namespace SlangRemastered
 {
 
-namespace
-{
-
-/// The size of each block of memory that the arena of a compile scope takes from the
-/// heap. A declaration or a value is far smaller than a block.
-///
-const size_t kCompileScopeArenaBlockSize = 64 * 1024;
-
-} // namespace
-
 HashCode64 AnalysisKey::getHashCode() const
 {
     return combineHash(HashCode64(analysis), HashCode64(uintptr_t(binding)));
@@ -197,11 +187,6 @@ bool verifyAnalyses(
 {
     AnalysisVerifier verifier(analyses, outProblem);
     return verifier.verifyBinding(moduleBinding);
-}
-
-CompileScope::CompileScope()
-    : arena(kCompileScopeArenaBlockSize), values(arena)
-{
 }
 
 } // namespace SlangRemastered

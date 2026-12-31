@@ -149,7 +149,6 @@ The description of facts uses the following terms:
 - An _entry_ is the place of one fact in the analysis tables.
   An entry is absent until something asks for its fact, running while the analysis computes the fact, and complete from then on.
   A complete entry never changes.
-- The _compile scope_ of a module is the owner of every object that the compile of the module creates: the memory arena, the table of values, and the analysis tables.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
 There is one analysis at present:
@@ -231,4 +230,4 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
 - `slang-remastered-value-defs.lua` is the schema of the node classes of values.
 - `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.
-- `slang-remastered-analyses.h` and `slang-remastered-analyses.cpp` hold the analysis tables, their verifier, and the compile scope.
+- `slang-remastered-analyses.h` and `slang-remastered-analyses.cpp` hold the analysis tables and their verifier.

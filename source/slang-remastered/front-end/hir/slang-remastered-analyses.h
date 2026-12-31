@@ -2,9 +2,8 @@
 #pragma once
 
 ///
-/// This file declares the tables that hold the results of the analyses of one compile,
-/// and the compile scope that owns them. `hir.md` describes analyses, and defines the
-/// terms *analysis*, *fact*, *entry* and *compile scope*.
+/// This file declares the tables that hold the results of the analyses of one compile.
+/// `hir.md` describes analyses, and defines the terms *analysis*, *fact* and *entry*.
 ///
 /// The tables hold facts and compute none: the checker, which
 /// `../checker/slang-remastered-checker.h` declares, runs each analysis and stores its
@@ -114,28 +113,5 @@ bool verifyAnalyses(
     const DeclBinding* moduleBinding,
     const AnalysisTables& analyses,
     StringBuilder& outProblem);
-
-/// The compile scope of one module: the owner of every object that the compile of the
-/// module creates.
-///
-/// The declarations, the values and the facts of the compile refer to each other by
-/// address, and all of them are valid for as long as the compile scope exists.
-///
-struct CompileScope
-{
-    CompileScope();
-
-    /// The arena from which the compile allocates its declarations and its values.
-    ///
-    MemoryArena arena;
-
-    /// The table that holds the values of the compile.
-    ///
-    ValueTable values;
-
-    /// The tables that hold the facts of the compile.
-    ///
-    AnalysisTables analyses;
-};
 
 } // namespace SlangRemastered

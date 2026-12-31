@@ -1,6 +1,7 @@
 # The Checker
 
 The checker is the part of the [remastered front end](../front-end.md) that turns the [concrete syntax trees](../cst/cst.md) of a module into [the HIR](../hir/hir.md), and reports what the module gets wrong beyond its syntax.
+`checkModule` runs it on a module, as [the section on modules](#checking-a-module) describes.
 At present it has four parts, which work on the declarations of a module:
 
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
@@ -11,6 +12,22 @@ At present it has four parts, which work on the declarations of a module:
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker does not look at the bases, the requirements, the initial values or the bodies of declarations.
 [The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _overloadable_, _rate_ and _category_.
+
+## Checking a Module
+
+`checkModule`, which `slang-remastered-module.h` declares, takes the source units of a module and returns the binding of the module.
+It runs [the lexer](../lexer/lexer.md) and [the parser](../parser/parser.md) on each source unit, and then the three steps of the checker.
+
+The _compile scope_ of a module, which `slang-remastered-compile-scope.h` declares, is the owner of every object that the check creates: the memory arena, the lexemes, the syntax of the module, the table of values, and the analysis tables.
+Those objects refer to each other by address, and they are valid for as long as the compile scope exists.
+
+The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `Float` and `Bool` and the operators on them.
+It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
+`checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the first module that it checks there, and makes each module import the result.
+A declaration of a module therefore hides a declaration of the core module with the same name, as [lookup](#lookup) says for any imported module.
+A function of the core module has no body: what it computes is for the later stages of the compiler to know.
+
+The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 
 ## Collection
 
@@ -162,18 +179,18 @@ Each mistake in the source text gives one diagnostic: a term with an error has t
 
 ## Tests and Tools
 
-The unit tests of the checker are in `../../front-end-unit-test/`, among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end): `unit-test-declarations.cpp` tests collection, validation and lookup, and `unit-test-checker.cpp` tests the checking of declarations.
+The unit tests of the checker are in `../../front-end-unit-test/`, among [the unit tests of the front end](../../slang-remastered.md#unit-tests-of-the-front-end): `unit-test-declarations.cpp` tests collection, validation and lookup, and `unit-test-checker.cpp` tests `checkModule`, and through it the checking of declarations and the core module.
 
 The dump tool runs the steps on a file, as a module of one source unit, and shows the declarations and the diagnostics.
-The mode `-decls` stops after validation, and the mode `-hir` also checks the declarations and shows each fact with its declaration:
+The mode `-decls` collects and validates the declarations of the file alone, and the mode `-hir` runs `checkModule` and shows each fact with its declaration:
 
 ```bash
 ./build/remastered/Release/bin/slang-remastered-dump -decls file.slang
 ./build/remastered/Release/bin/slang-remastered-dump -hir file.slang
 ```
 
-The mode `-check-hir` of the tool runs the three steps on every file that its paths name, and checks that the declarations of each file have [the properties that the declarations of every module have](../hir/hir.md#properties-of-the-declarations), and that the analysis tables hold [a fact of the right form](../hir/hir.md#analyses) for each declaration.
-The mode `-check-decls` does the same without the checking of declarations.
+The mode `-check-hir` of the tool runs `checkModule` on every file that its paths name, and checks that the declarations of each file have [the properties that the declarations of every module have](../hir/hir.md#properties-of-the-declarations), and that the analysis tables hold [a fact of the right form](../hir/hir.md#analyses) for each declaration.
+The mode `-check-decls` collects and validates the declarations of each file alone, and checks the first of those two things.
 The CTest test `slang-remastered-checker-covers-source-files` runs the mode `-check-hir` on every `.slang` file under `tests/` and `source/`.
 Most of those files are written in the legacy language, so the test shows that the steps finish on a syntax tree with many syntax errors, and it ignores every diagnostic.
 
@@ -185,6 +202,8 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-validation-defs.lua` is the schema of the rules of placement and of modifiers.
 - `slang-remastered-validation.h` and `slang-remastered-validation.cpp` hold the validation, and the tables that [text templates](../front-end.md#generated-code) generate from the schema.
 - `slang-remastered-lookup.h` and `slang-remastered-lookup.cpp` hold the lookup.
+- `slang-remastered-module.h` and `slang-remastered-module.cpp` hold `checkModule`, and `slang-remastered-core-module.cpp` holds the text of the core module.
+- `slang-remastered-compile-scope.h` and `slang-remastered-compile-scope.cpp` hold the compile scope.
 - `slang-remastered-checker.h` declares the checking of declarations. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.

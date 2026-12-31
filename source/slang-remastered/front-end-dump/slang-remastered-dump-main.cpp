@@ -23,9 +23,10 @@
 //   collects and validates its declarations, and writes the dump of the binding of the
 //   module, as `slang-remastered-decl-dump.h` describes it, to standard output, and
 //   then the diagnostics of every step to standard error.
-// - `-hir <file>` does what `-decls` does, and checks the declarations between the
-//   validation and the dump. The dump then shows the fact of each analysis with the
-//   declaration that the fact is about.
+// - `-hir <file>` checks a source file with `checkModule`, as a module of one source
+//   unit that imports the core module, and writes the dump of the binding of the module
+//   to standard output, with the fact of each analysis beside the declaration that the
+//   fact is about, and then the diagnostics of every step to standard error.
 // - `-check-lexer <path>...` lexes each file that a path names, and each `.slang` file
 //   that a directory that a path names holds at any depth. It checks that the lexer
 //   reproduces the text of each file: that the token list ends with the
@@ -45,11 +46,13 @@
 //   ignores every diagnostic. A run therefore shows that the collection and the
 //   validation finish on a syntax tree that came from tokens that do not fit the
 //   grammar.
-// - `-check-hir <path>...` does what `-check-decls` does, and then checks the
-//   declarations of each file. It checks in addition that the facts about the
-//   declarations of each file have the properties that `verifyAnalyses` checks. A run
-//   therefore shows that the checker finishes on such declarations, and leaves a fact
-//   for each analysis and each declaration that the analysis is about.
+// - `-check-hir <path>...` checks each file with `checkModule`, as `-hir` does. It
+//   checks that the declarations of each file have the properties that
+//   `verifyDeclarations` checks, and that the facts about them have the properties that
+//   `verifyAnalyses` checks, and ignores every diagnostic. A run therefore shows that
+//   the checker finishes on declarations that came from tokens that do not fit the
+//   grammar, and leaves a fact for each analysis and each declaration that the analysis
+//   is about.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
 // a source manager. The text of a file is the text of the source file that the source
@@ -66,8 +69,8 @@
 //
 
 #include "core/slang-io.h"
-#include "slang-remastered/front-end/checker/slang-remastered-checker.h"
 #include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/checker/slang-remastered-module.h"
 #include "slang-remastered/front-end/checker/slang-remastered-validation.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-dump.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
@@ -107,14 +110,17 @@ struct LexedFile
     TokenPool pool;
     TokenList tokenList;
 
+    /// The source view of the file, once `read` has succeeded.
+    ///
+    SourceView* sourceView = nullptr;
+
     /// The text of the file, as the source file of the source manager holds it.
     ///
     UnownedStringSlice text;
 
-    /// Read the file at `path` and lex it. Returns a failure when the file cannot be
-    /// read.
+    /// Read the file at `path`. Returns a failure when the file cannot be read.
     ///
-    SlangResult readAndLex(const String& path)
+    SlangResult read(const String& path)
     {
         // We give the source manager the bytes of the file as they are. The source
         // manager decodes a file that it judges to be in an encoding other than UTF-8,
@@ -129,8 +135,17 @@ struct LexedFile
         sink.init(&sourceManager, nullptr);
         SourceFile* sourceFile =
             sourceManager.createSourceFileWithString(PathInfo::makePath(path), contents);
-        SourceView* sourceView = sourceManager.createSourceView(sourceFile, nullptr, SourceLoc());
+        sourceView = sourceManager.createSourceView(sourceFile, nullptr, SourceLoc());
         text = sourceView->getContent();
+        return SLANG_OK;
+    }
+
+    /// Read the file at `path` and lex it. Returns a failure when the file cannot be
+    /// read.
+    ///
+    SlangResult readAndLex(const String& path)
+    {
+        SLANG_RETURN_ON_FAIL(read(path));
         tokenList = lexSourceUnit(makePlainSourceUnit(sourceView), pool, &sink);
         return SLANG_OK;
     }
@@ -332,37 +347,31 @@ static bool checkDeclarationsOfFile(const String& filePath)
     return true;
 }
 
-/// Check the facts about the declarations of the file at `filePath`, for the mode
-/// `-check-hir`. Writes a message to standard error and returns `false` when the tool
-/// cannot read the file, or when the declarations or the facts lack a property that
+/// Check the module of the file at `filePath`, for the mode `-check-hir`. Writes a
+/// message to standard error and returns `false` when the tool cannot read the file, or
+/// when the declarations or the facts of the module lack a property that
 /// `verifyDeclarations` or `verifyAnalyses` checks.
 ///
-static bool checkAnalysesOfFile(const String& filePath)
+static bool checkModuleOfFile(const String& filePath)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(filePath)))
+    if (SLANG_FAILED(file.read(filePath)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         return false;
     }
 
-    // The validation and the checker report to the sink of the file, which nothing
-    // reads: the mode only needs them to finish, and to leave facts that verify.
+    // Every step reports to the sink of the file, which nothing reads: the mode only
+    // needs the steps to finish, and to leave declarations and facts that verify.
     //
     CompileScope compileScope;
-    const ParsedSourceUnit parsedSourceUnit =
-        parseSourceUnit(file.tokenList, compileScope.arena, &file.sink);
-    const SyntaxTree* tree = &parsedSourceUnit.tree;
-    const DeclBinding* moduleBinding = collectDeclarations(
-        makeConstArrayView(&tree, 1),
-        ConstArrayView<const DeclBinding*>(),
-        compileScope.arena);
-    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
-    checkDeclarations(compileScope, moduleBinding, &file.sink);
+    const SourceUnit sourceUnit = makePlainSourceUnit(file.sourceView);
+    const CheckedModule module =
+        checkModule(compileScope, makeConstArrayView(&sourceUnit, 1), &file.sink);
 
     StringBuilder problem;
-    if (!verifyDeclarations(moduleBinding, problem) ||
-        !verifyAnalyses(moduleBinding, compileScope.analyses, problem))
+    if (!verifyDeclarations(module.binding, problem) ||
+        !verifyAnalyses(module.binding, compileScope.analyses, problem))
     {
         fprintf(stderr, "%s: %s\n", filePath.getBuffer(), problem.getBuffer());
         return false;
@@ -464,10 +473,24 @@ static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& option
     return 0;
 }
 
-/// Run the mode `-decls` on the file at `path`, or the mode `-hir` when
-/// `shouldCheckDeclarations` is `true`. Returns the exit code of the tool.
+/// Write `dump` to standard output, and then the diagnostics that the sink of `file`
+/// holds to standard error, as the mode `-tokens` does. Returns the exit code of the
+/// tool.
 ///
-static int dumpDeclarationsOfFile(const String& path, bool shouldCheckDeclarations)
+static int writeDumpAndDiagnostics(const StringBuilder& dump, const LexedFile& file)
+{
+    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
+    fwrite(
+        file.sink.outputBuffer.getBuffer(),
+        1,
+        size_t(file.sink.outputBuffer.getLength()),
+        stderr);
+    return 0;
+}
+
+/// Run the mode `-decls` on the file at `path`. Returns the exit code of the tool.
+///
+static int dumpDeclarationsOfFile(const String& path)
 {
     LexedFile file;
     if (SLANG_FAILED(file.readAndLex(path)))
@@ -476,40 +499,46 @@ static int dumpDeclarationsOfFile(const String& path, bool shouldCheckDeclaratio
         return 1;
     }
 
-    CompileScope compileScope;
-    const ParsedSourceUnit parsedSourceUnit =
-        parseSourceUnit(file.tokenList, compileScope.arena, &file.sink);
+    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     const SyntaxTree* tree = &parsedSourceUnit.tree;
     const DeclBinding* moduleBinding = collectDeclarations(
         makeConstArrayView(&tree, 1),
         ConstArrayView<const DeclBinding*>(),
-        compileScope.arena);
+        arena);
     validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
 
-    // The mode `-hir` differs from the mode `-decls` in that it checks the declarations,
-    // and writes the fact of each analysis with the declaration that the fact is about.
-    //
     DeclDumpOptions options;
     options.shouldBreakLines = true;
-    if (shouldCheckDeclarations)
-    {
-        checkDeclarations(compileScope, moduleBinding, &file.sink);
-        options.analyses = &compileScope.analyses;
-    }
     StringBuilder dump;
     dumpDeclBinding(moduleBinding, options, dump);
     dump << "\n";
+    return writeDumpAndDiagnostics(dump, file);
+}
 
-    // The dump goes to standard output, and the diagnostics follow it on standard error,
-    // as in the mode `-tokens`.
-    //
-    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
-    fwrite(
-        file.sink.outputBuffer.getBuffer(),
-        1,
-        size_t(file.sink.outputBuffer.getLength()),
-        stderr);
-    return 0;
+/// Run the mode `-hir` on the file at `path`. Returns the exit code of the tool.
+///
+static int dumpCheckedModuleOfFile(const String& path)
+{
+    LexedFile file;
+    if (SLANG_FAILED(file.read(path)))
+    {
+        fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
+        return 1;
+    }
+
+    CompileScope compileScope;
+    const SourceUnit sourceUnit = makePlainSourceUnit(file.sourceView);
+    const CheckedModule module =
+        checkModule(compileScope, makeConstArrayView(&sourceUnit, 1), &file.sink);
+
+    DeclDumpOptions options;
+    options.shouldBreakLines = true;
+    options.analyses = &compileScope.analyses;
+    StringBuilder dump;
+    dumpDeclBinding(module.binding, options, dump);
+    dump << "\n";
+    return writeDumpAndDiagnostics(dump, file);
 }
 
 int main(int argc, char** argv)
@@ -545,7 +574,7 @@ int main(int argc, char** argv)
     if (mode == "-check-decls")
         return checkFiles(arguments, checkDeclarationsOfFile);
     if (mode == "-check-hir")
-        return checkFiles(arguments, checkAnalysesOfFile);
+        return checkFiles(arguments, checkModuleOfFile);
 
     // The mode `-tokens` takes one file, after an optional `-trivia`.
     //
@@ -579,9 +608,9 @@ int main(int argc, char** argv)
     // The modes `-decls` and `-hir` each take one file.
     //
     if (mode == "-decls" && arguments.getCount() == 1)
-        return dumpDeclarationsOfFile(arguments[0], false);
+        return dumpDeclarationsOfFile(arguments[0]);
     if (mode == "-hir" && arguments.getCount() == 1)
-        return dumpDeclarationsOfFile(arguments[0], true);
+        return dumpCheckedModuleOfFile(arguments[0]);
 
     // When execution reaches this point, the arguments are those of no mode.
     //
