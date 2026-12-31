@@ -287,6 +287,19 @@ private:
         //
         if (isValueOfClass(satisfier, ValueClass::ErrorValue))
             return true;
+
+        // What satisfies an associated type is a type, which a type alias of the
+        // struct can name, so it need not be a reference to a declaration. A
+        // proposition has the level of a type, and is no type.
+        //
+        if (getLeafContent(key.requirement)->contentClass == DeclContentClass::AssociatedType)
+        {
+            if (!isValueOfLevel(satisfier, 1))
+                return fail(key, "is not a type");
+            if (isValueOfClass(satisfier, ValueClass::ConformanceProposition))
+                return fail(key, "is a proposition, and not a type");
+            return true;
+        }
         if (!isValueOfClass(satisfier, ValueClass::Path))
             return fail(key, "is no reference to a declaration");
         return true;

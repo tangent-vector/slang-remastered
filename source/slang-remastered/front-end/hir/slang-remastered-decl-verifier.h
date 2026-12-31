@@ -30,8 +30,9 @@ namespace SlangRemastered
 ///   only that scope imports a scope. The list by name of a scope holds as many
 ///   bindings as the scope has named bindings, each of them a named binding of the
 ///   scope, in the order of their names.
-/// - **Parameter scopes.** The parameter scope of an interface holds one binding,
-///   which has the class `ConformingTypeParam`. In the parameter scope of a generic
+/// - **Parameter scopes.** The parameter scope of an interface holds two bindings: one
+///   of the class `ConformingTypeParam`, and then one of the class `WitnessParam`. In
+///   the parameter scope of a generic
 ///   content, no declared parameter stands after a witness parameter, and the node of
 ///   each witness parameter is the type ascription clause of exactly one type
 ///   parameter of the scope.

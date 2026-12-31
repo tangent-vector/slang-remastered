@@ -21,12 +21,12 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
 - A _generic environment_ is the table that says which instruction of the IR stands for each generic parameter that the code at hand can name: a type parameter, or the witness parameter of a constraint.
   [Generics](#generics) says where those instructions come from.
-  For the type of a requirement of an interface, and for the default value of a parameter of one, the table also gives the instruction that stands for the conforming type of the interface.
+  For the type of a requirement of an interface, and for the default value of a parameter of one, the table also gives the instructions that stand for the conforming type and for the self witness of the interface.
 - Three kinds of instruction of the IR stand for what the HIR says about interfaces:
   - An _interface type_ is the type that an interface becomes.
-    It holds a _requirement entry_ for each requirement that lowering handles, which pairs the key of the requirement with the type of the requirement.
+    It holds a _requirement entry_ for each requirement that lowering handles, which pairs the key of the requirement with the type of a function, or with an `associated_type` instruction for an associated type.
   - A _witness table_ is what a conformance becomes, and what a [witness](../front-end/hir/hir.md#concepts) that names the conformance refers to.
-    It names an interface type and a conforming type, and holds an entry for each requirement entry of the interface type, which pairs the key of the requirement with the function that satisfies it.
+    It names an interface type and a conforming type, and holds an entry for each requirement entry of the interface type, which pairs the key of the requirement with the function or with the type that satisfies it.
     The IR holds one witness table for an interface type and a conforming type.
   - A _witness table type_ is the type of every witness table of one interface type, and of an IR parameter that takes one.
 
@@ -51,8 +51,9 @@ The body of a function is lowered after that, from a queue, so that a function c
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | A struct                                 | A struct type, with a field for each field of the struct                                                                                      |
 | A field                                  | A struct key                                                                                                                                  |
-| An interface                             | An interface type, with a requirement entry for each requirement that is a function without generic parameters                                |
+| An interface                             | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface type       |
 | A function of an interface               | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry      |
+| An associated type of an interface       | A struct key, and its requirement entry                                                                                                       |
 | A conformance of a struct                | A witness table, with an entry for each requirement entry of the interface type                                                               |
 | An enum                                  | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum |
 | A function, or an entry point            | A function, whose parameters are the parameters of the declaration                                                                            |
@@ -73,6 +74,7 @@ A type of the HIR becomes an IR type as follows:
 | A struct                                  | Its struct type                                                                              |
 | An enum                                   | Its enum type                                                                                |
 | The conforming type of an interface       | The type `this_type` of the interface type                                                   |
+| An associated type through a witness      | A `lookupWitness` of the key of the associated type in the instruction of the witness        |
 | A conformance proposition                 | The witness table type of the interface of the proposition                                   |
 | A tuple type without elements             | `Void`                                                                                       |
 | Any other tuple type                      | A tuple type                                                                                 |
@@ -95,7 +97,8 @@ It reports the following about interfaces:
 - A generic interface is reported whole, and `void` stands for it where a conformance or a constraint names it.
   A conformance to such an interface gets no witness table, and no report of its own: a poison value of a witness table type stands for its witness.
 - The bases of an interface are reported, and the interface type has the requirements that the interface declares.
-- A requirement that is no function without generic parameters is reported, and the interface type has no entry for it.
+- A requirement that the checker does not judge is reported, and the interface type has no entry for it.
+  The checker judges a function without generic parameters and an associated type that states no constraint.
 - The body of a function of an interface is reported, and not lowered.
 
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
@@ -122,6 +125,7 @@ One generic parameter therefore has a separate IR parameter in each declaration 
 | A witness parameter, as a witness                                                                  | The instruction that the generic environment of the code at hand gives for it                                                                                                                                       |
 | A conformance, as a witness                                                                        | Its witness table, or a `specialize` of the outermost generic around the table at the generic arguments of the path to the conformance                                                                              |
 | A requirement that a call reaches through a witness                                                | A `lookupWitness` of the key of the requirement in the instruction of the witness, which the call then calls                                                                                                        |
+| The self witness of an interface, as a witness                                                     | The `thisTypeWitness` of the interface type in the type of a requirement, and the instruction of the witness that reaches the requirement elsewhere                                                                 |
 | A reference with the generic arguments of one declaration                                          | A `specialize` of the outermost generic of the declaration at the instructions of the arguments: the IR type of each type, and then the instruction of each witness                                                 |
 | A reference with the generic arguments of several declarations, such as `Box<Int>.replaced<Float>` | A `specialize` for each of those declarations, from the outermost inward, in which the result of one `specialize` is the generic that the next one specializes: `specialize(specialize(%Box.replaced, Int), Float)` |
 | A field of a generic struct                                                                        | One struct key, which stands in the module and names the field at any generic arguments                                                                                                                             |
@@ -255,6 +259,7 @@ The expression can name every generic parameter that the callable can name, and 
 Lowering therefore lowers the expression with a generic environment that gives, for each of those parameters, the instruction of its argument: an IR type for a type parameter, and a witness for a witness parameter.
 For most callables, the arguments are the generic arguments of the reference to the callable.
 A requirement that a call reaches through a witness is the exception: its reference holds no generic argument, and the proposition of the witness states the arguments, which are the generic arguments of its interface and, for the conforming type of the interface, its conforming type.
+The witness itself is the argument of the self witness of the interface.
 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.
@@ -281,7 +286,7 @@ Most of those files are written in the legacy language and do not check, so the 
 No test checks the diagnostics that lowering reports: the test `unsupported.slang` shows only that lowering goes on to the rest of a module after a report.
 No test runs a pass of the IR on what lowering emits either, so the tests of `Defer` show the `defer` instructions and their blocks, and not that the pass `lowerDefer` accepts them.
 The tests of thrown errors likewise show the `tryCall` and `throw` instructions and the loops of a `DoCatch`, and not that a pass or a back end accepts them.
-The test of interfaces shows the interface types, the witness tables and the `lookupWitness` instructions, and not that the passes that specialize generics accept them.
+The tests of interfaces and of associated types show the interface types, the witness tables and the `lookupWitness` instructions, and not that the passes that specialize generics accept them.
 
 ## Decomposition and Ownership
 

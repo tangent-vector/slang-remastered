@@ -166,7 +166,9 @@ void appendKeysOfFacts(
 ///   block statement or nothing. A body node that is a fact has the parts that
 ///   `verifyBodyNode` checks.
 /// - The fact of `ConformanceTarget` is a conformance proposition or the error value.
-/// - The fact of `Satisfaction` is a path or the error value.
+/// - The fact of `Satisfaction` about an associated type is a type that is no
+///   proposition, or the error value. The fact about any other requirement is a path
+///   or the error value.
 ///
 /// Returns `true` when every property holds. Otherwise the function appends a
 /// description of the first property that it found broken to `outProblem`, and returns

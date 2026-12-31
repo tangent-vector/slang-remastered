@@ -282,9 +282,11 @@ bool Checker::isProperType(const Value* value) const
 
     // A reference to a declaration is a proper type when the declaration is a type
     // that has values of its own. An interface has none, a generic declaration is not
-    // a type before it is specialized, and a pack of types is several types. The
-    // conforming type of an interface has values, but no term can name it, so no
-    // value that a term denotes refers to it.
+    // a type before it is specialized, and a pack of types is several types. An
+    // associated type is reached through a witness, and the path through the witness
+    // has the content of the associated type. The conforming type of an interface
+    // has values, but no term can name it, so no value that a term denotes refers to
+    // it.
     //
     if (isValueOfClass(value, ValueClass::Path))
     {
@@ -409,11 +411,25 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
 
     // A name inside an interface can find a requirement of the interface, as the
     // name of an associated type does in the type of a function of the interface.
+    // What the name denotes depends on the type that conforms to the interface, so
+    // the reference goes through the self witness of the interface, which stands for
+    // the witness that the conforming type conforms. We build that reference for a
+    // name that finds one requirement that the checker judges.
     //
     if (doesLookupResultHoldRequirement(result))
     {
-        reportRequirementNamedInsideInterface(context, range);
-        return m_values.getErrorValue();
+        const DeclBinding* requirement = result.items[0].binding;
+        const bool doesNameFindOneRequirement = result.kind == LookupResultKind::OneItem;
+        if (!doesNameFindOneRequirement || !doesCheckerJudgeRequirement(requirement))
+        {
+            reportRequirementNamedInsideInterface(context, range);
+            return m_values.getErrorValue();
+        }
+        const DeclBinding* selfWitnessParam =
+            getSelfWitnessParamOfInterface(requirement->scope->owner);
+        return m_values.getDynamicMemberRef(
+            getReferenceFromInside(context, selfWitnessParam),
+            requirement);
     }
 
     switch (result.kind)
@@ -473,37 +489,33 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    // A generic type parameter has the requirements of the interface of its
-    // constraint as its members. The only kind of requirement that a static term
-    // could name is an associated type, which we do not handle yet, so we report every
-    // requirement here as not supported. A diagnostic has reported a constraint whose
-    // proposition is the error value.
+    // A generic type parameter has no members of its own. It has the requirements of
+    // the interface that its constraint names, and a term reaches them through the
+    // witness that the parameter conforms to the interface, which then stands in the
+    // place of the container in the reference to a member. A diagnostic has reported
+    // a constraint whose proposition is the error value.
+    //
+    // The other members that a name can find are the declarations in the member scope
+    // of a module or of a type. An associated type has members through the interfaces
+    // of its constraints, and a term names an associated type only when it states no
+    // constraint, so it has no members here. No other type has a member.
     //
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    if (const Value* witness = findWitnessOfTypeParameter(context, base))
+    const Value* container = base;
+    ConstArrayView<const DeclBinding*> members;
+    const Value* witness = findWitnessOfTypeParameter(context, base);
+    if (witness)
     {
         const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
         if (!requirements)
             return m_values.getErrorValue();
-        if (findBindingsWithName(*requirements, name).getCount() != 0)
-        {
-            diagnoseNotSupportedYet(
-                context,
-                "a member of a generic type parameter outside an expression",
-                range);
-            return m_values.getErrorValue();
-        }
+        members = findBindingsWithName(*requirements, name);
+        container = witness;
     }
-
-    // The other members that a name can find are the declarations in the member scope
-    // of a module or of a type. An associated type has members through the interfaces
-    // that it conforms to, which we do not look at yet, and no other type has a
-    // member.
-    //
-    const Scope* memberScope = getMemberScopeOfContainer(base);
-    ConstArrayView<const DeclBinding*> members;
-    if (memberScope)
+    else if (const Scope* memberScope = getMemberScopeOfContainer(base))
+    {
         members = findBindingsWithName(*memberScope, name);
+    }
     if (members.getCount() == 0)
     {
         StringBuilder baseText;
@@ -531,7 +543,16 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
-    return getReferenceToMember(context, base, members[0]);
+    // Of the requirements that a term reaches through a witness, we handle those
+    // that the checker judges.
+    //
+    if (witness && !doesCheckerJudgeRequirement(members[0]))
+    {
+        reportRequirementThatCheckerDoesNotJudge(context, range);
+        return m_values.getErrorValue();
+    }
+
+    return getReferenceToMember(context, container, members[0]);
 }
 
 const Value* Checker::specializeStaticValue(
@@ -820,11 +841,12 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //
     if (reference->valueClass == ValueClass::DynamicMemberRef)
     {
-        const Value* proposition = getTypeOfReference(context, getBaseOfPath(reference));
+        const Value* witness = getBaseOfPath(reference);
+        const Value* proposition = getTypeOfReference(context, witness);
         SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
-        return m_values.substituteArgumentsOfProposition(type, proposition);
+        return substituteArgumentsOfWitness(context, type, witness, proposition);
     }
-    return m_values.substituteArgumentsOfPath(type, reference);
+    return substituteArgumentsOfPath(context, type, reference);
 }
 
 /// Get the normal form of `path`, a reference to a declaration.

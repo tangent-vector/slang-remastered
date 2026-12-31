@@ -117,20 +117,24 @@ private:
     {
         const ConstArrayView<const DeclBinding*> parameters = content->parameterScope->bindings;
 
-        // The parameter scope of an interface holds its conforming type, and nothing
-        // else: the generic parameters of a generic interface are in the scope of the
-        // generic content around it.
+        // The parameter scope of an interface holds its conforming type and its self
+        // witness, and nothing else: the generic parameters of a generic interface are
+        // in the scope of the generic content around it.
         //
         if (content->contentClass == DeclContentClass::Interface)
         {
-            if (parameters.getCount() != 1)
+            if (parameters.getCount() != 2)
                 return fail(
                     content->binding,
-                    "the parameter scope of an interface does not hold one binding");
+                    "the parameter scope of an interface does not hold two bindings");
             if (parameters[0]->content->contentClass != DeclContentClass::ConformingTypeParam)
                 return fail(
                     content->binding,
-                    "the parameter scope of an interface holds no conforming type");
+                    "the parameter scope of an interface does not begin with a conforming type");
+            if (parameters[1]->content->contentClass != DeclContentClass::WitnessParam)
+                return fail(
+                    content->binding,
+                    "the parameter scope of an interface does not end with a self witness");
             return true;
         }
         if (content->contentClass != DeclContentClass::Generic)

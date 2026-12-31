@@ -262,11 +262,11 @@ struct DeclBinding
     ///   source unit that has one, and from the root of the first source unit when no
     ///   source unit has one.
     /// - The binding of a conformance came from the term of its base.
-    /// - The binding of a witness parameter came from the clause in which a type
-    ///   parameter states its constraint.
-    /// - The binding of the conforming type of an interface came from the body of the
-    ///   `interface` declaration, because the source text does not write the
-    ///   conforming type.
+    /// - The binding of the witness parameter of a constraint came from the clause in
+    ///   which a type parameter states the constraint.
+    /// - The bindings of the conforming type and of the self witness of an interface
+    ///   came from the body of the `interface` declaration, because the source text
+    ///   writes neither.
     ///
     const CSTNode* syntaxNode = nullptr;
 
@@ -326,6 +326,15 @@ const DeclContent* getLeafContent(const DeclBinding* binding);
 /// `interfaceContent` must be a content of the class `Interface`.
 ///
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent);
+
+/// Get the binding of the self witness of the interface with the leaf content
+/// `interfaceContent`: the witness parameter that takes the witness that the
+/// conforming type conforms to the interface, through which the declarations of the
+/// interface name its requirements.
+///
+/// `interfaceContent` must be a content of the class `Interface`.
+///
+const DeclBinding* getSelfWitnessParamOfInterface(const DeclContent* interfaceContent);
 
 /// Get the bindings of the generic parameters that the generic parameters clause of
 /// the generic content `genericContent` declares, in the order of the clause.

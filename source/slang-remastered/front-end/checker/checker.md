@@ -12,12 +12,12 @@ At present it has four parts, which work on the declarations of a module:
   - The proposition that the constraint of each generic type parameter states
   - The checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements)
   - The proposition that each [conformance](#the-analysis-conformancetarget) states
-  - The member of a struct that [satisfies](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to
+  - What a struct provides to [satisfy](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker reads each base of a struct as a conformance, and does not look at the bases of any other declaration.
 It reads the constraint that a generic type parameter states after its name as a witness parameter, and does not look at a `where` clause.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _witness_, _generic parameter_, _declared parameter_, _witness parameter_, _rate_ and _category_.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _witness_, _generic parameter_, _declared parameter_, _witness parameter_, _self witness_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
@@ -190,6 +190,7 @@ A variable other than a field can leave out its type when it has an initial valu
 The type of such a variable is the type of the expression that [the analysis `Initializer`](#the-analyses-initializer-and-body) computes as its initial value, and the checker reports a variable that has neither a type nor an initial value.
 
 The fact about a witness parameter is the proposition that a witness for the parameter proves: that the type parameter that states the constraint conforms to the interface that the constraint names.
+For the self witness of an interface, the proposition is that the conforming type conforms to the interface, at the generic parameters of a generic interface, and no term states it.
 `Signature` evaluates the term of the constraint in the scope of the generic parameters, so the constraint can name another generic parameter, as `B : IBox<E>` does.
 It reports a constraint that names anything other than an interface, and the fact is then the error value.
 The checker does not read the bases of an interface yet, so it also reports a constraint that names an interface that states bases, as not supported, and the fact is the error value then as well.
@@ -304,17 +305,27 @@ A generic type parameter has no member scope.
 Its members are the requirements of the interface that its constraint names, and a term reaches them through the witness parameter of the constraint.
 For a value `a` of the type parameter `T : I`, `prepareTerm` gives the term `a.m` the functions with the name `m` that `I` requires and that are called on an instance, as the [candidates](#calls) of a call, and it gives the term `T.m` those that are called on none.
 The reference to such a candidate is a `DynamicMemberRef` to the requirement through the witness parameter, and its type is the function type of the requirement with `T` in the place of the conforming type and the generic arguments of the constraint in the place of the generic parameters of the interface.
-The checker reaches a requirement that is a function without generic parameters in this way, and reports any other requirement as not supported.
-`evaluateStaticTerm` reports every requirement that a type term names through a type parameter as not supported: the one kind of requirement that a type term can name is an associated type, which the checker does not handle yet.
+An associated type `A` of `I` is a member of `T` as well: the term `T.A` names the `DynamicMemberRef` to `A` through the witness parameter, which is a type, in a type term and in an expression.
+Where the type of a requirement names an associated type, the type of the reference names the associated type of `T`: for `interface I { associatedtype A; func m() -> A; }`, the term `a.m` has the type `(T) -> T.A`.
+The associated types of two type parameters are two types, and an associated type has no members.
+The checker reaches a requirement that it [judges](#the-analysis-satisfaction) in this way, which is a function without generic parameters or an associated type that states no constraint, and reports any other requirement as not supported.
+A function that a type term names through a type parameter is a value like any other, so the checker reports that the term names no type.
+
+When a reference gives a witness parameter a conformance of a struct, an associated type through that witness parameter is the type with which the struct satisfies it, which the fact of `Satisfaction` states.
+For `struct S : I` with `typealias A = Int;`, a call `g(s)` of `func g<T : I>(a: T) -> T.A` therefore has the type `Int`.
+The checker makes each substitution of generic arguments with `substituteArgumentsOfPath` or `substituteArgumentsOfWitness`, which pass the table of values a [requirement reducer](../hir/hir.md#values) that reads those facts.
 
 A type parameter has these members through the constraint that it states after its name alone.
 The checker does not read a `where` clause, so it reports a member that a type parameter has through one as no member of the type.
 
 What a term that names a requirement denotes depends on the conforming type, so such a term needs a witness.
-The checker reports, as not supported, a term that names a requirement without one:
+Inside the interface, the witness is the self witness of the interface.
+A name in a type term that finds one requirement that the checker judges names the `DynamicMemberRef` to that requirement through the self witness, as the name of an associated type does in the type of a function of the interface.
+The checker reports, as not supported, each other term that names a requirement without a witness:
 
 - A member of an interface that the term reaches through the interface, as in `I.make()`
-- A name that finds a requirement from inside the interface, in an expression or in a type term, as the name of an associated type in the type of another requirement does
+- A name in an expression that finds a requirement from inside the interface
+- A name in a type term that finds, from inside the interface, several requirements or a requirement that the checker does not judge
 
 ### The analyses `Initializer` and `Body`
 
@@ -358,13 +369,19 @@ A lookup does not reach a member of the interface through the conformance.
 
 ### The analysis `Satisfaction`
 
-`Satisfaction` computes which member of a struct satisfies one requirement of an interface that the struct conforms to.
+`Satisfaction` computes what a struct provides for one requirement of an interface that the struct conforms to.
 It has a fact for each conformance whose fact of `ConformanceTarget` is a proposition and each requirement of the interface of that proposition.
-The fact is the reference to the member, or the error value when no member satisfies the requirement, or when the checker cannot judge whether one does.
+The fact is the reference to the function that satisfies a function, or the type that satisfies an associated type.
+It is the error value when the struct provides nothing for the requirement, or when the checker cannot judge whether it does.
 
-A requirement is stated in terms of the parameters of its interface: the conforming type, and the generic parameters of a generic interface.
-The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of those parameters.
+A member of the struct satisfies a requirement that is an associated type when it has the name of the associated type and is a struct, an enum or a type alias without generic parameters.
+The fact is the type that the member declares, or the type that the type alias names.
+
+A requirement is stated in terms of the parameters of its interface: the conforming type, the self witness, and the generic parameters of a generic interface.
+The _required type_ of a requirement that is a function is its function type with the arguments of the proposition in the place of the conforming type and of the generic parameters, and with the conformance in the place of the self witness.
 For `interface IBox<T> { func get() -> T; }` and `struct IntBox : IBox<Int>`, the required type of `get` is `(IntBox) -> Int`.
+An associated type in the type of a requirement is therefore the type with which the struct satisfies it: for `interface I { associatedtype A; func m() -> A; }` and `struct S : I` with `typealias A = Int;`, the required type of `m` is `(S) -> Int`.
+The required type has an error when it names an associated type that the struct does not satisfy, and the checker then reports nothing more about the function.
 
 A member of the struct satisfies a requirement that is a function when the member meets three conditions:
 
@@ -388,8 +405,12 @@ When no member satisfies a requirement, what the checker reports depends on the 
 
 Several requirements of an interface can share a name, as overloaded functions do, and one report then stands for all of them that no member satisfies.
 
-The checker judges only a requirement that is a function without generic parameters.
-It reports a conformance to an interface with any other requirement, such as an associated type, a property or a generic function, as not supported, once for each such conformance, and the fact about each such requirement is the error value.
+When no member satisfies a requirement that is an associated type, the checker reports the first member of the struct with the name of the associated type as one that does not match the requirement.
+For a struct without a member of the name, it reports the conformance, with the name of the associated type that the struct lacks.
+It reports nothing when no member satisfies an earlier requirement of the interface that has the same name.
+
+The checker judges a requirement that is a function without generic parameters, or an associated type that states no constraint: no bases clause and no `where` clause.
+It reports a conformance to an interface with any other requirement, such as a property, a generic function or an associated type with a constraint, as not supported, once for each such conformance, and the fact about each such requirement is the error value.
 A requirement whose own type has an error, which a diagnostic has reported, gets no report at a conformance, and neither does a requirement that lacks its name, which the parser has reported.
 
 ### Expressions
@@ -467,7 +488,7 @@ The checker reports each form that it does not handle yet as not supported:
 - A function that is used as a value
 - A property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
-- A requirement of an interface that is no function without generic parameters, or that a term names without a witness, as [Members of a type parameter](#members-of-a-type-parameter) describes
+- A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members of a type parameter](#members-of-a-type-parameter) describes
 - Every form of term that the table leaves out
 
 Two gaps give another report, or none.
@@ -590,6 +611,9 @@ The inference gives a type for each declared parameter, and no witness.
 The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtTypes`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
 The match lets the witness in the type of the argument stand in its place, whatever it is, because the test of each argument against the type of its parameter at the witnesses that the checker finds compares the two.
+The declared type can also be an associated type through a witness parameter of the function, as `T.A` is in `func g<T : I>(a: T, b: T.A)`.
+Which type that is depends on the witness, so the match lets any type stand in its place, for the same reason.
+An associated type through a witness parameter of a declaration around the function is a type that the reference to the function settles, and the match compares the type of the argument with it.
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 

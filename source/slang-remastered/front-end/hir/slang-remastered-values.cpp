@@ -648,11 +648,18 @@ const Value* findArgumentOfGenericParam(const Value* path, const DeclBinding* bi
     if (!isSameOrContainedClass(binding->content->contentClass, DeclContentClass::GenericParam))
         return nullptr;
 
+    // The self witness of an interface is a witness parameter that is no generic
+    // parameter: it stands in the parameter scope of the interface, and no path
+    // states an argument for it.
+    //
+    const Scope* parameterScope = binding->scope;
+    if (parameterScope->owner->contentClass != DeclContentClass::Generic)
+        return nullptr;
+
     // The scope of a generic parameter is the parameter scope of a generic content, and
     // a `SpecializedValue` that specializes the declaration of that content holds the
     // argument of the parameter at the position of the parameter in that scope.
     //
-    const Scope* parameterScope = binding->scope;
     const DeclBinding* genericDeclaration = parameterScope->owner->binding;
     for (const Value* part = path; part; part = getBaseOfPath(part))
     {
@@ -669,7 +676,10 @@ const Value* findArgumentOfGenericParam(const Value* path, const DeclBinding* bi
 
 } // namespace
 
-const Value* ValueTable::substituteArgumentsOfPath(const Value* value, const Value* path)
+const Value* ValueTable::substituteArgumentsOfPath(
+    const Value* value,
+    const Value* path,
+    RequirementReducer& reducer)
 {
     // Most paths have no generic arguments, and leave every value as it is.
     //
@@ -677,24 +687,31 @@ const Value* ValueTable::substituteArgumentsOfPath(const Value* value, const Val
         return value;
     ArgumentsOfParams argumentsOfParams;
     argumentsOfParams.path = path;
+    argumentsOfParams.reducer = &reducer;
     return substituteInOperands(value, argumentsOfParams);
 }
 
-const Value* ValueTable::substituteArgumentsOfProposition(
+const Value* ValueTable::substituteArgumentsOfWitness(
     const Value* value,
-    const Value* proposition)
+    const Value* witness,
+    const Value* proposition,
+    RequirementReducer& reducer)
 {
     // A conformance proposition holds an argument for each parameter of its
-    // interface: the conforming type, for the parameter that the source text does not
-    // write, and the generic arguments of the path to the interface, for its generic
-    // parameters.
+    // interface that stands for a type: the conforming type, for the parameter that
+    // the source text does not write, and the generic arguments of the path to the
+    // interface, for its generic parameters. The witness of the proposition is the
+    // argument of the self witness of the interface.
     //
     const Value* interfaceReference = getInterfaceOfConformanceProposition(proposition);
+    const DeclContent* interfaceContent = getContentOfPath(interfaceReference);
     ArgumentsOfParams argumentsOfParams;
     argumentsOfParams.path = interfaceReference;
-    argumentsOfParams.conformingTypeParam =
-        getConformingTypeParamOfInterface(getContentOfPath(interfaceReference));
+    argumentsOfParams.conformingTypeParam = getConformingTypeParamOfInterface(interfaceContent);
     argumentsOfParams.conformingType = getConformingTypeOfConformanceProposition(proposition);
+    argumentsOfParams.selfWitnessParam = getSelfWitnessParamOfInterface(interfaceContent);
+    argumentsOfParams.witness = witness;
+    argumentsOfParams.reducer = &reducer;
     return substituteInOperands(value, argumentsOfParams);
 }
 
@@ -716,6 +733,8 @@ const Value* ValueTable::substituteInOperands(
             const DeclBinding* binding = getBindingOfPath(value);
             if (binding == argumentsOfParams.conformingTypeParam)
                 return argumentsOfParams.conformingType;
+            if (binding == argumentsOfParams.selfWitnessParam)
+                return argumentsOfParams.witness;
             const Value* argument = findArgumentOfGenericParam(argumentsOfParams.path, binding);
             return argument ? argument : value;
         }
@@ -725,19 +744,23 @@ const Value* ValueTable::substituteInOperands(
             substituteInOperands(getBaseOfPath(value), argumentsOfParams),
             getBindingOfPath(value));
 
-    // The witness of a `DynamicMemberRef` is a path to a witness parameter, and
-    // `getDynamicMemberRef` asserts that it still is one after the substitution. A
-    // substitution that gave the witness parameter a conformance of a struct would
-    // need the member of the struct that satisfies the requirement, which a fact of
-    // `Satisfaction` names and a value table cannot find. No such substitution takes
-    // place at present: the values in which the checker substitutes are types and
-    // propositions, and neither holds a `DynamicMemberRef` while the checker supports
-    // no associated type.
+    // The witness of a `DynamicMemberRef` is a path to a witness parameter. When the
+    // substitution gives that parameter another witness parameter, the result is the
+    // reference to the requirement through that one. When it gives the parameter a
+    // conformance of a struct, the result is what the struct provides for the
+    // requirement, which a fact of `Satisfaction` states and the reducer reads.
     //
     case ValueClass::DynamicMemberRef:
-        return getDynamicMemberRef(
-            substituteInOperands(getBaseOfPath(value), argumentsOfParams),
-            getBindingOfPath(value));
+        {
+            const Value* witness = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
+            const DeclBinding* requirement = getBindingOfPath(value);
+            if (getContentOfPath(witness)->contentClass == DeclContentClass::WitnessParam)
+                return getDynamicMemberRef(witness, requirement);
+            SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::Conformance);
+            return argumentsOfParams.reducer->getRequirementThroughConformance(
+                witness,
+                requirement);
+        }
 
     case ValueClass::SpecializedValue:
         {
@@ -954,11 +977,27 @@ void appendValue(StringBuilder& builder, const Value* value)
         return;
 
     case ValueClass::StaticMemberRef:
-    case ValueClass::DynamicMemberRef:
         appendValue(builder, getBaseOfPath(value));
         builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;
+
+    // The witness of a `DynamicMemberRef` is a witness parameter, which has no name.
+    // The source text reaches a requirement through the witness parameter of a
+    // constraint as a member of the type parameter that states the constraint, and
+    // through the self witness of an interface by the name of the requirement alone.
+    //
+    case ValueClass::DynamicMemberRef:
+        {
+            const DeclBinding* witnessParam = getBindingOfPath(getBaseOfPath(value));
+            if (witnessParam->scope->owner->contentClass != DeclContentClass::Interface)
+            {
+                appendNameOfBinding(builder, getTypeParamOfWitnessParam(witnessParam));
+                builder << ".";
+            }
+            appendNameOfBinding(builder, getBindingOfPath(value));
+            return;
+        }
 
     case ValueClass::SpecializedValue:
         {

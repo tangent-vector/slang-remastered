@@ -85,9 +85,10 @@
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
--- - `WitnessParam` is the class of the witness parameter of a constraint that a
---   generic type parameter states after its name: a generic parameter of its own,
---   which takes a witness that a type conforms to an interface.
+-- - `WitnessParam` is the class of a witness parameter, which takes a witness that a
+--   type conforms to an interface. The constraint that a generic type parameter
+--   states after its name has one, which is a generic parameter of its own, and an
+--   interface has one, its self witness, for the type that conforms to it.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body

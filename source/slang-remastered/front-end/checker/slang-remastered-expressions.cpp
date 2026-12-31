@@ -1335,16 +1335,11 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     }
 
     // Of the requirements that a term reaches through a witness, we handle those
-    // that the checker judges: a function without generic parameters, and no other
-    // kind of requirement yet.
+    // that the checker judges.
     //
     if (witness && !doesCheckerJudgeEveryRequirement(members))
     {
-        diagnoseNotSupportedYet(
-            context,
-            "a member of a generic type parameter that is no function without generic "
-            "parameters",
-            range);
+        reportRequirementThatCheckerDoesNotJudge(context, range);
         return makeErrorTerm(term);
     }
 

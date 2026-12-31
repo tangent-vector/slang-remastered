@@ -340,6 +340,31 @@ struct FuncTypeParamDesc
     const Value* type = nullptr;
 };
 
+/// A *requirement reducer* says what a requirement of an interface is through a
+/// witness that is a conformance.
+///
+/// A reference to a requirement through a witness parameter is a value of its own, a
+/// `DynamicMemberRef`. When a substitution gives the witness parameter a conformance,
+/// the reference is what the conforming type provides for the requirement, which a
+/// fact of the analysis `Satisfaction` states. A table of values reads no facts, so
+/// whoever asks for a substitution passes a reducer that does.
+///
+class RequirementReducer
+{
+public:
+    /// Get what the requirement of `requirement` is through `conformance`, a path to
+    /// a conformance to the interface of the requirement, at the generic arguments of
+    /// that path. The result is the error value when a diagnostic has reported why
+    /// nothing satisfies the requirement.
+    ///
+    virtual const Value* getRequirementThroughConformance(
+        const Value* conformance,
+        const DeclBinding* requirement) = 0;
+
+protected:
+    ~RequirementReducer() = default;
+};
+
 /// The table that holds the values of one compile, and makes them unique.
 ///
 /// Each function that gets a value returns the one value of the table with that
@@ -456,19 +481,38 @@ public:
     /// specializes stays as it is, so the function returns `value` itself for a path
     /// without a `SpecializedValue`.
     ///
-    const Value* substituteArgumentsOfPath(const Value* value, const Value* path);
+    /// A reference to a requirement through a witness parameter that gets a
+    /// conformance as its argument becomes what `reducer` gives for the requirement.
+    ///
+    const Value* substituteArgumentsOfPath(
+        const Value* value,
+        const Value* path,
+        RequirementReducer& reducer);
 
     /// Get what `value`, which is stated in terms of the parameters of an interface,
-    /// is for the conformance proposition `proposition`: `value`, with each reference
-    /// to the conforming type of the interface replaced by the conforming type of the
-    /// proposition, and each reference to a generic parameter replaced by the
-    /// argument that the path to the interface in the proposition gives that
-    /// parameter, as `substituteArgumentsOfPath` replaces it.
+    /// is for `witness`, a witness of the conformance proposition `proposition`.
+    /// The function replaces three kinds of reference in `value`:
     ///
-    /// For `interface IBox<T> { func get() -> T; }` and the proposition
+    /// - A reference to the conforming type of the interface becomes the conforming
+    ///   type of the proposition.
+    /// - A reference to a generic parameter becomes the argument that the path to the
+    ///   interface in the proposition gives that parameter, as
+    ///   `substituteArgumentsOfPath` replaces it.
+    /// - A reference to the self witness of the interface becomes `witness`. A
+    ///   reference to a requirement through the self witness is then one through
+    ///   `witness`, or what `reducer` gives for the requirement when `witness` is a
+    ///   path to a conformance.
+    ///
+    /// For `interface IBox<T> { func get() -> T; }` and a witness of the proposition
     /// `IntBox : IBox<Int>`, the function type of `get` becomes `(IntBox) -> Int`.
     ///
-    const Value* substituteArgumentsOfProposition(const Value* value, const Value* proposition);
+    /// `witness` must be a path to a witness parameter or to a conformance.
+    ///
+    const Value* substituteArgumentsOfWitness(
+        const Value* value,
+        const Value* witness,
+        const Value* proposition,
+        RequirementReducer& reducer);
 
     //
     // Constants
@@ -545,6 +589,20 @@ private:
         /// or null when `conformingTypeParam` is null.
         ///
         const Value* conformingType = nullptr;
+
+        /// The binding of the self witness of an interface, or null when the
+        /// substitution leaves each reference to a self witness as it is.
+        ///
+        const DeclBinding* selfWitnessParam = nullptr;
+
+        /// The witness that takes the place of each reference to `selfWitnessParam`,
+        /// or null when `selfWitnessParam` is null.
+        ///
+        const Value* witness = nullptr;
+
+        /// The reducer that says what a requirement is through a conformance.
+        ///
+        RequirementReducer* reducer = nullptr;
     };
 
     /// Get `value` with each parameter that it mentions, at any depth among its
@@ -591,8 +649,9 @@ private:
 ///   parameters follow the name of its generic declaration between angle brackets, as
 ///   in `Box<Int>.get`. The arguments for the witness parameters are left out, so two
 ///   values that differ in a witness alone have one text. A requirement through a
-///   witness is written after the path to the witness, which has no name, as in
-///   `<WitnessParam>.m`.
+///   witness parameter is written after the name of the type parameter whose
+///   constraint has the witness parameter, as in `T.m`, and a requirement through
+///   the self witness of an interface as its name alone.
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

@@ -1,0 +1,304 @@
+let  %1	: Type	= lookupWitness(%2, %Containerx5FElement)
+[nameHint("Container")]
+let  %Container	: Type	= interface(%3, %4, %5)
+let  %2	: witness_table_t(%Container)	= thisTypeWitness
+[nameHint("Container.Element")]
+let  %Containerx5FElement	: _	= key
+let  %3	: _	= interface_req_entry(%Containerx5FElement, associated_type)
+[nameHint("Container.first")]
+let  %Containerx5Ffirst	: _	= key
+let  %4	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Container)))
+[nameHint("Container.count")]
+let  %Containerx5Fcount	: _	= key
+let  %5	: _	= interface_req_entry(%Containerx5Fcount, Func(Int, this_type(%Container), %1))
+[nameHint("Counter.value")]
+let  %Counterx5Fvalue	: _	= key
+[nameHint("Counter")]
+struct %Counter	: Type
+{
+	field(%Counterx5Fvalue, Int)
+}
+
+witness_table %6	: witness_table_t(%Container)(%Counter)
+{
+	witness_table_entry(%Containerx5FElement,Int)
+
+	witness_table_entry(%Containerx5Ffirst,%Counterx5Ffirst)
+
+	witness_table_entry(%Containerx5Fcount,%Counterx5Fcount)
+
+}
+
+[nameHint("Counter.first")]
+func %Counterx5Ffirst	: Func(Int, %Counter)
+{
+block %7(
+		[nameHint("this")]
+		param %this	: %Counter):
+	let  %8	: Int	= get_field(%this, %Counterx5Fvalue)
+	return_val(%8)
+}
+[nameHint("Counter.count")]
+func %Counterx5Fcount	: Func(Int, %Counter, Int)
+{
+block %9(
+		[nameHint("this")]
+		param %this1	: %Counter,
+		[nameHint("element")]
+		param %element	: Int):
+	let  %10	: Int	= get_field(%this1, %Counterx5Fvalue)
+	let  %11	: Int	= add(%10, %element)
+	return_val(%11)
+}
+[nameHint("Shelf.top")]
+let  %Shelfx5Ftop	: _	= key
+[nameHint("Shelf")]
+struct %Shelf	: Type
+{
+	field(%Shelfx5Ftop, %Shelfx5FElement)
+}
+
+[nameHint("Shelf.Element.weight")]
+let  %Shelfx5FElementx5Fweight	: _	= key
+[nameHint("Shelf.Element")]
+struct %Shelfx5FElement	: Type
+{
+	field(%Shelfx5FElementx5Fweight, Int)
+}
+
+witness_table %12	: witness_table_t(%Container)(%Shelf)
+{
+	witness_table_entry(%Containerx5FElement,%Shelfx5FElement)
+
+	witness_table_entry(%Containerx5Ffirst,%Shelfx5Ffirst)
+
+	witness_table_entry(%Containerx5Fcount,%Shelfx5Fcount)
+
+}
+
+[nameHint("Shelf.first")]
+func %Shelfx5Ffirst	: Func(%Shelfx5FElement, %Shelf)
+{
+block %13(
+		[nameHint("this")]
+		param %this2	: %Shelf):
+	let  %14	: %Shelfx5FElement	= get_field(%this2, %Shelfx5Ftop)
+	return_val(%14)
+}
+[nameHint("Shelf.count")]
+func %Shelfx5Fcount	: Func(Int, %Shelf, %Shelfx5FElement)
+{
+block %15(
+		[nameHint("this")]
+		param %this3	: %Shelf,
+		[nameHint("element")]
+		param %element1	: %Shelfx5FElement):
+	let  %16	: Int	= get_field(%element1, %Shelfx5FElementx5Fweight)
+	return_val(%16)
+}
+[nameHint("Pair.left")]
+let  %Pairx5Fleft	: _	= key
+[nameHint("Pair")]
+generic %Pair	: Type
+{
+block %17(
+		[nameHint("T")]
+		param %T	: type_t):
+	[nameHint("Pair")]
+	struct %Pair1	: Type
+	{
+		field(%Pairx5Fleft, %T)
+	}
+
+	return_val(%Pair1)
+}
+generic %18	: Generic
+{
+block %19(
+		[nameHint("T")]
+		param %T1	: type_t):
+	return_val(witness_table_t(%Container))
+}
+generic %20	: %18
+{
+block %21(
+		[nameHint("T")]
+		param %T2	: type_t):
+	witness_table %22	: witness_table_t(%Container)(specialize(%Pair, %T2))
+	{
+		witness_table_entry(%Containerx5FElement,tuple_type(%T2, %T2))
+
+		witness_table_entry(%Containerx5Ffirst,specialize(%Pairx5Ffirst, %T2))
+
+		witness_table_entry(%Containerx5Fcount,specialize(%Pairx5Fcount, %T2))
+
+	}
+
+	return_val(%22)
+}
+generic %23	: Generic
+{
+block %24(
+		[nameHint("T")]
+		param %T3	: type_t):
+	return_val(Func(tuple_type(%T3, %T3), specialize(%Pair, %T3)))
+}
+[nameHint("Pair.first")]
+generic %Pairx5Ffirst	: %23
+{
+block %25(
+		[nameHint("T")]
+		param %T4	: type_t):
+	[nameHint("Pair.first")]
+		func %Pairx5Ffirst1	: Func(tuple_type(%T4, %T4), specialize(%Pair, %T4))
+	{
+block %26(
+			[nameHint("this")]
+			param %this4	: specialize(%Pair, %T4)):
+		let  %27	: %T4	= get_field(%this4, %Pairx5Fleft)
+		let  %28	: %T4	= get_field(%this4, %Pairx5Fleft)
+		let  %29	: tuple_type(%T4, %T4)	= makeTuple(%27, %28)
+		return_val(%29)
+}
+	return_val(%Pairx5Ffirst1)
+}
+generic %30	: Generic
+{
+block %31(
+		[nameHint("T")]
+		param %T5	: type_t):
+	return_val(Func(Int, specialize(%Pair, %T5), tuple_type(%T5, %T5)))
+}
+[nameHint("Pair.count")]
+generic %Pairx5Fcount	: %30
+{
+block %32(
+		[nameHint("T")]
+		param %T6	: type_t):
+	[nameHint("Pair.count")]
+		func %Pairx5Fcount1	: Func(Int, specialize(%Pair, %T6), tuple_type(%T6, %T6))
+	{
+block %33(
+			[nameHint("this")]
+			param %this5	: specialize(%Pair, %T6),
+			[nameHint("element")]
+			param %element2	: tuple_type(%T6, %T6)):
+		return_val(2 : Int)
+}
+	return_val(%Pairx5Fcount1)
+}
+generic %34	: Generic
+{
+block %35(
+		[nameHint("C")]
+		param %C	: type_t,
+		param %36	: witness_table_t(%Container)):
+	let  %37	: Type	= lookupWitness(%36, %Containerx5FElement)
+	return_val(Func(%37, %C))
+}
+[nameHint("firstOf")]
+generic %firstOf	: %34
+{
+block %38(
+		[nameHint("C")]
+		param %C1	: type_t,
+		param %39	: witness_table_t(%Container)):
+	let  %40	: Type	= lookupWitness(%39, %Containerx5FElement)
+	let  %41	: Func(%40, %C1)	= lookupWitness(%39, %Containerx5Ffirst)
+	[nameHint("firstOf")]
+		func %firstOf1	: Func(%40, %C1)
+	{
+block %42(
+			[nameHint("container")]
+			param %container	: %C1):
+		let  %43	: %40	= call %41(%container)
+		return_val(%43)
+}
+	return_val(%firstOf1)
+}
+generic %44	: Generic
+{
+block %45(
+		[nameHint("C")]
+		param %C2	: type_t,
+		param %46	: witness_table_t(%Container)):
+	return_val(Func(Int, %C2))
+}
+[nameHint("countFirst")]
+generic %countFirst	: %44
+{
+block %47(
+		[nameHint("C")]
+		param %C3	: type_t,
+		param %48	: witness_table_t(%Container)):
+	let  %49	: Type	= lookupWitness(%48, %Containerx5FElement)
+	let  %50	: Func(Int, %C3, %49)	= lookupWitness(%48, %Containerx5Fcount)
+	[nameHint("countFirst")]
+		func %countFirst1	: Func(Int, %C3)
+	{
+block %51(
+			[nameHint("container")]
+			param %container1	: %C3):
+		let  %52	: %49	= call specialize(%firstOf, %C3, %48)(%container1)
+		let  %53	: Int	= call %50(%container1, %52)
+		return_val(%53)
+}
+	return_val(%countFirst1)
+}
+[nameHint("Slot.content")]
+let  %Slotx5Fcontent	: _	= key
+[nameHint("Slot")]
+generic %Slot	: Type
+{
+block %54(
+		[nameHint("C")]
+		param %C4	: type_t,
+		param %55	: witness_table_t(%Container)):
+	let  %56	: Type	= lookupWitness(%55, %Containerx5FElement)
+	[nameHint("Slot")]
+	struct %Slot1	: Type
+	{
+		field(%Slotx5Fcontent, %56)
+	}
+
+	return_val(%Slot1)
+}
+[nameHint("firstOfCounter")]
+func %firstOfCounter	: Func(Int, %Counter)
+{
+block %57(
+		[nameHint("counter")]
+		param %counter	: %Counter):
+	let  %58	: Int	= call specialize(%firstOf, %Counter, %6)(%counter)
+	return_val(%58)
+}
+[nameHint("weightOnShelf")]
+func %weightOnShelf	: Func(Int, %Shelf)
+{
+block %59(
+		[nameHint("shelf")]
+		param %shelf	: %Shelf):
+	let  %60	: %Shelfx5FElement	= call specialize(%firstOf, %Shelf, %12)(%shelf)
+	let  %61	: Int	= get_field(%60, %Shelfx5FElementx5Fweight)
+	let  %62	: Int	= call specialize(%countFirst, %Shelf, %12)(%shelf)
+	let  %63	: Int	= add(%61, %62)
+	return_val(%63)
+}
+[nameHint("firstOfPair")]
+func %firstOfPair	: Func(tuple_type(Float, Float), specialize(%Pair, Float))
+{
+block %64(
+		[nameHint("pair")]
+		param %pair	: specialize(%Pair, Float)):
+	let  %65	: tuple_type(Float, Float)	= call specialize(%firstOf, specialize(%Pair, Float), specialize(%20, Float))(%pair)
+	return_val(%65)
+}
+[nameHint("contentOfSlot")]
+func %contentOfSlot	: Func(Int, specialize(%Slot, %Counter, %6))
+{
+block %66(
+		[nameHint("slot")]
+		param %slot	: specialize(%Slot, %Counter, %6)):
+	let  %67	: Int	= get_field(%slot, %Slotx5Fcontent)
+	return_val(%67)
+}

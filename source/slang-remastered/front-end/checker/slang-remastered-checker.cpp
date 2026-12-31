@@ -225,11 +225,20 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
     {
     case Analysis::Signature:
         // A witness parameter has no name, so the phrase for the fact about one names
-        // the type parameter that states the constraint: "the constraint of generic
-        // type parameter 'T'".
+        // the declaration that gives rise to it. The witness parameter of a
+        // constraint is named by the type parameter that states the constraint: "the
+        // constraint of generic type parameter 'T'". The self witness of an interface
+        // is named by the interface: "the conformance of a type to interface 'I'".
         //
         if (contentClass == DeclContentClass::WitnessParam)
         {
+            const DeclContent* owner = key.binding->scope->owner;
+            if (owner->contentClass == DeclContentClass::Interface)
+            {
+                builder << "the conformance of a type to ";
+                appendDescriptionOfDeclaration(builder, owner->binding);
+                return;
+            }
             builder << "the constraint of ";
             appendDescriptionOfDeclaration(builder, getTypeParamOfWitnessParam(key.binding));
             return;
@@ -269,10 +278,9 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << " states";
         return;
 
-    // No cycle holds a fact of `Satisfaction` at present: the analysis asks for facts
-    // of `Signature` and for the facts of `Satisfaction` about earlier requirements
-    // of the same conformance, and neither asks for the fact in turn. The phrase is
-    // here so that a report is right once an analysis gives rise to such a cycle.
+    // A cycle can hold the fact of `Satisfaction` about an associated type: the type
+    // alias that satisfies the associated type can name a type that is that
+    // associated type through the conformance itself.
     //
     case Analysis::Satisfaction:
         builder << "what satisfies ";

@@ -37,6 +37,38 @@ String render(const Value* value)
 ///
 const size_t kArenaBlockSize = 16 * 1024;
 
+/// A requirement reducer for a test whose substitutions give no witness parameter a
+/// conformance, so that none of them asks the reducer anything.
+///
+class ReducerThatNothingAsks final : public RequirementReducer
+{
+public:
+    const Value* getRequirementThroughConformance(const Value*, const DeclBinding*) override
+    {
+        SLANG_UNEXPECTED("a substitution that gives a witness parameter a conformance");
+    }
+};
+
+/// A requirement reducer that gives `valueToGive` for every requirement, and notes
+/// the conformance and the requirement of the latest request.
+///
+class ReducerThatGivesOneValue final : public RequirementReducer
+{
+public:
+    const Value* valueToGive = nullptr;
+    const Value* latestConformance = nullptr;
+    const DeclBinding* latestRequirement = nullptr;
+
+    const Value* getRequirementThroughConformance(
+        const Value* conformance,
+        const DeclBinding* requirement) override
+    {
+        latestConformance = conformance;
+        latestRequirement = requirement;
+        return valueToGive;
+    }
+};
+
 } // namespace
 
 // The test `valueTableGivesUniversesAndKinds` checks the values that every table holds
@@ -261,6 +293,7 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     const Value* paramU = values.getDirectDeclRef(getBinding->content->parameterScope->bindings[0]);
     const Value* paramB =
         values.getDirectDeclRef(funcBinding->content->parameterScope->bindings[1]);
+    ReducerThatNothingAsks reducer;
 
     // A reference to a generic struct at its generic arguments is a type, and
     // `getContentOfPath` gives the content of the struct for it. For the reference to
@@ -299,12 +332,12 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     // parameter, wherever on the path the argument stands, and stays as it is when the
     // path gives the parameter none.
     //
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, boxOfS) == refToS);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, getAtBox) == refToS);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, getAtBox) == boxOfS);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramB, funcAtArguments) == boxOfS);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, boxOfS) == paramU);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, refToS) == paramT);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, boxOfS, reducer) == refToS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, getAtBox, reducer) == refToS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, getAtBox, reducer) == boxOfS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramB, funcAtArguments, reducer) == boxOfS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, boxOfS, reducer) == paramU);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, refToS, reducer) == paramT);
 
     // The substitution reaches the references at any depth of a type.
     //
@@ -320,7 +353,7 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
         paramT);
     SLANG_CHECK_VALUE(funcType, "(T, inout Box<U>) throws T -> (T, U)");
     SLANG_CHECK_VALUE(
-        values.substituteArgumentsOfPath(funcType, getAtBox),
+        values.substituteArgumentsOfPath(funcType, getAtBox, reducer),
         "(S, inout Box<Box<S>>) throws S -> (S, Box<S>)");
 
     // A member that is reached through a generic at its own parameters becomes the
@@ -330,7 +363,7 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     const Value* fieldOfBoxOfT = values.getStaticMemberRef(boxOfT, fieldBinding);
     SLANG_CHECK_VALUE(fieldOfBoxOfT, "Box<T>.x");
     SLANG_CHECK(
-        values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfS) ==
+        values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfS, reducer) ==
         values.getStaticMemberRef(boxOfS, fieldBinding));
 }
 
@@ -364,6 +397,7 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     const Value* paramT = values.getDirectDeclRef(boxBinding->content->parameterScope->bindings[0]);
     const Value* boxOfS = values.getSpecializedValue(boxRef, makeConstArrayView(&refToS, 1));
     const Value* boxOfT = values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1));
+    ReducerThatNothingAsks reducer;
 
     // A conformance proposition has the level 1, `KindOfPropositions` classifies it,
     // and it is rendered as the type, a colon, and the interface.
@@ -387,13 +421,18 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     const Value* jOfT = values.getSpecializedValue(refToJ, makeConstArrayView(&paramT, 1));
     const Value* boxConformsToJ = values.getConformanceProposition(jOfT, boxOfT);
     SLANG_CHECK_VALUE(boxConformsToJ, "Box<T> : J<T>");
-    SLANG_CHECK_VALUE(values.substituteArgumentsOfPath(boxConformsToJ, boxOfS), "Box<S> : J<S>");
+    SLANG_CHECK_VALUE(
+        values.substituteArgumentsOfPath(boxConformsToJ, boxOfS, reducer),
+        "Box<S> : J<S>");
 
-    // The substitution of the arguments of a proposition puts the conforming type of
-    // the proposition in the place of the conforming type of its interface, and the
-    // generic arguments of the interface in the place of its generic parameters. The
-    // generic parameter `T` of `Box` in the conforming type `Box<T>` stays as it is,
-    // although the generic parameter of `J` has the same name.
+    // The substitution of the arguments of a witness puts the conforming type of the
+    // proposition of the witness in the place of the conforming type of its
+    // interface, and the generic arguments of the interface in the place of its
+    // generic parameters. The generic parameter `T` of `Box` in the conforming type
+    // `Box<T>` stays as it is, although the generic parameter of `J` has the same
+    // name. The values of these checks mention no self witness, so the witness that a
+    // check passes takes the place of nothing, and the self witness of the interface
+    // serves as one.
     //
     const DeclBinding* bindingOfI = findBindingsWithName(*moduleScope, UnownedStringSlice("I"))[0];
     const DeclBinding* bindingOfJ = findBindingsWithName(*moduleScope, UnownedStringSlice("J"))[0];
@@ -403,6 +442,10 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
         values.getDirectDeclRef(getConformingTypeParamOfInterface(getLeafContent(bindingOfJ)));
     const Value* paramOfJ =
         values.getDirectDeclRef(bindingOfJ->content->parameterScope->bindings[0]);
+    const Value* selfWitnessOfI =
+        values.getDirectDeclRef(getSelfWitnessParamOfInterface(getLeafContent(bindingOfI)));
+    const Value* selfWitnessOfJ =
+        values.getDirectDeclRef(getSelfWitnessParamOfInterface(getLeafContent(bindingOfJ)));
     FuncTypeParamDesc params[2];
     params[0].type = conformingTypeOfJ;
     params[1].type = paramOfJ;
@@ -411,29 +454,45 @@ SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
     const Value* jOfS = values.getSpecializedValue(refToJ, makeConstArrayView(&refToS, 1));
     const Value* boxConformsToJOfS = values.getConformanceProposition(jOfS, boxOfT);
     SLANG_CHECK_VALUE(
-        values.substituteArgumentsOfProposition(funcType, boxConformsToJOfS),
+        values.substituteArgumentsOfWitness(funcType, selfWitnessOfJ, boxConformsToJOfS, reducer),
         "(Box<T>, S) -> S");
 
     // A proposition of an interface without generic parameters has the conforming
     // type as its one argument, and a reference to the conforming type of another
     // interface stays as it is.
     //
-    SLANG_CHECK(values.substituteArgumentsOfProposition(conformingTypeOfI, sConformsToI) == refToS);
-    SLANG_CHECK(
-        values.substituteArgumentsOfProposition(conformingTypeOfJ, sConformsToI) ==
-        conformingTypeOfJ);
+    const Value* conformingTypeOfIForS = values.substituteArgumentsOfWitness(
+        conformingTypeOfI,
+        selfWitnessOfI,
+        sConformsToI,
+        reducer);
+    SLANG_CHECK(conformingTypeOfIForS == refToS);
+    const Value* conformingTypeOfJForS = values.substituteArgumentsOfWitness(
+        conformingTypeOfJ,
+        selfWitnessOfI,
+        sConformsToI,
+        reducer);
+    SLANG_CHECK(conformingTypeOfJForS == conformingTypeOfJ);
+
+    // The self witness of a generic interface is no generic parameter of the
+    // interface, so the generic arguments of a path to the interface leave a
+    // reference to it as it is.
+    //
+    SLANG_CHECK(values.substituteArgumentsOfPath(selfWitnessOfJ, jOfS, reducer) == selfWitnessOfJ);
 }
 
 // The test `valueTableRefersToRequirementsThroughWitnesses` checks the reference to a
 // requirement of an interface through a witness: its parts, its level and its
 // rendering, and that the same parts give the same value. It also checks that the
 // rendering of a reference to a generic declaration at its generic arguments leaves
-// out the argument of a witness parameter.
+// out the argument of a witness parameter, and what a substitution makes of a
+// reference through a witness parameter that gets a witness.
 //
 SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
 {
-    ParsedModule parsed(
-        UnownedStringSlice::fromLiteral("interface I { func m(); func n(); } func f<T : I>() {}"));
+    ParsedModule parsed(UnownedStringSlice::fromLiteral(
+        "interface I { associatedtype A; func m(); func n(); } struct S : I {} "
+        "func f<T : I>() {}"));
     const SyntaxTree* tree = &parsed.getTree();
     const DeclBinding* moduleBinding = collectDeclarations(
         makeConstArrayView(&tree, 1),
@@ -449,17 +508,20 @@ SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
         findBindingsWithName(*requirements, UnownedStringSlice("m"))[0];
     const DeclBinding* requirementN =
         findBindingsWithName(*requirements, UnownedStringSlice("n"))[0];
+    const DeclBinding* requirementA =
+        findBindingsWithName(*requirements, UnownedStringSlice("A"))[0];
     const ConstArrayView<const DeclBinding*> parametersOfF =
         bindingOfF->content->parameterScope->bindings;
 
     // A reference to a witness parameter is an ordinary value, and so is the
     // reference to a function requirement through it. The reference is rendered as
-    // the witness, a dot, and the name of the requirement.
+    // the source text names the requirement: after the name of the type parameter
+    // that states the constraint of the witness parameter.
     //
     const Value* witness = values.getDirectDeclRef(parametersOfF[1]);
     SLANG_CHECK(witness->level == 0);
     const Value* mThroughWitness = values.getDynamicMemberRef(witness, requirementM);
-    SLANG_CHECK_VALUE(mThroughWitness, "<WitnessParam>.m");
+    SLANG_CHECK_VALUE(mThroughWitness, "T.m");
     SLANG_CHECK(mThroughWitness->level == 0);
     SLANG_CHECK(getBindingOfPath(mThroughWitness) == requirementM);
     SLANG_CHECK(getBaseOfPath(mThroughWitness) == witness);
@@ -477,4 +539,67 @@ SLANG_UNIT_TEST(valueTableRefersToRequirementsThroughWitnesses, NoRenderApi)
             values.getDirectDeclRef(bindingOfF),
             makeConstArrayView(argumentsOfF)),
         "f<T>");
+
+    // The reference to an associated type through a witness is a type. Through the
+    // self witness of the interface, it is rendered as the name of the associated
+    // type alone, as the declarations of the interface write it.
+    //
+    const Value* aThroughWitness = values.getDynamicMemberRef(witness, requirementA);
+    SLANG_CHECK_VALUE(aThroughWitness, "T.A");
+    SLANG_CHECK(aThroughWitness->level == 1);
+    const DeclContent* contentOfI = getLeafContent(bindingOfI);
+    const Value* selfWitness = values.getDirectDeclRef(getSelfWitnessParamOfInterface(contentOfI));
+    const Value* aThroughSelfWitness = values.getDynamicMemberRef(selfWitness, requirementA);
+    SLANG_CHECK_VALUE(aThroughSelfWitness, "A");
+
+    // The substitution of the arguments of a witness puts the witness in the place
+    // of the self witness of the interface. A reference through the self witness is
+    // then one through the witness, when the witness is a witness parameter.
+    //
+    ReducerThatGivesOneValue reducer;
+    const Value* typeParamOfF = values.getDirectDeclRef(parametersOfF[0]);
+    const Value* refToI = values.getDirectDeclRef(bindingOfI);
+    const Value* tConformsToI = values.getConformanceProposition(refToI, typeParamOfF);
+    const Value* aForWitness =
+        values.substituteArgumentsOfWitness(aThroughSelfWitness, witness, tConformsToI, reducer);
+    SLANG_CHECK(aForWitness == aThroughWitness);
+    SLANG_CHECK(reducer.latestRequirement == nullptr);
+
+    // When the witness is a conformance, the reference becomes what the reducer
+    // gives for the requirement through that conformance.
+    //
+    const DeclBinding* bindingOfS = findBindingsWithName(*moduleScope, UnownedStringSlice("S"))[0];
+    const Value* refToS = values.getDirectDeclRef(bindingOfS);
+    const DeclBinding* conformanceOfS = nullptr;
+    for (const DeclBinding* member : bindingOfS->content->memberScope->bindings)
+    {
+        if (member->content->contentClass == DeclContentClass::Conformance)
+            conformanceOfS = member;
+    }
+    SLANG_CHECK_ABORT(conformanceOfS != nullptr);
+    const Value* conformance = values.getStaticMemberRef(refToS, conformanceOfS);
+    const Value* sConformsToI = values.getConformanceProposition(refToI, refToS);
+    reducer.valueToGive = values.getUnitType();
+    const Value* aForConformance = values.substituteArgumentsOfWitness(
+        aThroughSelfWitness,
+        conformance,
+        sConformsToI,
+        reducer);
+    SLANG_CHECK(aForConformance == values.getUnitType());
+    SLANG_CHECK(reducer.latestConformance == conformance);
+    SLANG_CHECK(reducer.latestRequirement == requirementA);
+
+    // The substitution of the generic arguments of a path does the same for a
+    // reference through a witness parameter whose argument is a conformance.
+    //
+    const Value* argumentsOfFAtS[] = {refToS, conformance};
+    const Value* fAtS = values.getSpecializedValue(
+        values.getDirectDeclRef(bindingOfF),
+        makeConstArrayView(argumentsOfFAtS));
+    reducer.latestConformance = nullptr;
+    reducer.latestRequirement = nullptr;
+    SLANG_CHECK(
+        values.substituteArgumentsOfPath(aThroughWitness, fAtS, reducer) == values.getUnitType());
+    SLANG_CHECK(reducer.latestConformance == conformance);
+    SLANG_CHECK(reducer.latestRequirement == requirementA);
 }

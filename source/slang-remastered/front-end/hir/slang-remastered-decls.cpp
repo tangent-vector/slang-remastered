@@ -188,16 +188,26 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
 
 const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent)
 {
-    // The parameter scope of the content of an interface holds one binding, which is
-    // the conforming type. The generic parameters of a generic interface are in the
-    // parameter scope of the generic content around it.
+    // The parameter scope of the content of an interface holds two bindings: the
+    // conforming type, and then the self witness. The generic parameters of a generic
+    // interface are in the parameter scope of the generic content around it.
     //
     SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
     const ConstArrayView<const DeclBinding*> parameters =
         interfaceContent->parameterScope->bindings;
-    SLANG_ASSERT(parameters.getCount() == 1);
+    SLANG_ASSERT(parameters.getCount() == 2);
     SLANG_ASSERT(parameters[0]->content->contentClass == DeclContentClass::ConformingTypeParam);
     return parameters[0];
+}
+
+const DeclBinding* getSelfWitnessParamOfInterface(const DeclContent* interfaceContent)
+{
+    SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
+    const ConstArrayView<const DeclBinding*> parameters =
+        interfaceContent->parameterScope->bindings;
+    SLANG_ASSERT(parameters.getCount() == 2);
+    SLANG_ASSERT(parameters[1]->content->contentClass == DeclContentClass::WitnessParam);
+    return parameters[1];
 }
 
 ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent* genericContent)
@@ -224,6 +234,7 @@ const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
     // the node of the type parameter that states it holds that clause.
     //
     SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
+    SLANG_ASSERT(witnessParam->scope->owner->contentClass == DeclContentClass::Generic);
     for (const DeclBinding* parameter : witnessParam->scope->bindings)
     {
         auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);

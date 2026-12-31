@@ -810,17 +810,25 @@ public:
     /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
     ///
     AnalysisResult computeSatisfaction(AnalysisRun& run);
+    const Value* findTypeThatSatisfiesAssociatedType(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const DeclBinding* requirement,
+        const Value* proposition);
     const Value* getRequiredTypeOfRequirement(
         const CheckContext& context,
+        const DeclBinding* conformance,
         const DeclBinding* requirement,
         const Value* proposition);
     bool doesMemberSatisfyRequirement(
         const CheckContext& context,
         const DeclBinding* member,
+        const DeclBinding* conformance,
         const DeclBinding* requirement,
         const Value* proposition);
     const DeclBinding* findMemberThatSatisfiesRequirement(
         const CheckContext& context,
+        const DeclBinding* conformance,
         const DeclBinding* requirement,
         const Value* proposition);
     bool doesEarlierRequirementOfNameLackMember(
@@ -830,6 +838,7 @@ public:
     bool doesMemberSatisfyAnyRequirement(
         const CheckContext& context,
         const DeclBinding* member,
+        const DeclBinding* conformance,
         ConstArrayView<const DeclBinding*> requirements,
         const Value* proposition);
     void reportRequirementWithoutMember(
@@ -839,8 +848,10 @@ public:
         const Value* proposition);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
-    /// proves: that the type parameter that states the constraint conforms to the
-    /// interface that the constraint names.
+    /// proves. For the witness parameter of a constraint, the proposition is that the
+    /// type parameter that states the constraint conforms to the interface that the
+    /// constraint names. For the self witness of an interface, it is that the
+    /// conforming type of the interface conforms to the interface.
     ///
     /// The scope of `context` must be the scope from which the names of the constraint
     /// are looked up, which is the parameter scope that holds `binding`.
@@ -848,7 +859,8 @@ public:
     /// Returns the error value, after a report, when the constraint names no
     /// interface, or names an interface that states bases, which the checker does not
     /// read yet. Returns the error value without a report when a diagnostic has
-    /// already reported the term of the constraint.
+    /// already reported the term of the constraint. The proposition of a self witness
+    /// is never the error value.
     ///
     const Value* getPropositionOfWitnessParam(
         const CheckContext& context,
@@ -880,6 +892,41 @@ public:
     /// base of the conformance, has an error that a diagnostic has reported.
     ///
     const Value* getPropositionOfWitness(const CheckContext& context, const Value* witness);
+
+    /// Get `value` at the generic arguments of the path `path`, as
+    /// `ValueTable::substituteArgumentsOfPath` gives it. A reference to a requirement
+    /// through a witness parameter that gets a conformance as its argument becomes
+    /// what `getRequirementThroughConformance` gives for the requirement.
+    ///
+    const Value* substituteArgumentsOfPath(
+        const CheckContext& context,
+        const Value* value,
+        const Value* path);
+
+    /// Get what `value`, which is stated in terms of the parameters of an interface,
+    /// is for `witness`, a witness of the conformance proposition `proposition`, as
+    /// `ValueTable::substituteArgumentsOfWitness` gives it. A reference to a
+    /// requirement through a witness that is a conformance becomes what
+    /// `getRequirementThroughConformance` gives for the requirement.
+    ///
+    const Value* substituteArgumentsOfWitness(
+        const CheckContext& context,
+        const Value* value,
+        const Value* witness,
+        const Value* proposition);
+
+    /// Get what the requirement of `requirement` is through `conformance`, a path to
+    /// a conformance to the interface of the requirement: the fact of `Satisfaction`
+    /// about the conformance and the requirement, at the generic arguments of the
+    /// path.
+    ///
+    /// Returns the error value when the fact is the error value, which a diagnostic
+    /// has reported.
+    ///
+    const Value* getRequirementThroughConformance(
+        const CheckContext& context,
+        const Value* conformance,
+        const DeclBinding* requirement);
 
     /// Find a witness of `proposition`, a conformance proposition whose operands have
     /// no error.
@@ -938,9 +985,17 @@ public:
     ///
     void reportMemberOfInterfaceWithoutWitness(const CheckContext& context, SourceRange range);
 
+    /// Report, at `range`, a term that names, through a witness, a requirement that
+    /// the checker does not judge, as `T.make` does for a generic function `make` of
+    /// the interface that `T` conforms to.
+    ///
+    void reportRequirementThatCheckerDoesNotJudge(const CheckContext& context, SourceRange range);
+
     /// Report, at `range`, a name inside an interface that finds a requirement of the
-    /// interface. What the name denotes depends on the type that conforms to the
-    /// interface, and the code of an interface has no witness for that type yet.
+    /// interface and that the checker gives no value. What the name denotes depends on
+    /// the type that conforms to the interface, and the checker reaches a requirement
+    /// through the self witness of the interface only for a name in a static term
+    /// that finds one requirement that it judges.
     ///
     void reportRequirementNamedInsideInterface(const CheckContext& context, SourceRange range);
 
@@ -1530,6 +1585,32 @@ private:
     /// The binding of the module that the checker checks.
     ///
     const DeclBinding* m_moduleBinding = nullptr;
+};
+
+/// The requirement reducer of a checker, which reads what a requirement is through a
+/// conformance from the facts of the analysis `Satisfaction`.
+///
+class RequirementReducerOfChecker final : public RequirementReducer
+{
+public:
+    /// Create a reducer that asks `checker` for facts on behalf of the run of
+    /// `context`. Both must outlive the reducer.
+    ///
+    RequirementReducerOfChecker(Checker& checker, const CheckContext& context)
+        : m_checker(checker), m_context(context)
+    {
+    }
+
+    const Value* getRequirementThroughConformance(
+        const Value* conformance,
+        const DeclBinding* requirement) override
+    {
+        return m_checker.getRequirementThroughConformance(m_context, conformance, requirement);
+    }
+
+private:
+    Checker& m_checker;
+    const CheckContext& m_context;
 };
 
 /// Get the passing mode of the parameter of `binding`, which must be the binding of a

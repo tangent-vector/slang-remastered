@@ -961,20 +961,27 @@ private:
             return getGenericEnvironmentAtReference(genericEnvironment, calleeReference);
 
         // A requirement of an interface can name the generic parameters of the
-        // interface and its conforming type. A call that reaches the requirement
-        // through a witness gives them the arguments that the proposition of the
-        // witness states: the generic arguments of its interface, and its conforming
-        // type. The witness is a witness parameter, whose proposition is stated in
-        // terms of the generic parameters that the code around the call can name.
+        // interface, its conforming type, and its self witness. A call that reaches
+        // the requirement through a witness gives the first two the arguments that
+        // the proposition of the witness states: the generic arguments of its
+        // interface, and its conforming type. The witness itself is the argument of
+        // the self witness. The witness is a witness parameter, whose proposition is
+        // stated in terms of the generic parameters that the code around the call can
+        // name.
         //
-        const DeclBinding* witnessParam = getBindingOfPath(getBaseOfPath(calleeReference));
+        const Value* witness = getBaseOfPath(calleeReference);
+        const DeclBinding* witnessParam = getBindingOfPath(witness);
         SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
         const Value* proposition = getFact(Analysis::Signature, witnessParam).value;
         const Value* interface = getInterfaceOfConformanceProposition(proposition);
+        const DeclContent* interfaceContent = getContentOfPath(interface);
         GenericEnvironment result = getGenericEnvironmentAtReference(genericEnvironment, interface);
         result.add(
-            getConformingTypeParamOfInterface(getContentOfPath(interface)),
+            getConformingTypeParamOfInterface(interfaceContent),
             lowerType(genericEnvironment, getConformingTypeOfConformanceProposition(proposition)));
+        result.add(
+            getSelfWitnessParamOfInterface(interfaceContent),
+            lowerWitness(genericEnvironment, witness));
         return result;
     }
 
@@ -1120,17 +1127,17 @@ private:
             reportNotSupported("the bases of an interface", getRangeToReport(binding));
 
         // A requirement has a key, which names it wherever code reaches it through a
-        // witness, and an entry of the interface type, which gives the key the type
-        // of the requirement. We lower each requirement that the checker judges,
-        // which is a function without generic parameters, and report each other
-        // requirement.
+        // witness, and an entry of the interface type, which says what a witness
+        // table holds for the key. We lower each requirement that the checker judges,
+        // which is a function without generic parameters or an associated type
+        // without a constraint, and report each other requirement.
         //
         const DeclContent* content = getLeafContent(binding);
-        List<const DeclBinding*> functions;
+        List<const DeclBinding*> judgedRequirements;
         for (const DeclBinding* requirement : getRequirementsOfInterface(content))
         {
             if (doesCheckerJudgeRequirement(requirement))
-                functions.add(requirement);
+                judgedRequirements.add(requirement);
             else
                 reportUnsupportedDeclaration(requirement);
         }
@@ -1142,22 +1149,46 @@ private:
         //
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
         Slang::IRInterfaceType* interfaceType =
-            m_builder.createInterfaceType(Slang::UInt(functions.getCount()), nullptr);
+            m_builder.createInterfaceType(Slang::UInt(judgedRequirements.getCount()), nullptr);
         addNameHint(interfaceType, binding);
         m_instsOfDeclarations.add(binding, interfaceType);
 
         // The type of a requirement is stated in terms of the conforming type of the
         // interface, which is the type `this_type` of the interface type in the IR.
+        // It names an associated type of the interface through the self witness of
+        // the interface, for which the IR has a stand-in witness: the
+        // `thisTypeWitness` of the interface type.
         //
         GenericEnvironment environment;
         environment.add(
             getConformingTypeParamOfInterface(content),
             m_builder.getThisType(interfaceType));
-        for (Index i = 0; i < functions.getCount(); i++)
+        environment.add(
+            getSelfWitnessParamOfInterface(content),
+            m_builder.createThisTypeWitness(interfaceType));
+        for (Index i = 0; i < judgedRequirements.getCount(); i++)
         {
-            const DeclBinding* requirement = functions[i];
-            const Value* funcType = getFact(Analysis::Signature, requirement).value;
+            const DeclBinding* requirement = judgedRequirements[i];
             IRInst* key = getKeyOfRequirement(requirement);
+
+            // The entry of an associated type holds an `associated_type` instruction,
+            // whose operands are the interfaces that a type must conform to in order
+            // to satisfy the associated type. An associated type that the checker
+            // judges states no constraint, so the instruction has no operand.
+            //
+            if (requirement->content->contentClass == DeclContentClass::AssociatedType)
+            {
+                interfaceType->setOperand(
+                    Slang::UInt(i),
+                    m_builder.createInterfaceRequirementEntry(
+                        key,
+                        m_builder.getAssociatedType(Slang::UInt(0), nullptr)));
+                continue;
+            }
+
+            // The entry of a function holds the type of the function.
+            //
+            const Value* funcType = getFact(Analysis::Signature, requirement).value;
             interfaceType->setOperand(
                 Slang::UInt(i),
                 m_builder.createInterfaceRequirementEntry(key, lowerType(environment, funcType)));
@@ -1183,10 +1214,10 @@ private:
         return interfaceType;
     }
 
-    /// Get the key of the requirement of `binding`, a function of an interface: the
-    /// instruction that names the requirement in the interface type, in each witness
-    /// table of the interface, and wherever code reaches the requirement through a
-    /// witness.
+    /// Get the key of the requirement of `binding`, a function or an associated type
+    /// of an interface: the instruction that names the requirement in the interface
+    /// type, in each witness table of the interface, and wherever code reaches the
+    /// requirement through a witness.
     ///
     IRInst* getKeyOfRequirement(const DeclBinding* binding)
     {
@@ -1194,8 +1225,8 @@ private:
         // something first asks for it, and not with the interface type, for two
         // reasons. A witness table or a call can ask for the key while the interface
         // type is still getting its entries. A generic interface, which we report
-        // whole, gets no interface type at all, and the witness tables and the calls
-        // that name its requirements still need their keys.
+        // whole, gets no interface type at all, and the witness tables, the calls and
+        // the types that name its requirements still need their keys.
         //
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
@@ -1280,8 +1311,9 @@ private:
         }
 
         // The table has an entry for each requirement of the interface: the key of
-        // the requirement, and the function of the member that satisfies it, which
-        // the fact of `Satisfaction` names from inside the struct.
+        // the requirement, and what the struct provides for it, which the fact of
+        // `Satisfaction` states in terms of the generic parameters that the struct
+        // can name.
         //
         List<AnalysisKey> keysOfSatisfaction;
         appendKeysOfFacts(
@@ -1291,6 +1323,23 @@ private:
             keysOfSatisfaction);
         for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
         {
+            const DeclBinding* requirement = keyOfSatisfaction.requirement;
+            IRInst* keyOfRequirement = getKeyOfRequirement(requirement);
+
+            // What satisfies an associated type is a type.
+            //
+            if (requirement->content->contentClass == DeclContentClass::AssociatedType)
+            {
+                generics.builder.createWitnessTableEntry(
+                    witnessTable,
+                    keyOfRequirement,
+                    lowerType(environment, getFact(keyOfSatisfaction).value));
+                continue;
+            }
+
+            // What satisfies a function is a function of the struct, which the fact
+            // names from inside the struct.
+            //
             const Value* referenceToMember = getFact(keyOfSatisfaction).value;
             const DeclBinding* member = getBindingOfPath(referenceToMember);
             const Value* typeOfMember = getFact(Analysis::Signature, member).value;
@@ -1299,10 +1348,7 @@ private:
                 referenceToMember,
                 getInstOfCallable(member),
                 lowerType(environment, typeOfMember));
-            generics.builder.createWitnessTableEntry(
-                witnessTable,
-                getKeyOfRequirement(keyOfSatisfaction.requirement),
-                func);
+            generics.builder.createWitnessTableEntry(witnessTable, keyOfRequirement, func);
         }
         endGenerics(generics, witnessTable, proposition);
         return instOfConformance;
@@ -1564,6 +1610,16 @@ private:
         case ValueClass::StaticMemberRef:
         case ValueClass::SpecializedValue:
             return lowerTypeOfPath(genericEnvironment, type);
+
+        // A requirement through a witness is an associated type here, because the
+        // value is a type. The type is what the witness table of the witness holds
+        // for the key of the associated type.
+        //
+        case ValueClass::DynamicMemberRef:
+            return static_cast<IRType*>(m_builder.emitLookupInterfaceMethodInst(
+                m_builder.getTypeKind(),
+                lowerWitness(genericEnvironment, getBaseOfPath(type)),
+                getKeyOfRequirement(getBindingOfPath(type))));
 
         // A conformance proposition is the classifier of a witness. A witness is a
         // witness table of the interface of the proposition in the IR, whatever the
@@ -2936,7 +2992,8 @@ private:
     /// The builder that adds what belongs to the module, and not to the generics of
     /// one declaration: the key and the entry of a field, an interface type with the
     /// keys and the entries of its requirements, a global variable, a constant, and
-    /// each type and each `specialize` instruction.
+    /// each type and each `specialize` instruction. A type includes the `lookupWitness`
+    /// instruction that stands for an associated type through a witness.
     ///
     /// A type or a `specialize` instruction can have an IR parameter of a generic among
     /// its operands, and then has to stand in the block of that generic. It does,

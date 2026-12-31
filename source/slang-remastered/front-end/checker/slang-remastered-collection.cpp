@@ -105,7 +105,7 @@ private:
     const Scope* collectMembersOfStruct(
         const DeclContent* owner,
         const CSTStructDeclaration* declaration);
-    const Scope* collectConformingTypeParam(
+    const Scope* collectImplicitParamsOfInterface(
         const DeclContent* owner,
         const CSTInterfaceDeclaration* declaration);
     const Scope* collectMembersOfEnum(
@@ -576,7 +576,7 @@ void DeclarationCollector::collectDeclarationInto(
                 node->name,
                 DeclContentClass::Interface,
                 node->genericParameters);
-            content->parameterScope = collectConformingTypeParam(content, node);
+            content->parameterScope = collectImplicitParamsOfInterface(content, node);
             content->memberScope = collectMembers(content, node->body);
             return;
         }
@@ -779,9 +779,10 @@ const Scope* DeclarationCollector::collectMembersOfStruct(
 }
 
 /// Create the parameter scope of `owner`, the leaf content of the interface declaration
-/// `declaration`, with the binding of the conforming type of the interface.
+/// `declaration`, with the bindings of the conforming type and of the self witness of
+/// the interface.
 ///
-const Scope* DeclarationCollector::collectConformingTypeParam(
+const Scope* DeclarationCollector::collectImplicitParamsOfInterface(
     const DeclContent* owner,
     const CSTInterfaceDeclaration* declaration)
 {
@@ -794,6 +795,14 @@ const Scope* DeclarationCollector::collectConformingTypeParam(
     //
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
     addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::ConformingTypeParam);
+
+    // What a declaration of the interface names by the name of a requirement depends
+    // on the conforming type, so the name stands for the requirement through a
+    // witness that the conforming type conforms to the interface. That witness is a
+    // second parameter that the source text does not write, the self witness, and
+    // its binding gets the body of the interface as its node as well.
+    //
+    addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::WitnessParam);
     return finishScope(scope);
 }
 

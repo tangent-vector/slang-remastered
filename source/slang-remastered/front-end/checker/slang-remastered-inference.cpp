@@ -55,6 +55,12 @@
 // once each declared parameter has a type, and a function whose constraint does not
 // hold for those types is not applicable.
 //
+// A declared type can name an associated type through such a witness parameter, as
+// `T.Element` does for `func first<T : IBox>(box: T, fallback: T.Element)`. Which type
+// that is depends on the witness, so it says nothing about a declared parameter, and
+// the match lets it agree with any type. The code that resolves the call tests the
+// argument against the type that the associated type is at the witness that it finds.
+//
 
 namespace SlangRemastered
 {
@@ -69,6 +75,11 @@ struct Inference
     /// The table that holds the values of the compile.
     ///
     ValueTable& values;
+
+    /// The reducer that says what a requirement is through a conformance, for the
+    /// substitutions of the inference.
+    ///
+    RequirementReducer& reducer;
 
     /// The reference to the generic function, which states no generic arguments for
     /// the function itself.
@@ -144,6 +155,26 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
     if (isWitnessParameterOfFunction(inference, declaredType))
         return true;
 
+    // A requirement through a witness is an associated type here, because the two
+    // values are types. Through a witness parameter of the function, it is whatever
+    // type satisfies the associated type for the witness that the caller of
+    // `inferGenericArguments` finds, so we let it agree with any type, as we do for
+    // the witness parameter itself. Through any other witness parameter, which
+    // belongs to a declaration around the function, it is a type that the reference
+    // to the function settles, so we compare what the declared type is at the
+    // generic arguments of that reference.
+    //
+    if (declaredType->valueClass == ValueClass::DynamicMemberRef)
+    {
+        if (isWitnessParameterOfFunction(inference, getBaseOfPath(declaredType)))
+            return true;
+        const Value* typeOfParameter = inference.values.substituteArgumentsOfPath(
+            declaredType,
+            inference.referenceToFunction,
+            inference.reducer);
+        return typeOfParameter == type;
+    }
+
     // Any other declared type without operands mentions no generic parameter of the
     // function. It can be a generic parameter of a declaration around the function,
     // whose argument the reference to the function states, so we compare what the
@@ -152,8 +183,10 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
     const Index operandCount = declaredType->operands.getCount();
     if (operandCount == 0)
     {
-        const Value* typeOfParameter =
-            inference.values.substituteArgumentsOfPath(declaredType, inference.referenceToFunction);
+        const Value* typeOfParameter = inference.values.substituteArgumentsOfPath(
+            declaredType,
+            inference.referenceToFunction,
+            inference.reducer);
         return typeOfParameter == type;
     }
 
@@ -236,7 +269,12 @@ OutcomeOfInference Checker::inferGenericArguments(
     const Index argumentCount = arguments.getCount();
     SLANG_ASSERT(params.getCount() >= argumentCount);
 
-    Inference inference{m_values, candidate, getDeclaredParamsOfGeneric(function->content)};
+    RequirementReducerOfChecker reducer(*this, context);
+    Inference inference{
+        m_values,
+        reducer,
+        candidate,
+        getDeclaredParamsOfGeneric(function->content)};
     const Index declaredParameterCount = inference.declaredParameters.getCount();
     for (Index i = 0; i < declaredParameterCount; i++)
         inference.inferredTypes.add(nullptr);

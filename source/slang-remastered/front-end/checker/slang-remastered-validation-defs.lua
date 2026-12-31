@@ -158,13 +158,17 @@ local placements = {
     --
     -- Bindings That the Source Text Does Not Declare
     --
-    -- The collection creates the conforming type of an interface and each conformance
-    -- of a struct in one place only, so no program can break these two rules. They are
-    -- here because the validation judges every binding and denies by default: without
-    -- a rule, it would report each interface and each base of a struct.
+    -- The collection creates the conforming type and the self witness of an
+    -- interface, and each conformance of a struct, in one place only, so no program
+    -- can break these three rules. They are here because the validation judges every
+    -- binding and denies by default: without a rule, it would report each interface
+    -- and each base of a struct.
     --
 
     { class = "ConformingTypeParam",
+        in_("Interface") {},
+    },
+    { class = "WitnessParam",
         in_("Interface") {},
     },
     { class = "Conformance",

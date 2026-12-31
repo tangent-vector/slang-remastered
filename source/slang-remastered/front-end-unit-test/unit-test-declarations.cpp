@@ -352,13 +352,13 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         "struct S : I, J<Int> { let x: Int; }",
         "(Struct name:S members:[(Conformance) (Conformance) (Field name:x)])");
 
-    // The parameter scope of an interface holds its conforming type, which has no
-    // name, and nothing else.
+    // The parameter scope of an interface holds its conforming type and then its
+    // self witness, neither of which has a name, and nothing else.
     //
     SLANG_CHECK_RENDERING(
         renderMembers,
         "interface I { associatedtype A; func f(); init(); }",
-        "(Interface name:I parameters:[(ConformingTypeParam)] "
+        "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam)] "
         "members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
     SLANG_CHECK_RENDERING(
         renderMembers,
