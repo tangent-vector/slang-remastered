@@ -4711,10 +4711,10 @@ err(
 )
 
 --
--- 3141x - Rules for declarations that only the remastered front end reports
+-- 3141x - Diagnostics of rules for declarations that only the remastered front end reports
 --
--- The legacy front end has no diagnostic for these conditions, which are rules of the
--- new language alone.
+-- The legacy front end has no diagnostic for most of these conditions, which are rules
+-- of the new language alone.
 --
 
 err(
@@ -4810,10 +4810,11 @@ err(
 )
 
 --
--- 3143x - Checking that only the remastered front end reports
+-- 3143x - Diagnostics of checking that only the remastered front end reports
 --
--- The remastered front end computes each fact about a declaration on request, and
--- checks parts of the language in steps, so it has conditions of its own to report.
+-- The remastered front end computes each fact about a declaration on request, and it
+-- does not check every construct of the language yet, so it has conditions of its own
+-- to report.
 --
 err(
     "cyclic-dependency",

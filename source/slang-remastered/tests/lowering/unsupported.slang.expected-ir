@@ -1,6 +1,16 @@
+let  %1	: Ptr(Int)	= Poison
 [nameHint("supported")]
 func %supported	: Func(Int)
 {
-block %1:
+block %2:
 	return_val(1 : Int)
+}
+[nameHint("bump")]
+func %bump	: Func(Void)
+{
+block %3:
+	let  %4	: Int	= load(%1)
+	let  %5	: Int	= add(%4, 1 : Int)
+	store(%1, %5)
+	return_val(void_constant)
 }

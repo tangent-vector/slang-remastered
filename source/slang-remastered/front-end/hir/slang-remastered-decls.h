@@ -12,7 +12,9 @@
 ///
 /// Scopes, bindings and contents are plain values in a memory arena. The collection of
 /// declarations, which `../checker/slang-remastered-collection.h` declares, creates
-/// them, and nothing changes one afterward.
+/// those of the declarations of a module, and the checker creates those of each local
+/// variable when it checks the body that declares the variable. Nothing changes one
+/// afterward.
 ///
 
 #include "slang-remastered/front-end/cst/slang-remastered-syntax-tree.h"
@@ -46,7 +48,7 @@ enum class DeclContentClass : uint8_t
 // clang-format on
 
 // clang-format off
-/// An analysis: one kind of fact that checking computes about a declaration.
+/// An analysis: a computation of one kind of fact about a declaration.
 ///
 /// The enumerators other than `Count` are the analyses, in the order of the schema.
 ///
@@ -86,10 +88,9 @@ struct DeclContentClassInfo
     ///
     const char* description;
 
-    /// A noun phrase with an article that names a declaration of the class as the place
-    /// in which another declaration stands, such as `an 'enum' declaration`. It is null
-    /// for a class whose member scope does not hold the declarations of a declaration
-    /// body or of a module.
+    /// A noun phrase with an article that names a declaration of the class as what holds
+    /// another declaration, such as `an 'enum' declaration`. It is null for a class
+    /// without named members.
     ///
     const char* descriptionAsContainer;
 
@@ -108,6 +109,12 @@ struct DeclContentClassInfo
     /// Does a content of the class hold a member scope?
     ///
     bool hasMemberScope;
+
+    /// Does the member scope of a content of the class hold the declarations of a
+    /// declaration body or of a module, which a name can refer to? The member scope of
+    /// a property or of a subscript holds accessors, which no name refers to.
+    ///
+    bool hasNamedMembers;
 
     /// Can several declarations of the class share a name in one scope, as functions
     /// can?
@@ -166,7 +173,8 @@ struct RateInfo
     ///
     DeclContentClass classOfParam;
 
-    /// Can a parameter of an entry point have the rate?
+    /// Can a parameter of an entry point have the rate? It is `false` in the record of
+    /// the declarations without a rate modifier, which is about no rate.
     ///
     bool isRateOfEntryPointParameter;
 };
@@ -196,6 +204,9 @@ struct Scope
     const Scope* parent = nullptr;
 
     /// The content that holds this scope as its parameter scope or as its member scope.
+    ///
+    /// No content holds the scope of a local variable, and the owner of such a scope is
+    /// the leaf content of the callable whose body declares the variable.
     ///
     const DeclContent* owner = nullptr;
 
@@ -277,8 +288,8 @@ struct DeclContent
     const DeclContent* innerContent = nullptr;
 
     /// The parameter scope of the content, which holds the generic parameters of a
-    /// generic content and the parameters of a callable. It is null when the class of
-    /// the content has no parameter scope.
+    /// generic content and the parameters of a callable or of a subscript. It is null
+    /// when the class of the content has no parameter scope.
     ///
     const Scope* parameterScope = nullptr;
 

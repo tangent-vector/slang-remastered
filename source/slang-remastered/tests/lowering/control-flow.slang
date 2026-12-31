@@ -1,7 +1,9 @@
 #language slang remastered
 module controlFlow;
 
-// A statement that branches or jumps ends its block and starts new ones.
+// A statement that branches or jumps ends its block and starts new ones. A statement
+// after a jump gets a block that nothing jumps to, and control that reaches the end of
+// a body returns.
 
 func choose(a : Bool) -> Int
 {

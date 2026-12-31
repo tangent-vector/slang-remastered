@@ -1,6 +1,13 @@
 // slang-remastered-compile-scope.cpp
 #include "slang-remastered/front-end/checker/slang-remastered-compile-scope.h"
 
+//
+// This file defines the lifetime of a compile scope: what it creates when it begins,
+// and what it frees when it ends. The arena frees what stands in it, and the compile
+// scope frees the records of the syntax of its modules itself, because each of them
+// is an object of the heap.
+//
+
 namespace SlangRemastered
 {
 

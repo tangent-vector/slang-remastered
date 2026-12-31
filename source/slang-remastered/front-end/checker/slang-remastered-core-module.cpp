@@ -48,8 +48,8 @@ public prefix func -(value: Float) -> Float;
 //
 // The comparison operators
 //
-// The lexer reads a `<` as a comparison operator only where whitespace stands on both
-// of its sides.
+// A `<` that no space follows is an angle bracket to the lexer, so we write a space
+// between the operator `<` and the `(` of its parameters.
 //
 
 public func ==(left: Int, right: Int) -> Bool;

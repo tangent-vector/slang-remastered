@@ -3,9 +3,9 @@
 
 ///
 /// This file declares the validation of the declarations of a module: the step of
-/// checking that reports each declaration that stands where the language does not
-/// allow it, and each modifier that a declaration may not carry. `checker.md` describes
-/// the step.
+/// checking that reports each declaration that breaks a rule of placement, of
+/// modifiers, or of the form of a declaration, and each name that a scope declares
+/// twice. `checker.md` describes the step.
 ///
 
 #include "slang-remastered/front-end/hir/slang-remastered-decls.h"
@@ -38,6 +38,11 @@ namespace SlangRemastered
 ///
 /// It judges the modifiers of the declarations of the head of a source unit as well,
 /// and it judges no attribute.
+///
+/// The function reports one thing about two kinds of declaration, and judges nothing
+/// else of them: a variable declaration without a category, and a declaration that
+/// stands where no declaration of its content class may stand. Only a rule for the
+/// class and the place of a declaration says which modifiers and parts it may have.
 ///
 /// `trees` must be the syntax trees of the source units of the module, and
 /// `moduleBinding` must be the binding that `collectDeclarations` returned for them.

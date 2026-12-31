@@ -4,7 +4,7 @@
 ///
 /// This file declares the concrete syntax tree of one source unit: the struct
 /// `SyntaxTree`, the skipped ranges that a tree holds, the functions that read the
-/// spelling and the range of a token or of a node of a tree, and the function that
+/// spelling of a token and the range of a token or of a node of a tree, and the function that
 /// finds the first token of a declaration after its modifiers. `cst.md` describes the
 /// tree, and defines the terms *skipped range* and *coverage*.
 ///
@@ -89,7 +89,7 @@ inline SourceRange getRangeOfNode(const SyntaxTree& tree, const CSTNode* node)
 }
 
 /// Get the index of the first token of `declaration` that is not a token of one of its
-/// modifiers, which is the keyword of a declaration that begins with one.
+/// modifiers, which is the keyword of the declaration when the declaration has one.
 ///
 inline TokenIndex getFirstTokenAfterModifiers(const CSTDeclaration* declaration)
 {

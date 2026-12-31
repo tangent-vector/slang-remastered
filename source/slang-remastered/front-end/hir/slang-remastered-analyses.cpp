@@ -1,6 +1,14 @@
 // slang-remastered-analyses.cpp
 #include "slang-remastered/front-end/hir/slang-remastered-analyses.h"
 
+//
+// This file holds two separate things. The first is `AnalysisTables`, a dictionary
+// from a key to the state of its entry. The second is the verifier behind
+// `verifyAnalyses`, which walks the declarations beneath a binding and tests, for each
+// analysis that the schema gives the class of a declaration, that the tables hold a
+// fact of the right form.
+//
+
 namespace SlangRemastered
 {
 
@@ -175,7 +183,8 @@ private:
         if (!verifyBodyNode(node, m_outProblem))
         {
             m_outProblem << ", in ";
-            return fail(key, "");
+            appendDescriptionOfFact(key);
+            return false;
         }
         return true;
     }
@@ -191,21 +200,33 @@ private:
         if (!isValueOfClass(funcType, ValueClass::FuncType))
             return fail(key, "is not a function type");
 
-        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
-        const ConstArrayView<const DeclBinding*> parameters = leafContent->parameterScope->bindings;
-        if (params.getCount() != parameters.getCount())
+        const ConstArrayView<const Value*> paramsOfFuncType = getParamsOfFuncType(funcType);
+        const ConstArrayView<const DeclBinding*> paramBindings =
+            leafContent->parameterScope->bindings;
+        if (paramsOfFuncType.getCount() != paramBindings.getCount())
             return fail(key, "has another number of parameters than the declaration");
 
-        for (Index i = 0; i < params.getCount(); i++)
+        for (Index i = 0; i < paramsOfFuncType.getCount(); i++)
         {
             AnalysisKey parameterKey;
             parameterKey.analysis = Analysis::Signature;
-            parameterKey.binding = parameters[i];
+            parameterKey.binding = paramBindings[i];
             const AnalysisResult* parameterResult = m_analyses.findResult(parameterKey);
-            if (!parameterResult || parameterResult->value != getTypeOfFuncTypeParam(params[i]))
+            const Value* typeOfParam = getTypeOfFuncTypeParam(paramsOfFuncType[i]);
+            if (!parameterResult || parameterResult->value != typeOfParam)
                 return fail(key, "has a parameter whose type is not the type of the parameter");
         }
         return true;
+    }
+
+    /// Append to the problem a phrase that names the fact that has the key `key`.
+    ///
+    void appendDescriptionOfFact(const AnalysisKey& key)
+    {
+        m_outProblem << "the fact of " << getNameOfAnalysis(key.analysis) << " about the "
+                     << getDeclContentClassInfo(getLeafContent(key.binding)->contentClass).name;
+        if (key.binding->name.getLength() != 0)
+            m_outProblem << " with the name `" << key.binding->name << "`";
     }
 
     /// Describe the problem `problem` with the fact that has the key `key`, and return
@@ -213,10 +234,7 @@ private:
     ///
     bool fail(const AnalysisKey& key, const char* problem)
     {
-        m_outProblem << "the fact of " << getNameOfAnalysis(key.analysis) << " about the "
-                     << getDeclContentClassInfo(getLeafContent(key.binding)->contentClass).name;
-        if (key.binding->name.getLength() != 0)
-            m_outProblem << " with the name `" << key.binding->name << "`";
+        appendDescriptionOfFact(key);
         m_outProblem << " " << problem;
         return false;
     }

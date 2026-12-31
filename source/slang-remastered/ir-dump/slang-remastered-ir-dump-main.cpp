@@ -26,25 +26,31 @@
 //   check reports no error, and validates the IR of each module that lowering reports
 //   no error for, with `validateIRModule`. Most `.slang` files of the repository are
 //   written in the legacy language and do not check without an error, so a run shows
-//   that lowering finishes on the modules that do, and leaves valid IR for them. The
+//   that lowering finishes on the modules that do, and leaves valid IR for those that
+//   it reports nothing about. The
 //   mode writes how many modules it lowered, so that a reader can tell how much a run
 //   has shown.
 //
 // A path of the last two modes names a file, or a directory, which stands for each
 // `.slang` file that it holds at any depth.
 //
+// A mode that takes paths *examines* a file when it does its work on the file: `-test-ir`
+// examines each file that is a test, and `-check-ir` examines each file whose module it
+// lowers.
+//
 // The tool exits with one of three codes:
 //
-// - 0 when the mode did its work, and a mode that takes paths found at least one file
-//   and no failure
+// - 0 when the mode did its work, and a mode that takes paths examined at least one
+//   file and found no failure
 // - 1 when a file or a path could not be read, or a mode that takes paths found a
-//   failure or no file at all
+//   failure or examined no file at all
 // - 2 when the arguments are not those of a mode
 //
 
 #include "core/slang-io.h"
 #include "slang-remastered/front-end/checker/slang-remastered-module.h"
 #include "slang-remastered/lowering/slang-remastered-lowering.h"
+#include "slang-remastered/tool-support/slang-remastered-tool-support.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-validate.h"
 #include "slang/slang-compiler-api.h"
@@ -52,21 +58,20 @@
 
 #include <stdio.h>
 
-// The tool names the types of the front end without a qualifier, and writes `Slang::`
-// before each name of the compiler, so that a reader can tell the two apart.
+// The tool names the types of the front end, and the names that the front end imports
+// from the rest of the compiler, without a qualifier. It writes `Slang::` before every
+// other name of the compiler, so that a reader can tell the two apart.
 //
 using namespace SlangRemastered;
 
 namespace
 {
 
-/// A source file that the tool has checked and, when it could, lowered, with everything
-/// that owns a part of the result.
+/// A source file that the tool has loaded, checked and, when it could, lowered, with
+/// everything that owns a part of the result.
 ///
-struct LoweredFile
+struct LoweredFile : LoadedSourceFile
 {
-    SourceManager sourceManager;
-    DiagnosticSink sink;
     CompileScope compileScope;
 
     /// The IR of the module of the file, or null when the check of the module reported
@@ -78,27 +83,15 @@ struct LoweredFile
     ///
     bool hasLoweringError = false;
 
-    /// Read the file at `path`, check it as a module of one source unit, and lower the
+    /// Load the file at `path`, check it as a module of one source unit, and lower the
     /// module when the check reports no error. `session` is the global session that
     /// the IR module belongs to.
     ///
     /// Returns a failure when the file cannot be read.
     ///
-    SlangResult readAndLower(const String& path, Slang::Session* session)
+    SlangResult loadAndLower(const String& path, Slang::Session* session)
     {
-        // We give the source manager the bytes of the file as they are, and it decodes
-        // a file that it judges to be in an encoding other than UTF-8.
-        //
-        List<unsigned char> bytes;
-        SLANG_RETURN_ON_FAIL(Slang::File::readAllBytes(path, bytes));
-        const String contents(
-            UnownedStringSlice((const char*)bytes.getBuffer(), size_t(bytes.getCount())));
-
-        sourceManager.initialize(nullptr, nullptr);
-        sink.init(&sourceManager, nullptr);
-        SourceFile* sourceFile =
-            sourceManager.createSourceFileWithString(Slang::PathInfo::makePath(path), contents);
-        SourceView* sourceView = sourceManager.createSourceView(sourceFile, nullptr, SourceLoc());
+        SLANG_RETURN_ON_FAIL(load(path));
 
         const SourceUnit sourceUnit = makePlainSourceUnit(sourceView);
         const CheckedModule module =
@@ -123,87 +116,29 @@ struct LoweredFile
     }
 };
 
-/// Collects the entries of one directory: the paths of the `.slang` files that the
-/// directory holds directly, and the paths of its subdirectories.
-///
-struct DirectoryVisitor : Slang::Path::Visitor
-{
-    /// The path of the directory, which the client sets before the visit.
-    ///
-    String directoryPath;
-
-    /// The paths of the `.slang` files of the directory.
-    ///
-    List<String> filePaths;
-
-    /// The paths of the subdirectories of the directory.
-    ///
-    List<String> subdirectoryPaths;
-
-    void accept(Slang::Path::Type type, const UnownedStringSlice& name) override
-    {
-        const String path = Slang::Path::combine(directoryPath, String(name));
-        if (type == Slang::Path::Type::Directory)
-            subdirectoryPaths.add(path);
-        else if (type == Slang::Path::Type::File && name.endsWith(".slang"))
-            filePaths.add(path);
-    }
-};
-
 /// What a mode that takes paths has counted so far.
 ///
 struct FileCounts
 {
-    /// The number of files that the mode looked at.
+    /// The number of source files that the paths of the run stand for.
     ///
     Index fileCount = 0;
 
-    /// The number of files that the mode did its work on: the modules that `-check-ir`
+    /// The number of files that the mode examined: the modules that `-check-ir`
     /// lowered, and the tests that `-test-ir` ran.
     ///
     Index examinedCount = 0;
 
-    /// The number of files that failed, and of paths that could not be examined.
+    /// The number of files that failed, and of paths whose source files could not be
+    /// found.
     ///
     Index failureCount = 0;
 };
 
 } // namespace
 
-/// Append to `outFilePaths` the paths of the files that `path` stands for.
-///
-/// A path that names a file stands for that file, whatever its extension. A path that
-/// names a directory stands for each `.slang` file that the directory holds at any
-/// depth. Returns `false` when `path` names nothing that the tool can examine.
-///
-static bool collectFilePaths(const String& path, List<String>& outFilePaths)
-{
-    SlangPathType pathType;
-    if (SLANG_FAILED(Slang::Path::getPathType(path, &pathType)))
-        return false;
-    if (pathType == SLANG_PATH_TYPE_FILE)
-    {
-        outFilePaths.add(path);
-        return true;
-    }
-
-    // The visitor collects the entries of one directory, so we visit each subdirectory
-    // in turn. A subdirectory that cannot be examined makes the whole path fail.
-    //
-    DirectoryVisitor visitor;
-    visitor.directoryPath = path;
-    Slang::Path::find(path, nullptr, &visitor);
-    outFilePaths.addRange(visitor.filePaths);
-    bool wasEverySubdirectoryExamined = true;
-    for (const String& subdirectoryPath : visitor.subdirectoryPaths)
-    {
-        if (!collectFilePaths(subdirectoryPath, outFilePaths))
-            wasEverySubdirectoryExamined = false;
-    }
-    return wasEverySubdirectoryExamined;
-}
-
-/// Get `text` with each line ending as a single line feed.
+/// Get `text` without its carriage returns, so that each line ends with a single line
+/// feed.
 ///
 /// A checkout can give a text file either kind of line ending, so a comparison of two
 /// texts has to ignore the difference.
@@ -219,40 +154,29 @@ static String getTextWithLineFeeds(const UnownedStringSlice& text)
     return builder.produceString();
 }
 
-/// Write the diagnostics that the sink of `file` holds to standard error.
-///
-static void writeDiagnostics(const LoweredFile& file)
-{
-    fwrite(
-        file.sink.outputBuffer.getBuffer(),
-        1,
-        size_t(file.sink.outputBuffer.getLength()),
-        stderr);
-}
-
 /// Run the mode `-ir` on the file at `path`. Returns the exit code of the tool.
 ///
 static int dumpIROfFile(const String& path, Slang::Session* session)
 {
     LoweredFile file;
-    if (SLANG_FAILED(file.readAndLower(path, session)))
+    if (SLANG_FAILED(file.loadAndLower(path, session)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
     }
 
+    // A file whose check reports an error has no IR, and the mode then writes only the
+    // diagnostics.
+    //
+    StringBuilder dump;
     if (file.irModule)
-    {
-        StringBuilder dump;
         file.appendIR(dump);
-        fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
-    }
-    writeDiagnostics(file);
+    writeDumpAndDiagnostics(dump, file.sink);
     return 0;
 }
 
-/// Run the test that the source file at `filePath` is, for the mode `-test-ir`, when
-/// the file has an expected file beside it, and count the outcome in `counts`.
+/// When the source file at `filePath` has an expected file beside it, compare its IR
+/// with that file, for the mode `-test-ir`, and count the outcome in `counts`.
 ///
 static void testIROfFile(const String& filePath, Slang::Session* session, FileCounts& counts)
 {
@@ -272,7 +196,7 @@ static void testIROfFile(const String& filePath, Slang::Session* session, FileCo
     }
 
     LoweredFile file;
-    if (SLANG_FAILED(file.readAndLower(filePath, session)))
+    if (SLANG_FAILED(file.loadAndLower(filePath, session)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         counts.failureCount++;
@@ -299,7 +223,7 @@ static void testIROfFile(const String& filePath, Slang::Session* session, FileCo
         filePath.getBuffer(),
         expectedText.getBuffer(),
         actualText.getBuffer());
-    writeDiagnostics(file);
+    writeDiagnostics(file.sink);
 }
 
 /// Lower the module of the file at `filePath` and validate its IR, for the mode
@@ -308,7 +232,7 @@ static void testIROfFile(const String& filePath, Slang::Session* session, FileCo
 static void checkIROfFile(const String& filePath, Slang::Session* session, FileCounts& counts)
 {
     LoweredFile file;
-    if (SLANG_FAILED(file.readAndLower(filePath, session)))
+    if (SLANG_FAILED(file.loadAndLower(filePath, session)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         counts.failureCount++;
@@ -316,7 +240,7 @@ static void checkIROfFile(const String& filePath, Slang::Session* session, FileC
     }
 
     // A module that does not check has no IR, and the IR of a module with a construct
-    // that lowering does not support is incomplete, so neither has IR to validate.
+    // that lowering does not support is incomplete, so the mode validates neither.
     //
     if (!file.irModule)
         return;
@@ -335,7 +259,7 @@ static void checkIROfFile(const String& filePath, Slang::Session* session, FileC
     catch (const Slang::AbortCompilationException&)
     {
         fprintf(stderr, "%s: the IR of the module is not valid\n", filePath.getBuffer());
-        writeDiagnostics(file);
+        writeDiagnostics(file.sink);
         counts.failureCount++;
     }
 }
@@ -350,18 +274,12 @@ static int examineFiles(
     void (*examineFile)(const String& filePath, Slang::Session* session, FileCounts& counts),
     const char* examinedNoun)
 {
-    // A path that cannot be examined is a failure, so that a run with a mistaken path
-    // does not pass for a run that examined what it was asked to examine.
+    // A path whose source files cannot be found is a failure, so that a run with a
+    // mistaken path does not pass for a run that examined what it was asked to examine.
     //
     FileCounts counts;
     List<String> filePaths;
-    for (const String& path : paths)
-    {
-        if (collectFilePaths(path, filePaths))
-            continue;
-        fprintf(stderr, "%s: cannot examine the path\n", path.getBuffer());
-        counts.failureCount++;
-    }
+    counts.failureCount = collectSourceFilePathsOfEach(paths, filePaths);
 
     for (const String& filePath : filePaths)
     {
@@ -369,14 +287,15 @@ static int examineFiles(
         examineFile(filePath, session, counts);
     }
 
-    // A run that examined nothing has shown nothing, so it does not pass either.
-    //
     printf(
         "%d files, %d %s, %d failures\n",
         int(counts.fileCount),
         int(counts.examinedCount),
         examinedNoun,
         int(counts.failureCount));
+
+    // A run that examined nothing has shown nothing, so it does not pass either.
+    //
     if (counts.failureCount != 0 || counts.examinedCount == 0)
         return 1;
     return 0;

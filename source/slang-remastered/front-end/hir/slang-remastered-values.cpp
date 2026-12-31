@@ -1,6 +1,8 @@
 // slang-remastered-values.cpp
 #include "slang-remastered/front-end/hir/slang-remastered-values.h"
 
+#include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
+
 #include <string.h>
 
 //
@@ -9,7 +11,7 @@
 // This file implements the values of the HIR, which `hir.md` describes. It has four
 // parts:
 //
-// - The table of the node classes, which a text template generates from the schema
+// - The table of the value classes, which a text template generates from the schema
 //   `slang-remastered-value-defs.lua`
 // - The functions that read the parts of a value
 // - The `ValueTable`, which makes values unique
@@ -50,13 +52,13 @@ const ValueClassInfo kValueClassInfos[] = {
 %         level = tostring(class.level)
 %     end
     {
-        "$(class.name)",
-        $(class.isAbstract and "true" or "false"),
-        $(class.containedClassCount),
-        ValueClassifierSource::$(getEnumeratorName(class.classifier or "none")),
-        ValuePayloadKind::$(getEnumeratorName(class.payload or "none")),
-        $(hasComputedLevel and "true" or "false"),
-        $(level),
+        .name = "$(class.name)",
+        .isAbstract = $(class.isAbstract and "true" or "false"),
+        .containedClassCount = $(class.containedClassCount),
+        .classifierSource = ValueClassifierSource::$(getEnumeratorName(class.classifier or "none")),
+        .payloadKind = ValuePayloadKind::$(getEnumeratorName(class.payload or "none")),
+        .hasComputedLevel = $(hasComputedLevel and "true" or "false"),
+        .level = $(level),
     },
 % end
 };
@@ -76,7 +78,7 @@ const uint64_t kFuncTypeThrowsFlag = 1;
 } // namespace
 
 //
-// ## Node Classes
+// ## Value Classes
 //
 
 const ValueClassInfo& getValueClassInfo(ValueClass valueClass)
@@ -87,12 +89,10 @@ const ValueClassInfo& getValueClassInfo(ValueClass valueClass)
 
 bool isSameOrContainedClass(ValueClass valueClass, ValueClass outerClass)
 {
-    // A class and the classes that it contains have consecutive values, which begin
-    // with the value of the class.
-    //
-    const Index firstClass = Index(outerClass);
-    const Index lastClass = firstClass + getValueClassInfo(outerClass).containedClassCount;
-    return Index(valueClass) >= firstClass && Index(valueClass) <= lastClass;
+    return isIndexOfSameOrContainedClass(
+        Index(valueClass),
+        Index(outerClass),
+        getValueClassInfo(outerClass).containedClassCount);
 }
 
 const char* getKeywordOfPassingMode(PassingMode passingMode)
@@ -109,6 +109,56 @@ const char* getKeywordOfPassingMode(PassingMode passingMode)
         return "ref";
     case PassingMode::Borrow:
         return "borrow";
+    }
+    SLANG_UNEXPECTED("a value that is not a passing mode");
+}
+
+bool doesTypeHaveError(const Value* type)
+{
+    if (isValueOfClass(type, ValueClass::ErrorValue))
+        return true;
+
+    // A tuple type and a function type are the types that are built from other types,
+    // so they are the types that can have a type with an error as a part.
+    //
+    if (isValueOfClass(type, ValueClass::TupleType))
+    {
+        for (const Value* elementType : getElementsOfTupleType(type))
+        {
+            if (doesTypeHaveError(elementType))
+                return true;
+        }
+        return false;
+    }
+    if (isValueOfClass(type, ValueClass::FuncType))
+    {
+        for (const Value* param : getParamsOfFuncType(type))
+        {
+            if (doesTypeHaveError(getTypeOfFuncTypeParam(param)))
+                return true;
+        }
+        if (doesTypeHaveError(getResultTypeOfFuncType(type)))
+            return true;
+        const Value* errorType = getErrorTypeOfFuncType(type);
+        if (!errorType)
+            return false;
+        return doesTypeHaveError(errorType);
+    }
+    return false;
+}
+
+bool doesPassingModeTakePlace(PassingMode passingMode)
+{
+    switch (passingMode)
+    {
+    case PassingMode::Out:
+    case PassingMode::InOut:
+    case PassingMode::Ref:
+        return true;
+
+    case PassingMode::In:
+    case PassingMode::Borrow:
+        return false;
     }
     SLANG_UNEXPECTED("a value that is not a passing mode");
 }
@@ -253,8 +303,8 @@ HashCode64 ValueTable::Key::getHashCode() const
 ValueTable::ValueTable(MemoryArena& arena)
     : m_arena(arena)
 {
-    // The values that have no operand of their own exist from the start, so that a
-    // client reads them without a search. A kind is a value of level 2, which
+    // The values that depend on no declaration and on no program text exist from the
+    // start, so that a client reads them without a search. A kind is a value of level 2, which
     // `Universe(2)` classifies, and `TypeOfModules` is a type, which `Universe(1)`
     // classifies.
     //
@@ -301,7 +351,10 @@ static ValueLevel getLevelOfValue(
         return ValueLevel(operands[0]->level + 1);
 
     // A path is a type when the declaration that it reaches declares a type, and an
-    // ordinary value otherwise.
+    // ordinary value otherwise. The leaf content decides, so a path to a generic
+    // struct has the level of a type as well. The level alone therefore does not
+    // show that a path is a type that a variable can have: the code that needs to
+    // know looks at the content of the binding.
     //
     case ValueClass::DirectDeclRef:
     case ValueClass::StaticMemberRef:
@@ -311,7 +364,7 @@ static ValueLevel getLevelOfValue(
         }
 
     default:
-        SLANG_UNEXPECTED("a node class whose level the schema gives");
+        SLANG_UNEXPECTED("a value class whose level the schema gives");
     }
 }
 
@@ -449,6 +502,11 @@ const Value* ValueTable::getDirectDeclRef(const DeclBinding* binding)
 const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding* member)
 {
     SLANG_ASSERT(isValueOfClass(base, ValueClass::Path));
+
+    // A path to a declaration through another base would be a second value for the
+    // declaration, and values are compared by their addresses.
+    //
+    SLANG_ASSERT(member->scope->owner->binding == getBindingOfPath(base));
     ValuePayload payload;
     payload.binding = member;
     return getUniqueValue(ValueClass::StaticMemberRef, makeConstArrayView(&base, 1), payload);
@@ -527,8 +585,8 @@ void appendValue(StringBuilder& builder, const Value* value)
         builder << "Universe(" << Index(value->level - 1) << ")";
         return;
 
-    // A classifier without operands has no form in the source text, so it is written
-    // as the name of its class.
+    // A classifier with no operand after its own classifier has no form in the source
+    // text, so it is written as the name of its class.
     //
     case ValueClass::KindOfProperTypes:
     case ValueClass::KindOfPropositions:
@@ -616,7 +674,7 @@ void appendValue(StringBuilder& builder, const Value* value)
         return;
 
     default:
-        SLANG_UNEXPECTED("a node class that is not a concrete class of values");
+        SLANG_UNEXPECTED("a value class that is not a concrete class of values");
     }
 }
 

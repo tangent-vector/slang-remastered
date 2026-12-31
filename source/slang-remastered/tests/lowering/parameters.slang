@@ -1,7 +1,8 @@
 #language slang remastered
 module parameters;
 
-// A parameter of any mode but `in` is a pointer to the place of its argument.
+// A parameter of any mode but `in` is a pointer: to the place of its argument, or, for
+// the mode `borrow`, to a temporary that holds the value of its argument.
 
 func set(a : out Int)
 {

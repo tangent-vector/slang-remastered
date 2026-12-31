@@ -83,8 +83,8 @@ private:
             if (!result)
                 continue;
 
-            // A fact is a value or a body node, and a fact that is neither leaves no
-            // mark. Both have spaces and parentheses of their own, so braces mark where
+            // A fact is a value, a body node, or nothing, and a fact that is nothing leaves
+            // no mark. Both have spaces and parentheses of their own, so braces mark where
             // a fact begins and ends.
             //
             if (!result->value && !result->node)

@@ -1,17 +1,17 @@
 -- slang-remastered-value-defs.lua
 
 --
--- # The Node Classes of Values
+-- # The Value Classes
 --
 -- This file is the schema of the values of the HIR of the remastered front end. It
--- states which node classes there are, and for each class its level, where its
--- classifier comes from, and which payload it holds, and no other file states any of
--- these. `hir.md`, beside this file, defines the terms *value*, *node class*,
--- *classifier*, *level*, *operand* and *payload*, and `../front-end.md` defines the term
--- *text template*.
+-- states which value classes there are, and for each class its level, where its
+-- classifier comes from, and which payload it holds. The build generates code from
+-- this file alone, and `hir.md` repeats its table for a reader. `hir.md`, beside this
+-- file, defines the terms *value*, *value class*, *classifier*, *level*, *operand* and
+-- *payload*, and `../front-end.md` defines the term *text template*.
 --
 -- A text template that loads this file gets a table with the key `classes`, which lists
--- every node class in an order in which each class is directly followed by the classes
+-- every value class in an order in which each class is directly followed by the classes
 -- that it contains. An entry is a table with the following keys:
 --
 -- - `name` is the name of the class.
@@ -23,10 +23,11 @@
 -- - `level` is the level of every value of the class, as a number, or one of two
 --   strings: `"computed"` when the level depends on the operands or on the payload of a
 --   value, and `"any"` for the class of the error value, which stands in for a value of
---   whatever level its place needs.
+--   whatever level is needed where it stands.
 -- - `classifier` says where the classifier of a value of the class comes from:
---   `"stored"` when it is the first operand of the value, `"derived"` when the checker
---   computes it on request, and `"none"` when a value of the class has none.
+--   `"stored"` when it is the first operand of the value, `"derived"` when it can be
+--   derived from the value, which does not hold it, and `"none"` when a value of the
+--   class has none.
 -- - `payload` names what a value of the class holds beside its operands: `"none"`,
 --   `"binding"`, `"integer"`, `"float"`, `"boolean"`, `"string"`, `"passingMode"`, or
 --   `"flags"`.
@@ -47,7 +48,7 @@ local definitions = {
     --
     -- Universes and kinds
     --
-    -- `Universe(n)` classifies every value of level `n`. `UniverseOfValues` is
+    -- `Universe(n)` holds every value of level `n`. `UniverseOfValues` is
     -- `Universe(0)`, and `SuccessorUniverse` of `Universe(n)` is `Universe(n + 1)`. The
     -- classifier of a universe is the next universe, which nothing has to store.
     --
@@ -98,7 +99,7 @@ local definitions = {
     { class = "StringValue", level = 0, payload = "string" },
 
     --
-    -- Values that only the checker uses
+    -- The value that stands for an error
     --
 
     { class = "ErrorValue", level = "any", classifier = "none" },
@@ -123,25 +124,12 @@ local payloads = {
     flags = true,
 }
 
-local classes = {}
-local classesByName = {}
+local classHierarchy = require("source/slang-remastered/front-end/hir/slang-remastered-class-hierarchy.lua")
 
--- Add the class that `definition` defines, as a member of `parent`, and then the
--- classes that the positional entries of `definition` define, so that a class and the
--- classes that it contains are consecutive entries of `classes`.
+-- Fill in the fields of the value class `class` that the entry `definition` of
+-- `definitions` states, for `classHierarchy.listClasses`.
 --
-local function addClass(definition, parent)
-    local class = {
-        name = definition.class,
-        parent = parent,
-        isAbstract = #definition > 0,
-    }
-    assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
-        "a definition of the value schema has the name " .. tostring(class.name) ..
-        ", which is not an upper-case letter followed by letters and digits")
-    assert(classesByName[class.name] == nil, "two node classes of values have the name `" .. class.name .. "`")
-    classesByName[class.name] = class
-
+local function completeClass(class, definition)
     if class.isAbstract then
         assert(not (definition.level or definition.classifier or definition.payload),
             "value class `" .. class.name .. "` is abstract, and states a level, a classifier or a payload")
@@ -157,17 +145,11 @@ local function addClass(definition, parent)
         assert(payloads[class.payload],
             "value class `" .. class.name .. "` states the payload `" .. tostring(class.payload) .. "`")
     end
-
-    table.insert(classes, class)
-    local classCountBeforeMembers = #classes
-    for _, memberDefinition in ipairs(definition) do
-        addClass(memberDefinition, class)
-    end
-    class.containedClassCount = #classes - classCountBeforeMembers
 end
 
-for _, definition in ipairs(definitions) do
-    addClass(definition, nil)
-end
+local classes = classHierarchy.listClasses(
+    definitions,
+    { schema = "the value schema", classes = "value classes" },
+    completeClass)
 
 return { classes = classes }

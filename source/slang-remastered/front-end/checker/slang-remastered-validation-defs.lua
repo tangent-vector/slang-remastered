@@ -4,14 +4,16 @@
 -- # The Rules of Placement and of Modifiers
 --
 -- This file states where a declaration of each content class may stand, and which
--- modifiers it may or must carry there, and no other file states either. `checker.md`,
+-- modifiers it may or must carry there. Two rules about modifiers are stated elsewhere,
+-- as `checker.md` says: the rule about fixity modifiers, and the table of rates.
+-- `checker.md`,
 -- beside this file, describes the validation that reads these rules, and
 -- `../hir/hir.md` defines the terms *content class*, *leaf content* and *owner*.
 --
 -- The rules deny by default: a declaration may stand in a scope only when a rule names
 -- its content class and the content class of the owner of that scope, and it may carry
 -- a modifier there only when that rule lists the class of the modifier. The rules do
--- not cover attributes, which this file never names.
+-- not cover attributes, which no rule can name.
 --
 -- A text template that loads this file gets a table with four keys.
 --
@@ -23,6 +25,8 @@
 -- - `owner` is the name of a content class. The rule applies to a declaration in a
 --   scope whose owner has that class, or a class that it contains.
 -- - `allowed` lists the names of the modifier classes that the declaration may carry.
+--   Each is a concrete class: the declaration may carry a modifier whose class is one
+--   of the listed classes itself.
 -- - `required` lists the names of the modifier classes that the declaration must carry,
 --   each of which is in `allowed` as well.
 --
@@ -49,12 +53,13 @@ local cstSchema = require("source/slang-remastered/front-end/cst/slang-remastere
 -- ## The Rules
 --
 -- The tables of this section are the part of this file that a change to the language
--- edits. They follow the tables of modifiers and of placement in the grammar of the
--- language.
+-- edits. The specification does not state the rules of placement and of modifiers yet,
+-- so these tables are their only statement.
 --
 -- Each entry of `placements` gives the rules for one content class, as a list in which
--- each item names the owners that the item covers. `in_` builds such an item from the
--- names of the owner classes, and the item is then called with the modifier classes:
+-- each item names the owners that the item covers. `in_` takes the names of the owner
+-- classes and returns a function, which takes the modifier classes and returns the
+-- item:
 -- `in_("Struct", "Extension") { allowed = { ... }, required = { ... } }`.
 --
 
@@ -74,15 +79,18 @@ local fixity = "FixityModifier"
 local static = "StaticModifier"
 local rate = "RateModifier"
 
--- A variable that has a storage rate stands at module scope without `static`, and in a
--- type only with it.
+-- A *storage rate* is a rate that says which unit of execution the storage of a
+-- variable belongs to: `Strand`, `Group` or `Global`. A variable that has a storage
+-- rate stands at module scope without `static`, and in a struct or an extension only
+-- with it.
 --
 local placementsOfVariableWithStorageRate = {
     in_("Module") { allowed = { visibility, rate } },
     in_("Struct", "Extension") { allowed = { visibility, rate, static }, required = { static } },
 }
 
--- Inside a type, a constant may carry `static`, which changes nothing about it.
+-- Inside a struct, an interface or an extension, a constant may carry `static`, which
+-- changes nothing about it.
 --
 local placementsOfConstant = {
     in_("Module") { allowed = { visibility, rate } },
@@ -135,7 +143,7 @@ local placements = {
         in_("Module") { allowed = { visibility } },
     },
 
-    -- An extension adds no name either.
+    -- An extension adds no name to its scope, so it takes no visibility modifier.
     --
     { class = "Extension",
         in_("Module") {},
@@ -228,14 +236,17 @@ local function isNodeClassWithin(class, outerName)
 end
 
 -- Check that each name of `names` is the name of a modifier class that a rule can name:
--- a class of modifiers other than attributes. `context` says where the names stand, for
--- the message of a failed check.
+-- a class of modifiers other than attributes. When `mustBeConcrete` holds, check as
+-- well that each class is concrete. `context` says where the names stand, for the
+-- message of a failed check.
 --
-local function checkModifierClasses(names, context)
+local function checkModifierClasses(names, context, mustBeConcrete)
     for _, name in ipairs(names) do
         local class = nodeClassesByName[name]
         assert(class and isNodeClassWithin(class, "Modifier") and name ~= "Attribute",
             context .. " names `" .. tostring(name) .. "`, which is not a modifier class that a rule can name")
+        assert(not (mustBeConcrete and class.isAbstract),
+            context .. " names `" .. tostring(name) .. "`, which is an abstract class")
     end
 end
 
@@ -274,8 +285,8 @@ for _, placement in ipairs(placements) do
         "a placement names the content class `" .. tostring(placement.class) .. "`, which the schema lacks")
     for _, item in ipairs(placement) do
         local context = "a placement of `" .. placement.class .. "`"
-        checkModifierClasses(item.allowed, context)
-        checkModifierClasses(item.required, context)
+        checkModifierClasses(item.allowed, context, true)
+        checkModifierClasses(item.required, context, true)
 
         -- A required modifier is an allowed one, and a diagnostic has to be able to
         -- name it.
@@ -320,13 +331,13 @@ for _, head in ipairs(heads) do
     assert(class and isNodeClassWithin(class, "Declaration"),
         "a rule for the head names `" .. tostring(head.nodeClass) .. "`, which is not a class of declarations")
     local allowed = head.allowed or {}
-    checkModifierClasses(allowed, "the rule for `" .. head.nodeClass .. "`")
+    checkModifierClasses(allowed, "the rule for `" .. head.nodeClass .. "`", true)
     table.insert(headRules, { nodeClass = head.nodeClass, allowed = allowed })
 end
 
-checkModifierClasses(exclusiveModifierClasses, "the list of exclusive modifier classes")
+checkModifierClasses(exclusiveModifierClasses, "the list of exclusive modifier classes", false)
 for _, entry in ipairs(spellingsOfRequiredModifiers) do
-    checkModifierClasses({ entry.modifierClass }, "the list of spellings of required modifiers")
+    checkModifierClasses({ entry.modifierClass }, "the list of spellings of required modifiers", true)
 end
 
 return {

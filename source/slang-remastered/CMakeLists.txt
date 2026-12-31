@@ -1,13 +1,17 @@
 #
 # The remastered library
 #
-# This file describes how to build four things:
+# This file describes how to build seven things:
 #
 # - The remastered library, which holds the remastered front end
 # - The `slangc` that links that library
 # - The executable that runs the unit tests of the front end
 # - The dump tool `slang-remastered-dump`, which shows what the front end makes of a
 #   source file
+# - Lowering, which turns a checked module into IR
+# - The IR dump tool `slang-remastered-ir-dump`, which shows the IR that lowering makes
+#   of a source file
+# - The library of what the two dump tools share
 #
 # The file also defines the build steps that generate code for the front end and for its
 # unit tests.
@@ -19,8 +23,8 @@
 # has the same output name as the `slangc` that links the legacy library. We keep the two
 # sets of outputs apart by directory: the targets of the remastered library and of its
 # `slangc` pass `OUTPUT_DIR remastered`, which puts their outputs under `remastered` in the
-# build directory. The dump tool passes it as well, so that it stands beside the `slangc`
-# of the front end that it shows. Every other target in this file that has an output file
+# build directory. The two dump tools pass it as well, so that they stand beside the
+# `slangc` of the front end that they show. Every other target in this file that has an output file
 # has an output name of its own.
 #
 
@@ -367,6 +371,23 @@ set(slang_remastered_front_end_unit_test_allowed_paths
 )
 
 #
+# What the tools share
+#
+# `slang-remastered-tool-support` holds what the dump tool and the IR dump tool share:
+# the reading of a source file, the search for the source files that a path stands for,
+# and the writing of what a mode shows.
+# `tool-support/slang-remastered-tool-support.h` describes it.
+#
+slang_add_target(
+    tool-support
+    STATIC
+    TARGET_NAME slang-remastered-tool-support
+    LINK_WITH_PRIVATE core slang-remastered-front-end
+    EXCLUDE_FROM_ALL
+    FOLDER remastered
+)
+
+#
 # The dump tool
 #
 # `slang-remastered-dump` shows what the front end makes of a source file, and
@@ -379,7 +400,11 @@ slang_add_target(
     EXECUTABLE
     TARGET_NAME slang-remastered-dump
     OUTPUT_DIR remastered
-    LINK_WITH_PRIVATE core slang-remastered-front-end slang-fiddle-output
+    LINK_WITH_PRIVATE
+        core
+        slang-remastered-tool-support
+        slang-remastered-front-end
+        slang-fiddle-output
     FOLDER remastered
 )
 target_sources(
@@ -390,7 +415,7 @@ target_sources(
 #
 # Lowering
 #
-# `slang-remastered-lowering` turns a module that the front end has checked into IR, as
+# `slang-remastered-lowering` turns a checked module into IR, as
 # `lowering/lowering.md` describes. It is a target of its own, and no part of the target
 # of the front end, because it includes the headers of the IR, which belong to the
 # compiler's common objects. We therefore compile it with the arguments of the common
@@ -414,7 +439,7 @@ slang_add_target(
 # `ir-dump/slang-remastered-ir-dump-main.cpp` describes its modes. The IR is part of the
 # compiler's common objects, so the tool links what the remastered library links, and
 # lowering as well. It links the objects themselves, and not the remastered library,
-# because a shared library exports only the functions of the compiler's API. It is
+# because the remastered library exports only the functions of the compiler's API. It is
 # compiled with the arguments of the common objects, so that it declares the functions
 # of the API as the objects that it links define them.
 #
@@ -429,6 +454,7 @@ slang_add_target(
         slang-common-objects
         slang-remastered-shim
         slang-remastered-lowering
+        slang-remastered-tool-support
         slang-remastered-front-end
         slang-no-embedded-core-module
         slang-no-embedded-core-module-source
@@ -495,7 +521,8 @@ endif()
 
 # The test `slang-remastered-lowering-matches-expected-ir` runs the IR dump tool on the
 # source files of `tests/lowering`. It checks that the IR that lowering makes of each
-# file is the IR of the expected file beside it, as `lowering/lowering.md` describes.
+# file that has an expected file beside it is the IR of that file, as
+# `lowering/lowering.md` describes.
 #
 # The test `slang-remastered-lowering-covers-source-files` runs the tool on every
 # `.slang` file under `tests/` and `source/`. It checks that lowering finishes on each

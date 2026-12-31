@@ -15,7 +15,9 @@
 //
 // The lookup gathers every item before it removes any, although an item of an outer
 // scope is often shadowed, because the rule of shadowing speaks of all the paths of
-// two items, and an item can have a path that the lookup reaches late.
+// two items, and an item can have a path that the lookup reaches late. An item has a
+// second path when the walk reaches its scope twice, as it does today for a module
+// that the list of imported modules names twice.
 //
 
 namespace SlangRemastered
@@ -80,8 +82,9 @@ bool doesItemShadow(const LookupItem& item, const LookupItem& otherItem)
     if (isOverloadable(item.binding))
         return false;
 
-    // Any other declaration shadows a declaration that every path reaches only by
-    // going on from where a path to the first one ended.
+    // Any other declaration shadows a declaration when each path to that declaration
+    // begins with all the steps of a path to the first one, and has at least one step
+    // more.
     //
     for (const LookupPath& otherPath : otherItem.paths)
     {
@@ -117,15 +120,15 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
         for (Index i = 0; i < importedScopes.getCount(); i++)
         {
             LookupPath pathToImportedScope = pathToScope;
-            pathToImportedScope.steps.add(LookupStep{LookupStep::Kind::Import, i});
+            pathToImportedScope.steps.add(LookupStep::makeImportStep(i));
             addItemsOfScope(*importedScopes[i], name, pathToImportedScope, foundItems);
         }
-        pathToScope.steps.add(LookupStep{LookupStep::Kind::Parent, 0});
+        pathToScope.steps.add(LookupStep::makeParentStep());
     }
 
     // An item that another item shadows is not a meaning of the name. We judge each
-    // item against all that the lookup found, shadowed ones included: what shadows an
-    // item that shadows another item shadows that other item as well.
+    // item against all that the lookup found. Shadowing is transitive, so it does no
+    // harm that an item that we compare against is itself shadowed.
     //
     LookupResult result;
     bool isEveryItemOverloadable = true;

@@ -43,13 +43,13 @@ A tree together with its token list therefore reproduces the text of the source 
 
 A field has one of five kinds, which decides what it holds:
 
-| Kind              | Holds                                                          |
-| ----------------- | -------------------------------------------------------------- |
-| `Token`           | One token                                                      |
-| `Child`           | One node                                                       |
-| `List`            | Any number of nodes                                            |
-| `SeparatedList`   | Any number of nodes, with a separator token after each         |
-| `SeparatedTokens` | One or more tokens, with a separator token between each two    |
+| Kind              | Holds                                                       |
+| ----------------- | ----------------------------------------------------------- |
+| `Token`           | One token                                                   |
+| `Child`           | One node                                                    |
+| `List`            | Any number of nodes                                         |
+| `SeparatedList`   | Any number of nodes, with a separator token after each      |
+| `SeparatedTokens` | One or more tokens, with a separator token between each two |
 
 A separated list allows a separator after its last node, and it records for each node whether one is there.
 The schema states the following for a field, and the section "The Schema of the Node Classes" describes the schema:
@@ -148,6 +148,6 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-cst-defs.lua` is the schema of the node classes.
 - `slang-remastered-cst-nodes.h` declares the node classes, the struct of each, and the types of the lists that a node holds.
 - `slang-remastered-cst-classes.h` and `slang-remastered-cst-classes.cpp` hold the table of node classes and `visitFields`.
-- `slang-remastered-syntax-tree.h` declares `SyntaxTree`, the functions that read the spelling and the range of a token or of a node of a tree, and the function that finds the first token of a declaration after its modifiers.
+- `slang-remastered-syntax-tree.h` declares `SyntaxTree`, the functions that read the spelling of a token and the range of a token or of a node of a tree, and the function that finds the first token of a declaration after its modifiers.
 - `slang-remastered-cst-dump.h` and `slang-remastered-cst-dump.cpp` hold the dump.
 - `slang-remastered-cst-verifier.h` and `slang-remastered-cst-verifier.cpp` hold the verifier.

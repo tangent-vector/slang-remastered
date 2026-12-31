@@ -14,6 +14,15 @@ namespace SlangRemastered
 namespace
 {
 
+/// What a binding that the verifier looks at is: the binding of the module, or the
+/// binding of a declaration beneath it.
+///
+enum class BindingRole
+{
+    Module,
+    Member,
+};
+
 /// The walk that verifies the declarations of one module.
 ///
 class DeclVerifier
@@ -24,11 +33,12 @@ public:
     {
     }
 
-    /// Verify `binding`, its content, and everything beneath them. `binding` is the
-    /// binding of a module exactly when `isModule` is `true`.
+    /// Verify `binding`, which has the role `role`, its content, and everything beneath
+    /// them.
     ///
-    bool verifyBinding(const DeclBinding* binding, bool isModule)
+    bool verifyBinding(const DeclBinding* binding, BindingRole role)
     {
+        const bool isModule = role == BindingRole::Module;
         if (!binding->content)
             return fail(binding, "the binding has no content");
         if (!binding->tree || !binding->syntaxNode)
@@ -111,21 +121,25 @@ private:
                 "a scope lacks its parent, or the scope of a module has one");
 
         Index namedBindingCount = 0;
-        for (const DeclBinding* binding : scope->bindings)
+        Dictionary<const DeclBinding*, Index> indicesOfBindings;
+        for (Index i = 0; i < scope->bindings.getCount(); i++)
         {
+            const DeclBinding* binding = scope->bindings[i];
             if (binding->scope != scope)
                 return fail(binding, "a binding does not name the scope that holds it");
-            if (!verifyBinding(binding, false))
+            if (!verifyBinding(binding, BindingRole::Member))
                 return false;
             if (binding->name.getLength() != 0)
                 namedBindingCount++;
+            indicesOfBindings[binding] = i;
         }
 
-        // The list by name holds the named bindings of the scope, each once. We check
-        // that it has as many entries as the scope has named bindings, that each entry
-        // is a binding of the scope, and that the entries are in the order of their
-        // names; two entries for one binding would then leave another binding out,
-        // which the lookup tests would show.
+        // The list by name holds the named bindings of the scope, each once, in the
+        // order of their names, with the bindings of one name in the order of
+        // `bindings`. We check that the list has as many entries as the scope has
+        // named bindings, that each entry is a named binding of the scope, and that
+        // each entry stands after the entry before it in that order. No binding can
+        // then stand in the list twice, so the list leaves none out.
         //
         const ConstArrayView<const DeclBinding*> bindingsByName = scope->bindingsByName;
         if (bindingsByName.getCount() != namedBindingCount)
@@ -140,10 +154,20 @@ private:
                     owner->binding,
                     "the list by name of a scope holds a binding that is not a named binding of "
                     "the scope");
-            if (i > 0 && compare(bindingsByName[i - 1]->name, binding->name) > 0)
+            if (i == 0)
+                continue;
+            const DeclBinding* bindingBefore = bindingsByName[i - 1];
+            const int orderOfNames = compare(bindingBefore->name, binding->name);
+            if (orderOfNames > 0)
                 return fail(
                     owner->binding,
                     "the list by name of a scope is not in the order of the names");
+            if (orderOfNames == 0 &&
+                indicesOfBindings.getValue(bindingBefore) >= indicesOfBindings.getValue(binding))
+                return fail(
+                    owner->binding,
+                    "the list by name of a scope holds two bindings of one name out of their "
+                    "order in the scope");
         }
 
         // Only the member scope of a module imports a scope.
@@ -174,7 +198,7 @@ private:
 bool verifyDeclarations(const DeclBinding* moduleBinding, StringBuilder& outProblem)
 {
     DeclVerifier verifier(outProblem);
-    return verifier.verifyBinding(moduleBinding, true);
+    return verifier.verifyBinding(moduleBinding, BindingRole::Module);
 }
 
 } // namespace SlangRemastered

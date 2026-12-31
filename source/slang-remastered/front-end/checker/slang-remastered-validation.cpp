@@ -57,7 +57,7 @@ constexpr ModifierClassSet getSetOfModifierClass(CSTNodeClass modifierClass)
 }
 
 /// A rule for the declarations that have a binding: where a declaration of one content
-/// class may stand, and which modifiers it carries there.
+/// class may stand, and which modifiers it may or must carry there.
 ///
 struct PlacementRule
 {
@@ -98,7 +98,12 @@ struct HeadRule
 ///
 struct RequiredModifierSpelling
 {
+    /// The node class of the modifier.
+    ///
     CSTNodeClass modifierClass;
+
+    /// The text that names a modifier of the class in a message, such as `static`.
+    ///
     const char* spelling;
 };
 
@@ -186,39 +191,18 @@ const PlacementRule* findPlacementRule(DeclContentClass contentClass, DeclConten
 ///
 const HeadRule* findHeadRule(CSTNodeClass nodeClass)
 {
+    // The schema has a rule for each class that `isHeadDeclaration` accepts, and for
+    // no other class.
+    //
     for (const HeadRule& rule : kHeadRules)
     {
-        if (rule.nodeClass == nodeClass)
-            return &rule;
+        if (rule.nodeClass != nodeClass)
+            continue;
+        SLANG_ASSERT(isHeadDeclaration(nodeClass));
+        return &rule;
     }
+    SLANG_ASSERT(!isHeadDeclaration(nodeClass));
     return nullptr;
-}
-
-/// Get the innermost node class that is, or that contains, both `firstClass` and
-/// `secondClass`.
-///
-CSTNodeClass getLeastCommonClass(CSTNodeClass firstClass, CSTNodeClass secondClass)
-{
-    // The value of a class is directly followed by the values of the classes that it
-    // contains. A class that contains both classes therefore has a value that is no
-    // greater than either of theirs, and of two such classes the inner one has the
-    // greater value. We walk down from the lower of the two values, and the first class
-    // that contains both is the innermost.
-    //
-    const Index lowerClass = Index(firstClass < secondClass ? firstClass : secondClass);
-    for (Index candidate = lowerClass; candidate >= 0; candidate--)
-    {
-        const CSTNodeClass candidateClass = CSTNodeClass(candidate);
-        if (!isSameOrContainedClass(firstClass, candidateClass))
-            continue;
-        if (!isSameOrContainedClass(secondClass, candidateClass))
-            continue;
-        return candidateClass;
-    }
-
-    // The class `Node` has the value 0 and contains every other class.
-    //
-    SLANG_UNEXPECTED("two node classes that no class contains");
 }
 
 /// Does a modifier of the class `firstClass` exclude a modifier of the class
@@ -226,14 +210,17 @@ CSTNodeClass getLeastCommonClass(CSTNodeClass firstClass, CSTNodeClass secondCla
 ///
 bool doModifierClassesExcludeEachOther(CSTNodeClass firstClass, CSTNodeClass secondClass)
 {
-    // Two modifiers exclude each other when the innermost class that holds both is an
-    // exclusive class: a declaration may carry at most one modifier of such a class.
+    // A declaration may carry at most one modifier of an exclusive class, so two
+    // modifiers exclude each other when one exclusive class is, or contains, the
+    // classes of both.
     //
-    const CSTNodeClass commonClass = getLeastCommonClass(firstClass, secondClass);
     for (CSTNodeClass exclusiveClass : kExclusiveModifierClasses)
     {
-        if (commonClass == exclusiveClass)
-            return true;
+        if (!isSameOrContainedClass(firstClass, exclusiveClass))
+            continue;
+        if (!isSameOrContainedClass(secondClass, exclusiveClass))
+            continue;
+        return true;
     }
     return false;
 }
@@ -304,7 +291,8 @@ private:
 ///
 void DeclarationValidator::validateHeadDeclarations(const SyntaxTree& tree)
 {
-    // A declaration of the head stands directly in the source unit. The parser has
+    // We judge each declaration of these node classes that stands directly in the
+    // source unit, one that follows other declarations included. The parser has
     // already reported one that stands anywhere else, and we say nothing more about it.
     //
     const CSTList<CSTDeclaration> declarations = tree.root->declarations;
@@ -347,7 +335,7 @@ void DeclarationValidator::validateScope(const Scope* scope)
 }
 
 /// Report each declaration of `scope` whose name an earlier declaration of the scope
-/// has taken.
+/// has taken, unless every declaration of the scope with that name is overloadable.
 ///
 void DeclarationValidator::validateNamesOfScope(const Scope* scope)
 {
@@ -385,8 +373,8 @@ void DeclarationValidator::validateNamesOfScope(const Scope* scope)
     }
 }
 
-/// Validate the declaration of `binding`: the scope in which it stands, and its
-/// modifiers.
+/// Validate the declaration of `binding`: the scope in which it stands, its modifiers,
+/// the rate of a variable or of a parameter, and, through `validateForm`, its parts.
 ///
 /// `binding` must not be the binding of a module.
 ///
@@ -486,8 +474,8 @@ void DeclarationValidator::validateForm(
     switch (declaration->nodeClass)
     {
     // The grammar gives an entry point the signature and the name of a function. The
-    // language gives it no result, because an entry point returns its results through
-    // its parameters, no effects, and an identifier for a name.
+    // language gives it no effects and no result, because an entry point returns its
+    // results through its parameters, and it requires the name to be an identifier.
     //
     case CSTNodeClass::EntryPointDeclaration:
         {
@@ -535,8 +523,9 @@ void DeclarationValidator::validateForm(
             return;
         }
 
-    // An extension exists to make a type conform to an interface, so one without a
-    // bases clause adds nothing.
+    // In the new language an extension only makes a type conform to interfaces: its
+    // members are there to satisfy them, and add nothing to the members that code finds
+    // in the type. An extension without a bases clause therefore adds nothing.
     //
     case CSTNodeClass::ExtensionDeclaration:
         {
@@ -685,10 +674,10 @@ void DeclarationValidator::reportVariableWithoutCategory(const DeclBinding* bind
 {
     const SyntaxTree& tree = *binding->tree;
     const CSTDeclaration* declaration = static_cast<const CSTDeclaration*>(binding->syntaxNode);
-    const VariableCategory category = getVariableCategory(tree, declaration);
+    const VariableClassification category = classifyVariable(tree, declaration);
 
     // A declaration without a rate modifier has a category whatever its keyword is, so
-    // the declaration has a rate modifier.
+    // this declaration, which has no category, has a rate modifier.
     //
     const CSTRateModifier* rateModifier = category.rateModifier;
     SLANG_ASSERT(category.contentClass == DeclContentClass::ErrorVar && rateModifier);

@@ -43,21 +43,21 @@
 // - `-check-decls <path>...` lexes and parses each file as `-check-parser` does, and
 //   then collects and validates the declarations of each. It checks that the
 //   declarations of each file have the properties that `verifyDeclarations` checks, and
-//   ignores every diagnostic. A run therefore shows that the collection and the
-//   validation finish on a syntax tree that came from tokens that do not fit the
-//   grammar.
+//   ignores every diagnostic, for the same reason. A run therefore shows that the collection and
+//   the validation finish on a syntax tree that came from tokens that do not fit the grammar.
 // - `-check-hir <path>...` checks each file with `checkModule`, as `-hir` does. It
 //   checks that the declarations of each file have the properties that
 //   `verifyDeclarations` checks, and that the facts about them have the properties that
-//   `verifyAnalyses` checks, and ignores every diagnostic. A run therefore shows that
+//   `verifyAnalyses` checks, and ignores every diagnostic, for the same reason. A run
+//   therefore shows that
 //   the checker finishes on declarations that came from tokens that do not fit the
 //   grammar, and leaves a fact for each analysis and each declaration that the analysis
 //   is about.
 //
 // The front end does not open files, so the tool reads each file and gives its bytes to
-// a source manager. The text of a file is the text of the source file that the source
-// manager makes of those bytes: the source manager removes a byte-order mark, and
-// decodes a file that it judges to be in an encoding other than UTF-8.
+// a source manager, as `LoadedSourceFile` of
+// `../tool-support/slang-remastered-tool-support.h` describes. The text of a file is the
+// text that the source manager makes of those bytes.
 //
 // The tool exits with one of three codes:
 //
@@ -68,7 +68,6 @@
 // - 2 when the arguments are not those of a mode
 //
 
-#include "core/slang-io.h"
 #include "slang-remastered/front-end/checker/slang-remastered-collection.h"
 #include "slang-remastered/front-end/checker/slang-remastered-module.h"
 #include "slang-remastered/front-end/checker/slang-remastered-validation.h"
@@ -79,6 +78,7 @@
 #include "slang-remastered/front-end/lexer/slang-remastered-lexer.h"
 #include "slang-remastered/front-end/lexer/slang-remastered-token-dump.h"
 #include "slang-remastered/front-end/parser/slang-remastered-parser.h"
+#include "slang-remastered/tool-support/slang-remastered-tool-support.h"
 
 #include <stdio.h>
 
@@ -88,130 +88,63 @@
 // `source/compiler-core/`.
 //
 using namespace SlangRemastered;
-using Slang::File;
-using Slang::Path;
-using Slang::PathInfo;
 
 namespace
 {
 
-/// The size, in bytes, of each block of the memory arena that holds the nodes of a
-/// syntax tree, and the declarations that the checker collects from it.
+/// The size, in bytes, of each block of the memory arena that holds what the tool builds
+/// from one file: the nodes of its syntax tree, and the declarations that the checker
+/// collects from the tree.
 ///
-const size_t kSyntaxTreeArenaBlockSize = 64 * 1024;
+const size_t kArenaBlockSize = 64 * 1024;
 
-/// A source file that the tool has read and lexed, with everything that owns a part of
-/// the result.
+/// A source file that the tool has loaded and lexed, with the pool that owns its tokens.
 ///
-struct LexedFile
+struct LexedFile : LoadedSourceFile
 {
-    SourceManager sourceManager;
-    DiagnosticSink sink;
     TokenPool pool;
     TokenList tokenList;
 
-    /// The source view of the file, once `read` has succeeded.
-    ///
-    SourceView* sourceView = nullptr;
-
-    /// The text of the file, as the source file of the source manager holds it.
-    ///
-    UnownedStringSlice text;
-
-    /// Read the file at `path`. Returns a failure when the file cannot be read.
-    ///
-    SlangResult read(const String& path)
-    {
-        // We give the source manager the bytes of the file as they are. The source
-        // manager decodes a file that it judges to be in an encoding other than UTF-8,
-        // and `File::readAllText` would decode the file a first time before that.
-        //
-        List<unsigned char> bytes;
-        SLANG_RETURN_ON_FAIL(File::readAllBytes(path, bytes));
-        const String contents(
-            UnownedStringSlice((const char*)bytes.getBuffer(), size_t(bytes.getCount())));
-
-        sourceManager.initialize(nullptr, nullptr);
-        sink.init(&sourceManager, nullptr);
-        SourceFile* sourceFile =
-            sourceManager.createSourceFileWithString(PathInfo::makePath(path), contents);
-        sourceView = sourceManager.createSourceView(sourceFile, nullptr, SourceLoc());
-        text = sourceView->getContent();
-        return SLANG_OK;
-    }
-
-    /// Read the file at `path` and lex it. Returns a failure when the file cannot be
+    /// Load the file at `path` and lex it. Returns a failure when the file cannot be
     /// read.
     ///
-    SlangResult readAndLex(const String& path)
+    SlangResult loadAndLex(const String& path)
     {
-        SLANG_RETURN_ON_FAIL(read(path));
+        SLANG_RETURN_ON_FAIL(load(path));
         tokenList = lexSourceUnit(makePlainSourceUnit(sourceView), pool, &sink);
         return SLANG_OK;
     }
 };
 
-/// Collects the entries of one directory: the paths of the `.slang` files that the
-/// directory holds directly, and the paths of its subdirectories.
+/// The declarations of a lexed file, collected and validated as the declarations of a
+/// module of one source unit, with everything that owns a part of them.
 ///
-struct DirectoryVisitor : Path::Visitor
+struct DeclarationsOfFile
 {
-    /// The path of the directory, which the client sets before the visit.
-    ///
-    String directoryPath;
+    MemoryArena arena;
+    ParsedSourceUnit parsedSourceUnit;
 
-    /// The paths of the `.slang` files of the directory.
+    /// The binding of the module.
     ///
-    List<String> filePaths;
+    const DeclBinding* moduleBinding = nullptr;
 
-    /// The paths of the subdirectories of the directory.
+    /// Parse the tokens of `file`, collect the declarations of its syntax tree, and
+    /// validate them. Every step reports to the sink of `file`.
     ///
-    List<String> subdirectoryPaths;
-
-    void accept(Path::Type type, const UnownedStringSlice& name) override
+    explicit DeclarationsOfFile(LexedFile& file)
+        : arena(kArenaBlockSize)
+        , parsedSourceUnit(parseSourceUnit(file.tokenList, arena, &file.sink))
     {
-        const String path = Path::combine(directoryPath, String(name));
-        if (type == Path::Type::Directory)
-            subdirectoryPaths.add(path);
-        else if (type == Path::Type::File && name.endsWith(".slang"))
-            filePaths.add(path);
+        const SyntaxTree* tree = &parsedSourceUnit.tree;
+        moduleBinding = collectDeclarations(
+            makeConstArrayView(&tree, 1),
+            ConstArrayView<const DeclBinding*>(),
+            arena);
+        validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
     }
 };
 
 } // namespace
-
-/// Append to `outFilePaths` the paths of the files that `path` stands for.
-///
-/// A path that names a file stands for that file, whatever its extension. A path that
-/// names a directory stands for each `.slang` file that the directory holds at any
-/// depth. Returns `false` when `path` names nothing that the tool can examine.
-///
-static bool collectFilePaths(const String& path, List<String>& outFilePaths)
-{
-    SlangPathType pathType;
-    if (SLANG_FAILED(Path::getPathType(path, &pathType)))
-        return false;
-    if (pathType == SLANG_PATH_TYPE_FILE)
-    {
-        outFilePaths.add(path);
-        return true;
-    }
-
-    // The visitor collects the entries of one directory, so we visit each subdirectory
-    // in turn. A subdirectory that cannot be examined makes the whole path fail.
-    //
-    DirectoryVisitor visitor;
-    visitor.directoryPath = path;
-    Path::find(path, nullptr, &visitor);
-    outFilePaths.addRange(visitor.filePaths);
-    bool wasEverySubdirectoryExamined = true;
-    for (const String& subdirectoryPath : visitor.subdirectoryPaths)
-    {
-        if (!collectFilePaths(subdirectoryPath, outFilePaths))
-            wasEverySubdirectoryExamined = false;
-    }
-    return wasEverySubdirectoryExamined;
-}
 
 /// Do the spellings of the lexemes of the token list of `file`, one after another, make
 /// up the text of `file`?
@@ -224,7 +157,7 @@ static bool doesTokenListReproduceText(const LexedFile& file)
     // each lexeme with the bytes of the text at the offset. The check does not look at
     // the source locations of the lexemes.
     //
-    const UnownedStringSlice text = file.text;
+    const UnownedStringSlice text = file.sourceView->getContent();
     Index offset = 0;
     auto doesSpellingFollow = [&](UnownedStringSlice spelling)
     {
@@ -260,7 +193,7 @@ static bool doesTokenListReproduceText(const LexedFile& file)
 static bool checkLexerOnFile(const String& filePath)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(filePath)))
+    if (SLANG_FAILED(file.loadAndLex(filePath)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         return false;
@@ -296,13 +229,13 @@ static bool checkLexerOnFile(const String& filePath)
 static bool checkParserOnFile(const String& filePath)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(filePath)))
+    if (SLANG_FAILED(file.loadAndLex(filePath)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         return false;
     }
 
-    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    MemoryArena arena(kArenaBlockSize);
     const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     StringBuilder problem;
     if (!verifySyntaxTree(parsedSourceUnit.tree, problem))
@@ -320,26 +253,19 @@ static bool checkParserOnFile(const String& filePath)
 static bool checkDeclarationsOfFile(const String& filePath)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(filePath)))
+    if (SLANG_FAILED(file.loadAndLex(filePath)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         return false;
     }
 
-    // The validation reports to the sink of the file, which nothing reads: the mode
-    // only needs the validation to finish.
+    // The steps report to the sink of the file, which nothing reads: the mode only
+    // needs them to finish.
     //
-    MemoryArena arena(kSyntaxTreeArenaBlockSize);
-    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
-    const SyntaxTree* tree = &parsedSourceUnit.tree;
-    const DeclBinding* moduleBinding = collectDeclarations(
-        makeConstArrayView(&tree, 1),
-        ConstArrayView<const DeclBinding*>(),
-        arena);
-    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
+    const DeclarationsOfFile declarations(file);
 
     StringBuilder problem;
-    if (!verifyDeclarations(moduleBinding, problem))
+    if (!verifyDeclarations(declarations.moduleBinding, problem))
     {
         fprintf(stderr, "%s: %s\n", filePath.getBuffer(), problem.getBuffer());
         return false;
@@ -347,15 +273,16 @@ static bool checkDeclarationsOfFile(const String& filePath)
     return true;
 }
 
-/// Check the module of the file at `filePath`, for the mode `-check-hir`. Writes a
-/// message to standard error and returns `false` when the tool cannot read the file, or
-/// when the declarations or the facts of the module lack a property that
-/// `verifyDeclarations` or `verifyAnalyses` checks.
+/// Verify what the checker makes of the file at `filePath`, for the mode `-check-hir`.
+/// Writes a message to standard error and returns `false` when the tool cannot read the
+/// file, or when the declarations or the facts of the module lack a property that
+/// `verifyDeclarations` or `verifyAnalyses` checks. A module with errors passes when
+/// its declarations and facts verify.
 ///
-static bool checkModuleOfFile(const String& filePath)
+static bool verifyCheckedModuleOfFile(const String& filePath)
 {
-    LexedFile file;
-    if (SLANG_FAILED(file.read(filePath)))
+    LoadedSourceFile file;
+    if (SLANG_FAILED(file.load(filePath)))
     {
         fprintf(stderr, "%s: cannot read the file\n", filePath.getBuffer());
         return false;
@@ -388,18 +315,11 @@ static bool checkModuleOfFile(const String& filePath)
 ///
 static int checkFiles(const List<String>& paths, bool (*checkFile)(const String& filePath))
 {
-    // A path that cannot be examined is a failure, so that a run with a mistaken path
-    // does not pass for a run that checked what it was asked to check.
+    // A path whose source files cannot be found is a failure, so that a run with a
+    // mistaken path does not pass for a run that checked what it was asked to check.
     //
-    Index failureCount = 0;
     List<String> filePaths;
-    for (const String& path : paths)
-    {
-        if (collectFilePaths(path, filePaths))
-            continue;
-        fprintf(stderr, "%s: cannot examine the path\n", path.getBuffer());
-        ++failureCount;
-    }
+    Index failureCount = collectSourceFilePathsOfEach(paths, filePaths);
 
     for (const String& filePath : filePaths)
     {
@@ -424,23 +344,15 @@ static int checkFiles(const List<String>& paths, bool (*checkFile)(const String&
 static int dumpTokensOfFile(const String& path, const TokenDumpOptions& options)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(path)))
+    if (SLANG_FAILED(file.loadAndLex(path)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
     }
 
-    // The dump goes to standard output, and the diagnostics follow it on standard error,
-    // so that a caller can take either without the other.
-    //
     StringBuilder dump;
     dumpTokens(file.tokenList, &file.sourceManager, options, dump);
-    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
-    fwrite(
-        file.sink.outputBuffer.getBuffer(),
-        1,
-        size_t(file.sink.outputBuffer.getLength()),
-        stderr);
+    writeDumpAndDiagnostics(dump, file.sink);
     return 0;
 }
 
@@ -449,42 +361,18 @@ static int dumpTokensOfFile(const String& path, const TokenDumpOptions& options)
 static int dumpSyntaxTreeOfFile(const String& path, const CSTDumpOptions& options)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(path)))
+    if (SLANG_FAILED(file.loadAndLex(path)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
     }
 
-    MemoryArena arena(kSyntaxTreeArenaBlockSize);
+    MemoryArena arena(kArenaBlockSize);
     const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
     StringBuilder dump;
     dumpCSTNode(parsedSourceUnit.tree.root, file.tokenList, options, dump);
     dump << "\n";
-
-    // The dump goes to standard output, and the diagnostics follow it on standard error,
-    // as in the mode `-tokens`.
-    //
-    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
-    fwrite(
-        file.sink.outputBuffer.getBuffer(),
-        1,
-        size_t(file.sink.outputBuffer.getLength()),
-        stderr);
-    return 0;
-}
-
-/// Write `dump` to standard output, and then the diagnostics that the sink of `file`
-/// holds to standard error, as the mode `-tokens` does. Returns the exit code of the
-/// tool.
-///
-static int writeDumpAndDiagnostics(const StringBuilder& dump, const LexedFile& file)
-{
-    fwrite(dump.getBuffer(), 1, size_t(dump.getLength()), stdout);
-    fwrite(
-        file.sink.outputBuffer.getBuffer(),
-        1,
-        size_t(file.sink.outputBuffer.getLength()),
-        stderr);
+    writeDumpAndDiagnostics(dump, file.sink);
     return 0;
 }
 
@@ -493,35 +381,29 @@ static int writeDumpAndDiagnostics(const StringBuilder& dump, const LexedFile& f
 static int dumpDeclarationsOfFile(const String& path)
 {
     LexedFile file;
-    if (SLANG_FAILED(file.readAndLex(path)))
+    if (SLANG_FAILED(file.loadAndLex(path)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
     }
 
-    MemoryArena arena(kSyntaxTreeArenaBlockSize);
-    const ParsedSourceUnit parsedSourceUnit = parseSourceUnit(file.tokenList, arena, &file.sink);
-    const SyntaxTree* tree = &parsedSourceUnit.tree;
-    const DeclBinding* moduleBinding = collectDeclarations(
-        makeConstArrayView(&tree, 1),
-        ConstArrayView<const DeclBinding*>(),
-        arena);
-    validateDeclarations(makeConstArrayView(&tree, 1), moduleBinding, &file.sink);
+    const DeclarationsOfFile declarations(file);
 
     DeclDumpOptions options;
     options.shouldBreakLines = true;
     StringBuilder dump;
-    dumpDeclBinding(moduleBinding, options, dump);
+    dumpDeclBinding(declarations.moduleBinding, options, dump);
     dump << "\n";
-    return writeDumpAndDiagnostics(dump, file);
+    writeDumpAndDiagnostics(dump, file.sink);
+    return 0;
 }
 
 /// Run the mode `-hir` on the file at `path`. Returns the exit code of the tool.
 ///
 static int dumpCheckedModuleOfFile(const String& path)
 {
-    LexedFile file;
-    if (SLANG_FAILED(file.read(path)))
+    LoadedSourceFile file;
+    if (SLANG_FAILED(file.load(path)))
     {
         fprintf(stderr, "%s: cannot read the file\n", path.getBuffer());
         return 1;
@@ -538,7 +420,8 @@ static int dumpCheckedModuleOfFile(const String& path)
     StringBuilder dump;
     dumpDeclBinding(module.binding, options, dump);
     dump << "\n";
-    return writeDumpAndDiagnostics(dump, file);
+    writeDumpAndDiagnostics(dump, file.sink);
+    return 0;
 }
 
 int main(int argc, char** argv)
@@ -574,7 +457,7 @@ int main(int argc, char** argv)
     if (mode == "-check-decls")
         return checkFiles(arguments, checkDeclarationsOfFile);
     if (mode == "-check-hir")
-        return checkFiles(arguments, checkModuleOfFile);
+        return checkFiles(arguments, verifyCheckedModuleOfFile);
 
     // The mode `-tokens` takes one file, after an optional `-trivia`.
     //

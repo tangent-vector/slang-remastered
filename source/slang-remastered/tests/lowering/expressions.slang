@@ -2,7 +2,9 @@
 module expressions;
 
 // The operators of the core module become instructions, and a literal takes the type
-// of its place.
+// that the expression around it expects. A call becomes a call instruction, also when
+// a function calls itself. A tuple becomes a tuple of its elements, and the empty tuple
+// becomes the value of `void`.
 
 func arithmetic(a : Int, b : Int) -> Int
 {

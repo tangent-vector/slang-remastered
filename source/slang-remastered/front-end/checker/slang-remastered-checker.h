@@ -5,7 +5,11 @@
 /// This file declares the checking of the declarations of a module: the step that
 /// computes the facts of the analyses, such as the type of each variable and of each
 /// function. `checker.md` describes the step, and `../hir/hir.md` describes analyses and
-/// the values that their results are.
+/// the facts that they compute.
+///
+/// The file also declares `getInstanceSourceOfCallable`, which tells a later stage of
+/// the compiler something that the checker decides about a callable and that no fact
+/// of an analysis holds.
 ///
 
 #include "slang-remastered/front-end/checker/slang-remastered-compile-scope.h"
@@ -16,17 +20,22 @@ namespace SlangRemastered
 
 /// Check the declarations of the module of `moduleBinding`.
 ///
-/// The function runs each analysis for each declaration of the module that the analysis
-/// is about, in the order of the declarations in the source text, and stores each
-/// result in the analysis tables of `compileScope`. Afterward, the tables hold a
-/// complete entry for each such analysis and declaration.
+/// The function computes the fact of each analysis for each declaration of the module
+/// that the analysis is about, and stores each result in the analysis tables of
+/// `compileScope`. Afterward, the tables hold a complete entry for each such analysis
+/// and declaration. The order in which the function computes the facts, and reports
+/// what it finds, is not part of its contract.
 ///
-/// The function reports each error that an analysis finds to `sink`. An analysis whose
-/// declaration has an error still has a result, in which the error value stands for
-/// each part that the error concerns.
+/// The function reports each error that an analysis finds to `sink`. An analysis of a
+/// declaration with an error still has a result. In a result that is a value, the
+/// error value stands for each part that the error concerns. In a result that is a
+/// body node, an `ErrorExpr` or an `ErrorStmt` stands for each such part, and the
+/// result has no node at all for a body that the checker cannot check.
 ///
-/// `moduleBinding` must be the binding of a module that `collectDeclarations` returned,
-/// and the declarations of that module must exist for as long as `compileScope` does.
+/// `moduleBinding` must be the binding of a module that `collectDeclarations` returned
+/// and that `validateDeclarations` has validated, and the declarations of that module
+/// must exist for as long as `compileScope` does. Unless the module is the core module
+/// itself, `compileScope` must hold the core module.
 ///
 void checkDeclarations(
     CompileScope& compileScope,
@@ -36,7 +45,7 @@ void checkDeclarations(
 /// The way in which the body of a callable gets an instance to work on, which `this`
 /// denotes in the body.
 ///
-enum class InstanceOfCallable : uint8_t
+enum class InstanceSource : uint8_t
 {
     /// The body works on no instance: the callable is a member of a module, or it
     /// carries the modifier `static`.
@@ -58,6 +67,6 @@ enum class InstanceOfCallable : uint8_t
 ///
 /// `binding` must be the binding of a function, of an entry point or of a constructor.
 ///
-InstanceOfCallable getInstanceOfCallable(const DeclBinding* binding);
+InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding);
 
 } // namespace SlangRemastered

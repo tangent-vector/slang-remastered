@@ -5,13 +5,17 @@
 // validation, through `validateDeclarations`, and the lookup of a name, through
 // `lookUpName`.
 //
-// Most checks parse a text, run both steps on it, and compare either the dump of the
-// declarations or the diagnostics with a string that the check states.
-// `slang-remastered-decl-dump.h` describes the dump. The section "Rendering What the
-// Checker Makes of a Text" holds the functions that render such a string. Each of them
-// returns the problem that `verifySyntaxTree` or `verifyDeclarations` finds in place of
-// what was asked for, so a check that uses one of them is also a check that the syntax
-// tree and the declarations have the properties that those two functions check.
+// `unit-test-checker.cpp` tests the checking of declarations, which is the fourth part.
+//
+// Most checks parse a text, run the collection and the validation on it, and compare
+// either the dump of the declarations or the diagnostics with a string that the check
+// states. `slang-remastered-decl-dump.h` describes the dump. The section "Rendering
+// What the Checker Makes of a Text" holds the functions that render such a string.
+// Those that render declarations or diagnostic IDs return the problem that
+// `verifySyntaxTree` or `verifyDeclarations` finds in place of what was asked for, so
+// a check that uses one of them is also a check that the syntax tree and the
+// declarations have the properties that those two functions check. The functions that
+// render a lookup, and `doesOutputForSourceContain`, do not verify.
 //
 // A check names a diagnostic by its diagnostic ID. The tests use the following IDs:
 //
@@ -55,7 +59,7 @@ namespace
 /// A module whose declarations the checker has collected and validated, with everything
 /// that owns a part of the result.
 ///
-struct CheckedModule
+struct ValidatedModule
 {
     /// The module as the parser left it. Its sink holds the diagnostics of the lexer and
     /// of the parser, and then those of the validation.
@@ -74,7 +78,7 @@ struct CheckedModule
     /// and validate its declarations. The module imports the modules whose bindings
     /// `importedModules` holds.
     ///
-    explicit CheckedModule(
+    explicit ValidatedModule(
         ConstArrayView<UnownedStringSlice> texts,
         ConstArrayView<const DeclBinding*> importedModules = ConstArrayView<const DeclBinding*>())
         : parsed(texts)
@@ -108,7 +112,7 @@ struct CheckedModule
 ///
 String renderMembersOfModule(ConstArrayView<UnownedStringSlice> texts)
 {
-    const CheckedModule module(texts);
+    const ValidatedModule module(texts);
     const String problem = module.findProblem();
     if (problem.getLength() != 0)
         return problem;
@@ -139,7 +143,7 @@ String renderMembers(UnownedStringSlice text)
 String renderModule(UnownedStringSlice text)
 {
     const UnownedStringSlice texts[] = {text};
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     const String problem = module.findProblem();
     if (problem.getLength() != 0)
         return problem;
@@ -156,7 +160,7 @@ String renderModule(UnownedStringSlice text)
 String getDiagnosticIDsOfModule(UnownedStringSlice text)
 {
     const UnownedStringSlice texts[] = {text};
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     const String problem = module.findProblem();
     if (problem.getLength() != 0)
         return problem;
@@ -164,12 +168,12 @@ String getDiagnosticIDsOfModule(UnownedStringSlice text)
 }
 
 /// Does the text that the sink has written for the module whose one source unit has the
-/// text `text` hold `message`?
+/// source text `text` contain `message`?
 ///
-bool doesDiagnosticOutputHold(const char* text, const char* message)
+bool doesOutputForSourceContain(const char* text, const char* message)
 {
     const UnownedStringSlice texts[] = {UnownedStringSlice(text)};
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     return module.parsed.sink.outputBuffer.getUnownedSlice().indexOf(UnownedStringSlice(message)) >=
            0;
 }
@@ -178,9 +182,11 @@ bool doesDiagnosticOutputHold(const char* text, const char* message)
 ///
 /// `path` holds the names of declarations, with a `/` between two names. The first name
 /// is the name of a member of the module, and each further name is the name of a
-/// declaration in the member scope of the declaration before it. The result is the
-/// innermost scope of the last declaration: its member scope when it has one, and its
-/// parameter scope otherwise. An empty path names the member scope of the module.
+/// declaration in the innermost scope of the declaration before it: its member scope
+/// when it has one, and its parameter scope otherwise. The result is the innermost
+/// scope of the last declaration. An empty path names the member scope of the module.
+///
+/// The path must name a scope: the function asserts that each name is found.
 ///
 const Scope* findScope(const DeclBinding* moduleBinding, UnownedStringSlice path)
 {
@@ -212,10 +218,23 @@ const Scope* findScope(const DeclBinding* moduleBinding, UnownedStringSlice path
 ///
 String renderLookup(const Scope* startingScope, UnownedStringSlice name)
 {
-    static const char* const kKindNames[] = {"NotFound", "OneItem", "OverloadSet", "Ambiguous"};
     const LookupResult result = lookUpName(startingScope, name);
     StringBuilder builder;
-    builder << kKindNames[Index(result.kind)];
+    switch (result.kind)
+    {
+    case LookupResultKind::NotFound:
+        builder << "NotFound";
+        break;
+    case LookupResultKind::OneItem:
+        builder << "OneItem";
+        break;
+    case LookupResultKind::OverloadSet:
+        builder << "OverloadSet";
+        break;
+    case LookupResultKind::Ambiguous:
+        builder << "Ambiguous";
+        break;
+    }
     for (const LookupItem& item : result.items)
     {
         const DeclContentClass contentClass = getLeafContent(item.binding)->contentClass;
@@ -252,7 +271,7 @@ void checkLookup(
     int line)
 {
     const UnownedStringSlice texts[] = {UnownedStringSlice(text)};
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     const Scope* scope = findScope(module.moduleBinding, UnownedStringSlice(path));
     checkEqual(renderLookup(scope, UnownedStringSlice(name)), expected, name, file, line);
 }
@@ -294,7 +313,7 @@ SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
     // The binding of a module without a module declaration stands for its first source
     // unit, and the binding of any other module for its module declaration.
     //
-    const CheckedModule moduleOfTwoSourceUnits(makeConstArrayView(texts));
+    const ValidatedModule moduleOfTwoSourceUnits(makeConstArrayView(texts));
     const DeclBinding* moduleBinding = moduleOfTwoSourceUnits.moduleBinding;
     SLANG_CHECK(moduleBinding->scope == nullptr);
     SLANG_CHECK(moduleBinding->tree == moduleOfTwoSourceUnits.trees[1]);
@@ -303,13 +322,14 @@ SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
     const UnownedStringSlice textWithoutModuleDeclaration[] = {
         UnownedStringSlice::fromLiteral("struct A {}"),
     };
-    const CheckedModule moduleWithoutName(makeConstArrayView(textWithoutModuleDeclaration));
+    const ValidatedModule moduleWithoutName(makeConstArrayView(textWithoutModuleDeclaration));
     SLANG_CHECK(moduleWithoutName.moduleBinding->syntaxNode == moduleWithoutName.trees[0]->root);
     SLANG_CHECK(moduleWithoutName.moduleBinding->nameToken == kNoToken);
 }
 
-// The test `collectionCreatesScopesOfTypes` checks the member scope of each kind of
-// type declaration, and the two forms of the body of an enum declaration.
+// The test `collectionCreatesScopesOfTypes` checks the member scope of a struct, of an
+// interface, of an enum and of an extension, the two forms of the body of an enum
+// declaration, and that a type alias has no scope.
 //
 SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
 {
@@ -400,7 +420,7 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
     // the binding.
     //
     const UnownedStringSlice texts[] = {UnownedStringSlice::fromLiteral("func f<T>(a: T) {}")};
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     const Scope* moduleScope = module.moduleBinding->content->memberScope;
     const DeclBinding* binding = moduleScope->bindings[0];
     const DeclContent* genericContent = binding->content;
@@ -422,7 +442,7 @@ SLANG_UNIT_TEST(collectionNestsScopesOfAccessors, NoRenderApi)
     const UnownedStringSlice texts[] = {
         UnownedStringSlice::fromLiteral("struct S { subscript(i: Int) -> Int { set(v: Int) {} } }"),
     };
-    const CheckedModule module(makeConstArrayView(texts));
+    const ValidatedModule module(makeConstArrayView(texts));
     const DeclBinding* structBinding = module.moduleBinding->content->memberScope->bindings[0];
     const DeclContent* structContent = structBinding->content;
     const DeclContent* subscriptContent = structContent->memberScope->bindings[0]->content;
@@ -506,9 +526,9 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         "");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct S<T> {"
+        "struct S<T, let N: Int, each U> {"
         "  let x: Int; func f() {} static func g() {} init() {}"
-        "  property p: Int { get; set; } subscript(i: Int) -> Int { get; }"
+        "  property p: Int { get; set; } subscript(i: Int) -> Int { get; ref; }"
         "  struct N {} enum E { case a; } typealias A = Int;"
         "  static @Global var v: Int; @Compile let c = 1; static @Link let l: Int;"
         "}",
@@ -566,10 +586,10 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
         "struct S { interface I { let x: Int; } }",
         "31400 31400");
 
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "let x: Int;",
         "field declaration is not allowed inside a module."));
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "enum E { case a; func f() {} }",
         "function declaration is not allowed inside an 'enum' declaration."));
 }
@@ -603,8 +623,9 @@ SLANG_UNIT_TEST(validationRejectsModifiersThatAreNotAllowed, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "[Foo] struct S {}", "");
 
-    SLANG_CHECK(
-        doesDiagnosticOutputHold("@Global struct S {}", "modifier '@Global' is not allowed here."));
+    SLANG_CHECK(doesOutputForSourceContain(
+        "@Global struct S {}",
+        "modifier '@Global' is not allowed here."));
 }
 
 // The test `validationRejectsModifiersThatExcludeEachOther` checks that the validation
@@ -631,15 +652,15 @@ SLANG_UNIT_TEST(validationRejectsModifiersThatExcludeEachOther, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "static static struct S {}", "31201 31201");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "public prefix func -(a: Int) -> Int;", "");
 
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "public internal func f();",
         "modifier 'internal' is redundant or conflicting with existing modifier 'public'"));
 }
 
-// The test `validationRequiresStaticOnStoredVariablesOfTypes` checks that a variable
+// The test `validationRequiresStaticOnVariablesWithStorageRatesInTypes` checks that a variable
 // with a storage rate needs `static` inside a type, and that a constant does not.
 //
-SLANG_UNIT_TEST(validationRequiresStaticOnStoredVariablesOfTypes, NoRenderApi)
+SLANG_UNIT_TEST(validationRequiresStaticOnVariablesWithStorageRatesInTypes, NoRenderApi)
 {
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Global var g: Int; }", "31412");
     SLANG_CHECK_RENDERING(
@@ -649,7 +670,7 @@ SLANG_UNIT_TEST(validationRequiresStaticOnStoredVariablesOfTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { static @Global var g: Int; }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Compile let c = 1; }", "");
 
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "struct S { @Global var g: Int; }",
         "global variable declaration needs the modifier 'static' inside a 'struct' declaration"));
 }
@@ -665,8 +686,9 @@ SLANG_UNIT_TEST(validationRejectsRatesWithoutCategory, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global param x: Int;", "31411");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Bogus let x = 1; }", "31410");
 
-    SLANG_CHECK(doesDiagnosticOutputHold("@Bogus let x = 1;", "the language has no rate '@Bogus'"));
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(
+        doesOutputForSourceContain("@Bogus let x = 1;", "the language has no rate '@Bogus'"));
+    SLANG_CHECK(doesOutputForSourceContain(
         "@Compile var x = 1;",
         "a declaration with the keyword 'var' cannot have the rate '@Compile'"));
 }
@@ -726,16 +748,17 @@ SLANG_UNIT_TEST(validationChecksFormOfCallables, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "init() -> Int {}", "31400");
 
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "entry_point e() -> Int {}",
         "entry point declaration cannot have a result type"));
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "struct S { init() -> S {} }",
         "constructor declaration cannot have a result type"));
 }
 
-// The test `validationChecksFixityOfFunctions` checks that exactly an operator function
-// with one parameter has a fixity modifier.
+// The test `validationChecksFixityOfFunctions` checks that the validation requires a
+// fixity modifier on an operator function with one parameter, and rejects one on any
+// other function.
 //
 SLANG_UNIT_TEST(validationChecksFixityOfFunctions, NoRenderApi)
 {
@@ -763,7 +786,7 @@ SLANG_UNIT_TEST(validationChecksFormOfOtherDeclarations, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S { subscript(at i: Int) -> Int { set(to v: Int) {} } }",
         "31417 31417");
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "func f(float x: SV_Position) {}",
         "if 'float' is the type of 'x', it belongs after the name and a ':'"));
 
@@ -796,14 +819,14 @@ SLANG_UNIT_TEST(validationRejectsRedeclarations, NoRenderApi)
         "struct S { let x: Int; let x: Int; }",
         "30200");
 
-    // Functions share a name, and a name of an inner scope takes nothing from an outer
-    // one.
+    // Functions share a name, and a declaration of an inner scope may reuse a name of
+    // an outer scope.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} func f(a: Int) {}", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { struct S {} }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct T<T> { let T: Int; }", "");
 
-    SLANG_CHECK(doesDiagnosticOutputHold(
+    SLANG_CHECK(doesOutputForSourceContain(
         "struct S {} struct S {}",
         "declaration of 'S' conflicts with existing declaration"));
 }
@@ -870,8 +893,8 @@ SLANG_UNIT_TEST(lookupAppliesShadowing, NoRenderApi)
         "f",
         "Ambiguous Func:f[P] Struct:f[PP]");
 
-    // Two declarations of one scope that are not both overloadable shadow nothing of
-    // each other.
+    // Of two declarations of one scope that are not both overloadable, neither shadows
+    // the other.
     //
     SLANG_CHECK_LOOKUP("struct S {} struct S {}", "", "S", "Ambiguous Struct:S[] Struct:S[]");
 }
@@ -891,10 +914,10 @@ SLANG_UNIT_TEST(lookupReachesImportedModules, NoRenderApi)
     const UnownedStringSlice texts[] = {
         UnownedStringSlice::fromLiteral("struct B {} func f(x: Float) {} func g() {}"),
     };
-    const CheckedModule firstImport(makeConstArrayView(textsOfFirstImport));
-    const CheckedModule secondImport(makeConstArrayView(textsOfSecondImport));
+    const ValidatedModule firstImport(makeConstArrayView(textsOfFirstImport));
+    const ValidatedModule secondImport(makeConstArrayView(textsOfSecondImport));
     const DeclBinding* importedModules[] = {firstImport.moduleBinding, secondImport.moduleBinding};
-    const CheckedModule module(makeConstArrayView(texts), makeConstArrayView(importedModules));
+    const ValidatedModule module(makeConstArrayView(texts), makeConstArrayView(importedModules));
     SLANG_CHECK(module.findProblem().getLength() == 0);
 
     const Scope* scope = findScope(module.moduleBinding, UnownedStringSlice("g"));

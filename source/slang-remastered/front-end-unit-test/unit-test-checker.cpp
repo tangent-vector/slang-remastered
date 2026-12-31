@@ -3,7 +3,8 @@
 // This file tests the check of a module of the remastered front end, through
 // `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
 // `Body` and `Initializer` with the checking of expressions and statements, the report
-// of a fact that depends on itself, and the declarations of the core module.
+// of a fact that depends on itself, the declarations of the core module, and the
+// verifier of body nodes.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -22,7 +23,7 @@
 // | 30006 | `return` without a value in a function that returns one        |
 // | 30011 | Assignment to something that cannot be written                 |
 // | 30015 | Name that no declaration has                                   |
-// | 30019 | Expression of another type than its place needs                |
+// | 30019 | Expression of another type than the type that is expected      |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
 // | 31418 | Field without a type                                           |
@@ -33,8 +34,9 @@
 // | 31434 | Use of `this` or of a field where there is no instance         |
 // | 31435 | Type or module where a value is needed                         |
 // | 31436 | Expression statement whose value is lost                       |
-// | 39999 | Name that several declarations have, where one is needed; call |
-// |       | that no function, or more than one function, can take          |
+// | 39999 | Ambiguous name, or call without exactly one function to take it |
+// | 40009 | Floating-point literal too large for its type (a warning)      |
+// | 40010 | Floating-point literal too close to zero for its type (a warning) |
 //
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
@@ -90,9 +92,10 @@ struct CheckedText
         module = checkModule(compileScope, makeConstArrayView(&sourceUnit, 1), &sink);
     }
 
-    /// Get the problem that a verifier finds in the syntax tree, in the declarations or
-    /// in the facts of the module or of the core module, with a word before it that says
-    /// which of them it is. The result is an empty string when no verifier finds one.
+    /// Get the problem that a verifier finds in the syntax trees of the module, or in
+    /// the declarations or the facts of the module or of the core module, with a word
+    /// before it that says which of them it is. The result is an empty string when no
+    /// verifier finds one.
     ///
     String findProblem() const
     {
@@ -190,7 +193,7 @@ bool doesDiagnosticOutputHold(const char* text, const char* message)
 //
 
 // The test `signatureGivesTypesOfVariables` checks the fact about each kind of variable
-// that states its type.
+// that states its type, and about a property, a subscript and an enum case.
 //
 SLANG_UNIT_TEST(signatureGivesTypesOfVariables, NoRenderApi)
 {
@@ -203,6 +206,14 @@ SLANG_UNIT_TEST(signatureGivesTypesOfVariables, NoRenderApi)
         "struct A {} @Global var g: A; param p: A; @Compile let c: Int = 1;",
         "(Struct name:A) (GlobalVar name:g Signature:{A}) (ProgramParam name:p Signature:{A}) "
         "(CompileTimeConstant name:c Signature:{Int} Initializer:{1})");
+
+    // A variable of each of the other categories has the type that it states as well.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct A {} @Group var s: A; @Strand var t: A; @Link let l: A; @Specialize param k: A;",
+        "(Struct name:A) (GroupSharedVar name:s Signature:{A}) (StrandVar name:t Signature:{A}) "
+        "(LinkTimeConstant name:l Signature:{A}) (SpecializationConstant name:k Signature:{A})");
 
     // A type can be used before the place at which the source text declares it, and a
     // type can hold a field of its own type.
@@ -312,7 +323,8 @@ SLANG_UNIT_TEST(typeTermsNameTypes, NoRenderApi)
 }
 
 // The test `typeTermsReportWhatIsNoType` checks that a term which names no type gives
-// one diagnostic, and the error value as the type.
+// one diagnostic, and the error value as the type. It also checks the forms of type
+// that the checker reports as not supported yet.
 //
 SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
 {
@@ -435,7 +447,12 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
 }
 
 // The test `expressionsChooseAmongOverloads` checks how a call chooses its callee, and
-// how a literal and a call of an operator on literals take the type of their place.
+// how a literal and a call of an operator on literals take the type that is expected
+// of them.
+//
+// The dump of a body writes the name of a callee and not its signature, so a case
+// shows which overload a call took by the type of a local variable that the call
+// gives its value.
 //
 SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
 {
@@ -457,8 +474,24 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "func g(a: Int) -> Int { return a; } func g(a: Bool) -> Bool { return a; } "
         "func f() -> Bool { return g(true); }",
         "(BlockStmt (Return (Call g true)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func g(a: Float) -> Bool { return true; } "
+        "func f() { let x = g(1); let y = g(1.5); }",
+        "(BlockStmt (LocalLet x:Int (Call g 1)) (LocalLet y:Bool (Call g 1.5)))");
 
-    // No function takes an `Int` and a `Float`, and a literal is no `Bool`.
+    // An infix operator takes the functions without a fixity modifier, so the prefix
+    // `-` of the core module is no candidate for `a - b`.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S {} prefix func -(a: S) -> S { return a; } "
+        "func f(a: S, b: S) -> S { return a - b; }",
+        "39999");
+
+    // No function takes an `Int` and a `Float`, a numeric literal is no `Bool`, a
+    // floating-point literal is no `Int`, and a call has as many arguments as its
+    // callee has parameters.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -475,8 +508,10 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "no overload for '+' applicable to arguments of type (Int, Float)"));
 }
 
-// The test `expressionsReportMisuse` checks the terms that are no value where one is
-// needed.
+// The test `expressionsReportMisuse` checks the expressions that the checker reports:
+// a term that is no value where one is needed, a use of an instance where there is
+// none, a name that no member has, and a call that the checker does not support yet.
+// It also checks that one mistake gives one diagnostic.
 //
 SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 {
@@ -509,12 +544,130 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
         "func f() -> Int { return S.a(); }",
         "");
 
-    // One mistake gives one diagnostic, however many terms hold it.
+    // One mistake gives one diagnostic, however many terms hold it: a call with
+    // several applicable candidates, a tuple, and a member access report nothing more
+    // about a part that has been reported.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Int) -> Int { return a; } func f() -> Int { return g(Missing + 1) * 2; }",
         "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let x: (Int, Int) = (Missing, 1); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let x = (Missing, 1).a; }",
+        "30015");
+
+    // Two members with one name that are not both overloadable leave the name
+    // ambiguous. Validation reports the second declaration as well.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct S { static var a: Int = 1; static var a: Int = 2; } "
+        "func f() -> Int { return S.a; }",
+        "ambiguous reference to 'a'"));
+}
+
+// The test `expressionsReportWhatIsNotSupported` checks that the checker reports each
+// form of expression that it does not handle yet as not supported, and does not take
+// it for something else.
+//
+SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
+{
+    // The operators that no function implements
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Bool, b: Bool) -> Bool { return a && b; }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Bool, b: Bool) -> Bool { return a || b; }",
+        "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { var x = 1; x += 1; }", "31431");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f() { var x = 1; x += 1; }",
+        "the compiler does not support the operator '+=' yet"));
+
+    // A value that the checker builds no expression for
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { a, b } func f() { let e = E.a; }",
+        "31431");
+
+    // A call that a generic function could take, or a function with a default value
+    // for the argument that the call leaves out
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T) -> T { return a; } func f() -> Int { return g(1); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int, b: Int = 0) -> Int { return a; } func f() -> Int { return g(1); }",
+        "31431");
+
+    // A member of a generic declaration that works on an instance: the type of the
+    // instance is a specialization, which the checker does not build yet.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S<T> { var x: Int; func g() -> Int { return x; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S<T> { var x: Int; init() { x = 1; } }",
+        "31431");
+}
+
+// The test `expressionsCheckAccessesOfPlaces` checks what a place allows: a field
+// allows what its instance and its own keyword allow, and a parameter that takes a
+// place takes one that allows what the callee does to it.
+//
+SLANG_UNIT_TEST(expressionsCheckAccessesOfPlaces, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; } func f() { var s: S; s.x = 1; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { let x: Int; } func f() { var s: S; s.x = 1; }",
+        "30011");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; } func f() { let s: S; s.x = 1; }",
+        "30011");
+
+    // A constructor gives each field of its instance a value, a `let` field included.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { let x: Int; init() { x = 1; } }",
+        "");
+
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: inout Int) {} func f() { let x = 1; g(x); }",
+        "39999");
+}
+
+// The test `literalsOutsideRangeOfFloatGiveWarnings` checks that a floating-point
+// literal which the type `Float` cannot hold gives a warning, and a value that the
+// type has.
+//
+SLANG_UNIT_TEST(literalsOutsideRangeOfFloatGiveWarnings, NoRenderApi)
+{
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e40; }", "40009");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e-50; }", "40010");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e30; }", "");
 }
 
 //
@@ -522,7 +675,8 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 //
 
 // The test `statementsDeclareLocalsInOrder` checks that a local variable is in scope
-// after its statement and inside the blocks that follow, and nowhere else.
+// after its statement and inside the blocks that follow, and nowhere else, and that a
+// local variable needs a type or an initial value.
 //
 SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
 {
@@ -540,8 +694,8 @@ SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x; }", "31433");
 }
 
-// The test `statementsCheckControlFlow` checks assignments, conditions, loops and
-// jumps.
+// The test `statementsCheckControlFlow` checks assignments, conditions, loops, jumps,
+// `return` statements and expression statements.
 //
 SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
 {
@@ -610,8 +764,9 @@ SLANG_UNIT_TEST(initializerGivesVariablesTheirTypes, NoRenderApi)
 //
 
 // The test `moduleSeesDeclarationsOfCoreModule` checks that a module can name a type of
-// the core module without an import, and that a declaration of the module hides one of
-// the core module with the same name.
+// the core module without an import, that a struct of the module hides a type of the
+// core module with the same name, and that an `import` declaration is reported as not
+// supported yet.
 //
 SLANG_UNIT_TEST(moduleSeesDeclarationsOfCoreModule, NoRenderApi)
 {
@@ -637,7 +792,7 @@ SLANG_UNIT_TEST(moduleSeesDeclarationsOfCoreModule, NoRenderApi)
 //
 
 // The test `checkerReportsCyclesOnce` checks that a fact which depends on itself gives
-// one diagnostic for the whole cycle, and that the facts of the cycle are complete.
+// one diagnostic for each cycle, and that the facts of a cycle are complete.
 //
 SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
 {
@@ -652,6 +807,23 @@ SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
         getDiagnosticIDsOfModule,
         "typealias A = B; typealias B = C; typealias C = (A, B);",
         "31430 31430");
+
+    // Two cycles can also end at one fact: here `A` depends on itself through `B` and
+    // through `C`.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "typealias A = (B, C); typealias B = A; typealias C = A;",
+        "31430 31430");
+
+    // The value of a compile-time constant is its initial value, so two constants
+    // that state their types and are defined through each other are a cycle as well.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Compile let a: Int = b; @Compile let b: Int = a;",
+        "31430");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Compile let a: Int = a;", "31430");
     SLANG_CHECK_RENDERING(
         renderFacts,
         "typealias A = B; typealias B = (A, ());",
@@ -673,4 +845,77 @@ SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S { var s: S; func f(s: S) -> S {} } typealias T = S;",
         "");
+}
+
+//
+// # The Verifier of Body Nodes
+//
+
+// The test `bodyVerifierRejectsMalformedNodes` checks that `verifyBodyNode` rejects a
+// node that lacks what `hir.md` gives a node of its class. The checker creates no such
+// node, so the test builds each node by hand.
+//
+SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
+{
+    MemoryArena arena(16 * 1024);
+    ValueTable values(arena);
+    StringBuilder problem;
+
+    // An `ErrorExpr` has the error value as its type.
+    //
+    BodyNode errorExpr;
+    errorExpr.nodeClass = BodyNodeClass::ErrorExpr;
+    errorExpr.type = values.getErrorValue();
+    SLANG_CHECK(verifyBodyNode(&errorExpr, problem));
+    errorExpr.type = values.getUnitType();
+    SLANG_CHECK(!verifyBodyNode(&errorExpr, problem));
+    errorExpr.type = values.getErrorValue();
+
+    // A `ThisExpr` is a place.
+    //
+    const Value* const typeOfThis = values.getTupleType(makeConstArrayView(&errorExpr.type, 0));
+    BodyNode thisExpr;
+    thisExpr.nodeClass = BodyNodeClass::ThisExpr;
+    thisExpr.type = typeOfThis;
+    SLANG_CHECK(!verifyBodyNode(&thisExpr, problem));
+    thisExpr.isPlace = true;
+    SLANG_CHECK(verifyBodyNode(&thisExpr, problem));
+
+    // A `Read` has the type of the place that it reads.
+    //
+    const BodyNode* const placeOfRead = &thisExpr;
+    BodyNode read;
+    read.nodeClass = BodyNodeClass::Read;
+    read.type = typeOfThis;
+    read.children = makeConstArrayView(&placeOfRead, 1);
+    SLANG_CHECK(verifyBodyNode(&read, problem));
+    read.type = values.getErrorValue();
+    SLANG_CHECK(!verifyBodyNode(&read, problem));
+    read.type = typeOfThis;
+
+    // A `MakeTuple` has the tuple type of the types of its elements.
+    //
+    const BodyNode* const elementOfTuple = &read;
+    BodyNode tuple;
+    tuple.nodeClass = BodyNodeClass::MakeTuple;
+    tuple.type = values.getTupleType(makeConstArrayView(&typeOfThis, 1));
+    tuple.children = makeConstArrayView(&elementOfTuple, 1);
+    SLANG_CHECK(verifyBodyNode(&tuple, problem));
+    tuple.type = typeOfThis;
+    SLANG_CHECK(!verifyBodyNode(&tuple, problem));
+
+    // A jump names a loop that is around it.
+    //
+    BodyNode loop;
+    BodyNode otherLoop;
+    BodyNode jump;
+    const BodyNode* const partsOfLoop[] = {&errorExpr, &jump};
+    loop.nodeClass = BodyNodeClass::While;
+    loop.children = makeConstArrayView(partsOfLoop, 2);
+    otherLoop.nodeClass = BodyNodeClass::While;
+    jump.nodeClass = BodyNodeClass::Break;
+    jump.target = &loop;
+    SLANG_CHECK(verifyBodyNode(&loop, problem));
+    jump.target = &otherLoop;
+    SLANG_CHECK(!verifyBodyNode(&loop, problem));
 }

@@ -80,12 +80,12 @@ struct BodyNode
     ///
     BodyNodeClass nodeClass = BodyNodeClass::Count;
 
-    /// The node of the syntax tree that the node came from.
+    /// The node of the syntax tree that this body node came from.
     ///
-    const CSTNode* origin = nullptr;
+    const CSTNode* syntaxNode = nullptr;
 
     /// For an expression, the type of the value that the expression denotes, or of the
-    /// content of the place that it denotes. For a `LocalLet` or a `LocalVar`, the type
+    /// value that the place that it denotes holds. For a `LocalLet` or a `LocalVar`, the type
     /// of the local variable.
     ///
     const Value* type = nullptr;
@@ -94,8 +94,9 @@ struct BodyNode
     ///
     bool isPlace = false;
 
-    /// The value that the class of the node gives a meaning to: the value of a
-    /// `ValueExpr`, and the reference to the field of a `Member`.
+    /// A value whose role depends on the class of the node: the value that a
+    /// `ValueExpr` denotes, and the reference to the field of a `Member`. It is null
+    /// for a node of any other class.
     ///
     const Value* value = nullptr;
 
@@ -107,7 +108,8 @@ struct BodyNode
     ///
     const BodyNode* target = nullptr;
 
-    /// The nodes beneath the node, in the order in which the program evaluates them.
+    /// The nodes beneath the node, in the order that `hir.md` gives for the class of the
+    /// node.
     ///
     ConstArrayView<const BodyNode*> children;
 };
@@ -143,6 +145,10 @@ void appendBodyNode(StringBuilder& builder, const BodyNode* node);
 
 /// Check that `node`, and each node beneath it, has the parts that `hir.md` gives a node
 /// of its class.
+///
+/// The check covers what the nodes themselves can show. It leaves out what only a fact
+/// of an analysis or a type of the core module can show: the type of a `ValueExpr`, of
+/// a `ThisExpr` and of a `Member`, and that a condition is a `Bool`.
 ///
 /// Returns `true` when every node does. Otherwise the function appends a description of
 /// the first node that it found wrong to `outProblem`, and returns `false`.

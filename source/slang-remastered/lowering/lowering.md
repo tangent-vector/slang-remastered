@@ -1,6 +1,6 @@
 # Lowering
 
-Lowering turns a module that the [remastered front end](../front-end/front-end.md) has checked into IR, the form of a program on which [the rest of the compiler](../../slang/compiler.md) works.
+Lowering turns a module that the [remastered front end](../front-end/front-end.md) has checked, a _checked module_, into IR, the form of a program on which [the rest of the compiler](../../slang/compiler.md) works.
 `lowerModule`, which `slang-remastered-lowering.h` declares, takes a checked module and adds its instructions to an IR module that the caller created.
 Nothing but the IR dump tool calls it yet: [the remastered library](../slang-remastered.md) does not compile source code.
 
@@ -12,7 +12,7 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
 - A _code context_ is what lowering knows about the code that it is building: the body of one function, or the initial value of one variable.
   It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop go to.
 - A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
-  A place that the program cannot change after it gets its value has none: it is the value itself.
+  A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
 
 ## What Lowering Requires
 
@@ -20,13 +20,15 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
 Such a module holds no error value, no `ErrorExpr` and no `ErrorStmt`, and lowering asserts that it meets none.
 
 Lowering reports each declaration, and each construct of a body, that it cannot lower yet, with the diagnostic that the checker uses for a construct that it does not support.
-The IR of a module with such a report is incomplete: it lacks the declaration, or holds a poison value where the construct stands.
+The IR of a module with such a report is incomplete.
+It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value or for a place, `void` for a type, and a function type without an error type for a function that throws.
+A struct whose field has an initial value lacks that value.
 
 ## Declarations
 
 Lowering creates the instruction of a declaration when something first needs it: the walk over the declarations of the module, or a use of the declaration by another.
 A table from each binding to its instruction makes every use of one declaration refer to one instruction.
-The body of a function is lowered after that, from a queue, so that a function can call itself, and a function that the source text declares later.
+The body of a function is lowered after that, from a queue, so that a function can call itself, or a function that the source text declares later.
 
 | Declaration                              | Instructions                                                                                              |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -56,7 +58,7 @@ A type of the HIR becomes an IR type as follows:
 
 Lowering reports every other declaration: an enum, an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
 It also reports the initial value of a field, and a function that throws.
-It ignores the default value of a parameter, which no call can leave to the parameter yet.
+It ignores the default value of a parameter: no call can omit an argument yet, so nothing uses a default value.
 
 Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
 
@@ -75,7 +77,7 @@ It finds the declarations that a module uses from it by their names: the three t
 
 ## Places
 
-An expression that denotes a place lowers to an address or to a value, and the body node that uses the place handles both:
+An expression that denotes a place lowers to an address or to a value, and the code that lowers a body node that uses the place handles both:
 
 | Place                                      | What it lowers to                                   |
 | ------------------------------------------ | --------------------------------------------------- |
@@ -113,7 +115,7 @@ In a function that returns a value, the IR marks the end as a missing return, be
 
 ## Tests and Tools
 
-`slang-remastered-ir-dump` shows the IR of a source file, after the diagnostics of the checker and of lowering:
+`slang-remastered-ir-dump` writes the IR of a source file to standard output, and the diagnostics of the checker and of lowering to standard error:
 
 ```bash
 ./build/remastered/Release/bin/slang-remastered-ir-dump -ir file.slang
@@ -138,5 +140,6 @@ Beside this document, the directory holds `slang-remastered-lowering.h`, which d
 Lowering is the build target `slang-remastered-lowering`, and no part of the target of the front end.
 It includes the headers of the IR, which belong to the compiler's common objects and bring in the declarations of the AST and of the rest of the compiler, and [the front end may not use those](../front-end/front-end.md#what-the-front-end-may-use).
 Its declarations are in the namespace `SlangRemastered`, as those of the front end are.
-A file of lowering imports each name of the IR that it uses with a using-declaration at its head, and writes `Slang::` before any other name of the compiler.
+A file of lowering imports the names of the IR that it uses most with using-declarations at its head, and writes `Slang::` before every other name of `source/slang/`.
+It uses the names that the front end imports from `source/core/` and `source/compiler-core/`, such as `String` and `DiagnosticSink`, without a qualifier, as the front end does.
 The tool links the common objects, and so does any other binary that links lowering.

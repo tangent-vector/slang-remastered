@@ -18,23 +18,27 @@ The description of the declarations uses the following terms:
 - A _binding_ is the identity of one declaration: its name, the scope that holds it, and the node of the syntax tree that it came from.
   Whatever refers to a declaration refers to its binding.
 - A _content_ is what a binding introduces: a struct, a function, a field, and so on.
-  A binding has one content, and a content belongs to one binding.
+  A binding refers to one content, and a content belongs to one binding.
 - A _content class_ says what a content is, as `Struct` and `Func` do.
-  Content classes are concrete or abstract, and one class contains another, in the sense in which [node classes](../cst/cst.md#concepts) are and do.
+  As with [node classes](../cst/cst.md#concepts), a content class is concrete or abstract, and an abstract class contains other classes.
 - A _generic content_ is a content of the class `Generic`, which a declaration with a generic parameters clause has as the content of its binding.
   A generic content _wraps_ one other content, which says what the declaration is apart from being generic.
 - The _leaf content_ of a binding is the content of the binding, or the content that it wraps when the content of the binding is a generic content.
 - A _scope_ is the list of the bindings of the declarations that stand in one region of a module.
   A scope has a _parent_, which is the scope around it, and only the scope that holds the members of a module has none.
-  That scope _imports_ the member scope of each module that the module imports.
+  That scope _imports_ the scope that holds the members of each module that the module imports.
 - The _owner_ of a scope is the content that holds the scope.
+  The scope of a [local variable](#bodies) is the one scope that no content holds, and its owner is the content of the callable whose body declares the variable.
   A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content and for the parameters of a function or of another declaration that takes parameters, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
+- A _callable_ is a declaration with a body that a call runs: a function, an entry point, or a constructor.
+  A subscript has parameters as well, and its accessors hold its code, so it is no callable.
 - A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
   Functions, constructors and subscripts are overloadable.
-- A _rate_ is what the name after the `@` of a rate modifier stands for, as in `@Global`.
-  The rate of a variable says when its value is known, or to which unit of execution its storage belongs.
+- A _rate_ says when the value of a variable is known, or to which unit of execution its storage belongs.
+  The source text states a rate with a modifier that names it after an `@`, as in `@Global`.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
-  Each category is a content class, and the classes of the categories are the concrete classes that `Var` contains.
+  Each category is a content class.
+  The classes of the categories are the concrete classes that `Var` contains, apart from two: `Param`, the class of a parameter, and `ErrorVar`, the class of a variable declaration whose keyword and rate state no category.
 
 ## The Shape of the Declarations
 
@@ -57,9 +61,10 @@ A step of checking that learns a fact about a declaration, such as its type, the
 
 ### Variables
 
-The source text writes every variable with one of three keywords, `let`, `var` and `param`, and tells the categories apart by a rate modifier.
+The source text writes a variable declaration with one of three keywords, `let`, `var` and `param`, and tells the categories apart by a rate modifier.
+A parameter of a function, or of another declaration that takes parameters, is written without a keyword, and has the content class `Param`.
 The HIR tells them apart by content class, so that no code has to read a modifier to learn what a variable is.
-The schema lists, for each rate and for a declaration without a rate modifier, the content class that each keyword leads to:
+[The schema of the content classes](#the-schema-of-the-content-classes) lists, for each rate and for a declaration without a rate modifier, the content class that each keyword leads to:
 
 | Rate modifier | `let`                 | `var`            | `param`                  |
 | ------------- | --------------------- | ---------------- | ------------------------ |
@@ -76,16 +81,17 @@ A declaration whose keyword and rate meet in an empty cell, or whose rate modifi
 The rate `@Uniform` belongs to no category: it is the rate that a parameter of an entry point can have.
 A parameter has the class `Param` whatever modifiers it carries.
 
-A variable without a rate modifier is a `Field` wherever it stands.
+A `let` or a `var` without a rate modifier is a `Field` wherever it stands.
 Whether a field may stand there is a question of placement, which [the validation](../checker/checker.md#validation) answers.
 
 ### Declarations without a binding
 
 Three kinds of declaration node have no binding:
 
-- A declaration of the head of a source unit (`module`, `implementing`, `include` or `import`), which says what the module is or which other modules it uses
-- An erroneous declaration, which is a run of tokens that the parser could not read as a declaration
-- An accessor declaration that lacks its keyword, which the parser creates where the tokens of an accessor body begin no accessor
+- A declaration of the head of a source unit (`module`, `implementing`, `include` or `import`) says what the module is or which other modules it uses.
+  The binding of the module names a `module` declaration as the node that it came from, and it is the binding of the module, and not of that declaration.
+- An erroneous declaration is a run of tokens that the parser could not read as a declaration.
+- An accessor declaration that lacks its keyword is what the parser creates where the tokens of an accessor body begin no accessor.
 
 A declaration that lacks its name has a binding with an empty name.
 
@@ -94,38 +100,39 @@ A declaration that lacks its name has a binding with an empty name.
 A _value_ is something that the front end knows before the program runs: a type, a kind, a reference to a declaration, or a constant.
 The description of values uses the following terms:
 
-- The _node class_ of a value is its encoding: it says which operands and which payload the value has.
-  Node classes are concrete or abstract, as content classes are.
+- The _value class_ of a value is its encoding: it says which operands and which payload the value has.
+  Value classes are concrete or abstract, as content classes are.
 - An _operand_ of a value is a value that it is made of, and its _payload_ is what it holds that is not a value: a binding, a number, a text, or a few flags.
 - The _level_ of a value says what it is: 0 for an ordinary value, 1 for a type, 2 for a kind.
+- A _universe_ is the collection of the values of one level: `Universe(n)` holds every value of the level `n`, and is itself a value of the level `n + 1`.
 - The _classifier_ of a value says what the value is an instance of, and it is a value one level above: the classifier of a constant is its type, and the classifier of a struct type is the kind of proper types.
 - A _path_ is a value that refers to a declaration.
 
 Values are unique.
-A `ValueTable`, which `slang-remastered-values.h` declares, holds the values of one compile, and gives the same value whenever it is asked for the same node class, operands and payload.
+A `ValueTable`, which `slang-remastered-values.h` declares, holds the values of one compile, and gives the same value whenever it is asked for the same value class, operands and payload.
 Two values are therefore equal in structure exactly when they are the same object, and a value is built only after its operands, so the operands of values form no cycle.
 Nothing changes a value once it exists.
 
-The schema `slang-remastered-value-defs.lua` lists the node classes:
+The schema `slang-remastered-value-defs.lua` lists the value classes:
 
-| Node class                                           | Operands after the classifier                                                                                                 | Payload                             | Level                   | Meaning                                                                            |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| `UniverseOfValues`                                   | None                                                                                                                          | None                                | 1                       | `Universe(0)`, which classifies every value of level 0                             |
-| `SuccessorUniverse`                                  | A universe                                                                                                                    | None                                | One above the operand's | `Universe(n + 1)`, which classifies every value of level `n + 1`                   |
-| `KindOfProperTypes`                                  | None                                                                                                                          | None                                | 2                       | The kind of the types that a variable can have                                     |
-| `KindOfPropositions`                                 | None                                                                                                                          | None                                | 2                       | The kind of propositions                                                           |
-| `KindOfInterfaces`                                   | None                                                                                                                          | None                                | 2                       | The kind of interfaces                                                             |
-| `KindOfContracts`                                    | None                                                                                                                          | None                                | 2                       | The kind of contracts: interfaces and their conjunctions                           |
-| `TypeOfModules`                                      | None                                                                                                                          | None                                | 1                       | The classifier of a reference to a module                                          |
-| `FuncType`                                           | The result type; the type of the errors thrown, when the payload says that there is one; a `FuncTypeParam` for each parameter | A flag: whether the function throws | 1                       | The type of a function                                                             |
-| `FuncTypeParam`                                      | The type of a parameter                                                                                                       | The passing mode                    | 1                       | One parameter of a `FuncType`                                                      |
-| `TupleType`                                          | The element types                                                                                                             | None                                | 1                       | The type of a tuple; without elements, the type of a function that returns nothing |
-| `DirectDeclRef`                                      | None                                                                                                                          | A binding                           | By the declaration      | A reference to a declaration by itself                                             |
-| `StaticMemberRef`                                    | The path to a container                                                                                                       | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                        |
-| `IntValue`, `FloatValue`, `BoolValue`, `StringValue` | None                                                                                                                          | The constant                        | 0                       | A constant of the type that is its classifier                                      |
-| `ErrorValue`                                         | None                                                                                                                          | None                                | Any                     | Something that the checker has already reported                                    |
+| Value class                                          | Operands after the classifier                                                                                                 | Payload                             | Level                   | Meaning                                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------- |
+| `UniverseOfValues`                                   | None                                                                                                                          | None                                | 1                       | `Universe(0)`, which holds every value of level 0                                         |
+| `SuccessorUniverse`                                  | A universe                                                                                                                    | None                                | One above the operand's | `Universe(n + 1)`, which holds every value of level `n + 1`                               |
+| `KindOfProperTypes`                                  | None                                                                                                                          | None                                | 2                       | The kind of the types that a variable can have                                            |
+| `KindOfPropositions`                                 | None                                                                                                                          | None                                | 2                       | The kind of propositions                                                                  |
+| `KindOfInterfaces`                                   | None                                                                                                                          | None                                | 2                       | The kind of interfaces                                                                    |
+| `KindOfContracts`                                    | None                                                                                                                          | None                                | 2                       | The kind of contracts: interfaces and their conjunctions                                  |
+| `TypeOfModules`                                      | None                                                                                                                          | None                                | 1                       | The classifier of a reference to a module                                                 |
+| `FuncType`                                           | The result type; the type of the errors thrown, when the payload says that there is one; a `FuncTypeParam` for each parameter | A flag: whether the function throws | 1                       | The type of a function                                                                    |
+| `FuncTypeParam`                                      | The type of a parameter                                                                                                       | The passing mode                    | 1                       | One parameter of a `FuncType`                                                             |
+| `TupleType`                                          | The element types                                                                                                             | None                                | 1                       | The type of a tuple; without elements, the result type of a function that returns nothing |
+| `DirectDeclRef`                                      | None                                                                                                                          | A binding                           | By the declaration      | A reference to a declaration by itself                                                    |
+| `StaticMemberRef`                                    | The path to a container                                                                                                       | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                               |
+| `IntValue`, `FloatValue`, `BoolValue`, `StringValue` | None                                                                                                                          | The constant                        | 0                       | A constant of the type that is its classifier                                             |
+| `ErrorValue`                                         | None                                                                                                                          | None                                | Any                     | Something that the checker has already reported                                           |
 
-Where the classifier of a value comes from depends on its node class:
+Where the classifier of a value comes from depends on its value class:
 
 - Most classes _store_ their classifier, as the first operand of the value.
 - The classifier of a universe is the next universe, and the classifier of a path follows from facts about the declaration that it reaches, such as its type.
@@ -138,6 +145,8 @@ A path has two forms, `DirectDeclRef` and `StaticMemberRef`, so that a declarati
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
 
 `appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
+
+Nothing but the unit tests creates a value of the classes `KindOfPropositions`, `KindOfInterfaces`, `KindOfContracts` and `StringValue` yet: the checker does not check a `where` clause, a bases clause or a string literal.
 
 ## Bodies
 
@@ -157,15 +166,15 @@ Every node names the node of the syntax tree that it came from.
 
 The node classes of expressions are the following:
 
-| Node class  | Type                                                          | Is it a place?                          | Nodes beneath it                               | Meaning                                                                                                  |
-| ----------- | ------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ValueExpr` | The type of the constant, of the variable, or of the function | When its value refers to a variable     | None                                           | Its value: a constant, a reference to a function, or a reference to a variable that is a place by itself |
-| `ThisExpr`  | The type of the instance                                      | Yes                                     | None                                           | The instance that a member of a type works on                                                            |
-| `Read`      | The type of the place                                         | No                                      | An expression that is a place                  | The value that a place holds                                                                             |
-| `Call`      | The result type of the callee                                 | No                                      | The callee, and then each argument             | The result of a call                                                                                     |
-| `Member`    | The type of the field                                         | When the expression beneath it is one   | An expression of the type of the field's owner | A field of an instance; its value is the reference to the field                                          |
-| `MakeTuple` | A tuple type                                                  | No                                      | An expression for each element                 | A tuple of the values of its elements                                                                    |
-| `ErrorExpr` | The error value                                               | No, and it can stand where a place must | None                                           | An expression that the checker has already reported                                                      |
+| Node class  | Type                                                          | Is it a place?                          | Nodes beneath it                               | Meaning                                                                                                        |
+| ----------- | ------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ValueExpr` | The type of the constant, of the variable, or of the function | When its value refers to a variable     | None                                           | Its value: a constant, a reference to a function, or a reference to a variable that is no field of an instance |
+| `ThisExpr`  | The type of the instance                                      | Yes                                     | None                                           | The instance that a member of a type works on                                                                  |
+| `Read`      | The type of the place                                         | No                                      | An expression that is a place                  | The value that a place holds                                                                                   |
+| `Call`      | The result type of the callee                                 | No                                      | The callee, and then each argument             | The result of a call                                                                                           |
+| `Member`    | The type of the field                                         | When the expression beneath it is one   | An expression of the type of the field's owner | A field of an instance; its value is the reference to the field                                                |
+| `MakeTuple` | A tuple type                                                  | No                                      | An expression for each element                 | A tuple of the values of its elements                                                                          |
+| `ErrorExpr` | The error value                                               | No, and it can stand where a place must | None                                           | An expression that the checker has already reported                                                            |
 
 An argument of a `Call` for a parameter of the mode `out`, `inout` or `ref` is a place, and an argument for any other parameter is not.
 
@@ -179,7 +188,7 @@ The node classes of statements are the following:
 | `BlockStmt`            | None                                            | Statements                                                                                                                      | The statements of a block, in their order                       |
 | `If`                   | None                                            | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                     |
 | `While`                | None                                            | The condition, and then the statement to repeat                                                                                 | A loop that runs while its condition holds                      |
-| `Return`               | None                                            | The expression of the result, when the statement has one                                                                        | The end of the function                                         |
+| `Return`               | None                                            | The expression of the result, when the statement has one                                                                        | A return from the function                                      |
 | `Break`, `Continue`    | The loop that the statement leaves or continues | None                                                                                                                            | A jump out of a loop, or to its next iteration                  |
 | `ErrorStmt`            | None                                            | None                                                                                                                            | A statement that the checker or the parser has already reported |
 
@@ -199,30 +208,32 @@ The description of facts uses the following terms:
   Its _key_ is the analysis and the binding of the declaration.
   A fact is a value or a body node, and the fact of some analyses about some declarations is nothing at all.
   A fact about a generic declaration is stated in terms of the generic parameters of the declaration.
-- An _entry_ is the place of one fact in the analysis tables.
+- An _entry_ is what the analysis tables hold for one fact.
   An entry is absent until something asks for its fact, running while the analysis computes the fact, and complete from then on.
   A complete entry never changes.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
 There are three analyses at present:
 
-| Analysis      | Declaration                                  | Fact                                                                                          |
-| ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `Signature`   | A variable of any category, or a property    | The type that the declaration states, or the type of its initial value when it states no type |
-|               | A function, an entry point, or a constructor | A function type                                                                               |
-|               | A type alias                                 | The type that the alias names                                                                 |
-|               | An enum case                                 | The type of the `enum` declaration that holds the case                                        |
-|               | A subscript                                  | The type of the elements, which the subscript states as its result type                       |
-| `Initializer` | A variable of any category                   | The expression of the initial value of the variable, or nothing when it has none              |
-| `Body`        | A function, an entry point, or a constructor | The `BlockStmt` of the body of the declaration, or nothing when it has none                   |
+| Analysis      | Declaration                                                                           | Fact                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `Signature`   | A variable of any category, a parameter, a variable without a category, or a property | The type that the declaration states, or the type of its initial value when it states no type                                            |
+|               | A function, an entry point, or a constructor                                          | A function type                                                                                                                          |
+|               | A type alias                                                                          | The type that the alias names                                                                                                            |
+|               | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                   |
+|               | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                  |
+| `Initializer` | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                |
+| `Body`        | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the checker reports that it does not check the body |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
+A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
 The function type of a member of a type does not hold the instance that the member is called on.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
 A fact about a declaration with an error is still a value or a body node, in which the error value, an `ErrorExpr` or an `ErrorStmt` stands for each part that the error concerns.
-The analysis `Body` gives nothing for a declaration whose body the checker cannot check yet.
+The analysis `Body` gives nothing for a declaration whose body the checker does not check yet: a function that is called on an instance and is a member of an enum, of an interface or of an extension.
+The checker reports such a body as not supported yet.
 
 Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.
@@ -230,12 +241,13 @@ Once the checker has checked a module, the tables hold a complete entry for each
 ## The Schema of the Content Classes
 
 `slang-remastered-decl-defs.lua` is the schema of the declarations.
-It lists the content classes, says which scopes a content of each class holds, whether a declaration of the class is overloadable and whether it declares a type, gives each concrete class a description for diagnostics, lists the analyses and the classes that each is about, and holds the table of rates above.
+It lists the content classes, says which scopes a content of each class holds, whether a name can refer to a member of a declaration of the class, whether a declaration of the class is overloadable and whether it declares a type, gives each concrete class a description for diagnostics, lists the analyses and the classes that each is about, and holds the table of rates above.
 [Text templates](../front-end.md#generated-code) generate the enumerations `DeclContentClass` and `Analysis`, and the tables behind `getDeclContentClassInfo`, `getNameOfAnalysis` and `findRateInfo`, from it.
 
 A change that adds a content class adds a definition to the schema, and then teaches the collection to create a content of the class.
 The class `LocalBinding` is the one class whose contents the collection does not create: the checking of a body creates the content of a local variable.
-A change that adds a rate, or a category of variables, edits only the schema, unless the category needs a new content class.
+A change that adds a rate adds an entry to the table of rates of the schema, and a row to the table above.
+A change that adds a category of variables adds a content class to the schema as well, and a rule of placement for the class to `../checker/slang-remastered-validation-defs.lua`, which allows a class nowhere until a rule names it.
 
 ## Properties of the Declarations
 
@@ -249,7 +261,7 @@ The declarations of every module have the following properties, whatever source 
   The class of a content is concrete.
   A content names the binding that it belongs to.
   A generic content wraps a content of another class, which names the same binding, and no other content wraps anything.
-  A content holds a parameter scope and a member scope exactly when the schema gives its class one.
+  A content holds each of the two scopes, a parameter scope and a member scope, exactly when the schema gives its class that scope.
 - **Scopes.**
   The owner of a scope is the content that holds it.
   Only the member scope of the module has no parent, and only that scope imports a scope.
@@ -264,7 +276,7 @@ They test the declarations through the checker that creates them.
 The unit tests of values are in `unit-test-values.cpp`, in the same directory, and they build values directly.
 
 `dumpDeclBinding`, which `slang-remastered-decl-dump.h` declares, renders a binding and everything beneath it as text.
-The tests state the declarations that they expect in that form, and the dump tool shows the declarations of a file in it, after the diagnostics of the checker:
+The tests state the declarations that they expect in that form, and the dump tool writes the declarations of a file in it to standard output, and the diagnostics of the checker to standard error:
 
 ```bash
 ./build/remastered/Release/bin/slang-remastered-dump -decls file.slang
@@ -282,10 +294,10 @@ The mode `-hir` of the dump tool checks the declarations of a file, and shows th
 Beside this document, the directory holds the following files:
 
 - `slang-remastered-decl-defs.lua` is the schema of the content classes, of the analyses and of the rates.
-- `slang-remastered-decls.h` declares the content classes, the analyses, the structs `Scope`, `DeclBinding` and `DeclContent`, and what a program can ask about a class, an analysis or a rate. `slang-remastered-decls.cpp` holds the tables behind those questions.
+- `slang-remastered-decls.h` declares the content classes, the analyses, the structs `Scope`, `DeclBinding` and `DeclContent`, and what a program can ask about a class, an analysis or a rate. `slang-remastered-decls.cpp` holds the tables behind those questions, and the functions that answer a question about a scope or a binding.
 - `slang-remastered-decl-dump.h` and `slang-remastered-decl-dump.cpp` hold the dump.
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
-- `slang-remastered-value-defs.lua` is the schema of the node classes of values.
+- `slang-remastered-value-defs.lua` is the schema of the value classes.
 - `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.
 - `slang-remastered-body-defs.lua` is the schema of the node classes of body nodes.
 - `slang-remastered-bodies.h` and `slang-remastered-bodies.cpp` hold the struct `BodyNode`, `appendBodyNode`, and `verifyBodyNode`.

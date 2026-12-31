@@ -4,12 +4,12 @@
 ///
 /// This file declares the values of the HIR: what the remastered front end knows about
 /// a program before the program runs, such as a type, a reference to a declaration, or
-/// a constant. `hir.md` describes values, and defines the terms *value*, *node class*,
+/// a constant. `hir.md` describes values, and defines the terms *value*, *value class*,
 /// *classifier*, *level*, *operand*, *payload* and *path*.
 ///
 /// A value is a plain struct in a memory arena, and nothing changes one once it exists.
 /// Values are unique: a `ValueTable` holds every value of one compile, and gives the
-/// same value for the same structure, so two values are the same structure exactly
+/// same value for the same structure, so two values have the same structure exactly
 /// when their addresses are equal.
 ///
 
@@ -19,9 +19,9 @@ namespace SlangRemastered
 {
 
 // clang-format off
-/// A node class of a value.
+/// A value class.
 ///
-/// The enumerators other than `Count` are the node classes, abstract classes included.
+/// The enumerators other than `Count` are the value classes, abstract classes included.
 /// The value of a class is directly followed by the values of the classes that it
 /// contains. A client cannot rely on anything else about the value of a class.
 ///
@@ -37,13 +37,13 @@ enum class ValueClass : uint8_t
 #include "slang-remastered/front-end/hir/slang-remastered-values.h.fiddle"
 #endif // FIDDLE END
 
-    /// The number of node classes, which is not itself a class.
+    /// The number of value classes, which is not itself a class.
     ///
     Count,
 };
 // clang-format on
 
-/// Where the classifier of a value of one node class comes from.
+/// Where the classifier of a value of one value class comes from.
 ///
 enum class ValueClassifierSource : uint8_t
 {
@@ -51,7 +51,7 @@ enum class ValueClassifierSource : uint8_t
     ///
     Stored,
 
-    /// The checker computes the classifier on request, from the value.
+    /// The classifier can be derived from the value, and the value does not hold it.
     ///
     Derived,
 
@@ -60,7 +60,7 @@ enum class ValueClassifierSource : uint8_t
     None,
 };
 
-/// What a value of one node class holds beside its operands.
+/// What a value of one value class holds beside its operands.
 ///
 enum class ValuePayloadKind : uint8_t
 {
@@ -103,7 +103,7 @@ using ValueLevel = int8_t;
 ///
 constexpr ValueLevel kAnyValueLevel = -1;
 
-/// What the schema states about one node class of values.
+/// What the schema states about one value class.
 ///
 struct ValueClassInfo
 {
@@ -137,9 +137,9 @@ struct ValueClassInfo
     ValueLevel level;
 };
 
-/// Get what the schema states about the node class `valueClass`.
+/// Get what the schema states about the value class `valueClass`.
 ///
-/// `valueClass` must be a node class, and not `ValueClass::Count`. The result has static
+/// `valueClass` must be a value class, and not `ValueClass::Count`. The result has static
 /// storage duration.
 ///
 const ValueClassInfo& getValueClassInfo(ValueClass valueClass);
@@ -163,8 +163,13 @@ enum class PassingMode : uint8_t
 ///
 const char* getKeywordOfPassingMode(PassingMode passingMode);
 
+/// Does a parameter with the passing mode `passingMode` take a place, which the callee
+/// can write to, and not a value?
+///
+bool doesPassingModeTakePlace(PassingMode passingMode);
+
 /// What a value holds beside its operands. `ValuePayloadKind` says which member a value
-/// of each node class uses, and the other members are at their defaults.
+/// of each value class uses, and the other members are at their defaults.
 ///
 struct ValuePayload
 {
@@ -177,7 +182,7 @@ struct ValuePayload
 ///
 struct Value
 {
-    /// The node class of the value, which is a concrete class.
+    /// The value class of the value, which is a concrete class.
     ///
     ValueClass valueClass = ValueClass::Count;
 
@@ -195,7 +200,7 @@ struct Value
     ValuePayload payload;
 };
 
-/// Is `value` a value of the node class `valueClass`, or of a class that it contains?
+/// Is `value` a value of the value class `valueClass`, or of a class that it contains?
 ///
 /// `value` must not be null.
 ///
@@ -222,7 +227,7 @@ inline bool isValueOfLevel(const Value* value, ValueLevel level)
 }
 
 //
-// The functions below read the parts of a value of one node class. Each requires a
+// The functions below read the parts of a value of one value class. Each requires a
 // value of the class that its name gives.
 //
 
@@ -264,6 +269,11 @@ const Value* getBaseOfPath(const Value* path);
 ///
 int64_t getIntegerOfIntValue(const Value* intValue);
 
+/// Does the type `type` have an error: is it the error value, or a tuple type or a
+/// function type of which a part has an error?
+///
+bool doesTypeHaveError(const Value* type);
+
 /// Get the number that the constant `floatValue`, a `FloatValue`, holds.
 ///
 double getNumberOfFloatValue(const Value* floatValue);
@@ -298,12 +308,18 @@ public:
     // Universes and kinds
     //
 
-    /// Get `Universe(level)`, the classifier of every value of the level `level`.
+    /// Get `Universe(level)`, the universe that holds every value of the level `level`.
     /// `level` must not be negative.
     ///
     const Value* getUniverse(ValueLevel level);
 
+    /// Get the kind of the proper types: the types that a variable can have.
+    ///
     const Value* getKindOfProperTypes() const { return m_kindOfProperTypes; }
+
+    /// Get the kind of the propositions, the kind of the interfaces, or the kind of the
+    /// contracts. The table of value classes in `hir.md` says what each classifies.
+    ///
     const Value* getKindOfPropositions() const { return m_kindOfPropositions; }
     const Value* getKindOfInterfaces() const { return m_kindOfInterfaces; }
     const Value* getKindOfContracts() const { return m_kindOfContracts; }
@@ -312,13 +328,16 @@ public:
     // Other classifiers
     //
 
+    /// Get the type of modules, which is the classifier of a reference to a module.
+    ///
     const Value* getTypeOfModules() const { return m_typeOfModules; }
 
     /// Get the type of a function with the parameters `params`, the result type
     /// `resultType`, and the type `errorType` of the errors that it throws, which is
     /// null for a function that throws nothing.
     ///
-    /// Each type must be a proper type or the error value, as far as its level shows.
+    /// Each type must be a value of level 1 or the error value, which the function
+    /// asserts. It does not test that a value of level 1 is a proper type.
     ///
     const Value* getFuncType(
         ConstArrayView<FuncTypeParamDesc> params,
@@ -326,7 +345,7 @@ public:
         const Value* errorType);
 
     /// Get the type of a tuple with the element types `elementTypes`. The tuple type
-    /// without elements is the type of a function that returns nothing.
+    /// without elements is the result type of a function that returns nothing.
     ///
     const Value* getTupleType(ConstArrayView<const Value*> elementTypes);
 
@@ -352,16 +371,25 @@ public:
     // Constants
     //
 
-    /// Get the constant of the type `type` with the given value. `text` need not outlive
-    /// the call.
+    /// Get the integer constant of the type `type` with the value `value`.
     ///
     const Value* getIntValue(const Value* type, int64_t value);
+
+    /// Get the floating-point constant of the type `type` with the value `value`.
+    ///
     const Value* getFloatValue(const Value* type, double value);
+
+    /// Get the Boolean constant of the type `type` with the value `value`.
+    ///
     const Value* getBoolValue(const Value* type, bool value);
+
+    /// Get the string constant of the type `type` with the text `text`, which need not
+    /// outlive the call.
+    ///
     const Value* getStringValue(const Value* type, UnownedStringSlice text);
 
     //
-    // Values that only the checker uses
+    // The value that stands for an error
     //
 
     /// Get the error value, which stands for something that the checker has already
@@ -380,18 +408,27 @@ private:
         HashCode64 getHashCode() const;
     };
 
+    /// Get the one value of the table with the class `valueClass`, the operands
+    /// `operands` and the payload `payload`, and create it when the table does not hold
+    /// it yet. For a class that stores its classifier, the classifier is the first of
+    /// `operands`.
+    ///
     const Value* getUniqueValue(
         ValueClass valueClass,
         ConstArrayView<const Value*> operands,
         const ValuePayload& payload);
+
+    /// Get the constant of the class `valueClass` and of the type `type` whose value
+    /// `payload` holds.
+    ///
     const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
 
     MemoryArena& m_arena;
     Dictionary<Key, const Value*> m_values;
 
     //
-    // The values without operands that every compile needs, which the constructor
-    // creates.
+    // The values that depend on no declaration and on no program text, which every
+    // compile needs and the constructor creates.
     //
 
     const Value* m_universeOfValues = nullptr;
@@ -409,7 +446,7 @@ private:
 /// The form follows the source text where the source text has a form:
 ///
 /// - A universe is written as `Universe(n)`, and a kind and `TypeOfModules` as the name
-///   of its node class.
+///   of its value class.
 /// - A function type is written as its parameter types between parentheses, `->`, and
 ///   its result type, as in `(Int, inout Float) -> Bool`, with `throws` and the error
 ///   type between the parentheses and the arrow when it has one. A parameter type has
@@ -418,7 +455,8 @@ private:
 /// - A path is written as the names of the declarations on it, with a `.` between two,
 ///   and a declaration without a name as the name of its content class between angle
 ///   brackets.
-/// - A constant is written as a literal, and the error value as `<error>`.
+/// - A constant is written as a literal, with the text of a string between quotes and
+///   without escapes, and the error value as `<error>`.
 ///
 /// `value` must not be null.
 ///

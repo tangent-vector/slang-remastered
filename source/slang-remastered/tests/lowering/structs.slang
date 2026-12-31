@@ -1,9 +1,12 @@
 #language slang remastered
 module structs;
 
-// A struct becomes a struct type with a key for each field. A function that is called
-// on an instance takes the instance as its first parameter, and a constructor returns
-// the instance that it fills in.
+// A struct becomes a struct type with a key for each field, and a struct that is
+// nested in another is named through the outer one. A function that is called on an
+// instance takes the instance as its first parameter, and a `static` function takes
+// none. A constructor returns the instance that it fills in, whether its body ends
+// without a `return`, with a bare `return`, or with `return ()`. A field is read out of
+// a value, and written through the fields of a place that lead to it.
 
 struct Meters
 {
@@ -18,6 +21,12 @@ struct Meters
     {
         this.value = 0;
         return;
+    }
+
+    init(a : Float, b : Float)
+    {
+        value = a + b;
+        return ();
     }
 
     func doubled() -> Float

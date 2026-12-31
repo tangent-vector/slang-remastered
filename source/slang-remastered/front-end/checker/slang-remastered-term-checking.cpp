@@ -5,25 +5,27 @@
 //
 // # Checking Terms
 //
-// This file implements the part of the checker that gives a term of the syntax tree its
-// meaning. The grammar has one syntax for expressions and for types, so a term that
-// must name a type is checked like any other term, and then tested for being a type.
+// This file implements the part of the checker that finds the type that a term names.
+// The grammar has one syntax for expressions and for types, so a term that must name a
+// type can be a term of any form. The checker does not check such a term as it checks
+// an expression, with `prepareTerm`. It evaluates the term, by the rules of this file.
 //
-// The checker handles the terms that name a type without the help of a generic: a name,
-// a member of a module or of a type, a tuple of types, and a function type. We call
-// such a term a *static term*: the value that it denotes is known without running the
-// program. The work has three parts:
+// A *static value* is a value that the front end knows without running the program: a
+// type, a module, or a reference to a declaration. The name has nothing to do with the
+// modifier `static`. The checker finds the static value of the terms that need no
+// generic of the core module: a name, a member of a module or of a type, a tuple, and
+// a function type. The work has three parts:
 //
-// - `evaluateStaticTerm` finds the value that a static term denotes. It looks up each
+// - `evaluateStaticTerm` finds the static value that a term denotes. It looks up each
 //   name, and builds the reference to the declaration that the name finds.
 // - `getReferenceFromInside` and `normalizeReference` build that reference in its one
 //   normal form, so that two terms that name one declaration give one value.
 // - `checkTypeTerm` tests that the value is a proper type, and reports what the term
 //   denotes when it is not.
 //
-// Each function returns the error value for a term that has an error, after it has
-// reported the error, and reports nothing about a term whose part is the error value.
-// One mistake in the source text therefore gives one diagnostic.
+// Each of these functions returns the error value for a term that has an error, after
+// it has reported the error, and reports nothing about a term whose part is the error
+// value. One mistake in the source text therefore gives one diagnostic.
 //
 
 namespace SlangRemastered
@@ -32,8 +34,11 @@ namespace SlangRemastered
 namespace
 {
 
-/// Does `term` denote a value that only the running program computes, whatever its
-/// parts are?
+/// Is `term` of a class with which no type is written, whatever the parts of the term
+/// are?
+///
+/// A subscript term and a postfix operator term are of no such class: an array type
+/// and an optional type are written with them.
 ///
 bool isExpressionTerm(const CSTTerm* term)
 {
@@ -44,6 +49,7 @@ bool isExpressionTerm(const CSTTerm* term)
     case CSTNodeClass::CallTerm:
     case CSTNodeClass::TryTerm:
     case CSTNodeClass::ThrowTerm:
+    case CSTNodeClass::PrefixOperatorTerm:
     case CSTNodeClass::InfixTerm:
     case CSTNodeClass::ConditionalTerm:
     case CSTNodeClass::LambdaTerm:
@@ -53,9 +59,8 @@ bool isExpressionTerm(const CSTTerm* term)
     }
 }
 
-/// Get the member scope in which a member of what `value` refers to is looked up, or
-/// null when `value` refers to nothing that has such a scope.
-///
+} // namespace
+
 const Scope* getMemberScopeOfContainer(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
@@ -72,12 +77,10 @@ const Scope* getMemberScopeOfContainer(const Value* value)
     // name refers to.
     //
     const DeclContent* content = binding->content;
-    if (!getDeclContentClassInfo(content->contentClass).descriptionAsContainer)
+    if (!getDeclContentClassInfo(content->contentClass).hasNamedMembers)
         return nullptr;
     return content->memberScope;
 }
-
-} // namespace
 
 void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
 {
@@ -162,18 +165,17 @@ bool Checker::isProperType(const Value* value) const
     return getStoredClassifier(value) == m_values.getKindOfProperTypes();
 }
 
-/// Get the value that the static term `term` denotes.
+/// Get the static value that `term` denotes.
 ///
-/// Returns the error value when `term` denotes no value that the checker can name, and
-/// has then reported why, unless the parser already reported the term.
+/// Returns the error value when `term` denotes no static value that the checker can
+/// find, and has then reported why, unless the parser already reported the term.
 ///
 const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTTerm* term)
 {
-    // The parser has reported a term that the source text lacks, and such a term has no
-    // parts to check.
+    // A term that the source text lacks is an `ErrorTerm`: the class `Term` is
+    // abstract, so the tree holds no missing node in the place of a term.
     //
-    if (term->hasFlag(CSTNodeFlag::IsMissing))
-        return m_values.getErrorValue();
+    SLANG_ASSERT(!term->hasFlag(CSTNodeFlag::IsMissing));
 
     switch (term->nodeClass)
     {
@@ -186,8 +188,8 @@ const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTT
     case CSTNodeClass::ParenthesizedTerm:
         return evaluateStaticTerm(context, static_cast<const CSTParenthesizedTerm*>(term)->term);
 
-    // A tuple of types is a tuple type. A tuple of anything else is a value that the
-    // program computes, which `checkTypeTerm` reports for the element.
+    // A tuple of types is a tuple type, and `checkTypeTerm` reports an element that is
+    // no proper type.
     //
     case CSTNodeClass::TupleTerm:
         {
@@ -239,7 +241,7 @@ const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTT
     return m_values.getErrorValue();
 }
 
-/// Get the value that the name `term` denotes.
+/// Get the static value that the name `term` denotes.
 ///
 const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNameTerm* term)
 {
@@ -262,7 +264,8 @@ const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNam
         return getReferenceFromInside(context, result.items[0].binding, range);
 
     // Several declarations have the name. Only a call, with its arguments, can choose
-    // among overloaded declarations, and a static term is not the callee of a call.
+    // among overloaded declarations, and a term that is evaluated here is not the
+    // callee of a call.
     //
     case LookupResultKind::OverloadSet:
     case LookupResultKind::Ambiguous:
@@ -272,7 +275,7 @@ const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNam
     SLANG_UNREACHABLE("a lookup result has no kind");
 }
 
-/// Get the value that the member access `term` denotes.
+/// Get the static value that the member access `term` denotes.
 ///
 const Value* Checker::evaluateMemberTerm(const CheckContext& context, const CSTMemberTerm* term)
 {
@@ -361,16 +364,13 @@ const Value* Checker::evaluateFunctionTypeTerm(
         params.add(param);
     }
 
-    // As for a declaration, the first `throws` clause states the type of the errors.
+    // As for a declaration, a `throws` clause states the type of the errors.
     //
     const Value* errorType = nullptr;
-    for (Index i = 0; i < term->effects.getCount() && !errorType; i++)
-    {
-        if (auto throwsClause = as<CSTThrowsClause>(term->effects[i]))
-            errorType = checkOptionalTypeTerm(context, throwsClause->errorType);
-    }
+    if (const CSTThrowsClause* throwsClause = findThrowsClause(term->effects))
+        errorType = checkTypeTerm(context, throwsClause->errorType);
 
-    const Value* resultType = checkOptionalTypeTerm(context, term->resultType);
+    const Value* resultType = checkTypeTerm(context, term->resultType);
     return m_values.getFuncType(
         makeConstArrayView(params.getBuffer(), params.getCount()),
         resultType,
@@ -385,13 +385,7 @@ const Value* Checker::checkParameterTypeTerm(
     const CSTTerm* term,
     PassingMode& outPassingMode)
 {
-    outPassingMode = PassingMode::In;
-    if (auto passingModeTerm = as<CSTPassingModeTerm>(term))
-    {
-        outPassingMode = getPassingModeOfTerm(*context.tree, passingModeTerm);
-        term = passingModeTerm->type;
-    }
-    return checkOptionalTypeTerm(context, term);
+    return checkTypeTerm(context, takePassingModeOffTerm(*context.tree, term, outPassingMode));
 }
 
 const Value* Checker::getReferenceFromInside(
@@ -418,7 +412,7 @@ const Value* Checker::getReferenceFromInside(
         return normalizeReference(context, m_values.getDirectDeclRef(binding));
 
     // A member of a generic declaration is reached through the generic at its own
-    // parameters, which is a specialization.
+    // parameters, which is a specialization that we do not build yet.
     //
     const DeclBinding* ownerBinding = owner->binding;
     if (ownerBinding->content->contentClass == DeclContentClass::Generic)
@@ -433,6 +427,23 @@ const Value* Checker::getReferenceFromInside(
     return normalizeReference(context, m_values.getStaticMemberRef(base, binding));
 }
 
+const Value* Checker::getTypeOfInstancesFromInside(
+    const CheckContext& context,
+    const DeclContent* owner,
+    SourceRange range)
+{
+    // The instances of a generic type declaration have the type that is the generic at
+    // its own parameters, which is a specialization that we do not build yet.
+    //
+    const DeclBinding* ownerBinding = owner->binding;
+    if (ownerBinding->content->contentClass == DeclContentClass::Generic)
+    {
+        diagnoseNotSupportedYet(context, "a member of a generic declaration", range);
+        return m_values.getErrorValue();
+    }
+    return getReferenceFromInside(context, ownerBinding, range);
+}
+
 /// Get the normal form of `path`, a reference to a declaration.
 ///
 const Value* Checker::normalizeReference(const CheckContext& context, const Value* path)
@@ -443,7 +454,7 @@ const Value* Checker::normalizeReference(const CheckContext& context, const Valu
     //
     const DeclBinding* binding = getBindingOfPath(path);
     if (binding->content->contentClass == DeclContentClass::TypeAlias)
-        return require(context.run, Analysis::Signature, binding).value;
+        return requireFact(context.run, Analysis::Signature, binding).value;
     return path;
 }
 

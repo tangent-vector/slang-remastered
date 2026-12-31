@@ -3,7 +3,7 @@
 
 ///
 /// This file declares lowering: the step that turns a module that the remastered front
-/// end has checked into IR. `lowering.md` describes the step, and says which
+/// end has checked, a checked module, into IR. `lowering.md` describes the step, and says which
 /// declarations and which constructs it lowers.
 ///
 
@@ -20,10 +20,10 @@ namespace SlangRemastered
 /// Lower the module `module` to IR.
 ///
 /// The function adds to `irModule` the instructions of each declaration of the module
-/// that it can lower: a struct, a function with its body, a variable with its initial
-/// value. It reports each declaration, and each construct of a body, that it cannot
-/// lower yet to `sink`, as an error. The IR of a module with such an error is
-/// incomplete.
+/// that it can lower: a struct with its fields, a function or a constructor with its
+/// body, a global variable with its initial value, and a compile-time constant. It reports each
+/// declaration, and each construct of a body, that it cannot lower yet to `sink`, as an error. The
+/// IR of a module with such an error is incomplete.
 ///
 /// `module` must be a module that `checkModule` checked in `compileScope`, and neither
 /// that check nor the check of the core module may have reported an error. `irModule`

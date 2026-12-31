@@ -5,30 +5,15 @@
 // # Running the Analyses
 //
 // This file implements the part of the checker that decides when each analysis runs.
+// The section "How the analyses run" of `checker.md` describes the approach: a fact is
+// computed when something first asks for it, a fact that depends on itself is reported,
+// and the code of an analysis keeps to four rules that let another way of ordering the
+// runs replace this one. The file has three parts:
 //
-// A fact about one declaration can need facts about other declarations, and a
-// declaration can be used before the place at which the source text writes it, so no
-// single order of the declarations lets each analysis find the facts that it needs
-// already computed. We therefore compute a fact when something first asks for it:
-//
-// - `require` is the one way to get a fact. It returns the fact from the analysis
-//   tables when the tables hold it, and otherwise runs the analysis at once, stores the
-//   result, and returns it.
-// - A request for a fact whose analysis is running means that the fact depends on
-//   itself, because the runs that have begun and not ended form a chain in which each
-//   run asked for the next. `require` reports the chain, and returns the error value.
-// - `checkDeclarationsOfModule` asks for every fact of every declaration, so that the
-//   tables are complete when it returns, whatever the analyses asked of each other.
-//
-// The code of the checker keeps to four rules, which let another way of ordering the
-// runs replace this one without a change to an analysis:
-//
-// - An analysis gets a fact through `require`, and in no other way.
-// - An analysis stores nothing but its own result, which `require` writes to the tables
-//   when the run ends.
-// - An analysis reads nothing that another run has computed and not yet stored.
-// - A run reports to a buffer of its own, and `require` passes the diagnostics of the
-//   buffer on to the sink when the run ends.
+// - `requireFact` gets a fact, and runs its analysis first when the analysis tables do
+//   not hold the fact yet.
+// - `reportCycle` reports a fact that depends on itself.
+// - `checkDeclarationsOfModule` asks for every fact of every declaration of a module.
 //
 
 namespace SlangRemastered
@@ -60,7 +45,7 @@ Checker::Checker(CompileScope& compileScope, DiagnosticSink* sink)
 
 void Checker::diagnoseNotSupportedYet(
     const CheckContext& context,
-    const char* construct,
+    const String& construct,
     SourceRange range)
 {
     diagnose(context, Diagnostics::NotSupportedYet{.construct = construct, .location = range});
@@ -69,7 +54,7 @@ void Checker::diagnoseNotSupportedYet(
 // ## Requests
 //
 
-AnalysisResult Checker::require(
+AnalysisResult Checker::requireFact(
     AnalysisRun* requester,
     Analysis analysis,
     const DeclBinding* binding)
@@ -102,8 +87,8 @@ AnalysisResult Checker::require(
 
     // The run of the analysis is a local variable, because the run ends before this
     // call returns. The runs that have begun and not ended are therefore the local
-    // variables of the calls of `require` that are in progress, and `requester` links
-    // each of them to the one that asked for it.
+    // variables of the calls of `requireFact` that are in progress, and `requester`
+    // links each of them to the one that asked for it.
     //
     AnalysisRun run;
     run.key = key;
@@ -135,17 +120,27 @@ AnalysisResult Checker::runAnalysis(AnalysisRun& run)
     SLANG_UNREACHABLE("an analysis key names no analysis");
 }
 
-/// Report that the fact with the key `key` depends on itself, unless a diagnostic has
-/// already reported it.
+/// Report that the fact with the key `key` depends on itself, unless the checker has
+/// already reported the same cycle.
 ///
 /// `requester` is the run that asked for the fact while the analysis of the fact was
 /// running.
 ///
 void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
 {
+    // A cycle is the chain of runs from the run of the fact to the requester. A run
+    // can ask for one fact several times, and each request closes the same chain, so
+    // we report the cycle for the first of them only. Another run that asks for the
+    // fact closes another chain, which is another cycle.
+    //
+    SLANG_ASSERT(requester);
+    if (requester->keysOfReportedCycles.contains(key))
+        return;
+    requester->keysOfReportedCycles.add(key);
+
     // The run of the fact is `requester` or one of the runs that lead to it: an
-    // analysis runs only inside the call of `require` that began it, and that call has
-    // not returned.
+    // analysis runs only inside the call of `requireFact` that began it, and that call
+    // has not returned.
     //
     List<AnalysisRun*> runsOfCycle;
     AnalysisRun* runOfFact = requester;
@@ -157,21 +152,14 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     SLANG_ASSERT(runOfFact);
     runsOfCycle.add(runOfFact);
 
-    // Each request for the fact from inside the cycle arrives here. One diagnostic says
-    // all that there is to say about the cycle.
-    //
-    if (runOfFact->hasReportedCycle)
-        return;
-    runOfFact->hasReportedCycle = true;
-
     StringBuilder fact;
     appendDescriptionOfFact(fact, key);
     Diagnostics::CyclicDependency diagnostic{
         .fact = fact.produceString(),
         .decl = getRangeToReport(key.binding)};
 
-    // A fact that asked for itself directly has a cycle of one run, and the message of
-    // the diagnostic already says everything about it.
+    // When the run of the fact asked for the fact itself, the cycle has one run, and
+    // the message of the diagnostic already says everything about it.
     //
     const Index runCount = runsOfCycle.getCount();
     if (runCount == 1)
@@ -204,14 +192,19 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
 void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 {
     const DeclContentClass contentClass = getLeafContent(key.binding)->contentClass;
+    const bool isTypeOfTypeAlias =
+        key.analysis == Analysis::Signature && contentClass == DeclContentClass::TypeAlias;
 
-    // The fact of `Signature` has a name of its own for each kind of declaration, which
-    // follows what the schema says that the analysis computes.
+    // The phrase for the fact of `Signature` follows what the schema says that the
+    // analysis computes: the type that a type alias names, the element type of a
+    // subscript, the signature of a callable, and the type of any other declaration. A
+    // callable is a declaration with a parameter scope, and so is a subscript, which
+    // is why the test for a subscript comes first.
     //
     switch (key.analysis)
     {
     case Analysis::Signature:
-        if (contentClass == DeclContentClass::TypeAlias)
+        if (isTypeOfTypeAlias)
             builder << "the type that ";
         else if (contentClass == DeclContentClass::Subscript)
             builder << "the element type of ";
@@ -237,7 +230,10 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
     if (key.binding->name.getLength() != 0)
         builder << " '" << key.binding->name << "'";
 
-    if (key.analysis == Analysis::Signature && contentClass == DeclContentClass::TypeAlias)
+    // The phrase for a type alias ends after the declaration: "the type that type alias
+    // 'A' names".
+    //
+    if (isTypeOfTypeAlias)
         builder << " names";
 }
 
@@ -260,7 +256,7 @@ void Checker::checkDeclaration(const DeclBinding* binding)
     {
         const Analysis analysis = Analysis(i);
         if (doesContentClassHaveAnalysis(leafClass, analysis))
-            require(nullptr, analysis, binding);
+            requireFact(nullptr, analysis, binding);
     }
 
     // The declarations beneath a declaration are the bindings of the scopes that its

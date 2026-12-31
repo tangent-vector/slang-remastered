@@ -11,20 +11,27 @@ At present it has four parts, which work on the declarations of a module:
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker does not look at the bases or the requirements of declarations.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _overloadable_, _rate_ and _category_.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _rate_ and _category_.
+
+The specification under `spec/` does not yet state the rules that the checker implements.
+Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
+Until the specification states the rules of the new language, this document and the schemas that it names are their only statement.
 
 ## Checking a Module
 
-`checkModule`, which `slang-remastered-module.h` declares, takes the source units of a module and returns the binding of the module.
+`checkModule`, which `slang-remastered-module.h` declares, takes the source units of a module, the compile scope that is to own the result, and a sink for diagnostics, and returns the checked module: its binding and its syntax.
 It runs [the lexer](../lexer/lexer.md) and [the parser](../parser/parser.md) on each source unit, and then the three steps of the checker.
 
 The _compile scope_ of a module, which `slang-remastered-compile-scope.h` declares, is the owner of every object that the check creates: the memory arena, the lexemes, the syntax of the module, the table of values, and the analysis tables.
 Those objects refer to each other by address, and they are valid for as long as the compile scope exists.
+A caller of `checkModule` creates a compile scope for each module that it checks.
+A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts) defines one: the term says how far the objects of one check reach.
 
 The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `Float` and `Bool` and the operators on them.
 It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
-`checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the first module that it checks there, and makes each module import the result.
-A declaration of a module therefore hides a declaration of the core module with the same name, as [lookup](#lookup) says for any imported module.
+`checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the module, and makes the module import the result.
+A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
+This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
@@ -33,11 +40,13 @@ The front end cannot find the module that an `import` declaration names yet, and
 
 `collectDeclarations`, which `slang-remastered-collection.h` declares, takes the syntax trees of the source units of a module, and returns the binding of the module.
 It is one walk over the declarations of each tree.
-For each declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
+The walk creates no binding for three kinds of declaration node, which [the description of the HIR](../hir/hir.md#declarations-without-a-binding) lists: a declaration of the head of a source unit, an erroneous declaration, and an accessor declaration that lacks its keyword.
+For every other declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
 
 `collectDeclarations` also takes the bindings of the modules that the module imports, and makes the member scope of the module import the member scope of each.
 
-The class of a node decides the class of its content, with one exception: the content class of a variable declaration is its [category](../hir/hir.md#variables), which `getVariableCategory` reads from the keyword and the first rate modifier of the declaration.
+A declaration with generic parameters gets a second content, of the class `Generic`, which its binding holds and which wraps the content of the declaration itself.
+The class of a node decides the class of the content of the declaration itself, with one exception: the content class of a variable declaration is its [category](../hir/hir.md#variables), which `classifyVariable` reads from the keyword and the first rate modifier of the declaration.
 
 The collection judges nothing and reports nothing.
 It creates a binding for a declaration that stands where the language does not allow it, such as a function in an enum, in the scope in which the source text puts it, so that the validation can report the declaration and the rest of the checker can still find it.
@@ -55,7 +64,7 @@ The validation judges each binding by the one placement rule that applies to its
 - When no rule applies, the declaration may not stand in that scope.
   The validation reports the declaration, and says nothing about its modifiers.
 - A modifier of a class that the rule does not allow is reported, and takes no further part.
-- Two modifiers that the rule allows _exclude_ each other when the innermost node class that contains the classes of both is one that the schema lists as _exclusive_.
+- Two modifiers that the rule allows _exclude_ each other when a node class that the schema lists as _exclusive_ is, or contains, the classes of both.
   The schema lists the classes of rate, visibility, fixity and `static` modifiers, so a declaration can carry one modifier of each.
   The validation reports the later of two such modifiers.
 - A declaration that lacks a modifier of a class that the rule requires is reported.
@@ -73,7 +82,7 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
 
 A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
-The validation reports each declaration that takes a name after the first one that has it.
+Where a name has a declaration that is not overloadable, the validation reports each declaration that takes the name after the first one that has it.
 
 The grammar is liberal about the parts of a declaration as well, and the validation checks the rules about them in code, in `validateForm`, for a declaration that stands where a placement rule allows it:
 
@@ -84,7 +93,9 @@ The grammar is liberal about the parts of a declaration as well, and the validat
 - An extension has a bases clause.
 - A parameter has no external label.
 
-A change to the language that moves where a declaration may stand, or which modifiers it takes, edits only the schema.
+A change to the language that moves where a declaration may stand, or which modifiers it takes, edits only the schema, with two exceptions.
+Whether a function takes a fixity modifier is the rule of form above, which `validateForm` decides, because the schema allows a fixity modifier on every function.
+Which rates a variable or a parameter takes is stated by the table of rates in the schema of the HIR.
 The schema checks its own rules when a text template loads it: each name must be the name of a class, a required modifier must be an allowed one, and no two placement rules may apply to the same declaration.
 
 ## Lookup
@@ -110,7 +121,9 @@ The result says what the remaining items amount to:
 | Several, each of them overloadable        | The items are an overload set, for a call to choose from |
 | Several, one of which is not overloadable | The name is ambiguous                                    |
 
-A lookup reports nothing, and it does not consider whether a declaration that it finds can be used where the name stands: an item is visible, which does not make it accessible.
+A lookup reports nothing.
+It finds each declaration that is _visible_ from where the name stands, which is each declaration that the walk above reaches, whatever its visibility modifier says.
+Whether a declaration that is visible is also _accessible_ there, so that the code may use it, is a separate question, which the lookup does not consider and the checker does not ask yet.
 A lookup does not reach the members that a type has through its bases.
 
 ## Checking Declarations
@@ -120,43 +133,49 @@ The description of the step uses the following terms:
 
 - A _run_ is the computation of one fact by its analysis.
 - The _requester_ of a run is the run that asked for its fact, when a run did.
-- A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body.
-- A _body context_ holds what the checker knows about the body that it is checking: the type that the body returns, the type of the instance that `this` denotes and the accesses that it allows, the innermost loop, and the type and the accesses of each local variable.
+- A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
+- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the innermost loop, and the type and the accesses of each local variable.
+  An initial value has none of these, and its body context says so.
 
 ### How the analyses run
 
 A fact about one declaration can need facts about other declarations, and a declaration can be used before the place at which the source text writes it.
 The checker therefore computes a fact when something first asks for it.
-`Checker::require` is the one way to get a fact: it returns the fact when its entry is complete, and otherwise runs the analysis at once, stores the result, and returns it.
+`Checker::requireFact` is the one way to get a fact: it returns the fact when its entry is complete, and otherwise runs the analysis at once, stores the result, and returns it.
 `checkDeclarations` asks for every fact of every declaration, in the order of the declarations in the source text, so the tables are complete when it returns.
 
 A request for a fact whose analysis is running means that the fact _depends on itself_: the runs that have begun and not ended form a chain in which each asked for the next, and the request closes the chain into a cycle.
-The checker reports the cycle once, with a note for each request of the chain, and the request returns the error value.
+The checker reports the cycle once, and the request returns the error value.
+When the chain has more than one run, the diagnostic has a note for each request of the chain.
 The type aliases `typealias A = B;` and `typealias B = A;` form such a cycle.
 A use of a declaration that needs no fact about it is no cycle: a struct can hold a field of its own type, because the type of the field is a reference to the struct and not a fact about it.
 
 The code of the checker keeps to four rules, so that another way of ordering the runs can replace this one without a change to an analysis:
 
-- An analysis gets a fact through `require`, and in no other way.
-- An analysis stores nothing but its own result, which `require` writes to the tables when the run ends.
+- An analysis gets a fact through `requireFact`, and in no other way.
+- An analysis stores nothing but its own result, which `requireFact` writes to the tables when the run ends.
 - An analysis reads nothing that another run has computed and not yet stored.
-- A run reports its diagnostics to a buffer of its own, and `require` passes them on to the sink when the run ends.
+- A run reports its diagnostics to a buffer of its own, and `requireFact` passes them on to the sink when the run ends.
 
 ### The analysis `Signature`
 
-`Signature` checks the type terms of a declaration: the type of a variable, the types of the parameters and the result type of a function, the type that a type alias names.
+`Signature` checks the type terms of a declaration: the type of a variable or of a property, the types of the parameters and the result type of a function, the element type of a subscript, the type that a type alias names.
+The fact about an enum case is the type of the `enum` declaration that holds the case.
 The names in those terms are looked up from the scope around the declaration, so the generic parameters of a declaration are in scope in its signature, and the parameters of a function are not.
 
 A parameter states its passing mode with a keyword before its type, as in `a: inout Float`, and a parameter without one has the mode `in`.
 The mode is not part of the type of the parameter: it is part of the function type of the function.
 
 A variable other than a field can leave out its type when it has an initial value.
-The type of such a variable is the type of the fact that [the analysis `Initializer`](#the-analyses-initializer-and-body) computes about it, and the checker reports a variable that has neither a type nor an initial value.
+The type of such a variable is the type of the expression that [the analysis `Initializer`](#the-analyses-initializer-and-body) computes as its initial value, and the checker reports a variable that has neither a type nor an initial value.
 
 ### Type terms
 
-The grammar has one syntax for expressions and for types, so a term that must name a type is checked like any other term, and then tested for being a type.
-The checker handles the terms that name a type without the help of a generic:
+The grammar has one syntax for expressions and for types, so a term that must name a type can be a term of any form.
+The checker does not check such a term as it checks an expression: it evaluates the term to a static value, by rules of its own, and then tests that the value is a type.
+It has the two walks because a type term needs no expected type, no overload sets and no places, which are most of what the check of an expression is about.
+The two walks share the lookup of a name and the choice of the scope that holds the members of a container, so a change that adds a form of term, or a rule about members, has to consider `evaluateStaticTerm` and `prepareTerm` both.
+The checker evaluates the terms that need no generic of the core module:
 
 | Term                              | Value                                                              |
 | --------------------------------- | ------------------------------------------------------------------ |
@@ -167,7 +186,7 @@ The checker handles the terms that name a type without the help of a generic:
 | A term between parentheses        | The value of the term                                              |
 
 The checker builds one [value](../hir/hir.md#values) for one declaration, however a term reaches it.
-A declaration directly in the scope of a module, and a parameter of any kind, has a direct reference.
+A declaration directly in the scope of a module, a parameter of any kind, and a local variable have a direct reference.
 Any other declaration is a member of a declaration, and its reference goes through the reference to that declaration.
 A reference to a type alias is the type that the alias names.
 
@@ -188,52 +207,60 @@ The names of the expression are looked up from the scope of the variable, and fo
 The names of the block are looked up from the parameters of the declaration outward.
 What `this` denotes in a body depends on the declaration:
 
-| Declaration                                    | Instance                                                             |
-| ---------------------------------------------- | -------------------------------------------------------------------- |
-| A constructor                                  | The instance that the constructor fills in, which the body can write |
-| A function of a struct that is not `static`    | The instance that the function is called on, which the body can read |
-| A function of a module, or a `static` function | None                                                                 |
+| Declaration                                                      | Instance                                                              |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A constructor                                                    | The instance that the constructor fills in, which allows every access |
+| A function of a struct that is not `static`                      | The instance that the function is called on, which the body can read  |
+| A function or an entry point of a module, or a `static` function | None                                                                  |
 
 A body with an instance can name a field of the type of the instance by its name alone.
 The body of a constructor returns nothing, because the instance is its result.
-The checker reports the body of a function of an enum, of an interface or of an extension that is not `static` as not supported, and the analysis has no fact about such a function.
+A function that is not `static` and that is a member of an enum, of an interface or of an extension works on an instance whose type the checker does not compute yet.
+The checker reports the body of such a function as not supported, and the fact of the analysis about the function has no body node.
+The same holds for a member of a generic declaration that works on an instance.
 
 ### Expressions
 
-What a term means can depend on the place in which it stands: the literal `1` is an `Int` where nothing asks for another type, and a `Float` where a `Float` is needed.
+What a term means can depend on where it stands: the literal `1` is an `Int` where no other type is expected of it, and a `Float` where a `Float` is expected.
 The checker therefore checks a term in two steps, and the description of the steps uses the following terms:
 
-- To _prepare_ a term is to check it without knowing what its place needs.
+- The _expected type_ of a term is the type of the value that the code around the term needs from it, when that code needs a value of one type.
+- The _default type_ of a term is the type that the term has when no type is expected of it.
+- To _prepare_ a term is to check it without knowing its expected type.
   The result is a _prepared term_.
-- To _check_ a prepared term against a type is to finish it for a place that needs a value of that type.
-- To _settle_ a prepared term is to finish it for a place that takes whatever the term gives.
+- To _check_ a prepared term against a type is to finish it as a term of which that type is expected.
+- To _settle_ a prepared term is to finish it as a term of which no type is expected.
+- A _static value_ is a value that the front end knows without running the program: a type, a module, or a reference to a declaration.
+  The name has nothing to do with the modifier `static`.
 
 A prepared term has one of the following kinds:
 
-| Kind         | What the term is                                                                         | What finishing it does                                              |
-| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Value        | An expression that computes a value                                                      | Nothing                                                             |
-| Location     | An expression that denotes a place, with the accesses that the place allows              | Nothing, and a `Read` of the place where a value is needed          |
-| Normalized   | Something that the front end knows and that is no value of the program: a type, a module | A report, where a value is needed                                   |
-| Overload set | The functions that a name finds, among which only a call can choose                      | A report, because the checker does not handle a function as a value |
-| Literal      | A numeric literal                                                                        | Gives it the type that the place needs, or its default type         |
-| Pending call | A call that more than one function can take                                              | Chooses the callee, as [the section on calls](#calls) describes     |
-| Error        | A term that has been reported                                                            | Nothing                                                             |
+| Kind         | What the term is                                                            | What finishing it does                                                     |
+| ------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Value        | An expression that computes a value                                         | Nothing                                                                    |
+| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise        |
+| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                        |
+| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value      |
+| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type |
+| Pending call | A call that more than one function can take                                 | Chooses the callee, as [the section on calls](#calls) describes            |
+| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                    |
 
 An integer literal can have the type `Int` or the type `Float`, and `Int` is its default type.
+The checker tests the value of an integer literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
 A floating-point literal has the type `Float`.
 The checker finds those types, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
 
-The accesses of a place are reading, writing, and modifying, which is changing a part of what the place holds.
-The declaration of a variable decides which accesses the variable allows:
+The accesses of a place are reading, writing, which replaces the value that the place holds, and modifying, which changes that value where it is.
+The declaration of a variable decides which accesses the variable allows, and a field of an instance is a variable that is reached through the instance:
 
-| Variable                                              | Accesses                              |
-| ----------------------------------------------------- | ------------------------------------- |
-| A variable that the keyword `var` declares            | Every access                          |
-| A variable that the keyword `let` or `param` declares | Reading                               |
-| A parameter of the mode `in` or `borrow`              | Reading                               |
-| A parameter of the mode `out`, `inout` or `ref`       | Every access                          |
-| A field that is reached through an instance           | The accesses that the instance allows |
+| Variable                                              | Accesses                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------- |
+| A variable that the keyword `var` declares            | Every access                                                          |
+| A variable that the keyword `let` or `param` declares | Reading                                                               |
+| A parameter of the mode `in` or `borrow`              | Reading                                                               |
+| A parameter of the mode `out`, `inout` or `ref`       | Every access                                                          |
+| A field of `this` in a constructor                    | Every access, because the constructor gives each field its value      |
+| A field that is reached through any other instance    | The accesses that both the instance and the field's own keyword allow |
 
 The checker handles the following terms as expressions:
 
@@ -250,9 +277,27 @@ The checker handles the following terms as expressions:
 | An application of an operator      | A call of the functions with the name of the operator                              |
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
-An expression of another type than its place needs is reported with both types.
+An expression of another type than its expected type is reported with both types.
+A type with an error, which a diagnostic has reported, is compared with no other type, so one mistake gives one diagnostic.
 
-The checker reports each form that it does not handle yet as not supported: a call of a function of an instance, the operators `&&` and `||`, a function that is used as a value, and every form of term that the table leaves out.
+The checker reports each form that it does not handle yet as not supported:
+
+- A call of a function on an instance
+- The operators `&&` and `||`, and the compound assignment operators
+- A function that is used as a value
+- An enum case, a property, a generic value parameter or an entry point that is used as a value
+- The keywords `none` and `nullptr`
+- Every form of term that the table leaves out
+
+Two gaps give another report, or none.
+A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
+The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
+
+The checker does not report three mistakes in declarations yet:
+
+- A second `throws` clause of a function, of which the checker uses the first
+- A struct that holds a field of its own type, of which no value can exist
+- A second `module` declaration among the source units of a module, of which the collection uses the first
 
 ### Calls
 
@@ -267,24 +312,31 @@ The description of how a call chooses its callee uses the following terms:
 
 An argument can be passed to a parameter in the following cases:
 
-- A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can take it, as a literal and a pending call can.
-- A parameter of the mode `out`, `inout` or `ref` takes an argument that is a place of the type of the parameter and allows writing.
+- A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can be given that type, as a literal and a pending call can.
+- A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
+- A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
+- An argument with an error, and a parameter whose type has an error, rule no candidate out.
 
 The number of applicable candidates decides what the call is:
 
-- With no applicable candidate, the checker reports the call, with the types of its arguments.
+- With no applicable candidate, the checker reports the call, with the default types of its arguments.
 - With one, the call is a call of that candidate.
 - With several, the call is a pending call, and what finishes it chooses the callee.
-  A check against a type keeps the candidates with that result type.
-  Settling, or a check that keeps several candidates, takes the candidate whose parameter types are the default types of the arguments, where the default type of a pending call is the result type of the candidate that it would take.
+  A check against a type keeps the candidates with that result type, and one such candidate is the callee.
+  Settling takes the one candidate whose parameter types are the default types of the arguments, and so does a check that keeps several candidates, among those that it keeps.
+  The default type of a pending call is the result type of the candidate that settling takes.
   The checker reports a call that this leaves without one callee as ambiguous.
+  A pending call with an argument that has an error is not reported again: it is an error term.
 
-`1 + 2` is therefore a call of the `+` of `Int` where nothing asks for a type, and a call of the `+` of `Float` where a `Float` is needed.
-The rule about default types stands in for two rules that the checker does not have yet: the ranking of candidates, and the default type of a literal that a generic parameter has to be solved for.
+The language has two more ways for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies, and a function takes a call that leaves out an argument for a parameter with a default value.
+The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
+
+`1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
+The rule about default types stands in for two rules that the checker does not have yet: the ranking of the applicable candidates, and the rule that gives a literal its type when the literal is the argument for a parameter whose type is a generic parameter.
 
 ### Statements
 
-A statement is checked in the order of the source text.
+The statements of a block are checked in the order of the source text.
 A statement that declares a variable gives the statements after it, to the end of its block, a new scope that holds the variable, as [the description of body nodes](../hir/hir.md#bodies) says.
 The initial value of a local variable is checked before the variable is in scope, and a local variable hides a declaration with the same name that an outer scope holds, an earlier local variable of the same block included.
 
@@ -300,7 +352,8 @@ The checker handles the following statements:
 | `return`                | A value of the result type of the function, or no value in a function that returns nothing |
 | `break`, `continue`     | A loop around the statement                                                                |
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a compound assignment, a condition that declares a variable, a statement with a label, and the other kinds of statement.
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, a statement with a label, and the other kinds of statement.
+A compound assignment is an expression statement whose expression is an application of an operator, and the checker reports the operator.
 It does not check that a function returns on every path, or that a variable has a value before it is read.
 
 ## Tests and Tools

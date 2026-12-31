@@ -31,16 +31,20 @@ struct CheckedModule
 ///
 /// The function lexes and parses each source unit, collects and validates the
 /// declarations of the module, and checks them. The module imports the core module,
-/// which the function checks first, in the same compile scope, when the compile scope
-/// does not hold it yet. Afterward the analysis tables of `compileScope` hold each fact
-/// about each declaration of the module.
+/// which the function checks first, in the same compile scope. Afterward the analysis
+/// tables of `compileScope` hold each fact about each declaration of the module. The
+/// function reports each `import` declaration as not supported, and the module imports
+/// nothing but the core module.
 ///
 /// Every step reports to `sink`, and the text of the core module becomes a source file
 /// of the source manager of `sink`. The source view of each source unit must be a view
 /// of that source manager.
 ///
-/// `sourceUnits` must not be empty. `compileScope` owns everything that the function
-/// creates, and the result is valid for as long as `compileScope` exists.
+/// `sourceUnits` must not be empty. `compileScope` must be a compile scope in which no
+/// module has been checked: a compile scope serves the check of one module. It owns
+/// everything that the function creates but the source file of the core module, which
+/// the source manager owns. The result is valid for as long as `compileScope` and that
+/// source manager exist.
 ///
 CheckedModule checkModule(
     CompileScope& compileScope,

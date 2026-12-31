@@ -4,9 +4,10 @@
 // `ValueTable` and the functions that `slang-remastered-values.h` declares.
 //
 // The tests build values directly, without a source text, except for the paths, which
-// need the bindings of a module. A check compares the rendering of a value by
-// `appendValue` with a string that it states, or compares the addresses of two values:
+// need the bindings of a module. Most checks compare the rendering of a value by
+// `appendValue` with a string that they state, or compare the addresses of two values:
 // two values of one table have the same structure exactly when they are one value.
+// The other checks read a part of a value, such as its level or its operands.
 //
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
@@ -131,15 +132,18 @@ SLANG_UNIT_TEST(valueTableMakesTypesUnique, NoRenderApi)
     SLANG_CHECK(getParamsOfFuncType(throwingFuncType).getCount() == 2);
 
     // A function type without parameters whose result is the unit type is not the type
-    // that throws the unit type and returns nothing else: the payload tells the two
-    // apart, although their operands are the same.
+    // that also throws the unit type: the second has the error type as one more
+    // operand, and the flag of its payload says what that operand is.
     //
     const ConstArrayView<FuncTypeParamDesc> noParams;
     SLANG_CHECK(
         values.getFuncType(noParams, unit, nullptr) != values.getFuncType(noParams, unit, unit));
 }
 
-// The test `valueTableMakesConstantsUnique` checks the four classes of constants.
+// The test `valueTableMakesConstantsUnique` checks that the table gives one value for
+// one constant of each of the four classes, and other values for another type or
+// another value. The table does not look at the type of a constant, so the unit type
+// stands in for the types that constants have.
 //
 SLANG_UNIT_TEST(valueTableMakesConstantsUnique, NoRenderApi)
 {
@@ -191,6 +195,8 @@ SLANG_UNIT_TEST(valueTableMakesPathsUnique, NoRenderApi)
         findBindingsWithName(*structScope, UnownedStringSlice("x"))[0];
     const DeclBinding* nestedBinding =
         findBindingsWithName(*structScope, UnownedStringSlice("T"))[0];
+    // A constructor has no name, so we take it by its position after `x` and `T`.
+    //
     const DeclBinding* constructorBinding = structScope->bindings[2];
 
     // A reference to a struct is a type, and a reference to a function, to a field or
@@ -220,7 +226,8 @@ SLANG_UNIT_TEST(valueTableMakesPathsUnique, NoRenderApi)
     SLANG_CHECK(nestedRef != fieldRef);
     SLANG_CHECK_VALUE(values.getStaticMemberRef(structRef, constructorBinding), "S.<Constructor>");
 
-    // A path is a type like any other, so it can be an element of a tuple type.
+    // A path to a type is a type like any other, so it can be an element of a tuple
+    // type.
     //
     const Value* elements[] = {structRef, nestedRef};
     SLANG_CHECK_VALUE(values.getTupleType(makeConstArrayView(elements)), "(S, S.T)");

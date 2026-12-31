@@ -6,7 +6,8 @@
 -- This file is the schema of the declarations of the HIR of the remastered front end. It
 -- states which content classes there are, which scopes a content of each class holds,
 -- which analyses there are and which declarations each of them is about, and which
--- content class a variable declaration has, and no other file states any of these.
+-- content class a variable declaration has. The build generates code from this file
+-- alone, and `hir.md` repeats its tables for a reader.
 -- `hir.md`, beside this file, defines the terms *binding*, *content*, *content class*,
 -- *scope*, *analysis* and *rate*, and `../front-end.md` defines the term *text template*.
 --
@@ -23,12 +24,15 @@
 --   as its class.
 -- - `description` is a noun phrase without an article that names a declaration of the
 --   class in a message for a person, such as `function`. Only a concrete class has one.
--- - `descriptionAsContainer` is a noun phrase with an article that names a declaration
---   of the class as the place in which another declaration stands, such as
---   `an 'enum' declaration`. Only a class whose member scope holds the declarations of
---   a declaration body, or of a module, has one.
 -- - `hasParameterScope` and `hasMemberScope` say which scopes a content of the class
 --   holds.
+-- - `hasNamedMembers` says whether the member scope of a content of the class holds
+--   the declarations of a declaration body or of a module, which a name can refer to.
+--   The member scope of a property or of a subscript holds accessors, which no name
+--   refers to.
+-- - `descriptionAsContainer` is a noun phrase with an article that names a declaration
+--   of the class as what holds another declaration, such as `an 'enum' declaration`.
+--   Exactly the classes with named members have one.
 -- - `isOverloadable` says whether several declarations of the class can share a name in
 --   one scope, as functions can.
 -- - `denotesType` says whether a reference to a declaration of the class is a type.
@@ -57,7 +61,8 @@
 --
 -- ## The Definitions
 --
--- `definitions` is the part of this file that a change to the language edits. Each
+-- `definitions`, `analyses`, `rates` and `withoutRate` are the parts of this file that
+-- a change to the language edits. Each
 -- definition is a table with a key `class`, which is the name of the class:
 --
 -- - A definition with further definitions as its positional entries defines an abstract
@@ -66,7 +71,7 @@
 --
 -- A definition of a concrete class can have `scopes`, which lists the scopes that a
 -- content of the class holds: `"parameter"`, `"member"`, or both. It can also have
--- `descriptionAsContainer`, `isOverloadable`, and `denotesType`.
+-- `hasNamedMembers`, `descriptionAsContainer`, `isOverloadable`, and `denotesType`.
 --
 -- A definition can have `analyses`, which lists the names of the analyses that compute a
 -- fact about a declaration of the class. A class also has the analyses of the class that
@@ -74,24 +79,28 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Three groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Four groups of classes follow something other than one nonterminal:
 --
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body
 --   declares.
--- - The members of `Var` are the categories of variable. The grammar has one form for
---   every variable declaration outside a function body, and `rates`, below, states how
---   the keyword and the rate modifier of a declaration decide its category.
+-- - `GetAccessor`, `SetAccessor` and `RefAccessor` are the classes of an accessor
+--   declaration, by its keyword.
+-- - The members of `Var` are the categories of variable. The grammar writes a variable
+--   declaration outside a function body with one of the keywords `let`, `var` and
+--   `param`, and `rates`, below, states how the keyword and the rate modifier of such a
+--   declaration decide its category. A parameter of a function, or of another
+--   declaration that takes parameters, has no keyword, and has the class `Param`.
 --
 local definitions = {
-    { class = "Module", description = "module", descriptionAsContainer = "a module", scopes = { "member" } },
+    { class = "Module", description = "module", descriptionAsContainer = "a module", scopes = { "member" }, hasNamedMembers = true },
     { class = "Generic", description = "generic declaration", scopes = { "parameter" } },
 
-    { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, denotesType = true },
-    { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, denotesType = true },
-    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" }, denotesType = true },
-    { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" } },
+    { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
     { class = "EnumCase", description = "enum case", analyses = { "Signature" } },
@@ -139,15 +148,17 @@ local definitions = {
 --
 -- ## The Analyses
 --
--- `Signature` computes the type that a declaration states for what it declares: the
--- function type of a callable, the type of a variable or of a property, the type that a
--- type alias names, the type of an enum case, and the type of the elements of a
--- subscript.
+-- `Signature` computes the type of what a declaration declares: the function type of a
+-- callable, the type of a variable or of a property, the type that a type alias names,
+-- the type of an enum case, and the type of the elements of a subscript. A declaration
+-- states most of these types. A variable that states none has the type of its initial
+-- value, and an enum case has the type of its enum.
 --
 -- `Initializer` computes the checked form of the initial value of a variable, or of the
 -- default value of a parameter, and `Body` the checked form of the body of a function,
 -- of an entry point or of a constructor. The fact of either is no body node when the
--- declaration has no such part.
+-- declaration has no such part, and the fact of `Body` is none either when the
+-- checker has reported that it does not check the body.
 --
 local analyses = {
     { name = "Signature" },
@@ -164,9 +175,10 @@ end
 --
 -- ## The Rates
 --
--- The table follows the section on variables of the grammar: the rate of a `let` or a
--- `var` says when its value is known, or which unit of execution its storage belongs
--- to, and a `param` is a specialization constant when it has the rate `Specialize`.
+-- The rate of a `let` or a `var` says when its value is known, or which unit of
+-- execution its storage belongs to, and a `param` is a specialization constant when it
+-- has the rate `Specialize`. The specification does not state the rates yet, so this
+-- table is their only statement.
 --
 local rates = {
     { name = "Compile", classOfLet = "CompileTimeConstant" },
@@ -187,36 +199,22 @@ local withoutRate = { classOfLet = "Field", classOfVar = "Field", classOfParam =
 -- describes from the tables above, and checks each definition on the way.
 --
 
-local classes = {}
-local classesByName = {}
+local classHierarchy = require("source/slang-remastered/front-end/hir/slang-remastered-class-hierarchy.lua")
 
--- Add the class that `definition` defines, as a member of `parent`, and then the
--- classes that the positional entries of `definition` define.
+-- Fill in the fields of the content class `class` that the entry `definition` of
+-- `definitions` states, for `classHierarchy.listClasses`.
 --
--- The function adds a class to `classes`, and then calls itself for each member of the
--- class before it returns. A class and the classes that it contains are therefore
--- consecutive entries of `classes`.
---
-local function addClass(definition, parent)
-    local class = {
-        name = definition.class,
-        parent = parent,
-        isAbstract = #definition > 0,
-        description = definition.description,
-        descriptionAsContainer = definition.descriptionAsContainer,
-        hasParameterScope = false,
-        hasMemberScope = false,
-        isOverloadable = definition.isOverloadable == true,
-        denotesType = definition.denotesType == true,
-        analyses = {},
-    }
-    assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
-        "a definition of the declaration schema has the name " .. tostring(class.name) ..
-        ", which is not an upper-case letter followed by letters and digits")
-    assert(classesByName[class.name] == nil, "two content classes have the name `" .. class.name .. "`")
+local function completeClass(class, definition)
+    class.description = definition.description
+    class.descriptionAsContainer = definition.descriptionAsContainer
+    class.hasParameterScope = false
+    class.hasMemberScope = false
+    class.hasNamedMembers = definition.hasNamedMembers == true
+    class.isOverloadable = definition.isOverloadable == true
+    class.denotesType = definition.denotesType == true
+    class.analyses = {}
     assert(class.isAbstract == (class.description == nil),
         "content class `" .. class.name .. "`: exactly the concrete classes have a description")
-    classesByName[class.name] = class
 
     -- Only a content of a concrete class exists, so only a concrete class holds scopes.
     --
@@ -231,13 +229,20 @@ local function addClass(definition, parent)
             error("content class `" .. class.name .. "` lists the scope `" .. tostring(scope) .. "`")
         end
     end
-    assert(not class.descriptionAsContainer or class.hasMemberScope,
-        "content class `" .. class.name .. "` is described as a container, and has no member scope")
+    assert(not class.hasNamedMembers or class.hasMemberScope,
+        "content class `" .. class.name .. "` has named members, and has no member scope")
+
+    -- A diagnostic names a declaration as a container when it reports a declaration
+    -- that stands in its body, so the classes with named members are the ones that
+    -- need the description.
+    --
+    assert(class.hasNamedMembers == (class.descriptionAsContainer ~= nil),
+        "content class `" .. class.name .. "`: exactly the classes with named members are described as containers")
 
     -- A class has the analyses of the class that it is a member of, and its own.
     --
-    if parent then
-        for analysisName in pairs(parent.analyses) do
+    if class.parent then
+        for analysisName in pairs(class.parent.analyses) do
             class.analyses[analysisName] = true
         end
     end
@@ -246,18 +251,12 @@ local function addClass(definition, parent)
             "content class `" .. class.name .. "` lists the analysis `" .. tostring(analysisName) .. "`")
         class.analyses[analysisName] = true
     end
-
-    table.insert(classes, class)
-    local classCountBeforeMembers = #classes
-    for _, memberDefinition in ipairs(definition) do
-        addClass(memberDefinition, class)
-    end
-    class.containedClassCount = #classes - classCountBeforeMembers
 end
 
-for _, definition in ipairs(definitions) do
-    addClass(definition, nil)
-end
+local classes, classesByName = classHierarchy.listClasses(
+    definitions,
+    { schema = "the declaration schema", classes = "content classes" },
+    completeClass)
 
 -- A rate names the content class of a variable declaration, which has to be a concrete
 -- class that the class `Var` contains.

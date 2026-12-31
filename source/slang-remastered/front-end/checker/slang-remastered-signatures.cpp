@@ -4,11 +4,12 @@
 //
 // # The Analysis `Signature`
 //
-// This file implements the analysis that computes the type which a declaration states
-// for what it declares. What the type is depends on the kind of the declaration:
+// This file implements the analysis that computes the type of what a declaration
+// declares. What the type is depends on the kind of the declaration:
 //
-// - For a variable or a property, it is the type that the declaration writes after its
-//   name.
+// - For a variable, it is the type that the declaration writes after its name, or the
+//   type of its initial value when the declaration writes none.
+// - For a property, it is the type that the declaration writes after its name.
 // - For a function, an entry point or a constructor, it is a function type, which we
 //   build from the type of each parameter and from the result type.
 // - For a type alias, it is the type that the alias names.
@@ -24,12 +25,6 @@
 namespace SlangRemastered
 {
 
-namespace
-{
-
-/// Get the scope from which the names in the signature of the declaration of `binding`
-/// are looked up.
-///
 const Scope* getScopeOfSignature(const DeclBinding* binding)
 {
     // The generic parameters of a declaration are in scope in its signature, and the
@@ -48,10 +43,16 @@ const Scope* getScopeOfSignature(const DeclBinding* binding)
     return binding->scope;
 }
 
+namespace
+{
+
 /// Get the function signature of `declaration`, which must be the node of a function,
 /// of an entry point, of a constructor or of a subscript.
 ///
-const CSTFunctionSignature* getSignatureOfCallable(const CSTNode* declaration)
+/// The result is never null: a declaration of each of these classes holds its
+/// signature.
+///
+const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration)
 {
     if (auto function = as<CSTFunctionDeclaration>(declaration))
         return function->signature;
@@ -64,10 +65,11 @@ const CSTFunctionSignature* getSignatureOfCallable(const CSTNode* declaration)
     return subscript->signature;
 }
 
-/// Get the type term of `clause`, or null when the source text lacks the clause or its
-/// type. `clause` is null for a declaration that has no such clause.
+/// Get the type term of the type ascription `clause`, or null when there is none.
 ///
-/// The parser has reported a clause that lacks its type.
+/// There is none in two cases. `clause` is null for a declaration that may leave the
+/// clause out, and does. `clause` is a missing node, which the parser has created and
+/// reported, for a declaration that must have the clause, and lacks it.
 ///
 const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause)
 {
@@ -76,8 +78,8 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause)
     return clause->type;
 }
 
-} // namespace
-
+/// Get the passing mode that the keyword of `term` states.
+///
 PassingMode getPassingModeOfTerm(const SyntaxTree& tree, const CSTPassingModeTerm* term)
 {
     static const PassingMode kPassingModes[] = {
@@ -100,22 +102,43 @@ PassingMode getPassingModeOfTerm(const SyntaxTree& tree, const CSTPassingModeTer
     SLANG_UNREACHABLE("a term with a passing mode has no keyword of a passing mode");
 }
 
+} // namespace
+
+const CSTTerm* takePassingModeOffTerm(
+    const SyntaxTree& tree,
+    const CSTTerm* term,
+    PassingMode& outPassingMode)
+{
+    outPassingMode = PassingMode::In;
+    auto passingModeTerm = as<CSTPassingModeTerm>(term);
+    if (!passingModeTerm)
+        return term;
+    outPassingMode = getPassingModeOfTerm(tree, passingModeTerm);
+    return passingModeTerm->type;
+}
+
+const CSTThrowsClause* findThrowsClause(const CSTList<CSTEffectClause>& effects)
+{
+    for (Index i = 0; i < effects.getCount(); i++)
+    {
+        if (auto throwsClause = as<CSTThrowsClause>(effects[i]))
+            return throwsClause;
+    }
+    return nullptr;
+}
+
 PassingMode getPassingModeOfParameter(const DeclBinding* binding)
 {
     auto parameter = as<CSTParameterDeclaration>(binding->syntaxNode);
     SLANG_ASSERT(parameter);
 
-    // A parameter whose type the source text lacks has no type term, and one that
-    // states no passing mode has a type term of another class. Both have the mode that
-    // the language gives a parameter by default.
+    // A parameter whose type ascription the source text lacks has no type term, and
+    // has the mode that the language gives a parameter by default.
     //
-    const CSTTerm* typeTerm = getTypeTermOrNull(parameter->typeAscription);
-    if (!typeTerm)
-        return PassingMode::In;
-    auto passingModeTerm = as<CSTPassingModeTerm>(typeTerm);
-    if (!passingModeTerm)
-        return PassingMode::In;
-    return getPassingModeOfTerm(*binding->tree, passingModeTerm);
+    PassingMode passingMode = PassingMode::In;
+    if (const CSTTerm* typeTerm = getTypeTermOrNull(parameter->typeAscription))
+        takePassingModeOffTerm(*binding->tree, typeTerm, passingMode);
+    return passingMode;
 }
 
 AnalysisResult Checker::computeSignature(AnalysisRun& run)
@@ -147,7 +170,7 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         {
             auto alias = as<CSTTypeAliasDeclaration>(binding->syntaxNode);
             SLANG_ASSERT(alias);
-            result.value = checkOptionalTypeTerm(context, alias->type);
+            result.value = checkTypeTerm(context, alias->type);
             return result;
         }
 
@@ -164,15 +187,15 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
             return result;
         }
 
-    // Validation reports a subscript that has no result type.
+    // A subscript states the type of its elements as its result type, and validation
+    // reports a subscript that states none.
     //
     case DeclContentClass::Subscript:
         {
-            const CSTFunctionSignature* signature = getSignatureOfCallable(binding->syntaxNode);
-            const CSTTerm* elementType = nullptr;
-            if (signature && signature->resultType)
-                elementType = signature->resultType->type;
-            result.value = checkOptionalTypeTerm(context, elementType);
+            const CSTFunctionSignature* signature = getSignatureOfDeclaration(binding->syntaxNode);
+            result.value = m_values.getErrorValue();
+            if (signature->resultType)
+                result.value = checkTypeTerm(context, signature->resultType->type);
             return result;
         }
 
@@ -183,10 +206,12 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         "the schema gives the analysis `Signature` to a class that it does not handle");
 }
 
-/// Check `term` as a type term, when the source text has it.
+/// Check `term` as a type term, when there is one.
 ///
-/// `term` is null for a type term that the source text lacks, and the result is then
-/// the error value. The caller's comments say what has reported the lack.
+/// `term` is the result of `getTypeTermOrNull` for the type ascription of a
+/// declaration. It is null when the declaration must have a type ascription and the
+/// source text lacks it, which the parser has reported, and the result is then the
+/// error value, without another report.
 ///
 const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term)
 {
@@ -199,44 +224,19 @@ const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const C
 ///
 const Value* Checker::getTypeOfVariable(const CheckContext& context, const DeclBinding* binding)
 {
-    // A variable declaration has one of three forms. Each form can state a type, and
-    // the two forms outside a parameter list can state an initial value.
-    //
-    const CSTTypeAscriptionClause* typeAscription = nullptr;
-    bool hasInitialValue = false;
-    bool isParameter = false;
-    if (auto variable = as<CSTVariableDeclaration>(binding->syntaxNode))
-    {
-        typeAscription = variable->typeAscription;
-        hasInitialValue = variable->initialValue != nullptr;
-    }
-    else if (auto programParameter = as<CSTProgramParameterDeclaration>(binding->syntaxNode))
-    {
-        typeAscription = programParameter->typeAscription;
-        hasInitialValue = programParameter->initialValue != nullptr;
-    }
-    else
-    {
-        auto parameter = as<CSTParameterDeclaration>(binding->syntaxNode);
-        SLANG_ASSERT(parameter);
-        typeAscription = parameter->typeAscription;
-        isParameter = true;
-    }
-
-    if (typeAscription)
+    const CSTNode* declaration = binding->syntaxNode;
+    const bool isParameter = getLeafContent(binding)->contentClass == DeclContentClass::Param;
+    if (const CSTTypeAscriptionClause* typeAscription = getTypeAscriptionOfVariable(declaration))
     {
         // A parameter states its passing mode before its type, and the mode is not
         // part of the type of the variable. `getPassingModeOfParameter` reads it.
         //
-        const CSTTerm* typeTerm = typeAscription->type;
+        const CSTTerm* typeTerm = getTypeTermOrNull(typeAscription);
         if (isParameter && typeTerm)
         {
-            if (auto passingModeTerm = as<CSTPassingModeTerm>(typeTerm))
-                typeTerm = passingModeTerm->type;
+            PassingMode passingMode;
+            typeTerm = takePassingModeOffTerm(*context.tree, typeTerm, passingMode);
         }
-
-        // The parser has reported a type ascription that lacks its type.
-        //
         return checkOptionalTypeTerm(context, typeTerm);
     }
 
@@ -250,12 +250,16 @@ const Value* Checker::getTypeOfVariable(const CheckContext& context, const DeclB
 
     // Any other variable takes its type from its initial value when it states none, and
     // we report a variable that has neither. The analysis `Initializer` settles the
-    // initial value of such a variable, and the type of the result is the type of the
-    // variable.
+    // initial value of such a variable, and the type of the settled expression is the
+    // type of the variable.
     //
-    if (hasInitialValue)
+    if (getInitialValueOfVariable(declaration))
     {
-        const BodyNode* initialValue = require(context.run, Analysis::Initializer, binding).node;
+        // The fact has no node when the initial value depends on itself, which
+        // `requireFact` has reported.
+        //
+        const BodyNode* initialValue =
+            requireFact(context.run, Analysis::Initializer, binding).node;
         if (!initialValue)
             return m_values.getErrorValue();
         return initialValue->type;
@@ -283,38 +287,26 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
         SLANG_ASSERT(getLeafContent(parameter)->contentClass == DeclContentClass::Param);
         FuncTypeParamDesc param;
         param.passingMode = getPassingModeOfParameter(parameter);
-        param.type = require(context.run, Analysis::Signature, parameter).value;
+        param.type = requireFact(context.run, Analysis::Signature, parameter).value;
         params.add(param);
     }
-
-    // The signature node is null only for a declaration that the source text lacks,
-    // which has no parameters, no result type and no effects.
-    //
-    const CSTFunctionSignature* signature = getSignatureOfCallable(binding->syntaxNode);
 
     // A constructor returns a value of the type that it is a member of, and validation
     // reports one that states a result type. Any other callable returns a value of the
     // result type that it states, and nothing when it states none.
     //
+    const CSTFunctionSignature* signature = getSignatureOfDeclaration(binding->syntaxNode);
     const Value* resultType = m_values.getUnitType();
     if (content->contentClass == DeclContentClass::Constructor)
         resultType = getResultTypeOfConstructor(context, binding);
-    else if (signature && signature->resultType)
-        resultType = checkOptionalTypeTerm(context, signature->resultType->type);
+    else if (signature->resultType)
+        resultType = checkTypeTerm(context, signature->resultType->type);
 
     // A callable states the type of the errors that it throws in a `throws` clause.
-    // The grammar allows several effect clauses, and validation reports each clause
-    // that a declaration cannot have, so we read the first `throws` clause.
     //
     const Value* errorType = nullptr;
-    if (signature)
-    {
-        for (Index i = 0; i < signature->effects.getCount() && !errorType; i++)
-        {
-            if (auto throwsClause = as<CSTThrowsClause>(signature->effects[i]))
-                errorType = checkOptionalTypeTerm(context, throwsClause->errorType);
-        }
-    }
+    if (const CSTThrowsClause* throwsClause = findThrowsClause(signature->effects))
+        errorType = checkTypeTerm(context, throwsClause->errorType);
 
     return m_values.getFuncType(
         makeConstArrayView(params.getBuffer(), params.getCount()),
@@ -335,7 +327,7 @@ const Value* Checker::getResultTypeOfConstructor(
     switch (owner->contentClass)
     {
     case DeclContentClass::Struct:
-        return getReferenceFromInside(context, owner->binding, getRangeToReport(binding));
+        return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
 
     // The type that a constructor of an extension returns is the type that the
     // extension extends, and the type that a constructor of an interface returns is the
@@ -366,7 +358,7 @@ const Value* Checker::getTypeOfEnumCase(const CheckContext& context, const DeclB
     const DeclContent* owner = binding->scope->owner;
     if (owner->contentClass != DeclContentClass::Enum)
         return m_values.getErrorValue();
-    return getReferenceFromInside(context, owner->binding, getRangeToReport(binding));
+    return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
 }
 
 } // namespace SlangRemastered

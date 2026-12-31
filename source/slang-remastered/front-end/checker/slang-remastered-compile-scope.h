@@ -24,9 +24,10 @@ struct ModuleSyntax
     /// What the parser made of each source unit, in the same order. The tree of each
     /// refers to its token list in `tokenLists`.
     ///
-    List<ParsedSourceUnit> sourceUnits;
+    List<ParsedSourceUnit> parsedSourceUnits;
 
-    /// The syntax tree of each source unit, in the same order.
+    /// The syntax tree of each source unit, in the same order. Each entry points into
+    /// `parsedSourceUnits`, which must not change once this list is filled.
     ///
     List<const SyntaxTree*> trees;
 };
@@ -46,8 +47,8 @@ struct CompileScope
     CompileScope& operator=(const CompileScope&) = delete;
     ~CompileScope();
 
-    /// The arena from which the compile allocates its syntax nodes, its declarations
-    /// and its values.
+    /// The arena from which the compile allocates its syntax nodes, its declarations,
+    /// its values and its body nodes.
     ///
     MemoryArena arena;
 
@@ -73,6 +74,8 @@ struct CompileScope
     ModuleSyntax* addModuleSyntax();
 
 private:
+    /// The record of the syntax of each module, which the compile scope owns and frees.
+    ///
     List<ModuleSyntax*> m_moduleSyntaxes;
 };
 

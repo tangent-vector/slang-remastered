@@ -1,12 +1,19 @@
 // slang-remastered-decls.cpp
 #include "slang-remastered/front-end/hir/slang-remastered-decls.h"
 
+#include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
+
 //
 // This file holds the tables behind `getDeclContentClassInfo`, `getNameOfAnalysis` and
 // `findRateInfo`. Text templates generate them from the schema
 // `slang-remastered-decl-defs.lua`, so that a class, an analysis or a rate that a change
 // adds to the schema has its entry without a change to this file. `../front-end.md`
 // describes text templates.
+//
+// The file also holds the functions that answer a question about a scope or a
+// binding: the search for the bindings of a scope with one name, the leaf content of
+// a binding, whether a declaration is overloadable, and the range at which a
+// diagnostic reports a declaration.
 //
 
 namespace SlangRemastered
@@ -45,10 +52,11 @@ namespace
 % -- The initializer of the `RateInfo` of `rate`, which has no name when `rate` is the
 % -- record of the declarations without a rate modifier.
 % local function getRateInitializer(rate)
-%     return "{" .. getStringOrNull(rate.name) .. ", "
-%         .. getClassOrCount(rate.classOfLet) .. ", "
-%         .. getClassOrCount(rate.classOfVar) .. ", "
-%         .. getClassOrCount(rate.classOfParam) .. ", "
+%     return "{.name = " .. getStringOrNull(rate.name)
+%         .. ", .classOfLet = " .. getClassOrCount(rate.classOfLet)
+%         .. ", .classOfVar = " .. getClassOrCount(rate.classOfVar)
+%         .. ", .classOfParam = " .. getClassOrCount(rate.classOfParam)
+%         .. ", .isRateOfEntryPointParameter = "
 %         .. (rate.isRateOfEntryPointParameter and "true" or "false") .. "}"
 % end
 
@@ -57,16 +65,17 @@ namespace
 const DeclContentClassInfo kContentClassInfos[] = {
 % for _, class in ipairs(schema.classes) do
     {
-        "$(class.name)",
-        $(getStringOrNull(class.description)),
-        $(getStringOrNull(class.descriptionAsContainer)),
-        $(class.isAbstract and "true" or "false"),
-        $(class.containedClassCount),
-        $(class.hasParameterScope and "true" or "false"),
-        $(class.hasMemberScope and "true" or "false"),
-        $(class.isOverloadable and "true" or "false"),
-        $(class.denotesType and "true" or "false"),
-        $(getAnalysisBits(class)),
+        .name = "$(class.name)",
+        .description = $(getStringOrNull(class.description)),
+        .descriptionAsContainer = $(getStringOrNull(class.descriptionAsContainer)),
+        .isAbstract = $(class.isAbstract and "true" or "false"),
+        .containedClassCount = $(class.containedClassCount),
+        .hasParameterScope = $(class.hasParameterScope and "true" or "false"),
+        .hasMemberScope = $(class.hasMemberScope and "true" or "false"),
+        .hasNamedMembers = $(class.hasNamedMembers and "true" or "false"),
+        .isOverloadable = $(class.isOverloadable and "true" or "false"),
+        .denotesType = $(class.denotesType and "true" or "false"),
+        .analyses = $(getAnalysisBits(class)),
     },
 % end
 };
@@ -109,12 +118,10 @@ const DeclContentClassInfo& getDeclContentClassInfo(DeclContentClass contentClas
 
 bool isSameOrContainedClass(DeclContentClass contentClass, DeclContentClass outerClass)
 {
-    // A class and the classes that it contains have consecutive values, which begin
-    // with the value of the class.
-    //
-    const Index firstClass = Index(outerClass);
-    const Index lastClass = firstClass + getDeclContentClassInfo(outerClass).containedClassCount;
-    return Index(contentClass) >= firstClass && Index(contentClass) <= lastClass;
+    return isIndexOfSameOrContainedClass(
+        Index(contentClass),
+        Index(outerClass),
+        getDeclContentClassInfo(outerClass).containedClassCount);
 }
 
 const char* getNameOfAnalysis(Analysis analysis)
@@ -150,21 +157,21 @@ ConstArrayView<const DeclBinding*> findBindingsWithName(const Scope& scope, Unow
     // consecutive. A binary search finds the first binding whose name is not less than
     // `name`, and the bindings with the name run from there.
     //
-    const ConstArrayView<const DeclBinding*> bindings = scope.bindingsByName;
+    const ConstArrayView<const DeclBinding*> bindingsByName = scope.bindingsByName;
     Index first = 0;
-    Index end = bindings.getCount();
+    Index end = bindingsByName.getCount();
     while (first < end)
     {
         const Index middle = first + (end - first) / 2;
-        if (compare(bindings[middle]->name, name) < 0)
+        if (compare(bindingsByName[middle]->name, name) < 0)
             first = middle + 1;
         else
             end = middle;
     }
     Index count = 0;
-    while (first + count < bindings.getCount() && bindings[first + count]->name == name)
+    while (first + count < bindingsByName.getCount() && bindingsByName[first + count]->name == name)
         count++;
-    return makeConstArrayView(bindings.getBuffer() + first, count);
+    return makeConstArrayView(bindingsByName.getBuffer() + first, count);
 }
 
 const DeclContent* getLeafContent(const DeclBinding* binding)
@@ -194,8 +201,9 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     if (binding->nameToken != kNoToken)
         return getRangeOfToken(tree, binding->nameToken);
 
-    // A generic parameter is the one kind of declaration whose node is not of a class
-    // of declarations, and it has no modifiers before its first token.
+    // Two kinds of binding have a node that is not of a class of declarations: a
+    // generic parameter, and a module without a `module` declaration, whose node is its
+    // first source unit. Neither node has modifiers before its first token.
     //
     const CSTDeclaration* declaration = as<CSTDeclaration>(binding->syntaxNode);
     if (!declaration)

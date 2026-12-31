@@ -4,10 +4,10 @@
 -- # The Node Classes of Bodies
 --
 -- This file is the schema of the body nodes of the HIR of the remastered front end: the
--- checked expressions and statements. It states which node classes there are, and no
--- other file does. `hir.md`, beside this file, defines the terms *body node*,
--- *expression*, *statement* and *place*, and `../front-end.md` defines the term *text
--- template*.
+-- checked expressions and statements. It states which node classes there are. The
+-- build generates code from this file alone, and `hir.md` repeats its tables for a
+-- reader. `hir.md`, beside this file, defines the terms *body node*, *expression*,
+-- *statement* and *place*, and `../front-end.md` defines the term *text template*.
 --
 -- A text template that loads this file gets a table with the key `classes`, which lists
 -- every node class in an order in which each class is directly followed by the classes
@@ -61,35 +61,17 @@ local definitions = {
 -- describes from the definitions, and checks each definition on the way.
 --
 
-local classes = {}
-local classesByName = {}
+local classHierarchy = require("source/slang-remastered/front-end/hir/slang-remastered-class-hierarchy.lua")
 
--- Add the class that `definition` defines, as a member of `parent`, and then the
--- classes that the positional entries of `definition` define, so that a class and the
--- classes that it contains are consecutive entries of `classes`.
+-- A definition of this schema states nothing about a class but its name and the
+-- classes that it contains, so the classes need no further field.
 --
-local function addClass(definition, parent)
-    local class = {
-        name = definition.class,
-        parent = parent,
-        isAbstract = #definition > 0,
-    }
-    assert(type(class.name) == "string" and class.name:find("^%u%w*$"),
-        "a definition of the body schema has the name " .. tostring(class.name) ..
-        ", which is not an upper-case letter followed by letters and digits")
-    assert(classesByName[class.name] == nil, "two node classes of bodies have the name `" .. class.name .. "`")
-    classesByName[class.name] = class
-
-    table.insert(classes, class)
-    local classCountBeforeMembers = #classes
-    for _, memberDefinition in ipairs(definition) do
-        addClass(memberDefinition, class)
-    end
-    class.containedClassCount = #classes - classCountBeforeMembers
+local function completeClass(class, definition)
 end
 
-for _, definition in ipairs(definitions) do
-    addClass(definition, nil)
-end
+local classes = classHierarchy.listClasses(
+    definitions,
+    { schema = "the body schema", classes = "node classes of bodies" },
+    completeClass)
 
 return { classes = classes }

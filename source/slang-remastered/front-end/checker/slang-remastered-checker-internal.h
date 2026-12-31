@@ -18,11 +18,10 @@
 namespace SlangRemastered
 {
 
-/// A list of diagnostics that have been reported and not yet shown to anyone.
+/// A list of diagnostics that have been reported and not yet passed to a sink.
 ///
-/// The checker reports the diagnostics of one run of an analysis to a buffer, and not
-/// to the sink of the compile, so that the diagnostics of a run can be dropped when its
-/// work turns out not to count.
+/// Each run of an analysis has a buffer, which holds the diagnostics of the run until
+/// the run ends.
 ///
 class DiagnosticBuffer
 {
@@ -74,6 +73,8 @@ private:
         void (*destroy)(void* held) = nullptr;
     };
 
+    /// Delete each diagnostic that the buffer holds, and empty the buffer.
+    ///
     void clear();
 
     List<Entry> m_entries;
@@ -87,8 +88,8 @@ struct AnalysisRun
     ///
     AnalysisKey key;
 
-    /// The run whose request started this run, or null when the request came from the
-    /// function that checks a module.
+    /// The run whose request started this run, or null when the request came from
+    /// `Checker::checkDeclaration`, which asks for each fact of a module in turn.
     ///
     AnalysisRun* requester = nullptr;
 
@@ -96,31 +97,42 @@ struct AnalysisRun
     ///
     DiagnosticBuffer diagnostics;
 
-    /// Has a diagnostic already reported that the fact of the run depends on itself?
+    /// The key of each fact that this run has asked for while the analysis of the fact
+    /// was running, which is a cycle that the checker has reported.
     ///
-    bool hasReportedCycle = false;
+    List<AnalysisKey> keysOfReportedCycles;
 };
 
 /// The accesses that a place allows: a set of the enumerators of `Access`.
 ///
 using AccessSet = uint8_t;
+
+/// The scope of the enumerators that name one access to a place.
+///
 struct Access
 {
     enum Enum : AccessSet
     {
-        /// The content of the place can be read.
+        /// The value that the place holds can be read.
         ///
         Read = 1 << 0,
 
-        /// The content of the place can be replaced as a whole.
+        /// The value that the place holds can be replaced as a whole, as an assignment
+        /// and an `out` parameter replace it.
         ///
         Write = 1 << 1,
 
-        /// The content of the place can be changed in part, as an `inout` parameter
-        /// changes its argument.
+        /// The value that the place holds can be changed where it is, as an `inout`
+        /// parameter and a `ref` parameter change their argument.
+        ///
+        /// Every place that allows `Write` allows `Modify` today. The two differ for a
+        /// property that has a `set` accessor and no `ref` accessor, which the checker
+        /// does not handle yet.
         ///
         Modify = 1 << 2,
 
+        /// Every access.
+        ///
         Everything = Read | Write | Modify,
     };
 };
@@ -138,8 +150,8 @@ struct LocalInfo
     AccessSet accesses = 0;
 };
 
-/// What the checker knows about the body that it is checking: the body of a callable,
-/// or the initial value of a variable.
+/// A body context: what the checker knows about the code that it is checking, which is
+/// the body of a callable or the initial value of a variable.
 ///
 struct BodyContext
 {
@@ -147,17 +159,17 @@ struct BodyContext
     ///
     const DeclContent* callable = nullptr;
 
-    /// The type of the value that a `return` statement of the body returns, or null
+    /// The type of the value that a `return` statement of the code returns, or null
     /// for an initial value.
     ///
     const Value* resultType = nullptr;
 
-    /// The type of the instance that `this` denotes in the body, or null when the body
+    /// The type of the instance that `this` denotes in the code, or null when the code
     /// has no instance.
     ///
     const Value* typeOfThis = nullptr;
 
-    /// The accesses that `this` allows in the body.
+    /// The accesses that `this` allows in the code.
     ///
     AccessSet accessesOfThis = 0;
 
@@ -165,26 +177,29 @@ struct BodyContext
     ///
     BodyNode* innermostLoop = nullptr;
 
-    /// The local variables that the checker has met in the body so far.
+    /// The local variables that the checker has met in the code so far.
     ///
     Dictionary<const DeclBinding*, LocalInfo> locals;
 };
 
-/// A prepared term: what the checker makes of a term before it knows what the place
-/// of the term needs. `checker.md` describes the kinds.
+/// A prepared term: what the checker makes of a term before it knows which type, if
+/// any, is expected of the term where it stands. `checker.md` describes the kinds.
+///
+/// Each kind uses some of the members, which the comment on the kind names, and leaves
+/// the others at their defaults.
 ///
 struct PreparedTerm
 {
     enum class Kind : uint8_t
     {
-        /// The term has an error, which has been reported.
+        /// The term has a mistake that a diagnostic has reported.
         ///
         Error,
 
-        /// The term denotes `value`, which the front end knows: a type, a module, a
-        /// generic declaration.
+        /// The term denotes `value`, a value that the front end knows without running
+        /// the program: a type, a module, a generic declaration.
         ///
-        Normalized,
+        StaticValue,
 
         /// The term denotes a value of the type `type`, which `expr` computes.
         ///
@@ -193,20 +208,24 @@ struct PreparedTerm
         /// The term denotes a place that holds a value of the type `type` and allows
         /// `accesses`, which `expr` denotes.
         ///
-        Location,
+        Place,
 
-        /// The term names the functions of `candidates`, and only a call can choose
-        /// among them.
+        /// The term names the functions of `candidates`, which have the name `name`,
+        /// and only a call can choose among them.
         ///
         OverloadSet,
 
-        /// The term is a numeric literal, which takes its type from its place.
+        /// The term is a numeric literal, whose type depends on the type that is
+        /// expected of it. `value` is the constant that the literal is when no type is
+        /// expected, and `type` is the type of that constant: the default type of the
+        /// literal.
         ///
         Literal,
 
-        /// The term is a call that several functions of `candidates` can take, with the
-        /// arguments `arguments`. The type that the place of the call needs can choose
-        /// among them.
+        /// The term is a call that several functions of `candidates`, which have the
+        /// name `name`, can take with the arguments `arguments`. The type that is
+        /// expected of the call can choose among them, and without one the call takes
+        /// `candidateOfDefaultTypes`.
         ///
         PendingCall,
     };
@@ -217,18 +236,46 @@ struct PreparedTerm
     ///
     const CSTTerm* syntax = nullptr;
 
+    /// The value that a term of the kind `StaticValue` denotes, or the constant of the
+    /// default type of a term of the kind `Literal`.
+    ///
     const Value* value = nullptr;
+
+    /// The expression that computes the value of a term of the kind `Value`, or that
+    /// denotes the place of a term of the kind `Place`.
+    ///
     BodyNode* expr = nullptr;
+
+    /// The type of the value of a term of the kind `Value`, the type of the value that
+    /// the place of a term of the kind `Place` holds, or the default type of a term
+    /// of the kind `Literal`.
+    ///
     const Value* type = nullptr;
+
+    /// The accesses that the place of a term of the kind `Place` allows.
+    ///
     AccessSet accesses = 0;
 
-    /// The name that the source text gives the functions of an overload set or of a
-    /// pending call, for a message.
+    /// The name of the functions of an overload set or of a pending call, for a
+    /// message: the name that the source text writes, or the name of the struct whose
+    /// constructors the functions are.
     ///
     UnownedStringSlice name;
 
+    /// The functions that a term of the kind `OverloadSet` names, or the applicable
+    /// candidates of a term of the kind `PendingCall`.
+    ///
     List<const DeclBinding*> candidates;
+
+    /// The arguments of a term of the kind `PendingCall`.
+    ///
     List<PreparedTerm> arguments;
+
+    /// For a term of the kind `PendingCall`, the one candidate whose parameters have
+    /// the default types of the arguments, or null when no candidate or more than one
+    /// has them.
+    ///
+    const DeclBinding* candidateOfDefaultTypes = nullptr;
 };
 
 /// What varies while the checker checks a piece of syntax.
@@ -247,8 +294,9 @@ struct CheckContext
     ///
     const SyntaxTree* tree = nullptr;
 
-    /// What the checker knows about the body that the syntax is part of, or null for
-    /// syntax outside a body, such as the type of a parameter.
+    /// The body context of the code that the syntax is part of, or null for syntax
+    /// that is part of neither a body nor an initial value, such as the type of a
+    /// parameter.
     ///
     BodyContext* body = nullptr;
 };
@@ -275,14 +323,18 @@ public:
     /// Get the fact that the analysis `analysis` computes about the declaration of
     /// `binding`, and compute it first when nothing has asked for it before.
     ///
-    /// `requester` is the run that asks for the fact, or null for the function that
-    /// checks a module. When the fact is being computed already, the fact depends on
-    /// itself: the function reports that once for the fact, to `requester`, and returns
-    /// the error value as its result.
+    /// `requester` is the run that asks for the fact, or null when no run does. When
+    /// the fact is being computed already, the fact depends on itself: `requireFact`
+    /// reports the cycle to `requester`, once for each run that asks, and returns a
+    /// result whose value is the error value and whose node is null, whichever of the
+    /// two the fact of the analysis is.
     ///
     /// The content class of the declaration must have the analysis.
     ///
-    AnalysisResult require(AnalysisRun* requester, Analysis analysis, const DeclBinding* binding);
+    AnalysisResult requireFact(
+        AnalysisRun* requester,
+        Analysis analysis,
+        const DeclBinding* binding);
 
     /// Report `diagnostic`, a diagnostic struct, as a diagnostic of the run of
     /// `context`.
@@ -298,7 +350,7 @@ public:
     ///
     void diagnoseNotSupportedYet(
         const CheckContext& context,
-        const char* construct,
+        const String& construct,
         SourceRange range);
 
     //
@@ -323,13 +375,29 @@ public:
     /// Get the reference to the declaration of `binding` as code inside that
     /// declaration, or beside it in its scope, refers to it.
     ///
-    /// The result is normalized: a reference to a type alias is the type that the alias
-    /// names. Returns the error value, and reports at `range`, when the compiler does
-    /// not support such a reference yet.
+    /// Code anywhere else refers to the declaration in the same way as long as no
+    /// generic declaration is around it, and the function supports no other
+    /// declaration yet, so every use of a declaration takes its reference from here.
+    ///
+    /// The result is in normal form: a reference to a type alias is the type that the
+    /// alias names. Returns the error value, and reports at `range`, when the compiler
+    /// does not support such a reference yet. Returns the error value without a report
+    /// when the type that an alias names has an error.
     ///
     const Value* getReferenceFromInside(
         const CheckContext& context,
         const DeclBinding* binding,
+        SourceRange range);
+
+    /// Get the type of the instances of the type declaration with the content `owner`,
+    /// as a member of the declaration refers to it.
+    ///
+    /// Returns the error value, and reports at `range`, for a generic declaration,
+    /// whose instances have a type that the compiler does not build yet.
+    ///
+    const Value* getTypeOfInstancesFromInside(
+        const CheckContext& context,
+        const DeclContent* owner,
         SourceRange range);
 
     //
@@ -337,11 +405,12 @@ public:
     //
 
     /// Prepare `term`: find out what it denotes, as far as that can be told without
-    /// knowing what the place of the term needs.
+    /// knowing which type is expected of the term.
     ///
     PreparedTerm prepareTerm(const CheckContext& context, const CSTTerm* term);
 
-    /// Check `prepared` as a term that must give a value of the type `expectedType`.
+    /// Check `prepared` as a term that is expected to give a value of the type
+    /// `expectedType`.
     ///
     /// Returns the expression that computes the value, or an `ErrorExpr` when the term
     /// gives no such value, in which case the function has reported why, unless the
@@ -352,12 +421,13 @@ public:
         const PreparedTerm& prepared,
         const Value* expectedType);
 
-    /// Settle `prepared`: decide everything about it that its place leaves open. The
-    /// result has the kind `Error`, `Normalized`, `Value` or `Location`.
+    /// Settle `prepared`, of which no type is expected: decide by the defaults of the
+    /// term what an expected type would have decided. The result has the kind `Error`,
+    /// `StaticValue`, `Value` or `Place`.
     ///
     PreparedTerm settleTerm(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared` as a term that must give a value of whatever type it has.
+    /// Settle `prepared` as a term that must give a value, of whatever type it has.
     ///
     /// Returns the expression that computes the value, or an `ErrorExpr`, as
     /// `checkTerm` does.
@@ -365,21 +435,36 @@ public:
     BodyNode* settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared);
 
     /// Create a body node of the class `nodeClass` that came from the syntax node
-    /// `origin`.
+    /// `syntaxNode`.
     ///
-    BodyNode* newNode(BodyNodeClass nodeClass, const CSTNode* origin);
+    BodyNode* createNode(BodyNodeClass nodeClass, const CSTNode* syntaxNode);
 
     /// Make `children` the nodes beneath `node`.
     ///
     void setChildren(BodyNode* node, const List<const BodyNode*>& children);
 
+    /// Make `child` the one node beneath `node`.
+    ///
+    void setChild(BodyNode* node, const BodyNode* child);
+
     /// Create the expression that stands for a term with an error.
     ///
-    BodyNode* newErrorExpr(const CSTNode* origin);
+    BodyNode* createErrorExpr(const CSTNode* syntaxNode);
 
-    /// Get the type of the core module with the name `name`, such as `Bool`.
+    /// Get the type that the core module declares with the name `name`, such as
+    /// `Bool`.
     ///
-    const Value* getTypeOfCoreModule(const char* name);
+    const Value* getCoreType(const char* name);
+
+    /// Create an object of the type `T` with its defaults, in the arena of the compile
+    /// scope.
+    ///
+    template<typename T>
+    T* createInArena()
+    {
+        MemoryArena& arena = m_compileScope.arena;
+        return new (arena.allocateAligned(sizeof(T), alignof(T))) T();
+    }
 
     //
     // Statements and bodies, in `slang-remastered-statements.cpp`
@@ -394,6 +479,13 @@ public:
     AnalysisResult computeInitializer(AnalysisRun& run);
 
 private:
+    //
+    // A member function below that has no comment here is used by one file only, and
+    // has its documentation comment at its definition in that file.
+    //
+
+    /// Compute the fact of `run` with the function of its analysis.
+    ///
     AnalysisResult runAnalysis(AnalysisRun& run);
     void reportCycle(AnalysisRun* requester, const AnalysisKey& key);
     void checkDeclarationsOfScope(const Scope* scope);
@@ -420,8 +512,26 @@ private:
     const Value* normalizeReference(const CheckContext& context, const Value* path);
     bool isProperType(const Value* value) const;
 
+    /// Make the prepared term of the kind `Error` for `term`, whose mistake a
+    /// diagnostic has reported.
+    ///
     PreparedTerm makeErrorTerm(const CSTTerm* term);
+
+    /// Make the prepared term of the kind `Value` for `term`, whose value `expr`
+    /// computes.
+    ///
     PreparedTerm makeValueTerm(const CSTTerm* term, BodyNode* expr);
+
+    /// Make the prepared term of the kind `Place` for `term`, whose place `expr`
+    /// denotes and allows `accesses`.
+    ///
+    PreparedTerm makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses);
+    PreparedTerm prepareFieldOfInstance(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const DeclBinding* field,
+        BodyNode* instance,
+        AccessSet accessesOfInstance);
     PreparedTerm prepareNameTerm(const CheckContext& context, const CSTNameTerm* term);
     PreparedTerm prepareReferenceToBinding(
         const CheckContext& context,
@@ -448,12 +558,12 @@ private:
         UnownedStringSlice name,
         const List<const DeclBinding*>& candidates,
         const List<PreparedTerm>& arguments);
-    PreparedTerm finishCall(
+    PreparedTerm buildCall(
         const CheckContext& context,
         const CSTTerm* term,
         const DeclBinding* callee,
         const List<PreparedTerm>& arguments);
-    PreparedTerm choosePendingCall(
+    PreparedTerm settlePendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
         const Value* expectedType);
@@ -468,7 +578,13 @@ private:
         const Value* paramType,
         PassingMode passingMode);
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
-    BodyNode* makeConstantOfLiteral(const PreparedTerm& literal, const Value* type);
+    const DeclBinding* findCandidateOfDefaultTypes(
+        const CheckContext& context,
+        const List<const DeclBinding*>& candidates,
+        const List<PreparedTerm>& arguments);
+    bool doesTermHaveError(const PreparedTerm& prepared) const;
+    bool canLiteralHaveType(const PreparedTerm& literal, const Value* type);
+    BodyNode* createExprOfLiteral(const PreparedTerm& literal, const Value* type);
     void appendTypesOfArguments(
         const CheckContext& context,
         StringBuilder& builder,
@@ -486,7 +602,15 @@ private:
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkCondition(const CheckContext& context, const CSTConditionClause* clause);
-    BodyNode* newErrorStmt(const CSTNode* origin);
+    const DeclBinding* createLocalVariable(
+        CheckContext& context,
+        const CSTNameBindingPattern* pattern,
+        const Value* type,
+        AccessSet accesses);
+
+    /// Create the statement that stands for a statement with an error.
+    ///
+    BodyNode* createErrorStmt(const CSTNode* syntaxNode);
 
     CompileScope& m_compileScope;
     ValueTable& m_values;
@@ -513,9 +637,21 @@ PassingMode getPassingModeOfParameter(const DeclBinding* binding);
 ///
 AccessSet getAccessesOfVariable(const DeclBinding* binding);
 
-/// Get the passing mode that the keyword of `term` states.
+/// Take the passing mode off `term`, the type term of a parameter: set `outPassingMode`
+/// to the mode that the term states before the type, or to `in` when it states none,
+/// and return the term of the type alone.
 ///
-PassingMode getPassingModeOfTerm(const SyntaxTree& tree, const CSTPassingModeTerm* term);
+const CSTTerm* takePassingModeOffTerm(
+    const SyntaxTree& tree,
+    const CSTTerm* term,
+    PassingMode& outPassingMode);
+
+/// Get the first `throws` clause among `effects`, or null when there is none.
+///
+/// The grammar allows several effect clauses, and nothing reports a second `throws`
+/// clause yet.
+///
+const CSTThrowsClause* findThrowsClause(const CSTList<CSTEffectClause>& effects);
 
 /// Append to `builder` a phrase that names the fact with the key `key` in a message for
 /// a person, such as `the type of field 'x'`.
@@ -526,5 +662,35 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key);
 /// such as `function 'f'`.
 ///
 void appendDescriptionOfValue(StringBuilder& builder, const Value* value);
+
+/// Get the member scope in which a member of what `value` refers to is looked up, or
+/// null when `value` refers to nothing that has such a scope.
+///
+const Scope* getMemberScopeOfContainer(const Value* value);
+
+/// Get the scope from which the names in the signature of the declaration of `binding`
+/// are looked up, and the names in its initial value when the declaration is a
+/// variable.
+///
+const Scope* getScopeOfSignature(const DeclBinding* binding);
+
+//
+// A variable is declared by a node of one of three classes: a variable declaration, a
+// program parameter declaration, or a parameter declaration. Each of the two functions
+// below requires a node of one of them.
+//
+
+/// Get the type ascription of the variable `declaration`, or null when the declaration
+/// states no type.
+///
+/// A parameter declaration always holds a type ascription, which is a missing node
+/// when the source text lacks it.
+///
+const CSTTypeAscriptionClause* getTypeAscriptionOfVariable(const CSTNode* declaration);
+
+/// Get the term of the initial value of the variable `declaration`, or of the default
+/// value of the parameter `declaration`, or null when the declaration has none.
+///
+const CSTTerm* getInitialValueOfVariable(const CSTNode* declaration);
 
 } // namespace SlangRemastered

@@ -77,7 +77,7 @@ private:
         TokenIndex nameToken,
         DeclContentClass contentClass,
         const CSTGenericParametersClause* genericParameters = nullptr);
-    DeclContent* addCallable(
+    DeclContent* addDeclarationWithSignature(
         ScopeBuilder& scope,
         const CSTNode* syntaxNode,
         TokenIndex nameToken,
@@ -88,12 +88,14 @@ private:
     // The walk over the syntax tree
     //
 
-    void collectDeclaration(const CSTDeclaration* declaration, ScopeBuilder& scope);
-    void collectDeclarations(CSTList<CSTDeclaration> declarations, ScopeBuilder& scope);
+    void collectDeclarationInto(const CSTDeclaration* declaration, ScopeBuilder& scope);
+    void collectDeclarationsInto(CSTList<CSTDeclaration> declarations, ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
     const Scope* collectMembers(const DeclContent* owner, const CSTDeclarationBody* body);
-    const Scope* collectCases(const DeclContent* owner, const CSTEnumDeclaration* declaration);
+    const Scope* collectMembersOfEnum(
+        const DeclContent* owner,
+        const CSTEnumDeclaration* declaration);
     const Scope* collectAccessors(
         const DeclContent* owner,
         const Scope* parent,
@@ -121,7 +123,7 @@ private:
 // ## Scopes
 //
 
-/// Begin a scope with the parent `parent`, which the content `owner` holds.
+/// Begin a scope of the content `owner`, with the parent `parent`.
 ///
 ScopeBuilder DeclarationCollector::beginScope(const Scope* parent, const DeclContent* owner)
 {
@@ -137,8 +139,8 @@ ScopeBuilder DeclarationCollector::beginScope(const Scope* parent, const DeclCon
 ///
 const Scope* DeclarationCollector::finishScope(ScopeBuilder& builder)
 {
-    // The bindings move into the memory arena, where they live as long as the scope
-    // does. A scope without bindings needs no memory for them.
+    // We copy the list of the bindings into the memory arena, where it lives as long as
+    // the scope does. A scope without bindings needs no memory for the list.
     //
     const Index bindingCount = builder.bindings.getCount();
     if (bindingCount != 0)
@@ -170,8 +172,9 @@ const Scope* DeclarationCollector::finishScope(ScopeBuilder& builder)
     return builder.scope;
 }
 
-/// Get the scope that directly surrounds the scopes of `leafContent`, which is the
-/// parent of each scope that nothing else of the content surrounds.
+/// Get the scope that directly surrounds the scopes of `leafContent`: the parameter
+/// scope of the generic content that wraps `leafContent` when there is one, and
+/// otherwise the scope that holds the binding.
 ///
 /// `leafContent` must be the leaf content of its binding, and the generic content that
 /// wraps it, if any, must already have its parameter scope.
@@ -220,10 +223,10 @@ const DeclBinding* DeclarationCollector::collectModule(
     {
         SLANG_ASSERT(tree && tree->root);
         m_tree = tree;
-        collectDeclarations(tree->root->declarations, memberScope);
+        collectDeclarationsInto(tree->root->declarations, memberScope);
     }
 
-    // A name that the module does not declare can be a name of a module that it
+    // A name that the module does not declare can be declared by a module that it
     // imports, so the member scope of the module imports the member scope of each of
     // those modules.
     //
@@ -244,16 +247,16 @@ const DeclBinding* DeclarationCollector::collectModule(
     return binding;
 }
 
-/// Set the members of `binding`, the binding of a module, that say where the module
-/// came from: its syntax tree, its syntax node, and its name.
+/// Set the fields of `binding`, the binding of a module, that come from the source
+/// text: `tree`, `syntaxNode`, `nameToken` and `name`.
 ///
 void DeclarationCollector::setOriginOfModule(
     DeclBinding* binding,
     ConstArrayView<const SyntaxTree*> trees)
 {
-    // The name of a module comes from a module declaration, which at most one source
-    // unit of a well-formed module has. The first one that we find is the origin of the
-    // binding.
+    // The name of a module comes from a module declaration. Nothing reports a module
+    // whose source units hold more than one such declaration yet, and the first one
+    // that we find is the origin of the binding.
     //
     for (const SyntaxTree* tree : trees)
     {
@@ -304,11 +307,12 @@ DeclContent* DeclarationCollector::addDeclaration(
     binding->syntaxNode = syntaxNode;
     binding->name = getSpellingOrEmpty(*m_tree, nameToken);
 
-    // A declaration whose name the source text lacks has a name token that names
-    // nothing, and the binding promises `kNoToken` whenever its name is empty.
+    // The parser gives a declaration whose name the source text lacks no name token,
+    // so the binding has a name token exactly when its name is not empty, as it
+    // promises.
     //
-    if (binding->name.getLength() != 0)
-        binding->nameToken = nameToken;
+    SLANG_ASSERT((nameToken == kNoToken) == (binding->name.getLength() == 0));
+    binding->nameToken = nameToken;
 
     DeclContent* leafContent = create<DeclContent>();
     leafContent->contentClass = contentClass;
@@ -317,7 +321,8 @@ DeclContent* DeclarationCollector::addDeclaration(
 
     // A generic parameters clause puts a generic content between the binding and the
     // leaf content. We create its parameter scope here, before the caller creates any
-    // scope of the leaf content, because that scope surrounds the others.
+    // scope of the leaf content, because the parameter scope of the generic content
+    // surrounds them.
     //
     if (genericParameters)
     {
@@ -342,7 +347,7 @@ DeclContent* DeclarationCollector::addDeclaration(
 /// `addDeclaration` does, and give its leaf content the parameter scope that holds the
 /// parameters of `signature`.
 ///
-DeclContent* DeclarationCollector::addCallable(
+DeclContent* DeclarationCollector::addDeclarationWithSignature(
     ScopeBuilder& scope,
     const CSTNode* syntaxNode,
     TokenIndex nameToken,
@@ -378,35 +383,33 @@ DeclContentClass getClassOfAccessor(const SyntaxTree& tree, const CSTAccessorDec
 
 /// Add to `scope` the binding of each declaration of `declarations` that has one.
 ///
-void DeclarationCollector::collectDeclarations(
+void DeclarationCollector::collectDeclarationsInto(
     CSTList<CSTDeclaration> declarations,
     ScopeBuilder& scope)
 {
     for (Index i = 0; i < declarations.getCount(); i++)
-        collectDeclaration(declarations[i], scope);
+        collectDeclarationInto(declarations[i], scope);
 }
 
 /// Add to `scope` the binding of `declaration`, when the declaration has one, with the
 /// scopes of its content and the bindings of the declarations inside it.
 ///
-void DeclarationCollector::collectDeclaration(
+void DeclarationCollector::collectDeclarationInto(
     const CSTDeclaration* declaration,
     ScopeBuilder& scope)
 {
+    // A declaration of the head of a source unit adds no declaration to the module.
+    //
+    if (isHeadDeclaration(declaration->nodeClass))
+        return;
+
     // The class of the node decides the class of the content, and which scopes the
-    // content has. The one exception is a variable declaration, whose class also
-    // depends on its keyword and on its rate modifier.
+    // content has, with two exceptions. The class of the content of a variable
+    // declaration or of a program parameter declaration also depends on its keyword
+    // and on its rate modifier, and that of an accessor declaration on its keyword.
     //
     switch (declaration->nodeClass)
     {
-    // The declarations of the head of a source unit say what the module is, and which
-    // other modules it uses. None of them adds a declaration to the module.
-    //
-    case CSTNodeClass::ModuleDeclaration:
-    case CSTNodeClass::ImplementingDeclaration:
-    case CSTNodeClass::IncludeDeclaration:
-    case CSTNodeClass::ImportDeclaration:
-        return;
 
     // An erroneous declaration is a run of tokens that the parser could not read as a
     // declaration, so we know nothing about it that a binding could hold.
@@ -420,35 +423,54 @@ void DeclarationCollector::collectDeclaration(
     case CSTNodeClass::FunctionDeclaration:
         {
             auto node = static_cast<const CSTFunctionDeclaration*>(declaration);
-            addCallable(scope, node, node->name, DeclContentClass::Func, node->signature);
+            addDeclarationWithSignature(
+                scope,
+                node,
+                node->name,
+                DeclContentClass::Func,
+                node->signature);
             return;
         }
 
     case CSTNodeClass::EntryPointDeclaration:
         {
             auto node = static_cast<const CSTEntryPointDeclaration*>(declaration);
-            addCallable(scope, node, node->name, DeclContentClass::EntryPoint, node->signature);
+            addDeclarationWithSignature(
+                scope,
+                node,
+                node->name,
+                DeclContentClass::EntryPoint,
+                node->signature);
             return;
         }
 
-    // A constructor and a subscript have no name of their own: code refers to them
-    // through the type that they are members of.
+    // A constructor has no name of its own: code refers to it through the type that it
+    // is a member of.
     //
     case CSTNodeClass::ConstructorDeclaration:
         {
             auto node = static_cast<const CSTConstructorDeclaration*>(declaration);
-            addCallable(scope, node, kNoToken, DeclContentClass::Constructor, node->signature);
+            addDeclarationWithSignature(
+                scope,
+                node,
+                kNoToken,
+                DeclContentClass::Constructor,
+                node->signature);
             return;
         }
 
-    // The accessors of a subscript can name its parameters, so the scope of the
-    // accessors lies inside the parameter scope.
+    // A subscript has no name of its own either. Its accessors can name its parameters,
+    // so the scope of the accessors lies inside the parameter scope.
     //
     case CSTNodeClass::SubscriptDeclaration:
         {
             auto node = static_cast<const CSTSubscriptDeclaration*>(declaration);
-            DeclContent* content =
-                addCallable(scope, node, kNoToken, DeclContentClass::Subscript, node->signature);
+            DeclContent* content = addDeclarationWithSignature(
+                scope,
+                node,
+                kNoToken,
+                DeclContentClass::Subscript,
+                node->signature);
             content->memberScope = collectAccessors(content, content->parameterScope, node->body);
             return;
         }
@@ -491,7 +513,7 @@ void DeclarationCollector::collectDeclaration(
     case CSTNodeClass::VariableDeclaration:
         {
             auto node = static_cast<const CSTVariableDeclaration*>(declaration);
-            const VariableCategory category = getVariableCategory(*m_tree, node);
+            const VariableClassification category = classifyVariable(*m_tree, node);
             addDeclaration(scope, node, node->name, category.contentClass);
             return;
         }
@@ -499,7 +521,7 @@ void DeclarationCollector::collectDeclaration(
     case CSTNodeClass::ProgramParameterDeclaration:
         {
             auto node = static_cast<const CSTProgramParameterDeclaration*>(declaration);
-            const VariableCategory category = getVariableCategory(*m_tree, node);
+            const VariableClassification category = classifyVariable(*m_tree, node);
             addDeclaration(scope, node, node->name, category.contentClass);
             return;
         }
@@ -544,7 +566,7 @@ void DeclarationCollector::collectDeclaration(
                 node->name,
                 DeclContentClass::Enum,
                 node->genericParameters);
-            content->memberScope = collectCases(content, node);
+            content->memberScope = collectMembersOfEnum(content, node);
             return;
         }
 
@@ -565,7 +587,8 @@ void DeclarationCollector::collectDeclaration(
             return;
         }
 
-    // An extension has no name: it adds members to the type that it extends.
+    // An extension has no name: it makes the type that it extends conform to
+    // interfaces, and its members are there to satisfy them.
     //
     case CSTNodeClass::ExtensionDeclaration:
         {
@@ -666,7 +689,7 @@ const Scope* DeclarationCollector::collectParameters(
     {
         const CSTSeparatedList<CSTParameterDeclaration> parameters = clause->parameters;
         for (Index i = 0; i < parameters.getCount(); i++)
-            collectDeclaration(parameters[i], scope);
+            collectDeclarationInto(parameters[i], scope);
     }
     return finishScope(scope);
 }
@@ -679,14 +702,14 @@ const Scope* DeclarationCollector::collectMembers(
     const CSTDeclarationBody* body)
 {
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
-    collectDeclarations(body->declarations, scope);
+    collectDeclarationsInto(body->declarations, scope);
     return finishScope(scope);
 }
 
 /// Create the member scope of `owner`, the leaf content of the enum declaration
 /// `declaration`, with the binding of each declaration of the body.
 ///
-const Scope* DeclarationCollector::collectCases(
+const Scope* DeclarationCollector::collectMembersOfEnum(
     const DeclContent* owner,
     const CSTEnumDeclaration* declaration)
 {
@@ -700,10 +723,10 @@ const Scope* DeclarationCollector::collectCases(
     {
         const CSTSeparatedList<CSTEnumCase> cases = declaration->caseListBody->cases;
         for (Index i = 0; i < cases.getCount(); i++)
-            collectDeclaration(cases[i], scope);
+            collectDeclarationInto(cases[i], scope);
     }
     if (declaration->declarationBody)
-        collectDeclarations(declaration->declarationBody->declarations, scope);
+        collectDeclarationsInto(declaration->declarationBody->declarations, scope);
 
     return finishScope(scope);
 }
@@ -719,15 +742,29 @@ const Scope* DeclarationCollector::collectAccessors(
     ScopeBuilder scope = beginScope(parent, owner);
     const CSTList<CSTAccessorDeclaration> accessors = body->accessors;
     for (Index i = 0; i < accessors.getCount(); i++)
-        collectDeclaration(accessors[i], scope);
+        collectDeclarationInto(accessors[i], scope);
     return finishScope(scope);
 }
 
 } // namespace
 
-VariableCategory getVariableCategory(const SyntaxTree& tree, const CSTDeclaration* declaration)
+bool isHeadDeclaration(CSTNodeClass nodeClass)
 {
-    VariableCategory category;
+    switch (nodeClass)
+    {
+    case CSTNodeClass::ModuleDeclaration:
+    case CSTNodeClass::ImplementingDeclaration:
+    case CSTNodeClass::IncludeDeclaration:
+    case CSTNodeClass::ImportDeclaration:
+        return true;
+    default:
+        return false;
+    }
+}
+
+VariableClassification classifyVariable(const SyntaxTree& tree, const CSTDeclaration* declaration)
+{
+    VariableClassification category;
 
     // The first rate modifier of the declaration is the one that counts. A declaration
     // with a second one is ill-formed, whatever its category.
@@ -753,7 +790,7 @@ VariableCategory getVariableCategory(const SyntaxTree& tree, const CSTDeclaratio
     // A program parameter declaration has the keyword `param`, and a variable
     // declaration has `let` or `var`.
     //
-    DeclContentClass contentClass = classesByKeyword->classOfParam;
+    DeclContentClass contentClass = DeclContentClass::Count;
     if (const CSTVariableDeclaration* variable = as<CSTVariableDeclaration>(declaration))
     {
         const UnownedStringSlice keyword = getSpellingOrEmpty(tree, variable->variableKeyword);
@@ -764,6 +801,7 @@ VariableCategory getVariableCategory(const SyntaxTree& tree, const CSTDeclaratio
     else
     {
         SLANG_ASSERT(is<CSTProgramParameterDeclaration>(declaration));
+        contentClass = classesByKeyword->classOfParam;
     }
 
     // The schema gives `Count` where no declaration with the keyword has the rate, and

@@ -2,19 +2,18 @@
 
 The remastered front end is the front end that the contributors to Slang Remastered are writing to replace the [legacy front end](../../slang/compiler.md#concepts).
 Its task is to turn the source code of a module into IR.
-It cannot compile source code yet.
+This directory holds the part of that task that ends at a checked module in [the HIR](hir/hir.md), and _the front end_ means that part in this document and in the other documents of this directory.
+[Lowering](../lowering/lowering.md), which builds IR from the HIR, completes the task. It is a build target of its own, because it uses the IR, which the target of the front end may not use.
+The front end cannot compile source code yet.
 The one service that it provides to the rest of the compiler at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
 Of the parts that the front end needs for its task, it holds three:
 
 - [Its lexer](lexer/lexer.md) turns a source unit into the list of its tokens.
 - [Its parser](parser/parser.md) turns the token lists of the source units of a module into [concrete syntax trees](cst/cst.md).
-- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, computes the type that each declaration states, and checks the bodies of functions and the initial values of variables, for code without generics.
+- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, and computes the type that each declaration states. It also checks the bodies of functions and the initial values of variables, as long as they use no generic declaration.
 
-The step that follows them, [lowering](../lowering/lowering.md), turns the HIR of a module into IR.
-It is not among the parts of this directory: it is a build target of its own, because it uses the IR, which the target of the front end may not.
-
-It also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
-No service of the front end uses the lexer, the parser or the checker yet: its unit tests and the dump tool `slang-remastered-dump` call them.
+The front end also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
+No service of the front end uses the lexer, the parser or the checker yet: its unit tests and the two dump tools, `slang-remastered-dump` and `slang-remastered-ir-dump`, call them, and lowering reads what the checker leaves.
 
 ## The Boundary Around the Front End
 
@@ -203,14 +202,14 @@ A contributor reports a diagnostic of the Lua catalog from the front end in thre
 
 The comment at the top of `slang-remastered-diagnostics.h` says how the fields of a struct follow from its definition.
 A struct has a text field, which is a `String`, for the text that a message shows in place of an interpolation, and a range field, which is a `SourceRange`, for each location, whatever type the definition gives a parameter or a location.
-The structs hold text because the front end has no types of its own yet for the things that a diagnostic is about, such as a declaration or a type.
-The code that reports a diagnostic therefore turns each such thing into text itself.
+The structs hold text because both front ends report through the definitions of one catalog, and a definition cannot name a type of one of them, such as a `DeclBinding` or a `Value`.
+The code that reports a diagnostic therefore turns each thing that the diagnostic is about, such as a declaration or a type, into text itself.
 The rest of the compiler produces that text from an AST node or an IR instruction, in the code that the build generates from `source/slang/slang-rich-diagnostics.cpp`, and nothing checks that the two texts agree: a diagnostic has one wording in both front ends only where the code of the remastered front end supplies the same text for the same thing.
-A change that gives the front end such a type can make the structs hold values of that type, without a change to the diagnostic ID or to the wording of a diagnostic.
 
 `DiagnosticSink::diagnose` calls two member functions of the struct that it takes, which the build generates for each struct from the text template in `slang-remastered-diagnostics.cpp`: `toGenericDiagnostic()`, which returns the diagnostic in the form in which a sink takes it, and `getInfo()`, which gives the `DiagnosticInfo` object of the diagnostic.
 The lexer reports a diagnostic of the Lua catalog through its struct, and a diagnostic of a C++ catalog with its `DiagnosticInfo` object.
 The parser reports every diagnostic through its struct.
+The checker does so as well, and holds the diagnostics of each run of an analysis in a buffer until the run ends, as [its description](checker/checker.md#how-the-analyses-run) says.
 
 ## Decomposition and Ownership
 

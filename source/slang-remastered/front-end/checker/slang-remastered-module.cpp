@@ -16,8 +16,8 @@
 //
 // A module can use the declarations of the core module without an import. We give a
 // module those declarations by checking the core module from its text, with the same
-// steps and in the same compile scope, before the first module that needs it, and by
-// making the module import the result. The core module itself imports nothing.
+// steps and in the same compile scope, before the module, and by making the module
+// import the result. The core module itself imports nothing.
 //
 
 namespace SlangRemastered
@@ -26,27 +26,10 @@ namespace SlangRemastered
 namespace
 {
 
-/// Is `declaration` a declaration of the head of a source unit: a `module`, an
-/// `implementing`, an `include` or an `import` declaration?
+/// Report each `import` declaration in the head of `tree` as not supported, because the
+/// front end cannot yet find the module that such a declaration names.
 ///
-bool isHeadDeclaration(const CSTDeclaration* declaration)
-{
-    switch (declaration->nodeClass)
-    {
-    case CSTNodeClass::ModuleDeclaration:
-    case CSTNodeClass::ImplementingDeclaration:
-    case CSTNodeClass::IncludeDeclaration:
-    case CSTNodeClass::ImportDeclaration:
-        return true;
-    default:
-        return false;
-    }
-}
-
-/// Report each `import` declaration in the head of `tree`, because the front end cannot
-/// find the module that such a declaration names yet.
-///
-void reportImportDeclarations(const SyntaxTree& tree, DiagnosticSink* sink)
+void reportUnsupportedImports(const SyntaxTree& tree, DiagnosticSink* sink)
 {
     const auto& declarations = tree.root->declarations;
     for (Index i = 0; i < declarations.getCount(); i++)
@@ -56,7 +39,7 @@ void reportImportDeclarations(const SyntaxTree& tree, DiagnosticSink* sink)
         // one mistake gets one diagnostic.
         //
         const CSTDeclaration* declaration = declarations[i];
-        if (!isHeadDeclaration(declaration))
+        if (!isHeadDeclaration(declaration->nodeClass))
             return;
         if (!is<CSTImportDeclaration>(declaration))
             continue;
@@ -86,11 +69,11 @@ CheckedModule checkModuleWithImports(
     List<const TokenList*> tokenListPointers;
     for (const TokenList& tokenList : syntax->tokenLists)
         tokenListPointers.add(&tokenList);
-    syntax->sourceUnits = parseModule(
+    syntax->parsedSourceUnits = parseModule(
         makeConstArrayView(tokenListPointers.getBuffer(), tokenListPointers.getCount()),
         compileScope.arena,
         sink);
-    for (const ParsedSourceUnit& parsedSourceUnit : syntax->sourceUnits)
+    for (const ParsedSourceUnit& parsedSourceUnit : syntax->parsedSourceUnits)
         syntax->trees.add(&parsedSourceUnit.tree);
 
     const ConstArrayView<const SyntaxTree*> trees =
@@ -100,18 +83,17 @@ CheckedModule checkModuleWithImports(
     module.binding = collectDeclarations(trees, importedModules, compileScope.arena);
     validateDeclarations(trees, module.binding, sink);
     for (const SyntaxTree* tree : trees)
-        reportImportDeclarations(*tree, sink);
+        reportUnsupportedImports(*tree, sink);
     checkDeclarations(compileScope, module.binding, sink);
     return module;
 }
 
-/// Get the binding of the core module in `compileScope`, and check the core module
-/// first when the compile scope does not hold it yet.
+/// Check the core module in `compileScope`, which must not hold it yet, and get its
+/// binding.
 ///
-const DeclBinding* getCoreModule(CompileScope& compileScope, DiagnosticSink* sink)
+const DeclBinding* checkCoreModule(CompileScope& compileScope, DiagnosticSink* sink)
 {
-    if (compileScope.coreModule)
-        return compileScope.coreModule;
+    SLANG_ASSERT(!compileScope.coreModule);
 
     // The core module is written in the language, and the front end holds its text.
     // The text becomes a source file like any other, so that a diagnostic about a
@@ -140,7 +122,10 @@ CheckedModule checkModule(
     ConstArrayView<SourceUnit> sourceUnits,
     DiagnosticSink* sink)
 {
-    const DeclBinding* coreModule = getCoreModule(compileScope, sink);
+    // A compile scope serves the check of one module, so it does not hold the core
+    // module yet.
+    //
+    const DeclBinding* coreModule = checkCoreModule(compileScope, sink);
     return checkModuleWithImports(
         compileScope,
         sourceUnits,

@@ -13,7 +13,7 @@
 namespace SlangRemastered
 {
 
-/// How a dump of a binding is laid out.
+/// What a dump of a binding shows, and how it is laid out.
 ///
 struct DeclDumpOptions
 {

@@ -1,6 +1,9 @@
 // slang-remastered-bodies.cpp
 #include "slang-remastered/front-end/hir/slang-remastered-bodies.h"
 
+#include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
+#include "slang-remastered/front-end/hir/slang-remastered-decls.h"
+
 //
 // This file holds the table behind `getBodyNodeClassInfo`, which a text template
 // generates from the schema `slang-remastered-body-defs.lua`, and the two walks over a
@@ -22,7 +25,11 @@ namespace
 ///
 const BodyNodeClassInfo kBodyNodeClassInfos[] = {
 % for _, class in ipairs(schema.classes) do
-    {"$(class.name)", $(class.isAbstract and "true" or "false"), $(class.containedClassCount)},
+    {
+        .name = "$(class.name)",
+        .isAbstract = $(class.isAbstract and "true" or "false"),
+        .containedClassCount = $(class.containedClassCount),
+    },
 % end
 };
 #else // FIDDLE OUTPUT:
@@ -36,6 +43,26 @@ static_assert(SLANG_COUNT_OF(kBodyNodeClassInfos) == size_t(BodyNodeClass::Count
 /// The largest number of nodes beneath a node, for a class that sets no limit.
 ///
 const Index kNoMaxCount = Index(0x7fffffff);
+
+/// The number of expressions among the nodes beneath a node, for a class whose nodes
+/// beneath it are all expressions.
+///
+const Index kEveryChildIsExpr = Index(0x7fffffff);
+
+/// What the class of a node requires of the nodes beneath the node.
+///
+struct ShapeOfChildren
+{
+    /// The smallest and the largest number of nodes beneath the node.
+    ///
+    Index minCount;
+    Index maxCount;
+
+    /// The number of nodes at the start of the list that are expressions. Every node
+    /// after them is a statement.
+    ///
+    Index exprCount;
+};
 
 /// Is `node` an expression?
 ///
@@ -52,6 +79,32 @@ bool isPlaceOrError(const BodyNode* node)
     return node->isPlace || node->nodeClass == BodyNodeClass::ErrorExpr;
 }
 
+/// Does `value` refer to a variable: is it a reference to a declaration whose leaf
+/// content is a local variable, or of a class of variables?
+///
+bool doesValueReferToVariable(const Value* value)
+{
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    const DeclContentClass leafClass = getLeafContent(getBindingOfPath(value))->contentClass;
+    if (leafClass == DeclContentClass::LocalBinding)
+        return true;
+    return isSameOrContainedClass(leafClass, DeclContentClass::Var);
+}
+
+/// Can an expression of the type `actualType` stand where the type `neededType` is
+/// needed?
+///
+/// The two types are the same, unless one of them has an error: the checker has
+/// reported such a type, and does not compare it with another.
+///
+bool doesTypeFit(const Value* actualType, const Value* neededType)
+{
+    if (actualType == neededType)
+        return true;
+    return doesTypeHaveError(actualType) || doesTypeHaveError(neededType);
+}
+
 } // namespace
 
 const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass)
@@ -62,12 +115,10 @@ const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass)
 
 bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass)
 {
-    // A class and the classes that it contains have consecutive values, which begin
-    // with the value of the class.
-    //
-    const Index firstClass = Index(outerClass);
-    const Index lastClass = firstClass + getBodyNodeClassInfo(outerClass).containedClassCount;
-    return Index(nodeClass) >= firstClass && Index(nodeClass) <= lastClass;
+    return isIndexOfSameOrContainedClass(
+        Index(nodeClass),
+        Index(outerClass),
+        getBodyNodeClassInfo(outerClass).containedClassCount);
 }
 
 void appendBodyNode(StringBuilder& builder, const BodyNode* node)
@@ -126,19 +177,27 @@ public:
         }
         if (!verifyPartsOfNode(node))
             return false;
+
+        // A jump names a loop that is around it, so the walk keeps the loops around the
+        // node that it is at. `verifyPartsOfNode` has shown that no node beneath `node`
+        // is null.
+        //
+        const bool isLoop = node->nodeClass == BodyNodeClass::While;
+        if (isLoop)
+            m_loopsAround.add(node);
         for (const BodyNode* child : node->children)
         {
-            if (!child)
-                return fail(node, "holds a null node");
             if (!verifyNode(child))
                 return false;
         }
+        if (isLoop)
+            m_loopsAround.removeLast();
         return true;
     }
 
 private:
-    /// Verify the parts of `node` that its class gives it, without the nodes beneath
-    /// it.
+    /// Verify the parts of `node` that its class gives it, without verifying the nodes
+    /// beneath it in turn.
     ///
     bool verifyPartsOfNode(const BodyNode* node)
     {
@@ -155,70 +214,105 @@ private:
         case BodyNodeClass::ValueExpr:
             if (!node->value)
                 return fail(node, "has no value");
-            return verifyChildren(node, 0, 0, 0);
+            if (node->isPlace != doesValueReferToVariable(node->value))
+                return fail(node, "is a place and refers to no variable, or the reverse");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::ThisExpr:
+            if (!node->isPlace)
+                return fail(node, "is not a place");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
         case BodyNodeClass::ErrorExpr:
+            if (!isValueOfClass(node->type, ValueClass::ErrorValue))
+                return fail(node, "has a type that is not the error value");
+            if (node->isPlace)
+                return fail(node, "is a place");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
         case BodyNodeClass::ErrorStmt:
-            return verifyChildren(node, 0, 0, 0);
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::Read:
-            if (!verifyChildren(node, 1, 1, 1))
+            if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
                 return false;
             if (!isPlaceOrError(children[0]))
                 return fail(node, "reads something that is not a place");
+            if (node->isPlace)
+                return fail(node, "is a place");
+            if (node->type != children[0]->type)
+                return fail(node, "has a type that is not the type of its place");
             return true;
 
         case BodyNodeClass::Call:
-            return verifyChildren(node, 1, kNoMaxCount, kNoMaxCount);
+            return verifyCall(node);
 
         case BodyNodeClass::Member:
             if (!node->value || !isValueOfClass(node->value, ValueClass::Path))
                 return fail(node, "has no reference to a field");
-            if (!verifyChildren(node, 1, 1, 1))
+            if (getLeafContent(getBindingOfPath(node->value))->contentClass !=
+                DeclContentClass::Field)
+                return fail(node, "has no reference to a field");
+            if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
                 return false;
             if (node->isPlace && !isPlaceOrError(children[0]))
                 return fail(node, "is a place whose base is not a place");
             return true;
 
         case BodyNodeClass::MakeTuple:
-            return verifyChildren(node, 0, kNoMaxCount, kNoMaxCount);
+            if (!verifyChildren(
+                    node,
+                    {.minCount = 0, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+                return false;
+            if (node->isPlace)
+                return fail(node, "is a place");
+            return verifyTypeOfTuple(node);
 
         case BodyNodeClass::LocalLet:
         case BodyNodeClass::LocalVar:
             if (!node->binding || !node->type)
                 return fail(node, "has no binding or no type");
-            return verifyChildren(node, 0, 1, 1);
+            if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
+                return fail(node, "has a binding that is not the binding of a local variable");
+            if (!verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1}))
+                return false;
+            if (children.getCount() == 1 && !doesTypeFit(children[0]->type, node->type))
+                return fail(
+                    node,
+                    "has an initial value whose type is not the type of the variable");
+            return true;
 
         case BodyNodeClass::Write:
-            if (!verifyChildren(node, 2, 2, 2))
+            if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 2}))
                 return false;
             if (!isPlaceOrError(children[0]))
                 return fail(node, "writes to something that is not a place");
+            if (!doesTypeFit(children[1]->type, children[0]->type))
+                return fail(node, "writes a value whose type is not the type of the place");
             return true;
 
         case BodyNodeClass::ExprStmt:
-            return verifyChildren(node, 1, 1, 1);
+            return verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1});
 
         case BodyNodeClass::BlockStmt:
-            return verifyChildren(node, 0, kNoMaxCount, 0);
+            return verifyChildren(node, {.minCount = 0, .maxCount = kNoMaxCount, .exprCount = 0});
 
         // The condition is an expression, and each branch is a statement.
         //
         case BodyNodeClass::If:
-            return verifyChildren(node, 2, 3, 1);
+            return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});
 
         case BodyNodeClass::While:
-            return verifyChildren(node, 2, 2, 1);
+            return verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 1});
 
         case BodyNodeClass::Return:
-            return verifyChildren(node, 0, 1, 1);
+            return verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1});
 
         case BodyNodeClass::Break:
         case BodyNodeClass::Continue:
-            if (!node->target || node->target->nodeClass != BodyNodeClass::While)
-                return fail(node, "names no loop");
-            return verifyChildren(node, 0, 0, 0);
+            if (!node->target || !m_loopsAround.contains(node->target))
+                return fail(node, "names no loop that is around it");
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         default:
             break;
@@ -226,19 +320,79 @@ private:
         SLANG_UNREACHABLE("a concrete node class that the verifier does not know");
     }
 
-    /// Verify that `node` has at least `minCount` and at most `maxCount` nodes beneath
-    /// it, of which the first `exprCount` are expressions and the rest are statements.
+    /// Verify the parts of `node`, a `Call`, that the function type of its callee
+    /// decides.
     ///
-    bool verifyChildren(const BodyNode* node, Index minCount, Index maxCount, Index exprCount)
+    bool verifyCall(const BodyNode* node)
+    {
+        if (!verifyChildren(
+                node,
+                {.minCount = 1, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+
+        const ConstArrayView<const BodyNode*> children = node->children;
+        const Value* funcType = children[0]->type;
+        if (!isValueOfClass(funcType, ValueClass::FuncType))
+            return fail(node, "has a callee whose type is no function type");
+        if (node->type != getResultTypeOfFuncType(funcType))
+            return fail(node, "has a type that is not the result type of its callee");
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        if (children.getCount() - 1 != params.getCount())
+            return fail(node, "has another number of arguments than its callee has parameters");
+
+        for (Index i = 0; i < params.getCount(); i++)
+        {
+            // An `ErrorExpr` stands for an argument that the checker has reported,
+            // whatever the parameter takes.
+            //
+            const BodyNode* argument = children[i + 1];
+            if (argument->nodeClass == BodyNodeClass::ErrorExpr)
+                continue;
+            const PassingMode passingMode = getPassingModeOfFuncTypeParam(params[i]);
+            if (argument->isPlace != doesPassingModeTakePlace(passingMode))
+                return fail(
+                    node,
+                    "passes a place to a parameter that takes a value, or the reverse");
+            if (!doesTypeFit(argument->type, getTypeOfFuncTypeParam(params[i])))
+                return fail(node, "passes an argument whose type is not the type of its parameter");
+        }
+        return true;
+    }
+
+    /// Verify that the type of `node`, a `MakeTuple`, is the tuple type of the types of
+    /// the expressions beneath it.
+    ///
+    bool verifyTypeOfTuple(const BodyNode* node)
+    {
+        if (!isValueOfClass(node->type, ValueClass::TupleType))
+            return fail(node, "has a type that is no tuple type");
+        const ConstArrayView<const BodyNode*> children = node->children;
+        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(node->type);
+        if (elementTypes.getCount() != children.getCount())
+            return fail(node, "has another number of elements than its type has");
+        for (Index i = 0; i < children.getCount(); i++)
+        {
+            if (children[i]->type != elementTypes[i])
+                return fail(node, "has an element whose type is not the element type of its type");
+        }
+        return true;
+    }
+
+    /// Verify that the nodes beneath `node` have the shape `shape`, and that none of
+    /// them is null.
+    ///
+    bool verifyChildren(const BodyNode* node, const ShapeOfChildren& shape)
     {
         const ConstArrayView<const BodyNode*> children = node->children;
-        if (children.getCount() < minCount || children.getCount() > maxCount)
+        if (children.getCount() < shape.minCount || children.getCount() > shape.maxCount)
             return fail(node, "has the wrong number of nodes beneath it");
         for (Index i = 0; i < children.getCount(); i++)
         {
             if (!children[i])
                 return fail(node, "holds a null node");
-            if (isExpr(children[i]) != (i < exprCount))
+            if (isExpr(children[i]) != (i < shape.exprCount))
                 return fail(node, "holds a statement in place of an expression, or the reverse");
         }
         return true;
@@ -254,6 +408,10 @@ private:
     }
 
     StringBuilder& m_outProblem;
+
+    /// The loops around the node that the walk is at, from the outermost.
+    ///
+    List<const BodyNode*> m_loopsAround;
 };
 
 } // namespace

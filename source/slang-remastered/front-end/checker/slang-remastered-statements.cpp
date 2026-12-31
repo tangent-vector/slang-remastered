@@ -1,7 +1,6 @@
 // slang-remastered-statements.cpp
 #include "slang-remastered/front-end/checker/slang-remastered-checker-internal.h"
 #include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
-#include "slang-remastered/front-end/parser/slang-remastered-operators.h"
 
 //
 // # Checking Statements and Bodies
@@ -13,16 +12,17 @@
 // - `Initializer` checks the initial value of a variable, or the default value of a
 //   parameter, against the type that the declaration states, when it states one.
 //
-// A statement is checked in the order of the source text, because a local variable is
-// in scope only after the statement that declares it. We keep that rule with the
-// scopes themselves: a statement that declares a variable gives the statements after
-// it a new scope, which holds the variable and has the scope before it as its parent.
-// A lookup from a later statement therefore finds the variable, and a lookup from an
-// earlier one does not.
+// The statements of a block are checked in the order of the source text, because a
+// local variable is in scope only after the statement that declares it. We keep that
+// rule with the scopes themselves: a statement that declares a variable gives the
+// statements after it a new scope, which holds the variable and has the scope before
+// it as its parent. A lookup from a later statement therefore finds the variable, and
+// a lookup from an earlier one does not.
 //
-// What the checker knows about a local variable, which is its type and the accesses
-// that it allows, is part of the body and not a fact of an analysis: the analysis that
-// checks the body is the only code that can use the variable.
+// What the checker knows about a local variable while it checks a body, which is the
+// type of the variable and the accesses that it allows, is held in the body context
+// and is not a fact of an analysis: only the code of that body can name the variable,
+// so no other analysis asks about it.
 //
 
 namespace SlangRemastered
@@ -45,31 +45,6 @@ const CSTBlockStatement* getBodyOfCallable(const CSTNode* declaration)
     return constructor->body;
 }
 
-/// Get the term of the initial value of the variable `declaration`, or of the default
-/// value of the parameter `declaration`, or null when the declaration has none.
-///
-const CSTTerm* getInitialValueOfVariable(const CSTNode* declaration)
-{
-    if (auto variable = as<CSTVariableDeclaration>(declaration))
-        return variable->initialValue ? variable->initialValue->value : nullptr;
-    if (auto programParameter = as<CSTProgramParameterDeclaration>(declaration))
-        return programParameter->initialValue ? programParameter->initialValue->value : nullptr;
-    auto parameter = as<CSTParameterDeclaration>(declaration);
-    SLANG_ASSERT(parameter);
-    return parameter->defaultValue ? parameter->defaultValue->value : nullptr;
-}
-
-/// Does the variable `declaration` state its type?
-///
-bool doesVariableStateType(const CSTNode* declaration)
-{
-    if (auto variable = as<CSTVariableDeclaration>(declaration))
-        return variable->typeAscription != nullptr;
-    if (auto programParameter = as<CSTProgramParameterDeclaration>(declaration))
-        return programParameter->typeAscription != nullptr;
-    return true;
-}
-
 /// Does the declaration of `binding` carry the modifier `static`?
 ///
 bool hasStaticModifier(const DeclBinding* binding)
@@ -86,19 +61,45 @@ bool hasStaticModifier(const DeclBinding* binding)
 
 } // namespace
 
-InstanceOfCallable getInstanceOfCallable(const DeclBinding* binding)
+const CSTTypeAscriptionClause* getTypeAscriptionOfVariable(const CSTNode* declaration)
 {
-    if (getLeafContent(binding)->contentClass == DeclContentClass::Constructor)
-        return InstanceOfCallable::Result;
+    if (auto variable = as<CSTVariableDeclaration>(declaration))
+        return variable->typeAscription;
+    if (auto programParameter = as<CSTProgramParameterDeclaration>(declaration))
+        return programParameter->typeAscription;
+    auto parameter = as<CSTParameterDeclaration>(declaration);
+    SLANG_ASSERT(parameter);
+    return parameter->typeAscription;
+}
 
-    // A member of a module has no instance to be called on, and a member of a type
-    // that carries `static` is called on none.
+const CSTTerm* getInitialValueOfVariable(const CSTNode* declaration)
+{
+    if (auto variable = as<CSTVariableDeclaration>(declaration))
+        return variable->initialValue ? variable->initialValue->value : nullptr;
+    if (auto programParameter = as<CSTProgramParameterDeclaration>(declaration))
+        return programParameter->initialValue ? programParameter->initialValue->value : nullptr;
+    auto parameter = as<CSTParameterDeclaration>(declaration);
+    SLANG_ASSERT(parameter);
+    return parameter->defaultValue ? parameter->defaultValue->value : nullptr;
+}
+
+InstanceSource getInstanceSourceOfCallable(const DeclBinding* binding)
+{
+    // The callables are the declarations that have a body to check.
+    //
+    const DeclContentClass leafClass = getLeafContent(binding)->contentClass;
+    SLANG_ASSERT(doesContentClassHaveAnalysis(leafClass, Analysis::Body));
+    if (leafClass == DeclContentClass::Constructor)
+        return InstanceSource::Result;
+
+    // A member of a module has no instance to be called on, and neither has a member
+    // of a type when the member carries the modifier `static`.
     //
     if (binding->scope->owner->contentClass == DeclContentClass::Module)
-        return InstanceOfCallable::None;
+        return InstanceSource::None;
     if (hasStaticModifier(binding))
-        return InstanceOfCallable::None;
-    return InstanceOfCallable::Receiver;
+        return InstanceSource::None;
+    return InstanceSource::Receiver;
 }
 
 AccessSet getAccessesOfVariable(const DeclBinding* binding)
@@ -120,12 +121,17 @@ AccessSet getAccessesOfVariable(const DeclBinding* binding)
         SLANG_UNREACHABLE("a parameter has no passing mode");
     }
 
-    // A `var` can change after it gets its first value, and a `let` or a `param`
-    // cannot.
+    // A program parameter gets its value from outside the program, and code cannot
+    // change it.
+    //
+    if (is<CSTProgramParameterDeclaration>(binding->syntaxNode))
+        return Access::Read;
+
+    // Of the other variables, a `var` can change after it gets its first value, and a
+    // `let` cannot.
     //
     auto variable = as<CSTVariableDeclaration>(binding->syntaxNode);
-    if (!variable)
-        return Access::Read;
+    SLANG_ASSERT(variable);
     const UnownedStringSlice keyword =
         getSpellingOrEmpty(*binding->tree, variable->variableKeyword);
     if (keyword == UnownedStringSlice("var"))
@@ -133,9 +139,9 @@ AccessSet getAccessesOfVariable(const DeclBinding* binding)
     return Access::Read;
 }
 
-BodyNode* Checker::newErrorStmt(const CSTNode* origin)
+BodyNode* Checker::createErrorStmt(const CSTNode* syntaxNode)
 {
-    return newNode(BodyNodeClass::ErrorStmt, origin);
+    return createNode(BodyNodeClass::ErrorStmt, syntaxNode);
 }
 
 // ## The Analyses
@@ -155,8 +161,10 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     if (!block)
         return result;
 
-    // The body sees the parameters of the callable, whose scope has the generic
-    // parameters and then the scope of the declaration around it.
+    // The names of the body are looked up from the parameter scope of the callable, so
+    // that a lookup finds the parameters. The scopes around that scope hold the
+    // generic parameters of the callable, when it has any, and then the declarations
+    // around the callable.
     //
     BodyContext body;
     body.callable = content;
@@ -166,26 +174,31 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     context.tree = binding->tree;
     context.body = &body;
 
-    const Value* funcType = require(&run, Analysis::Signature, binding).value;
-    body.resultType = getResultTypeOfFuncType(funcType);
+    // A `return` statement of the body returns a value of the result type of the
+    // function, unless the callable is a constructor.
+    //
+    const Value* funcType = requireFact(&run, Analysis::Signature, binding).value;
+    const Value* resultTypeOfFunction = getResultTypeOfFuncType(funcType);
+    body.resultType = resultTypeOfFunction;
     const DeclContent* owner = binding->scope->owner;
-    switch (getInstanceOfCallable(binding))
+    switch (getInstanceSourceOfCallable(binding))
     {
-    case InstanceOfCallable::None:
+    case InstanceSource::None:
         break;
 
-    // A constructor fills in the instance that it returns, so its body returns
-    // nothing, and can do anything with the instance.
+    // A constructor fills in the instance that it returns. The type of the instance
+    // is the result type of the function, the body can do anything with the instance,
+    // and a `return` statement of the body returns nothing.
     //
-    case InstanceOfCallable::Result:
-        body.typeOfThis = body.resultType;
+    case InstanceSource::Result:
+        body.typeOfThis = resultTypeOfFunction;
         body.accessesOfThis = Access::Everything;
         body.resultType = m_values.getUnitType();
         break;
 
     // A function that is called on an instance can read the instance.
     //
-    case InstanceOfCallable::Receiver:
+    case InstanceSource::Receiver:
         if (owner->contentClass != DeclContentClass::Struct)
         {
             // A member of an enum, of an interface or of an extension works on an
@@ -198,16 +211,17 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
                 getRangeToReport(binding));
             return result;
         }
-        body.typeOfThis =
-            getReferenceFromInside(context, owner->binding, getRangeToReport(binding));
+        body.typeOfThis = getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
         body.accessesOfThis = Access::Read;
         break;
     }
 
-    // An instance whose type has an error is no instance that the body can use.
+    // A diagnostic has reported an instance whose type has an error. A body with such
+    // an instance has no checked body: each use of `this` and of a field in it would
+    // otherwise get a report for that one mistake.
     //
-    if (body.typeOfThis == m_values.getErrorValue())
-        body.typeOfThis = nullptr;
+    if (body.typeOfThis && doesTypeHaveError(body.typeOfThis))
+        return result;
 
     result.node = checkBlock(context, block);
     return result;
@@ -223,26 +237,26 @@ AnalysisResult Checker::computeInitializer(AnalysisRun& run)
     if (!term)
         return result;
 
-    // The initial value is looked up from where the type of the variable is, and it is
-    // part of no function body, so it has no local variables, and no instance.
+    // The names of the initial value are looked up from the scope from which the names
+    // of the type of the variable are. The initial value is part of no function body,
+    // so its body context has no callable, no local variables, and no instance.
     //
     BodyContext body;
     CheckContext context;
     context.run = &run;
+    context.scope = getScopeOfSignature(binding);
     context.tree = binding->tree;
     context.body = &body;
-    context.scope = binding->scope;
-    if (getLeafContent(binding)->contentClass == DeclContentClass::Param)
-        context.scope = binding->scope->parent;
 
     // A variable that states its type takes an initial value of that type. A variable
-    // that states none takes its type from the initial value, so the initial value is
-    // settled, and the analysis `Signature` reads its type.
+    // that states none takes its type from the initial value: the initial value is
+    // settled here, and the analysis `Signature` gives the variable the type of the
+    // settled expression.
     //
     const PreparedTerm prepared = prepareTerm(context, term);
-    if (doesVariableStateType(binding->syntaxNode))
+    if (getTypeAscriptionOfVariable(binding->syntaxNode))
     {
-        const Value* type = require(&run, Analysis::Signature, binding).value;
+        const Value* type = requireFact(&run, Analysis::Signature, binding).value;
         result.node = checkTerm(context, prepared, type);
     }
     else
@@ -255,13 +269,15 @@ AnalysisResult Checker::computeInitializer(AnalysisRun& run)
 // ## Statements
 //
 
-/// Check the block `block`, in a scope of its own.
+/// Check the block `block`.
+///
+/// A variable that a statement of the block declares is in scope for the statements
+/// after it in the block, and for nothing after the block.
 ///
 BodyNode* Checker::checkBlock(const CheckContext& context, const CSTBlockStatement* block)
 {
     // A statement that declares a variable replaces the scope of this copy of the
-    // context, so the variable is in scope for the rest of the block, and for nothing
-    // after the block.
+    // context, and leaves the scope of `context` as it is.
     //
     CheckContext blockContext = context;
     List<const BodyNode*> statements;
@@ -273,13 +289,17 @@ BodyNode* Checker::checkBlock(const CheckContext& context, const CSTBlockStateme
         else
             statements.add(checkStatement(blockContext, statement));
     }
-    BodyNode* node = newNode(BodyNodeClass::BlockStmt, block);
+    BodyNode* node = createNode(BodyNodeClass::BlockStmt, block);
     setChildren(node, statements);
     return node;
 }
 
-/// Check `statement`, which is not a statement that declares a variable for the
-/// statements after it.
+/// Check `statement`, and leave the scope of `context` as it is.
+///
+/// A binding statement that is checked here declares a variable that no later
+/// statement can name. `checkBlock` checks the binding statements of a block with
+/// `checkBindingStatement` instead, so that the variable is in scope for the rest of
+/// the block.
 ///
 BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatement* statement)
 {
@@ -323,19 +343,21 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     // The parser has reported an erroneous statement.
     //
     case CSTNodeClass::ErrorStatement:
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
 
     default:
         break;
     }
-    if (!statement->isEmpty())
-    {
-        diagnoseNotSupportedYet(
-            context,
-            "a statement of this kind",
-            getRangeOfToken(*context.tree, statement->firstToken));
-    }
-    return newErrorStmt(statement);
+
+    // A statement of any other class has a first token to report: the parser creates
+    // a statement without tokens only as an `ErrorStatement`.
+    //
+    SLANG_ASSERT(!statement->isEmpty());
+    diagnoseNotSupportedYet(
+        context,
+        "a statement of this kind",
+        getRangeOfToken(*context.tree, statement->firstToken));
+    return createErrorStmt(statement);
 }
 
 /// Check the binding statement `statement`, and make the scope of `context` a scope
@@ -348,13 +370,13 @@ BodyNode* Checker::checkBindingStatement(
     const CSTBinding* binding = statement->binding;
     const SyntaxTree& tree = *context.tree;
 
-    // The parser has reported a binding that the source text lacks.
+    // The parser creates a binding statement only when it has read a binding.
     //
-    if (binding->hasFlag(CSTNodeFlag::IsMissing))
-        return newErrorStmt(statement);
+    SLANG_ASSERT(!binding->hasFlag(CSTNodeFlag::IsMissing));
 
     // A pattern that is a name declares one variable. A pattern that takes a tuple
-    // apart declares several, which we do not handle yet.
+    // apart declares several, which we do not handle yet, and the parser has reported
+    // an erroneous pattern.
     //
     auto pattern = as<CSTNameBindingPattern>(binding->pattern);
     if (!pattern)
@@ -366,7 +388,7 @@ BodyNode* Checker::checkBindingStatement(
                 "a pattern that is not a name",
                 getRangeOfNode(tree, binding->pattern));
         }
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
     }
 
     // The initial value is checked before the variable is in scope, so that it cannot
@@ -374,10 +396,10 @@ BodyNode* Checker::checkBindingStatement(
     // variable its type when the pattern states none.
     //
     const Value* type = nullptr;
-    if (pattern->typeAscription && pattern->typeAscription->type)
+    if (pattern->typeAscription)
         type = checkTypeTerm(context, pattern->typeAscription->type);
     BodyNode* initialValue = nullptr;
-    if (binding->initialValue && binding->initialValue->value)
+    if (binding->initialValue)
     {
         const PreparedTerm prepared = prepareTerm(context, binding->initialValue->value);
         if (type)
@@ -396,59 +418,77 @@ BodyNode* Checker::checkBindingStatement(
         type = m_values.getErrorValue();
     }
 
+    // A `var` can change after it gets its first value, and a `let` cannot.
+    //
     const UnownedStringSlice keyword = getSpellingOrEmpty(tree, binding->variableKeyword);
     const bool isVar = keyword == UnownedStringSlice("var");
+    const AccessSet accesses = isVar ? AccessSet(Access::Everything) : AccessSet(Access::Read);
 
-    // The variable has a binding of its own, in a scope of its own, which the body
-    // owns. A pattern that is `_` declares a variable that has no name, which no lookup
-    // finds.
+    BodyNode* node =
+        createNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, statement);
+    node->binding = createLocalVariable(context, pattern, type, accesses);
+    node->type = type;
+    if (initialValue)
+        setChild(node, initialValue);
+    return node;
+}
+
+/// Create the local variable that `pattern` declares, with the type `type` and the
+/// accesses `accesses`, and make the scope of `context` a scope that holds the
+/// variable.
+///
+/// Returns the binding of the variable. The code that `context` checks must be the
+/// body of a callable.
+///
+const DeclBinding* Checker::createLocalVariable(
+    CheckContext& context,
+    const CSTNameBindingPattern* pattern,
+    const Value* type,
+    AccessSet accesses)
+{
+    // The variable has a binding of its own, in a scope of its own. No content holds
+    // that scope as its parameter scope or as its member scope, so the owner of the
+    // scope is the callable whose body declares the variable.
     //
-    MemoryArena& arena = m_compileScope.arena;
-    DeclBinding* localBinding =
-        new (arena.allocateAligned(sizeof(DeclBinding), alignof(DeclBinding))) DeclBinding();
-    DeclContent* localContent =
-        new (arena.allocateAligned(sizeof(DeclContent), alignof(DeclContent))) DeclContent();
-    Scope* localScope = new (arena.allocateAligned(sizeof(Scope), alignof(Scope))) Scope();
+    const DeclContent* callable = context.body->callable;
+    SLANG_ASSERT(callable);
+    DeclBinding* localBinding = createInArena<DeclBinding>();
+    DeclContent* localContent = createInArena<DeclContent>();
+    Scope* localScope = createInArena<Scope>();
 
-    const UnownedStringSlice name = getSpellingOrEmpty(tree, pattern->name);
-    const bool hasName = name != UnownedStringSlice("_");
     localContent->contentClass = DeclContentClass::LocalBinding;
     localContent->binding = localBinding;
     localBinding->scope = localScope;
     localBinding->tree = context.tree;
     localBinding->syntaxNode = pattern;
     localBinding->content = localContent;
-    if (hasName)
-    {
-        localBinding->name = name;
-        localBinding->nameToken = pattern->name;
-    }
 
     const DeclBinding* const bindingOfScope = localBinding;
     const ConstArrayView<const DeclBinding*> bindingsOfScope =
-        makeConstArrayView(arena.allocateAndCopyArray(&bindingOfScope, 1), 1);
+        makeConstArrayView(m_compileScope.arena.allocateAndCopyArray(&bindingOfScope, 1), 1);
     localScope->parent = context.scope;
-    localScope->owner = context.body->callable;
+    localScope->owner = callable;
     localScope->bindings = bindingsOfScope;
-    if (hasName)
-        localScope->bindingsByName = bindingsOfScope;
 
+    // A pattern that is `_` declares a variable without a name, which no lookup finds.
+    //
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, pattern->name);
+    if (name != UnownedStringSlice("_"))
+    {
+        localBinding->name = name;
+        localBinding->nameToken = pattern->name;
+        localScope->bindingsByName = bindingsOfScope;
+    }
+
+    // The variable is in scope from here on, and the body context holds what the
+    // checker knows about it.
+    //
     LocalInfo local;
     local.type = type;
-    local.accesses = isVar ? AccessSet(Access::Everything) : AccessSet(Access::Read);
+    local.accesses = accesses;
     context.body->locals.add(localBinding, local);
     context.scope = localScope;
-
-    BodyNode* node = newNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, statement);
-    node->binding = localBinding;
-    node->type = type;
-    if (initialValue)
-    {
-        List<const BodyNode*> children;
-        children.add(initialValue);
-        setChildren(node, children);
-    }
-    return node;
+    return localBinding;
 }
 
 /// Check the assignment `statement`.
@@ -457,9 +497,10 @@ BodyNode* Checker::checkAssignment(
     const CheckContext& context,
     const CSTAssignmentStatement* statement)
 {
+    // The parser creates an assignment statement only when it has read an assignment.
+    //
     const CSTAssignment* assignment = statement->assignment;
-    if (assignment->hasFlag(CSTNodeFlag::IsMissing))
-        return newErrorStmt(statement);
+    SLANG_ASSERT(!assignment->hasFlag(CSTNodeFlag::IsMissing));
 
     // The target is a place that allows writing, and the value has the type of what the
     // place holds. The value is checked even when the target has an error, so that an
@@ -470,10 +511,10 @@ BodyNode* Checker::checkAssignment(
     if (target.kind == PreparedTerm::Kind::Error)
     {
         settleTermAsValue(context, value);
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
     }
     const bool isWritablePlace =
-        target.kind == PreparedTerm::Kind::Location && (target.accesses & Access::Write) != 0;
+        target.kind == PreparedTerm::Kind::Place && (target.accesses & Access::Write) != 0;
     if (!isWritablePlace)
     {
         diagnose(
@@ -481,13 +522,13 @@ BodyNode* Checker::checkAssignment(
             Diagnostics::AssignNonLvalue{
                 .expr = getRangeOfNode(*context.tree, assignment->target)});
         settleTermAsValue(context, value);
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
     }
 
     List<const BodyNode*> children;
     children.add(target.expr);
     children.add(checkTerm(context, value, target.type));
-    BodyNode* node = newNode(BodyNodeClass::Write, statement);
+    BodyNode* node = createNode(BodyNodeClass::Write, statement);
     setChildren(node, children);
     return node;
 }
@@ -498,39 +539,22 @@ BodyNode* Checker::checkExpressionStatement(
     const CheckContext& context,
     const CSTExpressionStatement* statement)
 {
-    const CSTTerm* term = statement->expression;
-    if (term->hasFlag(CSTNodeFlag::IsMissing))
-        return newErrorStmt(statement);
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-
-    // A compound assignment, such as `a += b`, is an infix term whose operator writes
-    // to its first operand, and no function of the core module implements one yet.
-    //
-    if (auto infix = as<CSTInfixTerm>(term))
-    {
-        const LexemeKind operatorKind =
-            context.tree->tokenList->tokens[infix->operatorToken].getKind();
-        if (getOperatorInfo(operatorKind).infixGroup == InfixOperatorGroup::CompoundAssignment)
-        {
-            diagnoseNotSupportedYet(context, "a compound assignment", range);
-            return newErrorStmt(statement);
-        }
-    }
-
     // A statement runs an expression for what the expression does. A value that the
     // expression computes would be lost, so only an expression that gives nothing can
     // be a statement.
     //
+    const CSTTerm* term = statement->expression;
     BodyNode* expr = settleTermAsValue(context, prepareTerm(context, term));
-    const bool givesNothing =
-        expr->type == m_values.getUnitType() || expr->type == m_values.getErrorValue();
+    const bool givesNothing = expr->type == m_values.getUnitType() || doesTypeHaveError(expr->type);
     if (!givesNothing)
-        diagnose(context, Diagnostics::ValueNotUsed{.location = range});
+    {
+        diagnose(
+            context,
+            Diagnostics::ValueNotUsed{.location = getRangeOfNode(*context.tree, term)});
+    }
 
-    List<const BodyNode*> children;
-    children.add(expr);
-    BodyNode* node = newNode(BodyNodeClass::ExprStmt, statement);
-    setChildren(node, children);
+    BodyNode* node = createNode(BodyNodeClass::ExprStmt, statement);
+    setChild(node, expr);
     return node;
 }
 
@@ -539,8 +563,10 @@ BodyNode* Checker::checkExpressionStatement(
 ///
 BodyNode* Checker::checkCondition(const CheckContext& context, const CSTConditionClause* clause)
 {
+    // The parser has reported a condition clause that the source text lacks.
+    //
     if (clause->hasFlag(CSTNodeFlag::IsMissing))
-        return newErrorExpr(clause);
+        return createErrorExpr(clause);
 
     // A condition that is an expression is a `Bool`. A condition that binds a variable
     // tests a value of an optional type, which needs a generic of the core module.
@@ -552,12 +578,9 @@ BodyNode* Checker::checkCondition(const CheckContext& context, const CSTConditio
             context,
             "a condition that binds a variable",
             getRangeOfNode(*context.tree, clause));
-        return newErrorExpr(clause);
+        return createErrorExpr(clause);
     }
-    return checkTerm(
-        context,
-        prepareTerm(context, condition->expression),
-        getTypeOfCoreModule("Bool"));
+    return checkTerm(context, prepareTerm(context, condition->expression), getCoreType("Bool"));
 }
 
 /// Check the `if` statement `statement`.
@@ -569,7 +592,7 @@ BodyNode* Checker::checkIf(const CheckContext& context, const CSTIfStatement* st
     children.add(checkStatement(context, statement->body));
     if (statement->elseClause)
         children.add(checkStatement(context, statement->elseClause->body));
-    BodyNode* node = newNode(BodyNodeClass::If, statement);
+    BodyNode* node = createNode(BodyNodeClass::If, statement);
     setChildren(node, children);
     return node;
 }
@@ -581,7 +604,7 @@ BodyNode* Checker::checkWhile(const CheckContext& context, const CSTWhileStateme
     // The node of the loop exists before its body is checked, so that a `break` or a
     // `continue` in the body can name the loop.
     //
-    BodyNode* node = newNode(BodyNodeClass::While, statement);
+    BodyNode* node = createNode(BodyNodeClass::While, statement);
     List<const BodyNode*> children;
     children.add(checkCondition(context, statement->condition));
 
@@ -599,20 +622,18 @@ BodyNode* Checker::checkWhile(const CheckContext& context, const CSTWhileStateme
 BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnStatement* statement)
 {
     const Value* resultType = context.body->resultType;
-    BodyNode* node = newNode(BodyNodeClass::Return, statement);
+    BodyNode* node = createNode(BodyNodeClass::Return, statement);
 
     // A `return` with a value gives the function its result, which has the result type
     // of the function. A `return` without one fits a function that returns nothing.
     //
     if (statement->value)
     {
-        List<const BodyNode*> children;
-        children.add(checkTerm(context, prepareTerm(context, statement->value), resultType));
-        setChildren(node, children);
+        setChild(node, checkTerm(context, prepareTerm(context, statement->value), resultType));
         return node;
     }
     const bool returnsNothing =
-        resultType == m_values.getUnitType() || resultType == m_values.getErrorValue();
+        resultType == m_values.getUnitType() || doesTypeHaveError(resultType);
     if (!returnsNothing)
     {
         diagnose(
@@ -637,7 +658,7 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     if (label != kNoToken)
     {
         diagnoseNotSupportedYet(context, "a jump to a label", range);
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
     }
 
     // Without a label, a jump leaves or continues the innermost loop around it.
@@ -649,10 +670,10 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
             diagnose(context, Diagnostics::BreakOutsideLoop{.stmt = range});
         else
             diagnose(context, Diagnostics::ContinueOutsideLoop{.stmt = range});
-        return newErrorStmt(statement);
+        return createErrorStmt(statement);
     }
     BodyNode* node =
-        newNode(breakStatement ? BodyNodeClass::Break : BodyNodeClass::Continue, statement);
+        createNode(breakStatement ? BodyNodeClass::Break : BodyNodeClass::Continue, statement);
     node->target = loop;
     return node;
 }

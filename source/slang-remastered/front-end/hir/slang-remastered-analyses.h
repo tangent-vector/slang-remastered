@@ -33,7 +33,8 @@ struct AnalysisKey
 /// The result of an analysis: the fact that it computed.
 ///
 /// The fact of `Signature` is a value. The fact of `Initializer` or of `Body` is a body
-/// node, or nothing when the declaration has no initial value or no body.
+/// node, or nothing when the declaration has no initial value or no body, or when the
+/// checker has reported that it does not check the body.
 ///
 struct AnalysisResult
 {
@@ -67,6 +68,9 @@ enum class AnalysisEntryState : uint8_t
 /// The tables of the analysis results of one compile: one entry for each fact that
 /// something has asked for.
 ///
+/// Each analysis has a table of its own, in which the binding of a declaration finds
+/// the entry of a fact, and an `AnalysisKey` names an entry by both.
+///
 class AnalysisTables
 {
 public:
@@ -80,7 +84,8 @@ public:
     const AnalysisResult* findResult(const AnalysisKey& key) const;
 
     /// Record that the analysis of `key` has begun to compute its fact. The entry must
-    /// be absent, and the content class of the declaration must have the analysis.
+    /// be absent, and the class of the leaf content of the declaration must have the
+    /// analysis.
     ///
     void beginEntry(const AnalysisKey& key);
 
@@ -96,6 +101,9 @@ private:
         AnalysisResult result;
     };
 
+    // We keep the tables of all the analyses in one dictionary, which can tell their
+    // entries apart because a key holds its analysis.
+    //
     Dictionary<AnalysisKey, Entry> m_entries;
 };
 
