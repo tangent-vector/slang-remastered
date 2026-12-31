@@ -460,6 +460,21 @@ enum class OutcomeOfInference : uint8_t
     NeedsDefaultValue,
 };
 
+/// A candidate of a call that is applicable to the arguments of the call.
+///
+struct ApplicableCandidate
+{
+    /// The reference to the function as the callee term of the call names it.
+    ///
+    const Value* named = nullptr;
+
+    /// The reference at which the function takes the call: `named` itself, or, for a
+    /// generic function that the callee term gives no generic arguments, the function
+    /// at the generic arguments that the checker infers.
+    ///
+    const Value* callee = nullptr;
+};
+
 /// The time for which a loop or a `switch` statement is a jump target. An object of
 /// this class makes the statement a jump target for the statements that the checker
 /// checks while the object exists.
@@ -924,6 +939,26 @@ private:
         const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments,
         BodyNode* instance);
+    const Value* findCalleeForArguments(
+        const CheckContext& context,
+        const Value* candidate,
+        const List<PreparedTerm>& arguments,
+        OutcomeOfInference& outOutcomeOfInference);
+    bool canCodePassParametersOn(
+        const CheckContext& context,
+        const Value* from,
+        const Value* to,
+        Index parameterCount);
+    bool isBetterCandidate(
+        const CheckContext& context,
+        const Value* first,
+        const Value* second,
+        Index argumentCount);
+    void appendCalleesOfBestCandidates(
+        const CheckContext& context,
+        const List<ApplicableCandidate>& applicableCandidates,
+        Index argumentCount,
+        List<const Value*>& outCallees);
     PreparedTerm buildCall(
         const CheckContext& context,
         const CSTTerm* term,

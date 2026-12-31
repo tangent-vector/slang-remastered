@@ -36,9 +36,12 @@
 //   arguments the callee does not state can take the call at the generic arguments
 //   that `inferGenericArguments` infers from the arguments of the call.
 // - One applicable candidate is the callee.
-// - Several applicable candidates make the call a pending call, and the type that is
-//   expected of the call chooses among them. Without such a type, the call takes the
-//   one candidate whose parameters have the default types of the arguments.
+// - Among several applicable candidates, one is *better* than another when it is less
+//   general: `f(a: Int)` is better than `f<T>(a: T)`. The call drops each candidate
+//   that another is better than, and one candidate that is left is the callee.
+// - Several candidates that are left make the call a pending call, and the type that
+//   is expected of the call chooses among them. Without such a type, the call takes
+//   the one candidate whose parameters have the default types of the arguments.
 //
 // A function that a type declares without `static` is called on an instance. The
 // callee term of a call can give the call such an *instance*: the base of a member
@@ -1741,68 +1744,26 @@ PreparedTerm Checker::resolveCall(
     const List<PreparedTerm>& arguments,
     BodyNode* instance)
 {
-    // A candidate is applicable when it declares a parameter for each argument of the
-    // call, each argument can be passed to its parameter, and the call can leave out
-    // the argument of each parameter that the candidate declares after those. The
-    // instance of the call is not among its arguments, and does not help to choose:
-    // `buildCall` passes it to the candidate that the call chooses.
+    // We collect the applicable candidates, and note the candidates that we cannot
+    // judge: those whose generic arguments an error keeps us from inferring, and those
+    // whose generic arguments the checker cannot infer yet. The instance of the call
+    // is not among its arguments, and does not help to choose: `buildCall` passes it
+    // to the candidate that the call chooses.
     //
-    // We collect each applicable candidate as the reference at which it takes the
-    // call, and note the candidates that we cannot judge: those whose generic
-    // arguments an error keeps us from inferring, and those whose generic arguments
-    // the checker cannot infer yet.
-    //
-    List<const Value*> applicableCandidates;
+    List<ApplicableCandidate> applicableCandidates;
     bool isAnyCandidateBlockedByError = false;
     const char* inferenceThatCheckerLacks = nullptr;
-    const Index argumentCount = arguments.getCount();
     for (const Value* candidate : candidates)
     {
-        // A subscript is overloadable as well, and has no name by which a call could
-        // find it.
-        //
-        const DeclBinding* function = getBindingOfPath(candidate);
-        const DeclContent* callable = getLeafContent(function);
-        const bool isFunction = callable->contentClass == DeclContentClass::Func ||
-                                callable->contentClass == DeclContentClass::Constructor;
-        SLANG_ASSERT(isFunction);
-
-        if (callable->parameterScope->bindings.getCount() < argumentCount)
-            continue;
-        if (!canCallLeaveOutArgumentsFromIndex(function, argumentCount))
-            continue;
-
-        // The types of the parameters of a generic function depend on its generic
-        // arguments. A generic function whose generic arguments the callee term does
-        // not state takes the call at the generic arguments that the arguments of the
-        // call imply, when they imply some.
-        //
-        const Value* callee = candidate;
-        if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
-        {
-            const OutcomeOfInference outcome =
-                inferGenericArguments(context, candidate, arguments, callee);
-            if (outcome == OutcomeOfInference::BlockedByError)
-                isAnyCandidateBlockedByError = true;
-            if (!inferenceThatCheckerLacks)
-                inferenceThatCheckerLacks = getInferenceThatCheckerLacks(outcome);
-            if (outcome != OutcomeOfInference::Inferred)
-                continue;
-        }
-
-        const Value* funcType = getTypeOfReference(context, callee);
-        const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
-        bool canPassEveryArgument = true;
-        for (Index i = 0; i < argumentCount && canPassEveryArgument; i++)
-        {
-            canPassEveryArgument = canPass(
-                context,
-                arguments[i],
-                getTypeOfFuncTypeParam(params[i]),
-                getPassingModeOfFuncTypeParam(params[i]));
-        }
-        if (canPassEveryArgument)
-            applicableCandidates.add(callee);
+        OutcomeOfInference outcomeOfInference = OutcomeOfInference::Inferred;
+        const Value* callee =
+            findCalleeForArguments(context, candidate, arguments, outcomeOfInference);
+        if (outcomeOfInference == OutcomeOfInference::BlockedByError)
+            isAnyCandidateBlockedByError = true;
+        if (!inferenceThatCheckerLacks)
+            inferenceThatCheckerLacks = getInferenceThatCheckerLacks(outcomeOfInference);
+        if (callee)
+            applicableCandidates.add(ApplicableCandidate{candidate, callee});
     }
 
     // A candidate that we cannot judge can be the one that the language chooses, even
@@ -1832,7 +1793,7 @@ PreparedTerm Checker::resolveCall(
         return makeErrorTerm(term);
     }
     if (applicableCandidates.getCount() == 1)
-        return buildCall(context, term, applicableCandidates[0], arguments, instance);
+        return buildCall(context, term, applicableCandidates[0].callee, arguments, instance);
 
     // Several candidates are applicable. An argument with an error can be passed to
     // every parameter, so it cannot help to choose among them, and its mistake has been
@@ -1844,16 +1805,201 @@ PreparedTerm Checker::resolveCall(
             return makeErrorTerm(term);
     }
 
+    // The call drops each candidate that another applicable candidate is better than.
+    // One candidate that is left is the callee, and several wait for the type that is
+    // expected of the call.
+    //
+    List<const Value*> callees;
+    appendCalleesOfBestCandidates(context, applicableCandidates, arguments.getCount(), callees);
+    if (callees.getCount() == 1)
+        return buildCall(context, term, callees[0], arguments, instance);
+
     PreparedTerm pending;
     pending.kind = PreparedTerm::Kind::PendingCall;
     pending.syntax = term;
     pending.name = name;
-    pending.candidates = applicableCandidates;
+    pending.candidates = callees;
     pending.arguments = arguments;
     pending.instance = instance;
-    pending.candidateOfDefaultTypes =
-        findCandidateOfDefaultTypes(context, applicableCandidates, arguments);
+    pending.candidateOfDefaultTypes = findCandidateOfDefaultTypes(context, callees, arguments);
     return pending;
+}
+
+/// Get the reference at which `candidate`, a function that the callee term of a call
+/// names, takes `arguments`, the arguments of the call. Returns null when the
+/// candidate is not applicable.
+///
+/// The reference is `candidate` itself, or, for a generic function that the callee
+/// term gives no generic arguments, the function at the generic arguments that
+/// `inferGenericArguments` infers. For such a function, the function sets
+/// `outOutcomeOfInference` to what the inference found, and it leaves
+/// `outOutcomeOfInference` as it is for any other candidate.
+///
+/// The function reports nothing.
+///
+const Value* Checker::findCalleeForArguments(
+    const CheckContext& context,
+    const Value* candidate,
+    const List<PreparedTerm>& arguments,
+    OutcomeOfInference& outOutcomeOfInference)
+{
+    // A subscript is overloadable as well, and has no name by which a call could find
+    // it.
+    //
+    const DeclBinding* function = getBindingOfPath(candidate);
+    const DeclContent* callable = getLeafContent(function);
+    const bool isFunction = callable->contentClass == DeclContentClass::Func ||
+                            callable->contentClass == DeclContentClass::Constructor;
+    SLANG_ASSERT(isFunction);
+
+    // A candidate is applicable when it declares a parameter for each argument of the
+    // call, the call can leave out the argument of each parameter that the candidate
+    // declares after those, and each argument can be passed to its parameter.
+    //
+    const Index argumentCount = arguments.getCount();
+    if (callable->parameterScope->bindings.getCount() < argumentCount)
+        return nullptr;
+    if (!canCallLeaveOutArgumentsFromIndex(function, argumentCount))
+        return nullptr;
+
+    // The types of the parameters of a generic function depend on its generic
+    // arguments. A generic function whose generic arguments the callee term does not
+    // state takes the call at the generic arguments that the arguments of the call
+    // imply, when they imply some.
+    //
+    const Value* callee = candidate;
+    if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
+    {
+        outOutcomeOfInference = inferGenericArguments(context, candidate, arguments, callee);
+        if (outOutcomeOfInference != OutcomeOfInference::Inferred)
+            return nullptr;
+    }
+
+    const Value* funcType = getTypeOfReference(context, callee);
+    const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
+    for (Index i = 0; i < argumentCount; i++)
+    {
+        const bool canPassArgument = canPass(
+            context,
+            arguments[i],
+            getTypeOfFuncTypeParam(params[i]),
+            getPassingModeOfFuncTypeParam(params[i]));
+        if (!canPassArgument)
+            return nullptr;
+    }
+    return callee;
+}
+
+/// Could the code of the function of `from` pass the first `parameterCount` parameters
+/// of that function on to the function of `to`, as the arguments of a call?
+///
+/// `from` and `to` are references to functions as the callee term of a call names
+/// them, and the function of `from` must declare at least `parameterCount` parameters.
+///
+bool Checker::canCodePassParametersOn(
+    const CheckContext& context,
+    const Value* from,
+    const Value* to,
+    Index parameterCount)
+{
+    // For the code of its function, a parameter is a place that holds a value of the
+    // type of the parameter and allows what the passing mode of the parameter says.
+    // The generic parameters of a generic function are types like any other there, so
+    // the type of the reference `from` gives the types that the code sees, also when
+    // `from` states no generic arguments for a generic function.
+    //
+    // We describe each parameter as the prepared term that a use of it would be, so
+    // that the question is whether the function of `to` is applicable to those terms.
+    // The terms stand for no term of the source text and have no expression: the test
+    // of applicability reads their kind, their type and their accesses alone.
+    //
+    const DeclBinding* function = getBindingOfPath(from);
+    const Value* funcType = getTypeOfReference(context, from);
+    const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
+    const auto& parameters = getLeafContent(function)->parameterScope->bindings;
+    SLANG_ASSERT(params.getCount() >= parameterCount);
+
+    List<PreparedTerm> parametersAsArguments;
+    for (Index i = 0; i < parameterCount; i++)
+    {
+        PreparedTerm parameter;
+        parameter.kind = PreparedTerm::Kind::Place;
+        parameter.type = getTypeOfFuncTypeParam(params[i]);
+        parameter.accesses = getAccessesOfVariable(parameters[i]);
+        parametersAsArguments.add(parameter);
+    }
+
+    OutcomeOfInference outcomeOfInference = OutcomeOfInference::Inferred;
+    const Value* callee =
+        findCalleeForArguments(context, to, parametersAsArguments, outcomeOfInference);
+    return callee != nullptr;
+}
+
+/// Is `first` a better candidate than `second` for a call with `argumentCount`
+/// arguments? `first` and `second` are references to functions as the callee term of
+/// the call names them, and each must be applicable to the call.
+///
+/// A candidate is better than another when it is less general: the code of its
+/// function could pass its parameters on to the other function, as the arguments of
+/// the call, and the code of the other function could not pass its parameters on to
+/// it. `f(a: Int)` is better than `f<T>(a: T)`, because an `Int` can be passed where
+/// any type is taken, and a value of the type `T` cannot be passed where an `Int` is
+/// taken.
+///
+bool Checker::isBetterCandidate(
+    const CheckContext& context,
+    const Value* first,
+    const Value* second,
+    Index argumentCount)
+{
+    // A type with an error can be passed to every parameter, and a parameter whose
+    // type has an error takes every type, so a comparison with a candidate whose
+    // function type has an error says nothing. Such a candidate is neither better nor
+    // worse than another, which also keeps "better" an order: without this rule,
+    // three candidates with errors could each be better than the next.
+    //
+    if (doesTypeHaveError(getTypeOfReference(context, first)))
+        return false;
+    if (doesTypeHaveError(getTypeOfReference(context, second)))
+        return false;
+
+    if (!canCodePassParametersOn(context, first, second, argumentCount))
+        return false;
+    return !canCodePassParametersOn(context, second, first, argumentCount);
+}
+
+/// Append to `outCallees` the callee of each candidate of `applicableCandidates` that
+/// no other of those candidates is better than, for a call with `argumentCount`
+/// arguments. The function appends at least one callee when there is a candidate.
+///
+void Checker::appendCalleesOfBestCandidates(
+    const CheckContext& context,
+    const List<ApplicableCandidate>& applicableCandidates,
+    Index argumentCount,
+    List<const Value*>& outCallees)
+{
+    const Index countBefore = outCallees.getCount();
+    for (const ApplicableCandidate& candidate : applicableCandidates)
+    {
+        bool isAnotherBetter = false;
+        for (const ApplicableCandidate& other : applicableCandidates)
+        {
+            if (other.named == candidate.named)
+                continue;
+            if (isBetterCandidate(context, other.named, candidate.named, argumentCount))
+            {
+                isAnotherBetter = true;
+                break;
+            }
+        }
+        if (!isAnotherBetter)
+            outCallees.add(candidate.callee);
+    }
+
+    // "Better" is an order, so some candidate has no better one.
+    //
+    const bool hasAppendedCallee = outCallees.getCount() != countBefore;
+    SLANG_ASSERT(hasAppendedCallee || applicableCandidates.getCount() == 0);
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`.

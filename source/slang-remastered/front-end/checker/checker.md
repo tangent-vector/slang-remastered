@@ -393,7 +393,11 @@ The number of applicable candidates decides what the call is:
 
 - With no applicable candidate, the checker reports the call, with the default types of its arguments.
 - With one, the call is a call of that candidate.
-- With several, the call is a pending call, and what finishes it chooses the callee.
+- With several, the checker drops each candidate that another applicable candidate is _better_ than, and one candidate that is left is the callee.
+  A candidate is better than another when it is less general: the code of its function could pass its parameters on to the other function, as the arguments that the call states, and the code of the other function could not pass its parameters on to it.
+  `f(a: Int)` is better than `f<T>(a: T)`, because an `Int` can be passed where any type is taken, and a value of the type `T` cannot be passed where an `Int` is taken.
+  A candidate whose function type has an error is neither better nor worse than another.
+- With several candidates left, the call is a pending call, and what finishes it chooses the callee.
   A check against a type keeps the candidates with that result type, and one such candidate is the callee.
   Settling takes the one candidate whose parameter types are the default types of the arguments, and so does a check that keeps several candidates, among those that it keeps.
   The default type of a pending call is the result type of the candidate that settling takes.
@@ -413,7 +417,7 @@ The types of the parameters and of the result of a candidate are those of [the t
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
-The rule about default types stands in for two things that the checker does not have yet: the ranking of the applicable candidates, and operators that the core module declares once, as generic functions, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+The rule about default types stands in for two things that the checker does not have yet: a ranking of the applicable candidates by the types of their parameters, and operators that the core module declares once, as generic functions, for which [inference](#inference-of-generic-arguments) would give a literal its type.
 
 ### Inference of generic arguments
 

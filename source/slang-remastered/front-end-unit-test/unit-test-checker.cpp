@@ -1523,6 +1523,51 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
         "(BlockStmt (Return (Call f<Box<T>> (Read b) (Call wrap<Box<T>> (Read b)))))");
 }
 
+// The test `callsPreferLessGeneralCandidates` checks that a call with several
+// applicable candidates takes the one that is less general than each of the others,
+// and stays ambiguous when no candidate is.
+//
+SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
+{
+    // A function that is not generic is less general than a generic function that
+    // takes any type in the same place, and the generic function takes the call that
+    // the other cannot take.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func g<T>(a: T) -> T { return a; } "
+        "func f() -> Int { return g(1); }",
+        "(BlockStmt (Return (Call g 1)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(a: Int) -> Int { return a; } func g<T>(a: T) -> T { return a; } "
+        "func f() -> Bool { return g(true); }",
+        "(BlockStmt (Return (Call g<Bool> true)))");
+
+    // Of two generic functions, the one whose parameter types say more is less
+    // general.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct Box<T> { var v: T; } func g<T>(a: T) -> Int { return 1; } "
+        "func g<T>(a: Box<T>) -> Int { return 2; } func f(b: Box<Bool>) -> Int { return g(b); }",
+        "(BlockStmt (Return (Call g<Bool> (Read b))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g<T, U>(a: T, b: U) -> Int { return 1; } func g<T>(a: T, b: T) -> Int { return 2; } "
+        "func f(x: Float) -> Int { return g(x, x); }",
+        "(BlockStmt (Return (Call g<Float> (Read x) (Read x))))");
+
+    // Two candidates of which neither is less general than the other leave the call
+    // ambiguous.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T, b: Int) -> Int { return 1; } func g<T>(a: Int, b: T) -> Int { return 2; } "
+        "func f() { let x = g(1, 2); }",
+        "39999");
+}
+
 // The test `callsReportFailedInference` checks the diagnostics for a call of a generic
 // function whose generic arguments the arguments of the call do not imply.
 //
