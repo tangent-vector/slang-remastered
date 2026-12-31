@@ -498,6 +498,9 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::CStyleForStatement:
         return checkFor(context, static_cast<const CSTCStyleForStatement*>(statement));
 
+    case CSTNodeClass::ForInStatement:
+        return checkForIn(context, static_cast<const CSTForInStatement*>(statement));
+
     case CSTNodeClass::SwitchStatement:
         return checkSwitch(context, static_cast<const CSTSwitchStatement*>(statement));
 
@@ -1213,6 +1216,131 @@ BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForActio
     auto expressionAction = as<CSTExpressionForAction>(action);
     SLANG_ASSERT(expressionAction);
     return checkExpressionAsStatement(context, expressionAction->expression, action);
+}
+
+/// Check the `for`-`in` statement `statement`.
+///
+/// Returns the `ForIn` of the statement. For a statement that has no `ForIn`, the
+/// function returns an `ErrorStmt` instead, after a report unless what is wrong has
+/// been reported. A statement has no `ForIn` in these cases:
+///
+/// - Its pattern is not a name. The function then does not check the body, in which
+///   the names of the pattern would be undefined.
+/// - Its sequence is no array, or has an error.
+/// - Its pattern states another type than the element type of the sequence.
+///
+BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStatement* statement)
+{
+    const SyntaxTree& tree = *context.tree;
+
+    // The statement runs its body once for each element of its sequence, in order.
+    // The program computes the sequence once, before the first run of the body, so
+    // the sequence is a value, and the variable of the statement is not in scope in
+    // it. The parser has reported an `in` clause that the source text lacks.
+    //
+    const CSTInClause* inClause = statement->inClause;
+    BodyNode* sequence = nullptr;
+    if (inClause->hasFlag(CSTNodeFlag::IsMissing))
+        sequence = createErrorExpr(inClause);
+    else
+        sequence = settleTermAsValue(context, prepareTerm(context, inClause->sequence));
+    const Value* elementType = getElementTypeOfSequence(context, sequence);
+
+    // The pattern declares the variable that holds the element of each run. A
+    // pattern that takes a value apart declares several variables, which we do not
+    // handle yet, and the parser has reported an erroneous pattern.
+    //
+    auto pattern = as<CSTNameBindingPattern>(statement->pattern);
+    if (!pattern)
+    {
+        if (!is<CSTErrorBindingPattern>(statement->pattern))
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a pattern that is not a name",
+                getRangeOfNode(tree, statement->pattern));
+        }
+        return createErrorStmt(statement);
+    }
+
+    // A pattern can state the type of the variable. Nothing converts a value from
+    // one type to another yet, so that type has to be the element type.
+    //
+    const Value* typeOfVariable = elementType;
+    bool doesStatedTypeFit = true;
+    if (pattern->typeAscription)
+    {
+        typeOfVariable = checkTypeTerm(context, pattern->typeAscription->type);
+        const bool canCompareTypes =
+            !doesTypeHaveError(typeOfVariable) && !doesTypeHaveError(elementType);
+        if (canCompareTypes && typeOfVariable != elementType)
+        {
+            StringBuilder expectedText;
+            appendValue(expectedText, typeOfVariable);
+            StringBuilder actualText;
+            appendValue(actualText, elementType);
+            diagnose(
+                context,
+                Diagnostics::TypeMismatch{
+                    .expectedType = expectedText.produceString(),
+                    .actualType = actualText.produceString(),
+                    .expr = getRangeOfNode(tree, inClause->sequence)});
+            doesStatedTypeFit = false;
+        }
+    }
+
+    // The variable is in scope in the body, and nowhere else. The program cannot
+    // change it: each run of the body gets a variable of its own, which holds one
+    // element. We check the body whatever is wrong with the rest of the statement,
+    // with a variable of the type that we have for it, so that a mistake in the body
+    // is reported together with the mistakes around it.
+    //
+    BodyNode* node = createNode(BodyNodeClass::ForIn, statement);
+    CheckContext bodyContext = context;
+    node->binding = createLocalVariable(
+        bodyContext,
+        pattern,
+        pattern->name,
+        typeOfVariable,
+        AccessSet(Access::Read));
+    node->type = typeOfVariable;
+    BodyNode* body = checkBodyOfLoop(bodyContext, node, statement->body);
+
+    // A `ForIn` holds an array as its sequence and a variable of the element type of
+    // that array. A statement with a mistake has neither, and we have reported the
+    // mistake.
+    //
+    if (doesTypeHaveError(elementType) || !doesStatedTypeFit)
+        return createErrorStmt(statement);
+    if (doesTypeHaveError(typeOfVariable))
+        return createErrorStmt(statement);
+    List<const BodyNode*> children;
+    children.add(sequence);
+    children.add(body);
+    setChildren(node, children);
+    return node;
+}
+
+/// Get the type of the elements that a `for`-`in` statement visits in `sequence`,
+/// the checked sequence of the statement.
+///
+/// The only sequence that the checker handles yet is an array, whose elements have
+/// its element type. Returns the error value for any other sequence, after a report
+/// unless the sequence has an error.
+///
+const Value* Checker::getElementTypeOfSequence(
+    const CheckContext& context,
+    const BodyNode* sequence)
+{
+    if (doesTypeHaveError(sequence->type))
+        return m_values.getErrorValue();
+    if (isArrayType(sequence->type))
+        return getElementTypeOfArrayType(sequence->type);
+    diagnoseNotSupportedYet(
+        context,
+        "a `for`-`in` statement whose sequence is no array",
+        getRangeOfNode(*context.tree, sequence->syntaxNode));
+    return m_values.getErrorValue();
 }
 
 /// Check the `defer` statement `statement`.

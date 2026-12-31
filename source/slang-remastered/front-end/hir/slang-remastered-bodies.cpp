@@ -574,6 +574,9 @@ private:
         case BodyNodeClass::For:
             return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});
 
+        case BodyNodeClass::ForIn:
+            return verifyForIn(node);
+
         case BodyNodeClass::Switch:
             return verifyPartsOfSwitch(node);
 
@@ -758,6 +761,37 @@ private:
             return true;
         if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
             return fail(node, "has a binding that is not the binding of a local variable");
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `ForIn`: a sequence that is the value of an
+    /// array, the statement to repeat, and a local variable of the element type of
+    /// the array.
+    ///
+    /// As `verifyElement` does, the function checks that the type of the sequence
+    /// has the form of an array type, and not which struct that type refers to.
+    ///
+    bool verifyForIn(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 1}))
+            return false;
+        if (!node->binding || !node->type)
+            return fail(node, "has no binding or no type");
+        if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
+            return fail(node, "has a binding that is not the binding of a local variable");
+
+        // The loop computes its sequence once, as a value. The checker makes no
+        // `ForIn` of a sequence that has an error.
+        //
+        const BodyNode* sequence = node->children[0];
+        if (sequence->isPlace)
+            return fail(node, "has a place where it needs the value of a sequence");
+        if (!hasFormOfArrayType(sequence->type))
+            return fail(node, "has a sequence whose type is no array type");
+        if (node->type != getElementTypeOfArrayType(sequence->type))
+            return fail(
+                node,
+                "has a variable whose type is not the type of the elements of its sequence");
         return true;
     }
 

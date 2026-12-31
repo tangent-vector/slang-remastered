@@ -1,0 +1,206 @@
+[nameHint("sum")]
+func %sum	: Func(Int, Array(Int, 4 : Int))
+{
+block %1(
+		[nameHint("values")]
+		param %values	: Array(Int, 4 : Int)):
+	[nameHint("total")]
+	let  %total	: Ptr(Int)	= var
+	store(%total, 0 : Int)
+	let  %2	: Ptr(Int)	= var
+	store(%2, 0 : Int)
+	loop(%3, %4, %5)
+
+block %3:
+	let  %6	: Int	= load(%2)
+	let  %7	: Bool	= cmpLT(%6, 4 : Int)
+	ifElse(%7, %8, %4, %8)
+
+block %8:
+	let  %9	: Int	= load(%2)
+	let  %10	: Int	= getElement(%values, %9)
+	let  %11	: Int	= load(%total)
+	let  %12	: Int	= add(%11, %10)
+	store(%total, %12)
+	unconditionalBranch(%5)
+
+block %5:
+	let  %13	: Int	= load(%2)
+	let  %14	: Int	= add(%13, 1 : Int)
+	store(%2, %14)
+	unconditionalBranch(%3)
+
+block %4:
+	let  %15	: Int	= load(%total)
+	return_val(%15)
+}
+generic %16	: Generic
+{
+block %17(
+		[nameHint("T")]
+		param %T	: type_t,
+		[nameHint("N")]
+		param %N	: Int):
+	return_val(Func(Int, Array(%T, %N)))
+}
+[nameHint("count")]
+generic %count	: %16
+{
+block %18(
+		[nameHint("T")]
+		param %T1	: type_t,
+		[nameHint("N")]
+		param %N1	: Int):
+	[nameHint("count")]
+		func %count1	: Func(Int, Array(%T1, %N1))
+	{
+block %19(
+			[nameHint("values")]
+			param %values1	: Array(%T1, %N1)):
+		[nameHint("count")]
+		let  %count2	: Ptr(Int)	= var
+		store(%count2, 0 : Int)
+		let  %20	: Ptr(Int)	= var
+		store(%20, 0 : Int)
+		loop(%21, %22, %23)
+
+block %21:
+		let  %24	: Int	= load(%20)
+		let  %25	: Bool	= cmpLT(%24, %N1)
+		ifElse(%25, %26, %22, %26)
+
+block %26:
+		let  %27	: Int	= load(%20)
+		let  %28	: %T1	= getElement(%values1, %27)
+		let  %29	: Int	= load(%count2)
+		let  %30	: Int	= add(%29, 1 : Int)
+		store(%count2, %30)
+		unconditionalBranch(%23)
+
+block %23:
+		let  %31	: Int	= load(%20)
+		let  %32	: Int	= add(%31, 1 : Int)
+		store(%20, %32)
+		unconditionalBranch(%21)
+
+block %22:
+		let  %33	: Int	= load(%count2)
+		return_val(%33)
+}
+	return_val(%count1)
+}
+[nameHint("makeValues")]
+func %makeValues	: Func(Array(Int, 3 : Int))
+{
+block %34:
+	let  %35	: Array(Int, 3 : Int)	= makeArray(1 : Int, 2 : Int, 3 : Int)
+	return_val(%35)
+}
+[nameHint("sumOfSmallValues")]
+func %sumOfSmallValues	: Func(Int, Int)
+{
+block %36(
+		[nameHint("limit")]
+		param %limit	: Int):
+	[nameHint("total")]
+	let  %total1	: Ptr(Int)	= var
+	store(%total1, 0 : Int)
+	let  %37	: Array(Int, 3 : Int)	= call %makeValues()
+	let  %38	: Ptr(Int)	= var
+	store(%38, 0 : Int)
+	loop(%39, %40, %41)
+
+block %39:
+	let  %42	: Int	= load(%38)
+	let  %43	: Bool	= cmpLT(%42, 3 : Int)
+	ifElse(%43, %44, %40, %44)
+
+block %44:
+	let  %45	: Int	= load(%38)
+	let  %46	: Int	= getElement(%37, %45)
+	let  %47	: Bool	= cmpEQ(%46, 2 : Int)
+	ifElse(%47, %48, %49, %49)
+
+block %48:
+	unconditionalBranch(%41)
+
+block %49:
+	let  %50	: Bool	= cmpGT(%46, %limit)
+	ifElse(%50, %51, %52, %52)
+
+block %51:
+	unconditionalBranch(%40)
+
+block %52:
+	let  %53	: Int	= load(%total1)
+	let  %54	: Int	= add(%53, %46)
+	store(%total1, %54)
+	unconditionalBranch(%41)
+
+block %41:
+	let  %55	: Int	= load(%38)
+	let  %56	: Int	= add(%55, 1 : Int)
+	store(%38, %56)
+	unconditionalBranch(%39)
+
+block %40:
+	let  %57	: Int	= load(%total1)
+	return_val(%57)
+}
+[nameHint("sumOfRows")]
+func %sumOfRows	: Func(Int, Array(Array(Int, 2 : Int), 3 : Int))
+{
+block %58(
+		[nameHint("rows")]
+		param %rows	: Array(Array(Int, 2 : Int), 3 : Int)):
+	[nameHint("total")]
+	let  %total2	: Ptr(Int)	= var
+	store(%total2, 0 : Int)
+	let  %59	: Ptr(Int)	= var
+	store(%59, 0 : Int)
+	loop(%60, %61, %62)
+
+block %60:
+	let  %63	: Int	= load(%59)
+	let  %64	: Bool	= cmpLT(%63, 3 : Int)
+	ifElse(%64, %65, %61, %65)
+
+block %65:
+	let  %66	: Int	= load(%59)
+	let  %67	: Array(Int, 2 : Int)	= getElement(%rows, %66)
+	let  %68	: Ptr(Int)	= var
+	store(%68, 0 : Int)
+	loop(%69, %70, %71)
+
+block %69:
+	let  %72	: Int	= load(%68)
+	let  %73	: Bool	= cmpLT(%72, 2 : Int)
+	ifElse(%73, %74, %70, %74)
+
+block %74:
+	let  %75	: Int	= load(%68)
+	let  %76	: Int	= getElement(%67, %75)
+	let  %77	: Int	= load(%total2)
+	let  %78	: Int	= add(%77, %76)
+	store(%total2, %78)
+	unconditionalBranch(%71)
+
+block %71:
+	let  %79	: Int	= load(%68)
+	let  %80	: Int	= add(%79, 1 : Int)
+	store(%68, %80)
+	unconditionalBranch(%69)
+
+block %70:
+	unconditionalBranch(%62)
+
+block %62:
+	let  %81	: Int	= load(%59)
+	let  %82	: Int	= add(%81, 1 : Int)
+	store(%59, %82)
+	unconditionalBranch(%60)
+
+block %61:
+	let  %83	: Int	= load(%total2)
+	return_val(%83)
+}

@@ -222,6 +222,9 @@ A statement that branches or jumps ends that block, and starts the blocks that i
   A condition that branches, as one with `&&` does, ends in another block than the one that it begins in, and the loop tests the condition in the block that it ends in.
 - A `For` has the blocks of a `While` and a block in which its step begins.
   The end of its statement and a `Continue` jump to that block, and control goes from the end of the step to the block in which the condition begins.
+- A `ForIn` has the blocks of a `For`.
+  Before the loop, lowering computes the array of the sequence, and creates a variable of the IR that holds the index of the element at hand, which starts at zero.
+  The first block tests whether the index is less than the element count of the array, the block of the statement begins with the element at the index, which is the variable of the `ForIn`, and the block of the step adds one to the index.
 - A `DoWhile` starts with the block for its statement, and the computation of its condition begins in a block after that one, which a `Continue` jumps to.
   A `Break` jumps to the block after the loop.
   The test has the form of `if (!condition) break;`: it leaves the loop when the condition does not hold, and otherwise goes on in a block that jumps back to the start.

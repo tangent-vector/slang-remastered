@@ -57,6 +57,7 @@ local definitions = {
             { class = "While" },
             { class = "DoWhile" },
             { class = "For" },
+            { class = "ForIn" },
         },
         { class = "Switch" },
         { class = "Return" },

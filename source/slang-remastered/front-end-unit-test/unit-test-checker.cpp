@@ -1654,6 +1654,78 @@ SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
         "30015");
 }
 
+// The test `statementsCheckForIn` checks `for`-`in` statements: the node that one
+// gives, and what the checker requires of its pattern and of its sequence.
+//
+SLANG_UNIT_TEST(statementsCheckForIn, NoRenderApi)
+{
+    // A `for`-`in` statement over an array gives a `ForIn`, which holds the variable
+    // of the statement with the element type of the array, then the value of the
+    // array, and then the body. The sequence can be any expression whose value is
+    // an array.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int[3]) -> Int { var t = 0; for (x in a) { t += x; } return t; }",
+        "(BlockStmt (LocalVar t:Int 0) (ForIn x:Int (Read a) (BlockStmt (ExprStmt (Call += t "
+        "(Read x))))) (Return (Read t)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g() -> Float[2] { return Float[](1.5, 2.5); } "
+        "func f() -> Float { var t = 0.0; for (x in g()) { t += x; } return t; }",
+        "(BlockStmt (LocalVar t:Float 0) (ForIn x:Float (Call g) (BlockStmt (ExprStmt (Call += "
+        "t (Read x))))) (Return (Read t)))");
+
+    // A `ForIn` is a loop, which a `break` leaves and a `continue` continues.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int[3]) { outer: for (x in a) { for (y in a) { continue outer; } break; } }",
+        "(BlockStmt (ForIn x:Int (Read a) (BlockStmt (ForIn y:Int (Read a) (BlockStmt (Continue "
+        "outer:1))) (Break))))");
+
+    // The variable is in scope in the body alone, and the program cannot change it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) { for (x in a) { } x; }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) { for (x in a) { x = 1; } }",
+        "30011");
+
+    // The pattern can state the type of the variable, which is the element type of
+    // the array.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int[3]) { for (x: Int in a) { } }",
+        "(BlockStmt (ForIn x:Int (Read a) (BlockStmt)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) { for (x: Float in a) { } }",
+        "30019");
+
+    // The checker handles a sequence that is an array, and a pattern that is a name.
+    // It does not check the body of a statement whose pattern is not a name, in
+    // which the names of the pattern would be undefined.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { for (x in 5) { } }", "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3]) { for ((p, q) in a) { p; } }",
+        "31431");
+
+    // A sequence with an error gets no second report, and the checker still reports
+    // the mistakes of the body.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { for (x in undefinedName) { x; undefinedToo; } }",
+        "30015 30015");
+}
+
 // The test `statementsCheckControlFlow` checks assignments, conditions, loops, jumps,
 // `return` statements and expression statements.
 //

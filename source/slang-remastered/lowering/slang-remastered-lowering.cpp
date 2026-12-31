@@ -2075,6 +2075,10 @@ private:
             lowerFor(code, node);
             return;
 
+        case BodyNodeClass::ForIn:
+            lowerForIn(code, node);
+            return;
+
         case BodyNodeClass::Switch:
             lowerSwitch(code, node);
             return;
@@ -2489,6 +2493,69 @@ private:
         if (children.getCount() == 3)
             lowerStatement(code, children[2]);
         jumpIfBlockIsOpen(code, headBlock);
+        startBlock(code, afterBlock);
+    }
+
+    /// Lower the `ForIn` statement `node`.
+    ///
+    void lowerForIn(CodeContext& code, const BodyNode* node)
+    {
+        // The statement visits the elements of an array in the order of their
+        // indices. We compute the array once, before the loop, and count the index of
+        // the element at hand in a variable of the IR, which no declaration of the
+        // program stands for.
+        //
+        IRBuilder& builder = code.builder;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        const Value* arrayType = children[0]->type;
+        IRInst* array = lowerExpr(code, children[0]);
+        IRInst* elementCount =
+            lowerCompileTimeValue(code.genericEnvironment, getElementCountOfArrayType(arrayType));
+        IRType* indexType = builder.getIntType();
+        IRInst* indexVar = builder.emitVar(indexType);
+        builder.emitStore(indexVar, builder.getIntValue(indexType, 0));
+
+        // The loop has the four blocks of a `For`. The head tests whether the index
+        // is less than the element count, and the step adds one to the index. The
+        // end of the body and a `continue` both jump to the step, and a `break` jumps
+        // to the block after the loop.
+        //
+        IRBlock* headBlock = builder.createBlock();
+        IRBlock* bodyBlock = builder.createBlock();
+        IRBlock* stepBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+
+        BlocksOfJumps blocksOfJumps;
+        blocksOfJumps.breakBlock = afterBlock;
+        blocksOfJumps.continueBlock = stepBlock;
+        code.blocksOfJumps.add(node, blocksOfJumps);
+
+        builder.emitLoop(headBlock, afterBlock, stepBlock);
+        startBlock(code, headBlock);
+        IRInst* operandsOfTest[] = {builder.emitLoad(indexVar), elementCount};
+        IRInst* isIndexBeforeEnd =
+            builder.emitIntrinsicInst(builder.getBoolType(), Slang::kIROp_Less, 2, operandsOfTest);
+        builder.emitLoopTest(isIndexBeforeEnd, bodyBlock, afterBlock);
+
+        // The program cannot change the variable of the statement, so the variable is
+        // the value of the element at the index, as a `LocalLet` is its initial
+        // value.
+        //
+        startBlock(code, bodyBlock);
+        LoweredPlace element;
+        element.inst = builder.emitElementExtract(
+            lowerType(code.genericEnvironment, node->type),
+            array,
+            builder.emitLoad(indexVar));
+        code.variables.add(node->binding, element);
+        lowerStatementAsScope(code, children[1], stepBlock);
+
+        startBlock(code, stepBlock);
+        IRInst* operandsOfStep[] = {builder.emitLoad(indexVar), builder.getIntValue(indexType, 1)};
+        IRInst* nextIndex =
+            builder.emitIntrinsicInst(indexType, Slang::kIROp_Add, 2, operandsOfStep);
+        builder.emitStore(indexVar, nextIndex);
+        builder.emitBranch(headBlock);
         startBlock(code, afterBlock);
     }
 

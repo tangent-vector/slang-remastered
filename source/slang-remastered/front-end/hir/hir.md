@@ -320,6 +320,7 @@ The node classes of statements are the following:
 | `While`                | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition before each run of its statement                                                             |
 | `DoWhile`              | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition after each run of its statement                                                              |
 | `For`                  | None                                                                                    | The condition, the statement to repeat, and then the step, which is a statement, when the source text has one                   | A loop that tests its condition before each run of its statement, and runs its step after each run                           |
+| `ForIn`                | The binding of a local variable, and its type                                           | The sequence, which is an expression, and then the statement to repeat                                                          | A loop that runs its statement once for each element of its sequence, in order, with the variable as that element            |
 | `Switch`               | None                                                                                    | The subject, which is an expression, and then a `SwitchCase` for each case                                                      | A choice among statements by the value of the subject                                                                        |
 | `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                                                   |
 | `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                                                    |
@@ -329,13 +330,19 @@ The node classes of statements are the following:
 | `Defer`                | None                                                                                    | The deferred statement                                                                                                          | The deferral of a statement until control leaves the scope of the `Defer`                                                    |
 | `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                                              |
 
-`Loop` contains `While`, `DoWhile` and `For`.
-A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
+`Loop` contains `While`, `DoWhile`, `For` and `ForIn`.
+A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it, and a `ForIn` goes on with its next element.
 A label of the source text has no body node: a `Break` or a `Continue` refers to the node of its loop or of its `Switch`, whether the source text names that statement with a label or not.
 
 A `For` is the loop of a _C-style `for` statement_, which has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement here.
 A `for` statement without a condition gives a `For` whose condition is the constant `true`.
 The initializer of a `for` statement is no part of its `For`: a `for` statement with an initializer gives a `BlockStmt` that holds the statement of the initializer and then the `For`, so that a variable that the initializer declares is in scope to the end of that block, as any local variable is.
+
+A `ForIn` is the loop of a `for`-`in` statement.
+Its sequence is the value of an array, which the program computes once, before the first run of the statement to repeat.
+A change that the statement makes to a variable that the sequence was read from therefore does not change which elements the loop visits.
+The variable of a `ForIn` has the element type of the array, cannot be changed, and is in scope in the statement to repeat alone.
+Each run of that statement has a variable of its own, which holds one element.
 
 A `SwitchCase` holds the values of a case, and then the `BlockStmt` of the statements of the case.
 Each value is a _constant expression_ of the type of the subject: a `ValueExpr` that is no place, whose value is a constant of the value table or the path to an enum case.

@@ -867,6 +867,7 @@ The checker handles the following statements:
 | A block                     | Nothing                                                                                                                                                                                                                              |
 | `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                 |
 | A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                            |
+| `for`-`in`                  | A pattern that is a name; a sequence that is an array; when the pattern states a type, the element type of the array                                                                                                                 |
 | `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                    |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                           |
 | `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                      |
@@ -880,6 +881,12 @@ A _C-style `for` statement_ has an initializer, a condition and a step between i
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
 A variable that the initializer declares is in scope for the rest of the `for` statement, and for nothing after it.
 The condition of a `do`-`while` statement is outside its body, so it cannot name a variable that the body declares.
+
+A `for`-`in` statement runs its body once for each element of its sequence, and the only sequence that the checker handles yet is an array.
+The variable that the pattern declares is in scope in the body, and not in the sequence, and the program cannot change it.
+`checkForIn` gives a `ForIn` for a statement without a mistake, and an `ErrorStmt` for any other.
+It checks the body all the same, with a variable of the type that it has for it, so that the mistakes of the body are reported with those around it.
+A statement whose pattern is not a name is the exception: the names of its pattern would be undefined in the body, so the checker reports the pattern and leaves the body unchecked.
 
 A label is in scope for the statement that it stands on, and a jump with a label takes the innermost statement around it that has the label.
 Several labels can stand on one statement, as in `a: b: while (c) {}`, and each of them names that statement.
@@ -906,7 +913,7 @@ The checker does not report three mistakes in statements yet:
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and a `for`-`in` statement.
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and a `for`-`in` statement whose sequence is no array.
 The checker does not check that a function returns on every path, or that a variable has a value before it is read.
 
 ### Error handling

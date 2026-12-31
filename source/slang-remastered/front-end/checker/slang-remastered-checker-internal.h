@@ -2178,6 +2178,8 @@ private:
     BodyNode* checkWhile(const CheckContext& context, const CSTWhileStatement* statement);
     BodyNode* checkDoWhile(const CheckContext& context, const CSTDoWhileStatement* statement);
     BodyNode* checkFor(const CheckContext& context, const CSTCStyleForStatement* statement);
+    BodyNode* checkForIn(const CheckContext& context, const CSTForInStatement* statement);
+    const Value* getElementTypeOfSequence(const CheckContext& context, const BodyNode* sequence);
     BodyNode* checkForInitializer(CheckContext& context, const CSTForInitializer* initializer);
     BodyNode* checkForAction(const CheckContext& context, const CSTForAction* action);
     BodyNode* checkBodyOfLoop(
