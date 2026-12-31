@@ -46,10 +46,10 @@ func highest() -> Level
 @Compile let limit : Int = true ? 1 : 2;
 @Compile let nothing : () = (total += 1);
 
-// A generic declaration that states a constraint is reported whole, with the
+// A generic declaration that states a `where` clause is reported whole, with the
 // declarations that it holds.
 
-struct Bounded<T : Shape>
+struct Bounded<T> where T : Shape
 {
     var content : T;
 
@@ -68,6 +68,43 @@ struct Holder<T>
 
 extension<T> Holder<T> : Shape
 {
+}
+
+// An interface with generic parameters is reported whole. A conformance to it is
+// lowered as a witness table that has a placeholder for the interface, and a function
+// with a constraint that names it takes such a witness table.
+
+interface Source<T>
+{
+    func next() -> T;
+}
+
+struct Counter : Source<Int>
+{
+    func next() -> Int
+    {
+        return 1;
+    }
+}
+
+func draw<S : Source<Int>>(source : S) -> Int
+{
+    return source.next();
+}
+
+// A requirement that is no function without generic parameters is reported, and so is
+// the body of a function of an interface. The interface is lowered without either.
+
+interface Labeled
+{
+    func label() -> Int;
+
+    func relabel<U>(value : U) -> Int;
+
+    static func fallback() -> Int
+    {
+        return 0;
+    }
 }
 
 // A `return` in a constructor that stands after a `defer` statement of a scope around

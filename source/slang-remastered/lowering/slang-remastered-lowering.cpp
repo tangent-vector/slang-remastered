@@ -81,8 +81,12 @@ struct LoweredPlace
 
 /// A *generic environment* says which instruction of the IR stands for each generic
 /// parameter that the code at hand can name: the IR parameter of a generic, for code
-/// inside that generic, or the IR type of a generic argument, for the default value
-/// of a parameter where a call passes it.
+/// inside that generic, or the instruction of a generic argument, for the default
+/// value of a parameter where a call passes it. A generic parameter is a type
+/// parameter or the witness parameter of a constraint.
+///
+/// For the type of a requirement of an interface, the generic environment also gives
+/// the instruction that stands for the conforming type of the interface.
 ///
 using GenericEnvironment = Dictionary<const DeclBinding*, IRInst*>;
 
@@ -325,9 +329,10 @@ private:
     void lowerDeclaration(const DeclBinding* binding)
     {
         // The generics that we build have an IR parameter for each generic parameter
-        // that is a type, and none yet for a generic parameter of another kind or for
-        // a constraint. We report a generic declaration that has either whole, with
-        // the declarations that it holds. Nothing that we lower uses such a
+        // that is a type, and for each constraint that a type parameter states after
+        // its name. They have none yet for a generic parameter of another kind or for
+        // a `where` clause. We report a generic declaration that has either whole,
+        // with the declarations that it holds. Nothing that we lower uses such a
         // declaration from outside it, because the checker reports each term of a
         // signature or of a body that gives the declaration generic arguments.
         //
@@ -351,6 +356,17 @@ private:
         //
         case DeclContentClass::Enum:
             getInstOfTypeDeclaration(binding);
+            return;
+
+        // Lowering creates the instructions of the requirements of an interface when
+        // it creates the interface type.
+        //
+        case DeclContentClass::Interface:
+            getInstOfTypeDeclaration(binding);
+            return;
+
+        case DeclContentClass::Conformance:
+            getInstOfConformance(binding);
             return;
 
         case DeclContentClass::Func:
@@ -416,6 +432,10 @@ private:
         else if (contentClass == DeclContentClass::Enum)
         {
             type = createEnum(binding);
+        }
+        else if (contentClass == DeclContentClass::Interface)
+        {
+            return createInterface(binding);
         }
         else
         {
@@ -502,15 +522,31 @@ private:
         const DeclContent* content,
         GenericEnvironment& environment)
     {
-        // `lowerDeclaration` lowers a generic declaration only when each of its generic
-        // parameters is a type.
+        // `lowerDeclaration` lowers a generic declaration only when each generic
+        // parameter that it declares is a type. The parameter scope holds those
+        // parameters, and after them the witness parameter of each constraint. The
+        // IR parameter of a witness parameter takes a witness table of the interface
+        // that the constraint names, which the fact of `Signature` about the witness
+        // parameter states as a proposition. That proposition can name the type
+        // parameters before it, which `environment` holds by then.
         //
         builder.setInsertInto(generic);
         builder.setInsertInto(builder.emitBlock());
         for (const DeclBinding* parameter : content->parameterScope->bindings)
         {
-            SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericTypeParam);
-            IRInst* param = builder.emitParam(builder.getTypeType());
+            IRType* typeOfParam = nullptr;
+            if (parameter->content->contentClass == DeclContentClass::WitnessParam)
+            {
+                const Value* proposition = getFact(Analysis::Signature, parameter).value;
+                typeOfParam = lowerType(environment, proposition);
+            }
+            else
+            {
+                SLANG_ASSERT(
+                    parameter->content->contentClass == DeclContentClass::GenericTypeParam);
+                typeOfParam = builder.getTypeType();
+            }
+            IRInst* param = builder.emitParam(typeOfParam);
             addNameHint(param, parameter);
             environment.add(parameter, param);
         }
@@ -532,24 +568,26 @@ private:
     /// of their declaration, the value of the innermost generic, and each generic the
     /// value of the generic around it.
     ///
-    /// `funcType` is the function type of the declaration when it is a callable, and
-    /// null when it is a type.
+    /// `typeOfDeclaration` is the value of the HIR that states the type of
+    /// `innermostInst`: the function type of a callable, or the proposition of a
+    /// conformance. It is null when the declaration is a type.
     ///
     void endGenerics(
         const GenericsOfDeclaration& generics,
         IRInst* innermostInst,
-        const Value* funcType)
+        const Value* typeOfDeclaration)
     {
         IRInst* value = innermostInst;
         for (Index i = generics.irGenerics.getCount() - 1; i >= 0; i--)
         {
             IRGeneric* generic = generics.irGenerics[i];
-            if (funcType)
+            if (typeOfDeclaration)
             {
-                // The type of a generic around a function is a generic of its own,
-                // which gives the type of the function at each choice of arguments.
+                // The type of a generic around a function or a witness table is a
+                // generic of its own, which gives the type of the function or of the
+                // table at each choice of arguments.
                 //
-                generic->setFullType(createTypeOfGenericAroundFunc(generics, i, funcType));
+                generic->setFullType(createTypeOfGeneric(generics, i, typeOfDeclaration));
             }
             else
             {
@@ -568,22 +606,23 @@ private:
     }
 
     /// Create the type of the generic of `generics` with the index `indexOfGeneric`,
-    /// for a callable with the function type `funcType`.
+    /// for a declaration whose type `typeOfDeclaration` states: the function type of a
+    /// callable, or the proposition of a conformance.
     ///
     /// The type is a generic that takes the parameters of that generic, and that holds
     /// such a generic for each generic inside it. The value of the innermost one is the
-    /// IR type of `funcType` at those parameters.
+    /// IR type of `typeOfDeclaration` at those parameters.
     ///
-    IRType* createTypeOfGenericAroundFunc(
+    IRType* createTypeOfGeneric(
         const GenericsOfDeclaration& generics,
         Index indexOfGeneric,
-        const Value* funcType)
+        const Value* typeOfDeclaration)
     {
-        // The function type can name the generic parameters of every generic of
-        // `generics`. We create the type directly before the generic at
-        // `indexOfGeneric`, and so inside each generic around that one. For a generic
-        // parameter of a generic around that one, the type therefore uses the IR
-        // parameter that `generics` holds.
+        // The type can name the generic parameters of every generic of `generics`. We
+        // create the type directly before the generic at `indexOfGeneric`, and so
+        // inside each generic around that one. For a generic parameter of a generic
+        // around that one, the type therefore uses the IR parameter that `generics`
+        // holds.
         //
         GenericEnvironment environment;
         for (Index i = 0; i < indexOfGeneric; i++)
@@ -606,7 +645,7 @@ private:
             typeGenerics.add(typeGeneric);
         }
 
-        IRInst* value = lowerType(environment, funcType);
+        IRInst* value = lowerType(environment, typeOfDeclaration);
         for (Index i = typeGenerics.getCount() - 1; i >= 0; i--)
         {
             builder.setInsertInto(typeGenerics[i]->getFirstBlock());
@@ -650,12 +689,66 @@ private:
         for (Index i = specializedParts.getCount() - 1; i >= 0; i--)
         {
             List<IRInst*> arguments;
-            for (const Value* argument : getArgumentsOfSpecializedValue(specializedParts[i]))
-                arguments.add(lowerType(genericEnvironment, argument));
+            lowerGenericArguments(genericEnvironment, specializedParts[i], arguments);
             IRType* typeOfInst = i == 0 ? type : m_builder.getGenericKind();
             inst = m_builder.emitSpecializeInst(typeOfInst, inst, arguments);
         }
         return inst;
+    }
+
+    /// Add to `outArguments` the instruction of each generic argument of
+    /// `specializedValue`, a `SpecializedValue`, in the order of the arguments, in code
+    /// with the generic environment `genericEnvironment`.
+    ///
+    void lowerGenericArguments(
+        const GenericEnvironment& genericEnvironment,
+        const Value* specializedValue,
+        List<IRInst*>& outArguments)
+    {
+        // The argument of a type parameter is a type, and the argument of the witness
+        // parameter of a constraint is a witness.
+        //
+        const ConstArrayView<const DeclBinding*> parameters =
+            getBindingOfPath(specializedValue)->content->parameterScope->bindings;
+        const ConstArrayView<const Value*> arguments =
+            getArgumentsOfSpecializedValue(specializedValue);
+        SLANG_ASSERT(parameters.getCount() == arguments.getCount());
+        for (Index i = 0; i < parameters.getCount(); i++)
+        {
+            if (parameters[i]->content->contentClass == DeclContentClass::WitnessParam)
+                outArguments.add(lowerWitness(genericEnvironment, arguments[i]));
+            else
+                outArguments.add(lowerType(genericEnvironment, arguments[i]));
+        }
+    }
+
+    /// Get the instruction of the witness that the path `witness` refers to, in code
+    /// with the generic environment `genericEnvironment`: a witness table, or an IR
+    /// parameter that stands for one.
+    ///
+    IRInst* lowerWitness(const GenericEnvironment& genericEnvironment, const Value* witness)
+    {
+        // The witness parameter of a constraint is the instruction that the generic
+        // environment gives for it.
+        //
+        const DeclBinding* binding = getBindingOfPath(witness);
+        if (binding->content->contentClass == DeclContentClass::WitnessParam)
+            return genericEnvironment.getValue(binding);
+
+        // Any other witness is a conformance of a struct, at the generic arguments of
+        // the path. The proposition of the conformance states the type of its witness
+        // table in terms of the generic parameters that the struct can name, so we
+        // lower it with the argument of the path for each of those parameters.
+        //
+        SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
+        const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
+        IRType* typeOfWitnessTable =
+            lowerType(getGenericEnvironmentAtReference(genericEnvironment, witness), proposition);
+        return specializeForReference(
+            genericEnvironment,
+            witness,
+            getInstOfConformance(binding),
+            typeOfWitnessTable);
     }
 
     //
@@ -795,8 +888,8 @@ private:
 
     /// Get the generic environment that the generic arguments of the path `reference`
     /// give: the table from each generic parameter that the path gives an argument to
-    /// the IR type of that argument. `genericEnvironment` is the generic environment of the
-    /// code that holds the reference.
+    /// the instruction of that argument. `genericEnvironment` is the generic environment
+    /// of the code that holds the reference.
     ///
     GenericEnvironment getGenericEnvironmentAtReference(
         const GenericEnvironment& genericEnvironment,
@@ -809,10 +902,10 @@ private:
                 continue;
             const ConstArrayView<const DeclBinding*> parameters =
                 getBindingOfPath(part)->content->parameterScope->bindings;
-            const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(part);
-            SLANG_ASSERT(parameters.getCount() == arguments.getCount());
+            List<IRInst*> arguments;
+            lowerGenericArguments(genericEnvironment, part, arguments);
             for (Index i = 0; i < parameters.getCount(); i++)
-                result.add(parameters[i], lowerType(genericEnvironment, arguments[i]));
+                result.add(parameters[i], arguments[i]);
         }
         return result;
     }
@@ -900,6 +993,166 @@ private:
         }
         endGenerics(generics, structType, nullptr);
         return instOfStruct;
+    }
+
+    /// Create the interface type of the interface of `binding`, with an entry for each
+    /// requirement that we lower, and return the instruction that a use of the
+    /// interface refers to.
+    ///
+    IRInst* createInterface(const DeclBinding* binding)
+    {
+        // We build no IR generic around an interface type yet, so we report an
+        // interface that can name a generic parameter, and `void` stands for it.
+        //
+        if (canNameGenericParams(binding))
+        {
+            reportUnsupportedDeclaration(binding);
+            IRInst* standIn = m_builder.getVoidType();
+            m_instsOfDeclarations.add(binding, standIn);
+            return standIn;
+        }
+
+        // A requirement has a key, which names it wherever code reaches it through a
+        // witness, and an entry of the interface type, which gives the key the type
+        // of the requirement. We lower a requirement that is a function without
+        // generic parameters, and report each other requirement.
+        //
+        const DeclContent* content = getLeafContent(binding);
+        List<const DeclBinding*> functions;
+        for (const DeclBinding* requirement : getRequirementsOfInterface(content))
+        {
+            if (requirement->content->contentClass == DeclContentClass::Func)
+                functions.add(requirement);
+            else
+                reportUnsupportedDeclaration(requirement);
+        }
+
+        // We record the interface type before we lower the types of its requirements,
+        // because the type of a requirement can lead back to the interface: a generic
+        // type that it mentions can take the witness of a conformance to the
+        // interface.
+        //
+        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
+        Slang::IRInterfaceType* interfaceType =
+            m_builder.createInterfaceType(Slang::UInt(functions.getCount()), nullptr);
+        addNameHint(interfaceType, binding);
+        m_instsOfDeclarations.add(binding, interfaceType);
+
+        // The type of a requirement is stated in terms of the conforming type of the
+        // interface, which is the type `ThisType` of the interface type in the IR.
+        //
+        GenericEnvironment environment;
+        environment.add(
+            getConformingTypeParamOfInterface(content),
+            m_builder.getThisType(interfaceType));
+        for (Index i = 0; i < functions.getCount(); i++)
+        {
+            const DeclBinding* requirement = functions[i];
+            const Value* funcType = getFact(Analysis::Signature, requirement).value;
+            IRInst* key = getKeyOfRequirement(requirement);
+            interfaceType->setOperand(
+                Slang::UInt(i),
+                m_builder.createInterfaceRequirementEntry(key, lowerType(environment, funcType)));
+
+            // The IR marks the key of a requirement that is called on no instance.
+            //
+            if (getInstanceSourceOfCallable(requirement) == InstanceSource::None)
+                m_builder.addStaticRequirementDecoration(key);
+
+            // The body of a function of an interface is what a conforming type gets
+            // for the requirement when it has no member for it, and we do not lower
+            // that yet.
+            //
+            if (getFact(Analysis::Body, requirement).node)
+            {
+                reportNotSupported(
+                    "the body of a function of an interface",
+                    getRangeToReport(requirement));
+            }
+        }
+        return interfaceType;
+    }
+
+    /// Get the key of the requirement of `binding`, a function of an interface: the
+    /// instruction that names the requirement in the interface type, in each witness
+    /// table of the interface, and wherever code reaches the requirement through a
+    /// witness.
+    ///
+    IRInst* getKeyOfRequirement(const DeclBinding* binding)
+    {
+        // The key stands in the module, like the key of a field. We create it for the
+        // first use of the requirement, which can come before the interface type, and
+        // which is the only use of a requirement of an interface that we report
+        // whole.
+        //
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
+        Slang::IRStructKey* key = m_builder.createStructKey();
+        addNameHint(key, binding);
+        m_instsOfDeclarations.add(binding, key);
+        return key;
+    }
+
+    /// Get the instruction that a use of the conformance of `binding` as a witness
+    /// refers to: its witness table, or the outermost of the IR generics that hold the
+    /// table.
+    ///
+    IRInst* getInstOfConformance(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+
+        // The proposition of the conformance names the interface and the conforming
+        // type, in terms of the generic parameters that the struct can name. A
+        // conformance of a generic struct is a witness table at each choice of generic
+        // arguments, so it lies in the same IR generics as a member of the struct.
+        //
+        const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
+        GenericsOfDeclaration generics;
+        beginGenerics(binding, generics);
+        const IRBuilderSourceLocRAII sourceLocScope(
+            &generics.builder,
+            getSourceLocOfDeclaration(binding));
+        const GenericEnvironment& environment = generics.environment;
+        Slang::IRWitnessTable* witnessTable = generics.builder.createWitnessTable(
+            lowerType(environment, getInterfaceOfConformanceProposition(proposition)),
+            lowerType(environment, getConformingTypeOfConformanceProposition(proposition)));
+
+        // We record the table before we lower the members that satisfy the
+        // requirements, because the type of a member can name the conformance: as the
+        // witness of a constraint of a generic type that it mentions.
+        //
+        IRInst* instOfConformance = getOutermostInst(generics, witnessTable);
+        m_instsOfDeclarations.add(binding, instOfConformance);
+
+        // The table has an entry for each requirement of the interface: the key of
+        // the requirement, and the function of the member that satisfies it, which
+        // the fact of `Satisfaction` names from inside the struct.
+        //
+        List<AnalysisKey> keysOfSatisfaction;
+        appendKeysOfFacts(
+            m_compileScope.analyses,
+            Analysis::Satisfaction,
+            binding,
+            keysOfSatisfaction);
+        for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
+        {
+            const Value* referenceToMember = getFact(keyOfSatisfaction).value;
+            const DeclBinding* member = getBindingOfPath(referenceToMember);
+            const Value* typeOfMember = getFact(Analysis::Signature, member).value;
+            IRInst* func = specializeForReference(
+                environment,
+                referenceToMember,
+                getInstOfCallable(member),
+                lowerType(environment, typeOfMember));
+            generics.builder.createWitnessTableEntry(
+                witnessTable,
+                getKeyOfRequirement(keyOfSatisfaction.requirement),
+                func);
+        }
+        endGenerics(generics, witnessTable, proposition);
+        return instOfConformance;
     }
 
     /// Get the instruction that a use of the callable of `binding` refers to: its IR
@@ -1102,8 +1355,9 @@ private:
     // ## Types
     //
 
-    /// Get the IR type of the type `type`, in code with the generic environment
-    /// `genericEnvironment`.
+    /// Get the IR type of `type`, in code with the generic environment
+    /// `genericEnvironment`. `type` is a type, or the proposition that a witness
+    /// proves.
     ///
     IRType* lowerType(const GenericEnvironment& genericEnvironment, const Value* type)
     {
@@ -1156,27 +1410,37 @@ private:
         case ValueClass::SpecializedValue:
             return lowerTypeOfPath(genericEnvironment, type);
 
+        // A conformance proposition is what a witness has in the place of a type. A
+        // witness is a witness table of the interface of the proposition in the IR,
+        // whatever the conforming type is.
+        //
+        case ValueClass::ConformanceProposition:
+            return m_builder.getWitnessTableType(
+                lowerType(genericEnvironment, getInterfaceOfConformanceProposition(type)));
+
         default:
             break;
         }
         SLANG_UNREACHABLE("a value that is no type of a module without errors");
     }
 
-    /// Get the IR type of the type that the path `path` refers to, in code with the
-    /// generic environment `genericEnvironment`.
+    /// Get the IR type of the type or of the interface that the path `path` refers to,
+    /// in code with the generic environment `genericEnvironment`.
     ///
     IRType* lowerTypeOfPath(const GenericEnvironment& genericEnvironment, const Value* path)
     {
         // A generic type parameter is the instruction that the generic environment
-        // gives for it.
+        // gives for it, and so is the conforming type of an interface.
         //
         const DeclBinding* binding = getBindingOfPath(path);
-        if (getContentOfPath(path)->contentClass == DeclContentClass::GenericTypeParam)
+        const DeclContentClass contentClass = getContentOfPath(path)->contentClass;
+        if (contentClass == DeclContentClass::GenericTypeParam ||
+            contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
 
         // Any other type is what a declaration declares, at the generic arguments of
-        // the path. `getInstOfTypeDeclaration` gives the stand-in for a type that we
-        // cannot lower.
+        // the path. `getInstOfTypeDeclaration` gives the stand-in for a declaration
+        // that we cannot lower.
         //
         IRInst* outermostInst = getInstOfTypeDeclaration(binding);
         return static_cast<IRType*>(specializeForReference(
@@ -2212,17 +2476,7 @@ private:
             return builder.getPoison(resultType);
         }
 
-        // The callee is the IR function of the callable, at the generic arguments of
-        // the reference to it. The type of the callee node is the function type at
-        // those arguments.
-        //
-        IRInst* outermostInst = getInstOfCallable(callee);
-        IRType* funcType = lowerType(code.genericEnvironment, calleeNode->type);
-        IRInst* func = specializeForReference(
-            code.genericEnvironment,
-            calleeReference,
-            outermostInst,
-            funcType);
+        IRInst* func = lowerCallee(code, calleeNode);
         const Value* errorType = getErrorTypeOfFuncType(calleeNode->type);
         if (!errorType)
             return builder.emitCallInst(resultType, func, arguments);
@@ -2250,6 +2504,42 @@ private:
 
         startBlock(code, successBlock);
         return builder.emitParam(resultType);
+    }
+
+    /// Get the instruction of the function that a call with the callee node
+    /// `calleeNode` calls. The callee must be no function of the core module.
+    ///
+    IRInst* lowerCallee(CodeContext& code, const BodyNode* calleeNode)
+    {
+        // The type of the callee node is the function type of the callee at the
+        // generic arguments of the reference to it.
+        //
+        const Value* calleeReference = calleeNode->value;
+        const DeclBinding* callee = getBindingOfPath(calleeReference);
+        IRType* funcType = lowerType(code.genericEnvironment, calleeNode->type);
+
+        // A requirement of an interface that the call reaches through a witness is
+        // what the witness table of that witness holds for the key of the
+        // requirement.
+        //
+        if (calleeReference->valueClass == ValueClass::DynamicMemberRef)
+        {
+            return code.builder.emitLookupInterfaceMethodInst(
+                funcType,
+                lowerWitness(code.genericEnvironment, getBaseOfPath(calleeReference)),
+                getKeyOfRequirement(callee));
+        }
+
+        // Any other callee is the IR function of a callable, at the generic arguments
+        // of the reference. A requirement of an interface has no IR function, and the
+        // checker reports each term that names one without a witness.
+        //
+        SLANG_ASSERT(!isRequirementOfInterface(callee));
+        return specializeForReference(
+            code.genericEnvironment,
+            calleeReference,
+            getInstOfCallable(callee),
+            funcType);
     }
 
     /// Lower the argument `node` of a call of the callable that `calleeReference`
@@ -2382,6 +2672,14 @@ private:
         AnalysisKey key;
         key.analysis = analysis;
         key.binding = binding;
+        return getFact(key);
+    }
+
+    /// Get the fact with the key `key`, which the check of the module has left in the
+    /// analysis tables.
+    ///
+    const AnalysisResult& getFact(const AnalysisKey& key) const
+    {
         const AnalysisResult* result = m_compileScope.analyses.findResult(key);
         SLANG_ASSERT(result);
         return *result;
@@ -2481,8 +2779,9 @@ private:
     DiagnosticSink* m_sink;
 
     /// The builder that adds what belongs to the module, and not to the generics of
-    /// one declaration: the key and the entry of a field, a global variable, a
-    /// constant, and each type and each `specialize` instruction.
+    /// one declaration: the key and the entry of a field, an interface type with the
+    /// keys and the entries of its requirements, a global variable, a constant, and
+    /// each type and each `specialize` instruction.
     ///
     /// A type or a `specialize` instruction can have an IR parameter of a generic among
     /// its operands, and then has to stand in the block of that generic. It does,
@@ -2499,11 +2798,17 @@ private:
     const GenericEnvironment m_emptyGenericEnvironment;
 
     /// The instruction that a use of a declaration refers to, for each declaration that
-    /// has one so far: the type of a struct or of an enum, the key of a field, the
-    /// function of a callable, the global variable or the constant of a variable. For a
-    /// type or a callable that is generic, or that lies in a generic declaration, the
-    /// instruction is the outermost of the IR generics that hold the type or the
-    /// function.
+    /// has one so far:
+    ///
+    /// - The type of a struct, of an enum or of an interface
+    /// - The key of a field, or of a requirement of an interface
+    /// - The function of a callable that is no requirement of an interface
+    /// - The witness table of a conformance
+    /// - The global variable or the constant of a variable
+    ///
+    /// For a type, a callable or a conformance that is generic, or that lies in a
+    /// generic declaration, the instruction is the outermost of the IR generics that
+    /// hold the type, the function or the witness table.
     ///
     Dictionary<const DeclBinding*, IRInst*> m_instsOfDeclarations;
 

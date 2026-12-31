@@ -258,6 +258,20 @@ ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent*
     return interfaceContent->memberScope->bindings;
 }
 
+bool isRequirementOfInterface(const DeclBinding* binding)
+{
+    // The binding of a module lies in no scope. An interface also owns the scope of
+    // its conforming type, which is no requirement.
+    //
+    const Scope* scope = binding->scope;
+    if (!scope)
+        return false;
+    const DeclContent* owner = scope->owner;
+    if (owner->contentClass != DeclContentClass::Interface)
+        return false;
+    return scope == owner->memberScope;
+}
+
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;

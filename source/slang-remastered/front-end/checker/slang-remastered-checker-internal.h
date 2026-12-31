@@ -457,8 +457,9 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 enum class ObstacleToGenericArguments : uint8_t
 {
     /// Nothing does: each generic parameter of the declaration is a type parameter,
-    /// and the declaration states no constraint, so the checker takes any type as the
-    /// argument of each parameter.
+    /// and the declaration states no `where` clause. The checker takes a type as the
+    /// argument of each parameter, when each constraint that a parameter states after
+    /// its name holds for those types.
     ///
     None,
 
@@ -467,10 +468,9 @@ enum class ObstacleToGenericArguments : uint8_t
     ///
     HasParameterThatIsNoType,
 
-    /// The declaration states a constraint on its generic parameters, which the
-    /// checker cannot test yet.
+    /// The declaration states a `where` clause, which the checker does not read yet.
     ///
-    HasConstraint,
+    HasWhereClause,
 };
 
 /// Get what keeps the checker from taking generic arguments for the declaration of
@@ -507,18 +507,24 @@ enum class OutcomeOfInference : uint8_t
     /// - No argument gives a generic parameter a type.
     /// - An argument is no value of the program: it is an overload set or a static
     ///   value.
+    /// - A constraint of the function does not hold for the types that the arguments
+    ///   give its generic parameters.
     ///
     NotApplicable,
 
-    /// An argument of the call, or the type of a parameter of the function, has an
-    /// error that a diagnostic has reported, and the rest of the call leaves a generic
-    /// parameter without a type.
+    /// A diagnostic has reported an error that keeps the checker from judging the
+    /// function, in one of the following ways:
+    ///
+    /// - An argument of the call, or the type of a parameter of the function, has the
+    ///   error, and the rest of the call leaves a generic parameter without a type.
+    /// - The error keeps the checker from telling whether a constraint of the function
+    ///   holds for the types that the arguments give its generic parameters.
     ///
     BlockedByError,
 
     /// The checker would not take stated generic arguments for the function, so it
     /// infers none: the function has a generic parameter that is no type parameter,
-    /// or states a constraint.
+    /// or states a `where` clause.
     ///
     FunctionBeyondInference,
 
@@ -526,6 +532,42 @@ enum class OutcomeOfInference : uint8_t
     /// parameter states a default value, which the checker does not pass yet.
     ///
     NeedsDefaultValue,
+};
+
+/// A constraint of a generic declaration that does not hold for the types that a term
+/// or a call gives the generic parameters of the declaration.
+///
+struct UnmetConstraint
+{
+    /// The binding of the witness parameter that stands for the constraint.
+    ///
+    const DeclBinding* witnessParam = nullptr;
+
+    /// The proposition of the constraint at those types, for which the checker finds
+    /// no witness.
+    ///
+    const Value* proposition = nullptr;
+};
+
+/// What the checker finds when it looks for the witnesses that a generic declaration
+/// takes at given types for its generic parameters.
+///
+enum class OutcomeOfSpecialization : uint8_t
+{
+    /// Each constraint of the declaration holds for the types, and the checker has a
+    /// witness for each.
+    ///
+    Specialized,
+
+    /// A constraint of the declaration does not hold for the types.
+    ///
+    LacksWitness,
+
+    /// A diagnostic has reported an error that keeps the checker from telling whether
+    /// a constraint holds: in the constraint itself, or in a conformance of a type
+    /// that the constraint is about.
+    ///
+    BlockedByError,
 };
 
 /// A candidate of a call that is applicable to the arguments of the call, with its
@@ -757,6 +799,59 @@ public:
     /// diagnostic has reported.
     ///
     const Scope* getScopeOfRequirementsOfWitness(const CheckContext& context, const Value* witness);
+
+    /// Get the proposition that the witness `witness` proves, at the generic arguments
+    /// of `witness`. `witness` must be a path to a witness parameter or to a
+    /// conformance.
+    ///
+    /// Returns the error value when the constraint of the witness parameter, or the
+    /// base of the conformance, has an error that a diagnostic has reported.
+    ///
+    const Value* getPropositionOfWitness(const CheckContext& context, const Value* witness);
+
+    /// Find a witness of `proposition`, a conformance proposition whose operands have
+    /// no error.
+    ///
+    /// A struct has a witness for each interface that a base of its bases clause
+    /// names: the reference to the conformance of that base. A generic type parameter
+    /// has one for the interface of the constraint that it states: the reference to
+    /// the witness parameter of that constraint. No other type has a witness.
+    ///
+    /// Returns null when the conforming type of the proposition has no witness of it.
+    /// Returns the error value when the conforming type is a struct without such a
+    /// witness, and a base of that struct has an error that a diagnostic has reported,
+    /// so that the base could be what makes the proposition hold.
+    ///
+    const Value* findWitness(const CheckContext& context, const Value* proposition);
+
+    /// Get the reference to what the generic declaration of the path `generic` wraps,
+    /// at the types `typeArguments`: one type without an error for each generic
+    /// parameter that the generic parameters clause of the declaration declares, in
+    /// the order of the clause. Each generic parameter of the declaration must be a
+    /// type parameter.
+    ///
+    /// The reference states the witness of each constraint of the declaration as a
+    /// generic argument after those types. When the result is `Specialized`, the
+    /// function sets `outSpecialized` to the reference. When the result is
+    /// `LacksWitness`, the function sets `outUnmetConstraint` to the first constraint
+    /// without a witness. It leaves both as they are otherwise.
+    ///
+    /// The function reports nothing.
+    ///
+    OutcomeOfSpecialization specializeGenericAtTypes(
+        const CheckContext& context,
+        const Value* generic,
+        ConstArrayView<const Value*> typeArguments,
+        const Value*& outSpecialized,
+        UnmetConstraint& outUnmetConstraint);
+
+    /// Report, at `range`, that `unmetConstraint` does not hold: that a type argument
+    /// does not conform to the interface that its generic parameter requires.
+    ///
+    void reportUnmetConstraint(
+        const CheckContext& context,
+        const UnmetConstraint& unmetConstraint,
+        SourceRange range);
 
     //
     // Terms, in `slang-remastered-term-checking.cpp`
@@ -1377,6 +1472,10 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value);
 /// null when `value` refers to nothing that has such a scope.
 ///
 const Scope* getMemberScopeOfContainer(const Value* value);
+
+/// Is `value` a reference to an interface?
+///
+bool isReferenceToInterface(const Value* value);
 
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a

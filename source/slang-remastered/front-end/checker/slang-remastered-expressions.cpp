@@ -373,6 +373,18 @@ bool isEveryBindingNonGenericFunction(ConstArrayView<const DeclBinding*> binding
     return true;
 }
 
+/// Does `result` hold a declaration that is a requirement of an interface?
+///
+bool doesLookupResultHoldRequirement(const LookupResult& result)
+{
+    for (const LookupItem& item : result.items)
+    {
+        if (isRequirementOfInterface(item.binding))
+            return true;
+    }
+    return false;
+}
+
 /// Is each function of `functions` called on an instance?
 ///
 bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> functions)
@@ -650,6 +662,20 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     // `buildCall` tests the type of the instance once the call has chosen its callee.
     //
     const LookupResult result = lookUpName(context.scope, name);
+
+    // A name inside an interface can find a requirement of the interface. What a
+    // requirement is depends on the type that conforms to the interface, and code of
+    // the interface has no witness for that type yet.
+    //
+    if (doesLookupResultHoldRequirement(result))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a use of a member of an interface by its name inside the interface",
+            range);
+        return makeErrorTerm(term);
+    }
+
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
@@ -797,13 +823,47 @@ PreparedTerm Checker::specializeOverloadSet(
     if (!checkGenericArgumentsAsTypes(context, clause, arguments))
         return makeErrorTerm(term);
 
+    // A function whose constraint does not hold for the arguments is no candidate of
+    // the term. An error that keeps us from telling whether a constraint holds has
+    // been reported, and the function that it concerns could be the one that the
+    // language chooses, so we refuse the term without another report.
+    //
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
+    UnmetConstraint firstUnmetConstraint;
     for (const Value* candidate : candidatesThatFit)
     {
-        specialized.candidates.add(m_values.getSpecializedValue(
+        const Value* candidateAtArguments = nullptr;
+        UnmetConstraint unmetConstraint;
+        const OutcomeOfSpecialization outcome = specializeGenericAtTypes(
+            context,
             candidate,
-            makeConstArrayView(arguments.getBuffer(), arguments.getCount())));
+            makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
+            candidateAtArguments,
+            unmetConstraint);
+        switch (outcome)
+        {
+        case OutcomeOfSpecialization::Specialized:
+            specialized.candidates.add(candidateAtArguments);
+            break;
+
+        case OutcomeOfSpecialization::LacksWitness:
+            if (!firstUnmetConstraint.witnessParam)
+                firstUnmetConstraint = unmetConstraint;
+            break;
+
+        case OutcomeOfSpecialization::BlockedByError:
+            return makeErrorTerm(term);
+        }
+    }
+
+    // With no candidate left, we report the constraint of the first function that
+    // the arguments do not meet, which stands for those of the other functions.
+    //
+    if (specialized.candidates.getCount() == 0)
+    {
+        reportUnmetConstraint(context, firstUnmetConstraint, range);
+        return makeErrorTerm(term);
     }
     return specialized;
 }
@@ -1236,6 +1296,19 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (members.getCount() > 1 && !isEveryBindingOverloadable(members))
     {
         diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
+        return makeErrorTerm(term);
+    }
+
+    // A member of an interface is a requirement, and what a requirement is depends
+    // on the type that conforms to the interface, which a term that names the
+    // interface does not state.
+    //
+    if (isReferenceToInterface(typeOrModule))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a member of an interface without a type that conforms to the interface",
+            range);
         return makeErrorTerm(term);
     }
 
@@ -2047,7 +2120,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
             judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
             judgment.unsupportedConstruct =
                 "the inference of generic arguments for a function with a generic value "
-                "parameter, a pack parameter or a constraint";
+                "parameter, a pack parameter or a `where` clause";
             return judgment;
 
         case OutcomeOfInference::NeedsDefaultValue:

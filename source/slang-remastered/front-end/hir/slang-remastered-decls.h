@@ -348,6 +348,11 @@ const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam);
 ///
 ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent* interfaceContent);
 
+/// Is the declaration of `binding` a requirement of an interface: a member of an
+/// interface?
+///
+bool isRequirementOfInterface(const DeclBinding* binding);
+
 /// Can the declaration of `binding` share its name with other declarations of its
 /// scope, as the class of its leaf content says?
 ///

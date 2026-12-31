@@ -46,6 +46,10 @@
 // function states the argument of such a parameter, as `Box<Int>.make` states `Int`,
 // and the match reads the parameter as that argument.
 //
+// A function with a constraint also takes a witness for the constraint. We find the
+// witnesses once each generic parameter has a type, and a function whose constraint
+// does not hold for those types is not applicable.
+//
 
 namespace SlangRemastered
 {
@@ -88,6 +92,18 @@ Index findIndexOfGenericParameter(const Inference& inference, const Value* decla
     return inference.genericParameters.indexOf(getBindingOfPath(declaredType));
 }
 
+/// Is `declaredType` a witness parameter of the function of `inference` alone?
+///
+bool isWitnessParameterOfFunction(const Inference& inference, const Value* declaredType)
+{
+    if (declaredType->valueClass != ValueClass::DirectDeclRef)
+        return false;
+    const DeclBinding* binding = getBindingOfPath(declaredType);
+    if (binding->content->contentClass != DeclContentClass::WitnessParam)
+        return false;
+    return binding->scope == getContentOfPath(inference.referenceToFunction)->parameterScope;
+}
+
 /// Match `type` with `declaredType`. The two are the type of an argument and the
 /// declared type of its parameter in the function of `inference`, or a part of that
 /// type and the part of that declared type that stands in the same place. Neither may
@@ -111,6 +127,17 @@ bool matchTypeWithDeclaredType(Inference& inference, const Value* type, const Va
             inferredType = type;
         return inferredType == type;
     }
+
+    // A witness parameter of the function stands in a declared type where a type
+    // takes a witness, as `Box<T>` does for a struct `Box` that states a constraint.
+    // What stands in its place in `type` is the witness that the type of the argument
+    // states. We let the two agree, because the match gives the function no witness:
+    // `inferGenericArguments` finds the witnesses for the types that the match gives,
+    // and the caller then tests each argument against the type of its parameter at
+    // those witnesses.
+    //
+    if (isWitnessParameterOfFunction(inference, declaredType))
+        return true;
 
     // Any other declared type without operands mentions no generic parameter of the
     // function. It can be a generic parameter of a declaration around the function,
@@ -184,8 +211,8 @@ OutcomeOfInference Checker::inferGenericArguments(
     const List<PreparedTerm>& arguments,
     const Value*& outSpecialized)
 {
-    // We infer types only, and we cannot test a constraint yet, so we infer nothing
-    // for a function for which the checker would not take stated generic arguments.
+    // We infer types only, so we infer nothing for a function for which the checker
+    // would not take stated generic arguments.
     //
     const DeclBinding* function = getBindingOfPath(candidate);
     SLANG_ASSERT(function->content->contentClass == DeclContentClass::Generic);
@@ -201,7 +228,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     const Index argumentCount = arguments.getCount();
     SLANG_ASSERT(params.getCount() >= argumentCount);
 
-    Inference inference{m_values, candidate, function->content->parameterScope->bindings};
+    Inference inference{m_values, candidate, getDeclaredParamsOfGeneric(function->content)};
     const Index genericParameterCount = inference.genericParameters.getCount();
     for (Index i = 0; i < genericParameterCount; i++)
         inference.inferredTypes.add(nullptr);
@@ -281,12 +308,28 @@ OutcomeOfInference Checker::inferGenericArguments(
     if (outcome != OutcomeOfInference::Inferred)
         return outcome;
 
-    outSpecialized = m_values.getSpecializedValue(
+    // The function at the inferred types also takes a witness for each of its
+    // constraints, and it is applicable only when each constraint holds.
+    //
+    UnmetConstraint unmetConstraint;
+    const OutcomeOfSpecialization outcomeOfSpecialization = specializeGenericAtTypes(
+        context,
         candidate,
-        makeConstArrayView(
-            inference.inferredTypes.getBuffer(),
-            inference.inferredTypes.getCount()));
-    return OutcomeOfInference::Inferred;
+        makeConstArrayView(inference.inferredTypes.getBuffer(), inference.inferredTypes.getCount()),
+        outSpecialized,
+        unmetConstraint);
+    switch (outcomeOfSpecialization)
+    {
+    case OutcomeOfSpecialization::Specialized:
+        return OutcomeOfInference::Inferred;
+
+    case OutcomeOfSpecialization::LacksWitness:
+        return OutcomeOfInference::NotApplicable;
+
+    case OutcomeOfSpecialization::BlockedByError:
+        return OutcomeOfInference::BlockedByError;
+    }
+    SLANG_UNREACHABLE("a specialization has no outcome");
 }
 
 /// Get the first default type, among those of the arguments at `indicesOfArguments`,

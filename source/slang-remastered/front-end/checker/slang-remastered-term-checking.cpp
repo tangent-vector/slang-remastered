@@ -165,21 +165,18 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 
 ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic)
 {
-    // We take arguments only for type parameters. We cannot test a constraint yet,
-    // and a constraint is either a type that a type parameter states after its name
-    // or a `where` clause.
+    // We take arguments only for type parameters. A declaration states a constraint
+    // either as a type that a type parameter states after its name, which we read, or
+    // in a `where` clause, which we do not read yet.
     //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
     for (const DeclBinding* parameter : getDeclaredParamsOfGeneric(generic->content))
     {
-        auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
-        if (!typeParameter)
+        if (!as<CSTGenericTypeParameter>(parameter->syntaxNode))
             return ObstacleToGenericArguments::HasParameterThatIsNoType;
-        if (typeParameter->typeAscription)
-            return ObstacleToGenericArguments::HasConstraint;
     }
     if (doesDeclarationStateWhereClause(generic->syntaxNode))
-        return ObstacleToGenericArguments::HasConstraint;
+        return ObstacleToGenericArguments::HasWhereClause;
     return ObstacleToGenericArguments::None;
 }
 
@@ -496,6 +493,19 @@ const Value* Checker::evaluateMemberWithoutGenericArguments(
         return m_values.getErrorValue();
     }
 
+    // A member of an interface is a requirement, and what a requirement is depends
+    // on the type that conforms to the interface, which a term that names the
+    // interface does not state.
+    //
+    if (isReferenceToInterface(base))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a member of an interface without a type that conforms to the interface",
+            range);
+        return m_values.getErrorValue();
+    }
+
     return getReferenceToMember(context, base, members[0]);
 }
 
@@ -533,11 +543,31 @@ const Value* Checker::specializeStaticValue(
     List<const Value*> arguments;
     if (!checkGenericArgumentsAsTypes(context, clause, arguments))
         return m_values.getErrorValue();
-    return normalizeReference(
+
+    // The reference also states a witness for each constraint of the declaration,
+    // which the source text does not write.
+    //
+    const Value* specialized = nullptr;
+    UnmetConstraint unmetConstraint;
+    const OutcomeOfSpecialization outcome = specializeGenericAtTypes(
         context,
-        m_values.getSpecializedValue(
-            value,
-            makeConstArrayView(arguments.getBuffer(), arguments.getCount())));
+        value,
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount()),
+        specialized,
+        unmetConstraint);
+    switch (outcome)
+    {
+    case OutcomeOfSpecialization::Specialized:
+        return normalizeReference(context, specialized);
+
+    case OutcomeOfSpecialization::LacksWitness:
+        reportUnmetConstraint(context, unmetConstraint, range);
+        return m_values.getErrorValue();
+
+    case OutcomeOfSpecialization::BlockedByError:
+        return m_values.getErrorValue();
+    }
+    SLANG_UNREACHABLE("a specialization has no outcome");
 }
 
 bool Checker::checkGenericArgumentsAsTypes(
@@ -586,10 +616,10 @@ bool Checker::checkFitOfGenericArguments(
             range);
         return false;
 
-    case ObstacleToGenericArguments::HasConstraint:
+    case ObstacleToGenericArguments::HasWhereClause:
         diagnoseNotSupportedYet(
             context,
-            "generic arguments for a declaration that states a constraint",
+            "generic arguments for a declaration that states a `where` clause",
             range);
         return false;
 

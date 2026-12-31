@@ -30,21 +30,26 @@
 // conversion yet, so a member satisfies a function requirement only when it has
 // exactly the function type that the requirement has for the struct.
 //
+// The file also holds what the checker does with witnesses. The constraint that a
+// generic type parameter states after its name is a witness parameter, whose
+// proposition `getPropositionOfWitnessParam` computes. A reference to a generic
+// declaration with such a constraint states a witness for it, which
+// `specializeGenericAtTypes` finds with `findWitness`: a conformance of a struct, or
+// the witness parameter of a generic type parameter.
+//
 
 namespace SlangRemastered
 {
 
-namespace
-{
-
-/// Is `value` a reference to an interface?
-///
 bool isReferenceToInterface(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
     return getContentOfPath(value)->contentClass == DeclContentClass::Interface;
 }
+
+namespace
+{
 
 /// Can the checker judge what satisfies the requirement of `requirement`? It judges a
 /// function without generic parameters, and no other kind of requirement yet.
@@ -188,13 +193,153 @@ const Scope* Checker::getScopeOfRequirementsOfWitness(
     const CheckContext& context,
     const Value* witness)
 {
-    // The proposition that a witness proves is what the witness has in the place of
-    // a type.
-    //
-    const Value* proposition = getTypeOfReference(context, witness);
+    const Value* proposition = getPropositionOfWitness(context, witness);
     if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
         return nullptr;
     return getContentOfPath(getInterfaceOfConformanceProposition(proposition))->memberScope;
+}
+
+const Value* Checker::getPropositionOfWitness(const CheckContext& context, const Value* witness)
+{
+    // The proposition that a witness proves is what the witness has in the place of
+    // a type. The fact of `Signature` about a witness parameter states it, and so
+    // does the fact of `ConformanceTarget` about a conformance, each in terms of the
+    // generic parameters that its declaration can name.
+    //
+    const DeclBinding* binding = getBindingOfPath(witness);
+    if (binding->content->contentClass == DeclContentClass::WitnessParam)
+        return getTypeOfReference(context, witness);
+
+    SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
+    const Value* proposition = requireFact(context.run, Analysis::ConformanceTarget, binding).value;
+    return m_values.substituteArgumentsOfPath(proposition, witness);
+}
+
+const Value* Checker::findWitness(const CheckContext& context, const Value* proposition)
+{
+    SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
+    const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
+
+    // A generic type parameter conforms to the interface of the constraint that it
+    // states, and to no other interface. A constraint with an error could name the
+    // interface of the proposition, and a diagnostic has reported it.
+    //
+    if (const Value* witness = findWitnessOfConstrainedType(context, conformingType))
+    {
+        const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
+        if (propositionOfWitness == proposition)
+            return witness;
+        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+            return m_values.getErrorValue();
+        return nullptr;
+    }
+
+    // A struct conforms to the interface of each of its conformances. Two
+    // propositions are the same value when they state the same thing, because the
+    // table of values holds one value for each structure.
+    //
+    if (!isValueOfClass(conformingType, ValueClass::Path))
+        return nullptr;
+    const DeclContent* contentOfType = getContentOfPath(conformingType);
+    if (contentOfType->contentClass != DeclContentClass::Struct)
+        return nullptr;
+    bool hasConformanceWithError = false;
+    for (const DeclBinding* member : contentOfType->memberScope->bindings)
+    {
+        if (member->content->contentClass != DeclContentClass::Conformance)
+            continue;
+        const Value* witness = m_values.getStaticMemberRef(conformingType, member);
+        const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
+        if (propositionOfWitness == proposition)
+            return witness;
+        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+            hasConformanceWithError = true;
+    }
+
+    // A base with an error could name the interface of the proposition, and a
+    // diagnostic has reported it.
+    //
+    if (hasConformanceWithError)
+        return m_values.getErrorValue();
+    return nullptr;
+}
+
+OutcomeOfSpecialization Checker::specializeGenericAtTypes(
+    const CheckContext& context,
+    const Value* generic,
+    ConstArrayView<const Value*> typeArguments,
+    const Value*& outSpecialized,
+    UnmetConstraint& outUnmetConstraint)
+{
+    // The parameter scope of a generic declaration holds the generic parameters that
+    // its clause declares, and after them a witness parameter for each constraint.
+    // A reference to what the declaration wraps states an argument for each.
+    //
+    const DeclContent* genericContent = getContentOfPath(generic);
+    SLANG_ASSERT(genericContent->contentClass == DeclContentClass::Generic);
+    const ConstArrayView<const DeclBinding*> parameters = genericContent->parameterScope->bindings;
+    const Index declaredParameterCount = getDeclaredParamsOfGeneric(genericContent).getCount();
+    SLANG_ASSERT(typeArguments.getCount() == declaredParameterCount);
+
+    // A constraint is stated in terms of the generic parameters that the declaration
+    // can name, and its witness proves the constraint at the arguments of the
+    // reference. The reference with each witness parameter as its own argument gives
+    // every other parameter its argument, so the constraint at the arguments of that
+    // reference is the proposition that needs a witness.
+    //
+    List<const Value*> arguments;
+    for (const Value* typeArgument : typeArguments)
+        arguments.add(typeArgument);
+    for (Index i = declaredParameterCount; i < parameters.getCount(); i++)
+        arguments.add(m_values.getDirectDeclRef(parameters[i]));
+    const Value* referenceWithoutWitnesses = m_values.getSpecializedValue(
+        generic,
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+
+    for (Index i = declaredParameterCount; i < parameters.getCount(); i++)
+    {
+        const Value* constraint =
+            requireFact(context.run, Analysis::Signature, parameters[i]).value;
+        if (isValueOfClass(constraint, ValueClass::ErrorValue))
+            return OutcomeOfSpecialization::BlockedByError;
+
+        const Value* proposition =
+            m_values.substituteArgumentsOfPath(constraint, referenceWithoutWitnesses);
+        const Value* witness = findWitness(context, proposition);
+        if (!witness)
+        {
+            outUnmetConstraint.witnessParam = parameters[i];
+            outUnmetConstraint.proposition = proposition;
+            return OutcomeOfSpecialization::LacksWitness;
+        }
+        if (isValueOfClass(witness, ValueClass::ErrorValue))
+            return OutcomeOfSpecialization::BlockedByError;
+        arguments[i] = witness;
+    }
+
+    outSpecialized = m_values.getSpecializedValue(
+        generic,
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+    return OutcomeOfSpecialization::Specialized;
+}
+
+void Checker::reportUnmetConstraint(
+    const CheckContext& context,
+    const UnmetConstraint& unmetConstraint,
+    SourceRange range)
+{
+    const Value* proposition = unmetConstraint.proposition;
+    StringBuilder textOfType;
+    appendValue(textOfType, getConformingTypeOfConformanceProposition(proposition));
+    StringBuilder textOfInterface;
+    appendValue(textOfInterface, getInterfaceOfConformanceProposition(proposition));
+    diagnose(
+        context,
+        Diagnostics::TypeArgumentForGenericParameterDoesNotConformToInterface{
+            .typeArg = textOfType.produceString(),
+            .param = getTypeParamOfWitnessParam(unmetConstraint.witnessParam)->name,
+            .interface = textOfInterface.produceString(),
+            .location = range});
 }
 
 AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)

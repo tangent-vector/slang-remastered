@@ -181,6 +181,8 @@ A path to a generic declaration without a `SpecializedValue` refers to the gener
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
 A path therefore holds the generic arguments of each generic declaration that it goes through.
 The generic arguments of a `SpecializedValue` include an argument for each witness parameter, after the arguments of the declared parameters, and `appendValue` writes the arguments of the declared parameters alone.
+The argument of a witness parameter is a path to a witness: the path to a conformance of a struct, which is a member of the struct, or the `DirectDeclRef` of a witness parameter.
+For `struct S : I {}` and `struct V<T : I> {}`, the type `V<S>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `V`, the type `S`, and the `StaticMemberRef` of the conformance of `S`.
 
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
 A path to a generic declaration has the level that its leaf content gives, with or without generic arguments.
