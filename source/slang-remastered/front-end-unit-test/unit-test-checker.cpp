@@ -878,6 +878,19 @@ SLANG_UNIT_TEST(expressionsCheckAccessesOfPlaces, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g(a: inout Int) {} func f() { let x = 1; g(x); }",
         "39999");
+
+    // A parameter that takes a place takes only a place when its type has an error
+    // too: the type is reported once, a place of any type can be passed, and an
+    // argument that is no place is a second mistake.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: inout Missing) {} func f() { var x = 1; g(x); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: inout Missing) {} func f() { g(1); }",
+        "30015 39999");
 }
 
 // The test `literalsOutsideRangeOfFloatGiveWarnings` checks that a floating-point

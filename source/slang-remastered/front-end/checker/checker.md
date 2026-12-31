@@ -337,7 +337,8 @@ An argument can be passed to a parameter in the following cases:
 - A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can be given that type, as a literal and a pending call can.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
-- An argument with an error, and a parameter whose type has an error, rule no candidate out.
+- An argument with an error rules no candidate out, and neither does the type of a parameter when that type has an error.
+  A parameter of the mode `out`, `inout` or `ref` whose type has an error still takes only a place that allows what its mode needs.
 
 The number of applicable candidates decides what the call is:
 

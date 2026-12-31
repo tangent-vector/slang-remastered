@@ -1448,16 +1448,17 @@ bool Checker::canPass(
     const Value* paramType,
     PassingMode passingMode)
 {
-    // An argument or a parameter with an error rules no candidate out: its mistake has
-    // been reported, and the candidate can be the one that the code means.
+    // An argument with an error rules no candidate out: its mistake has been reported,
+    // and the candidate can be the one that the code means.
     //
     if (doesTermHaveError(argument))
         return true;
-    if (doesTypeHaveError(paramType))
-        return true;
 
     // A parameter that takes a place takes one that holds a value of its type and
-    // allows what the callee does to it.
+    // allows what the callee does to it. A type with an error has been reported, and
+    // rules no place out, but the mode of the parameter is known all the same: an
+    // argument that is no place, or that does not allow what the mode needs, cannot
+    // be passed whatever the type is.
     //
     if (doesPassingModeTakePlace(passingMode))
     {
@@ -1465,8 +1466,16 @@ bool Checker::canPass(
             return false;
         if ((argument.accesses & getAccessThatPassingModeNeeds(passingMode)) == 0)
             return false;
+        if (doesTypeHaveError(paramType))
+            return true;
         return argument.type == paramType;
     }
+
+    // A parameter that takes a value, and whose type has an error, rules no candidate
+    // out either.
+    //
+    if (doesTypeHaveError(paramType))
+        return true;
 
     switch (argument.kind)
     {
