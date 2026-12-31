@@ -176,6 +176,19 @@ FormOfCatchClause getFormOfCatchClause(const CSTCatchClause* clause)
     return FormOfCatchClause::OnePlainParameter;
 }
 
+/// Is the callable of `binding` a member of an interface that is called on an
+/// instance?
+///
+bool isCalledOnInstanceOfInterface(const DeclBinding* binding)
+{
+    // The binding of a callable has a scope, because only the binding of a module has
+    // none.
+    //
+    if (binding->scope->owner->contentClass != DeclContentClass::Interface)
+        return false;
+    return getInstanceSourceOfCallable(binding) == InstanceSource::Receiver;
+}
+
 /// Is `type` the type of the values of an enum?
 ///
 bool isEnumType(const Value* type)
@@ -280,6 +293,20 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     context.scope = content->parameterScope;
     context.tree = binding->tree;
     context.body = &body;
+
+    // The body of a function of an interface is what a type that conforms to the
+    // interface uses when it declares no function of its own for the requirement.
+    // Such a body works on an instance of the conforming type, whose members we do not
+    // look up yet, so we report it, and give the function no checked body.
+    //
+    if (isCalledOnInstanceOfInterface(binding))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "the body of a function that is called on an instance of an interface",
+            getRangeToReport(binding));
+        return result;
+    }
 
     // A `return` statement of the body returns a value of the result type of the
     // function, unless the callable is a constructor.

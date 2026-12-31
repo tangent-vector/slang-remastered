@@ -307,6 +307,14 @@ struct DeclContent
 ///
 const DeclContent* getLeafContent(const DeclBinding* binding);
 
+/// Get the binding of the conforming type of the interface with the leaf content
+/// `interfaceContent`: the type that conforms to the interface, as the declarations of
+/// the interface see it.
+///
+/// `interfaceContent` must be a content of the class `Interface`.
+///
+const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent);
+
 /// Can the declaration of `binding` share its name with other declarations of its
 /// scope, as the class of its leaf content says?
 ///

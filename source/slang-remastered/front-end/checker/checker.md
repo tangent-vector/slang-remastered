@@ -7,11 +7,12 @@ At present it has four parts, which work on the declarations of a module:
 - [Collection](#collection) creates the scopes, bindings and contents of the module from its syntax trees.
 - [Validation](#validation) reports each declaration that stands where the language does not allow it, each modifier that a declaration may not carry, and each declaration with a part that it cannot have or without a part that it needs.
 - [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
-- [Checking declarations](#checking-declarations) computes the facts of the analyses: the type of each variable and of each function, with the type terms that state them, and the checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements).
+- [Checking declarations](#checking-declarations) computes the facts of the analyses: the type of each variable and of each function, with the type terms that state them, the checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements), and the proposition that each [conformance](#the-analysis-conformancetarget) states.
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
-The checker does not look at the bases or the requirements of declarations.
-[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _rate_ and _category_.
+The checker reads each base of a struct as a conformance, and does not look at the bases of any other declaration.
+It does not check that a struct has the members that an interface requires of a type that conforms to it.
+[The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
@@ -42,6 +43,11 @@ The front end cannot find the module that an `import` declaration names yet, and
 It is one walk over the declarations of each tree.
 The walk creates no binding for three kinds of declaration node, which [the description of the HIR](../hir/hir.md#declarations-without-a-binding) lists: a declaration of the head of a source unit, an erroneous declaration, and an accessor declaration that lacks its keyword.
 For every other declaration node, the walk creates a binding and a content, and then walks the declarations that the node holds, each group into a scope of the content: generic parameters, parameters, members, and accessors.
+
+The walk creates two kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-and-conformances) describes:
+
+- The binding of the conforming type of an interface, which is the one binding of the parameter scope of the interface
+- The binding of a conformance, for each base of a `struct` declaration, in the member scope of the struct and before the bindings of the declarations of its body
 
 `collectDeclarations` also takes the bindings of the modules that the module imports, and makes the member scope of the module import the member scope of each.
 
@@ -267,9 +273,26 @@ What `this` denotes in a body depends on the declaration:
 A body with an instance can name a field of the type of the instance by its name alone.
 The body of a constructor returns nothing, because the instance is its result.
 The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
-A function that is not `static` and that is a member of an interface or of an extension works on an instance whose type the checker does not compute yet.
+A function that is not `static` and that is a member of an extension works on an instance whose type the checker does not compute yet.
 `Signature` reports such a function as not supported, the instance parameter of its function type has the error value as its type, and the fact of `Body` about the function has no body node.
 `Signature` reports a constructor of an interface or of an extension in the same way: the result type of its function type is the error value, and the fact of `Body` about the constructor has no body node.
+
+A function that is not `static` and that is a member of an interface works on an instance of the conforming type of the interface, and `Signature` gives the instance parameter of its function type that type.
+The body of such a function is what a type that conforms to the interface uses when it has no function of its own for the requirement.
+The checker cannot look up a member of the conforming type yet, so `Body` reports the body of such a function as not supported, and its fact about the function has no body node.
+A function of an interface without a body gets no report.
+
+### The analysis `ConformanceTarget`
+
+`ConformanceTarget` computes the proposition that a conformance of a struct states: that the type of the instances of the struct conforms to the interface that the base names.
+It evaluates the term of the base in the scope around the struct, in which the generic parameters of a generic struct are in scope, and expects a reference to an interface: the name of an interface, or the name of a generic interface with its generic arguments.
+The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, and the fact about the conformance of such a base is the error value.
+A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
+Each base is judged alone, so a struct with one base that names no interface still conforms to the interfaces of its other bases.
+
+Nothing uses the proposition of a conformance yet.
+The checker does not compare the members of the struct with the requirements of the interface, a lookup does not reach a member of the interface through the conformance, and a generic parameter with a constraint does not accept a type because of it.
+The checker does not report two bases of one struct that name the same interface either.
 
 ### Expressions
 
@@ -606,6 +629,7 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
+- `slang-remastered-conformances.cpp` holds the analysis `ConformanceTarget`.
 - `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.

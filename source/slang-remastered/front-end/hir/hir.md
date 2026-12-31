@@ -29,11 +29,13 @@ The description of the declarations uses the following terms:
   That scope _imports_ the scope that holds the members of each module that the module imports.
 - The _owner_ of a scope is the content that holds the scope.
   The scope of a [local variable](#bodies) is the one scope that no content holds, and its owner is the content of the callable whose body declares the variable.
-  A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content and for the parameters of a function or of another declaration that takes parameters, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
+  A content can hold two scopes: a _parameter scope_, for the generic parameters of a generic content, for the parameters of a function or of another declaration that takes parameters, and for the conforming type of an interface, and a _member scope_, for the members of a module or of a type and for the accessors of a property or of a subscript.
 - A _callable_ is a declaration with a body that a call runs: a function, an entry point, or a constructor.
   A subscript has parameters as well, and its accessors hold its code, so it is no callable.
 - A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
   Functions, constructors and subscripts are overloadable.
+- The _conforming type_ of an interface is the type that conforms to the interface, which the declarations of the interface describe and which the text of the interface does not name.
+- A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
 - A _rate_ says when the value of a variable is known, or to which unit of execution its storage belongs.
   The source text states a rate with a modifier that names it after an `@`, as in `@Global`.
 - The _category_ of a variable declaration is what its keyword and its rate make of it: a field, a global variable, a compile-time constant, and so on.
@@ -84,6 +86,18 @@ A parameter has the class `Param` whatever modifiers it carries.
 A `let` or a `var` without a rate modifier is a `Field` wherever it stands.
 Whether a field may stand there is a question of placement, which [the validation](../checker/checker.md#validation) answers.
 
+### Interfaces and conformances
+
+The conforming type of an interface is a parameter of the interface that the source text does not write, and the content of the interface holds it as a declaration.
+The parameter scope of a content of the class `Interface` holds one binding, whose content has the class `ConformingTypeParam`.
+That binding has no name, so no lookup finds it, and it names the body of the `interface` declaration as the node that it came from.
+A reference to the binding is a type, and stands for the conforming type wherever a declaration of the interface speaks of it.
+
+Each base of the bases clause of a `struct` declaration is a conformance, and has a binding of its own, whose content has the class `Conformance`.
+For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the bindings of two conformances, in the order of the bases, and then the binding of `x`.
+The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
+A base of an enum, of an interface or of an extension has no binding yet.
+
 ### Declarations without a binding
 
 Three kinds of declaration node have no binding:
@@ -127,6 +141,7 @@ The schema `slang-remastered-value-defs.lua` lists the value classes:
 | `FuncType`                                           | The result type; the _error type_, which is the type of the thrown errors, when the payload says that there is one; a `FuncTypeParam` for each parameter | A flag: whether the function throws | 1                       | The type of a function                                                                    |
 | `FuncTypeParam`                                      | The type of a parameter                                                                                                                                  | The passing mode                    | 1                       | One parameter of a `FuncType`                                                             |
 | `TupleType`                                          | The element types                                                                                                                                        | None                                | 1                       | The type of a tuple; without elements, the result type of a function that returns nothing |
+| `ConformanceProposition`                             | The path to an interface; the type that conforms to it                                                                                                   | None                                | 1                       | The proposition that a type conforms to an interface                                      |
 | `DirectDeclRef`                                      | None                                                                                                                                                     | A binding                           | By the declaration      | A reference to a declaration by itself                                                    |
 | `StaticMemberRef`                                    | The path to a container                                                                                                                                  | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                               |
 | `SpecializedValue`                                   | The path to a generic declaration; a generic argument for each generic parameter of that declaration                                                     | None                                | By the declaration      | A reference to what a generic declaration declares, at its generic arguments              |
@@ -161,9 +176,12 @@ A value that is stated in terms of the generic parameters of a declaration, as t
 `ValueTable::substituteArgumentsOfPath` gives what such a value is at the generic arguments of a path: it replaces each reference to a generic parameter by the argument that a `SpecializedValue` on the path gives that parameter, so the type `T` is `Int` at the path `Box<Int>.v`.
 A reference to a generic parameter of a declaration that the path does not specialize stays as it is.
 
-`appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`.
+A _proposition_ is a value of the level 1 that says something that can hold of types, and `KindOfPropositions` is its classifier.
+The one class of propositions at present is `ConformanceProposition`: the proposition that a type conforms to an interface holds the path to the interface, with the generic arguments of a generic interface, and the type.
 
-Nothing but the unit tests creates a value of the classes `KindOfPropositions`, `KindOfInterfaces`, `KindOfContracts` and `StringValue` yet: the checker does not check a `where` clause, a bases clause or a string literal.
+`appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`, and as in `S : I` for a conformance proposition.
+
+Nothing but the unit tests creates a value of the classes `KindOfInterfaces`, `KindOfContracts` and `StringValue` yet: the checker does not check a `where` clause or a string literal.
 
 ## Bodies
 
@@ -306,29 +324,36 @@ The description of facts uses the following terms:
   A complete entry never changes.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
-There are three analyses at present:
+There are four analyses at present:
 
-| Analysis      | Declaration                                                                           | Fact                                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Signature`   | A variable of any category, a parameter, a variable without a category, or a property | The type that the declaration states, or the type of its initial value when it states no type                                                     |
-|               | A function, an entry point, or a constructor                                          | A function type                                                                                                                                   |
-|               | A type alias                                                                          | The type that the alias names                                                                                                                     |
-|               | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                            |
-|               | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                           |
-| `Initializer` | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                         |
-| `Body`        | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error |
+| Analysis            | Declaration                                                                           | Fact                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Signature`         | A variable of any category, a parameter, a variable without a category, or a property | The type that the declaration states, or the type of its initial value when it states no type                                                                                                               |
+|                     | A function, an entry point, or a constructor                                          | A function type                                                                                                                                                                                             |
+|                     | A type alias                                                                          | The type that the alias names                                                                                                                                                                               |
+|                     | An enum case                                                                          | The type of the `enum` declaration that holds the case                                                                                                                                                      |
+|                     | A subscript                                                                           | The type of the elements, which the subscript states as its result type                                                                                                                                     |
+| `Initializer`       | A variable of any category, a parameter, or a variable without a category             | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                   |
+| `Body`              | A callable                                                                            | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface |
+| `ConformanceTarget` | A conformance                                                                         | The proposition that the conformance states, or the error value when its base names no interface                                                                                                            |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
 A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
 A function that is a member of a struct, of an interface or of an extension, and that does not carry the modifier `static`, is _called on an instance_.
 Such a function takes the instance as the first parameter of its function type, with the mode `in`.
+The type of the instance of a function of a struct is the type of the instances of the struct, and the type of the instance of a function of an interface is the conforming type of the interface.
 `getInstanceSourceOfCallable` tells how a callable gets the instance that its body works on, and `getDeclaredParamsOfFuncType` gives the parameters of a function type that stand for the parameters of the declaration.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
 A fact about a declaration with an error is still a value or a body node, in which the error value, an `ErrorExpr` or an `ErrorStmt` stands for each part that the error concerns.
 The analysis `Body` gives nothing for a callable whose body works on an instance that has a type with an error: a function that is called on such an instance, or a constructor that returns one.
-The checker does not compute the type of the instances of an interface or of an extension yet, so it reports a function that is called on an instance, and a constructor, of either as not supported yet, where it computes the function type.
+The checker does not compute the type of the instances of an extension yet, so it reports a function that is called on an instance, and a constructor, of an extension as not supported yet, where it computes the function type.
+It reports a constructor of an interface there as well.
+It does not check the body of a function that is called on an instance of an interface yet: the analysis `Body` reports such a body as not supported, and gives nothing for the function.
+
+The proposition that a conformance of a struct states holds the type of the instances of the struct, and the interface that the base of the conformance names, at the generic arguments that the base gives it.
+For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
 
 Once the checker has checked a module, the tables hold a complete entry for each analysis and each declaration that the analysis is about.
 `verifyAnalyses` checks that, and checks that each fact has the form that the table above gives it, with `verifyBodyNode` for a fact that is a body node.

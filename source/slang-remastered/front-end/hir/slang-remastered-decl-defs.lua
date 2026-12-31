@@ -79,8 +79,12 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Four groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Six groups of classes follow something other than one nonterminal:
 --
+-- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
+--   the declarations of the interface see it. The source text does not declare it.
+-- - `Conformance` is the class of one conformance that a declaration states: one base
+--   of the bases clause of a struct.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body
@@ -99,9 +103,11 @@ local definitions = {
 
     { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
     { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
-    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "parameter", "member" }, hasNamedMembers = true, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },
+    { class = "ConformingTypeParam", description = "conforming type of an interface", denotesType = true },
+    { class = "Conformance", description = "conformance", analyses = { "ConformanceTarget" } },
     { class = "TypeAlias", description = "type alias", denotesType = true, analyses = { "Signature" } },
     { class = "EnumCase", description = "enum case", analyses = { "Signature" } },
 
@@ -160,10 +166,15 @@ local definitions = {
 -- declaration has no such part, and the fact of `Body` is none either when the
 -- checker has reported that it does not check the body.
 --
+-- `ConformanceTarget` computes the proposition that a conformance states: that the
+-- type of the declaration that states the conformance conforms to the interface that
+-- the base names.
+--
 local analyses = {
     { name = "Signature" },
     { name = "Initializer" },
     { name = "Body" },
+    { name = "ConformanceTarget" },
 }
 
 local analysesByName = {}

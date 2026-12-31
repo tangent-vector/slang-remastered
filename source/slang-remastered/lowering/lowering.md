@@ -67,7 +67,8 @@ A type of the HIR becomes an IR type as follows:
 | A parameter of the mode `in`              | The type of the parameter                                                                    |
 | A parameter of any other mode             | The pointer type of the mode, to the type of the parameter                                   |
 
-Lowering reports every other declaration: an interface, an extension, a property, a subscript, and a variable of any other category.
+Lowering reports every other declaration: an interface, a conformance of a struct, an extension, a property, a subscript, and a variable of any other category.
+The report of a conformance stands at the base of the struct that states it, and the struct itself is lowered as a struct without that base.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
 It also reports the initial value of a field.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.

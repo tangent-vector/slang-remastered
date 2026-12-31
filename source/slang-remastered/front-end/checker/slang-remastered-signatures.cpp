@@ -278,7 +278,7 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
         instanceParam.type = getTypeOfInstancesThatMemberWorksOn(
             context,
             binding,
-            "a function that is called on an instance of an interface or of an extension");
+            "a function that is called on an instance of an extension");
         params.add(instanceParam);
     }
 
@@ -335,10 +335,10 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
 ///
 /// Returns the error value in two cases:
 ///
-/// - The member is a member of an interface or of an extension. The function reports
-///   the member as not supported.
-/// - The member is a member of a declaration of any other kind but a struct, which
-///   validation has reported.
+/// - The member is a constructor of an interface, or a member of an extension. The
+///   function reports the member as not supported.
+/// - The member is a member of a declaration that is neither a struct, nor an
+///   interface, nor an extension, which validation has reported.
 ///
 const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     const CheckContext& context,
@@ -356,11 +356,22 @@ const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     case DeclContentClass::Struct:
         return getSelfReference(context, owner->binding);
 
-    // A member of an interface works on an instance of the type that conforms to the
-    // interface, and a member of an extension on an instance of the type that the
-    // extension extends. We compute neither type yet.
+    // A function of an interface works on an instance of the type that conforms to
+    // the interface, which is the parameter of the interface. We do not support a
+    // constructor of an interface yet: it would be a requirement that a type that
+    // conforms can be created from the parameters of the constructor.
     //
     case DeclContentClass::Interface:
+        if (getInstanceSourceOfCallable(binding) == InstanceSource::Result)
+        {
+            diagnoseNotSupportedYet(context, memberToReport, getRangeToReport(binding));
+            return m_values.getErrorValue();
+        }
+        return getReferenceFromInside(context, getConformingTypeParamOfInterface(owner));
+
+    // A member of an extension works on an instance of the type that the extension
+    // extends, which we do not compute yet.
+    //
     case DeclContentClass::Extension:
         diagnoseNotSupportedYet(context, memberToReport, getRangeToReport(binding));
         return m_values.getErrorValue();

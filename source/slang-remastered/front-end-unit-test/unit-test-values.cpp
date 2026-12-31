@@ -333,3 +333,58 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
         values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfS) ==
         values.getStaticMemberRef(boxOfS, fieldBinding));
 }
+
+// The test `valueTableMakesConformancePropositions` checks the proposition that a type
+// conforms to an interface: its parts, its level, its classifier and its rendering,
+// that the same parts give the same value, and the substitution of generic arguments
+// in its parts.
+//
+SLANG_UNIT_TEST(valueTableMakesConformancePropositions, NoRenderApi)
+{
+    ParsedModule parsed(UnownedStringSlice::fromLiteral(
+        "interface I {} interface J<T> {} struct S {} struct Box<T> {}"));
+    const SyntaxTree* tree = &parsed.getTree();
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        parsed.arena);
+    ValueTable values(parsed.arena);
+
+    const Scope* moduleScope = moduleBinding->content->memberScope;
+    const DeclBinding* boxBinding =
+        findBindingsWithName(*moduleScope, UnownedStringSlice("Box"))[0];
+    const Value* refToI =
+        values.getDirectDeclRef(findBindingsWithName(*moduleScope, UnownedStringSlice("I"))[0]);
+    const Value* refToJ =
+        values.getDirectDeclRef(findBindingsWithName(*moduleScope, UnownedStringSlice("J"))[0]);
+    const Value* refToS =
+        values.getDirectDeclRef(findBindingsWithName(*moduleScope, UnownedStringSlice("S"))[0]);
+    const Value* boxRef = values.getDirectDeclRef(boxBinding);
+    const Value* paramT = values.getDirectDeclRef(boxBinding->content->parameterScope->bindings[0]);
+    const Value* boxOfS = values.getSpecializedValue(boxRef, makeConstArrayView(&refToS, 1));
+    const Value* boxOfT = values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1));
+
+    // A conformance proposition has the level 1, `KindOfPropositions` classifies it,
+    // and it is rendered as the type, a colon, and the interface.
+    //
+    const Value* sConformsToI = values.getConformanceProposition(refToI, refToS);
+    SLANG_CHECK_VALUE(sConformsToI, "S : I");
+    SLANG_CHECK(sConformsToI->level == 1);
+    SLANG_CHECK(getStoredClassifier(sConformsToI) == values.getKindOfPropositions());
+    SLANG_CHECK(getInterfaceOfConformanceProposition(sConformsToI) == refToI);
+    SLANG_CHECK(getConformingTypeOfConformanceProposition(sConformsToI) == refToS);
+
+    // The same interface and the same type give the same proposition, and another
+    // type gives another proposition.
+    //
+    SLANG_CHECK(sConformsToI == values.getConformanceProposition(refToI, refToS));
+    SLANG_CHECK(sConformsToI != values.getConformanceProposition(refToI, boxOfS));
+
+    // The substitution of the generic arguments of a path reaches the interface and
+    // the type of a proposition.
+    //
+    const Value* jOfT = values.getSpecializedValue(refToJ, makeConstArrayView(&paramT, 1));
+    const Value* boxConformsToJ = values.getConformanceProposition(jOfT, boxOfT);
+    SLANG_CHECK_VALUE(boxConformsToJ, "Box<T> : J<T>");
+    SLANG_CHECK_VALUE(values.substituteArgumentsOfPath(boxConformsToJ, boxOfS), "Box<S> : J<S>");
+}

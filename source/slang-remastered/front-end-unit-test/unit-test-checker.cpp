@@ -3,8 +3,9 @@
 // This file tests the check of a module of the remastered front end, through
 // `checkModule`: the analysis `Signature`, the checking of a type term, the analyses
 // `Body` and `Initializer` with the checking of expressions and statements, the generic
-// arguments of a term, the report of a fact that depends on itself, the declarations of
-// the core module, and the verifier of body nodes.
+// arguments of a term, the analysis `ConformanceTarget`, the report of a fact that
+// depends on itself, the declarations of the core module, and the verifier of body
+// nodes.
 //
 // Each check gives a text to `checkModule`, as a module of one source unit, and
 // compares the dump of the declarations with their facts, or the diagnostics, with a
@@ -42,6 +43,7 @@
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
+// | 30811 | Base of a struct that is no interface                          |
 // | 31418 | Field without a type                                           |
 // | 31430 | Fact that depends on itself                                    |
 // | 31431 | Construct that the compiler does not support yet               |
@@ -304,12 +306,26 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
         "parameters:[(Param name:a Signature:{Int})]) (Func name:s Signature:{(Int) -> ()} "
         "Body:{(BlockStmt)} parameters:[(Param name:a Signature:{Int})])])");
 
-    // The checker does not compute the type of the instance of a function of an
-    // interface yet, and reports a function that is called on such an instance, once.
-    // A `static` function is called on no instance, and gets no report.
+    // A function of an interface that is called on an instance takes an instance of
+    // the conforming type of the interface, which the dump shows by its content class
+    // because it has no name. A `static` function of an interface takes no instance.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I { func m(a: Int) -> Int; static func s(); }",
+        "(Interface name:I parameters:[(ConformingTypeParam)] members:["
+        "(Func name:m Signature:{(<ConformingTypeParam>, Int) -> Int} "
+        "parameters:[(Param name:a Signature:{Int})]) (Func name:s Signature:{() -> ()})])");
+
+    // The checker does not check the body of a function that is called on an instance
+    // of an interface yet, and reports such a body, once. It checks the body of a
+    // `static` function of an interface. It does not compute the function type of a
+    // constructor of an interface yet, and reports the constructor, once.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { func m() {} }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { func m(); }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { static func m() {} }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { init(a: Int); }", "31431");
 
     // The generic parameters of a function are in scope in its signature, and its
     // parameters are not.
@@ -1902,6 +1918,87 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "func pair<T>(a: T, b: T) -> T { return a; } "
         "func f(x: Float) { let y = pair(x, nope); }",
         "30015");
+}
+
+//
+// # Conformances
+//
+
+// The test `conformancesNameInterfaces` checks the fact `ConformanceTarget` of the
+// conformance that a base of a struct gives: the proposition that the struct conforms
+// to the interface that the base names, and the diagnostic for a base that names no
+// interface.
+//
+SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
+{
+    // The proposition holds the type of the instances of the struct and the interface.
+    // Each base gives a proposition of its own.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} interface J {} struct S : I, J {}",
+        "(Interface name:I parameters:[(ConformingTypeParam)]) "
+        "(Interface name:J parameters:[(ConformingTypeParam)]) "
+        "(Struct name:S members:[(Conformance ConformanceTarget:{S : I}) "
+        "(Conformance ConformanceTarget:{S : J})])");
+
+    // A base can name a generic interface at generic arguments, and the generic
+    // parameters of the struct are in scope in it. The type of the instances of a
+    // generic struct is the struct at its own generic parameters, and that of a
+    // nested struct names the struct through the struct around it.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I<T> {} struct S : I<Int> {} struct B<T> : I<T> {}",
+        "(Generic name:I parameters:[(GenericTypeParam name:T)] "
+        "inner:(Interface parameters:[(ConformingTypeParam)])) "
+        "(Struct name:S members:[(Conformance ConformanceTarget:{S : I<Int>})]) "
+        "(Generic name:B parameters:[(GenericTypeParam name:T)] "
+        "inner:(Struct members:[(Conformance ConformanceTarget:{B<T> : I<T>})]))");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} struct W { struct X : I {} }",
+        "(Interface name:I parameters:[(ConformingTypeParam)]) "
+        "(Struct name:W members:[(Struct name:X members:["
+        "(Conformance ConformanceTarget:{W.X : I})])])");
+
+    // A base that names something other than an interface is reported, and the fact
+    // of its conformance is the error value: a struct, a type of the core module, a
+    // generic interface without generic arguments, and a function.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} struct B : A {}", "30811");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct A {} struct B : A {}",
+        "(Struct name:A) (Struct name:B members:[(Conformance ConformanceTarget:{<error>})])");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct B : Int {}", "30811");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I<T> {} struct S : I {}", "30811");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} struct S : f {}", "30811");
+
+    // Each base is judged alone, so one base that names no interface leaves the
+    // conformance of another base as it is.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct A {} struct S : A, I, Int {}",
+        "30811 30811");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} struct A {} struct S : A, I {}",
+        "(Interface name:I parameters:[(ConformingTypeParam)]) (Struct name:A) "
+        "(Struct name:S members:[(Conformance ConformanceTarget:{<error>}) "
+        "(Conformance ConformanceTarget:{S : I})])");
+
+    // A base whose term already has a diagnostic gets no second one: a name that no
+    // declaration has, a term that is no name of anything, and a wrong number of
+    // generic arguments.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : Nope {}", "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : 3 {}", "30060");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<T> {} struct S : I<Int, Int> {}",
+        "30438");
 }
 
 //

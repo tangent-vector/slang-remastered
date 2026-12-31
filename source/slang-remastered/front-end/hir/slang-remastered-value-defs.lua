@@ -76,6 +76,15 @@ local definitions = {
     { class = "TupleType", level = 1 },
 
     --
+    -- Propositions
+    --
+    -- A `ConformanceProposition` says that a type conforms to an interface. It holds
+    -- the reference to the interface, and then the type.
+    --
+
+    { class = "ConformanceProposition", level = 1 },
+
+    --
     -- Paths
     --
     -- A path is a reference to a declaration. The payload of a `DirectDeclRef` or of a

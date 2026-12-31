@@ -281,6 +281,16 @@ const Value* getTypeOfFuncTypeParam(const Value* param);
 ///
 ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType);
 
+/// Get the reference to the interface that the conformance proposition `proposition`
+/// says that a type conforms to.
+///
+const Value* getInterfaceOfConformanceProposition(const Value* proposition);
+
+/// Get the type that the conformance proposition `proposition` says conforms to an
+/// interface.
+///
+const Value* getConformingTypeOfConformanceProposition(const Value* proposition);
+
 /// Get the binding of the declaration that the path `path` refers to. For a
 /// `SpecializedValue`, that declaration is the generic declaration.
 ///
@@ -391,6 +401,16 @@ public:
     /// Get the tuple type without elements.
     ///
     const Value* getUnitType() const { return m_unitType; }
+
+    /// Get the proposition that the type `conformingType` conforms to the interface
+    /// that `interfaceReference` refers to.
+    ///
+    /// `interfaceReference` must be a path to an interface, and `conformingType` must
+    /// be a value of level 1.
+    ///
+    const Value* getConformanceProposition(
+        const Value* interfaceReference,
+        const Value* conformingType);
 
     //
     // Paths

@@ -125,6 +125,7 @@ private:
 /// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a
 ///   block statement or nothing. A body node that is a fact has the parts that
 ///   `verifyBodyNode` checks.
+/// - The fact of `ConformanceTarget` is a conformance proposition or the error value.
 ///
 /// Returns `true` when every property holds. Otherwise the function appends a
 /// description of the first property that it found broken to `outProblem`, and returns

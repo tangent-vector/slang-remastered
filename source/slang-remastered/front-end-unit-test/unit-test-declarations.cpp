@@ -328,8 +328,10 @@ SLANG_UNIT_TEST(collectionCreatesBindingOfModule, NoRenderApi)
 }
 
 // The test `collectionCreatesScopesOfTypes` checks the member scope of a struct, of an
-// interface, of an enum and of an extension, the two forms of the body of an enum
-// declaration, and that a type alias has no scope.
+// interface, of an enum and of an extension, the conformances that the bases of a
+// struct give its member scope, the parameter scope that holds the conforming type of
+// an interface, the two forms of the body of an enum declaration, and that a type
+// alias has no scope.
 //
 SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
 {
@@ -337,10 +339,24 @@ SLANG_UNIT_TEST(collectionCreatesScopesOfTypes, NoRenderApi)
         renderMembers,
         "struct S { let x: Int; var y: Int; struct T {} }",
         "(Struct name:S members:[(Field name:x) (Field name:y) (Struct name:T)])");
+
+    // Each base of a struct gives the member scope of the struct a conformance, which
+    // has no name. The conformances come before the declarations of the body, in the
+    // order of the bases.
+    //
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S : I, J<Int> { let x: Int; }",
+        "(Struct name:S members:[(Conformance) (Conformance) (Field name:x)])");
+
+    // The parameter scope of an interface holds its conforming type, which has no
+    // name, and nothing else.
+    //
     SLANG_CHECK_RENDERING(
         renderMembers,
         "interface I { associatedtype A; func f(); init(); }",
-        "(Interface name:I members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
+        "(Interface name:I parameters:[(ConformingTypeParam)] "
+        "members:[(AssociatedType name:A) (Func name:f) (Constructor)])");
     SLANG_CHECK_RENDERING(
         renderMembers,
         "enum E { a, b = 2 }",
@@ -521,6 +537,7 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         "module m; import a;"
         "func f(a: Int) {} entry_point main(@Uniform x: Int) {}"
         "struct S {} enum E { a } interface I {} extension S : I {} typealias A = Int;"
+        "struct T : I {}"
         "@Global var g: Int; @Group var s: Int; @Strand var t: Int;"
         "@Compile let c = 1; @Link let l: Int; param p: Int; @Specialize param q: Int;",
         "");

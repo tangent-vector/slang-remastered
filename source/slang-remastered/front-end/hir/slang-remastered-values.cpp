@@ -254,6 +254,18 @@ ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType)
     return getOperandsAfterClassifier(tupleType);
 }
 
+const Value* getInterfaceOfConformanceProposition(const Value* proposition)
+{
+    SLANG_ASSERT(proposition->valueClass == ValueClass::ConformanceProposition);
+    return getOperandsAfterClassifier(proposition)[0];
+}
+
+const Value* getConformingTypeOfConformanceProposition(const Value* proposition)
+{
+    SLANG_ASSERT(proposition->valueClass == ValueClass::ConformanceProposition);
+    return getOperandsAfterClassifier(proposition)[1];
+}
+
 const DeclBinding* getBindingOfPath(const Value* path)
 {
     SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
@@ -558,6 +570,20 @@ const Value* ValueTable::getTupleType(ConstArrayView<const Value*> elementTypes)
         ValuePayload());
 }
 
+const Value* ValueTable::getConformanceProposition(
+    const Value* interfaceReference,
+    const Value* conformingType)
+{
+    SLANG_ASSERT(isValueOfClass(interfaceReference, ValueClass::Path));
+    SLANG_ASSERT(getContentOfPath(interfaceReference)->contentClass == DeclContentClass::Interface);
+    SLANG_ASSERT(isValueOfLevel(conformingType, 1));
+    const Value* const operands[] = {m_kindOfPropositions, interfaceReference, conformingType};
+    return getUniqueValue(
+        ValueClass::ConformanceProposition,
+        makeConstArrayView(operands, SLANG_COUNT_OF(operands)),
+        ValuePayload());
+}
+
 const Value* ValueTable::getDirectDeclRef(const DeclBinding* binding)
 {
     ValuePayload payload;
@@ -697,6 +723,11 @@ const Value* ValueTable::substituteInOperands(const Value* value, const Value* p
             return getTupleType(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
         }
+
+    case ValueClass::ConformanceProposition:
+        return getConformanceProposition(
+            substituteInOperands(getInterfaceOfConformanceProposition(value), path),
+            substituteInOperands(getConformingTypeOfConformanceProposition(value), path));
 
     // A universe, a kind and the type of modules have no operand that names a
     // declaration. A constant holds its type alone, which is a type of the core
@@ -855,6 +886,15 @@ void appendValue(StringBuilder& builder, const Value* value)
             builder << ")";
             return;
         }
+
+    // A proposition is written as a bases clause states it: the type, and then the
+    // interface.
+    //
+    case ValueClass::ConformanceProposition:
+        appendValue(builder, getConformingTypeOfConformanceProposition(value));
+        builder << " : ";
+        appendValue(builder, getInterfaceOfConformanceProposition(value));
+        return;
 
     case ValueClass::DirectDeclRef:
         appendNameOfBinding(builder, getBindingOfPath(value));

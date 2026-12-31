@@ -137,6 +137,9 @@ private:
         case Analysis::Body:
             return verifyBodyNodeOfClass(key, result.node, BodyNodeClass::BlockStmt);
 
+        case Analysis::ConformanceTarget:
+            return verifyConformanceTarget(key, result.value);
+
         case Analysis::Count:
             break;
         }
@@ -165,6 +168,23 @@ private:
                 return fail(key, "is not a type");
             return true;
         }
+    }
+
+    /// Verify `target`, the fact of `ConformanceTarget` about a conformance.
+    ///
+    bool verifyConformanceTarget(const AnalysisKey& key, const Value* target)
+    {
+        if (!target)
+            return fail(key, "is no value");
+
+        // The error value stands for the proposition of a conformance that the checker
+        // has reported.
+        //
+        if (isValueOfClass(target, ValueClass::ErrorValue))
+            return true;
+        if (!isValueOfClass(target, ValueClass::ConformanceProposition))
+            return fail(key, "is no conformance proposition");
+        return true;
     }
 
     /// Verify `node`, a fact that is a body node of the class `nodeClass` or nothing.

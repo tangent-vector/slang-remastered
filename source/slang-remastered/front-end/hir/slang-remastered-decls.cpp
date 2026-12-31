@@ -186,6 +186,17 @@ const DeclContent* getLeafContent(const DeclBinding* binding)
     return content->innerContent;
 }
 
+const DeclBinding* getConformingTypeParamOfInterface(const DeclContent* interfaceContent)
+{
+    // The conforming type is the one parameter of an interface.
+    //
+    SLANG_ASSERT(interfaceContent->contentClass == DeclContentClass::Interface);
+    const ConstArrayView<const DeclBinding*> parameters =
+        interfaceContent->parameterScope->bindings;
+    SLANG_ASSERT(parameters.getCount() == 1);
+    return parameters[0];
+}
+
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;

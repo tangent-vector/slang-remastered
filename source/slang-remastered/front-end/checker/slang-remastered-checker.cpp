@@ -114,6 +114,9 @@ AnalysisResult Checker::runAnalysis(AnalysisRun& run)
     case Analysis::Body:
         return computeBody(run);
 
+    case Analysis::ConformanceTarget:
+        return computeConformanceTarget(run);
+
     case Analysis::Count:
         break;
     }
@@ -220,6 +223,10 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 
     case Analysis::Body:
         builder << "the body of ";
+        break;
+
+    case Analysis::ConformanceTarget:
+        builder << "the interface of ";
         break;
 
     case Analysis::Count:

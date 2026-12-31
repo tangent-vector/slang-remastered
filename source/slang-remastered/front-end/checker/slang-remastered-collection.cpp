@@ -93,6 +93,12 @@ private:
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
     const Scope* collectMembers(const DeclContent* owner, const CSTDeclarationBody* body);
+    const Scope* collectMembersOfStruct(
+        const DeclContent* owner,
+        const CSTStructDeclaration* declaration);
+    const Scope* collectConformingTypeParam(
+        const DeclContent* owner,
+        const CSTInterfaceDeclaration* declaration);
     const Scope* collectMembersOfEnum(
         const DeclContent* owner,
         const CSTEnumDeclaration* declaration);
@@ -538,7 +544,7 @@ void DeclarationCollector::collectDeclarationInto(
                 node->name,
                 DeclContentClass::Struct,
                 node->genericParameters);
-            content->memberScope = collectMembers(content, node->body);
+            content->memberScope = collectMembersOfStruct(content, node);
             return;
         }
 
@@ -551,6 +557,7 @@ void DeclarationCollector::collectDeclarationInto(
                 node->name,
                 DeclContentClass::Interface,
                 node->genericParameters);
+            content->parameterScope = collectConformingTypeParam(content, node);
             content->memberScope = collectMembers(content, node->body);
             return;
         }
@@ -703,6 +710,50 @@ const Scope* DeclarationCollector::collectMembers(
 {
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
     collectDeclarationsInto(body->declarations, scope);
+    return finishScope(scope);
+}
+
+/// Create the member scope of `owner`, the leaf content of the struct declaration
+/// `declaration`, with the binding of a conformance for each base of the bases clause,
+/// and then the binding of each declaration of the body.
+///
+const Scope* DeclarationCollector::collectMembersOfStruct(
+    const DeclContent* owner,
+    const CSTStructDeclaration* declaration)
+{
+    ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
+
+    // A base of a struct states that the struct conforms to an interface. Each base
+    // is a declaration of its own, without a name, whose syntax node is the term of
+    // the base, so that the checker can speak of one conformance apart from the
+    // others.
+    //
+    if (declaration->bases)
+    {
+        const auto& bases = declaration->bases->bases;
+        for (Index i = 0; i < bases.getCount(); i++)
+            addDeclaration(scope, bases[i], kNoToken, DeclContentClass::Conformance);
+    }
+    collectDeclarationsInto(declaration->body->declarations, scope);
+    return finishScope(scope);
+}
+
+/// Create the parameter scope of `owner`, the leaf content of the interface declaration
+/// `declaration`, with the binding of the conforming type of the interface.
+///
+const Scope* DeclarationCollector::collectConformingTypeParam(
+    const DeclContent* owner,
+    const CSTInterfaceDeclaration* declaration)
+{
+    // An interface is a contract with one parameter that the source text does not
+    // write: the type that conforms to the interface. The declarations of the
+    // interface speak of that type, as a function that is called on an instance does
+    // of the type of its instance, so the type needs a binding. The binding has no
+    // name, so no lookup finds it. No node of the syntax tree declares the type, and
+    // the body of the interface, whose declarations speak of it, stands for one.
+    //
+    ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
+    addDeclaration(scope, declaration->body, kNoToken, DeclContentClass::ConformingTypeParam);
     return finishScope(scope);
 }
 

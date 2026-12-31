@@ -708,6 +708,15 @@ public:
     AnalysisResult computeSignature(AnalysisRun& run);
 
     //
+    // Conformances, in `slang-remastered-conformances.cpp`
+    //
+
+    /// Compute the fact of `run`, which must be a run of the analysis
+    /// `ConformanceTarget`.
+    ///
+    AnalysisResult computeConformanceTarget(AnalysisRun& run);
+
+    //
     // Terms, in `slang-remastered-term-checking.cpp`
     //
 
