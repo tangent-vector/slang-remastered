@@ -4,10 +4,11 @@
 -- # The Node Classes of Bodies
 --
 -- This file is the schema of the body nodes of the HIR of the remastered front end: the
--- checked expressions and statements. It states which node classes there are. The
--- build generates code from this file alone, and `hir.md` repeats its tables for a
--- reader. `hir.md`, beside this file, defines the terms *body node*, *expression*,
--- *statement* and *place*, and `../front-end.md` defines the term *text template*.
+-- checked expressions and statements, and the cases of a checked `switch` statement.
+-- It states which node classes there are. The build generates code from this file
+-- alone, and `hir.md` repeats its tables for a reader. `hir.md`, beside this file,
+-- defines the terms *body node*, *expression*, *statement* and *place*, and
+-- `../front-end.md` defines the term *text template*.
 --
 -- A text template that loads this file gets a table with the key `classes`, which lists
 -- every node class in an order in which each class is directly followed by the classes

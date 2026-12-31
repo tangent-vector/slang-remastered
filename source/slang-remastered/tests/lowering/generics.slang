@@ -2,7 +2,7 @@
 module generics;
 
 // A generic function is a generic that holds the function. A call of it calls the
-// generic at the types of its generic arguments.
+// generic at the types that are its generic arguments.
 
 func identity<T>(value : T) -> T
 {
@@ -14,9 +14,10 @@ func callIdentity() -> Int
     return identity<Int>(1);
 }
 
-// A generic struct is a generic that holds the struct type. Each member of the struct
-// has a generic of its own, with parameters of its own for the generic parameters of
-// the struct.
+// A generic struct is a generic that holds the struct type. Each function of the
+// struct, and each type nested in it, has a generic of its own, with parameters of its
+// own for the generic parameters of the struct. A field of the struct is one key,
+// which stands in the module.
 
 struct Box<T>
 {
@@ -32,8 +33,9 @@ struct Box<T>
         return content;
     }
 
-    // A generic member lies in two generics: that of the struct holds that of the
-    // member, and a call gives each its arguments.
+    // A generic member lies in two generics of its own: one with parameters for the
+    // generic parameters of the struct, around one with parameters for those of the
+    // member. A call gives each its arguments.
 
     func replaced<U>(value : U) -> Box<U>
     {
@@ -71,6 +73,20 @@ enum Choice<T>
 func choose() -> Choice<Int>
 {
     return Choice<Int>.no;
+}
+
+// A `switch` statement turns a subject of a generic enum into the number of its enum
+// case, as it does for an enum that is not generic.
+
+func rank(choice : Choice<Int>) -> Int
+{
+    switch (choice)
+    {
+    case Choice<Int>.yes:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 // The default value of a parameter of a generic function is lowered at the call, where

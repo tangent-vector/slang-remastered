@@ -4,10 +4,10 @@ module switchStatements;
 // A `switch` statement ends its block with a `switch` instruction, which names a block
 // for each value of a case, the block of the `default` case, and the block after the
 // statement. A statement without a `default` case goes to the block after it when no
-// case states the value of its subject. A case that reaches its end jumps to the block
-// after the statement, as a `break` does, and a `continue` in a case goes to the loop
-// around the statement. A subject of an enum is turned into the number of its case,
-// and the values of the cases are those numbers.
+// case states the value of its subject. A `break` in a case jumps to the block after
+// the statement, and a `continue` in a case goes to the loop around the statement. A
+// subject of an enum is turned into the number of its enum case, and the values of
+// the cases are those numbers.
 
 enum Color { red, green, blue }
 
@@ -36,6 +36,7 @@ func classify(n : Int) -> Int
     case 1:
     case 2:
         result = 2;
+        break;
     default:
         result = 3;
         break;

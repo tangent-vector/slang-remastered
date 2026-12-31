@@ -19,7 +19,7 @@
 // | ID    | Diagnostic                                                     |
 // |-------|----------------------------------------------------------------|
 // | 20001 | Unexpected token, where the grammar requires another           |
-// | 30003 | `break` outside a loop                                         |
+// | 30003 | `break` outside a loop and outside a `switch` statement        |
 // | 30004 | `continue` outside a loop                                      |
 // | 30006 | `return` without a value in a function that returns one        |
 // | 30011 | Assignment to something that cannot be written                 |
@@ -27,10 +27,10 @@
 // | 30019 | Expression of another type than the type that is expected      |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
-// | 30108 | `break` out of the statement of a `defer` statement            |
-// | 30109 | `continue` out of the statement of a `defer` statement         |
-// | 30110 | `return` in the statement of a `defer` statement               |
-// | 30438 | Generic arguments in another number than the generic parameters |
+// | 30108 | `break` out of a deferred statement                            |
+// | 30109 | `continue` out of a deferred statement                         |
+// | 30110 | `return` in a deferred statement                               |
+// | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
@@ -43,8 +43,9 @@
 // | 31435 | Type or module where a value is needed                         |
 // | 31436 | Expression statement whose value is lost                       |
 // | 31437 | Jump with a label that no statement around it has              |
-// | 31438 | Jump with a label of a statement that the jump cannot name     |
-// | 39999 | Ambiguous name, call that no one function takes, or generic arguments for no generic |
+// | 31438 | Label on a statement of a kind that the jump cannot leave or continue |
+// | 39999 | Ambiguous name, or call that no one function takes             |
+// | 39999 | Generic arguments after a term that names no generic declaration |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
 //
@@ -405,10 +406,9 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: inout S;", "31432");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} func f(a: inout S) {}", "");
 
-    // A generic declaration without its generic arguments is no type, whether a
-    // variable states it as its type or a generic argument list holds it.
+    // A generic declaration without its generic arguments is no type as a generic
+    // argument either.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V;", "30060");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "30060");
 
     // A form of type that needs a generic of the core module is not supported yet.
@@ -850,10 +850,10 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
 //
 SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
 {
-    // A `Switch` holds its subject and a `SwitchCase` for each case, which holds the
-    // values of the `case` labels and then the block of the statements. The case of
-    // the label `default` has no value, and neither has one that states a value
-    // beside that label.
+    // A `Switch` holds its subject and a `SwitchCase` for each case. A `SwitchCase`
+    // holds the values of the `case` labels and then the block of the statements. The
+    // node of the case that has the `default` label holds no values, even when `case`
+    // labels stand beside `default`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -876,6 +876,25 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
         "(BlockStmt (Switch (Read e) (SwitchCase E.a (BlockStmt (Break))) (SwitchCase E.b "
         "(BlockStmt (Break)))))");
 
+    // The parser reports a `case` label that states nothing, and statements that stand
+    // before the first label, and the checker adds no report. The case of each has a
+    // value with an error, so a case without a label is not the case of a `default`
+    // label.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case : break; } }",
+        "20001");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { let x = 1; default: break; } }",
+        "20001");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(n: Int) { switch (n) { let x = 1; default: break; } }",
+        "(BlockStmt (Switch (Read n) (SwitchCase (ErrorExpr) (BlockStmt (LocalLet x:Int 1))) "
+        "(SwitchCase (BlockStmt (Break)))))");
+
     // A `break` without a label leaves the `switch` statement, and a `continue`
     // continues the loop around it. A `break` with the label of that loop leaves the
     // loop, which the rendering writes as `outer:1`.
@@ -887,8 +906,9 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
         "(BlockStmt (While true (BlockStmt (Switch (Read n) (SwitchCase 0 (BlockStmt (Break))) "
         "(SwitchCase 1 (BlockStmt (Continue))) (SwitchCase (BlockStmt (Break outer:1)))))))");
 
-    // A `continue` cannot name a `switch` statement, with or without a label, and the
-    // report of a label says which statements each kind of jump can name.
+    // A `continue` cannot continue a `switch` statement, with or without a label, and
+    // the report of a label says which statements each kind of jump can leave or
+    // continue.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -953,8 +973,7 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
 }
 
 // The test `statementsCheckDeferAndDiscard` checks `defer` and `discard` statements:
-// the nodes that they give, and what the checker requires of the statement of a
-// `defer` statement.
+// the nodes that they give, and what the checker requires of a deferred statement.
 //
 SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
 {
@@ -971,8 +990,9 @@ SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
         "(BlockStmt (While (Read c) (BlockStmt (Defer (BlockStmt (Switch 1 (SwitchCase 1 "
         "(BlockStmt (Break)))))) (Defer (Defer (Discard))))))");
 
-    // A jump in the statement of a `defer` statement names a statement inside that
-    // statement, and a jump after the `defer` statement names a statement around it.
+    // A jump in a deferred statement can leave a statement inside the deferred
+    // statement, and a jump after the `defer` statement can leave a statement around
+    // it.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -983,9 +1003,10 @@ SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
         "func g() {} func f(c: Bool) { while (c) { defer g(); break; } }",
         "");
 
-    // The checker reports a jump that names a statement around the `defer` statement,
-    // with a label or without one, and a jump that finds no statement at all as it
-    // does outside a `defer` statement.
+    // The checker reports a jump in a deferred statement that would leave or continue
+    // a statement around the `defer` statement, with a label or without one. It
+    // reports a jump that finds no statement at all as it does outside a `defer`
+    // statement.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1001,8 +1022,8 @@ SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
         "30109");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { defer { break; } }", "30003");
 
-    // The checker reports a `return` in the statement of a `defer` statement, and
-    // nothing about the value of that `return`.
+    // The checker reports a `return` in a deferred statement, and nothing about the
+    // value of that `return`.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { defer { return; } }", "30110");
     SLANG_CHECK_RENDERING(
@@ -1179,9 +1200,9 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} }", "20001");
 
-    // A label has no body node, and a jump with a label names a loop around it that
-    // the label stands on. The rendering writes `outer:1` for a jump that names the
-    // loop around the innermost one.
+    // A label has no body node, and a jump with a label names a loop or a `switch`
+    // statement around it that the label stands on. The rendering writes `outer:1` for
+    // a jump that names the loop around the innermost one.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1198,7 +1219,8 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         "(Continue))))");
 
     // A jump with a label needs a statement around it that has the label, and that is
-    // a loop. The report of a `continue` does not speak of a `break`.
+    // a loop, or a `switch` statement for a `break`. The report of a `continue` does
+    // not speak of a `break`.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1341,6 +1363,30 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "func f() -> Int { return g<Int, Float, Bool>(1, 2.5); }",
         "30438");
 
+    // The count of the arguments comes before what the checker supports. A function
+    // that does not take the number of the arguments is no candidate, even when the
+    // checker could not judge it, and a declaration that the checker cannot judge
+    // still gets the report of a wrong count.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func g<T: I>(a: T) {} func g<T, U>(a: T, b: U) {} "
+        "func f() { g<Int, Float>(1, 2.5); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func g<T: I>(a: T) {} func g<T, U>(a: T, b: U) {} "
+        "func f() { g<Int>(1); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct V<T: I> {} @Global var g: V<Int, Int>;",
+        "30438");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<each T> {} @Global var g: V<Int, Int>;",
+        "31431");
+
     // Only a generic declaration takes generic arguments.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} @Global var g: S<Int>;", "39999");
@@ -1369,9 +1415,10 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         "func g<T>(a: T) -> T { return a; } func f() -> Int { return g<Int>(1.5); }",
         "39999");
 
-    // The checker does not support the arguments of a generic declaration that states a
-    // constraint, that has a generic parameter which is no type, or whose arguments
-    // leave out one that has a default value.
+    // The checker does not support generic arguments for a declaration that states a
+    // constraint or that has a generic parameter which is no type, and it does not
+    // support generic arguments that leave out the argument of a parameter with a
+    // default value.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1606,7 +1653,7 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     SLANG_CHECK(!verifyBodyNode(&loop, problem));
 
     // A `Switch` holds its subject and then its cases, at most one of which has no
-    // value. A `Break` can name a `Switch`, and a `Continue` cannot.
+    // value. A `Break` can leave a `Switch`, and a `Continue` cannot continue one.
     //
     BodyNode blockOfCase;
     BodyNode switchCase;
@@ -1632,8 +1679,48 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     switchNode.children = makeConstArrayView(partsOfSwitch, 3);
     SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
 
-    // A `Defer` holds one statement. A jump beneath it names a statement beneath it,
-    // and no `Return` stands beneath it.
+    // The values of the cases are constants of the type of the subject, and no value
+    // stands in two cases. The subject is a value, and no place.
+    //
+    const Value* const constantOne = values.getIntValue(typeOfThis, 1);
+    const Value* const constantTwo = values.getIntValue(typeOfThis, 2);
+    const Value* const typeOfTuple = values.getTupleType(makeConstArrayView(&typeOfThis, 1));
+    BodyNode valueOfFirstCase;
+    BodyNode valueOfSecondCase;
+    BodyNode firstCase;
+    BodyNode secondCase;
+    const BodyNode* const partsOfFirstCase[] = {&valueOfFirstCase, &blockOfCase};
+    const BodyNode* const partsOfSecondCase[] = {&valueOfSecondCase, &blockOfCase};
+    const BodyNode* const partsOfCaseOfRead[] = {&read, &blockOfCase};
+    const BodyNode* const partsOfSwitchOnValue[] = {&read, &firstCase, &secondCase};
+    const BodyNode* const partsOfSwitchOnPlace[] = {&thisExpr, &firstCase, &secondCase};
+    valueOfFirstCase.nodeClass = BodyNodeClass::ValueExpr;
+    valueOfFirstCase.value = constantOne;
+    valueOfFirstCase.type = typeOfThis;
+    valueOfSecondCase.nodeClass = BodyNodeClass::ValueExpr;
+    valueOfSecondCase.value = constantTwo;
+    valueOfSecondCase.type = typeOfThis;
+    firstCase.nodeClass = BodyNodeClass::SwitchCase;
+    firstCase.children = makeConstArrayView(partsOfFirstCase, 2);
+    secondCase.nodeClass = BodyNodeClass::SwitchCase;
+    secondCase.children = makeConstArrayView(partsOfSecondCase, 2);
+    switchNode.children = makeConstArrayView(partsOfSwitchOnValue, 3);
+    SLANG_CHECK(verifyBodyNode(&switchNode, problem));
+    valueOfSecondCase.value = constantOne;
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+    valueOfSecondCase.value = values.getIntValue(typeOfTuple, 2);
+    valueOfSecondCase.type = typeOfTuple;
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+    valueOfSecondCase.value = constantTwo;
+    valueOfSecondCase.type = typeOfThis;
+    secondCase.children = makeConstArrayView(partsOfCaseOfRead, 2);
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+    secondCase.children = makeConstArrayView(partsOfSecondCase, 2);
+    switchNode.children = makeConstArrayView(partsOfSwitchOnPlace, 3);
+    SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+
+    // A `Defer` holds one statement. A jump beneath it leaves or continues a statement
+    // beneath it, and no `Return` stands beneath it.
     //
     BodyNode defer;
     BodyNode loopAroundDefer;

@@ -138,8 +138,9 @@ bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass)
 namespace
 {
 
-/// Append to `builder` the part of the jump `jump` that says which statement it names,
-/// when that statement is not the innermost one that a jump of its class can name.
+/// Append to `builder` the part of the jump `jump` that says which statement is its
+/// target, when that statement is not the innermost one that a jump of its class can
+/// leave or continue.
 /// `loopsAndSwitchesAround` holds the loops and the `Switch` statements around the
 /// jump, from the outermost.
 ///
@@ -148,8 +149,8 @@ void appendTargetOfJump(
     const BodyNode* jump,
     const List<const BodyNode*>& loopsAndSwitchesAround)
 {
-    // The verifier reports a jump that names no statement around it, and the dump of
-    // such a jump says that it found none.
+    // The verifier reports a jump whose target is no statement around it, and the dump
+    // of such a jump says that it found none.
     //
     const Index indexOfTarget = loopsAndSwitchesAround.lastIndexOf(jump->target);
     if (indexOfTarget < 0)
@@ -159,8 +160,8 @@ void appendTargetOfJump(
     }
 
     // The number that we write is the number of statements that stand around the jump
-    // inside the statement that the jump names, and that a jump of its class can name
-    // too: a `Continue` cannot name a `Switch`, so it does not count one.
+    // inside its target, and that a jump of its class can leave or continue too: a
+    // `Continue` cannot continue a `Switch`, so it does not count one.
     //
     const bool isContinue = jump->nodeClass == BodyNodeClass::Continue;
     Index countOfTargetsInside = 0;
@@ -175,13 +176,13 @@ void appendTargetOfJump(
 }
 
 /// Append `node` to `builder` as `appendBodyNode` does, as a node that stands inside
-/// the loops and the `Switch` statements `loopsAround`, which the list holds from the
-/// outermost.
+/// the loops and the `Switch` statements `loopsAndSwitchesAround`, which the list holds
+/// from the outermost.
 ///
-void appendBodyNodeInsideLoops(
+void appendBodyNodeInsideLoopsAndSwitches(
     StringBuilder& builder,
     const BodyNode* node,
-    List<const BodyNode*>& loopsAround)
+    List<const BodyNode*>& loopsAndSwitchesAround)
 {
     // A value has a form of its own, which is short and has no parentheses around it,
     // so a body that names a variable or a constant stays readable.
@@ -203,20 +204,20 @@ void appendBodyNodeInsideLoops(
         appendValue(builder, node->type);
     }
     if (isNodeOfClass(node, BodyNodeClass::Break) || isNodeOfClass(node, BodyNodeClass::Continue))
-        appendTargetOfJump(builder, node, loopsAround);
+        appendTargetOfJump(builder, node, loopsAndSwitchesAround);
 
     // A loop or a `Switch` is around each node beneath it.
     //
     const bool isTargetOfJumps = isLoopOrSwitch(node);
     if (isTargetOfJumps)
-        loopsAround.add(node);
+        loopsAndSwitchesAround.add(node);
     for (const BodyNode* child : node->children)
     {
         builder << " ";
-        appendBodyNodeInsideLoops(builder, child, loopsAround);
+        appendBodyNodeInsideLoopsAndSwitches(builder, child, loopsAndSwitchesAround);
     }
     if (isTargetOfJumps)
-        loopsAround.removeLast();
+        loopsAndSwitchesAround.removeLast();
 
     if (node->nodeClass == BodyNodeClass::Member)
         builder << " " << getBindingOfPath(node->value)->name;
@@ -227,8 +228,8 @@ void appendBodyNodeInsideLoops(
 
 void appendBodyNode(StringBuilder& builder, const BodyNode* node)
 {
-    List<const BodyNode*> loopsAround;
-    appendBodyNodeInsideLoops(builder, node, loopsAround);
+    List<const BodyNode*> loopsAndSwitchesAround;
+    appendBodyNodeInsideLoopsAndSwitches(builder, node, loopsAndSwitchesAround);
 }
 
 namespace
@@ -289,29 +290,30 @@ private:
     bool verifyDeferredStatement(const BodyNode* statement)
     {
         // The program runs a deferred statement while control is leaving a scope, and
-        // control then goes on as it would have without the statement. A deferred
-        // statement therefore ends where it began: a jump in it names a statement
-        // beneath the `Defer`, and no `Return` stands in it. While the walk is beneath
-        // the `Defer`, the loops and the `Switch` statements around the `Defer` are
-        // statements that no jump can name.
+        // control then goes on as it was going. Control therefore cannot jump or
+        // return out of a deferred statement: the target of a jump in it is a
+        // statement beneath the `Defer`, and no `Return` stands in it. While the walk
+        // is beneath the `Defer`, no jump can have a loop or a `Switch` around the
+        // `Defer` as its target.
         //
-        const Index countOfTargetsAroundOuterDefer = m_countOfTargetsAroundDefer;
-        const bool wasBeneathDefer = m_isBeneathDefer;
-        m_countOfTargetsAroundDefer = m_loopsAndSwitchesAround.getCount();
-        m_isBeneathDefer = true;
+        const InnermostDefer outerDefer = m_innermostDefer;
+        m_innermostDefer.exists = true;
+        m_innermostDefer.countOfLoopsAndSwitchesAround = m_loopsAndSwitchesAround.getCount();
         const bool isStatementValid = verifyNode(statement);
-        m_countOfTargetsAroundDefer = countOfTargetsAroundOuterDefer;
-        m_isBeneathDefer = wasBeneathDefer;
+        m_innermostDefer = outerDefer;
         return isStatementValid;
     }
 
-    /// Can a jump at the node that the walk is at name `target`: is it a loop or a
-    /// `Switch` around that node, and beneath the innermost `Defer` around that node,
-    /// when there is one?
+    /// Can a jump at the node that the walk is at have `target` as its target: is
+    /// `target` a loop or a `Switch` around that node, and beneath the innermost
+    /// `Defer` around that node, when there is one?
     ///
-    bool canJumpName(const BodyNode* target)
+    bool canJumpHaveTarget(const BodyNode* target)
     {
-        return m_loopsAndSwitchesAround.lastIndexOf(target) >= m_countOfTargetsAroundDefer;
+        const Index indexOfTarget = m_loopsAndSwitchesAround.lastIndexOf(target);
+        if (indexOfTarget < 0)
+            return false;
+        return indexOfTarget >= m_innermostDefer.countOfLoopsAndSwitchesAround;
     }
 
     /// Verify the parts of `node` that its class gives it, without verifying the nodes
@@ -451,19 +453,19 @@ private:
             return verifyPartsOfSwitchCase(node);
 
         case BodyNodeClass::Return:
-            if (m_isBeneathDefer)
+            if (m_innermostDefer.exists)
                 return fail(node, "stands beneath a `Defer`");
             return verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1});
 
         // A `Break` leaves a loop or a `Switch`, and a `Continue` continues a loop.
         //
         case BodyNodeClass::Break:
-            if (!canJumpName(node->target))
+            if (!canJumpHaveTarget(node->target))
                 return fail(node, "names no loop or `Switch` that it can leave");
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::Continue:
-            if (!canJumpName(node->target))
+            if (!canJumpHaveTarget(node->target))
                 return fail(node, "names no loop that it can continue");
             if (!isNodeOfClass(node->target, BodyNodeClass::Loop))
                 return fail(node, "names a statement that is no loop");
@@ -488,14 +490,9 @@ private:
     ///
     bool verifyPartsOfSwitch(const BodyNode* node)
     {
+        if (!verifyCountOfChildren(node, 1, kNoMaxCount))
+            return false;
         const ConstArrayView<const BodyNode*> children = node->children;
-        if (children.getCount() == 0)
-            return fail(node, "has the wrong number of nodes beneath it");
-        for (const BodyNode* child : children)
-        {
-            if (!child)
-                return fail(node, "holds a null node");
-        }
         if (!isExpr(children[0]) || children[0]->isPlace)
             return fail(node, "has a subject that is no value");
         for (Index i = 1; i < children.getCount(); i++)
@@ -512,14 +509,9 @@ private:
     ///
     bool verifyPartsOfSwitchCase(const BodyNode* node)
     {
+        if (!verifyCountOfChildren(node, 1, kNoMaxCount))
+            return false;
         const ConstArrayView<const BodyNode*> children = node->children;
-        if (children.getCount() == 0)
-            return fail(node, "has the wrong number of nodes beneath it");
-        for (const BodyNode* child : children)
-        {
-            if (!child)
-                return fail(node, "holds a null node");
-        }
         const Index valueCount = children.getCount() - 1;
         for (Index i = 0; i < valueCount; i++)
         {
@@ -555,17 +547,17 @@ private:
             }
             for (Index j = 0; j < valueCount; j++)
             {
-                // A value of the program is one node of the value table, so two equal
-                // values are the same pointer.
+                // The value table holds one object for each value, so two cases state
+                // the same constant exactly when their constants are the same object.
                 //
-                const BodyNode* value = partsOfCase[j];
-                if (value->nodeClass == BodyNodeClass::ErrorExpr)
+                const BodyNode* valueNode = partsOfCase[j];
+                if (valueNode->nodeClass == BodyNodeClass::ErrorExpr)
                     continue;
-                if (!doesTypeFit(value->type, typeOfSubject))
+                if (!doesTypeFit(valueNode->type, typeOfSubject))
                     return fail(node, "has a case value whose type is not the type of its subject");
-                if (values.contains(value->value))
+                if (values.contains(valueNode->value))
                     return fail(node, "has one value in two cases");
-                values.add(value->value);
+                values.add(valueNode->value);
             }
         }
         return true;
@@ -657,17 +649,31 @@ private:
     ///
     bool verifyChildren(const BodyNode* node, const ShapeOfChildren& shape)
     {
+        if (!verifyCountOfChildren(node, shape.minCount, shape.maxCount))
+            return false;
         const ConstArrayView<const BodyNode*> children = node->children;
-        if (children.getCount() < shape.minCount || children.getCount() > shape.maxCount)
-            return fail(node, "has the wrong number of nodes beneath it");
         for (Index i = 0; i < children.getCount(); i++)
         {
-            if (!children[i])
-                return fail(node, "holds a null node");
             if (isExpr(children[i]) != (i < shape.exprCount))
                 return fail(node, "holds a statement in place of an expression, or the reverse");
             if (!isExpr(children[i]) && !isStmt(children[i]))
                 return fail(node, "holds a node that is neither an expression nor a statement");
+        }
+        return true;
+    }
+
+    /// Verify that `node` has at least `minCount` and at most `maxCount` nodes beneath
+    /// it, and that none of them is null.
+    ///
+    bool verifyCountOfChildren(const BodyNode* node, Index minCount, Index maxCount)
+    {
+        const ConstArrayView<const BodyNode*> children = node->children;
+        if (children.getCount() < minCount || children.getCount() > maxCount)
+            return fail(node, "has the wrong number of nodes beneath it");
+        for (const BodyNode* child : children)
+        {
+            if (!child)
+                return fail(node, "holds a null node");
         }
         return true;
     }
@@ -688,15 +694,21 @@ private:
     ///
     List<const BodyNode*> m_loopsAndSwitchesAround;
 
-    /// The number of statements at the start of `m_loopsAndSwitchesAround` that stand
-    /// around the innermost `Defer` around the node that the walk is at, or zero when
-    /// no `Defer` is around that node.
+    /// The innermost `Defer` around the node that the walk is at: whether there is
+    /// one, and where it stands among the loops and the `Switch` statements.
     ///
-    Index m_countOfTargetsAroundDefer = 0;
+    struct InnermostDefer
+    {
+        /// Is a `Defer` around the node that the walk is at?
+        ///
+        bool exists = false;
 
-    /// Is a `Defer` around the node that the walk is at?
-    ///
-    bool m_isBeneathDefer = false;
+        /// The number of statements at the start of `m_loopsAndSwitchesAround` that
+        /// stand around the `Defer`, or zero when `exists` does not hold.
+        ///
+        Index countOfLoopsAndSwitchesAround = 0;
+    };
+    InnermostDefer m_innermostDefer;
 };
 
 } // namespace

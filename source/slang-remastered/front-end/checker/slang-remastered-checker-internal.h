@@ -151,12 +151,15 @@ struct LocalInfo
     AccessSet accesses = 0;
 };
 
-/// A *jump target*: a statement around the statement that the checker is checking,
-/// which a jump in that statement can name. It is a loop, a `switch` statement, or a
-/// statement with a label.
+/// A *jump target*: a statement around the statement that the checker is checking
+/// that is a loop or a `switch` statement, or that has a label.
 ///
-/// A `break` can leave only a loop or a `switch` statement, and a `continue` can
-/// continue only a loop, so a jump that names a target of another kind is a mistake.
+/// A jump with a label names the innermost jump target that has the label, and a jump
+/// without a label takes the innermost jump target of a kind that the jump allows. A
+/// `break` can leave only a loop or a `switch` statement, and a `continue` can
+/// continue only a loop, so a label names a target of another kind by mistake. The
+/// list of the jump targets also holds the targets around a `defer` statement, which
+/// no jump in the deferred statement can take.
 ///
 struct JumpTarget
 {
@@ -173,8 +176,8 @@ struct JumpTarget
     /// statement, and null when the target is a statement of any other kind.
     ///
     /// The target of a label on such a statement exists before the checker reaches
-    /// the statement, so `loopOrSwitch` is null in it until `Checker::beginJumpTarget`
-    /// fills it in. No jump meets the target in that state: between the label and the
+    /// the statement, so `loopOrSwitch` is null in it until a `JumpTargetScope` fills
+    /// it in. No jump meets the target in that state: between the label and the
     /// body of the loop or the cases of the `switch` statement, the checker checks
     /// only the initializer and the condition of the loop, or the subject of the
     /// `switch` statement, which hold no jump.
@@ -182,8 +185,8 @@ struct JumpTarget
     BodyNode* loopOrSwitch = nullptr;
 };
 
-/// What the cases of one `switch` statement that the checker has checked so far have
-/// stated, which the cases after them must not state again.
+/// The labels that the checker has met so far in one `switch` statement. No later
+/// label of the statement may state what one of them states.
 ///
 struct LabelsOfSwitch
 {
@@ -194,6 +197,23 @@ struct LabelsOfSwitch
     /// The values that the `case` labels have stated.
     ///
     List<const Value*> values;
+};
+
+/// The innermost `defer` statement around the statement that the checker is checking:
+/// whether there is one, and where it stands among the jump targets.
+///
+struct InnermostDefer
+{
+    /// Is a `defer` statement around the statement that the checker is checking?
+    ///
+    bool exists = false;
+
+    /// The number of jump targets at the start of `BodyContext::jumpTargetsAround`
+    /// that stand around the `defer` statement, or zero when `exists` does not hold.
+    /// Control cannot leave a deferred statement by a jump, so no jump in the deferred
+    /// statement can take one of those targets.
+    ///
+    Index countOfJumpTargetsAround = 0;
 };
 
 /// A body context: what the checker knows about the code that it is checking, which is
@@ -226,16 +246,10 @@ struct BodyContext
     ///
     List<JumpTarget> jumpTargetsAround;
 
-    /// The number of jump targets at the start of `jumpTargetsAround` that stand
-    /// around the innermost `defer` statement around the statement that the checker is
-    /// checking, or zero when no `defer` statement is around that statement. No jump
-    /// in the statement of a `defer` statement can name such a target.
+    /// The innermost `defer` statement around the statement that the checker is
+    /// checking.
     ///
-    Index countOfJumpTargetsAroundDefer = 0;
-
-    /// Is a `defer` statement around the statement that the checker is checking?
-    ///
-    bool isInsideDefer = false;
+    InnermostDefer innermostDefer;
 
     /// The local variables that the checker has met in the code so far.
     ///
@@ -327,7 +341,9 @@ struct PreparedTerm
     /// The functions that a term of the kind `OverloadSet` names, or the applicable
     /// candidates of a term of the kind `PendingCall`. Each is the reference to a
     /// function as the term reaches it, which holds the generic arguments that the
-    /// function has there.
+    /// term gives the function. The reference to a generic function that the term
+    /// gives no generic arguments is the reference to its generic declaration, whose
+    /// content `getContentOfPath` gives as a generic content.
     ///
     List<const Value*> candidates;
 
@@ -349,18 +365,44 @@ struct PreparedTerm
     const Value* candidateOfDefaultTypes = nullptr;
 };
 
-/// How a number of generic arguments fits the generic parameters of a generic
+/// How a number of generic arguments compares with the generic parameters of a generic
 /// declaration.
 ///
-enum class FitOfGenericArguments : uint8_t
+enum class FitOfGenericArgumentCount : uint8_t
 {
-    /// The declaration takes that number of arguments, each of which is a type.
+    /// The declaration takes that number of arguments, and no parameter is left to a
+    /// default value that the checker would have to pass.
     ///
     Fits,
 
-    /// The declaration takes another number of arguments.
+    /// The declaration takes that number of arguments by the default value of each
+    /// parameter that the arguments leave without an argument. The checker does not
+    /// pass a default value yet.
+    ///
+    LeavesParameterToDefaultValue,
+
+    /// The declaration takes no such number of arguments.
     ///
     WrongCount,
+};
+
+/// Get how `argumentCount` generic arguments compare with the generic parameters of
+/// the declaration of `generic`, which must be a generic declaration.
+///
+FitOfGenericArgumentCount getFitOfGenericArgumentCount(
+    const DeclBinding* generic,
+    Index argumentCount);
+
+/// What keeps the checker from taking generic arguments for a generic declaration,
+/// whatever the arguments are.
+///
+enum class ObstacleToGenericArguments : uint8_t
+{
+    /// Nothing does: each generic parameter of the declaration is a type parameter,
+    /// and the declaration states no constraint, so the checker takes any type as the
+    /// argument of each parameter.
+    ///
+    None,
 
     /// The declaration has a generic parameter that is no type parameter, whose
     /// argument the checker cannot evaluate yet.
@@ -371,17 +413,43 @@ enum class FitOfGenericArguments : uint8_t
     /// checker cannot test yet.
     ///
     HasConstraint,
-
-    /// The arguments leave out the argument of a parameter with a default value,
-    /// which the checker does not pass yet.
-    ///
-    LeavesOutArgumentWithDefault,
 };
 
-/// Get how `argumentCount` generic arguments fit the generic parameters of the
-/// declaration of `generic`, which must be a generic declaration.
+/// Get what keeps the checker from taking generic arguments for the declaration of
+/// `generic`, which must be a generic declaration.
 ///
-FitOfGenericArguments getFitOfGenericArguments(const DeclBinding* generic, Index argumentCount);
+ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic);
+
+/// The time for which a loop or a `switch` statement is a jump target. An object of
+/// this class makes the statement a jump target for the statements that the checker
+/// checks while the object exists.
+///
+class JumpTargetScope
+{
+public:
+    /// Make `loopOrSwitch`, the node of a loop or of a `Switch`, a jump target of
+    /// `body`.
+    ///
+    /// The syntax node of `loopOrSwitch` must be the statement of the loop or the
+    /// `switch` statement, which is the statement that a label of it stands on.
+    ///
+    JumpTargetScope(BodyContext& body, BodyNode* loopOrSwitch);
+
+    /// End the time for which the statement is a jump target.
+    ///
+    ~JumpTargetScope();
+
+    JumpTargetScope(const JumpTargetScope&) = delete;
+    JumpTargetScope& operator=(const JumpTargetScope&) = delete;
+
+private:
+    BodyContext& m_body;
+
+    /// Did the constructor add a jump target to `m_body`, which the destructor
+    /// removes?
+    ///
+    bool m_didAddTarget = false;
+};
 
 /// What varies while the checker checks a piece of syntax.
 ///
@@ -477,13 +545,13 @@ public:
     ///
     const Value* checkTypeTerm(const CheckContext& context, const CSTTerm* term);
 
-    /// Get the reference to the declaration of `binding` as code inside that
-    /// declaration, or beside it in its scope, refers to it.
+    /// Get the reference to the declaration of `binding` that a name denotes when the
+    /// name finds the declaration by lookup, from the scopes around the name.
     ///
     /// A member of a declaration is reached through the self reference of that
-    /// declaration, so a member `x` of `struct Box<T>` is `Box<T>.x`. A generic
-    /// declaration itself is reached without generic arguments: the reference to
-    /// `struct Box<T>` is `Box`.
+    /// declaration, so a member `x` of `struct Box<T>` is `Box<T>.x`. The reference
+    /// gives the declaration of `binding` itself no generic arguments: the reference
+    /// to `struct Box<T>` is `Box`.
     ///
     /// The result is in normal form: a reference to a type alias is the type that the
     /// alias names, which is the error value, without a report here, for an alias
@@ -492,15 +560,16 @@ public:
     const Value* getReferenceFromInside(const CheckContext& context, const DeclBinding* binding);
 
     /// Get the self reference of the declaration of `binding`: the reference to what
-    /// the declaration declares, as code inside the declaration refers to it.
+    /// the declaration declares, with each generic parameter of the declaration as its
+    /// own generic argument.
     ///
-    /// For a generic declaration, it is the reference from inside at the generic
-    /// parameters themselves, as in `Box<T>` for `struct Box<T>`, and for any other
-    /// declaration it is the reference from inside. The self reference of a type
-    /// declaration is the type of the instances that a member of the declaration works
-    /// on.
+    /// For `struct Box<T>`, it is `Box<T>`, where `getReferenceFromInside` gives `Box`.
+    /// For a declaration that is not generic, it is what `getReferenceFromInside`
+    /// gives. The self reference of a type declaration is the type of the instances
+    /// that a member of the declaration works on.
     ///
-    /// The result is what `getReferenceFromInside` gives for a type alias.
+    /// The result is in normal form, as the result of `getReferenceFromInside` is: the
+    /// self reference of `typealias Two<T> = (T, T)` is the type `(T, T)`.
     ///
     const Value* getSelfReference(const CheckContext& context, const DeclBinding* binding);
 
@@ -518,8 +587,8 @@ public:
     /// generic arguments of the path: the fact of `Signature` about the declaration,
     /// with each generic parameter replaced by the argument that the path gives it.
     ///
-    /// For a function, the result is its function type, and for a variable or an enum
-    /// case, its type.
+    /// For a function, the result is its function type, for a variable or an enum
+    /// case, its type, and for a type alias, the type that the alias names.
     ///
     const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
@@ -647,10 +716,11 @@ private:
 
     /// Get the static value that `value` denotes with the generic arguments of
     /// `clause`: the reference to what the generic declaration of `value` wraps, at
-    /// those arguments. `range` is the range of the term that states the two.
+    /// those arguments, in normal form. `range` is the range of the term that states
+    /// `value` and the arguments.
     ///
     /// Returns the error value, after a report, when `value` refers to no generic
-    /// declaration, or when the arguments do not fit the generic parameters of the
+    /// declaration, or when the checker does not take the arguments for the
     /// declaration. Returns the error value without a report when `value` is the error
     /// value, or when an argument has an error, which a diagnostic has reported.
     ///
@@ -660,25 +730,40 @@ private:
         const CSTGenericArgumentsClause* clause,
         SourceRange range);
 
-    /// Check each generic argument of `clause` as a type, and add the types to
+    /// Check each generic argument of `clause` as a type term, and add the types to
     /// `outArguments`, in their order.
     ///
-    /// Returns whether no argument has an error. An argument that has one has been
-    /// reported.
+    /// Returns whether every argument is a type without an error. An argument that is
+    /// none has been reported.
     ///
-    bool evaluateTypeArguments(
+    bool checkGenericArgumentsAsTypes(
         const CheckContext& context,
         const CSTGenericArgumentsClause* clause,
         List<const Value*>& outArguments);
 
-    /// Report, at `range`, that `argumentCount` generic arguments do not fit the
-    /// generic parameters of the declaration of `generic`, in the way that `fit` says.
-    /// `fit` must not be `FitOfGenericArguments::Fits`.
+    /// Check that the checker takes `argumentCount` generic arguments for the
+    /// declaration of `generic`, which must be a generic declaration, and report at
+    /// `range` what keeps it from taking them.
     ///
-    void reportUnfitGenericArguments(
+    /// The function tests the count first, and reports a count that the declaration
+    /// does not take whatever else holds. It then reports, as not supported, a
+    /// declaration that `getObstacleToGenericArgumentsFor` gives an obstacle for, and
+    /// then arguments that leave a parameter to its default value.
+    ///
+    /// Returns whether the checker takes the arguments.
+    ///
+    bool checkFitOfGenericArguments(
         const CheckContext& context,
         const DeclBinding* generic,
-        FitOfGenericArguments fit,
+        Index argumentCount,
+        SourceRange range);
+
+    /// Report, at `range`, that the declaration of `generic`, which must be a generic
+    /// declaration, does not take `argumentCount` generic arguments.
+    ///
+    void reportWrongCountOfGenericArguments(
+        const CheckContext& context,
+        const DeclBinding* generic,
         Index argumentCount,
         SourceRange range);
     const Value* evaluateFunctionTypeTerm(
@@ -721,12 +806,13 @@ private:
         const Value* container,
         BodyNode* instance);
 
-    /// Get the reference to the declaration of `binding` as a term reaches it: through
-    /// `container`, the reference to the module or to the type that holds the
-    /// declaration, or from inside the declarations around the term when `container`
-    /// is null, because the name of the term found the declaration.
+    /// Get the reference to the declaration of `binding` through `container`, the
+    /// reference to the module or to the type that holds the declaration, as
+    /// `getReferenceToMember` gives it. `container` is null when a name found the
+    /// declaration by lookup, and the result is then what `getReferenceFromInside`
+    /// gives.
     ///
-    const Value* getReferenceThatTermReaches(
+    const Value* getReferenceThroughContainerOrFromInside(
         const CheckContext& context,
         const DeclBinding* binding,
         const Value* container);
@@ -856,8 +942,6 @@ private:
         const CheckContext& context,
         BodyNode* loop,
         const CSTStatement* body);
-    bool beginJumpTarget(const CheckContext& context, BodyNode* loopOrSwitch);
-    void endJumpTarget(const CheckContext& context, bool didAddTarget);
     BodyNode* checkStatementsOfBlock(
         const CheckContext& context,
         const CSTList<CSTStatement>& statements,

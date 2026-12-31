@@ -292,11 +292,6 @@ const DeclContent* getContentOfPath(const Value* path);
 ///
 const Value* getBaseOfPath(const Value* path);
 
-/// Does the path `path` have generic arguments: is `path`, or a path that it goes
-/// through, a `SpecializedValue`?
-///
-bool doesPathHaveGenericArguments(const Value* path);
-
 /// Get the generic arguments of `specializedValue`, a `SpecializedValue`: one argument
 /// for each generic parameter of the generic declaration, in the order of the
 /// parameters.
@@ -401,7 +396,8 @@ public:
 
     /// Get the reference to the declaration of `member` as a member of the container
     /// that the path `base` refers to. `member` must be a binding of a scope of the
-    /// declaration that `base` reaches.
+    /// content that `getContentOfPath` gives for `base`, so the base of a member of a
+    /// generic declaration is a `SpecializedValue`.
     ///
     const Value* getStaticMemberRef(const Value* base, const DeclBinding* member);
 
@@ -480,10 +476,10 @@ private:
     ///
     const Value* getConstant(ValueClass valueClass, const Value* type, const ValuePayload& payload);
 
-    /// Get what `value` is at the generic arguments of `path`, as
-    /// `substituteArgumentsOfPath` does, for a path that has a `SpecializedValue` on it.
+    /// Get `value` with each generic parameter that it mentions, at any depth among
+    /// its operands, replaced by the argument that `path` gives the parameter.
     ///
-    const Value* substituteArguments(const Value* value, const Value* path);
+    const Value* substituteInOperands(const Value* value, const Value* path);
 
     MemoryArena& m_arena;
     Dictionary<Key, const Value*> m_values;

@@ -102,11 +102,13 @@ block %11:
 	return_val(void_constant)
 }
 [nameHint("alone")]
-func %alone	: Func(Void, Bool)
+func %alone	: Func(Void, Bool, Int)
 {
 block %31(
 		[nameHint("now")]
-		param %now	: Bool):
+		param %now	: Bool,
+		[nameHint("limit")]
+		param %limit1	: Int):
 	ifElse(%now, %32, %33, %33)
 
 block %32:
@@ -120,22 +122,71 @@ block %35:
 	unconditionalBranch(%33)
 
 block %33:
+	[nameHint("i")]
+	let  %i1	: Ptr(Int)	= var
+	store(%i1, 0 : Int)
+	loop(%36, %37, %36)
+
+block %36:
+	let  %38	: Int	= load(%i1)
+	let  %39	: Bool	= cmpLT(%38, %limit1)
+	ifElse(%39, %40, %37, %40)
+
+block %40:
+	defer(%41, %42, %36)
+
+block %41:
+	let  %43	: Int	= load(%i1)
+	let  %44	: Int	= add(%43, 1 : Int)
+	store(%i1, %44)
+	unconditionalBranch(%42)
+
+block %42:
+	unconditionalBranch(%36)
+
+block %37:
+	defer(%45, %46, %47)
+
+block %45:
+	defer(%48, %49, %46)
+
+block %48:
 	call %note(8 : Int)
+	unconditionalBranch(%49)
+
+block %49:
+	unconditionalBranch(%46)
+
+block %46:
+	call %note(9 : Int)
+	unconditionalBranch(%47)
+
+block %47:
 	return_val(void_constant)
 }
 [nameHint("drop")]
 func %drop	: Func(Void, Bool)
 {
-block %36(
+block %50(
 		[nameHint("hidden")]
 		param %hidden	: Bool):
-	ifElse(%hidden, %37, %38, %38)
+	defer(%51, %52, %53)
 
-block %37:
+block %51:
+	call %note(10 : Int)
+	unconditionalBranch(%52)
+
+block %52:
+	ifElse(%hidden, %54, %55, %55)
+
+block %54:
 	discard
-	unconditionalBranch(%38)
+	unconditionalBranch(%55)
 
-block %38:
-	call %note(9 : Int)
+block %55:
+	call %note(11 : Int)
+	unconditionalBranch(%53)
+
+block %53:
 	return_val(void_constant)
 }

@@ -1,12 +1,15 @@
 #language slang remastered
 module deferStatements;
 
-// A `defer` statement ends its block with a `defer` instruction, which names the block
-// in which the deferred statement begins, the block in which the code after the
-// statement goes on, and the block at the end of the scope that the statement stands
-// in. A block statement with a `defer` statement ends with a block of its own, which
-// the end of its statements jumps to. A `discard` statement ends its block with a
-// `discard` instruction.
+// A `defer` statement ends its block with a `defer` instruction, which names three
+// blocks:
+//
+// - The block in which the deferred statement begins
+// - The block in which the code after the `defer` statement goes on
+// - The block at the end of the scope that the `defer` statement stands in
+//
+// A block statement with a `defer` statement ends with a block of its own, which the
+// end of its statements jumps to.
 
 @Global var log : Int = 0;
 
@@ -42,16 +45,29 @@ func nest(limit : Int)
     }
 }
 
-func alone(now : Bool)
+// A `defer` statement that is the whole of a branch of an `if` statement, of the body
+// of a loop or of another deferred statement is a scope by itself. The block at the
+// end of its scope is the block in which control goes on after that branch, that body
+// or that deferred statement.
+
+func alone(now : Bool, limit : Int)
 {
     if (now)
         defer note(7);
-    note(8);
+    var i = 0;
+    while (i < limit)
+        defer i += 1;
+    defer defer note(8);
+    note(9);
 }
+
+// A `discard` statement is a `discard` instruction, after which its block goes on. It
+// leaves no scope, so it changes nothing about a `defer` statement around it.
 
 func drop(hidden : Bool)
 {
+    defer note(10);
     if (hidden)
         discard;
-    note(9);
+    note(11);
 }

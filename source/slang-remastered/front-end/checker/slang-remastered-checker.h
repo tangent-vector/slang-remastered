@@ -5,7 +5,9 @@
 /// This file declares the checking of the declarations of a module: the step that
 /// computes the facts of the analyses, such as the type of each variable and of each
 /// function. `checker.md` describes the step, and `../hir/hir.md` describes analyses and
-/// the facts that they compute.
+/// the facts that they compute. The file also declares the question of whether the
+/// checker takes generic arguments for a generic declaration, which a consumer of the
+/// facts asks in order to know which declarations the facts can use.
 ///
 
 #include "slang-remastered/front-end/checker/slang-remastered-compile-scope.h"
@@ -37,5 +39,17 @@ void checkDeclarations(
     CompileScope& compileScope,
     const DeclBinding* moduleBinding,
     DiagnosticSink* sink);
+
+/// Does the checker take generic arguments for the generic declaration of `generic`?
+///
+/// The checker takes them for a declaration whose generic parameters are all type
+/// parameters, and which states no constraint on them. For any other generic
+/// declaration, it reports as not supported each term of a signature or of a body that
+/// gives the declaration generic arguments, so no fact of a module without errors
+/// uses such a declaration from outside the declaration itself.
+///
+/// `generic` must be the binding of a generic declaration.
+///
+bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic);
 
 } // namespace SlangRemastered

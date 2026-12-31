@@ -2,9 +2,10 @@
 #pragma once
 
 ///
-/// This file declares the body nodes of the HIR: the checked expressions and statements
-/// of a function body or of an initial value. `hir.md` describes body nodes, and defines
-/// the terms *body node*, *expression*, *statement* and *place*.
+/// This file declares the body nodes of the HIR: the checked expressions and
+/// statements of a function body or of an initial value, and the cases of a checked
+/// `switch` statement. `hir.md` describes body nodes, and defines the terms *body
+/// node*, *expression*, *statement* and *place*.
 ///
 /// A body node is a plain struct in a memory arena. The checker creates the nodes of a
 /// body while it checks the body, and nothing changes a node once the analysis that
@@ -69,7 +70,8 @@ const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass);
 ///
 bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass);
 
-/// A body node: a checked expression or a checked statement.
+/// A body node: a checked expression, a checked statement, or a case of a checked
+/// `switch` statement.
 ///
 /// `hir.md` lists, for each node class, what the members below hold for a node of the
 /// class. A member that the class does not use is at its default.

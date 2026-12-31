@@ -10,11 +10,16 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
 ## Concepts
 
 - A _code context_ is what lowering knows about the code that it is building: the body of one function, or the initial value of one variable.
-  It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop and of each `Switch` go to.
+  Beside the IR builder that adds the instructions, a code context holds the following:
+  - The generic environment of the code
+  - The place of each parameter and local variable
+  - The place of the instance that `this` denotes
+  - The blocks that the jumps of each loop and of each `Switch` go to
+  - The block at the end of the innermost scope around the statement that lowering is at, and the number of `Defer` statements that are pending at that statement
 - A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
-- The _generic parameters_ of a declaration are, for lowering, the IR parameters that stand for the generic parameters that the declaration can name, in the instructions of that declaration.
-  [Generics](#generics) says where they come from.
+- A _generic environment_ is the table that says which instruction of the IR stands for each generic parameter that the code at hand can name.
+  [Generics](#generics) says where those instructions come from.
 
 ## What Lowering Requires
 
@@ -63,7 +68,7 @@ A type of the HIR becomes an IR type as follows:
 
 Lowering reports every other declaration: an interface, an extension, a property, a subscript, and a variable of any other category.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
-It also reports the initial value of a field, and a function that throws.
+It also reports the initial value of a field, a function that throws, and a function type that throws, whether a declaration states the type or a generic argument of a call does.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
 Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
@@ -73,26 +78,32 @@ Lowering gives no declaration a linkage decoration, and an entry point no decora
 A _generic_ of the IR is an instruction that holds a block with parameters and with the instructions of one value, which the block returns.
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
-A struct, an enum, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration around its instructions, with the generic of an outer declaration around that of an inner one.
-Each generic has a parameter for each generic parameter of its generic declaration.
-For `struct Box<T> { func replaced<U>(value: U) -> Box<U> {} }`, the struct type lies in a generic with a parameter for `T`, and the function lies in a generic with a parameter for `U`, which lies in another generic with a parameter of its own for `T`.
-A generic parameter therefore has another IR parameter in each declaration that can name it, and the functions that lower a type work with the generic parameters of the declaration whose instructions they build.
+A struct, an enum, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
+Each generic has an IR parameter for each generic parameter of its generic declaration.
+For `struct Box<T> { func replaced<U>(value: U) -> Box<U> {} }`, the struct type lies in a generic with a parameter for `T`.
+The function lies in a generic with a parameter for `U`, and that generic lies in another generic, which has a parameter of its own for `T`.
+One generic parameter therefore has a separate IR parameter in each declaration that can name it, and the functions that lower a type take the generic environment of the code whose instructions they build.
 
-| HIR                                                       | IR                                                                                              |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| A generic type parameter, as a type                       | The IR parameter that stands for it among the generic parameters of the declaration at hand     |
-| A reference with the generic arguments of one declaration | A `specialize` of the outermost generic of the declaration at the IR types of the arguments     |
-| A reference with the generic arguments of several         | A `specialize` for each, in which that of an outer declaration is the generic of the next inner |
-| A field of a generic struct                               | One struct key, which stands in the module and names the field at any generic arguments         |
+| HIR                                                                                                | IR                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A generic type parameter, as a type                                                                | The instruction that the generic environment of the code at hand gives for it                                                                                                                                       |
+| A reference with the generic arguments of one declaration                                          | A `specialize` of the outermost generic of the declaration at the IR types of the arguments                                                                                                                         |
+| A reference with the generic arguments of several declarations, such as `Box<Int>.replaced<Float>` | A `specialize` for each of those declarations, from the outermost inward, in which the result of one `specialize` is the generic that the next one specializes: `specialize(specialize(%Box.replaced, Int), Float)` |
+| A field of a generic struct                                                                        | One struct key, which stands in the module and names the field at any generic arguments                                                                                                                             |
 
 The table from each binding to its instruction holds the outermost generic of such a declaration, because that is what a use refers to.
 The type of a generic around a struct or an enum is the kind of types.
 The type of a generic around a function is a generic of its own, with the same parameters, whose value is the type of the function: that is how the IR states the type of a function at each choice of generic arguments.
 
+A type or a `specialize` instruction that names an IR parameter of a generic has to stand in the block of that generic.
+Lowering does not choose that block: the IR marks types and `specialize` instructions as _hoistable_, and the IR builder places a hoistable instruction by the operands of the instruction, whatever the insertion point of the builder is.
+Lowering adds every other instruction of such a declaration with a builder that points into the innermost generic of the declaration.
+
 The IR builder finds the type of a field only in a struct type, and the type of a value of a generic struct is a `specialize` instruction, so lowering states the type of each field that code reads or takes the address of.
 
-Lowering reports a generic declaration that has a generic parameter which is no type, or that states a constraint, together with everything that it holds: the checker reports each use that gives such a declaration generic arguments, so nothing outside the declaration uses it in a module without errors.
-Lowering also reports an entry point and a variable that can name a generic parameter.
+Lowering reports a generic declaration that has a generic parameter which is no type, or that states a constraint, together with everything that it holds.
+Nothing that lowering reads uses such a declaration from outside it, because the checker reports each term of a signature or of a body that gives such a declaration generic arguments.
+Lowering also reports an entry point that can name a generic parameter, and a variable that can.
 
 ## The Core Module
 
@@ -152,19 +163,24 @@ A statement that branches or jumps ends that block, and starts the blocks that i
   The test has the form of `if (!condition) break;`: it leaves the loop when the condition does not hold, and otherwise goes on in a block that jumps back to the start.
 - A `Switch` ends its block with a `switch` instruction, has a block for the statements of each case, and continues in a block after them, which a `Break` jumps to.
   The instruction names the block of a case for each value of the case, the block of the case without a value as its default, and the block after the statement as its default when the `Switch` has no such case.
-  The end of the statements of a case jumps to the block after the statement.
-  The instruction compares integers: a subject of an enum is turned into the number of its case with `CastEnumToInt`, and a value of a case that is an enum case is that number.
-  A `Switch` without cases has the instructions of its subject alone.
+  Control that reaches the end of the statements of a case jumps to the block after the statement.
+  The language does not allow a case whose statements can reach their end, and the checker does not report one yet.
+  The instruction compares integers.
+  Lowering turns a subject of an enum, generic or not, into the number of its enum case with `CastEnumToInt`, and gives the instruction the number of an enum case where a case of the `Switch` states that enum case as a value.
+  For a `Switch` without cases, lowering adds the instructions of the subject and nothing else.
 - A `Defer` ends its block with a `defer` instruction, has a block in which its deferred statement begins, and continues in a block after that statement.
-  The instruction names those two blocks, and the block at the end of the scope of the `Defer`, from which a pass of the IR finds where control leaves the scope: that pass copies the deferred statement to each of those places.
+  The instruction names those two blocks, and the block at the end of the scope of the `Defer`.
+  The pass `lowerDefer` of the IR, in `source/slang/ir-passes/slang-ir-lower-defer.cpp`, finds from that block where control leaves the scope, and copies the deferred statement to each of those places.
   A `BlockStmt` that holds a `Defer` therefore ends with a block of its own, which the end of its statements jumps to.
-  For a `Defer` that is a scope by itself, the block at the end of the scope is the block in which control goes on after the branch of the `If`, the statement that the loop repeats or the deferred statement that the `Defer` is.
+  A `Defer` can also be the whole of a branch of an `If`, of the statement that a loop repeats, or of another deferred statement.
+  The end of its scope is then the block in which control goes on after that branch, that statement or that deferred statement.
 - A `Discard` is a `discard` instruction, which does not end its block.
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 
 Control that reaches the end of a function body returns.
 In a constructor it returns the instance, as each `Return` of a constructor does.
+Lowering reports a `Return` of a constructor that stands after a `Defer` of a scope around it: the pass would run the deferred statement after the `Return` has read the instance, so the constructor would return the instance without what that statement does to it.
 In a function that returns a value, the IR marks the end as a missing return, because the checker does not require every path of a function to return.
 
 ## Default Values and Conditionals
@@ -172,7 +188,8 @@ In a function that returns a value, the IR marks the end as a missing return, be
 A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call.
 The expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
 The checker makes that so: it looks up the names of a default value from the scope around the callable, and checks the value without an instance.
-The expression can name the generic parameters of the callable, each of which the call gives an argument, so each of them stands for the IR type of its argument while lowering lowers the expression.
+The expression can name every generic parameter that the callable can name, and the reference to the callable gives each of them an argument.
+Lowering therefore lowers the expression with a generic environment that gives, for each of those parameters, the IR type of its argument.
 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.
@@ -197,6 +214,7 @@ The CTest test `slang-remastered-lowering-covers-source-files` runs it on every 
 Most of those files are written in the legacy language and do not check, so the mode writes how many modules it lowered.
 
 No test checks the diagnostics that lowering reports: the test `unsupported.slang` shows only that lowering goes on to the rest of a module after a report.
+No test runs a pass of the IR on what lowering emits either, so the tests of `Defer` show the `defer` instructions and their blocks, and not that the pass `lowerDefer` accepts them.
 
 ## Decomposition and Ownership
 

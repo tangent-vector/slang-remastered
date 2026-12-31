@@ -58,3 +58,48 @@ struct Bounded<T : Shape>
         return content;
     }
 }
+
+// An extension is reported, whether or not it is generic.
+
+struct Holder<T>
+{
+    var content : T;
+}
+
+extension<T> Holder<T> : Shape
+{
+}
+
+// A function type that throws is reported where a generic argument states it, and
+// lowered as a function type that does not throw.
+
+struct Failure
+{
+}
+
+func countOf<T>() -> Int
+{
+    return 1;
+}
+
+func countOfThrowing() -> Int
+{
+    return countOf<() throws Failure -> Int>();
+}
+
+// A `return` in a constructor that stands after a `defer` statement of a scope around
+// it is reported.
+
+struct Tally
+{
+    var count : Int;
+
+    init(early : Bool)
+    {
+        count = 0;
+        defer count = 1;
+        if (early)
+            return;
+        count = 2;
+    }
+}

@@ -270,7 +270,10 @@ const Value* getBaseOfPath(const Value* path)
     return path->operands[0];
 }
 
-bool doesPathHaveGenericArguments(const Value* path)
+/// Does the path `path` have generic arguments: is `path`, or a path that it goes
+/// through, a `SpecializedValue`?
+///
+static bool doesPathHaveGenericArguments(const Value* path)
 {
     SLANG_ASSERT(isValueOfClass(path, ValueClass::Path));
     for (const Value* part = path; part; part = getBaseOfPath(part))
@@ -402,7 +405,7 @@ static ValueLevel getLevelOfValue(
     // ordinary value otherwise. The leaf content decides, so a path to a generic
     // struct has the level of a type as well. The level alone therefore does not
     // show that a path is a type that a variable can have: the code that needs to
-    // know looks at the content of the binding.
+    // know looks at the content that `getContentOfPath` gives for the path.
     //
     case ValueClass::DirectDeclRef:
     case ValueClass::StaticMemberRef:
@@ -558,9 +561,11 @@ const Value* ValueTable::getStaticMemberRef(const Value* base, const DeclBinding
     SLANG_ASSERT(isValueOfClass(base, ValueClass::Path));
 
     // A path to a declaration through another base would be a second value for the
-    // declaration, and values are compared by their addresses.
+    // declaration, and values are compared by their addresses. The content that owns
+    // the scope of a member of a generic declaration is the content that the generic
+    // content wraps, which only a `SpecializedValue` reaches.
     //
-    SLANG_ASSERT(member->scope->owner->binding == getBindingOfPath(base));
+    SLANG_ASSERT(member->scope->owner == getContentOfPath(base));
     ValuePayload payload;
     payload.binding = member;
     return getUniqueValue(ValueClass::StaticMemberRef, makeConstArrayView(&base, 1), payload);
@@ -624,10 +629,10 @@ const Value* ValueTable::substituteArgumentsOfPath(const Value* value, const Val
     //
     if (!doesPathHaveGenericArguments(path))
         return value;
-    return substituteArguments(value, path);
+    return substituteInOperands(value, path);
 }
 
-const Value* ValueTable::substituteArguments(const Value* value, const Value* path)
+const Value* ValueTable::substituteInOperands(const Value* value, const Value* path)
 {
     // A value mentions a generic parameter as a direct reference to the parameter,
     // which can stand at any depth among its operands. We build the value again from
@@ -645,16 +650,16 @@ const Value* ValueTable::substituteArguments(const Value* value, const Value* pa
 
     case ValueClass::StaticMemberRef:
         return getStaticMemberRef(
-            substituteArguments(getBaseOfPath(value), path),
+            substituteInOperands(getBaseOfPath(value), path),
             getBindingOfPath(value));
 
     case ValueClass::SpecializedValue:
         {
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfSpecializedValue(value))
-                arguments.add(substituteArguments(argument, path));
+                arguments.add(substituteInOperands(argument, path));
             return getSpecializedValue(
-                substituteArguments(getBaseOfPath(value), path),
+                substituteInOperands(getBaseOfPath(value), path),
                 makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
         }
 
@@ -665,30 +670,50 @@ const Value* ValueTable::substituteArguments(const Value* value, const Value* pa
             {
                 FuncTypeParamDesc desc;
                 desc.passingMode = getPassingModeOfFuncTypeParam(param);
-                desc.type = substituteArguments(getTypeOfFuncTypeParam(param), path);
+                desc.type = substituteInOperands(getTypeOfFuncTypeParam(param), path);
                 params.add(desc);
             }
             const Value* errorType = getErrorTypeOfFuncType(value);
             return getFuncType(
                 makeConstArrayView(params.getBuffer(), params.getCount()),
-                substituteArguments(getResultTypeOfFuncType(value), path),
-                errorType ? substituteArguments(errorType, path) : nullptr);
+                substituteInOperands(getResultTypeOfFuncType(value), path),
+                errorType ? substituteInOperands(errorType, path) : nullptr);
         }
 
     case ValueClass::TupleType:
         {
             List<const Value*> elementTypes;
             for (const Value* elementType : getElementsOfTupleType(value))
-                elementTypes.add(substituteArguments(elementType, path));
+                elementTypes.add(substituteInOperands(elementType, path));
             return getTupleType(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
         }
 
-    // A value of any other class has no operand that can mention a generic parameter.
+    // A universe, a kind and the type of modules have no operand that names a
+    // declaration. A constant holds its type alone, which is a type of the core
+    // module, and the error value holds nothing.
+    //
+    case ValueClass::UniverseOfValues:
+    case ValueClass::SuccessorUniverse:
+    case ValueClass::KindOfProperTypes:
+    case ValueClass::KindOfPropositions:
+    case ValueClass::KindOfInterfaces:
+    case ValueClass::KindOfContracts:
+    case ValueClass::TypeOfModules:
+    case ValueClass::IntValue:
+    case ValueClass::FloatValue:
+    case ValueClass::BoolValue:
+    case ValueClass::StringValue:
+    case ValueClass::ErrorValue:
+        return value;
+
+    // The case of a `FuncType` takes each `FuncTypeParam` apart itself, so no call
+    // has one as its value.
     //
     default:
-        return value;
+        break;
     }
+    SLANG_UNREACHABLE("a value of a class whose operands the substitution does not know");
 }
 
 /// Get the constant of the class `valueClass` and of the type `type`, with the payload

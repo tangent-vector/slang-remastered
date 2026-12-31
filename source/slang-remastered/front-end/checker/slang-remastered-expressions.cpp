@@ -198,8 +198,8 @@ bool doesFixityOfFunctionFit(const DeclBinding* binding, CSTNodeClass termClass)
 }
 
 /// Is the declaration of `binding` a function or a constructor without generic
-/// parameters? Only such a function can be the callee of a call that the checker
-/// handles.
+/// parameters? A call can take such a function as it stands, where a generic function
+/// needs its generic arguments first.
 ///
 bool isNonGenericFunction(const DeclBinding* binding)
 {
@@ -474,14 +474,15 @@ PreparedTerm Checker::makeOverloadSetTerm(
     //
     for (const DeclBinding* function : functions)
     {
-        const Value* reference = getReferenceThatTermReaches(context, function, container);
+        const Value* reference =
+            getReferenceThroughContainerOrFromInside(context, function, container);
         SLANG_ASSERT(isValueOfClass(reference, ValueClass::Path));
         prepared.candidates.add(reference);
     }
     return prepared;
 }
 
-const Value* Checker::getReferenceThatTermReaches(
+const Value* Checker::getReferenceThroughContainerOrFromInside(
     const CheckContext& context,
     const DeclBinding* binding,
     const Value* container)
@@ -642,10 +643,10 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     SLANG_UNREACHABLE("a lookup result has no kind");
 }
 
-/// Prepare `term`, which states the generic arguments of `clause` after what
-/// `prepared` is the prepared term of.
+/// Prepare `term`, which states the generic arguments of `clause`. `prepared` is the
+/// prepared term of `term` without its generic arguments.
 ///
-/// Returns the prepared term of what the generic arguments make of `prepared`, or an
+/// Returns the prepared term of what `prepared` names at the generic arguments, or an
 /// error term, after a report, when `prepared` names no generic declaration that takes
 /// the arguments.
 ///
@@ -687,9 +688,9 @@ PreparedTerm Checker::applyGenericArguments(
 /// generic arguments of `clause`, each at those arguments.
 ///
 /// Returns an error term, after a report, when no function of the set takes the
-/// arguments, or when the set has a function that the checker cannot judge yet.
-/// Returns an error term without a report when an argument has an error, which a
-/// diagnostic has reported.
+/// number of the arguments, or when the checker does not take the arguments for a
+/// function of the set that takes their number. Returns an error term without a
+/// report when an argument has an error, which a diagnostic has reported.
 ///
 PreparedTerm Checker::specializeOverloadSet(
     const CheckContext& context,
@@ -698,9 +699,7 @@ PreparedTerm Checker::specializeOverloadSet(
     const CSTGenericArgumentsClause* clause)
 {
     // The generic arguments choose among the functions before a call does: a function
-    // stays a candidate when it is generic and the arguments fit its generic
-    // parameters. A generic function that we cannot judge yet can be the one that the
-    // language chooses, so one such function makes us refuse the term.
+    // stays a candidate when it is generic and takes the number of the arguments.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const Index argumentCount = clause->arguments.getCount();
@@ -711,19 +710,22 @@ PreparedTerm Checker::specializeOverloadSet(
         if (getContentOfPath(candidate)->contentClass != DeclContentClass::Generic)
             continue;
         const DeclBinding* generic = getBindingOfPath(candidate);
-        const FitOfGenericArguments fit = getFitOfGenericArguments(generic, argumentCount);
-        if (fit == FitOfGenericArguments::Fits)
+        const FitOfGenericArgumentCount fitOfCount =
+            getFitOfGenericArgumentCount(generic, argumentCount);
+        if (fitOfCount == FitOfGenericArgumentCount::WrongCount)
         {
-            candidatesThatFit.add(candidate);
+            if (!firstGenericOfWrongCount)
+                firstGenericOfWrongCount = generic;
             continue;
         }
-        if (fit != FitOfGenericArguments::WrongCount)
-        {
-            reportUnfitGenericArguments(context, generic, fit, argumentCount, range);
+
+        // A function that takes the number of the arguments can be the one that the
+        // language chooses. When the checker does not take the arguments for it, we
+        // therefore refuse the term, even when another function of the set takes them.
+        //
+        if (!checkFitOfGenericArguments(context, generic, argumentCount, range))
             return makeErrorTerm(term);
-        }
-        if (!firstGenericOfWrongCount)
-            firstGenericOfWrongCount = generic;
+        candidatesThatFit.add(candidate);
     }
 
     // With no candidate left, we report the count that the first generic function
@@ -733,10 +735,9 @@ PreparedTerm Checker::specializeOverloadSet(
     {
         if (firstGenericOfWrongCount)
         {
-            reportUnfitGenericArguments(
+            reportWrongCountOfGenericArguments(
                 context,
                 firstGenericOfWrongCount,
-                FitOfGenericArguments::WrongCount,
                 argumentCount,
                 range);
         }
@@ -750,7 +751,7 @@ PreparedTerm Checker::specializeOverloadSet(
     }
 
     List<const Value*> arguments;
-    if (!evaluateTypeArguments(context, clause, arguments))
+    if (!checkGenericArgumentsAsTypes(context, clause, arguments))
         return makeErrorTerm(term);
 
     PreparedTerm specialized = overloadSet;
@@ -784,8 +785,8 @@ PreparedTerm Checker::prepareReferenceToBinding(
     // function that a name finds in the same way. A generic function is a candidate
     // too: generic arguments after the name make it a function that a call can take,
     // and `resolveCall` reports a call of it without them. The set has no instance
-    // here: `prepareNameTerm` adds the instance of the body to the set of a name
-    // alone.
+    // here: `prepareNameWithoutGenericArguments` adds the instance of the body to the
+    // set of a name alone.
     //
     if (isNonGenericFunction(binding) || isGenericFunction(binding))
     {
@@ -804,7 +805,8 @@ PreparedTerm Checker::prepareReferenceToBinding(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (leafClass == DeclContentClass::EnumCase)
     {
-        const Value* reference = getReferenceThatTermReaches(context, binding, container);
+        const Value* reference =
+            getReferenceThroughContainerOrFromInside(context, binding, container);
         SLANG_ASSERT(isValueOfClass(reference, ValueClass::Path));
         BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
         expr->value = reference;
@@ -838,7 +840,7 @@ PreparedTerm Checker::prepareReferenceToBinding(
     // a type, a module, a generic declaration. The reference to a type alias whose
     // type has an error is the error value, which a diagnostic has reported.
     //
-    const Value* reference = getReferenceThatTermReaches(context, binding, container);
+    const Value* reference = getReferenceThroughContainerOrFromInside(context, binding, container);
     if (reference == m_values.getErrorValue())
         return makeErrorTerm(term);
     PreparedTerm prepared;
@@ -912,7 +914,7 @@ PreparedTerm Checker::prepareVariable(
     // Any other variable is a place by itself, which a reference to its declaration
     // denotes. A variable is no type alias, so the reference to it is a path.
     //
-    const Value* reference = getReferenceThatTermReaches(context, binding, container);
+    const Value* reference = getReferenceThroughContainerOrFromInside(context, binding, container);
     SLANG_ASSERT(isValueOfClass(reference, ValueClass::Path));
     BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
     expr->value = reference;
@@ -948,7 +950,7 @@ PreparedTerm Checker::prepareFieldOfInstance(
     // place, and a value otherwise.
     //
     BodyNode* expr = createNode(BodyNodeClass::Member, term);
-    expr->value = m_values.getStaticMemberRef(instance->type, field);
+    expr->value = getReferenceToMember(context, instance->type, field);
     expr->type = getTypeOfReference(context, expr->value);
     expr->isPlace = instance->isPlace;
     setChild(expr, instance);
@@ -1412,8 +1414,7 @@ PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCall
     //
     diagnoseNotSupportedYet(
         context,
-        "a call of anything but a function, or a struct with the generic arguments that "
-        "it takes",
+        "a call whose callee is neither a function nor a struct type",
         range);
     return makeErrorTerm(term);
 }
@@ -1721,22 +1722,23 @@ PreparedTerm Checker::resolveCall(
     // the argument of each parameter that the candidate declares after those. The
     // instance of the call is not among its arguments, and does not help to choose:
     // `buildCall` passes it to the candidate that the call chooses. A generic function
-    // without its generic arguments can also take a call for the generic arguments
-    // that the call implies, which we do not infer yet, and we note that the call has
-    // such a candidate.
+    // without its generic arguments can be applicable at generic arguments that the
+    // language infers from the call. We do not infer them yet, so we only note that
+    // the call has such a candidate.
     //
     List<const Value*> applicableCandidates;
-    bool isAnyCandidateGeneric = false;
+    bool isAnyCandidateUnspecialized = false;
     const Index argumentCount = arguments.getCount();
     for (const Value* candidate : candidates)
     {
         // The types of the parameters of a generic function depend on its generic
-        // arguments, which such a candidate leaves for the checker to infer.
+        // arguments, which a generic function without its generic arguments leaves
+        // for the checker to infer.
         //
         const DeclContentClass contentClass = getContentOfPath(candidate)->contentClass;
         if (contentClass == DeclContentClass::Generic)
         {
-            isAnyCandidateGeneric = true;
+            isAnyCandidateUnspecialized = true;
             continue;
         }
 
@@ -1773,7 +1775,7 @@ PreparedTerm Checker::resolveCall(
     // we can name.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (isAnyCandidateGeneric)
+    if (isAnyCandidateUnspecialized)
     {
         diagnoseNotSupportedYet(
             context,

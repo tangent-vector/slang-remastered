@@ -29,21 +29,22 @@
 // statements with labels around the statement that the checker is at, from the
 // outermost. The list holds exactly those statements, because each function that
 // checks one of them adds a target before it checks the statements beneath, and
-// removes the target afterward: `checkLabeledStatement` for a label, and
-// `beginJumpTarget` and `endJumpTarget` for a loop or a `switch` statement without a
-// label. A loop or a `switch` statement with labels has the targets of its labels and
-// no other, and `beginJumpTarget` gives each of them the node of the statement.
-// `checkJump` takes the innermost target that has the label of the jump, or, for a
-// jump without a label, the innermost target that a jump of its kind can name: a
-// loop or a `switch` statement for a `break`, and a loop for a `continue`. It reports
-// a jump that finds no target, or a target of the wrong kind. Each function that
+// removes the target afterward: `checkLabeledStatement` for a label, and a
+// `JumpTargetScope` for a loop or a `switch` statement without a label. A loop or a
+// `switch` statement with labels has the targets of its labels and no other, and the
+// `JumpTargetScope` gives each of them the node of the statement. `checkJump` takes
+// the innermost target that has the label of the jump, or, for a jump without a
+// label, the innermost target of a kind that the jump allows: a loop or a `switch`
+// statement for a `break`, and a loop for a `continue`. It reports a jump that finds
+// no target, or whose label names a target of the wrong kind. Each function that
 // checks a loop or a `switch` statement creates the node of the statement before it
-// checks what is beneath, so that a jump there can name the node.
+// checks what is beneath, so that a jump there can refer to the node.
 //
-// The statement of a `defer` statement runs while control is leaving a scope, so a
-// jump in it cannot name a target around the `defer` statement. The body context holds
-// how many of the jump targets stand around the innermost `defer` statement, and
-// `checkJump` reports a jump that names one of those.
+// A deferred statement, which is the statement that a `defer` statement defers, runs
+// while control is leaving a scope, so control cannot leave it by a jump: a jump in it
+// cannot take a target around the `defer` statement. The body context holds how many
+// of the jump targets stand around the innermost `defer` statement, and `checkJump`
+// reports a jump that takes one of those.
 //
 
 namespace SlangRemastered
@@ -77,12 +78,12 @@ const CSTStatement* getStatementBeneathLabels(const CSTLabeledStatement* labeled
     return statement;
 }
 
-/// Can a jump name the jump target `target`: a `continue` when `isContinue` holds,
-/// and a `break` otherwise?
+/// Does the kind of a jump allow the jump target `target`: can a `continue` continue
+/// the statement, when `isContinue` holds, and can a `break` leave it otherwise?
 ///
 /// A `break` leaves a loop or a `switch` statement, and a `continue` continues a loop.
 ///
-bool canJumpNameTarget(const JumpTarget& target, bool isContinue)
+bool doesKindOfJumpAllowTarget(const JumpTarget& target, bool isContinue)
 {
     if (!target.loopOrSwitch)
         return false;
@@ -93,12 +94,13 @@ bool canJumpNameTarget(const JumpTarget& target, bool isContinue)
 
 /// Find, among `targets`, the target that a jump names: the innermost statement with
 /// the label `label`, or, for a jump without a label, for which `label` is empty, the
-/// innermost statement that a jump of its kind can name. The jump is a `continue` when
+/// innermost statement of a kind that the jump allows. The jump is a `continue` when
 /// `isContinue` holds, and a `break` otherwise. `targets` lists the targets from the
 /// outermost.
 ///
-/// Returns the index of that target in `targets`, or -1 when no target is the one that
-/// the jump names.
+/// Returns the index of that target in `targets`, or -1 when `targets` holds no such
+/// target. The function does not ask whether a `defer` statement stands between the
+/// jump and the target.
 ///
 Index findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label, bool isContinue)
 {
@@ -108,7 +110,7 @@ Index findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label
         const JumpTarget& target = targets[i];
         if (hasLabel && target.label == label)
             return i;
-        if (!hasLabel && canJumpNameTarget(target, isContinue))
+        if (!hasLabel && doesKindOfJumpAllowTarget(target, isContinue))
             return i;
     }
     return -1;
@@ -359,9 +361,10 @@ BodyNode* Checker::checkStatementAndExtendScope(
 /// Check `statement`, and leave the scope of `context` as it is.
 ///
 /// A binding statement that is checked here, with or without a label, declares a
-/// variable that no later statement can name. `checkBlock` checks the statements of a
-/// block with `checkStatementAndExtendScope` instead, so that such a variable is in
-/// scope for the rest of the block.
+/// variable that no later statement can name. `checkStatementsOfBlock` checks the
+/// statements of a block, and those of a case of a `switch` statement, with
+/// `checkStatementAndExtendScope` instead, so that such a variable is in scope for
+/// the statements after it.
 ///
 BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatement* statement)
 {
@@ -370,8 +373,9 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::BlockStatement:
         return checkBlock(context, static_cast<const CSTBlockStatement*>(statement));
 
-    // A binding statement that is the whole body of an `if` or of a loop declares a
-    // variable that nothing can use, in a scope that ends with the statement.
+    // A binding statement that is the whole of a branch of an `if`, of the body of a
+    // loop or of a deferred statement declares a variable that nothing can use, in a
+    // scope that ends with the statement.
     //
     case CSTNodeClass::BindingStatement:
         {
@@ -418,9 +422,8 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::ReturnStatement:
         return checkReturn(context, static_cast<const CSTReturnStatement*>(statement));
 
-    // A labeled statement that is the whole body of an `if` or of a loop can hold a
-    // binding statement, whose variable is in a scope that ends with the statement
-    // too.
+    // A labeled statement in such a position can hold a binding statement, whose
+    // variable is in a scope that ends with the statement too.
     //
     case CSTNodeClass::LabeledStatement:
         {
@@ -723,8 +726,8 @@ BodyNode* Checker::checkIf(const CheckContext& context, const CSTIfStatement* st
 /// target.
 ///
 /// `loop` is the node of the loop, which the caller creates before its body is
-/// checked, so that a `break` or a `continue` in the body can name the loop. The
-/// syntax node of `loop` must be the statement of the loop, as `beginJumpTarget`
+/// checked, so that a `break` or a `continue` in the body can refer to the loop. The
+/// syntax node of `loop` must be the statement of the loop, as a `JumpTargetScope`
 /// requires.
 ///
 /// Returns the checked form of `body`.
@@ -734,21 +737,12 @@ BodyNode* Checker::checkBodyOfLoop(
     BodyNode* loop,
     const CSTStatement* body)
 {
-    const bool didAddTarget = beginJumpTarget(context, loop);
-    BodyNode* node = checkStatement(context, body);
-    endJumpTarget(context, didAddTarget);
-    return node;
+    JumpTargetScope loopAsJumpTarget(*context.body, loop);
+    return checkStatement(context, body);
 }
 
-/// Make `loopOrSwitch`, the node of a loop or of a `Switch`, a jump target for the
-/// statements that the checker checks until the matching call of `endJumpTarget`.
-///
-/// The syntax node of `loopOrSwitch` must be the statement of the loop or the `switch`
-/// statement, which is the statement that a label of it stands on.
-///
-/// Returns whether the function added a jump target, which `endJumpTarget` takes.
-///
-bool Checker::beginJumpTarget(const CheckContext& context, BodyNode* loopOrSwitch)
+JumpTargetScope::JumpTargetScope(BodyContext& body, BodyNode* loopOrSwitch)
+    : m_body(body)
 {
     // Each label of the statement has a jump target already, which
     // `checkLabeledStatement` added, and which holds the statement as the statement
@@ -757,7 +751,7 @@ bool Checker::beginJumpTarget(const CheckContext& context, BodyNode* loopOrSwitc
     // We give each of them the node. A statement without a label gets a target of its
     // own.
     //
-    List<JumpTarget>& targets = context.body->jumpTargetsAround;
+    List<JumpTarget>& targets = m_body.jumpTargetsAround;
     bool isStatementLabeled = false;
     for (Index i = targets.getCount() - 1; i >= 0; i--)
     {
@@ -768,25 +762,21 @@ bool Checker::beginJumpTarget(const CheckContext& context, BodyNode* loopOrSwitc
         isStatementLabeled = true;
     }
     if (isStatementLabeled)
-        return false;
+        return;
 
     JumpTarget target;
     target.loopOrSwitch = loopOrSwitch;
     targets.add(target);
-    return true;
+    m_didAddTarget = true;
 }
 
-/// End what a call of `beginJumpTarget` began: the loop or the `switch` statement of
-/// that call is no jump target for the statements that the checker checks from here
-/// on. `didAddTarget` is what that call returned.
-///
-void Checker::endJumpTarget(const CheckContext& context, bool didAddTarget)
+JumpTargetScope::~JumpTargetScope()
 {
     // `checkLabeledStatement` removes the targets that it added, so we remove only a
-    // target that `beginJumpTarget` added.
+    // target that the constructor added.
     //
-    if (didAddTarget)
-        context.body->jumpTargetsAround.removeLast();
+    if (m_didAddTarget)
+        m_body.jumpTargetsAround.removeLast();
 }
 
 /// Check the `switch` statement `statement`.
@@ -796,10 +786,10 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     BodyNode* node = createNode(BodyNodeClass::Switch, statement);
     List<const BodyNode*> children;
 
-    // The subject is a value of the type `Int` or of an enum. A case states constants
-    // of the type of the subject, and those are the types whose constants the checker
-    // can tell apart. After a report of any other type, the cases are checked as the
-    // cases of a subject whose type has an error.
+    // The language allows a subject of an integer type or of an enum, and `Int` is the
+    // only integer type that the checker knows so far. A case states constants of the
+    // type of the subject. After a report of a subject of any other type, the cases
+    // are checked as the cases of a subject whose type has an error.
     //
     BodyNode* subject = settleTermAsValue(context, prepareTerm(context, statement->subject));
     const Value* typeOfSubject = subject->type;
@@ -820,11 +810,14 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     // A `break` in a case leaves the statement, so the statement is a jump target for
     // its cases.
     //
-    const bool didAddTarget = beginJumpTarget(context, node);
     LabelsOfSwitch labelsSoFar;
-    for (Index i = 0; i < statement->cases.getCount(); i++)
-        children.add(checkSwitchCase(context, statement->cases[i], typeOfSubject, labelsSoFar));
-    endJumpTarget(context, didAddTarget);
+    {
+        JumpTargetScope switchAsJumpTarget(*context.body, node);
+        for (Index i = 0; i < statement->cases.getCount(); i++)
+        {
+            children.add(checkSwitchCase(context, statement->cases[i], typeOfSubject, labelsSoFar));
+        }
+    }
 
     setChildren(node, children);
     return node;
@@ -846,22 +839,23 @@ BodyNode* Checker::checkSwitchCase(
     // case with the label `default` runs when no case has the value of the subject.
     // One `switch` statement has at most one `default` label.
     //
-    List<const BodyNode*> values;
+    List<const BodyNode*> valueNodes;
     bool isDefault = false;
     for (Index i = 0; i < switchCase->labels.getCount(); i++)
     {
         const CSTSwitchLabel* label = switchCase->labels[i];
         if (auto caseLabel = as<CSTCaseLabel>(label))
         {
-            values.add(checkValueOfCaseLabel(context, caseLabel, typeOfSubject, labelsSoFar));
+            valueNodes.add(checkValueOfCaseLabel(context, caseLabel, typeOfSubject, labelsSoFar));
             continue;
         }
         auto defaultLabel = as<CSTDefaultLabel>(label);
         SLANG_ASSERT(defaultLabel);
 
-        // A `default` label after the first of its statement is a mistake that we
-        // report. Such a label stands in its case as a value with an error, so that
-        // the `Switch` keeps a single case without values.
+        // A `default` label that follows another `default` label of its `switch`
+        // statement is a mistake that we report. Such a label stands in its case as a
+        // value with an error, so that the `Switch` keeps a single case without
+        // values.
         //
         if (labelsSoFar.hasDefault)
         {
@@ -869,12 +863,19 @@ BodyNode* Checker::checkSwitchCase(
                 context,
                 Diagnostics::SwitchMultipleDefault{
                     .stmt = getRangeOfToken(*context.tree, defaultLabel->defaultKeyword)});
-            values.add(createErrorExpr(defaultLabel));
+            valueNodes.add(createErrorExpr(defaultLabel));
             continue;
         }
         labelsSoFar.hasDefault = true;
         isDefault = true;
     }
+
+    // The parser keeps the statements that stand before the first label of a `switch`
+    // statement in a case without a label, and has reported them. Such a case is not
+    // the case of a `default` label, so it gets a value with an error.
+    //
+    if (switchCase->labels.getCount() == 0)
+        valueNodes.add(createErrorExpr(switchCase));
 
     // The statements of a case are the statements of a block of their own, so a
     // variable that one of them declares is in scope to the end of the case.
@@ -887,7 +888,7 @@ BodyNode* Checker::checkSwitchCase(
     //
     List<const BodyNode*> children;
     if (!isDefault)
-        children = values;
+        children = valueNodes;
     children.add(block);
     BodyNode* node = createNode(BodyNodeClass::SwitchCase, switchCase);
     setChildren(node, children);
@@ -908,6 +909,12 @@ BodyNode* Checker::checkValueOfCaseLabel(
     const Value* typeOfSubject,
     LabelsOfSwitch& labelsSoFar)
 {
+    // The parser gives a `case` label that states nothing a pattern without tokens,
+    // and has reported the label.
+    //
+    if (label->pattern->isEmpty())
+        return createErrorExpr(label->pattern);
+
     // The language lets a `case` label state a pattern, of which we handle the pattern
     // that is an expression.
     //
@@ -922,15 +929,16 @@ BodyNode* Checker::checkValueOfCaseLabel(
     // The value has the type of the subject. A value with an error has been reported,
     // and a subject whose type has an error leaves nothing to check the value against.
     //
-    BodyNode* value = checkTerm(context, prepareTerm(context, pattern->expression), typeOfSubject);
-    if (doesTypeHaveError(value->type) || doesTypeHaveError(typeOfSubject))
+    BodyNode* valueNode =
+        checkTerm(context, prepareTerm(context, pattern->expression), typeOfSubject);
+    if (doesTypeHaveError(valueNode->type) || doesTypeHaveError(typeOfSubject))
         return createErrorExpr(label->pattern);
 
     // The value must be known without running the program. Nothing evaluates an
     // expression to a constant yet, so we take the expressions that are constants as
     // they stand: a literal of the type `Int`, and a case of an enum.
     //
-    const bool isConstant = value->nodeClass == BodyNodeClass::ValueExpr && !value->isPlace;
+    const bool isConstant = valueNode->nodeClass == BodyNodeClass::ValueExpr && !valueNode->isPlace;
     if (!isConstant)
     {
         diagnoseNotSupportedYet(
@@ -940,16 +948,17 @@ BodyNode* Checker::checkValueOfCaseLabel(
         return createErrorExpr(label->pattern);
     }
 
-    // A value of the program is one node of the value table, so two labels state the
-    // same value exactly when their values are the same node.
+    // The value table holds one object for each value, so two labels state the same
+    // constant exactly when their constants are the same object.
     //
-    if (labelsSoFar.values.contains(value->value))
+    const Value* constant = valueNode->value;
+    if (labelsSoFar.values.contains(constant))
     {
         diagnose(context, Diagnostics::SwitchDuplicateCases{.stmt = range});
         return createErrorExpr(label->pattern);
     }
-    labelsSoFar.values.add(value->value);
-    return value;
+    labelsSoFar.values.add(constant);
+    return valueNode;
 }
 
 /// Check the labeled statement `statement`, and make the scope of `context` a scope
@@ -957,8 +966,8 @@ BodyNode* Checker::checkValueOfCaseLabel(
 /// declares one.
 ///
 /// Returns the checked form of the statement beneath the label: a label has no body
-/// node of its own, because a jump names the node of the loop that it leaves or
-/// continues.
+/// node of its own, because a jump refers to the node of the loop or of the `Switch`
+/// that it leaves or continues.
 ///
 BodyNode* Checker::checkLabeledStatement(
     CheckContext& context,
@@ -1107,22 +1116,20 @@ BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForActio
 ///
 BodyNode* Checker::checkDefer(const CheckContext& context, const CSTDeferStatement* statement)
 {
-    // The program runs the statement of a `defer` statement when control leaves the
-    // scope that the `defer` statement stands in, however control leaves it, and
-    // control then goes on as it would have without that statement. The statement
-    // must therefore end where it began: a jump in it cannot name a statement around
-    // the `defer` statement, and no `return` can stand in it. While we check the
-    // statement, the jump targets around the `defer` statement are targets that no
-    // jump can name.
+    // Once control has passed a `defer` statement, the program runs the deferred
+    // statement when control leaves the scope that the `defer` statement stands in,
+    // however control leaves that scope, and control then goes on as it was going.
+    // Control therefore cannot jump or return out of a deferred statement: a jump in
+    // it cannot take a jump target around the `defer` statement, and no `return` can
+    // stand in it. While we check the deferred statement, the body context holds the
+    // `defer` statement as the innermost one, with the jump targets around it.
     //
     BodyContext& body = *context.body;
-    const Index countOfJumpTargetsAroundOuterDefer = body.countOfJumpTargetsAroundDefer;
-    const bool wasInsideDefer = body.isInsideDefer;
-    body.countOfJumpTargetsAroundDefer = body.jumpTargetsAround.getCount();
-    body.isInsideDefer = true;
+    const InnermostDefer outerDefer = body.innermostDefer;
+    body.innermostDefer.exists = true;
+    body.innermostDefer.countOfJumpTargetsAround = body.jumpTargetsAround.getCount();
     BodyNode* deferredStatement = checkStatement(context, statement->body);
-    body.countOfJumpTargetsAroundDefer = countOfJumpTargetsAroundOuterDefer;
-    body.isInsideDefer = wasInsideDefer;
+    body.innermostDefer = outerDefer;
 
     BodyNode* node = createNode(BodyNodeClass::Defer, statement);
     setChild(node, deferredStatement);
@@ -1133,10 +1140,10 @@ BodyNode* Checker::checkDefer(const CheckContext& context, const CSTDeferStateme
 ///
 BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnStatement* statement)
 {
-    // No `return` can stand in the statement of a `defer` statement, whatever it
-    // returns, so we report such a `return` without a look at its value.
+    // No `return` can stand in a deferred statement, whatever it returns, so we report
+    // such a `return` without a look at its value.
     //
-    if (context.body->isInsideDefer)
+    if (context.body->innermostDefer.exists)
     {
         diagnose(
             context,
@@ -1179,7 +1186,7 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     // A `break` leaves a loop or a `switch` statement, and a `continue` continues a
     // loop. A jump with a label names the innermost statement around it that has the
     // label, which must be a statement that the jump can leave or continue. Without a
-    // label, a jump names the innermost such statement around it.
+    // label, a jump takes the innermost such statement around it.
     //
     const bool isContinue = continueStatement != nullptr;
     const TokenIndex labelToken = breakStatement ? breakStatement->label : continueStatement->label;
@@ -1208,11 +1215,11 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
         return createErrorStmt(statement);
     }
 
-    // Only a target with a label can be a statement that the jump cannot name: a
-    // jump without a label takes a statement that it can name.
+    // Only a target that a label names can be of a kind that the jump does not
+    // allow: a jump without a label takes a target of a kind that it allows.
     //
     const JumpTarget& target = targets[indexOfTarget];
-    if (!canJumpNameTarget(target, isContinue))
+    if (!doesKindOfJumpAllowTarget(target, isContinue))
     {
         diagnose(
             context,
@@ -1223,10 +1230,10 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
         return createErrorStmt(statement);
     }
 
-    // A jump in the statement of a `defer` statement cannot leave that statement, so
-    // it cannot name a target around the `defer` statement.
+    // A jump in a deferred statement cannot leave that statement, so it cannot take a
+    // target around the `defer` statement.
     //
-    if (indexOfTarget < context.body->countOfJumpTargetsAroundDefer)
+    if (indexOfTarget < context.body->innermostDefer.countOfJumpTargetsAround)
     {
         if (isContinue)
             diagnose(context, Diagnostics::ContinueInsideDefer{.stmt = rangeOfKeyword});

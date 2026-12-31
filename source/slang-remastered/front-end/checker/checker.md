@@ -134,7 +134,13 @@ The description of the step uses the following terms:
 - A _run_ is the computation of one fact by its analysis.
 - The _requester_ of a run is the run that asked for its fact, when a run did.
 - A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
-- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the loops, the `switch` statements and the statements with labels around the statement that the checker is at, and the type and the accesses of each local variable.
+- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable:
+  - The type that a `return` statement returns
+  - The type of the instance that `this` denotes, and the accesses that it allows
+  - The jump targets: the loops, the `switch` statements and the statements with labels around the statement that the checker is at
+  - The innermost `defer` statement around that statement, and the jump targets that stand around it
+  - The type and the accesses of each local variable
+
   An initial value has none of these, and its body context says so.
 
 ### How the analyses run
@@ -202,32 +208,38 @@ Each mistake in the source text gives one diagnostic: a term with an error has t
 
 A term can state generic arguments after a name or after the name of a member, as in `Box<Int>`, `id<Int>(1)` and `p.swap<Float>(1.5)`.
 Such a term names a generic declaration _at_ those arguments, and its value is the [`SpecializedValue`](../hir/hir.md#values) of the reference to the generic declaration and of the arguments.
-A reference to a generic declaration without arguments is no type and no function that a call can take: the checker reports `Box` alone where a type is needed, and [a call](#calls) whose callee is a generic function without generic arguments as not supported.
+A reference to a generic declaration without arguments is no type and no function that a call can take.
+The checker reports `Box` alone, where a type is needed, as no type.
+It reports [a call](#calls) whose callee is a generic function without generic arguments as not supported.
 
 The checker handles the generic arguments that are types, for a generic declaration without constraints.
-The arguments _fit_ a generic declaration when all of the following hold:
+The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
+- The arguments are as many as the generic parameters.
 - Each generic parameter of the declaration is a type parameter.
 - The declaration states no constraint: no generic parameter states a type after its name, and the declaration has no `where` clause.
-- The arguments are as many as the generic parameters.
 
-The checker reports the arguments that do not fit, and the generic arguments of a term that names no generic declaration:
+The checker reports the arguments that it does not take, and the generic arguments of a term that names no generic declaration.
+When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                 | Report                                            |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                     | The term, as one that needs a generic             |
-| Arguments for a declaration with a generic value parameter or a pack parameter                       | Not supported                                     |
-| Arguments for a declaration that states a constraint                                                 | Not supported                                     |
-| Fewer arguments than generic parameters, when each parameter without an argument has a default value | Not supported                                     |
-| Arguments in any other number than the generic parameters                                            | The number of the parameters and of the arguments |
+| Term                                                                                                                                                                 | Report                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                     | That generic arguments need a generic declaration, with what the term names instead |
+| Arguments in a number that the declaration does not take: more arguments than generic parameters, or fewer when a parameter without an argument has no default value | The number of the parameters and the number of the arguments                        |
+| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                       | Not supported                                                                       |
+| Arguments for a declaration that states a constraint                                                                                                                 | Not supported                                                                       |
+| Fewer arguments than generic parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                       |
 
-Each argument is checked as a [type term](#type-terms), and only once the arguments fit, because an argument for a parameter that is no type parameter is no type.
+A pack parameter takes any number of arguments, so a declaration that has one takes every number of arguments that leaves an argument for each of its other parameters without a default value.
 
-Generic arguments after a name that finds several functions choose among them before a call does: the functions that are generic and whose generic parameters the arguments fit stay candidates of the call, each at the arguments.
-A generic function among them whose arguments the checker reports as not supported makes the checker report the term, even when the arguments fit another function, because the language can choose the function that the checker cannot judge.
+Each argument is checked as a [type term](#type-terms), and only once the checker takes the arguments, because an argument for a parameter that is no type parameter is no type.
+
+Generic arguments after a name that finds several functions choose among them before a call does: the generic functions that take the number of the arguments stay candidates of the call, each at the arguments.
+When the checker does not take the arguments for one of those functions, it reports the term as not supported, even when it takes them for another: the language can choose the function that the checker cannot judge.
 
 Code inside a generic declaration reaches the members of the declaration without stating arguments.
-The _self reference_ of a generic declaration is the declaration at its own generic parameters, as `Box<T>` is for `struct Box<T>`, and the reference to a member that a name finds from inside the declaration goes through the self reference: the name `v` in a function of `struct Box<T> { var v: T; }` is `Box<T>.v`.
+The _self reference_ of a declaration is the reference to what the declaration declares, with each generic parameter of the declaration as its own generic argument: `Box<T>` for `struct Box<T>`, and the reference to the declaration itself for a declaration that is not generic.
+The reference to a member that a name finds from inside the declaration goes through the self reference: the name `v` in a function of `struct Box<T> { var v: T; }` is `Box<T>.v`.
 The self reference is also the type of the instances of a generic struct for the code of the struct, so it is the type of `this` there, and the result type of a constructor.
 The name of a generic declaration needs its arguments inside the declaration as it does outside: a function of `struct Box<T>` that returns its instance states the result type `Box<T>`, and the checker reports the result type `Box`.
 
@@ -334,15 +346,13 @@ Two gaps give another report, or none.
 A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report seven mistakes in declarations yet:
+The checker does not report five mistakes in declarations yet:
 
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
 - A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
 - A function with the name `&&` or `||`, which no application of the operator calls
-- A case of a `switch` statement whose statements can reach their end, which the language does not allow: such a case leaves the statement
-- A `discard` statement in code that does not run in a fragment shader
 
 ### Conditionals
 
@@ -364,7 +374,7 @@ A prefix operator and a postfix operator consider only the functions that carry 
 
 The description of how a call chooses its callee uses the following terms:
 
-- A _candidate_ is a function that the callee term names.
+- A _candidate_ is a reference to a function that the callee term names, with the generic arguments that the term gives the function.
 - A candidate is _applicable_ when it declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the candidate declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a struct declares without `static` is.
@@ -399,9 +409,10 @@ The call asks for the `Initializer` fact of that parameter, so a default value t
 A parameter for which a call passes a default value does not help to choose the callee.
 When two candidates take the arguments that a call states with the same types, only the type that is expected of the call can choose between them, and the call is ambiguous when that type does not.
 
-A candidate is a reference to a function, and the types of its parameters and of its result are those of [the type of the reference](#generic-arguments): a generic function with generic arguments, and a function of a generic type, take a call with the arguments in the place of their generic parameters.
+The types of the parameters and of the result of a candidate are those of [the type of the reference](#generic-arguments).
+For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
-The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function without generic arguments takes a call for the generic arguments that the call implies.
+The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function without generic arguments can be applicable at generic arguments that the language infers from the call.
 The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
@@ -415,20 +426,20 @@ The initial value of a local variable is checked before the variable is in scope
 
 The checker handles the following statements:
 
-| Statement                   | What the checker requires                                                                                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                         |
-| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                     |
-| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                           |
-| A block                     | Nothing                                                                                                                                                           |
-| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                              |
-| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                         |
-| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label |
-| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                        |
-| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind   |
-| `discard`                   | Nothing                                                                                                                                                           |
-| `defer`                     | What its statement requires; in that statement, no `return`, and no `break` or `continue` that names a statement around the `defer` statement                     |
-| A statement with a label    | What the statement requires                                                                                                                                       |
+| Statement                   | What the checker requires                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                                    |
+| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                                |
+| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                                      |
+| A block                     | Nothing                                                                                                                                                                      |
+| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                         |
+| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                    |
+| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label            |
+| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                   |
+| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind              |
+| `discard`                   | Nothing                                                                                                                                                                      |
+| `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement |
+| A statement with a label    | What the statement requires                                                                                                                                                  |
 
 A _C-style `for` statement_ has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement in the rest of this section.
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
@@ -444,9 +455,15 @@ The statements of a case of a `switch` statement are the statements of a block o
 The value of a `case` label must be known without running the program.
 Nothing evaluates an expression to a constant yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
 
-The program runs the statement of a `defer` statement when control leaves the scope that the `defer` statement stands in, and control then goes on as it would have without that statement.
-The checker therefore reports a `return` in that statement, and a `break` or a `continue` in it that names a loop or a `switch` statement around the `defer` statement.
-A loop or a `switch` statement inside the statement of a `defer` statement is one that a jump there can name.
+The _deferred statement_ of a `defer` statement is the statement that it defers.
+Once control has passed a `defer` statement, the program runs the deferred statement when control leaves the scope that the `defer` statement stands in, and control then goes on as it was going.
+Control therefore cannot jump or return out of a deferred statement: the checker reports a `return` in a deferred statement, and a `break` or a `continue` in it that would leave or continue a loop or a `switch` statement around the `defer` statement.
+A jump in a deferred statement can leave or continue a loop or a `switch` statement that stands inside the deferred statement.
+
+The checker does not report two mistakes in statements yet:
+
+- A case of a `switch` statement whose statements can reach their end, which the language does not allow: control that reaches the end of such a case leaves the statement
+- A `discard` statement in code that does not run in a fragment shader
 
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
@@ -481,9 +498,9 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-lookup.h` and `slang-remastered-lookup.cpp` hold the lookup.
 - `slang-remastered-module.h` and `slang-remastered-module.cpp` hold `checkModule`, and `slang-remastered-core-module.cpp` holds the text of the core module.
 - `slang-remastered-compile-scope.h` and `slang-remastered-compile-scope.cpp` hold the compile scope.
-- `slang-remastered-checker.h` declares the checking of declarations. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
+- `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
-- `slang-remastered-term-checking.cpp` checks type terms.
+- `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` checks expressions and calls.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.

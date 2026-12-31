@@ -18,8 +18,9 @@
 //
 // - `evaluateStaticTerm` finds the static value that a term denotes. It looks up each
 //   name, and builds the reference to the declaration that the name finds.
-// - `getReferenceFromInside` and `normalizeReference` build that reference in its one
-//   normal form, so that two terms that name one declaration give one value.
+// - `getReferenceFromInside`, `getReferenceToMember` and `normalizeReference` build
+//   that reference in its one normal form, so that two terms that name one declaration
+//   give one value.
 // - `checkTypeTerm` tests that the value is a proper type, and reports what the term
 //   denotes when it is not.
 //
@@ -28,13 +29,14 @@
 // value. One mistake in the source text therefore gives one diagnostic.
 //
 // A term with generic arguments, as in `Box<Int>`, denotes what a generic declaration
-// wraps, at those arguments. `specializeStaticValue` builds the reference for it, once
-// `getFitOfGenericArguments` has said that the arguments fit the generic parameters of
-// the declaration. Code inside a generic declaration reaches the declaration at its
-// own generic parameters, without stating arguments: `getSelfReference` builds that
-// reference, so a member `x` of `struct Box<T>` is `Box<T>.x` for the code of the
-// struct. What such a member is for other code, which reaches it through `Box<Int>`,
-// follows by the substitution of the arguments of that reference for the parameters.
+// wraps, at those arguments. `specializeStaticValue` builds the reference for a term
+// that names one declaration, once `checkFitOfGenericArguments` has said that the
+// checker takes the arguments for the declaration. Code inside a generic declaration
+// reaches the declaration at its own generic parameters, without stating arguments:
+// `getSelfReference` builds that reference, so a member `x` of `struct Box<T>` is
+// `Box<T>.x` for the code of the struct. Other code reaches the member as
+// `Box<Int>.x`, and `getTypeOfReference` gives its type there: the type of `x` with
+// `Int` substituted for `T`.
 //
 
 namespace SlangRemastered
@@ -89,60 +91,100 @@ bool doesDeclarationStateWhereClause(const CSTNode* declaration)
         return static_cast<const CSTTypeAliasDeclaration*>(declaration)->requirements.getCount() !=
                0;
 
-    // Every other declaration that a reference can reach with generic parameters has
-    // a function signature, which holds its `where` clauses.
+    case CSTNodeClass::ExtensionDeclaration:
+        return static_cast<const CSTExtensionDeclaration*>(declaration)->requirements.getCount() !=
+               0;
+
+    // Every other declaration that can have generic parameters has a function
+    // signature, which holds its `where` clauses.
     //
     default:
         return getSignatureOfDeclaration(declaration)->requirements.getCount() != 0;
     }
 }
 
+/// Does `parameter`, the node of a generic parameter, state a default value?
+///
+bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
+{
+    if (auto typeParameter = as<CSTGenericTypeParameter>(parameter))
+        return typeParameter->defaultValue != nullptr;
+    if (auto valueParameter = as<CSTGenericValueParameter>(parameter))
+        return valueParameter->defaultValue != nullptr;
+    return false;
+}
+
 } // namespace
 
-FitOfGenericArguments getFitOfGenericArguments(const DeclBinding* generic, Index argumentCount)
+FitOfGenericArgumentCount getFitOfGenericArgumentCount(
+    const DeclBinding* generic,
+    Index argumentCount)
 {
-    // We take an argument for a type parameter alone, and cannot test a constraint
-    // yet: a type that a type parameter states after its name, or a `where` clause.
-    //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
     const ConstArrayView<const DeclBinding*> parameters =
         generic->content->parameterScope->bindings;
+
+    // A pack parameter takes any number of arguments, so a declaration that has one
+    // takes every count that leaves an argument for each of its other parameters that
+    // needs one. We do not work out which of those arguments stands for a default
+    // value: the checker takes no arguments for such a declaration yet.
+    //
+    Index packParameterCount = 0;
+    Index countOfParametersThatNeedArgument = 0;
     for (const DeclBinding* parameter : parameters)
     {
-        auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
-        if (!typeParameter)
-            return FitOfGenericArguments::HasParameterThatIsNoType;
-        if (typeParameter->typeAscription)
-            return FitOfGenericArguments::HasConstraint;
+        if (as<CSTGenericPackParameter>(parameter->syntaxNode))
+            packParameterCount++;
+        else if (!doesGenericParameterStateDefaultValue(parameter->syntaxNode))
+            countOfParametersThatNeedArgument++;
     }
-    if (doesDeclarationStateWhereClause(generic->syntaxNode))
-        return FitOfGenericArguments::HasConstraint;
+    if (packParameterCount != 0)
+    {
+        if (argumentCount >= countOfParametersThatNeedArgument)
+            return FitOfGenericArgumentCount::Fits;
+        return FitOfGenericArgumentCount::WrongCount;
+    }
 
-    // The arguments stand for the parameters in their order. Arguments that end before
-    // the parameters do fit when each parameter that is left has a default value.
+    // Without a pack parameter, the arguments stand for the parameters in their
+    // order. Arguments that end before the parameters do are in a number that the
+    // declaration takes when each parameter that is left has a default value.
     //
     const Index parameterCount = parameters.getCount();
     if (argumentCount == parameterCount)
-        return FitOfGenericArguments::Fits;
+        return FitOfGenericArgumentCount::Fits;
     if (argumentCount > parameterCount)
-        return FitOfGenericArguments::WrongCount;
+        return FitOfGenericArgumentCount::WrongCount;
     for (Index i = argumentCount; i < parameterCount; i++)
     {
-        auto typeParameter = static_cast<const CSTGenericTypeParameter*>(parameters[i]->syntaxNode);
-        if (!typeParameter->defaultValue)
-            return FitOfGenericArguments::WrongCount;
+        if (!doesGenericParameterStateDefaultValue(parameters[i]->syntaxNode))
+            return FitOfGenericArgumentCount::WrongCount;
     }
-    return FitOfGenericArguments::LeavesOutArgumentWithDefault;
+    return FitOfGenericArgumentCount::LeavesParameterToDefaultValue;
+}
+
+ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic)
+{
+    // We take arguments only for type parameters. We cannot test a constraint yet,
+    // and a constraint is either a type that a type parameter states after its name
+    // or a `where` clause.
+    //
+    SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
+    for (const DeclBinding* parameter : generic->content->parameterScope->bindings)
+    {
+        auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
+        if (!typeParameter)
+            return ObstacleToGenericArguments::HasParameterThatIsNoType;
+        if (typeParameter->typeAscription)
+            return ObstacleToGenericArguments::HasConstraint;
+    }
+    if (doesDeclarationStateWhereClause(generic->syntaxNode))
+        return ObstacleToGenericArguments::HasConstraint;
+    return ObstacleToGenericArguments::None;
 }
 
 bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic)
 {
-    // Arguments in the number of the generic parameters fit exactly when nothing about
-    // the declaration itself keeps the checker from taking arguments for it.
-    //
-    SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
-    const Index parameterCount = generic->content->parameterScope->bindings.getCount();
-    return getFitOfGenericArguments(generic, parameterCount) == FitOfGenericArguments::Fits;
+    return getObstacleToGenericArgumentsFor(generic) == ObstacleToGenericArguments::None;
 }
 
 const Scope* getMemberScopeOfContainer(const Value* value)
@@ -458,21 +500,16 @@ const Value* Checker::specializeStaticValue(
         return m_values.getErrorValue();
     }
 
-    // We ask whether the arguments fit before we evaluate them, because an argument
-    // for a parameter that is no type parameter is no type, and would be reported as
-    // one.
+    // We ask whether the checker takes the arguments before we check them, because an
+    // argument for a parameter that is no type parameter is no type, and would be
+    // reported as one.
     //
     const DeclBinding* generic = getBindingOfPath(value);
-    const Index argumentCount = clause->arguments.getCount();
-    const FitOfGenericArguments fit = getFitOfGenericArguments(generic, argumentCount);
-    if (fit != FitOfGenericArguments::Fits)
-    {
-        reportUnfitGenericArguments(context, generic, fit, argumentCount, range);
+    if (!checkFitOfGenericArguments(context, generic, clause->arguments.getCount(), range))
         return m_values.getErrorValue();
-    }
 
     List<const Value*> arguments;
-    if (!evaluateTypeArguments(context, clause, arguments))
+    if (!checkGenericArgumentsAsTypes(context, clause, arguments))
         return m_values.getErrorValue();
     return normalizeReference(
         context,
@@ -481,12 +518,12 @@ const Value* Checker::specializeStaticValue(
             makeConstArrayView(arguments.getBuffer(), arguments.getCount())));
 }
 
-bool Checker::evaluateTypeArguments(
+bool Checker::checkGenericArgumentsAsTypes(
     const CheckContext& context,
     const CSTGenericArgumentsClause* clause,
     List<const Value*>& outArguments)
 {
-    bool hasNoArgumentError = true;
+    bool isEveryArgumentType = true;
     const auto& argumentNodes = clause->arguments;
     for (Index i = 0; i < argumentNodes.getCount(); i++)
     {
@@ -494,59 +531,74 @@ bool Checker::evaluateTypeArguments(
         SLANG_ASSERT(positional);
         const Value* type = checkTypeTerm(context, positional->value);
         if (doesTypeHaveError(type))
-            hasNoArgumentError = false;
+            isEveryArgumentType = false;
         outArguments.add(type);
     }
-    return hasNoArgumentError;
+    return isEveryArgumentType;
 }
 
-void Checker::reportUnfitGenericArguments(
+bool Checker::checkFitOfGenericArguments(
     const CheckContext& context,
     const DeclBinding* generic,
-    FitOfGenericArguments fit,
     Index argumentCount,
     SourceRange range)
 {
-    switch (fit)
+    // A count that the declaration does not take is a mistake of the program,
+    // whatever the checker supports, so we report it first.
+    //
+    const FitOfGenericArgumentCount fitOfCount =
+        getFitOfGenericArgumentCount(generic, argumentCount);
+    if (fitOfCount == FitOfGenericArgumentCount::WrongCount)
     {
-    case FitOfGenericArguments::WrongCount:
-        {
-            const Index parameterCount = generic->content->parameterScope->bindings.getCount();
-            diagnose(
-                context,
-                Diagnostics::GenericSpecializationArityMismatch{
-                    .expectedCount = String(int64_t(parameterCount)),
-                    .actualCount = String(int64_t(argumentCount)),
-                    .location = range});
-            return;
-        }
+        reportWrongCountOfGenericArguments(context, generic, argumentCount, range);
+        return false;
+    }
 
-    case FitOfGenericArguments::HasParameterThatIsNoType:
+    switch (getObstacleToGenericArgumentsFor(generic))
+    {
+    case ObstacleToGenericArguments::HasParameterThatIsNoType:
         diagnoseNotSupportedYet(
             context,
             "generic arguments for a declaration with a generic value parameter or a pack "
             "parameter",
             range);
-        return;
+        return false;
 
-    case FitOfGenericArguments::HasConstraint:
+    case ObstacleToGenericArguments::HasConstraint:
         diagnoseNotSupportedYet(
             context,
             "generic arguments for a declaration that states a constraint",
             range);
-        return;
+        return false;
 
-    case FitOfGenericArguments::LeavesOutArgumentWithDefault:
-        diagnoseNotSupportedYet(
-            context,
-            "generic arguments that leave out an argument with a default value",
-            range);
-        return;
-
-    case FitOfGenericArguments::Fits:
+    case ObstacleToGenericArguments::None:
         break;
     }
-    SLANG_UNREACHABLE("generic arguments that fit give nothing to report");
+
+    if (fitOfCount == FitOfGenericArgumentCount::LeavesParameterToDefaultValue)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "generic arguments that leave out the argument of a parameter with a default value",
+            range);
+        return false;
+    }
+    return true;
+}
+
+void Checker::reportWrongCountOfGenericArguments(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    Index argumentCount,
+    SourceRange range)
+{
+    const Index parameterCount = generic->content->parameterScope->bindings.getCount();
+    diagnose(
+        context,
+        Diagnostics::GenericSpecializationArityMismatch{
+            .expectedCount = String(int64_t(parameterCount)),
+            .actualCount = String(int64_t(argumentCount)),
+            .location = range});
 }
 
 /// Get the function type that `term` denotes.
@@ -622,8 +674,8 @@ const Value* Checker::getReferenceFromInside(
     if (owner->contentClass == DeclContentClass::Module || scope == owner->parameterScope)
         return normalizeReference(context, m_values.getDirectDeclRef(binding));
 
-    // The owner of a member is a type declaration, and never a type alias, so its
-    // self reference is a path.
+    // Only a declaration with a scope of members owns a member, and a type alias has
+    // no such scope, so the self reference of the owner is a path.
     //
     const Value* base = getSelfReference(context, owner->binding);
     SLANG_ASSERT(isValueOfClass(base, ValueClass::Path));

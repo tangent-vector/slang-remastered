@@ -142,14 +142,20 @@ Where the classifier of a value comes from depends on its value class:
   A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
   The error value stands in for a value of any level, and the schema gives it the level "any".
 
-A path has three forms.
-A `DirectDeclRef` and a `StaticMemberRef` exist so that a declaration that is nested in another is named through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
-A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
-A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function, and `getContentOfPath` gives the content that a path reaches: the generic content for such a path, and the content that the generic content wraps for a `SpecializedValue`.
-A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, so a path holds the generic arguments of each generic declaration that it goes through.
+A path has three forms:
+
+- A `DirectDeclRef` names a declaration by itself, as the path to a module or to a declaration directly in a module does.
+- A `StaticMemberRef` names a declaration that is nested in another through its container: for `struct S { struct T {} }`, the nested struct is the `StaticMemberRef` of `T` whose operand is the `DirectDeclRef` of `S`.
+- A `SpecializedValue` names what a generic declaration declares, at one generic argument for each of its generic parameters: for `struct Box<T> { var v: T; }`, the type `Box<Int>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `Box` and the type `Int`.
+
+A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
+`getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
+A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
+A path therefore holds the generic arguments of each generic declaration that it goes through.
 
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
 A path to a generic declaration has the level that its leaf content gives, with or without generic arguments.
+The level of a path therefore does not show that the path is a type that a variable can have: the path `Box` has the level of a type and is no type, and the content that `getContentOfPath` gives tells such a path from the type `Box<Int>`.
 
 A value that is stated in terms of the generic parameters of a declaration, as the type `T` of the field `v` is, says what holds at any generic arguments.
 `ValueTable::substituteArgumentsOfPath` gives what such a value is at the generic arguments of a path: it replaces each reference to a generic parameter by the argument that a `SpecializedValue` on the path gives that parameter, so the type `T` is `Int` at the path `Box<Int>.v`.
@@ -210,12 +216,12 @@ The node classes of statements are the following:
 | `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                         |
 | `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                          |
 | `Discard`              | None                                                                                    | None                                                                                                                            | The end of the run of a fragment shader, whose fragment the graphics system discards               |
-| `Defer`                | None                                                                                    | The deferred statement                                                                                                          | A statement that the program runs when control leaves the scope of the `Defer`                     |
+| `Defer`                | None                                                                                    | The deferred statement                                                                                                          | The deferral of a statement until control leaves the scope of the `Defer`                          |
 | `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                    |
 
 `Loop` contains `While`, `DoWhile` and `For`.
 A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
-A label of the source text has no body node: a `Break` or a `Continue` names the node of its loop or of its `Switch`, whether the source text names that statement with a label or not.
+A label of the source text has no body node: a `Break` or a `Continue` refers to the node of its loop or of its `Switch`, whether the source text names that statement with a label or not.
 
 A `For` is the loop of a _C-style `for` statement_, which has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement here.
 A `for` statement without a condition gives a `For` whose condition is the constant `true`.
@@ -226,15 +232,17 @@ The program runs the statements of the case that holds the value of the subject.
 A `SwitchCase` without a value is the case of the label `default`, whose statements run when no case holds the value of the subject, and a `Switch` has at most one.
 The values that the source text states beside a `default` label are not in the node, because they do not change when the case runs.
 No value stands in two cases of one `Switch`.
-A case whose statements reach their end leaves the `Switch`: control never goes on to the next case.
+The language does not allow a case whose statements can reach their end, and the checker does not report one yet.
+Control that reaches the end of such a case leaves the `Switch`, and never goes on to the next case.
 An `ErrorExpr` stands in the place of a value for a `case` label that the checker has reported, and for a `default` label that follows another `default` label of its `switch` statement.
 
 A `Defer` holds its _deferred statement_, which the program does not run where the `Defer` stands.
 The _scope_ of a `Defer` is the `BlockStmt` that holds it.
 A `Defer` that no `BlockStmt` holds is the whole of a branch of an `If`, of the statement that a loop repeats or of the deferred statement of another `Defer`, and it is a scope by itself.
 When control leaves a scope, the program runs the deferred statement of each `Defer` of that scope that control has passed, in the reverse of the order in which control passed them.
-That holds however control leaves the scope: at the end of the scope, with a `Break` or a `Continue` that names a statement around it, or with a `Return`.
-A deferred statement ends where it began: a `Break` or a `Continue` beneath a `Defer` names a statement beneath that `Defer`, and no `Return` stands beneath a `Defer`.
+That holds however control leaves the scope: at the end of the scope, with a `Break` or a `Continue` whose statement is around the scope, or with a `Return`.
+A `Discard` ends the run of the program, and no deferred statement runs before it.
+Control cannot jump or return out of a deferred statement: a `Break` or a `Continue` beneath a `Defer` leaves or continues a statement beneath that `Defer`, and no `Return` stands beneath a `Defer`.
 
 A local variable is a declaration, with a binding and a content of the class `LocalBinding`.
 Its binding stands alone in a scope of its own, whose parent is the scope of the statements before it, so that a [lookup](../checker/checker.md#lookup) from a later statement of the block finds the variable, and a lookup from an earlier statement does not.

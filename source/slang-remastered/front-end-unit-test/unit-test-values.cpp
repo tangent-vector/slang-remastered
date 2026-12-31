@@ -262,36 +262,34 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     const Value* paramB =
         values.getDirectDeclRef(funcBinding->content->parameterScope->bindings[1]);
 
-    // A reference to a generic struct at its arguments is a type, and reaches the
-    // struct, where the reference to the generic struct itself reaches the generic.
+    // A reference to a generic struct at its generic arguments is a type, and
+    // `getContentOfPath` gives the content of the struct for it. For the reference to
+    // the generic struct itself, `getContentOfPath` gives the generic content.
     //
     const Value* boxRef = values.getDirectDeclRef(boxBinding);
-    const Value* structRef = values.getDirectDeclRef(structBinding);
-    const Value* boxOfStruct =
-        values.getSpecializedValue(boxRef, makeConstArrayView(&structRef, 1));
-    SLANG_CHECK_VALUE(boxOfStruct, "Box<S>");
-    SLANG_CHECK(boxOfStruct->level == 1);
-    SLANG_CHECK(
-        boxOfStruct == values.getSpecializedValue(boxRef, makeConstArrayView(&structRef, 1)));
-    SLANG_CHECK(boxOfStruct != values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1)));
-    SLANG_CHECK(getBindingOfPath(boxOfStruct) == boxBinding);
-    SLANG_CHECK(getBaseOfPath(boxOfStruct) == boxRef);
-    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfStruct).getCount() == 1);
-    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfStruct)[0] == structRef);
+    const Value* refToS = values.getDirectDeclRef(structBinding);
+    const Value* boxOfS = values.getSpecializedValue(boxRef, makeConstArrayView(&refToS, 1));
+    SLANG_CHECK_VALUE(boxOfS, "Box<S>");
+    SLANG_CHECK(boxOfS->level == 1);
+    SLANG_CHECK(boxOfS == values.getSpecializedValue(boxRef, makeConstArrayView(&refToS, 1)));
+    SLANG_CHECK(boxOfS != values.getSpecializedValue(boxRef, makeConstArrayView(&paramT, 1)));
+    SLANG_CHECK(getBindingOfPath(boxOfS) == boxBinding);
+    SLANG_CHECK(getBaseOfPath(boxOfS) == boxRef);
+    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS).getCount() == 1);
+    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS)[0] == refToS);
     SLANG_CHECK(getContentOfPath(boxRef)->contentClass == DeclContentClass::Generic);
-    SLANG_CHECK(getContentOfPath(boxOfStruct)->contentClass == DeclContentClass::Struct);
+    SLANG_CHECK(getContentOfPath(boxOfS)->contentClass == DeclContentClass::Struct);
 
     // A member of a specialized struct is reached through the specialized struct, and
     // a generic member takes arguments of its own.
     //
-    const Value* getOfBox = values.getStaticMemberRef(boxOfStruct, getBinding);
-    const Value* getAtBox =
-        values.getSpecializedValue(getOfBox, makeConstArrayView(&boxOfStruct, 1));
+    const Value* getOfBox = values.getStaticMemberRef(boxOfS, getBinding);
+    const Value* getAtBox = values.getSpecializedValue(getOfBox, makeConstArrayView(&boxOfS, 1));
     SLANG_CHECK_VALUE(getAtBox, "Box<S>.get<Box<S>>");
     SLANG_CHECK(getAtBox->level == 0);
     SLANG_CHECK(getContentOfPath(getAtBox)->contentClass == DeclContentClass::Func);
 
-    const Value* argumentsOfFunc[] = {structRef, boxOfStruct};
+    const Value* argumentsOfFunc[] = {refToS, boxOfS};
     const Value* funcAtArguments = values.getSpecializedValue(
         values.getDirectDeclRef(funcBinding),
         makeConstArrayView(argumentsOfFunc));
@@ -301,12 +299,12 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     // parameter, wherever on the path the argument stands, and stays as it is when the
     // path gives the parameter none.
     //
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, boxOfStruct) == structRef);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, getAtBox) == structRef);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, getAtBox) == boxOfStruct);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramB, funcAtArguments) == boxOfStruct);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, boxOfStruct) == paramU);
-    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, structRef) == paramT);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, boxOfS) == refToS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, getAtBox) == refToS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, getAtBox) == boxOfS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramB, funcAtArguments) == boxOfS);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramU, boxOfS) == paramU);
+    SLANG_CHECK(values.substituteArgumentsOfPath(paramT, refToS) == paramT);
 
     // The substitution reaches the references at any depth of a type.
     //
@@ -332,6 +330,6 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     const Value* fieldOfBoxOfT = values.getStaticMemberRef(boxOfT, fieldBinding);
     SLANG_CHECK_VALUE(fieldOfBoxOfT, "Box<T>.x");
     SLANG_CHECK(
-        values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfStruct) ==
-        values.getStaticMemberRef(boxOfStruct, fieldBinding));
+        values.substituteArgumentsOfPath(fieldOfBoxOfT, boxOfS) ==
+        values.getStaticMemberRef(boxOfS, fieldBinding));
 }

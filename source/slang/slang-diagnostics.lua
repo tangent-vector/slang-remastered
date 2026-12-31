@@ -4876,7 +4876,7 @@ err(
 err(
     "jump-label-on-wrong-statement",
     31438,
-    "label stands on a statement that the jump cannot name",
+    "label stands on a statement of a kind that the jump cannot leave or continue",
     span { loc = "location", message = "the statement with the label '~label' is not ~neededStatement" }
 )
 
