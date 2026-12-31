@@ -84,7 +84,9 @@
 // declare subscripts, which a subscript term then calls. The checker does not handle
 // those declarations yet, so `prepareSubscriptTerm` gives a subscript term whose base
 // is an array its meaning itself, and the core module declares no subscript for the
-// struct `Array`.
+// struct `Array`. A call whose callee is an array type creates an array from the
+// values of its elements, and `prepareCallOfArrayType` gives that call its meaning
+// in the same way, without a constructor of the struct.
 //
 // Two types are the same type exactly when they are the same value, because the
 // checker handles no conversion between types yet.
@@ -541,6 +543,16 @@ PreparedTerm Checker::makeValueTerm(const CSTTerm* term, BodyNode* expr)
     prepared.syntax = term;
     prepared.expr = expr;
     prepared.type = expr->type;
+    return prepared;
+}
+
+PreparedTerm Checker::makeStaticValueTerm(const CSTTerm* term, const Value* value)
+{
+    SLANG_ASSERT(!isValueOfClass(value, ValueClass::ErrorValue));
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::StaticValue;
+    prepared.syntax = term;
+    prepared.value = value;
     return prepared;
 }
 
@@ -1594,7 +1606,20 @@ PreparedTerm Checker::prepareSubscriptTerm(
     const CheckContext& context,
     const CSTSubscriptTerm* term)
 {
-    const PreparedTerm base = settleTerm(context, prepareTerm(context, term->base));
+    return prepareSubscriptTermWithBase(
+        context,
+        term,
+        settleTerm(context, prepareTerm(context, term->base)));
+}
+
+/// Prepare the subscript term `term`, as `prepareSubscriptTerm` does, where `base` is
+/// the settled base of the term.
+///
+PreparedTerm Checker::prepareSubscriptTermWithBase(
+    const CheckContext& context,
+    const CSTSubscriptTerm* term,
+    const PreparedTerm& base)
+{
     if (base.kind == PreparedTerm::Kind::Error)
         return makeErrorTerm(term);
 
@@ -1606,11 +1631,7 @@ PreparedTerm Checker::prepareSubscriptTerm(
         const Value* arrayType = getArrayTypeOfSubscriptTerm(context, term, base.value);
         if (isValueOfClass(arrayType, ValueClass::ErrorValue))
             return makeErrorTerm(term);
-        PreparedTerm prepared;
-        prepared.kind = PreparedTerm::Kind::StaticValue;
-        prepared.syntax = term;
-        prepared.value = arrayType;
-        return prepared;
+        return makeStaticValueTerm(term, arrayType);
     }
 
     // Any other base is a value or a place. A diagnostic has reported a type with an
@@ -1678,9 +1699,10 @@ PreparedTerm Checker::prepareCallTerm(
     // The arguments are prepared whatever the callee turns out to be, so that a mistake
     // that preparing an argument finds is reported even when the callee has an error.
     //
-    const PreparedTerm callee = prepareTerm(context, term->callee);
-    List<PreparedTerm> arguments;
     const auto& argumentNodes = term->arguments->arguments;
+    const PreparedTerm callee =
+        prepareCalleeOfCall(context, term->callee, argumentNodes.getCount());
+    List<PreparedTerm> arguments;
     for (Index i = 0; i < argumentNodes.getCount(); i++)
     {
         auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
@@ -1710,6 +1732,14 @@ PreparedTerm Checker::prepareCallTerm(
         {
             if (!isValueOfClass(callee.value, ValueClass::Path))
                 break;
+
+            // A call of an array type creates an array from the values of its
+            // elements. The struct `Array` declares no constructor for that, because
+            // no declaration can take as many parameters as its generic argument
+            // states.
+            //
+            if (isArrayType(callee.value))
+                return prepareCallOfArrayType(context, term, callee.value, arguments, tryTerm);
             const DeclContent* typeContent = getContentOfPath(callee.value);
             if (typeContent->contentClass != DeclContentClass::Struct)
                 break;
@@ -1749,6 +1779,117 @@ PreparedTerm Checker::prepareCallTerm(
         "a call whose callee is neither a function nor a struct type",
         range);
     return makeErrorTerm(term);
+}
+
+/// Prepare `callee`, the callee term of a call that states `argumentCount` arguments.
+///
+PreparedTerm Checker::prepareCalleeOfCall(
+    const CheckContext& context,
+    const CSTTerm* callee,
+    Index argumentCount)
+{
+    // The array type `T[]` states no element count. As the callee of a call, it is
+    // the type of the arrays of as many elements as the call states arguments, so
+    // `Int[](1, 2, 3)` creates a value of the type `Int[3]`. Any other callee is
+    // prepared as a term is anywhere else.
+    //
+    auto subscript = as<CSTSubscriptTerm>(callee);
+    if (!subscript)
+        return prepareTerm(context, callee);
+    if (subscript->arguments->arguments.getCount() != 0)
+        return prepareTerm(context, callee);
+    const PreparedTerm base = settleTerm(context, prepareTerm(context, subscript->base));
+    if (base.kind != PreparedTerm::Kind::StaticValue)
+        return prepareSubscriptTermWithBase(context, subscript, base);
+
+    // The element type is the generic argument of the type parameter of the struct
+    // `Array`, which takes a proper type.
+    //
+    const DeclBinding* arrayStruct = getBindingOfPath(getCoreType("Array"));
+    const DeclBinding* typeParameter = getDeclaredParamsOfGeneric(arrayStruct->content)[0];
+    const bool isElementTypeProper = checkKindOfGenericArgument(
+        context,
+        typeParameter,
+        base.value,
+        getRangeOfNode(*context.tree, subscript->base),
+        true);
+    if (!isElementTypeProper)
+        return makeErrorTerm(callee);
+    const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
+    return makeStaticValueTerm(callee, getArrayTypeAt(context, base.value, elementCount));
+}
+
+/// Prepare the call `term` whose callee is the array type `arrayType`: an array whose
+/// elements are the values of `arguments`, the prepared arguments of the call.
+/// `tryTerm` is as `prepareCallTerm` takes it.
+///
+PreparedTerm Checker::prepareCallOfArrayType(
+    const CheckContext& context,
+    const CSTCallTerm* term,
+    const Value* arrayType,
+    const List<PreparedTerm>& arguments,
+    const CSTTryTerm* tryTerm)
+{
+    // The call states the value of each element, so the element count must be a
+    // constant that we can compare with the number of the arguments. Inside a generic
+    // declaration, the element count can be a value parameter, and the language
+    // would then need a way to state the elements that we do not have.
+    //
+    const ConstArrayView<const Value*> argumentsOfArrayType =
+        getArgumentsOfSpecializedValue(arrayType);
+    const Value* elementType = argumentsOfArrayType[0];
+    const Value* elementCount = argumentsOfArrayType[1];
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (!isValueOfClass(elementCount, ValueClass::IntValue))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a call of an array type whose element count is a generic value parameter",
+            range);
+        return makeErrorTerm(term);
+    }
+
+    // A call with another number of arguments than the array has elements is a call
+    // that the array type does not take, and we report it as we report a call that
+    // no function takes.
+    //
+    StringBuilder nameOfArrayType;
+    appendValue(nameOfArrayType, arrayType);
+    if (getIntegerOfIntValue(elementCount) != arguments.getCount())
+    {
+        StringBuilder argumentTypes;
+        appendTypesOfArguments(context, argumentTypes, arguments);
+        diagnose(
+            context,
+            Diagnostics::NoApplicableOverloadForNameWithArgs{
+                .name = nameOfArrayType.produceString(),
+                .args = argumentTypes.produceString(),
+                .expr = range});
+        return makeErrorTerm(term);
+    }
+
+    // Each argument is the value of one element, in the order of the elements, and
+    // the type of the elements is expected of it.
+    //
+    BodyNode* expr = createNode(BodyNodeClass::MakeArray, term);
+    expr->type = arrayType;
+    List<const BodyNode*> elements;
+    for (const PreparedTerm& argument : arguments)
+        elements.add(checkTerm(context, argument, elementType));
+    setChildren(expr, elements);
+    if (!tryTerm)
+        return makeValueTerm(term, expr);
+
+    // The creation of an array throws nothing, so a `try` term before it is a mistake
+    // that takes nothing from the call, as it is before a call of a function that
+    // does not throw.
+    //
+    diagnose(
+        context,
+        Diagnostics::TryInvokeCalleeShouldThrow{
+            .callee = nameOfArrayType.produceString(),
+            .expr = getRangeOfNode(*context.tree, tryTerm)});
+    return makeValueTerm(tryTerm, expr);
 }
 
 /// Prepare `term`, an application of an operator: an infix term, a prefix operator

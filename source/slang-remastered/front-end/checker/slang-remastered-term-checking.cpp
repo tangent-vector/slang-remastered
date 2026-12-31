@@ -1147,12 +1147,22 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
     if (!isElementTypeProper || !isElementCountValue)
         return m_values.getErrorValue();
 
+    return getArrayTypeAt(context, elementType, elementCount);
+}
+
+const Value* Checker::getArrayTypeAt(
+    const CheckContext& context,
+    const Value* elementType,
+    const Value* elementCount)
+{
     // The struct `Array` states no constraint, so nothing keeps it from having a
     // reference at these generic arguments.
     //
     const Value* arguments[] = {elementType, elementCount};
-    const SpecializationOfGeneric specialization =
-        specializeGenericAtArguments(context, arrayStruct, makeConstArrayView(arguments, 2));
+    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
+        context,
+        getCoreType("Array"),
+        makeConstArrayView(arguments, 2));
     SLANG_ASSERT(specialization.kind == SpecializationOfGeneric::Kind::Specialized);
     return specialization.reference;
 }

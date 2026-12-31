@@ -507,6 +507,9 @@ private:
                 return fail(node, "is a place");
             return verifyTypeOfTuple(node);
 
+        case BodyNodeClass::MakeArray:
+            return verifyMakeArray(node);
+
         case BodyNodeClass::Conditional:
             return verifyConditional(node);
 
@@ -791,6 +794,43 @@ private:
             return fail(node, "has an array whose type is no array type");
         if (node->type != arguments[0])
             return fail(node, "has a type that is not the type of the elements of its array");
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `MakeArray`: a value for each element that the
+    /// type of the node states.
+    ///
+    bool verifyMakeArray(const BodyNode* node)
+    {
+        if (!verifyChildren(
+                node,
+                {.minCount = 0, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+
+        // As `verifyElement` does, we check that the type has the form of an array
+        // type: a generic struct at an element type and an element count. The count
+        // must be a constant, because the node holds that many elements.
+        //
+        if (!isValueOfClass(node->type, ValueClass::SpecializedValue))
+            return fail(node, "has a type that is no array type");
+        const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(node->type);
+        if (arguments.getCount() != 2)
+            return fail(node, "has a type that is no array type");
+        const Value* elementType = arguments[0];
+        const Value* elementCount = arguments[1];
+        if (!isValueOfClass(elementCount, ValueClass::IntValue))
+            return fail(node, "has a type whose element count is no constant");
+        if (getIntegerOfIntValue(elementCount) != node->children.getCount())
+            return fail(node, "has another number of elements than its type states");
+        for (const BodyNode* child : node->children)
+        {
+            if (child->isPlace)
+                return fail(node, "has a place where it needs the value of an element");
+            if (!doesTypeFit(child->type, elementType))
+                return fail(node, "has an element whose type is not the element type of its type");
+        }
         return true;
     }
 

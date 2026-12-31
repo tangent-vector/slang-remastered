@@ -168,3 +168,54 @@ block %44(
 	let  %57	: Int	= add(%55, %56)
 	return_val(%57)
 }
+[nameHint("makeArrays")]
+func %makeArrays	: Func(Int, Float)
+{
+block %58(
+		[nameHint("x")]
+		param %x	: Float):
+	let  %59	: Array(Float, 2 : Int)	= makeArray(%x, 2 : Float)
+	[nameHint("counts")]
+	let  %counts	: Ptr(Array(Int, 3 : Int))	= var
+	let  %60	: Array(Int, 3 : Int)	= makeArray(4 : Int, 5 : Int, 6 : Int)
+	store(%counts, %60)
+	let  %61	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%counts, 0 : Int)
+	let  %62	: Array(Int, 2 : Int)	= makeArray(7 : Int, 8 : Int)
+	let  %63	: Int	= getElement(%62, 1 : Int)
+	store(%61, %63)
+	let  %64	: Array(Int, 2 : Int)	= makeArray(1 : Int, 2 : Int)
+	let  %65	: Array(Int, 2 : Int)	= makeArray(3 : Int, 4 : Int)
+	let  %66	: Array(Array(Int, 2 : Int), 2 : Int)	= makeArray(%64, %65)
+	let  %67	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%counts, 0 : Int)
+	let  %68	: Int	= load(%67)
+	let  %69	: Array(Int, 2 : Int)	= getElement(%66, 1 : Int)
+	let  %70	: Int	= getElement(%69, 0 : Int)
+	let  %71	: Int	= add(%68, %70)
+	return_val(%71)
+}
+generic %72	: Generic
+{
+block %73(
+		[nameHint("T")]
+		param %T2	: type_t):
+	return_val(Func(Array(%T2, 2 : Int), %T2, %T2))
+}
+[nameHint("makePair")]
+generic %makePair	: %72
+{
+block %74(
+		[nameHint("T")]
+		param %T3	: type_t):
+	[nameHint("makePair")]
+		func %makePair1	: Func(Array(%T3, 2 : Int), %T3, %T3)
+	{
+block %75(
+			[nameHint("first")]
+			param %first2	: %T3,
+			[nameHint("second")]
+			param %second	: %T3):
+		let  %76	: Array(%T3, 2 : Int)	= makeArray(%first2, %second)
+		return_val(%76)
+}
+	return_val(%makePair1)
+}

@@ -272,7 +272,7 @@ The checker reports an array type with more than one element count with the diag
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
 
-The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic that the core module does not declare yet, such as an optional type, and the array type `T[]`, which states no element count.
+The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic that the core module does not declare yet, such as an optional type, and the array type `T[]`, which states no element count, anywhere but as [the callee of a call](#calls).
 
 Each mistake in the source text gives one diagnostic: a term with an error has the error value as its value, and the checker reports nothing about a term whose part is the error value.
 
@@ -627,6 +627,7 @@ The checker handles the following terms as expressions:
 | A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance       |
 | A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
 | A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                  |
+| A call whose callee is an array type                                                                                                                           | A `MakeArray` of the values of the arguments, as [Calls](#calls) describes                                                                |
 | A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
 | A subscript term whose base is an expression of an array type                                                                                                  | An `Element` of the array and of the index, which must have the type `Int`                                                                |
 | An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                     |
@@ -756,6 +757,15 @@ For a generic function with generic arguments, and for a function of a generic t
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
 The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+
+A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
+The element type is expected of each argument.
+The struct `Array` of the core module declares no constructor for such a call, and `prepareCallOfArrayType` gives the call its meaning:
+
+- A call with another number of arguments than the array type has elements is reported as a call that no function takes.
+- The callee `T[]` is the type of the arrays of as many elements as the call states arguments, so `Int[](1, 2, 3)` creates a value of the type `Int[3]`.
+- A call of an array type whose element count is a generic value parameter is reported as not supported, because the checker cannot compare that element count with the number of the arguments.
+- A `try` term before the call is reported as it is before a call of a function that does not throw.
 
 ### Inference of generic arguments
 

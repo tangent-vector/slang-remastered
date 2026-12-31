@@ -88,3 +88,23 @@ func useArrays(grid: inout Grid) -> Int
     let copy : Array<Int, 3> = local;
     return total(local) + total(grid.cells) + first(copy);
 }
+
+//
+// A call whose callee is an array type creates an array from the values of its
+// elements. The callee `T[]` is the type of the arrays of as many elements as the
+// call states arguments.
+//
+
+func makeArrays(x: Float) -> Int
+{
+    let floats = Float[2](x, 2);
+    var counts = Int[](4, 5, 6);
+    counts[0] = Int[2](7, 8)[1];
+    let rows = Int[2][2](Int[2](1, 2), Int[](3, 4));
+    return counts[0] + rows[1][0];
+}
+
+func makePair<T>(first: T, second: T) -> T[2]
+{
+    return T[2](first, second);
+}

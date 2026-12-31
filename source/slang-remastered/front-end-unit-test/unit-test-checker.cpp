@@ -1513,6 +1513,63 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return Int[3]; }", "31435");
 }
 
+// The test `callsOfArrayTypesCreateArrays` checks the calls whose callee is an array
+// type.
+//
+SLANG_UNIT_TEST(callsOfArrayTypesCreateArrays, NoRenderApi)
+{
+    // A call of an array type states the value of each element, and the element type
+    // is expected of each argument.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(x: Float) -> Float[3] { return Float[3](x, 2, 3.5); }",
+        "(BlockStmt (Return (MakeArray (Read x) 2 3.5)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int[2] { return Int[2](1, 2.5); }",
+        "30019");
+
+    // The callee `T[]` is the type of the arrays of as many elements as the call
+    // states arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int[3] { return Int[](1, 2, 3); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int[3] { return Int[](1, 2); }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func f() { let a = I[](1, 2); }",
+        "30060");
+
+    // A call with another number of arguments than the array type has elements is a
+    // call that the type does not take.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int[3] { return Int[3](1, 2); }",
+        "39999");
+
+    // The checker cannot compare the arguments with an element count that is a
+    // generic value parameter.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f<let N: Int>() { let a = Int[N](1, 2); }",
+        "31431");
+
+    // The creation of an array throws nothing.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = try Int[2](1, 2); }",
+        "30091");
+}
+
 //
 // # Statements
 //
@@ -4389,6 +4446,13 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     element.type = typeOfThis;
     element.children = makeConstArrayView(partsOfElement, 2);
     SLANG_CHECK(!verifyBodyNode(&element, problem));
+
+    // A `MakeArray` has an array type, which no tuple type is.
+    //
+    BodyNode makeArray;
+    makeArray.nodeClass = BodyNodeClass::MakeArray;
+    makeArray.type = typeOfThis;
+    SLANG_CHECK(!verifyBodyNode(&makeArray, problem));
 
     // A jump names a loop that is around it, whatever the class of the loop.
     //

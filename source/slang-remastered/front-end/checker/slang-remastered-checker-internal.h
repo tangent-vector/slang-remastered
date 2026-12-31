@@ -1701,6 +1701,15 @@ private:
         const CSTSubscriptTerm* term,
         const Value* elementType);
 
+    /// Get the type of the arrays of `elementCount` elements of the type
+    /// `elementType`. `elementType` must be a proper type without an error, and
+    /// `elementCount` a compile-time value of the type `Int`.
+    ///
+    const Value* getArrayTypeAt(
+        const CheckContext& context,
+        const Value* elementType,
+        const Value* elementCount);
+
     /// Is `type` an array type: the struct `Array` of the core module at its generic
     /// arguments?
     ///
@@ -1750,6 +1759,11 @@ private:
     /// computes.
     ///
     PreparedTerm makeValueTerm(const CSTTerm* term, BodyNode* expr);
+
+    /// Make the prepared term of the kind `StaticValue` for `term`, which denotes the
+    /// static value `value`. `value` must not be the error value.
+    ///
+    PreparedTerm makeStaticValueTerm(const CSTTerm* term, const Value* value);
 
     /// Make the prepared term of the kind `Place` for `term`, whose place `expr`
     /// denotes and allows `accesses`.
@@ -1819,9 +1833,23 @@ private:
         const CheckContext& context,
         const CSTMemberTerm* term);
     PreparedTerm prepareSubscriptTerm(const CheckContext& context, const CSTSubscriptTerm* term);
+    PreparedTerm prepareSubscriptTermWithBase(
+        const CheckContext& context,
+        const CSTSubscriptTerm* term,
+        const PreparedTerm& base);
     PreparedTerm prepareCallTerm(
         const CheckContext& context,
         const CSTCallTerm* term,
+        const CSTTryTerm* tryTerm);
+    PreparedTerm prepareCalleeOfCall(
+        const CheckContext& context,
+        const CSTTerm* callee,
+        Index argumentCount);
+    PreparedTerm prepareCallOfArrayType(
+        const CheckContext& context,
+        const CSTCallTerm* term,
+        const Value* arrayType,
+        const List<PreparedTerm>& arguments,
         const CSTTryTerm* tryTerm);
     PreparedTerm prepareTryTerm(const CheckContext& context, const CSTTryTerm* term);
 

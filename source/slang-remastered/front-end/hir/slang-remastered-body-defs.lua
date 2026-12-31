@@ -40,6 +40,7 @@ local definitions = {
         { class = "Member" },
         { class = "Element" },
         { class = "MakeTuple" },
+        { class = "MakeArray" },
         { class = "Conditional" },
         { class = "DefaultValue" },
         { class = "Try" },

@@ -203,6 +203,7 @@ An expression that denotes a place lowers to an address or to a value, and the c
 
 A `Member` or an `Element` that is no place is the field or the element of the value that its expression computes: a `get_field` or a `getElement`.
 Lowering computes the array of an `Element` before the index, as the source text states them.
+A `MakeArray` is a `makeArray` of the values of its elements.
 
 A `Read` of a place with an address is a `load`, and a `Read` of a value is the value.
 A `Write` is a `store`, and the checker has shown that its target allows writing, which only a place with an address does.

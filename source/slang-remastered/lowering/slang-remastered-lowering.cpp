@@ -2731,6 +2731,17 @@ private:
                     elements);
             }
 
+        case BodyNodeClass::MakeArray:
+            {
+                List<IRInst*> elements;
+                for (const BodyNode* child : children)
+                    elements.add(lowerExpr(code, child));
+                return builder.emitMakeArray(
+                    lowerType(code.genericEnvironment, node->type),
+                    Slang::UInt(elements.getCount()),
+                    elements.getBuffer());
+            }
+
         default:
             break;
         }
