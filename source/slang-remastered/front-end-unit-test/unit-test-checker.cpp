@@ -418,7 +418,8 @@ SLANG_UNIT_TEST(signatureReportsVariablesWithoutType, NoRenderApi)
 //
 
 // The test `expressionsReadPlacesAndCallFunctions` checks the expressions that name a
-// variable, read a field, and call a function or a constructor.
+// variable, read a field, call a function or a constructor, choose between two values,
+// and change a place with a compound assignment.
 //
 SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
 {
@@ -461,6 +462,41 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         renderBodyOfF,
         "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
         "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
+
+    // A conditional computes its condition and then one of its two values, and `&&` and
+    // `||` are conditionals in which a constant is one of the values.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(c: Bool, a: Int) -> Int { return c ? a : 1; }",
+        "(BlockStmt (Return (Conditional (Read c) (Read a) 1)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Bool, b: Bool) -> Bool { return a && b || !a; }",
+        "(BlockStmt (Return (Conditional (Conditional (Read a) (Read b) false) true "
+        "(Call ! (Read a)))))");
+
+    // The value with a type of its own decides the type of a conditional, and the
+    // default type of the first value decides when neither has one. The condition is a
+    // `Bool`, and so is each operand of `&&` and of `||`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(c: Bool, a: Float) { let x = c ? 1 : a; let y = c ? 1 : 2; }",
+        "(BlockStmt (LocalLet x:Float (Conditional (Read c) 1 (Read a))) "
+        "(LocalLet y:Int (Conditional (Read c) 1 2)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool) { let x = c ? 1 : 2.5; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Int) -> Int { return c ? 1 : 2; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Bool, b: Int) -> Bool { return a && b; }",
+        "30019");
 
     // A compound assignment is a call of the functions with the name of its operator,
     // which take the first operand as a place that they change. A module can declare
@@ -651,20 +687,6 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 //
 SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
 {
-    // The operators that no function implements
-    //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func f(a: Bool, b: Bool) -> Bool { return a && b; }",
-        "31431");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func f(a: Bool, b: Bool) -> Bool { return a || b; }",
-        "31431");
-    SLANG_CHECK(doesDiagnosticOutputHold(
-        "func f(a: Bool, b: Bool) -> Bool { return a && b; }",
-        "the compiler does not support the operator '&&' yet"));
-
     // A value that the checker builds no expression for
     //
     SLANG_CHECK_RENDERING(

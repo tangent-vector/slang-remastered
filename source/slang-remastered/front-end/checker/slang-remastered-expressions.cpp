@@ -1,7 +1,6 @@
 // slang-remastered-expressions.cpp
 #include "slang-remastered/front-end/checker/slang-remastered-checker-internal.h"
 #include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
-#include "slang-remastered/front-end/parser/slang-remastered-operators.h"
 
 #include <float.h>
 #include <math.h>
@@ -233,17 +232,32 @@ bool doParametersFromIndexHaveDefaultValues(const DeclBinding* binding, Index fi
     return true;
 }
 
-/// Is the infix operator of the lexeme kind `kind` one that no function implements?
+/// Is `operatorGroup` the group of `&&` or of `||`?
 ///
-/// `&&` and `||` evaluate their second operand only when the first does not decide the
-/// result, so neither is a call of a function with the operands as its arguments.
+/// Such an operator evaluates its second operand only when the first does not decide
+/// the result, so it is no call of a function with the operands as its arguments.
 ///
-bool isInfixOperatorWithoutFunction(LexemeKind kind)
+bool isGroupOfLogicalOperator(InfixOperatorGroup operatorGroup)
 {
-    switch (getOperatorInfo(kind).infixGroup)
+    switch (operatorGroup)
     {
     case InfixOperatorGroup::LogicalAnd:
     case InfixOperatorGroup::LogicalOr:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Does `prepared` have a type that no expected type can change: is it a value or a
+/// place?
+///
+bool doesTermHaveTypeOfItsOwn(const PreparedTerm& prepared)
+{
+    switch (prepared.kind)
+    {
+    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Place:
         return true;
     default:
         return false;
@@ -428,6 +442,9 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
 
     case CSTNodeClass::CallTerm:
         return prepareCallTerm(context, static_cast<const CSTCallTerm*>(term));
+
+    case CSTNodeClass::ConditionalTerm:
+        return prepareConditionalTerm(context, static_cast<const CSTConditionalTerm*>(term));
 
     // An application of an operator is a call of the functions with the name of the
     // operator, with the operands as the arguments.
@@ -971,6 +988,94 @@ PreparedTerm Checker::prepareMemberTerm(const CheckContext& context, const CSTMe
     return prepared;
 }
 
+// ## Conditionals
+//
+
+/// Create the expression of the type `type` that computes `condition`, and then
+/// `valueWhenTrue` when the condition holds and `valueWhenFalse` when it does not.
+///
+BodyNode* Checker::createConditional(
+    const CSTTerm* term,
+    const Value* type,
+    const BodyNode* condition,
+    const BodyNode* valueWhenTrue,
+    const BodyNode* valueWhenFalse)
+{
+    BodyNode* conditional = createNode(BodyNodeClass::Conditional, term);
+    conditional->type = type;
+    List<const BodyNode*> children;
+    children.add(condition);
+    children.add(valueWhenTrue);
+    children.add(valueWhenFalse);
+    setChildren(conditional, children);
+    return conditional;
+}
+
+/// Prepare the conditional term `term`, which has the form `c ? a : b`.
+///
+PreparedTerm Checker::prepareConditionalTerm(
+    const CheckContext& context,
+    const CSTConditionalTerm* term)
+{
+    const BodyNode* condition =
+        checkTerm(context, prepareTerm(context, term->condition), getCoreType("Bool"));
+    const PreparedTerm whenTrue = prepareTerm(context, term->thenTerm);
+    const PreparedTerm whenFalse = prepareTerm(context, term->elseTerm);
+
+    // The two values of a conditional have one type, which is the type of the
+    // conditional. A value with a type of its own decides that type, and the other
+    // value is checked against it. When neither has one, as with two literals, the
+    // default type of the first value decides. The type that is expected of the
+    // conditional does not help to decide yet.
+    //
+    const BodyNode* valueWhenTrue = nullptr;
+    const BodyNode* valueWhenFalse = nullptr;
+    const Value* type = nullptr;
+    if (!doesTermHaveTypeOfItsOwn(whenTrue) && doesTermHaveTypeOfItsOwn(whenFalse))
+    {
+        valueWhenFalse = settleTermAsValue(context, whenFalse);
+        type = valueWhenFalse->type;
+        valueWhenTrue = checkTerm(context, whenTrue, type);
+    }
+    else
+    {
+        valueWhenTrue = settleTermAsValue(context, whenTrue);
+        type = valueWhenTrue->type;
+        valueWhenFalse = checkTerm(context, whenFalse, type);
+    }
+    return makeValueTerm(
+        term,
+        createConditional(term, type, condition, valueWhenTrue, valueWhenFalse));
+}
+
+/// Prepare `term` as the application of `&&` or of `||`, whichever has the group
+/// `operatorGroup`, to `firstOperand` and `secondOperand`.
+///
+PreparedTerm Checker::prepareLogicalOperatorTerm(
+    const CheckContext& context,
+    const CSTTerm* term,
+    InfixOperatorGroup operatorGroup,
+    const PreparedTerm& firstOperand,
+    const PreparedTerm& secondOperand)
+{
+    const Value* typeOfBool = getCoreType("Bool");
+    const BodyNode* first = checkTerm(context, firstOperand, typeOfBool);
+    const BodyNode* second = checkTerm(context, secondOperand, typeOfBool);
+
+    // Each of the two operators is a conditional on its first operand, in which the
+    // second operand is one value and a constant is the other: `a && b` is `b` when `a`
+    // holds and `false` otherwise, and `a || b` is `true` when `a` holds and `b`
+    // otherwise.
+    //
+    const bool isOr = operatorGroup == InfixOperatorGroup::LogicalOr;
+    BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
+    constant->value = m_values.getBoolValue(typeOfBool, isOr);
+    constant->type = typeOfBool;
+    BodyNode* conditional = isOr ? createConditional(term, typeOfBool, first, constant, second)
+                                 : createConditional(term, typeOfBool, first, second, constant);
+    return makeValueTerm(term, conditional);
+}
+
 // ## Calls
 //
 
@@ -1060,15 +1165,14 @@ PreparedTerm Checker::prepareOperatorTerm(
     const SourceRange operatorRange = getRangeOfToken(*context.tree, operatorToken);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, operatorToken);
 
-    // We do not build the code for an infix operator that no function implements yet.
+    // `&&` and `||` are no calls, because they do not always evaluate their second
+    // operand.
     //
     const LexemeKind operatorKind = context.tree->tokenList->tokens[operatorToken].getKind();
-    if (secondOperand && isInfixOperatorWithoutFunction(operatorKind))
+    const InfixOperatorGroup operatorGroup = getOperatorInfo(operatorKind).infixGroup;
+    if (secondOperand && isGroupOfLogicalOperator(operatorGroup))
     {
-        StringBuilder construct;
-        construct << "the operator '" << name << "'";
-        diagnoseNotSupportedYet(context, construct.produceString(), operatorRange);
-        return makeErrorTerm(term);
+        return prepareLogicalOperatorTerm(context, term, operatorGroup, arguments[0], arguments[1]);
     }
 
     // Any other operator is the name of the functions that implement it, and a lookup

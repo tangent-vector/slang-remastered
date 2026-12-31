@@ -873,6 +873,9 @@ private:
         case BodyNodeClass::Call:
             return lowerCall(code, node);
 
+        case BodyNodeClass::Conditional:
+            return lowerConditional(code, node);
+
         // A `Member` that is no place has a base that is none either.
         //
         case BodyNodeClass::Member:
@@ -985,6 +988,47 @@ private:
         const DeclBinding* field = getBindingOfPath(node->value);
         getTypeOfDeclaration(field->scope->owner->binding);
         return m_instsOfDeclarations.getValue(field);
+    }
+
+    /// Lower the `Conditional` `node`.
+    ///
+    IRInst* lowerConditional(CodeContext& code, const BodyNode* node)
+    {
+        IRBuilder& builder = code.builder;
+        IRType* type = lowerType(node->type);
+
+        // The value of a constant has no block that could branch.
+        //
+        if (!code.owner)
+        {
+            reportNotSupported(
+                "a conditional expression in the value of a constant",
+                getRangeOfNode(*code.tree, node->syntaxNode));
+            return builder.getPoison(type);
+        }
+
+        // The code computes only one of the two values, so each gets a block of its
+        // own, as the statements of an `If` do. Each block writes its value to a
+        // variable, which the block after the two reads.
+        //
+        const ConstArrayView<const BodyNode*> children = node->children;
+        IRInst* result = builder.emitVar(type);
+        IRInst* condition = lowerExpr(code, children[0]);
+        IRBlock* blockWhenTrue = builder.createBlock();
+        IRBlock* blockWhenFalse = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+        builder.emitIfElse(condition, blockWhenTrue, blockWhenFalse, afterBlock);
+
+        startBlock(code, blockWhenTrue);
+        builder.emitStore(result, lowerExpr(code, children[1]));
+        builder.emitBranch(afterBlock);
+
+        startBlock(code, blockWhenFalse);
+        builder.emitStore(result, lowerExpr(code, children[2]));
+        builder.emitBranch(afterBlock);
+
+        startBlock(code, afterBlock);
+        return builder.emitLoad(result);
     }
 
     /// Lower the `Call` `node`.

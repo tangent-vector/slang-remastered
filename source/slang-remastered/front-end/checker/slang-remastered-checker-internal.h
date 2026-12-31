@@ -13,6 +13,7 @@
 ///
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
+#include "slang-remastered/front-end/parser/slang-remastered-operators.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 
 namespace SlangRemastered
@@ -556,6 +557,21 @@ private:
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
     PreparedTerm prepareMemberTerm(const CheckContext& context, const CSTMemberTerm* term);
     PreparedTerm prepareCallTerm(const CheckContext& context, const CSTCallTerm* term);
+    PreparedTerm prepareConditionalTerm(
+        const CheckContext& context,
+        const CSTConditionalTerm* term);
+    PreparedTerm prepareLogicalOperatorTerm(
+        const CheckContext& context,
+        const CSTTerm* term,
+        InfixOperatorGroup operatorGroup,
+        const PreparedTerm& firstOperand,
+        const PreparedTerm& secondOperand);
+    BodyNode* createConditional(
+        const CSTTerm* term,
+        const Value* type,
+        const BodyNode* condition,
+        const BodyNode* valueWhenTrue,
+        const BodyNode* valueWhenFalse);
     PreparedTerm prepareOperatorTerm(
         const CheckContext& context,
         const CSTTerm* term,

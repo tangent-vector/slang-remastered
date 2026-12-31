@@ -3,7 +3,8 @@ module controlFlow;
 
 // A statement that branches or jumps ends its block and starts new ones. A statement
 // after a jump gets a block that nothing jumps to, and control that reaches the end of
-// a body returns.
+// a body returns. A conditional, and the operators `&&` and `||`, which are conditionals,
+// branch as an `if` statement does, and give their value through a variable.
 
 func choose(a : Bool) -> Int
 {
@@ -50,6 +51,11 @@ func afterReturn() -> Int
 {
     return 1;
     return 2;
+}
+
+func chosen(c : Bool, a : Int, b : Int) -> Int
+{
+    return c && a < b ? a : b;
 }
 
 func withoutReturn(a : Bool)

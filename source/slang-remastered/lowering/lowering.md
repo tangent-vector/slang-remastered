@@ -112,6 +112,8 @@ A statement that branches or jumps ends that block, and starts the blocks that i
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 
+A `Conditional` is an expression that branches as an `If` does: it has a block for each of its two values, each of which writes its value to a variable, and it continues in a block that reads the variable.
+
 Control that reaches the end of a function body returns.
 In a constructor it returns the instance, as each `Return` of a constructor does.
 In a function that returns a value, the IR marks the end as a missing return, because the checker does not require every path of a function to return.

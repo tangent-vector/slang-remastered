@@ -86,17 +86,56 @@ block %26:
 block %27:
 	return_val(2 : Int)
 }
+[nameHint("chosen")]
+func %chosen	: Func(Int, Bool, Int, Int)
+{
+block %28(
+		[nameHint("c")]
+		param %c	: Bool,
+		[nameHint("a")]
+		param %a2	: Int,
+		[nameHint("b")]
+		param %b	: Int):
+	let  %29	: Ptr(Int)	= var
+	let  %30	: Ptr(Bool)	= var
+	ifElse(%c, %31, %32, %33)
+
+block %31:
+	let  %34	: Bool	= cmpLT(%a2, %b)
+	store(%30, %34)
+	unconditionalBranch(%33)
+
+block %32:
+	store(%30, false)
+	unconditionalBranch(%33)
+
+block %33:
+	let  %35	: Bool	= load(%30)
+	ifElse(%35, %36, %37, %38)
+
+block %36:
+	store(%29, %a2)
+	unconditionalBranch(%38)
+
+block %37:
+	store(%29, %b)
+	unconditionalBranch(%38)
+
+block %38:
+	let  %39	: Int	= load(%29)
+	return_val(%39)
+}
 [nameHint("withoutReturn")]
 func %withoutReturn	: Func(Void, Bool)
 {
-block %28(
+block %40(
 		[nameHint("a")]
-		param %a2	: Bool):
-	ifElse(%a2, %29, %30, %30)
+		param %a3	: Bool):
+	ifElse(%a3, %41, %42, %42)
 
-block %29:
+block %41:
 	return_val(void_constant)
 
-block %30:
+block %42:
 	return_val(void_constant)
 }

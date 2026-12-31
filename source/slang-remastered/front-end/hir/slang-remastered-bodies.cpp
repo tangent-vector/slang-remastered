@@ -268,6 +268,9 @@ private:
                 return fail(node, "is a place");
             return verifyTypeOfTuple(node);
 
+        case BodyNodeClass::Conditional:
+            return verifyConditional(node);
+
         case BodyNodeClass::LocalLet:
         case BodyNodeClass::LocalVar:
             if (!node->binding || !node->type)
@@ -318,6 +321,27 @@ private:
             break;
         }
         SLANG_UNREACHABLE("a concrete node class that the verifier does not know");
+    }
+
+    /// Verify the parts of `node`, a `Conditional`: a condition, and two values of
+    /// the type of the node.
+    ///
+    bool verifyConditional(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 3, .maxCount = 3, .exprCount = 3}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+        for (const BodyNode* child : node->children)
+        {
+            if (child->isPlace)
+                return fail(node, "has a place where it needs a value");
+        }
+        const bool doValuesHaveTypeOfNode = doesTypeFit(node->children[1]->type, node->type) &&
+                                            doesTypeFit(node->children[2]->type, node->type);
+        if (!doValuesHaveTypeOfNode)
+            return fail(node, "has a value whose type is not the type of the node");
+        return true;
     }
 
     /// Verify the parts of `node`, a `Call`, that the function type of its callee

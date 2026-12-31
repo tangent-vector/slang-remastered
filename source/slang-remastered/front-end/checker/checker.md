@@ -265,17 +265,19 @@ The declaration of a variable decides which accesses the variable allows, and a 
 
 The checker handles the following terms as expressions:
 
-| Term                               | Expression                                                                                                             |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| A name                             | What the lookup of the name finds: a variable, the functions with the name, a type                                     |
-| `true`, `false`, a numeric literal | A constant                                                                                                             |
-| `this`                             | The instance of the body                                                                                               |
-| A term between parentheses         | The term                                                                                                               |
-| A tuple                            | A `MakeTuple` of the values of its elements                                                                            |
-| A member of a module or of a type  | What the member with that name is                                                                                      |
-| A member of an expression          | The field with that name of the type of the expression, or its functions with that name that are called on an instance |
-| A call                             | A `Call` of the function that [the call chooses](#calls)                                                               |
-| An application of an operator      | A call of the functions with the name of the operator                                                                  |
+| Term                                | Expression                                                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| A name                              | What the lookup of the name finds: a variable, the functions with the name, a type                                     |
+| `true`, `false`, a numeric literal  | A constant                                                                                                             |
+| `this`                              | The instance of the body                                                                                               |
+| A term between parentheses          | The term                                                                                                               |
+| A tuple                             | A `MakeTuple` of the values of its elements                                                                            |
+| A member of a module or of a type   | What the member with that name is                                                                                      |
+| A member of an expression           | The field with that name of the type of the expression, or its functions with that name that are called on an instance |
+| A call                              | A `Call` of the function that [the call chooses](#calls)                                                               |
+| An application of an operator       | A call of the functions with the name of the operator                                                                  |
+| A conditional, as in `c ? a : b`    | A `Conditional` of the condition and of the two values                                                                 |
+| An application of `&&` or of `\|\|` | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other             |
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -284,7 +286,6 @@ A type with an error, which a diagnostic has reported, is compared with no other
 The checker reports each form that it does not handle yet as not supported:
 
 - A member of an expression that is neither a field nor a function that is called on an instance
-- The operators `&&` and `||`
 - A function that is used as a value
 - An enum case, a property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
@@ -299,6 +300,16 @@ The checker does not report three mistakes in declarations yet:
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
+
+### Conditionals
+
+The condition of a conditional is a `Bool`, and its two values have one type, which is the type of the conditional.
+A value that is a value or a place of the program has a type of its own, and decides the type: the other value is checked against it.
+When neither value has a type of its own, as with two literals, the default type of the first value decides.
+The type that is expected of a conditional does not help to decide yet, so `let x: Float = c ? 1 : 2` is reported as a mismatch of types.
+
+`a && b` is the conditional that gives `b` when `a` holds and `false` otherwise, and `a || b` is the one that gives `true` when `a` holds and `b` otherwise.
+Each operand is a `Bool`, and no function implements either operator.
 
 ### Calls
 
