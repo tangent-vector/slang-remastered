@@ -200,10 +200,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     requester->diagnostics.add(diagnostic);
 }
 
-/// Append to `builder` a phrase that names the declaration of `binding`: the
-/// description of its content class, and its name when it has one, as in `field 'x'`.
-///
-static void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
+void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
 {
     builder << getDeclContentClassInfo(getLeafContent(binding)->contentClass).description;
     if (binding->name.getLength() != 0)
@@ -255,17 +252,24 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
     {
     case Analysis::Signature:
         // A witness parameter has no name, so the phrase for the fact about one names
-        // the declaration that gives rise to it. The witness parameter of a
-        // constraint is named by the type parameter that states the constraint: "the
-        // constraint of generic type parameter 'T'". The self witness parameter of an
+        // the declaration that gives rise to it. The self witness parameter of an
         // interface is named by the interface: "the conformance of a type to interface
-        // 'I'".
+        // 'I'". The witness parameter of a constraint is named by what states the
+        // constraint: a `where` clause of a declaration, as in "the constraint of a
+        // `where` clause of function 'f'", or a type parameter, as in "the constraint
+        // of generic type parameter 'T'".
         //
         if (contentClass == DeclContentClass::WitnessParam)
         {
             if (isSelfWitnessParam(key.binding))
             {
                 builder << "the conformance of a type to ";
+                appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+                return;
+            }
+            if (isWitnessParamOfWhereClause(key.binding))
+            {
+                builder << "the constraint of a `where` clause of ";
                 appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
                 return;
             }

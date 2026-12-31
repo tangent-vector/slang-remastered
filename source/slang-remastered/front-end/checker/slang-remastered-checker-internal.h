@@ -457,9 +457,9 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 enum class ObstacleToGenericArguments : uint8_t
 {
     /// Nothing does: each declared parameter of the declaration is a type parameter,
-    /// and the declaration states no `where` clause. The checker takes a type as the
-    /// argument of each declared parameter, when each constraint that a parameter
-    /// states after its name holds for those types.
+    /// and each `where` clause of the declaration states a conformance proposition.
+    /// The checker takes a type as the argument of each declared parameter, when
+    /// each constraint of the declaration holds for those types.
     ///
     None,
 
@@ -468,9 +468,10 @@ enum class ObstacleToGenericArguments : uint8_t
     ///
     HasParameterThatIsNoType,
 
-    /// The declaration states a `where` clause, which the checker does not read yet.
+    /// The declaration states a `where` clause whose proposition is no conformance
+    /// proposition, which the checker does not read yet.
     ///
-    HasWhereClause,
+    HasWhereClauseWithoutWitnessParam,
 };
 
 /// Get what keeps the checker from taking generic arguments for the declaration of
@@ -518,7 +519,7 @@ enum class OutcomeOfInference : uint8_t
 
     /// The checker would not take stated generic arguments for the function, so it
     /// infers none: the function has a declared parameter that is no type parameter,
-    /// or states a `where` clause.
+    /// or states a `where` clause whose proposition is no conformance proposition.
     ///
     FunctionBeyondInference,
 
@@ -604,6 +605,20 @@ struct MembersWithName
     /// `witness` when it is not null, and the module or the type otherwise.
     ///
     const Value* container = nullptr;
+};
+
+/// The conforming type of the proposition of a `where` clause, for a clause whose
+/// proposition is being computed.
+///
+struct ConformingTypeOfWhereClause
+{
+    /// The binding of the witness parameter of the clause.
+    ///
+    const DeclBinding* witnessParam = nullptr;
+
+    /// The type that the subject of the clause names.
+    ///
+    const Value* conformingType = nullptr;
 };
 
 /// A constraint of a generic declaration that does not hold for the types that a term
@@ -972,21 +987,29 @@ public:
         const DeclBinding* requirement);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
-    /// proves. For the witness parameter of a constraint, the proposition is that the
-    /// type parameter that states the constraint conforms to the interface that the
-    /// constraint names. For the self witness parameter of an interface, it is that
-    /// the conforming type of the interface conforms to the interface.
+    /// proves. For the witness parameter of a constraint that a type parameter states
+    /// after its name, the proposition is that the type parameter conforms to the
+    /// interface that the constraint names. For the witness parameter of a `where`
+    /// clause, it is that the type which the subject of the clause names conforms to
+    /// the interface that the clause names. For the self witness parameter of an
+    /// interface, it is that the conforming type of the interface conforms to the
+    /// interface.
     ///
     /// The scope of `context` must be the scope from which the names of the constraint
     /// are looked up, which is the parameter scope that holds `binding`.
     ///
     /// Returns the error value, after a report, when the constraint names no
     /// interface, or names an interface that states bases, which the checker does not
-    /// read yet. Returns the error value without a report when a diagnostic has
-    /// already reported the term of the constraint. The proposition of a self witness
-    /// parameter is never the error value.
+    /// read yet, and when the subject of a `where` clause names no type or names a
+    /// type that is neither a generic type parameter nor an associated type, which
+    /// the checker does not support yet. Returns the error value without a report
+    /// when a diagnostic has already reported a term of the constraint. The
+    /// proposition of a self witness parameter is never the error value.
     ///
     const Value* getPropositionOfWitnessParam(
+        const CheckContext& context,
+        const DeclBinding* binding);
+    const Value* getPropositionOfWhereClause(
         const CheckContext& context,
         const DeclBinding* binding);
 
@@ -1009,6 +1032,14 @@ public:
         const CheckContext& context,
         const CSTTerm* term,
         const char* nounPhraseOfTerm);
+    bool couldWhereClauseBeAboutType(
+        const CheckContext& context,
+        const DeclBinding* witnessParam,
+        const Value* type);
+    void appendWitnessParamsOfWhereClauses(
+        const CheckContext& context,
+        const Value* type,
+        List<const Value*>& outWitnesses);
     void appendAbstractWitnessesOfType(
         const CheckContext& context,
         const Value* type,
@@ -1023,11 +1054,13 @@ public:
     /// witness that it conforms to an interface: the requirements of that interface
     /// with the name.
     ///
-    /// A generic type parameter has the witness parameter of its constraint as its
-    /// witness. An associated type through an abstract witness has a witness for each
-    /// conformance requirement that its declaration states. No other type has a
-    /// witness here: the members of a struct are the declarations of its member
-    /// scope.
+    /// A generic type parameter has the witness parameter of the constraint that it
+    /// states after its name as a witness. An associated type through an abstract
+    /// witness has a witness for each conformance requirement that its declaration
+    /// states. Each of the two also has the witness parameter of each `where` clause
+    /// about it, among the clauses of the declarations around the scope of
+    /// `context`. No other type has a witness here: the members of a struct are the
+    /// declarations of its member scope.
     ///
     MembersThroughWitness findMembersThroughWitnesses(
         const CheckContext& context,
@@ -1806,6 +1839,12 @@ private:
     /// The reductions that have no result, each of which a diagnostic has reported.
     ///
     List<Reduction> m_reductionsWithoutResult;
+
+    /// The conforming type of each `where` clause whose proposition is being
+    /// computed and whose subject has been evaluated, in the order in which the
+    /// computations began.
+    ///
+    List<ConformingTypeOfWhereClause> m_conformingTypesOfWhereClausesInProgress;
 };
 
 /// The requirement reducer of a checker, which reads what a requirement is through a
@@ -1874,6 +1913,12 @@ const CSTFunctionSignature* getSignatureOfDeclaration(const CSTNode* declaration
 ///
 const CSTThrowsClause* findThrowsClause(const CSTList<CSTEffectClause>& effects);
 
+/// Append to `builder` a phrase that names the declaration of `binding` in a message
+/// for a person: the description of its content class, and its name when it has one,
+/// as in `field 'x'`.
+///
+void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding);
+
 /// Append to `builder` a phrase that names the fact with the key `key` in a message for
 /// a person, such as `the type of field 'x'`.
 ///
@@ -1897,11 +1942,6 @@ const Scope* getMemberScopeOfContainer(const Value* value);
 /// Is `value` a reference to an interface?
 ///
 bool isReferenceToInterface(const Value* value);
-
-/// Does `declaration`, the node from which a declaration came, state a `where`
-/// clause?
-///
-bool doesDeclarationStateWhereClause(const CSTNode* declaration);
 
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a

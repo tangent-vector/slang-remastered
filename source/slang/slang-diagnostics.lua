@@ -4890,6 +4890,16 @@ err(
     }
 )
 
+err(
+    "type-does-not-conform-as-where-clause-requires",
+    31440,
+    "type doesn't conform to an interface as a 'where' clause requires",
+    span {
+        loc = "location",
+        message = "type '~type' does not conform to interface '~interface', as a 'where' clause of ~decl requires",
+    }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

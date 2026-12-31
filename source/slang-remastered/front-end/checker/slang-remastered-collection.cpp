@@ -106,6 +106,7 @@ private:
         ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     void collectWitnessParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
+    void collectWitnessParametersOfWhereClauses(const CSTNode* declaration, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
     const Scope* collectMembers(const DeclContent* owner, const CSTDeclarationBody* body);
     const Scope* collectMembersOfStruct(
@@ -313,7 +314,9 @@ void DeclarationCollector::setOriginOfModule(
 /// `contentClass` is the class of the leaf content. When `genericParameters` is not
 /// null, the content of the binding is a generic content that wraps the leaf content,
 /// with a parameter scope that holds the parameters of the clause, and after them the
-/// witness parameter of each constraint that a type parameter of the clause states.
+/// witness parameter of each constraint that the declaration states: first those of
+/// the constraints that the type parameters of the clause state after their names,
+/// and then those of the `where` clauses of `syntaxNode`.
 ///
 /// The leaf content that the function returns has no scopes: the caller creates the
 /// ones that the class of the content has.
@@ -368,6 +371,7 @@ DeclContent* DeclarationCollector::addDeclaration(
         //
         for (Index i = 0; i < parameters.getCount(); i++)
             collectWitnessParameter(parameters[i], parameterScope);
+        collectWitnessParametersOfWhereClauses(syntaxNode, parameterScope);
         genericContent->parameterScope = finishScope(parameterScope);
     }
 
@@ -758,6 +762,31 @@ void DeclarationCollector::collectWitnessParameter(
     if (!typeParameter->typeAscription)
         return;
     addDeclaration(scope, typeParameter->typeAscription, kNoToken, DeclContentClass::WitnessParam);
+}
+
+/// Add to `scope` the binding of a witness parameter for each `where` clause of
+/// `declaration`, the node of a declaration with a generic parameters clause, that
+/// states a conformance proposition.
+///
+void DeclarationCollector::collectWitnessParametersOfWhereClauses(
+    const CSTNode* declaration,
+    ScopeBuilder& scope)
+{
+    // A `where` clause with a conformance proposition states a constraint as a type
+    // parameter does after its name: `where T.A : I` asks that the associated type
+    // `A` of an argument for `T` conform to `I`. The constraint has a witness
+    // parameter of its own, whose node is the clause. A `where` clause with any other
+    // proposition gets no binding, and neither does a `where` clause of a declaration
+    // without a generic parameters clause, which has no generic content to hold a
+    // witness parameter.
+    //
+    const CSTList<CSTRequirementClause> clauses = getRequirementClausesOfDeclaration(declaration);
+    for (Index i = 0; i < clauses.getCount(); i++)
+    {
+        if (!doesClauseStateConformanceProposition(clauses[i]))
+            continue;
+        addDeclaration(scope, clauses[i], kNoToken, DeclContentClass::WitnessParam);
+    }
 }
 
 /// Create the parameter scope of the leaf content `owner`, with the binding of each

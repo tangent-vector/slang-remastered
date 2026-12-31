@@ -344,11 +344,11 @@ private:
     void lowerDeclaration(const DeclBinding* binding)
     {
         // The generics that we build have an IR parameter for each declared parameter
-        // that is a type parameter, and for the witness parameter of each constraint
-        // that a type parameter states after its name. They have none yet for a
-        // declared parameter of another kind or for a `where` clause. We report a
-        // generic declaration that has either whole,
-        // with the declarations that it holds. Nothing that we lower uses such a
+        // that is a type parameter, and for the witness parameter of each constraint.
+        // They have none yet for a declared parameter of another kind, and the HIR
+        // holds nothing for a `where` clause whose proposition is no conformance
+        // proposition. We report a generic declaration that has either whole, with
+        // the declarations that it holds. Nothing that we lower uses such a
         // declaration from outside it, because the checker reports each term of a
         // signature or of a body that gives the declaration generic arguments.
         //

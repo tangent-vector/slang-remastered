@@ -462,6 +462,23 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
         "(Generic name:f parameters:[(GenericTypeParam name:T) (GenericTypeParam name:U) "
         "(GenericTypeParam name:V) (WitnessParam) (WitnessParam)] inner:(Func))");
 
+    // A `where` clause with a conformance proposition is a witness parameter as
+    // well. The witness parameters of the `where` clauses stand after those of the
+    // type parameters, in the order of the clauses. A `where` clause with another
+    // proposition has no binding, and neither has a `where` clause of a declaration
+    // without a generic parameters clause.
+    //
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "func f<T : I, U>() where U : J where T == U where T.A : K {}",
+        "(Generic name:f parameters:[(GenericTypeParam name:T) (GenericTypeParam name:U) "
+        "(WitnessParam) (WitnessParam) (WitnessParam)] inner:(Func))");
+    SLANG_CHECK_RENDERING(
+        renderMembers,
+        "struct S<T> where T : I {}",
+        "(Generic name:S parameters:[(GenericTypeParam name:T) (WitnessParam)] inner:(Struct))");
+    SLANG_CHECK_RENDERING(renderMembers, "func f() where Int : I {}", "(Func name:f)");
+
     // The scopes of a generic function lie one inside another: the parameter scope of
     // the function, then the scope of the generic parameters, then the scope that holds
     // the binding.
@@ -496,6 +513,25 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
     SLANG_CHECK(findWitnessParamOfTypeParam(parameters[2]) == parameters[4]);
     SLANG_CHECK(getTypeParamOfWitnessParam(parameters[3]) == parameters[0]);
     SLANG_CHECK(getTypeParamOfWitnessParam(parameters[4]) == parameters[2]);
+    SLANG_CHECK(!isWitnessParamOfWhereClause(parameters[3]));
+
+    // The witness parameter of a `where` clause names the clause as the node that it
+    // came from, and a declaration says whether each of its `where` clauses has one.
+    //
+    const UnownedStringSlice textsWithWhereClauses[] = {UnownedStringSlice::fromLiteral(
+        "func f<T : I>() where T : J {} func g<T>() where T == Int {} func h() where Int : I {}")};
+    const ValidatedModule moduleWithWhereClauses(makeConstArrayView(textsWithWhereClauses));
+    const ConstArrayView<const DeclBinding*> functions =
+        moduleWithWhereClauses.moduleBinding->content->memberScope->bindings;
+    const ConstArrayView<const DeclBinding*> parametersOfF =
+        functions[0]->content->parameterScope->bindings;
+    SLANG_CHECK(parametersOfF.getCount() == 3);
+    SLANG_CHECK(findWitnessParamOfTypeParam(parametersOfF[0]) == parametersOfF[1]);
+    SLANG_CHECK(isWitnessParamOfWhereClause(parametersOfF[2]));
+    SLANG_CHECK(is<CSTWhereClause>(parametersOfF[2]->syntaxNode));
+    SLANG_CHECK(!doesDeclarationStateWhereClauseWithoutWitnessParam(functions[0]));
+    SLANG_CHECK(doesDeclarationStateWhereClauseWithoutWitnessParam(functions[1]));
+    SLANG_CHECK(doesDeclarationStateWhereClauseWithoutWitnessParam(functions[2]));
 }
 
 // The test `collectionNestsScopesOfAccessors` checks that the accessors of a subscript

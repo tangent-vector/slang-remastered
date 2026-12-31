@@ -994,11 +994,31 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
     }
 
     // The self witness of an interface is about the conforming type, which the
-    // source text does not name. The witness parameter of a constraint is about the
-    // type parameter that states the constraint.
+    // source text does not name.
     //
     if (isSelfWitnessParam(binding))
         return false;
+
+    // The witness parameter of a `where` clause is about the type that the subject
+    // of its conformance proposition names. A value does not hold that type, so we
+    // write the subject as the source text spells it, token by token.
+    //
+    if (isWitnessParamOfWhereClause(binding))
+    {
+        auto whereClause = as<CSTWhereClause>(binding->syntaxNode);
+        auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
+        SLANG_ASSERT(proposition);
+        const CSTTerm* subject = proposition->subject;
+        if (subject->isEmpty())
+            return false;
+        for (TokenIndex token = subject->firstToken; token <= subject->lastToken; token++)
+            builder << getSpellingOrEmpty(*binding->tree, token);
+        return true;
+    }
+
+    // The witness parameter of any other constraint is about the type parameter that
+    // states the constraint after its name.
+    //
     appendNameOfBinding(builder, getTypeParamOfWitnessParam(binding));
     return true;
 }

@@ -43,10 +43,11 @@ void checkDeclarations(
 /// Does the checker take generic arguments for the generic declaration of `generic`?
 ///
 /// The checker takes them for a declaration whose declared parameters are all type
-/// parameters, and which states no `where` clause. For any other generic declaration,
-/// it reports as not supported each term of a signature or of a body that gives the
-/// declaration generic arguments, so no fact of a module without errors uses such a
-/// declaration from outside the declaration itself.
+/// parameters, and whose `where` clauses each state a conformance proposition. For
+/// any other generic declaration, it reports as not supported each term of a
+/// signature or of a body that gives the declaration generic arguments, so no fact
+/// of a module without errors uses such a declaration from outside the declaration
+/// itself.
 ///
 /// `generic` must be the binding of a generic declaration.
 ///

@@ -9,7 +9,8 @@ At present the HIR has four families of objects:
 - [Body nodes](#bodies): the checked expressions and statements of the bodies of functions and of the initial values of variables.
 - [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable or the checked body of a function.
 
-The HIR does not yet hold the bases of an enum, of an interface or of an extension, or the `where` clause of a declaration.
+The HIR does not yet hold the bases of an enum, of an interface or of an extension.
+It holds a `where` clause only as the witness parameter of the constraint that the clause states, so it holds nothing for a `where` clause that states no constraint.
 
 ## Concepts
 
@@ -47,8 +48,9 @@ The description of the declarations uses the following terms:
   A witness that a type conforms to an interface says what the type provides for each requirement of the interface.
 - A _witness parameter_ is a parameter that takes a witness, and that no clause declares as a parameter.
   There are two kinds:
-  - A generic declaration has a witness parameter for each constraint that one of its type parameters states after its name, as in `T : I`.
-    A reference to the generic declaration at generic arguments gives that parameter a witness that the argument for `T` conforms to `I`.
+  - A generic declaration has a witness parameter for each _constraint_ that it states.
+    A type parameter states a constraint after its name, as in `T : I`, and a `where` clause states one when its proposition is a conformance proposition, as in `where T.A : J`.
+    A reference to the generic declaration at generic arguments gives that parameter a witness: that the argument for `T` conforms to `I`, and that the associated type `A` of that argument conforms to `J`.
   - An interface has a witness parameter that is called its _self witness parameter_, which takes a witness that the conforming type conforms to the interface.
     A reference to that parameter is the _self witness_ of the interface.
     What a requirement is depends on the type that conforms to the interface, so the declarations of the interface reach its requirements through the self witness.
@@ -128,11 +130,11 @@ For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the binding
 The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
 A base of an enum, of an interface or of an extension has no binding yet.
 
-The witness parameter of the constraint of a generic type parameter has a binding of its own as well, whose content has the class `WitnessParam`.
-For `func f<T : I, U>()`, the parameter scope of the generic content holds the bindings of `T` and of `U`, and then the binding of the witness parameter.
-The witness parameters stand after the declared parameters, which `getDeclaredParamsOfGeneric` gives, in the order of the type parameters that state their constraints.
-The binding of such a witness parameter has no name, and it names the clause that states the constraint as the node that it came from.
-A `where` clause has no binding yet.
+The witness parameter of a constraint of a generic declaration has a binding of its own as well, whose content has the class `WitnessParam`.
+For `func f<T : I, U>() where U : J`, the parameter scope of the generic content holds the bindings of `T` and of `U`, then the binding of the witness parameter of `T : I`, and then that of the `where` clause.
+The witness parameters stand after the declared parameters, which `getDeclaredParamsOfGeneric` gives: first those of the constraints that the type parameters state after their names, in the order of those type parameters, and then those of the `where` clauses, in the order of the clauses.
+The binding of such a witness parameter has no name, and it names the clause that states the constraint as the node that it came from: the type ascription clause of the type parameter, or the `where` clause.
+A `where` clause whose proposition is no conformance proposition has no binding, and neither has a `where` clause of a declaration without a generic parameters clause, because only a generic content holds witness parameters.
 
 ### Declarations without a binding
 
@@ -468,7 +470,8 @@ The declarations of every module have the following properties, whatever source 
   A scope holds its named bindings a second time, in the order of their names, for the lookup of a name.
 - **Parameter scopes.**
   The parameter scope of an interface holds two bindings: its conforming type, and then its self witness parameter.
-  In the parameter scope of a generic content, the witness parameters stand after the declared parameters, and the node of each witness parameter is the type ascription clause of exactly one type parameter of the scope.
+  In the parameter scope of a generic content, the witness parameters stand after the declared parameters.
+  The first of them have each the type ascription clause of exactly one type parameter of the scope as their node, and after them stands one witness parameter for each `where` clause of the declaration that states a conformance proposition, in the order of those clauses.
 - **Conformance requirements.**
   The conformance requirements of an associated type of an interface stand right after the associated type: the binding before a conformance requirement is an associated type or another conformance requirement.
 

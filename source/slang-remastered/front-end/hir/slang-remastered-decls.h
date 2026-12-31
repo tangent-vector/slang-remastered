@@ -353,25 +353,55 @@ ConstArrayView<const DeclBinding*> getDeclaredParamsOfGeneric(const DeclContent*
 ///
 /// A witness parameter is either the self witness parameter of an interface, or the
 /// witness parameter of a constraint, which is a generic parameter of the declaration
-/// whose type parameter states the constraint.
+/// that states the constraint. A generic declaration states a constraint after the
+/// name of a type parameter, as in `T : I`, or in a `where` clause, as in
+/// `where T : I`.
 ///
 bool isSelfWitnessParam(const DeclBinding* binding);
+
+/// Is the declaration of `binding` the witness parameter of a constraint that a
+/// `where` clause states?
+///
+bool isWitnessParamOfWhereClause(const DeclBinding* binding);
 
 /// Get the binding of the generic type parameter that states, after its name, the
 /// constraint that the witness parameter of `witnessParam` stands for.
 ///
-/// `witnessParam` must be the binding of the witness parameter of a constraint, and
-/// not of a self witness parameter.
+/// `witnessParam` must be the binding of the witness parameter of such a constraint:
+/// neither a self witness parameter nor the witness parameter of a `where` clause.
 ///
 const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam);
 
-/// Get the binding of the witness parameter that stands for the constraint of the
-/// generic type parameter of `typeParam`, or null when the parameter states no
-/// constraint.
+/// Get the binding of the witness parameter that stands for the constraint that the
+/// generic type parameter of `typeParam` states after its name, or null when the
+/// parameter states none there.
 ///
 /// `typeParam` must be the binding of a generic type parameter.
 ///
 const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam);
+
+/// Get the requirement clauses of `declaration`, the node from which a declaration
+/// came, in the order of the source text. The grammar has one kind of requirement
+/// clause, the `where` clause.
+///
+/// The result is empty for a node of a class that the grammar gives no requirement
+/// clause.
+///
+CSTList<CSTRequirementClause> getRequirementClausesOfDeclaration(const CSTNode* declaration);
+
+/// Is the proposition of the requirement clause `clause` a conformance proposition,
+/// as that of `where T : I` is?
+///
+bool doesClauseStateConformanceProposition(const CSTRequirementClause* clause);
+
+/// Does the declaration of `binding` state a `where` clause without a witness
+/// parameter?
+///
+/// A `where` clause has a witness parameter when its declaration has a generic
+/// parameters clause and its proposition is a conformance proposition. The HIR holds
+/// nothing for any other `where` clause.
+///
+bool doesDeclarationStateWhereClauseWithoutWitnessParam(const DeclBinding* binding);
 
 /// Get the binding of the associated type whose bases clause states the conformance
 /// requirement of `requirement`.

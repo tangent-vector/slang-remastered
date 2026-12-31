@@ -182,26 +182,61 @@ private:
 
         // The witness parameters of a generic content stand after its declared
         // parameters, which is how `getDeclaredParamsOfGeneric` tells the two apart.
-        // Each of them came from the clause in which one type parameter of the scope
-        // states its constraint, which is how a type parameter and its witness
-        // parameter find each other.
+        // The first of them came each from the clause in which one type parameter of
+        // the scope states its constraint, which is how a type parameter and its
+        // witness parameter find each other. The witness parameters of the `where`
+        // clauses follow those.
         //
-        bool hasWitnessParam = false;
-        for (const DeclBinding* parameter : parameters)
+        Index indexOfParameter = 0;
+        while (indexOfParameter < parameters.getCount())
         {
+            const DeclBinding* parameter = parameters[indexOfParameter];
+            if (parameter->content->contentClass == DeclContentClass::WitnessParam)
+                break;
+            indexOfParameter++;
+        }
+        while (indexOfParameter < parameters.getCount())
+        {
+            const DeclBinding* parameter = parameters[indexOfParameter];
             if (parameter->content->contentClass != DeclContentClass::WitnessParam)
-            {
-                if (hasWitnessParam)
-                    return fail(parameter, "a declared parameter stands after a witness parameter");
-                continue;
-            }
-            hasWitnessParam = true;
+                return fail(parameter, "a declared parameter stands after a witness parameter");
+            if (isWitnessParamOfWhereClause(parameter))
+                break;
             if (countTypeParamsThatStateConstraint(parameters, parameter->syntaxNode) != 1)
                 return fail(
                     content->binding,
-                    "the node of a witness parameter is not the constraint of exactly one type "
-                    "parameter of its scope");
+                    "the node of a witness parameter is neither a `where` clause nor the "
+                    "constraint of exactly one type parameter of its scope");
+            indexOfParameter++;
         }
+
+        // Each `where` clause of the declaration that states a conformance
+        // proposition has a witness parameter, and those parameters stand in the
+        // order of their clauses, so the rest of the scope has to be exactly the
+        // witness parameters of those clauses.
+        //
+        const CSTList<CSTRequirementClause> clauses =
+            getRequirementClausesOfDeclaration(content->binding->syntaxNode);
+        for (Index i = 0; i < clauses.getCount(); i++)
+        {
+            if (!doesClauseStateConformanceProposition(clauses[i]))
+                continue;
+            if (indexOfParameter == parameters.getCount())
+                return fail(
+                    content->binding,
+                    "a `where` clause that states a conformance proposition has no witness "
+                    "parameter");
+            if (parameters[indexOfParameter]->syntaxNode != clauses[i])
+                return fail(
+                    parameters[indexOfParameter],
+                    "the witness parameters of the `where` clauses do not stand in the order "
+                    "of the clauses that state a conformance proposition");
+            indexOfParameter++;
+        }
+        if (indexOfParameter != parameters.getCount())
+            return fail(
+                parameters[indexOfParameter],
+                "a binding stands after the witness parameters of the `where` clauses");
         return true;
     }
 

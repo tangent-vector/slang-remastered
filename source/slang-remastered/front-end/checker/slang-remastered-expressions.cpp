@@ -2134,7 +2134,8 @@ JudgmentOfCandidate Checker::judgeCandidate(
             judgment.kind = JudgmentOfCandidate::Kind::NotSupported;
             judgment.unsupportedConstruct =
                 "the inference of generic arguments for a function with a generic value "
-                "parameter, a pack parameter or a `where` clause";
+                "parameter, a pack parameter or a `where` clause whose proposition is no "
+                "conformance";
             return judgment;
 
         case OutcomeOfInference::NeedsDefaultValue:

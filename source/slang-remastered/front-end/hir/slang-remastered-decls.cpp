@@ -238,6 +238,16 @@ bool isSelfWitnessParam(const DeclBinding* binding)
     return binding->scope->owner->contentClass == DeclContentClass::Interface;
 }
 
+bool isWitnessParamOfWhereClause(const DeclBinding* binding)
+{
+    // The node of the witness parameter of a constraint is the clause that states
+    // the constraint.
+    //
+    if (binding->content->contentClass != DeclContentClass::WitnessParam)
+        return false;
+    return is<CSTWhereClause>(binding->syntaxNode);
+}
+
 const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
 {
     // The node of the witness parameter of a constraint is the clause that states
@@ -246,6 +256,7 @@ const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
     //
     SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
     SLANG_ASSERT(!isSelfWitnessParam(witnessParam));
+    SLANG_ASSERT(!isWitnessParamOfWhereClause(witnessParam));
     for (const DeclBinding* parameter : witnessParam->scope->bindings)
     {
         auto typeParameter = as<CSTGenericTypeParameter>(parameter->syntaxNode);
@@ -275,6 +286,75 @@ const DeclBinding* findWitnessParamOfTypeParam(const DeclBinding* typeParam)
             return parameter;
     }
     SLANG_UNREACHABLE("a constraint of a type parameter without a witness parameter");
+}
+
+CSTList<CSTRequirementClause> getRequirementClausesOfDeclaration(const CSTNode* declaration)
+{
+    switch (declaration->nodeClass)
+    {
+    case CSTNodeClass::StructDeclaration:
+        return static_cast<const CSTStructDeclaration*>(declaration)->requirements;
+
+    case CSTNodeClass::InterfaceDeclaration:
+        return static_cast<const CSTInterfaceDeclaration*>(declaration)->requirements;
+
+    case CSTNodeClass::EnumDeclaration:
+        return static_cast<const CSTEnumDeclaration*>(declaration)->requirements;
+
+    case CSTNodeClass::TypeAliasDeclaration:
+        return static_cast<const CSTTypeAliasDeclaration*>(declaration)->requirements;
+
+    case CSTNodeClass::ExtensionDeclaration:
+        return static_cast<const CSTExtensionDeclaration*>(declaration)->requirements;
+
+    case CSTNodeClass::AssociatedTypeDeclaration:
+        return static_cast<const CSTAssociatedTypeDeclaration*>(declaration)->requirements;
+
+    // A declaration with a function signature states its requirement clauses there.
+    //
+    case CSTNodeClass::FunctionDeclaration:
+        return static_cast<const CSTFunctionDeclaration*>(declaration)->signature->requirements;
+
+    case CSTNodeClass::EntryPointDeclaration:
+        return static_cast<const CSTEntryPointDeclaration*>(declaration)->signature->requirements;
+
+    case CSTNodeClass::ConstructorDeclaration:
+        return static_cast<const CSTConstructorDeclaration*>(declaration)->signature->requirements;
+
+    case CSTNodeClass::SubscriptDeclaration:
+        return static_cast<const CSTSubscriptDeclaration*>(declaration)->signature->requirements;
+
+    // The grammar gives no other declaration a requirement clause.
+    //
+    default:
+        return CSTList<CSTRequirementClause>();
+    }
+}
+
+bool doesClauseStateConformanceProposition(const CSTRequirementClause* clause)
+{
+    auto whereClause = as<CSTWhereClause>(clause);
+    SLANG_ASSERT(whereClause);
+    return is<CSTConformanceProposition>(whereClause->proposition);
+}
+
+bool doesDeclarationStateWhereClauseWithoutWitnessParam(const DeclBinding* binding)
+{
+    const CSTList<CSTRequirementClause> clauses =
+        getRequirementClausesOfDeclaration(binding->syntaxNode);
+
+    // Collection creates the witness parameters of `where` clauses in the parameter
+    // scope of a generic content, so no clause of a declaration without generic
+    // parameters has one.
+    //
+    if (binding->content->contentClass != DeclContentClass::Generic)
+        return clauses.getCount() != 0;
+    for (Index i = 0; i < clauses.getCount(); i++)
+    {
+        if (!doesClauseStateConformanceProposition(clauses[i]))
+            return true;
+    }
+    return false;
 }
 
 const DeclBinding* getAssociatedTypeOfConformanceRequirement(const DeclBinding* requirement)

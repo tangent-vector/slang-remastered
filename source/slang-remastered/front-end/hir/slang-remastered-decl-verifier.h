@@ -33,8 +33,12 @@ namespace SlangRemastered
 /// - **Parameter scopes.** The parameter scope of an interface holds two bindings: one
 ///   of the class `ConformingTypeParam`, and then one of the class `WitnessParam`. In
 ///   the parameter scope of a generic content, no declared parameter stands after a
-///   witness parameter, and the node of each witness parameter is the type ascription
-///   clause of exactly one type parameter of the scope.
+///   witness parameter. The witness parameters of the constraints that the type
+///   parameters state after their names come first, and the node of each is the type
+///   ascription clause of exactly one type parameter of the scope. After them stands
+///   one witness parameter for each `where` clause of the declaration that states a
+///   conformance proposition, in the order of those clauses, with the clause as its
+///   node.
 /// - **Conformance requirements.** The conformance requirements of an associated type
 ///   of an interface stand right after the associated type: the binding before a
 ///   conformance requirement is an associated type or another conformance

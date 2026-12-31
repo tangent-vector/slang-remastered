@@ -123,7 +123,7 @@ bool doesCheckerJudgeRequirement(const DeclBinding* requirement)
     // yet, so we cannot say which types satisfy such an associated type.
     //
     case DeclContentClass::AssociatedType:
-        return !doesDeclarationStateWhereClause(requirement->syntaxNode);
+        return getRequirementClausesOfDeclaration(requirement->syntaxNode).getCount() == 0;
 
     // A base of an associated type states something about the type that satisfies
     // the associated type, so we judge it exactly when we judge the associated type.
@@ -253,15 +253,15 @@ bool doesConstraintWaitForWitness(
     return false;
 }
 
-/// Does a declaration around `scope` state a `where` clause? The declarations around
-/// a scope are the declaration that holds the scope and each declaration that this
-/// one lies in.
+/// Does a declaration around `scope` state a `where` clause without a witness
+/// parameter, which the checker does not read? The declarations around a scope are
+/// the declaration that holds the scope and each declaration that this one lies in.
 ///
-bool doesDeclarationAroundScopeStateWhereClause(const Scope* scope)
+bool doesDeclarationAroundScopeStateWhereClauseWithoutWitnessParam(const Scope* scope)
 {
     for (; scope; scope = scope->parent)
     {
-        if (doesDeclarationStateWhereClause(scope->owner->binding->syntaxNode))
+        if (doesDeclarationStateWhereClauseWithoutWitnessParam(scope->owner->binding))
             return true;
     }
     return false;
@@ -277,9 +277,10 @@ bool doesDeclarationAroundScopeStateWhereClause(const Scope* scope)
 bool canCodeOfScopeNameType(const Scope* scope, const Value* type)
 {
     // A type is an associated type of a type parameter through an abstract witness,
-    // and the root of that witness is the witness parameter of the constraint of the
-    // type parameter, which stands in the parameter scope that holds the type
-    // parameter. So either kind of type leads to the parameter scope of the
+    // and the root of that witness is the witness parameter of a constraint. That
+    // witness parameter stands in the parameter scope of the declaration that states
+    // the constraint, which is the declaration whose code can name the associated
+    // type through it. So either kind of type leads to the parameter scope of the
     // declaration whose code can name it.
     //
     const Scope* parameterScope = nullptr;
@@ -1039,6 +1040,9 @@ const Value* Checker::getPropositionOfWitnessParam(
         return m_values.getConformanceProposition(interfaceReference, conformingType);
     }
 
+    if (isWitnessParamOfWhereClause(binding))
+        return getPropositionOfWhereClause(context, binding);
+
     // The parser has reported a constraint that lacks its term.
     //
     auto clause = as<CSTTypeAscriptionClause>(binding->syntaxNode);
@@ -1053,6 +1057,174 @@ const Value* Checker::getPropositionOfWitnessParam(
     const Value* constrainedType =
         getReferenceFromInside(context, getTypeParamOfWitnessParam(binding));
     return m_values.getConformanceProposition(interfaceOfConstraint, constrainedType);
+}
+
+//
+// The *depth* of a generic type parameter is 0, and the depth of an associated type
+// through an abstract witness is one more than the depth of the conforming type of
+// that witness: with `T : I` and `associatedtype A : J` in `I`, the depth of `T.A` is
+// 1, and that of an associated type `T.A.B` of `J` is 2.
+//
+// The source text names a type of the depth `n` as a name with `n` member accesses
+// when the name is that of the type parameter and each member access names an
+// associated type. We say that a term of that form has the depth `n` as well.
+//
+
+/// Get the depth of `term`, when `term` is a name or a chain of member accesses on a
+/// name, none of them with generic arguments, as `T` and `T.A.B` are. Returns -1 for
+/// a term of any other form.
+///
+static Index findDepthOfTerm(const CSTTerm* term)
+{
+    Index depth = 0;
+    for (;;)
+    {
+        if (auto nameTerm = as<CSTNameTerm>(term))
+        {
+            if (nameTerm->genericArguments)
+                return -1;
+            return depth;
+        }
+        auto memberTerm = as<CSTMemberTerm>(term);
+        if (!memberTerm)
+            return -1;
+        if (memberTerm->genericArguments)
+            return -1;
+        depth++;
+        term = memberTerm->base;
+    }
+}
+
+/// Get the depth of the subject of the `where` clause of the witness parameter
+/// `witnessParam`, as `findDepthOfTerm` gives it.
+///
+static Index findDepthOfSubjectOfWhereClause(const DeclBinding* witnessParam)
+{
+    auto whereClause = as<CSTWhereClause>(witnessParam->syntaxNode);
+    SLANG_ASSERT(whereClause);
+    auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
+    SLANG_ASSERT(proposition);
+    return findDepthOfTerm(proposition->subject);
+}
+
+/// Get the depth of the conforming type of the proposition of the abstract witness
+/// `witness`.
+///
+static Index getDepthOfConformingTypeOfAbstractWitness(const Value* witness)
+{
+    // A conformance requirement through a witness is about an associated type of the
+    // conforming type of that witness.
+    //
+    Index depth = 0;
+    while (witness->valueClass == ValueClass::DynamicMemberRef)
+    {
+        depth++;
+        witness = getBaseOfPath(witness);
+    }
+
+    // The root of the witness is a witness parameter. That of a `where` clause is
+    // about the type that the subject of the clause names. A value names such a
+    // witness parameter only when the proposition of the clause has no error, and
+    // `getPropositionOfWhereClause` then makes sure that the term of the subject has
+    // the depth of that type.
+    //
+    const DeclBinding* witnessParam = getBindingOfPath(witness);
+    SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
+    if (isWitnessParamOfWhereClause(witnessParam))
+    {
+        const Index depthOfSubject = findDepthOfSubjectOfWhereClause(witnessParam);
+        SLANG_ASSERT(depthOfSubject >= 0);
+        return depth + depthOfSubject;
+    }
+
+    // Any other witness parameter is about a type parameter or about the conforming
+    // type of an interface, which stands where a type parameter does.
+    //
+    return depth;
+}
+
+/// Get the depth of `type`, when `type` is a generic type parameter or an associated
+/// type through an abstract witness. Returns -1 for any other type.
+///
+static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
+{
+    switch (type->valueClass)
+    {
+    case ValueClass::DirectDeclRef:
+        if (getBindingOfPath(type)->content->contentClass != DeclContentClass::GenericTypeParam)
+            return -1;
+        return 0;
+
+    // A requirement through a witness that names a conformance of a struct is what
+    // the struct provides, so a `DynamicMemberRef` in normal form has an abstract
+    // witness.
+    //
+    case ValueClass::DynamicMemberRef:
+        if (getBindingOfPath(type)->content->contentClass != DeclContentClass::AssociatedType)
+            return -1;
+        return 1 + getDepthOfConformingTypeOfAbstractWitness(getBaseOfPath(type));
+
+    default:
+        return -1;
+    }
+}
+
+/// Get the proposition that the `where` clause of the witness parameter of `binding`
+/// states: that the type which the subject of the clause names conforms to the
+/// interface that the clause names.
+///
+/// Returns the error value, after a report, when the subject names no type or is a
+/// subject that the checker does not support yet, and when the clause names no
+/// interface or names an interface that states bases. Returns the error value
+/// without a report when a diagnostic has already reported a term of the clause.
+///
+const Value* Checker::getPropositionOfWhereClause(
+    const CheckContext& context,
+    const DeclBinding* binding)
+{
+    auto whereClause = as<CSTWhereClause>(binding->syntaxNode);
+    SLANG_ASSERT(whereClause);
+    auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
+    SLANG_ASSERT(proposition);
+    const Value* conformingType = checkTypeTerm(context, proposition->subject);
+    if (isValueOfClass(conformingType, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+
+    // We read a clause about a generic type parameter or about an associated type,
+    // whose subject names that type as a term of the depth of the type. A clause
+    // about a struct, or about another type that a declaration states, would need a
+    // rule for which witness of the type a term means: the conformance that the type
+    // states, or the witness parameter of the clause. And
+    // `appendWitnessParamsOfWhereClauses` tells from the depth of the subject which
+    // types a clause could be about, which a subject that names its type in another
+    // way, as through a type alias, would defeat.
+    //
+    const Index depthOfConformingType = findDepthOfTypeParameterOrAssociatedType(conformingType);
+    const bool doesSubjectHaveDepthOfType =
+        depthOfConformingType == findDepthOfSubjectOfWhereClause(binding);
+    if (depthOfConformingType < 0 || !doesSubjectHaveDepthOfType)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a `where` clause whose subject is neither the name of a generic type parameter "
+            "nor a member access that names an associated type",
+            getRangeOfNode(*context.tree, proposition->subject));
+        return m_values.getErrorValue();
+    }
+
+    // The term of the interface can name a member of the conforming type, as that of
+    // `where T : I<T.A>` does. The lookup of such a member asks which `where` clauses
+    // are about the type while the proposition of this clause is not known yet, so
+    // we record the conforming type for it. The lookup then finds this clause as a
+    // witness whose proposition is being computed.
+    //
+    m_conformingTypesOfWhereClausesInProgress.add({binding, conformingType});
+    const Value* interfaceOfConstraint =
+        evaluateInterfaceOfConstraintOrBase(context, proposition->type, "a constraint");
+    m_conformingTypesOfWhereClausesInProgress.removeLast();
+    if (isValueOfClass(interfaceOfConstraint, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+    return m_values.getConformanceProposition(interfaceOfConstraint, conformingType);
 }
 
 const Value* Checker::getPropositionOfConformanceRequirement(
@@ -1139,16 +1311,110 @@ const Value* Checker::findWitnessOfTypeParameter(const CheckContext& context, co
     return getReferenceFromInside(context, witnessParam);
 }
 
+/// Is the `where` clause of the witness parameter `witnessParam` about the type
+/// `type`, or could it be? `type` must be a generic type parameter or an associated
+/// type, and the subject of the clause must have the depth of `type`.
+///
+/// A clause whose proposition is the error value could be about any such type, and
+/// a diagnostic has reported it. A clause whose proposition is being computed could
+/// be about `type` when its subject names `type`, and also when its subject is still
+/// being evaluated.
+///
+bool Checker::couldWhereClauseBeAboutType(
+    const CheckContext& context,
+    const DeclBinding* witnessParam,
+    const Value* type)
+{
+    AnalysisKey key;
+    key.analysis = Analysis::Signature;
+    key.binding = witnessParam;
+    if (m_compileScope.analyses.getStateOfEntry(key) == AnalysisEntryState::Running)
+    {
+        for (const ConformingTypeOfWhereClause& entry : m_conformingTypesOfWhereClausesInProgress)
+        {
+            if (entry.witnessParam == witnessParam)
+                return entry.conformingType == type;
+        }
+
+        // The subject of the clause is still being evaluated. That evaluation asks
+        // only about types of a smaller depth, so the term of the interface of
+        // another clause, whose proposition the evaluation needs, has asked about a
+        // type that the subject could name. The proposition of this clause could
+        // then depend on itself. The caller passes over a witness whose proposition
+        // is being computed, and asks for that proposition, which reports the cycle,
+        // when nothing else answers its question.
+        //
+        return true;
+    }
+
+    const Value* proposition = requireFact(context.run, Analysis::Signature, witnessParam).value;
+    if (isValueOfClass(proposition, ValueClass::ErrorValue))
+        return true;
+    return getConformingTypeOfConformanceProposition(proposition) == type;
+}
+
+/// Append to `outWitnesses` the reference to the witness parameter of each `where`
+/// clause that is about the type `type` or could be about it, among the `where`
+/// clauses of the declarations around the scope of `context`.
+///
+/// Appends nothing for a type that is neither a generic type parameter nor an
+/// associated type.
+///
+void Checker::appendWitnessParamsOfWhereClauses(
+    const CheckContext& context,
+    const Value* type,
+    List<const Value*>& outWitnesses)
+{
+    // A clause whose proposition has no error is about a type parameter or about an
+    // associated type, and the term of its subject has the depth of that type.
+    //
+    const Index depthOfType = findDepthOfTypeParameterOrAssociatedType(type);
+    if (depthOfType < 0)
+        return;
+
+    // The code of a declaration, and of each declaration that it holds, can rely on
+    // what the `where` clauses of the declaration state. The witness parameters of
+    // those clauses stand in the parameter scope of the generic content of the
+    // declaration, which is one of the scopes around the code.
+    //
+    for (const Scope* scope = context.scope; scope; scope = scope->parent)
+    {
+        if (scope->owner->contentClass != DeclContentClass::Generic)
+            continue;
+        for (const DeclBinding* parameter : scope->bindings)
+        {
+            if (!isWitnessParamOfWhereClause(parameter))
+                continue;
+
+            // We ask for the proposition of a clause only when its subject has the
+            // depth of `type`. The subject of a clause can name an associated type
+            // that another clause gives its type, as the subject of
+            // `where C.Element : I` needs `where C : Container`, so the evaluation
+            // of a subject asks which clauses are about a type of a smaller depth.
+            // If that question computed the proposition of every clause, it would
+            // compute that of a clause about a type of a greater depth, which in
+            // turn needs the subject that is being evaluated.
+            //
+            if (findDepthOfSubjectOfWhereClause(parameter) != depthOfType)
+                continue;
+            if (!couldWhereClauseBeAboutType(context, parameter, type))
+                continue;
+            outWitnesses.add(getReferenceFromInside(context, parameter));
+        }
+    }
+}
+
 /// Append to `outWitnesses` each abstract witness that the type `type` conforms to an
-/// interface:
+/// interface, for code that looks up its names from the scope of `context`:
 ///
 /// - For a generic type parameter, the reference to the witness parameter of the
-///   constraint that the type parameter states.
+///   constraint that the type parameter states after its name.
 /// - For an associated type through an abstract witness, the reference to each
 ///   conformance requirement of the associated type through that same witness.
+/// - For either, the reference to the witness parameter of each `where` clause that
+///   `appendWitnessParamsOfWhereClauses` gives.
 ///
-/// Appends nothing for any other type, and nothing for a type parameter or an
-/// associated type that states no constraint or base.
+/// Appends nothing for any other type.
 ///
 void Checker::appendAbstractWitnessesOfType(
     const CheckContext& context,
@@ -1169,14 +1435,18 @@ void Checker::appendAbstractWitnessesOfType(
         {
             outWitnesses.add(m_values.getDynamicMemberRef(witnessOfInterface, requirement));
         }
-        return;
     }
 
     // A generic type parameter conforms to the interface of the constraint that it
-    // states.
+    // states after its name.
     //
     if (const Value* witness = findWitnessOfTypeParameter(context, type))
         outWitnesses.add(witness);
+
+    // A `where` clause states a conformance of a type as well, for the code of its
+    // declaration.
+    //
+    appendWitnessParamsOfWhereClauses(context, type, outWitnesses);
 }
 
 /// Append to `outWitnesses` each witness that the type `type` conforms to an
@@ -1560,12 +1830,13 @@ const char* Checker::findUnreadStatementOfConformance(
     }
 
     // A `where` clause states that a type conforms to an interface for the code of
-    // its declaration. Such a clause can only be about a type that it can name, and
-    // it cannot name a generic type parameter of a declaration that it does not lie
-    // in, as the type parameter of another candidate of a call is, or an associated
-    // type of such a type parameter.
+    // its declaration, and we read only the clauses that have a witness parameter.
+    // Such a clause can only be about a type that it can name, and it cannot name a
+    // generic type parameter of a declaration that it does not lie in, as the type
+    // parameter of another candidate of a call is, or an associated type of such a
+    // type parameter.
     //
-    if (doesDeclarationAroundScopeStateWhereClause(context.scope))
+    if (doesDeclarationAroundScopeStateWhereClauseWithoutWitnessParam(context.scope))
     {
         if (canCodeOfScopeNameType(context.scope, conformingType))
             return "a conformance that a `where` clause states";
@@ -1715,11 +1986,30 @@ void Checker::reportUnmetConstraint(
     appendValue(textOfType, getConformingTypeOfConformanceProposition(proposition));
     StringBuilder textOfInterface;
     appendValue(textOfInterface, getInterfaceOfConformanceProposition(proposition));
+
+    // The constraint of a `where` clause is about a type that need not be a type
+    // argument: with `where T.A : I`, it is the associated type `A` of the argument
+    // for `T`. The report then names the declaration that states the clause.
+    //
+    const DeclBinding* witnessParam = unmetConstraint.witnessParam;
+    if (isWitnessParamOfWhereClause(witnessParam))
+    {
+        StringBuilder textOfDeclaration;
+        appendDescriptionOfDeclaration(textOfDeclaration, witnessParam->scope->owner->binding);
+        diagnose(
+            context,
+            Diagnostics::TypeDoesNotConformAsWhereClauseRequires{
+                .type = textOfType.produceString(),
+                .interface = textOfInterface.produceString(),
+                .decl = textOfDeclaration.produceString(),
+                .location = range});
+        return;
+    }
     diagnose(
         context,
         Diagnostics::TypeArgumentForGenericParameterDoesNotConformToInterface{
             .typeArg = textOfType.produceString(),
-            .param = getTypeParamOfWitnessParam(unmetConstraint.witnessParam)->name,
+            .param = getTypeParamOfWitnessParam(witnessParam)->name,
             .interface = textOfInterface.produceString(),
             .location = range});
 }

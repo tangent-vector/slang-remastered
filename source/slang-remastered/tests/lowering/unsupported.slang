@@ -46,10 +46,10 @@ func highest() -> Level
 @Compile let limit : Int = true ? 1 : 2;
 @Compile let nothing : () = (total += 1);
 
-// A generic declaration that states a `where` clause is reported whole, with the
-// declarations that it holds.
+// A generic declaration that states a `where` clause whose proposition is no
+// conformance proposition is reported whole, with the declarations that it holds.
 
-struct Bounded<T> where T : Shape
+struct Bounded<T> where T == Int
 {
     var content : T;
 

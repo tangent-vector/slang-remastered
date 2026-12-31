@@ -262,9 +262,10 @@ OutcomeOfInference Checker::inferGenericArguments(
 {
     // We infer nothing for a function for which the checker would not take stated
     // generic arguments. An argument for a declared parameter that is no type
-    // parameter is no type, and we infer types only. A `where` clause states
-    // constraints that the checker does not read, so it could not tell whether the
-    // function is applicable at the types that it infers.
+    // parameter is no type, and we infer types only. A `where` clause whose
+    // proposition is no conformance proposition states something that the checker
+    // does not read, so it could not tell whether the function is applicable at the
+    // types that it infers.
     //
     const DeclBinding* function = getBindingOfPath(candidate);
     SLANG_ASSERT(function->content->contentClass == DeclContentClass::Generic);

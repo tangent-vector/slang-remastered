@@ -123,7 +123,7 @@ A struct, an enum, an interface, a function or a constructor that is generic, or
 A conformance of a struct that is generic, or that lies in a generic declaration, gets such generics around its witness table as well.
 The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
 For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
-Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint.
+Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint, whether a type parameter states the constraint after its name or a `where` clause states it.
 The type of such a parameter names the interface of the constraint at its generic arguments, which can mention any parameter of the generic: in `func f<U : J<V<T>>, T : I>()`, the type `V<T>` takes the witness that `T` conforms to `I`, whose parameter stands after the parameter for the constraint of `U`.
 The IR lets the type of a parameter of a generic stand after the parameter, so lowering creates all the parameters of a generic before it gives one of them its type.
 For `struct Box<T> { func replaced<U>(value: U) -> Box<U> {} }`, the struct type lies in a generic with a parameter for `T`.
@@ -153,7 +153,7 @@ Lowering adds every other instruction of such a declaration with a builder that 
 
 The IR builder finds the type of a field only in a struct type, and the type of a value of a generic struct is a `specialize` instruction, so lowering states the type of each field that code reads or takes the address of.
 
-Lowering reports a generic declaration that has a [declared parameter](../front-end/hir/hir.md#concepts) which is no type parameter, or that states a `where` clause, together with everything that it holds.
+Lowering reports a generic declaration that has a [declared parameter](../front-end/hir/hir.md#concepts) which is no type parameter, or that states a `where` clause whose proposition is no conformance proposition, together with everything that it holds.
 Nothing that lowering reads uses such a declaration from outside it, because the checker reports each term of a signature or of a body that gives such a declaration generic arguments.
 Lowering also reports an entry point that can name a generic parameter, and a variable that can.
 

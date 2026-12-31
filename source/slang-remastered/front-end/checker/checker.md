@@ -9,14 +9,15 @@ At present it has four parts, which work on the declarations of a module:
 - [Lookup](#lookup) finds the declarations that a name can refer to from a scope.
 - [Checking declarations](#checking-declarations) computes the facts of the analyses:
   - The type of each variable and of each function, with the type terms that state them
-  - The proposition that the constraint of each generic type parameter states, and that each base of an associated type of an interface states
+  - The proposition that each constraint of a generic declaration states, and that each base of an associated type of an interface states
   - The checked form of each initial value and of each function body, with their [expressions](#expressions) and [statements](#statements)
   - The proposition that each [conformance](#the-analysis-conformancetarget) states
   - What a struct provides to [satisfy](#the-analysis-satisfaction) each requirement of an interface that the struct conforms to
 
 Collection, validation and the checking of declarations are steps that run once for a module, in that order.
 The checker reads each base of a struct as a conformance and each base of an associated type of an interface as a conformance requirement, and does not look at the bases of any other declaration.
-It reads the constraint that a generic type parameter states after its name as a witness parameter, and does not look at a `where` clause.
+It reads each constraint of a generic declaration as a witness parameter: the constraint that a generic type parameter states after its name, and the constraint of a `where` clause that states a conformance proposition.
+It does not look at a `where` clause with any other proposition, or at a `where` clause of a declaration without a generic parameters clause, as an associated type is.
 [The description of the HIR](../hir/hir.md#concepts) defines the terms that this document uses for declarations: _binding_, _content_, _content class_, _leaf content_, _scope_, _owner_, _callable_, _overloadable_, _conforming type_, _conformance_, _requirement_, _associated type_, _conformance requirement_, _witness_, _abstract witness_, _generic parameter_, _declared parameter_, _witness parameter_, _self witness parameter_, _self witness_, _rate_ and _category_.
 
 The specification under `spec/` does not yet state the rules that the checker implements.
@@ -51,7 +52,7 @@ For every other declaration node, the walk creates a binding and a content, and 
 
 The walk creates five kinds of binding that no declaration node stands for, which [the description of the HIR](../hir/hir.md#interfaces-conformances-and-constraints) describes:
 
-- The binding of a witness parameter, for each generic type parameter that states a constraint, in the scope of the generic parameters and after the bindings of the declared parameters
+- The binding of a witness parameter, for each constraint of a generic declaration, in the scope of the generic parameters and after the bindings of the declared parameters: first one for each generic type parameter that states a constraint after its name, and then one for each `where` clause that states a conformance proposition
 - The binding of the conforming type of an interface, which is the first binding of the parameter scope of the interface
 - The binding of the self witness parameter of an interface, which is the second binding of that scope
 - The binding of a conformance requirement, for each base of an associated type of an interface, in the member scope of the interface and right after the binding of the associated type
@@ -191,9 +192,17 @@ The mode is not part of the type of the parameter: it is part of the function ty
 A variable other than a field can leave out its type when it has an initial value.
 The type of such a variable is the type of the expression that [the analysis `Initializer`](#the-analyses-initializer-and-body) computes as its initial value, and the checker reports a variable that has neither a type nor an initial value.
 
-The fact about a witness parameter is the proposition that a witness for the parameter proves: that the type parameter that states the constraint conforms to the interface that the constraint names.
+The fact about a witness parameter is the proposition that a witness for the parameter proves.
+For a constraint that a type parameter states after its name, the proposition is that the type parameter conforms to the interface that the constraint names.
+For the constraint of a `where` clause, it is that the type which the subject of the clause names conforms to the interface that the clause names.
 For the self witness parameter of an interface, the proposition is that the conforming type conforms to the interface, at the generic parameters of a generic interface, and no term states it.
-`Signature` evaluates the term of the constraint in the scope of the generic parameters, so the constraint can name another generic parameter, as `B : IBox<E>` does.
+`Signature` evaluates the terms of a constraint in the scope of the generic parameters, so the constraint can name another generic parameter, as `B : IBox<E>` does.
+
+The subject of a `where` clause that the checker supports is the name of a generic type parameter, or a member access that names an associated type, as `T.A` and `T.A.B` are.
+The type parameter can be one of a declaration around the declaration that states the clause.
+The checker reports a clause with any other subject as not supported, and the fact is then the error value: a clause about a struct, a subject that states generic arguments, and a subject that names an associated type through a type alias.
+[The search for a witness](#generic-arguments) says why the subject has to have that form.
+
 The fact about a conformance requirement is the proposition that the base of its associated type states: that the associated type, which the interface names through its self witness, conforms to the interface that the base names.
 `Signature` evaluates the term of the base in the member scope of the interface, so the base can name another associated type of the interface, as `A : J<B>` does.
 It reports a constraint or a base that names anything other than an interface, and the fact is then the error value.
@@ -243,50 +252,60 @@ The checker _takes_ generic arguments for a generic declaration when all of the 
 
 - The arguments are as many as the declared parameters.
 - Each declared parameter of the declaration is a type parameter.
-- The declaration states no `where` clause.
+- Each `where` clause of the declaration states a conformance proposition.
 
 The checker reports the arguments that it does not take, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                  | Report                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead |
-| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments               |
-| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                        | Not supported                                                                       |
-| Arguments for a declaration that states a `where` clause                                                                                                              | Not supported                                                                       |
-| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                       |
-| A type argument for which a constraint of the declaration does not hold                                                                                               | The type argument, its generic parameter, and the interface of the constraint       |
+| Term                                                                                                                                                                  | Report                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                      | That generic arguments need a generic declaration, with what the term names instead                         |
+| Arguments in a number that the declaration does not take: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
+| Arguments for a declaration with a generic value parameter or a pack parameter                                                                                        | Not supported                                                                                               |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                          | Not supported                                                                                               |
+| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                 | Not supported                                                                                               |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                      | The type argument, its generic parameter, and the interface of the constraint                               |
+| Type arguments for which the constraint of a `where` clause does not hold                                                                                             | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
 A pack parameter takes any number of arguments, so a declaration that has one takes every number of arguments that leaves an argument for each of its other parameters without a default value.
 
 Each argument is checked as a [type term](#type-terms), and only once the checker takes the arguments, because an argument for a parameter that is no type parameter is no type.
 
-A declaration whose type parameter states a constraint takes a witness for the constraint at each choice of generic arguments.
+A declaration that states a constraint takes a witness for the constraint at each choice of generic arguments.
 The source text does not write that witness: `specializeGenericAtTypes` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
 The proposition that needs a witness is the proposition of the witness parameter at the type arguments, and at the witnesses of the other constraints that it mentions.
 For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
-`specializeGenericAtTypes` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the clause states the constraints.
+`specializeGenericAtTypes` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
 `findWitness` finds a witness of a proposition as follows:
 
 - For a struct as the conforming type, the witness is the reference to the first conformance of the struct, in the order of its bases, that states the proposition at the generic arguments of the type.
-- For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of its constraint, when that constraint states the proposition.
+- For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of the constraint that the type parameter states after its name, when that constraint states the proposition.
 - For an associated type through an abstract witness as the conforming type, the witness is the reference, through that same witness, to the conformance requirement of the associated type whose proposition, at that witness, is the one that the search looks for.
+- For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
 - The search gives no other type a witness.
   The conforming type of an interface has the self witness of the interface, and the search gets no proposition about that type, because no term names it.
 
+The search looks only at the `where` clauses whose subject has the _depth_ of the conforming type.
+The depth of a generic type parameter is 0, and the depth of an associated type is one more than the depth of the type that it is an associated type of.
+A subject that the checker supports names a type of the depth `n` as a name with `n` member accesses, so the term of a subject tells the depth of its type before the checker evaluates it.
+The subject of a clause can need another clause: the subject of `where C.Element : I` needs `where C : Container`, which gives `C` its member `Element`, in whichever order the two stand.
+The evaluation of a subject therefore asks which clauses are about a type of a smaller depth, and that question must not compute the proposition of a clause about a type of a greater depth, which in turn needs the subject that is being evaluated.
+
 The search passes over a witness whose proposition the checker is computing, because the term of that base or constraint is what needs the witness.
+The witness parameter of a `where` clause whose proposition the checker is computing is such a witness of a type when the subject of the clause names the type, and also while the subject of a clause of the depth of the type is still being evaluated.
 For `struct S : J<V<S>>, I {}`, the first base needs a witness of `S : I`, and the second base gives it, and the same holds for the bases of `associatedtype A : J<V<A>>, I`.
 Only when no other witness states the proposition does the search ask for the proposition of a witness that it passed over, and the checker then reports that the fact depends on itself, as it does for `struct S : J<V<S>> {}`.
 
 Two propositions are the same when they are the same value, so a struct conforms to an interface at the generic arguments that its base states, and at no others.
 A base or a constraint with a diagnostic of its own keeps the checker from telling whether a type conforms, so a term whose witness could come from one is an error term without a report of its own.
+A `where` clause with a diagnostic of its own could be about any generic type parameter or associated type of the depth of its subject.
 
 The checker does not read every statement that a type conforms to an interface.
 When the search finds no witness and a statement that the checker does not read could state the proposition, the checker reports the term as not supported, and does not say that the constraint does not hold.
 It does so in three cases:
 
 - The conforming type is an enum that states bases.
-- A declaration around the term states a `where` clause, and the conforming type is one that the clause can name.
+- A declaration around the term states a `where` clause that the checker does not read, and the conforming type is one that the clause can name.
   A generic type parameter of another declaration, such as that of a candidate of a call, is none, and neither is an associated type of such a type parameter.
 - The module of the term, or a module that it imports, holds an extension that states bases.
   The checker does not compute which type an extension extends yet, so such an extension could be about any type.
@@ -311,7 +330,7 @@ A generic type parameter and an associated type have no member scope.
 The members of each are requirements of interfaces, which a term reaches through a witness.
 This section describes the members of a type parameter, the members of an associated type, what such a member is when a reference gives the witness a conformance, and a name inside an interface that finds a requirement of the interface.
 
-The members of a generic type parameter are the requirements of the interface that its constraint names, and a term reaches them through the witness parameter of the constraint.
+The members of a generic type parameter are the requirements of the interface that a constraint about it names, and a term reaches them through the witness parameter of the constraint.
 For a value `a` of the type parameter `T : I`, `prepareTerm` gives the term `a.m` the functions with the name `m` that `I` requires and that are called on an instance, as the [candidates](#calls) of a call, and it gives the term `T.m` those that are called on none.
 The reference to such a candidate is a `DynamicMemberRef` to the requirement through the witness parameter, and its type is the function type of the requirement with `T` in the place of the conforming type and the generic arguments of the constraint in the place of the generic parameters of the interface.
 An associated type `A` of `I` is a member of `T` as well: in a type term and in an expression, the term `T.A` names the type that is the `DynamicMemberRef` to `A` through the witness parameter.
@@ -342,8 +361,8 @@ The checker reports such a reduction as a fact that depends on itself, and the t
 A chain of reductions can also go on without one of them coming up again, so the checker follows a chain of at most 64 reductions, each of which needs the next, and reports a longer chain.
 It reports a reduction once, however many terms need it.
 
-A type parameter has these members through the constraint that it states after its name alone.
-The checker does not read a `where` clause, so it reports a member that a type parameter has through one as no member of the type.
+A type parameter has these members through the constraint that it states after its name, and a type parameter and an associated type each have them through the `where` clauses about them that [the search for a witness](#generic-arguments) looks at.
+The checker reports a member that a type has through a `where` clause that it does not read as no member of the type.
 
 What a term that names a requirement denotes depends on the conforming type, so such a term needs a witness.
 Inside the interface, the witness is the self witness of the interface.
@@ -540,8 +559,8 @@ The checker reports each form that it does not handle yet as not supported:
 - Every form of term that the table leaves out
 
 Two gaps give another report, or none.
-A member that an extension declares, or that a type has through a base of an interface or through a `where` clause, is reported as no member of the type.
-The lookup of a member looks at the member scope of the type, at the interface of the constraint that a type parameter states after its name, and at the interfaces of the bases of an associated type, and nowhere else.
+A member that an extension declares, or that a type has through a base of an interface or through a `where` clause that the checker does not read, is reported as no member of the type.
+The lookup of a member looks at the member scope of the type, at the interface of the constraint that a type parameter states after its name, at the interfaces of the bases of an associated type, and at the interfaces of the `where` clauses about a type parameter or an associated type, and nowhere else.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
 The checker does not report six mistakes in declarations yet:
@@ -655,7 +674,7 @@ The checker infers from the arguments of the call alone, by the following rules:
 The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
 In the code of a generic function, the generic type parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own type parameters as the generic arguments.
 
-The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters, and that state no `where` clause.
+The checker infers generic arguments for the functions for which it [handles stated ones](#generic-arguments): those whose declared parameters are type parameters, and whose `where` clauses each state a conformance proposition.
 The inference gives a type for each declared parameter, and no witness.
 The checker then finds the witnesses of the function for the inferred types, with `specializeGenericAtTypes`, as it does for stated ones, and a candidate whose constraint does not hold for them is not applicable.
 The declared type of a parameter can hold a witness parameter of the function, as `V<T>` does for `struct V<T : I>` in `func k<T : I>(v: V<T>)`.
@@ -666,7 +685,7 @@ An associated type through an abstract witness whose witness parameter belongs t
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
-- A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause, when the callee term does not state the generic arguments of that candidate
+- A call with a candidate that has a generic value parameter, a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate
 - A call whose arguments leave a declared parameter of a candidate without a type, when each such declared parameter states a default value
 
 An argument with an error says nothing about a declared parameter.

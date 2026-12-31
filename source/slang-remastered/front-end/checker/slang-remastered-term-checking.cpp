@@ -86,47 +86,6 @@ bool isExpressionTerm(const CSTTerm* term)
 
 } // namespace
 
-bool doesDeclarationStateWhereClause(const CSTNode* declaration)
-{
-    switch (declaration->nodeClass)
-    {
-    case CSTNodeClass::StructDeclaration:
-        return static_cast<const CSTStructDeclaration*>(declaration)->requirements.getCount() != 0;
-
-    case CSTNodeClass::InterfaceDeclaration:
-        return static_cast<const CSTInterfaceDeclaration*>(declaration)->requirements.getCount() !=
-               0;
-
-    case CSTNodeClass::EnumDeclaration:
-        return static_cast<const CSTEnumDeclaration*>(declaration)->requirements.getCount() != 0;
-
-    case CSTNodeClass::TypeAliasDeclaration:
-        return static_cast<const CSTTypeAliasDeclaration*>(declaration)->requirements.getCount() !=
-               0;
-
-    case CSTNodeClass::ExtensionDeclaration:
-        return static_cast<const CSTExtensionDeclaration*>(declaration)->requirements.getCount() !=
-               0;
-
-    case CSTNodeClass::AssociatedTypeDeclaration:
-        return static_cast<const CSTAssociatedTypeDeclaration*>(declaration)
-                   ->requirements.getCount() != 0;
-
-    // A declaration with a function signature states its `where` clauses there.
-    //
-    case CSTNodeClass::FunctionDeclaration:
-    case CSTNodeClass::EntryPointDeclaration:
-    case CSTNodeClass::ConstructorDeclaration:
-    case CSTNodeClass::SubscriptDeclaration:
-        return getSignatureOfDeclaration(declaration)->requirements.getCount() != 0;
-
-    // The grammar gives no other declaration a `where` clause.
-    //
-    default:
-        return false;
-    }
-}
-
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
 {
     if (auto typeParameter = as<CSTGenericTypeParameter>(parameter))
@@ -188,8 +147,9 @@ FitOfGenericArgumentCount getFitOfGenericArgumentCount(
 ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* generic)
 {
     // We take arguments only for type parameters. A declaration states a constraint
-    // either as a type that a type parameter states after its name, which we read, or
-    // in a `where` clause, which we do not read yet.
+    // either as a type that a type parameter states after its name, or in a `where`
+    // clause with a conformance proposition, and we read both. A `where` clause with
+    // any other proposition has no witness parameter, and we do not read it yet.
     //
     SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
     for (const DeclBinding* parameter : getDeclaredParamsOfGeneric(generic->content))
@@ -197,8 +157,8 @@ ObstacleToGenericArguments getObstacleToGenericArgumentsFor(const DeclBinding* g
         if (!as<CSTGenericTypeParameter>(parameter->syntaxNode))
             return ObstacleToGenericArguments::HasParameterThatIsNoType;
     }
-    if (doesDeclarationStateWhereClause(generic->syntaxNode))
-        return ObstacleToGenericArguments::HasWhereClause;
+    if (doesDeclarationStateWhereClauseWithoutWitnessParam(generic))
+        return ObstacleToGenericArguments::HasWhereClauseWithoutWitnessParam;
     return ObstacleToGenericArguments::None;
 }
 
@@ -715,10 +675,11 @@ bool Checker::checkFitOfGenericArguments(
             range);
         return false;
 
-    case ObstacleToGenericArguments::HasWhereClause:
+    case ObstacleToGenericArguments::HasWhereClauseWithoutWitnessParam:
         diagnoseNotSupportedYet(
             context,
-            "generic arguments for a declaration that states a `where` clause",
+            "generic arguments for a declaration that states a `where` clause whose "
+            "proposition is no conformance",
             range);
         return false;
 
