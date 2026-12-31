@@ -136,9 +136,11 @@ The description of the step uses the following terms:
 - A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
 - A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable:
   - The type that a `return` statement returns
+  - The type of the errors that the callable throws, when it throws
   - The type of the instance that `this` denotes, and the accesses that it allows
   - The jump targets: the loops, the `switch` statements and the statements with labels around the statement that the checker is at
-  - The innermost `defer` statement around that statement, and the jump targets that stand around it
+  - The `do`-`catch` statements whose `do` statement holds that statement, with the errors that their clauses take
+  - The innermost `defer` statement around that statement, and the jump targets and the `do`-`catch` statements that stand around it
   - The type and the accesses of each local variable
 
   An initial value has none of these, and its body context says so.
@@ -408,6 +410,10 @@ The instance of a call is not among its arguments, and does not help to choose t
 The `Call` passes the instance to the first parameter of the function type of a callee that is called on an instance, before the arguments, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
 The body of a member of a nested type has an instance of another type than a function of the outer type takes.
 
+A call of a function that throws is the operand of a `try` term, and its expression is a `Try` that holds the `Call`.
+[Error handling](#error-handling) says what the checker requires of such a call.
+The `try` term does not help to choose the callee: the checker chooses the callee first, and then looks at whether it throws.
+
 For each argument that a call leaves out, the call passes a `DefaultValue`, which names the parameter of that argument.
 The call asks for the `Initializer` fact of that parameter, so a default value that needs itself, as that of `func f(a: Int = f())` does, is reported as a cycle.
 A parameter for which a call passes a default value does not help to choose the callee.
@@ -468,6 +474,8 @@ The checker handles the following statements:
 | `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label            |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                   |
 | `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind              |
+| `throw`                     | An error that has [somewhere to go](#error-handling)                                                                                                                         |
+| `do`-`catch`                | What its statements require; in each clause, no parameter, or one parameter that states neither a label nor a default value                                                  |
 | `discard`                   | Nothing                                                                                                                                                                      |
 | `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement |
 | A statement with a label    | What the statement requires                                                                                                                                                  |
@@ -491,16 +499,62 @@ Once control has passed a `defer` statement, the program runs the deferred state
 Control therefore cannot jump or return out of a deferred statement: the checker reports a `return` in a deferred statement, and a `break` or a `continue` in it that would leave or continue a loop or a `switch` statement around the `defer` statement.
 A jump in a deferred statement can leave or continue a loop or a `switch` statement that stands inside the deferred statement.
 
-The checker does not report two mistakes in statements yet:
+The checker does not report three mistakes in statements yet:
 
 - A case of a `switch` statement whose statements can reach their end, which the language does not allow: control that reaches the end of such a case leaves the statement
 - A `discard` statement in code that does not run in a fragment shader
+- A clause of a `do`-`catch` statement that can take no error, because an earlier clause of the statement takes each error that it would take
 
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
 
-The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and the other kinds of statement, such as `for`-`in` and `do`-`catch`.
+The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and a `for`-`in` statement.
 The checker does not check that a function returns on every path, or that a variable has a value before it is read.
+
+### Error handling
+
+A callable whose declaration states `throws` and a type is a _function that throws_: a call of it can end with an _error_ of that type in place of a result, as [the description of body nodes](../hir/hir.md#errors) says.
+Two terms give rise to an error:
+
+- A `throw` term gives rise to the value of its operand.
+  The checker handles a `throw` term that is a statement of its own, which is an expression statement, or the initializer or the step of a `for` statement.
+  It reports a `throw` term that stands anywhere else as not supported.
+- A `try` term gives rise to the errors of its operand, which is a call of a function that throws.
+  The operand is a call term, with or without parentheses around it.
+  An application of an operator is no call term, so code cannot call an operator that throws.
+
+An error goes to the first of the following that exists:
+
+1. The innermost `do`-`catch` statement whose `do` statement holds the term, and one of whose clauses takes the errors of the type of the error.
+   A clause with a parameter takes the errors of the type of that parameter, and a clause without a parameter takes the errors of every type.
+   The program runs the first clause of that statement that takes the error.
+   Nothing converts an error: a clause takes an error whose type is the type of its parameter, and no error of another type.
+2. The caller of the callable whose body holds the term, when that callable throws errors of the type of the error.
+
+An error cannot leave a deferred statement, as a jump cannot.
+For a term in a deferred statement, only a `do`-`catch` statement inside the deferred statement takes the error, and the error does not go to the caller.
+The initial value of a variable is code of no callable, so an error does not go to a caller from it either.
+
+The checker reports the following mistakes, each with the diagnostic that the legacy front end has for it:
+
+| Mistake                                                                                                                | Diagnostic                             | What the checker goes on with                           |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| A `try` term whose operand is no call term                                                                             | 30090                                  | The operand, as if no `try` stood before it             |
+| A `try` term before a call of a function that does not throw                                                           | 30091                                  | The call                                                |
+| A call of a function that throws that is the operand of no `try` term                                                  | 30094                                  | An error term                                           |
+| A `throw` or a `try` in a deferred statement whose error no `do`-`catch` statement of that deferred statement takes    | 30113 for a `throw`, 30114 for a `try` | An `ErrorStmt` for a `throw`, an error term for a `try` |
+| A `throw` or a `try` whose error would go to the caller, in code whose callable does not throw, or in an initial value | 30115 for a `throw`, 30093 for a `try` | The same                                                |
+| A `throw` or a `try` whose error would go to the caller, in a callable that throws errors of another type              | 30116                                  | The same                                                |
+
+An error whose type has an error gets no report, and neither does an error that would go to the caller of a callable whose error type has an error.
+
+The checker finds the errors that the clauses of a `do`-`catch` statement take before it checks the `do` statement, because those errors decide where an error of the `do` statement goes.
+A clause with a parameter declares a local variable that holds the error, which the statement of the clause can read and cannot write.
+The clauses take the errors of the `do` statement alone: an error that arises in the statement of a clause goes on as if the `do`-`catch` statement did not stand around it.
+The checker reports a clause whose parameters are not one parameter that states neither a label nor a default value as not supported.
+Such a clause, and a clause whose parameter has a type with an error, takes the errors of every type, so that the mistake in the clause leads to no report of an error that the clause was meant to take.
+
+The checker does not report an entry point that throws, which the legacy front end reports.
 
 ## Tests and Tools
 

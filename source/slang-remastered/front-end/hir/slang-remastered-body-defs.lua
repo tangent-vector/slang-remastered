@@ -40,6 +40,7 @@ local definitions = {
         { class = "MakeTuple" },
         { class = "Conditional" },
         { class = "DefaultValue" },
+        { class = "Try" },
         { class = "ErrorExpr" },
     },
     { class = "Stmt",
@@ -60,9 +61,12 @@ local definitions = {
         { class = "Continue" },
         { class = "Discard" },
         { class = "Defer" },
+        { class = "Throw" },
+        { class = "DoCatch" },
         { class = "ErrorStmt" },
     },
     { class = "SwitchCase" },
+    { class = "CatchClause" },
 }
 
 --

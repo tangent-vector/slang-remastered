@@ -88,7 +88,8 @@ struct BodyNode
 
     /// For an expression, the type of the value that the expression denotes, or of the
     /// value that the place that it denotes holds. For a `LocalLet` or a `LocalVar`, the type
-    /// of the local variable.
+    /// of the local variable. For a `CatchClause`, the type of the errors that the
+    /// clause takes, or null when the clause takes the errors of every type.
     ///
     const Value* type = nullptr;
 
@@ -102,8 +103,9 @@ struct BodyNode
     ///
     const Value* value = nullptr;
 
-    /// The binding of the local variable of a `LocalLet` or of a `LocalVar`, or of the
-    /// parameter of a `DefaultValue`.
+    /// The binding of the local variable of a `LocalLet` or of a `LocalVar`, of the
+    /// parameter of a `DefaultValue`, or of the variable that holds the error of a
+    /// `CatchClause` that takes the errors of one type.
     ///
     const DeclBinding* binding = nullptr;
 

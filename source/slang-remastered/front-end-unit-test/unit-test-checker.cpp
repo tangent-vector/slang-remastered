@@ -27,9 +27,17 @@
 // | 30019 | Expression of another type than the type that is expected      |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
+// | 30090 | `try` before something that is no call                         |
+// | 30091 | `try` before a call of a function that throws nothing          |
+// | 30093 | `try` whose error has nowhere to go: nothing around it throws  |
+// | 30094 | Call of a function that throws, without `try`                  |
 // | 30108 | `break` out of a deferred statement                            |
 // | 30109 | `continue` out of a deferred statement                         |
 // | 30110 | `return` in a deferred statement                               |
+// | 30113 | `throw` whose error would leave a deferred statement           |
+// | 30114 | `try` whose error would leave a deferred statement             |
+// | 30115 | `throw` whose error has nowhere to go: nothing around it throws |
+// | 30116 | Error of another type than the callable around it throws       |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
@@ -1038,6 +1046,141 @@ SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
         "30110");
 }
 
+// The test `statementsCheckErrorHandling` checks `throw`, `try` and `do`-`catch`: the
+// nodes that they give, and where the checker lets an error go.
+//
+SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
+{
+    // A `throw` statement is a `Throw` of its error, and a `try` before a call of a
+    // function that throws is a `Try` of the call. In a function that throws errors of
+    // the same type, the errors leave the function.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func f(a: Int) throws E -> Int { if (a < 0) throw E.bad; return a; }",
+        "(BlockStmt (If (Call < (Read a) 0) (Throw E.bad)) (Return (Read a)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func g(a: Int) throws E -> Int { return a; } "
+        "func f() throws E -> Int { let b = try g(1); return b + (try g(2)); }",
+        "(BlockStmt (LocalLet b:Int (Try (Call g 1))) (Return (Call + (Read b) (Try (Call g "
+        "2)))))");
+
+    // A `do`-`catch` statement is a `DoCatch` of its `do` statement and of a
+    // `CatchClause` for each clause. A clause with a parameter takes the errors of the
+    // type of the parameter, which its statement can read, and a clause without
+    // parameters takes the errors of every type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func g(a: Int) throws E -> Int { return a; } "
+        "func f() -> Int { do { return try g(1); } catch (e: E) { let c = e; return 0; } }",
+        "(BlockStmt (DoCatch (BlockStmt (Return (Try (Call g 1)))) (CatchClause e:E (BlockStmt "
+        "(LocalLet c:E (Read e)) (Return 0)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } enum D { case odd; } "
+        "func f() { do { throw E.bad; } catch (d: D) { } catch { } }",
+        "(BlockStmt (DoCatch (BlockStmt (Throw E.bad)) (CatchClause d:D (BlockStmt)) "
+        "(CatchClause (BlockStmt))))");
+
+    // The clauses take the errors of the `do` statement alone: an error in the
+    // statement of a clause goes on to what is around the `do`-`catch` statement.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (e: E) { throw e; } }",
+        "30115");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } "
+        "func f() { do { do { throw E.bad; } catch (e: E) { throw e; } } catch { } }",
+        "");
+
+    // An error that no clause takes has to leave a callable that throws errors of its
+    // type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { throw E.bad; }",
+        "30115");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E {} func f() { try g(); }",
+        "30093");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } enum D { case odd; } func f() throws D { throw E.bad; }",
+        "30116");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } enum D { case odd; } func g() throws E {} "
+        "func f() throws D { do { try g(); } catch (d: D) { } }",
+        "30116");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E -> Int { return 1; } @Global let v: Int = try g();",
+        "30093");
+
+    // An error cannot leave a deferred statement, so a `catch` clause in the deferred
+    // statement takes it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() throws E { defer { throw E.bad; } }",
+        "30113");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E {} func f() throws E { defer try g(); }",
+        "30114");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E {} "
+        "func f() { do { defer { try g(); } } catch { } }",
+        "30114");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E {} "
+        "func f() { defer { do { try g(); } catch { } } }",
+        "");
+
+    // A call of a function that throws needs a `try`, and a `try` needs such a call.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func g() throws E {} func f() throws E { g(); }",
+        "30094");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func g() {} func f() { try g(); }", "30091");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return try 1; }", "30090");
+
+    // A `try` before a call that several functions can take stays with the call until
+    // the type that is expected of the call chooses the callee.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { case bad; } func g(a: Int) throws E -> Int { return a; } "
+        "func g(a: Float) throws E -> Float { return a; } "
+        "func f() throws E -> Float { return try g(1); }",
+        "(BlockStmt (Return (Try (Call g 1))))");
+
+    // The checker does not handle a `throw` that is not a statement of its own, or a
+    // clause whose parameters are not one plain parameter. A parameter whose type has
+    // an error gives the one diagnostic for that type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f(c: Bool) throws E -> Int { return c ? 1 : (throw E.bad); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (a: E, b: E) { } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case bad; } func f() { do { throw E.bad; } catch (e: Nope) { let c = e; } }",
+        "30015");
+}
+
 // The test `expressionsCheckAccessesOfPlaces` checks what a place allows: a field
 // allows what its instance and its own keyword allow, and a parameter that takes a
 // place takes one that allows what the callee does to it.
@@ -1929,4 +2072,105 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     SLANG_CHECK(verifyBodyNode(&discard, problem));
     discard.children = makeConstArrayView(&returnOfDefer, 1);
     SLANG_CHECK(!verifyBodyNode(&discard, problem));
+}
+
+// The test `bodyVerifierChecksErrorHandling` checks that `verifyBodyNode` rejects a
+// `Try`, a `Throw`, a `DoCatch` and a `CatchClause` that lack what `hir.md` gives them,
+// and a call of a function that throws that stands beneath no `Try`. The checker creates
+// no such node, so the test builds each node by hand.
+//
+SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
+{
+    MemoryArena arena(16 * 1024);
+    ValueTable values(arena);
+    StringBuilder problem;
+
+    // The callee is a function that takes nothing, returns nothing, and throws errors
+    // of the unit type, which serves as an error type here because the verifier asks
+    // nothing of an error type. The value of the callee stands for a function.
+    //
+    const Value* const unitType = values.getUnitType();
+    const Value* const funcType =
+        values.getFuncType(ConstArrayView<FuncTypeParamDesc>(), unitType, unitType);
+    BodyNode callee;
+    callee.nodeClass = BodyNodeClass::ValueExpr;
+    callee.value = unitType;
+    callee.type = funcType;
+    const BodyNode* const calleeOfCall = &callee;
+    BodyNode call;
+    call.nodeClass = BodyNodeClass::Call;
+    call.type = unitType;
+    call.children = makeConstArrayView(&calleeOfCall, 1);
+
+    // A call of a function that throws stands beneath a `Try`, which has the type of
+    // the call.
+    //
+    const BodyNode* const callOfTry = &call;
+    BodyNode tryExpr;
+    tryExpr.nodeClass = BodyNodeClass::Try;
+    tryExpr.type = unitType;
+    tryExpr.children = makeConstArrayView(&callOfTry, 1);
+    BodyNode exprStmt;
+    exprStmt.nodeClass = BodyNodeClass::ExprStmt;
+    const BodyNode* const tryOfStmt = &tryExpr;
+    exprStmt.children = makeConstArrayView(&tryOfStmt, 1);
+    SLANG_CHECK(!verifyBodyNode(&call, problem));
+    SLANG_CHECK(verifyBodyNode(&exprStmt, problem));
+    exprStmt.children = makeConstArrayView(&callOfTry, 1);
+    SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
+    exprStmt.children = makeConstArrayView(&tryOfStmt, 1);
+    tryExpr.type = funcType;
+    SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
+    tryExpr.type = unitType;
+
+    // A `Try` holds a call of a function that throws, and nothing else.
+    //
+    BodyNode errorExpr;
+    errorExpr.nodeClass = BodyNodeClass::ErrorExpr;
+    errorExpr.type = values.getErrorValue();
+    const BodyNode* const errorOfTry = &errorExpr;
+    tryExpr.children = makeConstArrayView(&errorOfTry, 1);
+    SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
+    tryExpr.children = makeConstArrayView(&callOfTry, 1);
+
+    // A `DoCatch` holds a statement and then at least one `CatchClause`, and a
+    // `CatchClause` holds a statement, and has a variable exactly when it has a type.
+    //
+    BodyNode block;
+    block.nodeClass = BodyNodeClass::BlockStmt;
+    const BodyNode* const statementOfClause = &block;
+    BodyNode clause;
+    clause.nodeClass = BodyNodeClass::CatchClause;
+    clause.children = makeConstArrayView(&statementOfClause, 1);
+    const BodyNode* const partsOfDoCatch[] = {&exprStmt, &clause};
+    BodyNode doCatch;
+    doCatch.nodeClass = BodyNodeClass::DoCatch;
+    doCatch.children = makeConstArrayView(partsOfDoCatch, 2);
+    SLANG_CHECK(verifyBodyNode(&doCatch, problem));
+    doCatch.children = makeConstArrayView(partsOfDoCatch, 1);
+    SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
+    doCatch.children = makeConstArrayView(partsOfDoCatch, 2);
+    clause.type = unitType;
+    SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
+    clause.type = nullptr;
+
+    // An error cannot leave a `Defer`: a `DoCatch` beneath the `Defer` takes the
+    // error of a `Try` or of a `Throw` beneath it.
+    //
+    const BodyNode* const statementOfDefer[] = {&exprStmt};
+    const BodyNode* const doCatchOfDefer[] = {&doCatch};
+    BodyNode defer;
+    defer.nodeClass = BodyNodeClass::Defer;
+    defer.children = makeConstArrayView(statementOfDefer, 1);
+    SLANG_CHECK(!verifyBodyNode(&defer, problem));
+    defer.children = makeConstArrayView(doCatchOfDefer, 1);
+    SLANG_CHECK(verifyBodyNode(&defer, problem));
+
+    const BodyNode* const errorOfThrow = &errorExpr;
+    BodyNode throwStmt;
+    throwStmt.nodeClass = BodyNodeClass::Throw;
+    throwStmt.children = makeConstArrayView(&errorOfThrow, 1);
+    SLANG_CHECK(verifyBodyNode(&throwStmt, problem));
+    throwStmt.children = makeConstArrayView(&errorOfThrow, 0);
+    SLANG_CHECK(!verifyBodyNode(&throwStmt, problem));
 }

@@ -119,6 +119,44 @@ bool doesTypeFit(const Value* actualType, const Value* neededType)
     return doesTypeHaveError(actualType) || doesTypeHaveError(neededType);
 }
 
+/// Is `node` a `Call` of a function that throws errors?
+///
+/// The function reads no more of `node` than it tests, so `node` need not have been
+/// verified.
+///
+bool isCallOfThrowingFunction(const BodyNode* node)
+{
+    if (node->nodeClass != BodyNodeClass::Call)
+        return false;
+    if (node->children.getCount() == 0)
+        return false;
+    const BodyNode* callee = node->children[0];
+    if (!callee || !callee->type)
+        return false;
+    if (!isValueOfClass(callee->type, ValueClass::FuncType))
+        return false;
+    return getErrorTypeOfFuncType(callee->type) != nullptr;
+}
+
+/// Does a `CatchClause` of `doCatch`, a `DoCatch` whose parts have been verified, take
+/// an error of the type `errorType`?
+///
+bool doesDoCatchTakeError(const BodyNode* doCatch, const Value* errorType)
+{
+    for (Index i = 1; i < doCatch->children.getCount(); i++)
+    {
+        // A clause without a type takes the errors of every type, and a type with an
+        // error stands in for any type.
+        //
+        const Value* typeOfClause = doCatch->children[i]->type;
+        if (!typeOfClause)
+            return true;
+        if (doesTypeFit(errorType, typeOfClause))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass)
@@ -259,6 +297,8 @@ public:
             return false;
         if (node->nodeClass == BodyNodeClass::Defer)
             return verifyDeferredStatement(node->children[0]);
+        if (node->nodeClass == BodyNodeClass::DoCatch)
+            return verifyNodesBeneathDoCatch(node);
 
         // A jump names a loop or a `Switch` that is around it, so the walk keeps those
         // statements around the node that it is at. `verifyPartsOfNode` has shown that
@@ -299,9 +339,50 @@ private:
         const InnermostDefer outerDefer = m_innermostDefer;
         m_innermostDefer.exists = true;
         m_innermostDefer.countOfLoopsAndSwitchesAround = m_loopsAndSwitchesAround.getCount();
+        m_innermostDefer.countOfDoCatchesAround = m_doCatchesAround.getCount();
         const bool isStatementValid = verifyNode(statement);
         m_innermostDefer = outerDefer;
         return isStatementValid;
+    }
+
+    /// Verify each node beneath `doCatch`, a `DoCatch` whose parts have been verified.
+    ///
+    bool verifyNodesBeneathDoCatch(const BodyNode* doCatch)
+    {
+        // The clauses take the errors of the first statement alone, so the `DoCatch`
+        // is around the walk only while the walk is beneath that statement.
+        //
+        m_doCatchesAround.add(doCatch);
+        const bool isFirstStatementValid = verifyNode(doCatch->children[0]);
+        m_doCatchesAround.removeLast();
+        if (!isFirstStatementValid)
+            return false;
+
+        for (Index i = 1; i < doCatch->children.getCount(); i++)
+        {
+            if (!verifyNode(doCatch->children[i]))
+                return false;
+        }
+        return true;
+    }
+
+    /// Verify that an error of the type `errorType`, which `node` gives rise to, does
+    /// not leave the innermost `Defer` around `node`, when there is one.
+    ///
+    bool verifyErrorStaysBeneathDefer(const BodyNode* node, const Value* errorType)
+    {
+        // An error leaves a `Defer` unless a `DoCatch` beneath the `Defer` takes it,
+        // as a jump leaves a `Defer` unless its target stands beneath the `Defer`.
+        //
+        if (!m_innermostDefer.exists)
+            return true;
+        const Index countAroundDefer = m_innermostDefer.countOfDoCatchesAround;
+        for (Index i = m_doCatchesAround.getCount() - 1; i >= countAroundDefer; i--)
+        {
+            if (doesDoCatchTakeError(m_doCatchesAround[i], errorType))
+                return true;
+        }
+        return fail(node, "gives rise to an error that leaves a `Defer`");
     }
 
     /// Can a jump at the node that the walk is at have `target` as its target: is
@@ -328,7 +409,19 @@ private:
         if (!isExpr(node) && node->isPlace)
             return fail(node, "is no expression and is a place");
 
+        // A `Try` says where the errors of a call go, so a call of a function that
+        // throws stands beneath a `Try`, and beneath no other node.
+        //
         const ConstArrayView<const BodyNode*> children = node->children;
+        if (node->nodeClass != BodyNodeClass::Try)
+        {
+            for (const BodyNode* child : children)
+            {
+                if (child && isCallOfThrowingFunction(child))
+                    return fail(node, "holds a call of a function that throws, and is no `Try`");
+            }
+        }
+
         switch (node->nodeClass)
         {
         case BodyNodeClass::ValueExpr:
@@ -479,6 +572,24 @@ private:
         case BodyNodeClass::Defer:
             return verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 0});
 
+        case BodyNodeClass::Try:
+            return verifyTry(node);
+
+        // A `Throw` holds the error, which is a value.
+        //
+        case BodyNodeClass::Throw:
+            if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
+                return false;
+            if (children[0]->isPlace)
+                return fail(node, "throws something that is no value");
+            return verifyErrorStaysBeneathDefer(node, children[0]->type);
+
+        case BodyNodeClass::DoCatch:
+            return verifyPartsOfDoCatch(node);
+
+        case BodyNodeClass::CatchClause:
+            return verifyPartsOfCatchClause(node);
+
         default:
             break;
         }
@@ -560,6 +671,57 @@ private:
                 values.add(valueNode->value);
             }
         }
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `Try`: a call of a function that throws, whose
+    /// value is the value of the node.
+    ///
+    bool verifyTry(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
+            return false;
+        const BodyNode* call = node->children[0];
+        if (!isCallOfThrowingFunction(call))
+            return fail(node, "holds no call of a function that throws");
+        if (node->isPlace)
+            return fail(node, "is a place");
+        if (node->type != call->type)
+            return fail(node, "has a type that is not the type of its call");
+        return verifyErrorStaysBeneathDefer(node, getErrorTypeOfFuncType(call->children[0]->type));
+    }
+
+    /// Verify the parts of `node`, a `DoCatch`: a statement, and then at least one
+    /// `CatchClause`.
+    ///
+    bool verifyPartsOfDoCatch(const BodyNode* node)
+    {
+        if (!verifyCountOfChildren(node, 2, kNoMaxCount))
+            return false;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        if (!isStmt(children[0]))
+            return fail(node, "has no statement before its clauses");
+        for (Index i = 1; i < children.getCount(); i++)
+        {
+            if (children[i]->nodeClass != BodyNodeClass::CatchClause)
+                return fail(node, "holds a node that is no `CatchClause` after its statement");
+        }
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `CatchClause`: a statement, and either both a type
+    /// and a local variable for the errors that the clause takes, or neither.
+    ///
+    bool verifyPartsOfCatchClause(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 0}))
+            return false;
+        if ((node->binding != nullptr) != (node->type != nullptr))
+            return fail(node, "has a variable without a type, or the reverse");
+        if (!node->binding)
+            return true;
+        if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
+            return fail(node, "has a binding that is not the binding of a local variable");
         return true;
     }
 
@@ -707,14 +869,33 @@ private:
         /// stand around the `Defer`, or zero when `exists` does not hold.
         ///
         Index countOfLoopsAndSwitchesAround = 0;
+
+        /// The number of statements at the start of `m_doCatchesAround` that stand
+        /// around the `Defer`, or zero when `exists` does not hold.
+        ///
+        Index countOfDoCatchesAround = 0;
     };
     InnermostDefer m_innermostDefer;
+
+    /// The `DoCatch` statements whose first statement the node that the walk is at
+    /// stands beneath, from the outermost. The clauses of those statements take the
+    /// errors that the node gives rise to.
+    ///
+    List<const BodyNode*> m_doCatchesAround;
 };
 
 } // namespace
 
 bool verifyBodyNode(const BodyNode* node, StringBuilder& outProblem)
 {
+    // The walk tests each call where it tests the node that holds the call, and no
+    // node holds `node` itself.
+    //
+    if (isCallOfThrowingFunction(node))
+    {
+        outProblem << "a call of a function that throws stands beneath no `Try`";
+        return false;
+    }
     BodyVerifier verifier(outProblem);
     return verifier.verifyNode(node);
 }

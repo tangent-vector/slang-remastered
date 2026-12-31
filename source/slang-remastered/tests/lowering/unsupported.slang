@@ -70,23 +70,6 @@ extension<T> Holder<T> : Shape
 {
 }
 
-// A function type that throws is reported where a generic argument states it, and
-// lowered as a function type that does not throw.
-
-struct Failure
-{
-}
-
-func countOf<T>() -> Int
-{
-    return 1;
-}
-
-func countOfThrowing() -> Int
-{
-    return countOf<() throws Failure -> Int>();
-}
-
 // A `return` in a constructor that stands after a `defer` statement of a scope around
 // it is reported.
 

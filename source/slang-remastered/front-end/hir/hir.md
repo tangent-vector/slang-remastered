@@ -167,7 +167,7 @@ Nothing but the unit tests creates a value of the classes `KindOfPropositions`, 
 
 ## Bodies
 
-A _body node_ is a checked expression, a checked statement, or a case of a checked `switch` statement.
+A _body node_ is a checked expression, a checked statement, a case of a checked `switch` statement, or a clause of a checked `do`-`catch` statement.
 The description of body nodes uses the following terms:
 
 - An _expression_ is a body node that denotes a value or a place when the program runs, and it has a type.
@@ -176,7 +176,7 @@ The description of body nodes uses the following terms:
 - A _statement_ is a body node that the program runs for its effect.
 - The _node class_ of a body node says what the node is, and which parts it has.
   Node classes are concrete or abstract, as content classes are, and the abstract classes are `Expr`, `Stmt`, and `Loop`, which `Stmt` contains.
-  One concrete class, `SwitchCase`, is neither an expression nor a statement: it is a part of a `Switch`.
+  Two concrete classes are neither expressions nor statements: a `SwitchCase` is a part of a `Switch`, and a `CatchClause` is a part of a `DoCatch`.
 
 A body node is a `BodyNode`, which `slang-remastered-bodies.h` declares, and the schema `slang-remastered-body-defs.lua` lists the node classes.
 Nothing changes a body node once the analysis that created it has stored its result.
@@ -190,6 +190,7 @@ The node classes of expressions are the following:
 | `ThisExpr`     | The type of the instance                                                        | Yes                                     | None                                                                            | The instance that a member of a type works on                                                                                                                                                |
 | `Read`         | The type of the place                                                           | No                                      | An expression that is a place                                                   | The value that a place holds                                                                                                                                                                 |
 | `Call`         | The result type of the callee                                                   | No                                      | The callee, and then a node for each parameter of its function type             | The result of a call                                                                                                                                                                         |
+| `Try`          | The type of its call                                                            | No                                      | A `Call` of a function that throws                                              | The result of a call that can end with an [error](#errors) instead of a result                                                                                                               |
 | `Member`       | The type of the field                                                           | When the expression beneath it is one   | An expression of the type of the field's owner                                  | A field of an instance; its value is the reference to the field                                                                                                                              |
 | `MakeTuple`    | A tuple type                                                                    | No                                      | An expression for each element                                                  | A tuple of the values of its elements                                                                                                                                                        |
 | `Conditional`  | The type of its two values                                                      | No                                      | A condition, the value when the condition holds, and the value when it does not | One of two values: the code computes the condition, and then only the value that the condition chooses                                                                                       |
@@ -199,25 +200,28 @@ The node classes of expressions are the following:
 An argument of a `Call` for a parameter of the mode `out`, `inout` or `ref` is a place, and an argument for any other parameter is not.
 The nodes after the callee of a `Call` are one for each parameter of the function type of the callee, in their order.
 A `Call` of a function that is called on an instance therefore has the expression of the instance first, for the first parameter of the function type, then the arguments that the call states, and then a `DefaultValue` for each argument that the call leaves out.
+A `Call` whose callee has a function type with an error type is a call of a _function that throws_, and it stands beneath a `Try` and beneath no other node.
 
 The node classes of statements are the following:
 
-| Node class             | Parts                                                                                   | Nodes beneath it                                                                                                                | Meaning                                                                                            |
-| ---------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `LocalLet`, `LocalVar` | The binding of a local variable, and its type                                           | The initial value of the variable, when it has one                                                                              | The declaration of a local variable                                                                |
-| `Write`                | None                                                                                    | An expression that is a place, and then the expression of the new value                                                         | The replacement of the value that a place holds                                                    |
-| `ExprStmt`             | None                                                                                    | An expression                                                                                                                   | The evaluation of an expression for its effect                                                     |
-| `BlockStmt`            | None                                                                                    | Statements                                                                                                                      | The statements of a block, in their order                                                          |
-| `If`                   | None                                                                                    | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                                                        |
-| `While`                | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition before each run of its statement                                   |
-| `DoWhile`              | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition after each run of its statement                                    |
-| `For`                  | None                                                                                    | The condition, the statement to repeat, and then the step, which is a statement, when the source text has one                   | A loop that tests its condition before each run of its statement, and runs its step after each run |
-| `Switch`               | None                                                                                    | The subject, which is an expression, and then a `SwitchCase` for each case                                                      | A choice among statements by the value of the subject                                              |
-| `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                         |
-| `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                          |
-| `Discard`              | None                                                                                    | None                                                                                                                            | The end of the run of a fragment shader, whose fragment the graphics system discards               |
-| `Defer`                | None                                                                                    | The deferred statement                                                                                                          | The deferral of a statement until control leaves the scope of the `Defer`                          |
-| `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                    |
+| Node class             | Parts                                                                                   | Nodes beneath it                                                                                                                | Meaning                                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `LocalLet`, `LocalVar` | The binding of a local variable, and its type                                           | The initial value of the variable, when it has one                                                                              | The declaration of a local variable                                                                             |
+| `Write`                | None                                                                                    | An expression that is a place, and then the expression of the new value                                                         | The replacement of the value that a place holds                                                                 |
+| `ExprStmt`             | None                                                                                    | An expression                                                                                                                   | The evaluation of an expression for its effect                                                                  |
+| `BlockStmt`            | None                                                                                    | Statements                                                                                                                      | The statements of a block, in their order                                                                       |
+| `If`                   | None                                                                                    | The condition, the statement to run when it holds, and then the statement to run when it does not, when the source text has one | A choice between statements                                                                                     |
+| `While`                | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition before each run of its statement                                                |
+| `DoWhile`              | None                                                                                    | The condition, and then the statement to repeat                                                                                 | A loop that tests its condition after each run of its statement                                                 |
+| `For`                  | None                                                                                    | The condition, the statement to repeat, and then the step, which is a statement, when the source text has one                   | A loop that tests its condition before each run of its statement, and runs its step after each run              |
+| `Switch`               | None                                                                                    | The subject, which is an expression, and then a `SwitchCase` for each case                                                      | A choice among statements by the value of the subject                                                           |
+| `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                                      |
+| `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                                       |
+| `Throw`                | None                                                                                    | The expression of the error                                                                                                     | The end of the run of the code around it with an [error](#errors)                                               |
+| `DoCatch`              | None                                                                                    | A statement, and then a `CatchClause` for each clause                                                                           | The run of a statement, and of a clause when that statement ends with an [error](#errors) that the clause takes |
+| `Discard`              | None                                                                                    | None                                                                                                                            | The end of the run of a fragment shader, whose fragment the graphics system discards                            |
+| `Defer`                | None                                                                                    | The deferred statement                                                                                                          | The deferral of a statement until control leaves the scope of the `Defer`                                       |
+| `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                                 |
 
 `Loop` contains `While`, `DoWhile` and `For`.
 A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
@@ -238,18 +242,52 @@ An `ErrorExpr` stands in the place of a value for a `case` label that the checke
 
 A `Defer` holds its _deferred statement_, which the program does not run where the `Defer` stands.
 The _scope_ of a `Defer` is the `BlockStmt` that holds it.
-A `Defer` that no `BlockStmt` holds is the whole of a branch of an `If`, of the statement that a loop repeats or of the deferred statement of another `Defer`, and it is a scope by itself.
+A `Defer` that no `BlockStmt` holds is the whole of another part of a statement, and it is a scope by itself.
+That part is one of the following:
+
+- A branch of an `If`
+- The statement that a loop repeats
+- The first statement of a `DoCatch`
+- The statement of a `CatchClause`
+- The deferred statement of another `Defer`
+
 When control leaves a scope, the program runs the deferred statement of each `Defer` of that scope that control has passed, in the reverse of the order in which control passed them.
-That holds however control leaves the scope: at the end of the scope, with a `Break` or a `Continue` whose statement is around the scope, or with a `Return`.
+That holds however control leaves the scope: at the end of the scope, with a `Break` or a `Continue` whose statement is around the scope, with a `Return`, or with an error.
 A `Discard` ends the run of the program, and no deferred statement runs before it.
 Control cannot jump or return out of a deferred statement: a `Break` or a `Continue` beneath a `Defer` leaves or continues a statement beneath that `Defer`, and no `Return` stands beneath a `Defer`.
+No [error](#errors) leaves a deferred statement either: a `DoCatch` beneath the `Defer` takes each error that arises beneath it.
 
 A local variable is a declaration, with a binding and a content of the class `LocalBinding`.
 Its binding stands alone in a scope of its own, whose parent is the scope of the statements before it, so that a [lookup](../checker/checker.md#lookup) from a later statement of the block finds the variable, and a lookup from an earlier statement does not.
 The declarations of the module hold neither that scope nor that binding: the body node of the declaration is what refers to the binding, and the type of the variable is a part of that node and no fact of an analysis.
 A `ValueExpr` whose value is the direct reference to the binding denotes the variable.
+The variable of a `CatchClause` is a local variable too, and a lookup from the statement of the clause finds it.
 
 `appendBodyNode` writes a body node in a form for a person to read, as in `(Return (Call + (Read a) 1))`, and `verifyBodyNode` checks that a node, and each node beneath it, has the parts that the tables above give its class.
+
+### Errors
+
+An _error_ is a value with which a piece of code ends in place of running to its end.
+Two nodes give rise to an error:
+
+- A `Throw` gives rise to the value of its expression.
+- A `Try` gives rise to the error that its call ends with, when the call ends with one.
+  The type of that error is the error type of the function type of the callee.
+
+An error ends the run of each statement around the node that gave rise to it, from the innermost, until a `DoCatch` takes the error or the error leaves the function.
+A `DoCatch` holds a statement, and then one `CatchClause` or more.
+A `CatchClause` holds one statement, and it is of one of two forms:
+
+- A clause with a type takes the errors of that type.
+  It has the binding of a local variable of that type, which holds the error while the statement of the clause runs.
+- A clause without a type takes the errors of every type, and it has no binding.
+
+A `DoCatch` takes an error that arises beneath its first statement when one of its clauses takes the errors of that type.
+The program then runs the statement of the first such clause, and goes on after the `DoCatch`.
+The clauses take the errors of the first statement alone: an error that arises beneath the statement of a clause goes on to the statements around the `DoCatch`.
+
+An error that no `DoCatch` takes leaves the function, which then ends with that error, and the function type of the declaration says with its error type which errors can do so.
+A body node does not say which declaration it is the body of, so `verifyBodyNode` does not check that an error that leaves the body has that error type; the checker does.
 
 ## Analyses
 

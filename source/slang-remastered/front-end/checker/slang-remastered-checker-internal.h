@@ -214,6 +214,38 @@ struct InnermostDefer
     /// statement can take one of those targets.
     ///
     Index countOfJumpTargetsAround = 0;
+
+    /// The number of `do`-`catch` statements at the start of
+    /// `BodyContext::doCatchesAround` that stand around the `defer` statement, or zero
+    /// when `exists` does not hold. An error cannot leave a deferred statement, so no
+    /// `catch` clause of one of those statements takes an error of the deferred
+    /// statement.
+    ///
+    Index countOfDoCatchesAround = 0;
+};
+
+/// The errors that the `catch` clauses of one `do`-`catch` statement take.
+///
+struct ErrorsThatDoCatchTakes
+{
+    /// The types of the errors that the clauses with a parameter take.
+    ///
+    List<const Value*> types;
+
+    /// Does a clause take the errors of every type? A clause without parameters does,
+    /// and so does a clause whose parameters have an error, which a diagnostic has
+    /// reported.
+    ///
+    bool takesEveryType = false;
+};
+
+/// What gives rise to an error in the code of a body: a `throw`, or a `try` whose call
+/// throws.
+///
+enum class SourceOfError : uint8_t
+{
+    Throw,
+    Try,
 };
 
 /// A body context: what the checker knows about the code that it is checking, which is
@@ -229,6 +261,11 @@ struct BodyContext
     /// for an initial value.
     ///
     const Value* resultType = nullptr;
+
+    /// The type of the errors that the callable throws, or null when the callable
+    /// throws no errors, and for an initial value.
+    ///
+    const Value* errorType = nullptr;
 
     /// The type of the instance that `this` denotes in the code, or null when the code
     /// has no instance.
@@ -250,6 +287,12 @@ struct BodyContext
     /// checking.
     ///
     InnermostDefer innermostDefer;
+
+    /// The `do`-`catch` statements whose `do` statement holds the statement that the
+    /// checker is checking, from the outermost: for each, the errors that its `catch`
+    /// clauses take.
+    ///
+    List<ErrorsThatDoCatchTakes> doCatchesAround;
 
     /// The local variables that the checker has met in the code so far.
     ///
@@ -301,7 +344,8 @@ struct PreparedTerm
         /// name `name`, can take with the arguments `arguments`. `instance` computes
         /// the instance of the call, when the call has one. The type that is expected
         /// of the call can choose among the functions, and without one the call takes
-        /// `candidateOfDefaultTypes`.
+        /// `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose operand the
+        /// call is, when it is one.
         ///
         PendingCall,
     };
@@ -365,6 +409,11 @@ struct PreparedTerm
     /// has them.
     ///
     const Value* candidateOfDefaultTypes = nullptr;
+
+    /// For a term of the kind `PendingCall`, the `try` term whose operand the call is,
+    /// or null when the call is the operand of no `try` term.
+    ///
+    const CSTTryTerm* tryTerm = nullptr;
 };
 
 /// How a number of generic arguments compares with the generic parameters of a generic
@@ -908,7 +957,26 @@ private:
     PreparedTerm prepareMemberWithoutGenericArguments(
         const CheckContext& context,
         const CSTMemberTerm* term);
-    PreparedTerm prepareCallTerm(const CheckContext& context, const CSTCallTerm* term);
+    PreparedTerm prepareCallTerm(
+        const CheckContext& context,
+        const CSTCallTerm* term,
+        const CSTTryTerm* tryTerm);
+    PreparedTerm prepareTryTerm(const CheckContext& context, const CSTTryTerm* term);
+
+    /// Check that an error of the type `errorType` has somewhere to go from the code
+    /// that `context` checks, which must be code of a body or of an initial value:
+    /// that a `catch` clause of a `do`-`catch` statement around the code takes the
+    /// error, or that the callable of the code throws errors of that type.
+    ///
+    /// `source` says what gives rise to the error, and `range` is the range to report.
+    /// Returns whether the error has somewhere to go, and reports why it has not. An
+    /// error type with an error, which a diagnostic has reported, gets no report.
+    ///
+    bool checkDestinationOfError(
+        const CheckContext& context,
+        const Value* errorType,
+        SourceOfError source,
+        SourceRange range);
     PreparedTerm prepareConditionalTerm(
         const CheckContext& context,
         const CSTConditionalTerm* term);
@@ -938,7 +1006,8 @@ private:
         UnownedStringSlice name,
         const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments,
-        BodyNode* instance);
+        BodyNode* instance,
+        const CSTTryTerm* tryTerm);
     const Value* findCalleeForArguments(
         const CheckContext& context,
         const Value* candidate,
@@ -964,7 +1033,8 @@ private:
         const CSTTerm* term,
         const Value* callee,
         const List<PreparedTerm>& arguments,
-        BodyNode* instance);
+        BodyNode* instance,
+        const CSTTryTerm* tryTerm);
     PreparedTerm settlePendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
@@ -1051,13 +1121,24 @@ private:
         const Value* typeOfSubject,
         LabelsOfSwitch& labelsSoFar);
     BodyNode* checkDefer(const CheckContext& context, const CSTDeferStatement* statement);
+    BodyNode* checkThrow(
+        const CheckContext& context,
+        const CSTThrowTerm* term,
+        const CSTNode* syntaxNode);
+    BodyNode* checkDoCatch(const CheckContext& context, const CSTDoCatchStatement* statement);
+    const Value* checkTypeOfCatchClause(const CheckContext& context, const CSTCatchClause* clause);
+    BodyNode* checkCatchClause(
+        const CheckContext& context,
+        const CSTCatchClause* clause,
+        const Value* typeOfErrors);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkLabeledStatement(CheckContext& context, const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkCondition(const CheckContext& context, const CSTConditionClause* clause);
     const DeclBinding* createLocalVariable(
         CheckContext& context,
-        const CSTNameBindingPattern* pattern,
+        const CSTNode* syntaxNode,
+        TokenIndex nameToken,
         const Value* type,
         AccessSet accesses);
 

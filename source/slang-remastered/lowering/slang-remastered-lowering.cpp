@@ -143,6 +143,22 @@ struct BlocksOfJumps
     IRBlock* continueBlock = nullptr;
 };
 
+/// The block in which the statement of one `CatchClause` begins, with the errors that
+/// the clause takes.
+///
+struct BlockOfCatchClause
+{
+    /// The type of the errors that the clause takes, or null when the clause takes the
+    /// errors of every type.
+    ///
+    const Value* typeOfErrors = nullptr;
+
+    /// The block in which the statement of the clause begins. It takes the error as
+    /// its parameter when `typeOfErrors` is not null, and has no parameter otherwise.
+    ///
+    IRBlock* block = nullptr;
+};
+
 /// A code context: what lowering knows about the code that it is building, which is the
 /// body of one function or the initial value of one variable.
 ///
@@ -196,6 +212,14 @@ struct CodeContext
     /// lowering is at: those that stand before it in a scope around it.
     ///
     Index countOfPendingDefers = 0;
+
+    /// The clauses that take the errors of the statement that lowering is at: those of
+    /// each `DoCatch` whose first statement holds that statement. The clauses of an
+    /// outer `DoCatch` come before those of an inner one, and the clauses of one
+    /// `DoCatch` stand in the reverse of their order, so that the last clause of the
+    /// list that takes an error is the clause that the error goes to.
+    ///
+    List<BlockOfCatchClause> catchClausesAround;
 };
 
 /// A function of the core module that stands for one operation of the IR.
@@ -861,7 +885,6 @@ private:
             if (member->content->contentClass != DeclContentClass::Field)
                 continue;
             const Value* typeOfField = getFact(Analysis::Signature, member).value;
-            reportUnsupportedPartsOfType(typeOfField, getRangeToReport(member));
             IRType* fieldType = lowerType(generics.environment, typeOfField);
             m_builder.createStructField(
                 structType,
@@ -902,22 +925,7 @@ private:
         // it returns the instance when the function is a constructor.
         //
         const Value* funcType = getFact(Analysis::Signature, binding).value;
-        List<IRType*> paramTypes;
-        const SourceRange range = getRangeToReport(binding);
-        for (const Value* param : getParamsOfFuncType(funcType))
-        {
-            reportUnsupportedPartsOfType(getTypeOfFuncTypeParam(param), range);
-            paramTypes.add(lowerTypeOfParam(
-                generics.environment,
-                getTypeOfFuncTypeParam(param),
-                getPassingModeOfFuncTypeParam(param)));
-        }
-        reportUnsupportedPartsOfType(getResultTypeOfFuncType(funcType), range);
-        IRType* resultType = lowerType(generics.environment, getResultTypeOfFuncType(funcType));
-        m_builder.setDataType(func, m_builder.getFuncType(paramTypes, resultType));
-
-        if (getErrorTypeOfFuncType(funcType))
-            reportNotSupported("a function that throws", range);
+        m_builder.setDataType(func, lowerType(generics.environment, funcType));
         endGenerics(generics, func, funcType);
 
         if (getFact(Analysis::Body, binding).node)
@@ -939,7 +947,6 @@ private:
             return *found;
 
         const Value* typeOfVariable = getFact(Analysis::Signature, binding).value;
-        reportUnsupportedPartsOfType(typeOfVariable, getRangeToReport(binding));
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
         Slang::IRGlobalVar* globalVar =
             m_builder.createGlobalVar(lowerType(m_emptyGenericEnvironment, typeOfVariable));
@@ -971,7 +978,6 @@ private:
             return *found;
 
         const Value* typeOfConstant = getFact(Analysis::Signature, binding).value;
-        reportUnsupportedPartsOfType(typeOfConstant, getRangeToReport(binding));
         IRType* type = lowerType(m_emptyGenericEnvironment, typeOfConstant);
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
 
@@ -1116,10 +1122,6 @@ private:
                 return m_builder.getTupleType(elementTypes);
             }
 
-        // The type of a function in the IR has no part for the type of the errors
-        // that the function throws. `reportUnsupportedPartsOfType` reports a function
-        // type that has one, for the declaration that states the type.
-        //
         case ValueClass::FuncType:
             {
                 List<IRType*> paramTypes;
@@ -1130,9 +1132,22 @@ private:
                         getTypeOfFuncTypeParam(param),
                         getPassingModeOfFuncTypeParam(param)));
                 }
+                IRType* resultType = lowerType(genericEnvironment, getResultTypeOfFuncType(type));
+
+                // The type of a function that throws states the type of the errors as
+                // an attribute of the function type.
+                //
+                const Value* errorType = getErrorTypeOfFuncType(type);
+                if (!errorType)
+                    return m_builder.getFuncType(paramTypes, resultType);
+                IRInst* operandsOfAttribute[] = {lowerType(genericEnvironment, errorType)};
+                Slang::IRAttr* throwTypeAttribute =
+                    m_builder.getAttr(Slang::kIROp_FuncThrowTypeAttr, 1, operandsOfAttribute);
                 return m_builder.getFuncType(
-                    paramTypes,
-                    lowerType(genericEnvironment, getResultTypeOfFuncType(type)));
+                    Slang::UInt(paramTypes.getCount()),
+                    paramTypes.getBuffer(),
+                    resultType,
+                    throwTypeAttribute);
             }
 
         case ValueClass::DirectDeclRef:
@@ -1226,9 +1241,6 @@ private:
         //
         case BodyNodeClass::LocalVar:
             {
-                reportUnsupportedPartsOfType(
-                    node->type,
-                    getRangeOfNode(*code.tree, node->syntaxNode));
                 IRInst* var = builder.emitVar(lowerType(code.genericEnvironment, node->type));
                 addNameHint(var, node->binding);
                 if (children.getCount() != 0)
@@ -1246,9 +1258,6 @@ private:
         //
         case BodyNodeClass::LocalLet:
             {
-                reportUnsupportedPartsOfType(
-                    node->type,
-                    getRangeOfNode(*code.tree, node->syntaxNode));
                 LoweredPlace place;
                 if (children.getCount() != 0)
                     place.inst = lowerExpr(code, children[0]);
@@ -1347,10 +1356,133 @@ private:
             lowerDefer(code, node);
             return;
 
+        case BodyNodeClass::Throw:
+            {
+                IRInst* error = lowerExpr(code, children[0]);
+                sendErrorOn(code, children[0]->type, error);
+                return;
+            }
+
+        case BodyNodeClass::DoCatch:
+            lowerDoCatch(code, node);
+            return;
+
         default:
             break;
         }
         SLANG_UNREACHABLE("a statement that a module without errors does not hold");
+    }
+
+    /// End the current block of `code` by sending the error `error`, of the type
+    /// `errorType`, on to where it goes.
+    ///
+    void sendErrorOn(CodeContext& code, const Value* errorType, IRInst* error)
+    {
+        // The innermost clause that takes the error is the last such clause of the
+        // list. The block of a clause for the errors of one type takes the error as
+        // its parameter, and the block of a clause for the errors of every type takes
+        // nothing.
+        //
+        IRBuilder& builder = code.builder;
+        for (Index i = code.catchClausesAround.getCount() - 1; i >= 0; i--)
+        {
+            const BlockOfCatchClause& clause = code.catchClausesAround[i];
+            if (!clause.typeOfErrors)
+            {
+                builder.emitBranch(clause.block);
+                return;
+            }
+            if (clause.typeOfErrors == errorType)
+            {
+                builder.emitBranch(clause.block, 1, &error);
+                return;
+            }
+        }
+
+        // An error that no clause takes leaves the function, which throws it.
+        //
+        builder.emitThrow(error);
+    }
+
+    /// Lower the `DoCatch` statement `node`.
+    ///
+    void lowerDoCatch(CodeContext& code, const BodyNode* node)
+    {
+        // An error leaves the first statement of the `DoCatch` by a jump to the block
+        // of the clause that takes it. The back ends need each such jump to be one
+        // that leaves a loop, so we give the statement the form of loops that run
+        // once, as the lowering of the legacy front end does for its `catch`
+        // statement. For two clauses, the form is the following, where each jump to a
+        // clause is a `break` of the loop that the label of the clause names:
+        //
+        //     whole: for (;;)
+        //     {
+        //         second: for (;;)
+        //         {
+        //             first: for (;;)
+        //             {
+        //                 <the first statement>
+        //                 break whole;
+        //             }
+        //             <the statement of the first clause>
+        //             break whole;
+        //         }
+        //         <the statement of the second clause>
+        //         break whole;
+        //     }
+        //
+        IRBuilder& builder = code.builder;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        const Index clauseCount = children.getCount() - 1;
+
+        IRBlock* afterBlock = builder.createBlock();
+        IRBlock* headOfWhole = builder.createBlock();
+        builder.emitLoop(headOfWhole, afterBlock, headOfWhole);
+        startBlock(code, headOfWhole);
+
+        // The loop of the last clause is the outermost of the loops of the clauses.
+        // We add the clauses to the code context in that order, the last clause
+        // first, which is the order that `sendErrorOn` needs.
+        //
+        List<IRBlock*> blocksOfClauses;
+        for (Index i = 0; i < clauseCount; i++)
+            blocksOfClauses.add(builder.createBlock());
+        const Index countOfClausesOutside = code.catchClausesAround.getCount();
+        for (Index i = clauseCount - 1; i >= 0; i--)
+        {
+            IRBlock* headOfLoop = builder.createBlock();
+            builder.emitLoop(headOfLoop, blocksOfClauses[i], headOfLoop);
+            startBlock(code, headOfLoop);
+
+            BlockOfCatchClause clause;
+            clause.typeOfErrors = children[i + 1]->type;
+            clause.block = blocksOfClauses[i];
+            code.catchClausesAround.add(clause);
+        }
+
+        // The clauses take the errors of the first statement alone, so they leave the
+        // code context before we lower the statement of a clause.
+        //
+        lowerStatementAsScope(code, children[0], afterBlock);
+        code.catchClausesAround.setCount(countOfClausesOutside);
+
+        for (Index i = 0; i < clauseCount; i++)
+        {
+            // The variable of a clause is the parameter of the block of the clause,
+            // which holds the error that a jump to the block passes.
+            //
+            const BodyNode* clause = children[i + 1];
+            startBlock(code, blocksOfClauses[i]);
+            if (clause->binding)
+            {
+                LoweredPlace place;
+                place.inst = builder.emitParam(lowerType(code.genericEnvironment, clause->type));
+                addNameHint(place.inst, clause->binding);
+                code.variables.add(clause->binding, place);
+            }
+            lowerStatementAsScope(code, clause->children[0], afterBlock);
+        }
+        startBlock(code, afterBlock);
     }
 
     /// Lower the `BlockStmt` statement `node`.
@@ -1752,6 +1884,12 @@ private:
         case BodyNodeClass::Call:
             return lowerCall(code, node);
 
+        // A `Try` holds a call of a function that throws, and `lowerCall` gives every
+        // such call the form that sends its errors on.
+        //
+        case BodyNodeClass::Try:
+            return lowerCall(code, children[0]);
+
         case BodyNodeClass::Conditional:
             return lowerConditional(code, node);
 
@@ -1992,13 +2130,6 @@ private:
         const ConstArrayView<const Value*> params = getParamsOfFuncType(calleeNode->type);
         SLANG_ASSERT(node->children.getCount() == params.getCount() + 1);
 
-        // The generic arguments of the callee are types that no declaration states, so
-        // we report here what `lowerType` leaves out of them.
-        //
-        reportUnsupportedPartsOfGenericArguments(
-            calleeReference,
-            getRangeOfNode(*code.tree, node->syntaxNode));
-
         List<IRInst*> arguments;
         for (Index i = 0; i < params.getCount(); i++)
         {
@@ -2071,7 +2202,32 @@ private:
             calleeReference,
             outermostInst,
             funcType);
-        return builder.emitCallInst(resultType, func, arguments);
+        const Value* errorType = getErrorTypeOfFuncType(calleeNode->type);
+        if (!errorType)
+            return builder.emitCallInst(resultType, func, arguments);
+
+        // The IR calls a function that throws with a `tryCall` instruction, which ends
+        // a block and names two blocks. Control goes on in the first when the call
+        // returns, and that block takes the result of the call as its parameter. It
+        // goes on in the second when the call throws, and that block takes the error,
+        // which we send on from there as a `Throw` of it would.
+        //
+        IRBlock* successBlock = builder.createBlock();
+        IRBlock* failureBlock = builder.createBlock();
+        builder.emitTryCallInst(
+            builder.getVoidType(),
+            successBlock,
+            failureBlock,
+            func,
+            Slang::UInt(arguments.getCount()),
+            arguments.getBuffer());
+
+        startBlock(code, failureBlock);
+        IRInst* error = builder.emitParam(lowerType(code.genericEnvironment, errorType));
+        sendErrorOn(code, errorType, error);
+
+        startBlock(code, successBlock);
+        return builder.emitParam(resultType);
     }
 
     /// Lower the argument `node` of a call of the callable that `calleeReference`
@@ -2296,61 +2452,6 @@ private:
         if (!m_reportedDeclarations.add(binding))
             return;
         reportNotSupported("the lowering of this declaration to IR", getRangeToReport(binding));
-    }
-
-    /// Report each part of the type `type` that `lowerType` leaves out of the IR type,
-    /// at `range`, which is the range of the declaration or of the call that states the
-    /// type.
-    ///
-    void reportUnsupportedPartsOfType(const Value* type, SourceRange range)
-    {
-        switch (type->valueClass)
-        {
-        case ValueClass::TupleType:
-            for (const Value* element : getElementsOfTupleType(type))
-                reportUnsupportedPartsOfType(element, range);
-            return;
-
-        // One report covers a function type that throws, whatever its other parts
-        // are.
-        //
-        case ValueClass::FuncType:
-            if (getErrorTypeOfFuncType(type))
-            {
-                reportNotSupported("a function type that throws", range);
-                return;
-            }
-            for (const Value* param : getParamsOfFuncType(type))
-                reportUnsupportedPartsOfType(getTypeOfFuncTypeParam(param), range);
-            reportUnsupportedPartsOfType(getResultTypeOfFuncType(type), range);
-            return;
-
-        // `getInstOfTypeDeclaration` reports a declaration whose type it cannot lower,
-        // and a generic argument of the path is a type that `lowerType` lowers as well.
-        //
-        case ValueClass::DirectDeclRef:
-        case ValueClass::StaticMemberRef:
-        case ValueClass::SpecializedValue:
-            reportUnsupportedPartsOfGenericArguments(type, range);
-            return;
-
-        default:
-            return;
-        }
-    }
-
-    /// Report each part of a generic argument of the path `path` that `lowerType`
-    /// leaves out of the IR type of that argument, at `range`.
-    ///
-    void reportUnsupportedPartsOfGenericArguments(const Value* path, SourceRange range)
-    {
-        for (const Value* part = path; part; part = getBaseOfPath(part))
-        {
-            if (part->valueClass != ValueClass::SpecializedValue)
-                continue;
-            for (const Value* argument : getArgumentsOfSpecializedValue(part))
-                reportUnsupportedPartsOfType(argument, range);
-        }
     }
 
     const CompileScope& m_compileScope;

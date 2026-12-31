@@ -46,6 +46,18 @@
 // of the jump targets stand around the innermost `defer` statement, and `checkJump`
 // reports a jump that takes one of those.
 //
+// An error, which a `throw` or the call of a `try` gives rise to, leaves the
+// statements around it as a jump does, and goes to a `catch` clause of a `do`-`catch`
+// statement or to the caller. The body context therefore holds the `do`-`catch`
+// statements around the statement that the checker is at, as it holds the jump
+// targets, with the errors that the clauses of each take. `checkDoCatch` adds its
+// statement to that list only while it checks the `do` statement, because the
+// clauses take no error of their own statements. An error cannot leave a deferred
+// statement either, so the body context also holds how many of the `do`-`catch`
+// statements stand around the innermost `defer` statement, and
+// `checkDestinationOfError`, which `slang-remastered-expressions.cpp` defines,
+// looks for a clause among the others alone.
+//
 
 namespace SlangRemastered
 {
@@ -114,6 +126,25 @@ Index findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label
             return i;
     }
     return -1;
+}
+
+/// Get the one parameter that `clause`, a `catch` clause, declares, when the clause
+/// declares one parameter that states neither an external label nor a default value.
+/// Returns null for any other clause, and for a clause without parameters.
+///
+const CSTParameterDeclaration* getPlainParameterOfCatchClause(const CSTCatchClause* clause)
+{
+    if (!clause->parameters)
+        return nullptr;
+    const auto& parameters = clause->parameters->parameters;
+    if (parameters.getCount() != 1)
+        return nullptr;
+    const CSTParameterDeclaration* parameter = parameters[0];
+    if (parameter->defaultValue)
+        return nullptr;
+    if (parameter->externalLabel != kNoToken)
+        return nullptr;
+    return parameter;
 }
 
 /// Is `type` the type of the values of an enum?
@@ -227,6 +258,7 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     const Value* funcType = requireFact(&run, Analysis::Signature, binding).value;
     const Value* resultTypeOfFunction = getResultTypeOfFuncType(funcType);
     body.resultType = resultTypeOfFunction;
+    body.errorType = getErrorTypeOfFuncType(funcType);
     switch (getInstanceSourceOfCallable(binding))
     {
     case InstanceSource::None:
@@ -447,6 +479,9 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::DeferStatement:
         return checkDefer(context, static_cast<const CSTDeferStatement*>(statement));
 
+    case CSTNodeClass::DoCatchStatement:
+        return checkDoCatch(context, static_cast<const CSTDoCatchStatement*>(statement));
+
     // The parser has reported an erroneous statement.
     //
     case CSTNodeClass::ErrorStatement:
@@ -540,23 +575,25 @@ BodyNode* Checker::checkBinding(
 
     BodyNode* node =
         createNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, syntaxNode);
-    node->binding = createLocalVariable(context, pattern, type, accesses);
+    node->binding = createLocalVariable(context, pattern, pattern->name, type, accesses);
     node->type = type;
     if (initialValue)
         setChild(node, initialValue);
     return node;
 }
 
-/// Create the local variable that `pattern` declares, with the type `type` and the
-/// accesses `accesses`, and make the scope of `context` a scope that holds the
-/// variable.
+/// Create the local variable that `syntaxNode` declares with the name at `nameToken`,
+/// with the type `type` and the accesses `accesses`, and make the scope of `context` a
+/// scope that holds the variable. `syntaxNode` is the pattern of a binding, or the
+/// parameter of a `catch` clause.
 ///
 /// Returns the binding of the variable. The code that `context` checks must be the
 /// body of a callable.
 ///
 const DeclBinding* Checker::createLocalVariable(
     CheckContext& context,
-    const CSTNameBindingPattern* pattern,
+    const CSTNode* syntaxNode,
+    TokenIndex nameToken,
     const Value* type,
     AccessSet accesses)
 {
@@ -574,7 +611,7 @@ const DeclBinding* Checker::createLocalVariable(
     localContent->binding = localBinding;
     localBinding->scope = localScope;
     localBinding->tree = context.tree;
-    localBinding->syntaxNode = pattern;
+    localBinding->syntaxNode = syntaxNode;
     localBinding->content = localContent;
 
     const DeclBinding* const bindingOfScope = localBinding;
@@ -584,13 +621,13 @@ const DeclBinding* Checker::createLocalVariable(
     localScope->owner = callable;
     localScope->bindings = bindingsOfScope;
 
-    // A pattern that is `_` declares a variable without a name, which no lookup finds.
+    // The name `_` declares a variable without a name, which no lookup finds.
     //
-    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, pattern->name);
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, nameToken);
     if (name != UnownedStringSlice("_"))
     {
         localBinding->name = name;
-        localBinding->nameToken = pattern->name;
+        localBinding->nameToken = nameToken;
         localScope->bindingsByName = bindingsOfScope;
     }
 
@@ -665,6 +702,11 @@ BodyNode* Checker::checkExpressionAsStatement(
     const CSTTerm* term,
     const CSTNode* syntaxNode)
 {
+    // A `throw` gives no value, and is a statement of a class of its own.
+    //
+    if (auto throwTerm = as<CSTThrowTerm>(term))
+        return checkThrow(context, throwTerm, syntaxNode);
+
     // A statement runs an expression for what the expression does. A value that the
     // expression computes would be lost, so only an expression that gives nothing can
     // be a statement.
@@ -1121,18 +1163,143 @@ BodyNode* Checker::checkDefer(const CheckContext& context, const CSTDeferStateme
     // however control leaves that scope, and control then goes on as it was going.
     // Control therefore cannot jump or return out of a deferred statement: a jump in
     // it cannot take a jump target around the `defer` statement, and no `return` can
-    // stand in it. While we check the deferred statement, the body context holds the
-    // `defer` statement as the innermost one, with the jump targets around it.
+    // stand in it. An error cannot leave a deferred statement either: a `catch`
+    // clause in the deferred statement takes each error that arises there. While we
+    // check the deferred statement, the body context holds the `defer` statement as
+    // the innermost one, with the jump targets and the `do`-`catch` statements
+    // around it.
     //
     BodyContext& body = *context.body;
     const InnermostDefer outerDefer = body.innermostDefer;
     body.innermostDefer.exists = true;
     body.innermostDefer.countOfJumpTargetsAround = body.jumpTargetsAround.getCount();
+    body.innermostDefer.countOfDoCatchesAround = body.doCatchesAround.getCount();
     BodyNode* deferredStatement = checkStatement(context, statement->body);
     body.innermostDefer = outerDefer;
 
     BodyNode* node = createNode(BodyNodeClass::Defer, statement);
     setChild(node, deferredStatement);
+    return node;
+}
+
+/// Check the `throw` term `term` as a statement. `syntaxNode` is the node that holds
+/// `term`: an expression statement, or an action of a `for` statement.
+///
+/// Returns the statement that throws the error, which has `syntaxNode` as its syntax
+/// node, or an `ErrorStmt`, after a report, when the error has nowhere to go.
+///
+BodyNode* Checker::checkThrow(
+    const CheckContext& context,
+    const CSTThrowTerm* term,
+    const CSTNode* syntaxNode)
+{
+    // The error is the value of the operand, whatever its type is: that type decides
+    // where the error goes.
+    //
+    BodyNode* error = settleTermAsValue(context, prepareTerm(context, term->operand));
+    const SourceRange range = getRangeOfToken(*context.tree, term->throwKeyword);
+    if (!checkDestinationOfError(context, error->type, SourceOfError::Throw, range))
+        return createErrorStmt(syntaxNode);
+
+    BodyNode* node = createNode(BodyNodeClass::Throw, syntaxNode);
+    setChild(node, error);
+    return node;
+}
+
+/// Check the `do`-`catch` statement `statement`.
+///
+BodyNode* Checker::checkDoCatch(const CheckContext& context, const CSTDoCatchStatement* statement)
+{
+    // The clauses say which errors of the `do` statement the `do`-`catch` statement
+    // takes, so we find the type of the errors of each clause before we check the
+    // `do` statement.
+    //
+    ErrorsThatDoCatchTakes errorsTaken;
+    List<const Value*> typesOfClauses;
+    const auto& clauses = statement->catchClauses;
+    for (Index i = 0; i < clauses.getCount(); i++)
+    {
+        const Value* typeOfErrors = checkTypeOfCatchClause(context, clauses[i]);
+        typesOfClauses.add(typeOfErrors);
+        if (!typeOfErrors || doesTypeHaveError(typeOfErrors))
+            errorsTaken.takesEveryType = true;
+        else
+            errorsTaken.types.add(typeOfErrors);
+    }
+
+    // The clauses take the errors of the `do` statement alone: an error that arises
+    // in the statement of a clause goes on to the statements around the `do`-`catch`
+    // statement.
+    //
+    BodyContext& body = *context.body;
+    body.doCatchesAround.add(errorsTaken);
+    BodyNode* doStatement = checkStatement(context, statement->body);
+    body.doCatchesAround.removeLast();
+
+    List<const BodyNode*> children;
+    children.add(doStatement);
+    for (Index i = 0; i < clauses.getCount(); i++)
+        children.add(checkCatchClause(context, clauses[i], typesOfClauses[i]));
+
+    BodyNode* node = createNode(BodyNodeClass::DoCatch, statement);
+    setChildren(node, children);
+    return node;
+}
+
+/// Get the type of the errors that the `catch` clause `clause` takes.
+///
+/// Returns null for a clause without parameters, which takes the errors of every
+/// type. Returns the error value, after a report, for a clause whose parameters are
+/// not one plain parameter, and for a parameter whose type has an error.
+///
+const Value* Checker::checkTypeOfCatchClause(
+    const CheckContext& context,
+    const CSTCatchClause* clause)
+{
+    if (!clause->parameters)
+        return nullptr;
+
+    // A clause that takes the errors of one type declares one parameter, which holds
+    // the error. The language may come to give a meaning to more parameters, to a
+    // label and to a default value, and we handle none of them.
+    //
+    const CSTParameterDeclaration* parameter = getPlainParameterOfCatchClause(clause);
+    if (!parameter)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a 'catch' clause whose parameters are not one parameter with a name and a type alone",
+            getRangeOfNode(*context.tree, clause->parameters));
+        return m_values.getErrorValue();
+    }
+    return checkTypeTerm(context, parameter->typeAscription->type);
+}
+
+/// Check the `catch` clause `clause`, which takes errors of the type `typeOfErrors`,
+/// as `checkTypeOfCatchClause` gives it for the clause.
+///
+BodyNode* Checker::checkCatchClause(
+    const CheckContext& context,
+    const CSTCatchClause* clause,
+    const Value* typeOfErrors)
+{
+    // A clause with a parameter declares a variable that holds the error, which the
+    // statement of the clause can read. A parameter whose type has an error declares
+    // the variable all the same, so that a use of it gets no report of its own.
+    //
+    BodyNode* node = createNode(BodyNodeClass::CatchClause, clause);
+    CheckContext clauseContext = context;
+    if (const CSTParameterDeclaration* parameter = getPlainParameterOfCatchClause(clause))
+    {
+        node->binding = createLocalVariable(
+            clauseContext,
+            parameter,
+            parameter->name,
+            typeOfErrors,
+            Access::Read);
+        node->type = typeOfErrors;
+    }
+    setChild(node, checkStatement(clauseContext, clause->body));
     return node;
 }
 

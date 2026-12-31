@@ -48,37 +48,6 @@ block %10(
 
 	return_val(%Holder1)
 }
-[nameHint("Failure")]
-struct %Failure	: Type;
-
-generic %11	: Generic
-{
-block %12(
-		[nameHint("T")]
-		param %T1	: type_t):
-	return_val(Func(Int))
-}
-[nameHint("countOf")]
-generic %countOf	: %11
-{
-block %13(
-		[nameHint("T")]
-		param %T2	: type_t):
-	[nameHint("countOf")]
-		func %countOf1	: Func(Int)
-	{
-block %14:
-		return_val(1 : Int)
-}
-	return_val(%countOf1)
-}
-[nameHint("countOfThrowing")]
-func %countOfThrowing	: Func(Int)
-{
-block %15:
-	let  %16	: Int	= call specialize(%countOf, Func(Int))()
-	return_val(%16)
-}
 [nameHint("Tally.count")]
 let  %Tallyx5Fcount	: _	= key
 [nameHint("Tally")]
@@ -90,33 +59,33 @@ struct %Tally	: Type
 [nameHint("Tally.init")]
 func %Tallyx5Finit	: Func(%Tally, Bool)
 {
-block %17(
+block %11(
 		[nameHint("early")]
 		param %early	: Bool):
 	[nameHint("this")]
 	let  %this	: Ptr(%Tally)	= var
-	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%18, 0 : Int)
-	defer(%19, %20, %21)
+	let  %12	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%12, 0 : Int)
+	defer(%13, %14, %15)
 
-block %19:
-	let  %22	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%22, 1 : Int)
-	unconditionalBranch(%20)
+block %13:
+	let  %16	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%16, 1 : Int)
+	unconditionalBranch(%14)
 
-block %20:
-	ifElse(%early, %23, %24, %24)
+block %14:
+	ifElse(%early, %17, %18, %18)
 
-block %23:
-	let  %25	: %Tally	= load(%this)
-	return_val(%25)
+block %17:
+	let  %19	: %Tally	= load(%this)
+	return_val(%19)
 
-block %24:
-	let  %26	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%26, 2 : Int)
-	unconditionalBranch(%21)
+block %18:
+	let  %20	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%20, 2 : Int)
+	unconditionalBranch(%15)
 
-block %21:
-	let  %27	: %Tally	= load(%this)
-	return_val(%27)
+block %15:
+	let  %21	: %Tally	= load(%this)
+	return_val(%21)
 }

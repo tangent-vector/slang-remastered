@@ -50,6 +50,15 @@
 // the callee that the call has chosen, before the arguments, and passes the default
 // value of each parameter whose argument the call leaves out, after them.
 //
+// A call of a function that throws can end with an error in place of a result, and
+// a `try` term before the call says that the error goes on from where the call
+// stands. The `try` term takes no part in the choice of the callee, so each function
+// that works toward the callee carries the term along, and `buildCall` looks at it
+// once the callee is known: it requires the term exactly for a callee that throws,
+// and `checkDestinationOfError` then requires that the error has somewhere to go,
+// which is a `catch` clause around the call, or the caller of a callable that throws
+// errors of the same type.
+//
 // An operator other than `&&` and `||` is a function whose name is the operator, so an
 // application of such an operator is a call of the functions that a lookup of the
 // operator finds. `&&` and `||` do not always evaluate their second operand, so an
@@ -548,7 +557,21 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
         return prepareMemberTerm(context, static_cast<const CSTMemberTerm*>(term));
 
     case CSTNodeClass::CallTerm:
-        return prepareCallTerm(context, static_cast<const CSTCallTerm*>(term));
+        return prepareCallTerm(context, static_cast<const CSTCallTerm*>(term), nullptr);
+
+    case CSTNodeClass::TryTerm:
+        return prepareTryTerm(context, static_cast<const CSTTryTerm*>(term));
+
+    // A `throw` gives no value, so it can stand only where no value is needed. We
+    // handle it where it is a statement of its own, which `checkThrow` checks, and
+    // nowhere else yet.
+    //
+    case CSTNodeClass::ThrowTerm:
+        diagnoseNotSupportedYet(
+            context,
+            "a 'throw' that is not a statement of its own",
+            getRangeOfNode(*context.tree, term));
+        return makeErrorTerm(term);
 
     case CSTNodeClass::ConditionalTerm:
         return prepareConditionalTerm(context, static_cast<const CSTConditionalTerm*>(term));
@@ -1366,9 +1389,37 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
 // ## Calls
 //
 
-/// Prepare the call `term`.
+/// Prepare the `try` term `term`.
 ///
-PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCallTerm* term)
+PreparedTerm Checker::prepareTryTerm(const CheckContext& context, const CSTTryTerm* term)
+{
+    // A `try` says that the errors of a call go on from where the call stands, so its
+    // operand is a call, with or without parentheses around it.
+    //
+    const CSTTerm* operand = term->operand;
+    while (auto parenthesized = as<CSTParenthesizedTerm>(operand))
+        operand = parenthesized->term;
+    if (auto call = as<CSTCallTerm>(operand))
+        return prepareCallTerm(context, call, term);
+
+    // The parser has reported an operand that is an erroneous term. We report any
+    // other operand, and go on with it as if the `try` did not stand before it.
+    //
+    if (is<CSTErrorTerm>(operand))
+        return makeErrorTerm(term);
+    diagnose(
+        context,
+        Diagnostics::TryClauseMustApplyToInvokeExpr{.expr = getRangeOfNode(*context.tree, term)});
+    return prepareTerm(context, operand);
+}
+
+/// Prepare the call `term`. `tryTerm` is the `try` term whose operand the call is, or
+/// null when the call is the operand of no `try` term.
+///
+PreparedTerm Checker::prepareCallTerm(
+    const CheckContext& context,
+    const CSTCallTerm* term,
+    const CSTTryTerm* tryTerm)
 {
     // The arguments are prepared whatever the callee turns out to be, so that a mistake
     // that preparing an argument finds is reported even when the callee has an error.
@@ -1396,7 +1447,8 @@ PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCall
             callee.name,
             callee.candidates,
             arguments,
-            callee.instance);
+            callee.instance,
+            tryTerm);
 
     // A call of a struct creates a value of the struct, with one of its constructors.
     //
@@ -1426,7 +1478,8 @@ PreparedTerm Checker::prepareCallTerm(const CheckContext& context, const CSTCall
                 typeContent->binding->name,
                 constructors,
                 arguments,
-                nullptr);
+                nullptr,
+                tryTerm);
         }
 
     default:
@@ -1496,9 +1549,10 @@ PreparedTerm Checker::prepareOperatorTerm(
         return makeErrorTerm(term);
     }
     // An operator works on its operands alone, so the call gives its function no
-    // instance.
+    // instance. An application of an operator is the operand of no `try` term: the
+    // operand of such a term is a call term.
     //
-    return resolveCall(context, term, name, candidates, arguments, nullptr);
+    return resolveCall(context, term, name, candidates, arguments, nullptr, nullptr);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -1728,7 +1782,7 @@ bool Checker::canPass(
 /// Resolve the call `term`: choose its callee among `candidates`, the functions with
 /// the name `name`, for the arguments `arguments`. `instance` computes the instance on
 /// which a candidate is called when it takes one, and is null when the call gives no
-/// instance.
+/// instance. `tryTerm` is the `try` term whose operand the call is, or null.
 ///
 /// Returns the built call when one candidate is applicable, and a pending call when
 /// several are. Returns an error term, after a report, when no candidate is
@@ -1742,7 +1796,8 @@ PreparedTerm Checker::resolveCall(
     UnownedStringSlice name,
     const List<const Value*>& candidates,
     const List<PreparedTerm>& arguments,
-    BodyNode* instance)
+    BodyNode* instance,
+    const CSTTryTerm* tryTerm)
 {
     // We collect the applicable candidates, and note the candidates that we cannot
     // judge: those whose generic arguments an error keeps us from inferring, and those
@@ -1793,7 +1848,10 @@ PreparedTerm Checker::resolveCall(
         return makeErrorTerm(term);
     }
     if (applicableCandidates.getCount() == 1)
-        return buildCall(context, term, applicableCandidates[0].callee, arguments, instance);
+    {
+        const Value* callee = applicableCandidates[0].callee;
+        return buildCall(context, term, callee, arguments, instance, tryTerm);
+    }
 
     // Several candidates are applicable. An argument with an error can be passed to
     // every parameter, so it cannot help to choose among them, and its mistake has been
@@ -1812,7 +1870,7 @@ PreparedTerm Checker::resolveCall(
     List<const Value*> callees;
     appendCalleesOfBestCandidates(context, applicableCandidates, arguments.getCount(), callees);
     if (callees.getCount() == 1)
-        return buildCall(context, term, callees[0], arguments, instance);
+        return buildCall(context, term, callees[0], arguments, instance, tryTerm);
 
     PreparedTerm pending;
     pending.kind = PreparedTerm::Kind::PendingCall;
@@ -1821,6 +1879,7 @@ PreparedTerm Checker::resolveCall(
     pending.candidates = callees;
     pending.arguments = arguments;
     pending.instance = instance;
+    pending.tryTerm = tryTerm;
     pending.candidateOfDefaultTypes = findCandidateOfDefaultTypes(context, callees, arguments);
     return pending;
 }
@@ -2004,26 +2063,31 @@ void Checker::appendCalleesOfBestCandidates(
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`.
 /// `instance` computes the instance on which the callee is called when it takes one,
-/// and is null when the call gives no instance.
+/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
+/// operand the call is, or null when the call is the operand of no `try` term.
 ///
 /// The callee must be applicable: each argument can be passed to the parameter that
 /// takes it, and the call can leave out the argument of each parameter that the callee
 /// declares after those parameters. The call passes the default value of each
 /// parameter whose argument it leaves out.
 ///
-/// Returns the call, or an error term in two cases:
+/// Returns the call, or the `Try` of the call for a callee that throws, or an error
+/// term in the following cases:
 ///
 /// - The callee takes an instance, and the call gives no instance of the type that the
 ///   callee takes. `buildCall` reports the call.
 /// - The type of the instance that the callee takes has an error, which a diagnostic
 ///   has reported.
+/// - The callee throws errors, and the call is the operand of no `try` term, or the
+///   errors have nowhere to go. `buildCall` reports the call.
 ///
 PreparedTerm Checker::buildCall(
     const CheckContext& context,
     const CSTTerm* term,
     const Value* callee,
     const List<PreparedTerm>& arguments,
-    BodyNode* instance)
+    BodyNode* instance,
+    const CSTTryTerm* tryTerm)
 {
     // The callee is the reference to the function as the call reaches it, and the type
     // of the function there is its function type at the generic arguments of that
@@ -2095,7 +2159,101 @@ PreparedTerm Checker::buildCall(
     BodyNode* call = createNode(BodyNodeClass::Call, term);
     call->type = getResultTypeOfFuncType(funcType);
     setChildren(call, children);
-    return makeValueTerm(term, call);
+
+    // A call of a function that throws errors is the operand of a `try` term, which
+    // says that the errors go on from where the call stands. A `try` term before a
+    // call of any other function is a mistake, and the call is a call all the same.
+    //
+    const Value* errorType = getErrorTypeOfFuncType(funcType);
+    if (!tryTerm)
+    {
+        if (!errorType)
+            return makeValueTerm(term, call);
+        diagnose(context, Diagnostics::MustUseTryClauseToCallAThrowFunc{.invoke = range});
+        return makeErrorTerm(term);
+    }
+    const SourceRange rangeOfTry = getRangeOfNode(*context.tree, tryTerm);
+    if (!errorType)
+    {
+        diagnose(
+            context,
+            Diagnostics::TryInvokeCalleeShouldThrow{
+                .callee = String(function->name),
+                .expr = rangeOfTry});
+        return makeValueTerm(term, call);
+    }
+    if (!checkDestinationOfError(context, errorType, SourceOfError::Try, rangeOfTry))
+        return makeErrorTerm(term);
+
+    BodyNode* tryExpr = createNode(BodyNodeClass::Try, tryTerm);
+    tryExpr->type = call->type;
+    setChild(tryExpr, call);
+    return makeValueTerm(term, tryExpr);
+}
+
+bool Checker::checkDestinationOfError(
+    const CheckContext& context,
+    const Value* errorType,
+    SourceOfError source,
+    SourceRange range)
+{
+    // An error type with an error has been reported, and we cannot tell where an error
+    // of the type that the code means would go.
+    //
+    if (doesTypeHaveError(errorType))
+        return true;
+
+    // The innermost `do`-`catch` statement with a clause for the error takes it. An
+    // error cannot leave a deferred statement, so in a deferred statement only the
+    // `do`-`catch` statements of that statement can take the error.
+    //
+    SLANG_ASSERT(context.body);
+    const BodyContext& body = *context.body;
+    const Index countAroundDefer = body.innermostDefer.countOfDoCatchesAround;
+    for (Index i = body.doCatchesAround.getCount() - 1; i >= countAroundDefer; i--)
+    {
+        const ErrorsThatDoCatchTakes& errorsTaken = body.doCatchesAround[i];
+        if (errorsTaken.takesEveryType)
+            return true;
+        if (errorsTaken.types.contains(errorType))
+            return true;
+    }
+    if (body.innermostDefer.exists)
+    {
+        if (source == SourceOfError::Throw)
+            diagnose(context, Diagnostics::UncaughtThrowInsideDefer{.stmt = range});
+        else
+            diagnose(context, Diagnostics::UncaughtTryInsideDefer{.expr = range});
+        return false;
+    }
+
+    // Any other error leaves the callable, which must throw errors of its type. The
+    // initial value of a variable is code of no callable, and throws nothing.
+    //
+    if (!body.errorType)
+    {
+        if (source == SourceOfError::Throw)
+            diagnose(context, Diagnostics::UncaughtThrowInNonThrowFunc{.stmt = range});
+        else
+            diagnose(context, Diagnostics::UncaughtTryCallInNonThrowFunc{.expr = range});
+        return false;
+    }
+    if (doesTypeHaveError(body.errorType))
+        return true;
+    if (body.errorType == errorType)
+        return true;
+
+    StringBuilder textOfErrorType;
+    appendValue(textOfErrorType, errorType);
+    StringBuilder textOfErrorTypeOfCallable;
+    appendValue(textOfErrorTypeOfCallable, body.errorType);
+    diagnose(
+        context,
+        Diagnostics::ThrowTypeIncompatibleWithErrorType{
+            .throwType = textOfErrorType.produceString(),
+            .errorType = textOfErrorTypeOfCallable.produceString(),
+            .expr = range});
+    return false;
 }
 
 /// Get the expression that passes `argument` to a parameter of the type `paramType`
@@ -2151,7 +2309,8 @@ PreparedTerm Checker::settlePendingCall(
                 pending.syntax,
                 candidatesOfExpectedType[0],
                 pending.arguments,
-                pending.instance);
+                pending.instance,
+                pending.tryTerm);
         }
     }
 
@@ -2167,7 +2326,15 @@ PreparedTerm Checker::settlePendingCall(
     if (candidatesOfExpectedType.getCount() != 0)
         callee = findCandidateOfDefaultTypes(context, candidates, pending.arguments);
     if (callee)
-        return buildCall(context, pending.syntax, callee, pending.arguments, pending.instance);
+    {
+        return buildCall(
+            context,
+            pending.syntax,
+            callee,
+            pending.arguments,
+            pending.instance,
+            pending.tryTerm);
+    }
 
     StringBuilder argumentTypes;
     appendTypesOfArguments(context, argumentTypes, pending.arguments);

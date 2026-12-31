@@ -1,0 +1,168 @@
+let  %1	: Void	= FuncThrowType(Enum(Int))
+[nameHint("checked")]
+func %checked	: Func(Int, Int, %1)
+{
+block %2(
+		[nameHint("value")]
+		param %value	: Int):
+	let  %3	: Bool	= cmpLT(%value, 0 : Int)
+	ifElse(%3, %4, %5, %5)
+
+block %4:
+	let  %6	: Enum(Int)	= CastIntToEnum(0 : Int)
+	throw(%6)
+
+block %5:
+	return_val(%value)
+}
+[nameHint("twice")]
+func %twice	: Func(Int, Int, %1)
+{
+block %7(
+		[nameHint("value")]
+		param %value1	: Int):
+	tryCall(%8, %9, %checked, %value1)
+
+block %9(
+		param %10	: Enum(Int)):
+	throw(%10)
+
+block %8(
+		param %11	: Int):
+	let  %12	: Int	= add(%11, %11)
+	return_val(%12)
+}
+[nameHint("Problem.code")]
+let  %Problemx5Fcode	: _	= key
+[nameHint("Problem")]
+struct %Problem	: Type
+{
+	field(%Problemx5Fcode, Int)
+}
+
+[nameHint("Problem.init")]
+func %Problemx5Finit	: Func(%Problem, Int)
+{
+block %13(
+		[nameHint("value")]
+		param %value2	: Int):
+	[nameHint("this")]
+	let  %this	: Ptr(%Problem)	= var
+	let  %14	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Problemx5Fcode)
+	store(%14, %value2)
+	let  %15	: %Problem	= load(%this)
+	return_val(%15)
+}
+[nameHint("recover")]
+func %recover	: Func(Int, Int)
+{
+block %16(
+		[nameHint("value")]
+		param %value3	: Int):
+	[nameHint("result")]
+	let  %result	: Ptr(Int)	= var
+	store(%result, 0 : Int)
+	loop(%17, %18, %17)
+
+block %17:
+	loop(%19, %20, %19)
+
+block %19:
+	loop(%21, %22, %21)
+
+block %21:
+	tryCall(%23, %24, %checked, %value3)
+
+block %24(
+		param %25	: Enum(Int)):
+	unconditionalBranch(%22, %25)
+
+block %23(
+		param %26	: Int):
+	store(%result, %26)
+	let  %27	: Int	= load(%result)
+	let  %28	: Bool	= cmpGT(%27, 100 : Int)
+	ifElse(%28, %29, %30, %30)
+
+block %29:
+	let  %31	: Int	= load(%result)
+	let  %32	: %Problem	= call %Problemx5Finit(%31)
+	unconditionalBranch(%20)
+
+block %30:
+	unconditionalBranch(%18)
+
+block %22(
+		[nameHint("failure")]
+		param %failure	: Enum(Int)):
+	store(%result, 1 : Int)
+	unconditionalBranch(%18)
+
+block %20:
+	store(%result, 2 : Int)
+	unconditionalBranch(%18)
+
+block %18:
+	let  %33	: Int	= load(%result)
+	return_val(%33)
+}
+[nameHint("passOn")]
+func %passOn	: Func(Int, Int, %1)
+{
+block %34(
+		[nameHint("value")]
+		param %value4	: Int):
+	loop(%35, %36, %35)
+
+block %35:
+	loop(%37, %38, %37)
+
+block %37:
+	tryCall(%39, %40, %checked, %value4)
+
+block %40(
+		param %41	: Enum(Int)):
+	throw(%41)
+
+block %39(
+		param %42	: Int):
+	let  %43	: %Problem	= call %Problemx5Finit(%42)
+	unconditionalBranch(%38, %43)
+
+block %38(
+		[nameHint("problem")]
+		param %problem	: %Problem):
+	let  %44	: Int	= get_field(%problem, %Problemx5Fcode)
+	return_val(%44)
+
+block %36:
+	missingReturn
+}
+generic %45	: Generic
+{
+block %46(
+		[nameHint("T")]
+		param %T	: type_t):
+	return_val(Func(Int))
+}
+[nameHint("countOf")]
+generic %countOf	: %45
+{
+block %47(
+		[nameHint("T")]
+		param %T1	: type_t):
+	[nameHint("countOf")]
+		func %countOf1	: Func(Int)
+	{
+block %48:
+		return_val(1 : Int)
+}
+	return_val(%countOf1)
+}
+[nameHint("countOfThrowing")]
+func %countOfThrowing	: Func(Int)
+{
+block %49:
+	let  %50	: Int	= call specialize(%countOf, Func(Int, %1))()
+	return_val(%50)
+}
