@@ -1,16 +1,16 @@
 let  %1	: Type	= lookupWitness(%2, %Containerx5FElement)
+let  %2	: witness_table_t(%Container)	= thisTypeWitness
+let  %3	: _	= interface_req_entry(%Containerx5FElement, associated_type)
+let  %4	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Container)))
+let  %5	: _	= interface_req_entry(%Containerx5Fcount, Func(Int, this_type(%Container), %1))
 [nameHint("Container")]
 let  %Container	: Type	= interface(%3, %4, %5)
-let  %2	: witness_table_t(%Container)	= thisTypeWitness
 [nameHint("Container.Element")]
 let  %Containerx5FElement	: _	= key
-let  %3	: _	= interface_req_entry(%Containerx5FElement, associated_type)
 [nameHint("Container.first")]
 let  %Containerx5Ffirst	: _	= key
-let  %4	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Container)))
 [nameHint("Container.count")]
 let  %Containerx5Fcount	: _	= key
-let  %5	: _	= interface_req_entry(%Containerx5Fcount, Func(Int, this_type(%Container), %1))
 [nameHint("Counter.value")]
 let  %Counterx5Fvalue	: _	= key
 [nameHint("Counter")]

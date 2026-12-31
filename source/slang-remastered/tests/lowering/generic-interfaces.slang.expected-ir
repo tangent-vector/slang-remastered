@@ -1,0 +1,654 @@
+[nameHint("Source")]
+generic %Source	: Type
+{
+block %1(
+		[nameHint("T")]
+		param %T	: type_t):
+	let  %2	: witness_table_t(specialize(%Source, %T))	= thisTypeWitness
+	let  %3	: _	= interface_req_entry(%Sourcex5Fnext, Func(%T, this_type(specialize(%Source, %T))))
+	let  %4	: _	= interface_req_entry(%Sourcex5Fskip, Func(Int, this_type(specialize(%Source, %T)), Int))
+	[nameHint("Source")]
+	let  %Source1	: Type	= interface(%3, %4)
+	return_val(%Source1)
+}
+[nameHint("Source.next")]
+let  %Sourcex5Fnext	: _	= key
+[nameHint("Source.skip")]
+let  %Sourcex5Fskip	: _	= key
+generic %5	: Generic
+{
+block %6(
+		[nameHint("T")]
+		param %T1	: type_t):
+	return_val(Func(Int))
+}
+[nameHint("widthOf")]
+generic %widthOf	: %5
+{
+block %7(
+		[nameHint("T")]
+		param %T2	: type_t):
+	[nameHint("widthOf")]
+		func %widthOf1	: Func(Int)
+	{
+block %8:
+		return_val(1 : Int)
+}
+	return_val(%widthOf1)
+}
+[nameHint("Counter")]
+struct %Counter	: Type;
+
+witness_table %9	: witness_table_t(specialize(%Source, Int))(%Counter)
+{
+	witness_table_entry(%Sourcex5Fnext,%Counterx5Fnext)
+
+	witness_table_entry(%Sourcex5Fskip,%Counterx5Fskip)
+
+}
+
+[nameHint("Counter.next")]
+func %Counterx5Fnext	: Func(Int, %Counter)
+{
+block %10(
+		[nameHint("this")]
+		param %this	: %Counter):
+	return_val(1 : Int)
+}
+[nameHint("Counter.skip")]
+func %Counterx5Fskip	: Func(Int, %Counter, Int)
+{
+block %11(
+		[nameHint("this")]
+		param %this1	: %Counter,
+		[nameHint("count")]
+		param %count	: Int):
+	return_val(%count)
+}
+[nameHint("Repeat.element")]
+let  %Repeatx5Felement	: _	= key
+[nameHint("Repeat")]
+generic %Repeat	: Type
+{
+block %12(
+		[nameHint("E")]
+		param %E	: type_t):
+	[nameHint("Repeat")]
+	struct %Repeat1	: Type
+	{
+		field(%Repeatx5Felement, %E)
+	}
+
+	return_val(%Repeat1)
+}
+generic %13	: Generic
+{
+block %14(
+		[nameHint("E")]
+		param %E1	: type_t):
+	return_val(witness_table_t(specialize(%Source, %E1)))
+}
+generic %15	: %13
+{
+block %16(
+		[nameHint("E")]
+		param %E2	: type_t):
+	witness_table %17	: witness_table_t(specialize(%Source, %E2))(specialize(%Repeat, %E2))
+	{
+		witness_table_entry(%Sourcex5Fnext,specialize(%Repeatx5Fnext, %E2))
+
+		witness_table_entry(%Sourcex5Fskip,specialize(%Repeatx5Fskip, %E2))
+
+	}
+
+	return_val(%17)
+}
+generic %18	: Generic
+{
+block %19(
+		[nameHint("E")]
+		param %E3	: type_t):
+	return_val(Func(%E3, specialize(%Repeat, %E3)))
+}
+[nameHint("Repeat.next")]
+generic %Repeatx5Fnext	: %18
+{
+block %20(
+		[nameHint("E")]
+		param %E4	: type_t):
+	[nameHint("Repeat.next")]
+		func %Repeatx5Fnext1	: Func(%E4, specialize(%Repeat, %E4))
+	{
+block %21(
+			[nameHint("this")]
+			param %this2	: specialize(%Repeat, %E4)):
+		let  %22	: %E4	= get_field(%this2, %Repeatx5Felement)
+		return_val(%22)
+}
+	return_val(%Repeatx5Fnext1)
+}
+generic %23	: Generic
+{
+block %24(
+		[nameHint("E")]
+		param %E5	: type_t):
+	return_val(Func(Int, specialize(%Repeat, %E5), Int))
+}
+[nameHint("Repeat.skip")]
+generic %Repeatx5Fskip	: %23
+{
+block %25(
+		[nameHint("E")]
+		param %E6	: type_t):
+	[nameHint("Repeat.skip")]
+		func %Repeatx5Fskip1	: Func(Int, specialize(%Repeat, %E6), Int)
+	{
+block %26(
+			[nameHint("this")]
+			param %this3	: specialize(%Repeat, %E6),
+			[nameHint("count")]
+			param %count1	: Int):
+		return_val(%count1)
+}
+	return_val(%Repeatx5Fskip1)
+}
+generic %27	: Generic
+{
+block %28(
+		[nameHint("S")]
+		param %S	: type_t,
+		param %29	: witness_table_t(specialize(%Source, Int))):
+	return_val(Func(Int, %S))
+}
+[nameHint("draw")]
+generic %draw	: %27
+{
+block %30(
+		[nameHint("S")]
+		param %S1	: type_t,
+		param %31	: witness_table_t(specialize(%Source, Int))):
+	let  %32	: Func(Int, %S1, Int)	= lookupWitness(%31, %Sourcex5Fskip)
+	let  %33	: Func(Int, %S1)	= lookupWitness(%31, %Sourcex5Fnext)
+	[nameHint("draw")]
+		func %draw1	: Func(Int, %S1)
+	{
+block %34(
+			[nameHint("source")]
+			param %source	: %S1):
+		let  %35	: Int	= call %33(%source)
+		let  %36	: Int	= call specialize(%widthOf, Int)()
+		let  %37	: Int	= call %32(%source, %36)
+		let  %38	: Int	= add(%35, %37)
+		return_val(%38)
+}
+	return_val(%draw1)
+}
+generic %39	: Generic
+{
+block %40(
+		[nameHint("E")]
+		param %E7	: type_t,
+		[nameHint("S")]
+		param %S2	: type_t,
+		param %41	: witness_table_t(specialize(%Source, %E7))):
+	return_val(Func(%E7, %S2))
+}
+[nameHint("drawAny")]
+generic %drawAny	: %39
+{
+block %42(
+		[nameHint("E")]
+		param %E8	: type_t,
+		[nameHint("S")]
+		param %S3	: type_t,
+		param %43	: witness_table_t(specialize(%Source, %E8))):
+	let  %44	: Func(%E8, %S3)	= lookupWitness(%43, %Sourcex5Fnext)
+	[nameHint("drawAny")]
+		func %drawAny1	: Func(%E8, %S3)
+	{
+block %45(
+			[nameHint("source")]
+			param %source1	: %S3):
+		let  %46	: %E8	= call %44(%source1)
+		return_val(%46)
+}
+	return_val(%drawAny1)
+}
+[nameHint("drawFromBoth")]
+func %drawFromBoth	: Func(Int, %Counter, specialize(%Repeat, Int))
+{
+block %47(
+		[nameHint("counter")]
+		param %counter	: %Counter,
+		[nameHint("repeat")]
+		param %repeat	: specialize(%Repeat, Int)):
+	let  %48	: Int	= call specialize(%draw, %Counter, %9)(%counter)
+	let  %49	: Int	= call specialize(%draw, specialize(%Repeat, Int), specialize(%15, Int))(%repeat)
+	let  %50	: Int	= add(%48, %49)
+	let  %51	: Int	= call specialize(%drawAny, Int, %Counter, %9)(%counter)
+	let  %52	: Int	= add(%50, %51)
+	let  %53	: Int	= call specialize(%drawAny, Int, specialize(%Repeat, Int), specialize(%15, Int))(%repeat)
+	let  %54	: Int	= add(%52, %53)
+	return_val(%54)
+}
+let  %55	: witness_table_t(%Shape)	= thisTypeWitness
+let  %56	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
+[nameHint("Shape")]
+let  %Shape	: Type	= interface(%56)
+[nameHint("Shape.area")]
+let  %Shapex5Farea	: _	= key
+[nameHint("Holder")]
+generic %Holder	: Type
+{
+block %57(
+		[nameHint("E")]
+		param %E9	: type_t,
+		param %58	: witness_table_t(%Shape)):
+	let  %59	: witness_table_t(specialize(%Holder, %E9, %58))	= thisTypeWitness
+	let  %60	: Type	= lookupWitness(%59, %Holderx5FNext)
+	let  %61	: _	= interface_req_entry(%Holderx5FNext, associated_type)
+	let  %62	: _	= interface_req_entry(%63, witness_table_t(specialize(%Holder, %E9, %58)))
+	let  %64	: _	= interface_req_entry(%Holderx5Fheld, Func(%E9, this_type(specialize(%Holder, %E9, %58))))
+	let  %65	: _	= interface_req_entry(%Holderx5Fnext, Func(%60, this_type(specialize(%Holder, %E9, %58))))
+	[nameHint("Holder")]
+	let  %Holder1	: Type	= interface(%61, %62, %64, %65)
+	return_val(%Holder1)
+}
+[nameHint("Holder.Next")]
+let  %Holderx5FNext	: _	= key
+let  %63	: _	= key
+[nameHint("Holder.held")]
+let  %Holderx5Fheld	: _	= key
+[nameHint("Holder.next")]
+let  %Holderx5Fnext	: _	= key
+[nameHint("Square.side")]
+let  %Squarex5Fside	: _	= key
+[nameHint("Square")]
+struct %Square	: Type
+{
+	field(%Squarex5Fside, Int)
+}
+
+witness_table %66	: witness_table_t(%Shape)(%Square)
+{
+	witness_table_entry(%Shapex5Farea,%Squarex5Farea)
+
+}
+
+[nameHint("Square.area")]
+func %Squarex5Farea	: Func(Int, %Square)
+{
+block %67(
+		[nameHint("this")]
+		param %this4	: %Square):
+	let  %68	: Int	= get_field(%this4, %Squarex5Fside)
+	let  %69	: Int	= get_field(%this4, %Squarex5Fside)
+	let  %70	: Int	= mul(%68, %69)
+	return_val(%70)
+}
+[nameHint("Box.content")]
+let  %Boxx5Fcontent	: _	= key
+[nameHint("Box")]
+generic %Box	: Type
+{
+block %71(
+		[nameHint("E")]
+		param %E10	: type_t,
+		param %72	: witness_table_t(%Shape)):
+	[nameHint("Box")]
+	struct %Box1	: Type
+	{
+		field(%Boxx5Fcontent, %E10)
+	}
+
+	return_val(%Box1)
+}
+generic %73	: Generic
+{
+block %74(
+		[nameHint("E")]
+		param %E11	: type_t,
+		param %75	: witness_table_t(%Shape)):
+	return_val(witness_table_t(specialize(%Holder, %E11, %75)))
+}
+generic %76	: %73
+{
+block %77(
+		[nameHint("E")]
+		param %E12	: type_t,
+		param %78	: witness_table_t(%Shape)):
+	witness_table %79	: witness_table_t(specialize(%Holder, %E12, %78))(specialize(%Box, %E12, %78))
+	{
+		witness_table_entry(%Holderx5FNext,specialize(%Box, %E12, %78))
+
+		witness_table_entry(%63,specialize(%76, %E12, %78))
+
+		witness_table_entry(%Holderx5Fheld,specialize(%Boxx5Fheld, %E12, %78))
+
+		witness_table_entry(%Holderx5Fnext,specialize(%Boxx5Fnext, %E12, %78))
+
+	}
+
+	return_val(%79)
+}
+generic %80	: Generic
+{
+block %81(
+		[nameHint("E")]
+		param %E13	: type_t,
+		param %82	: witness_table_t(%Shape)):
+	return_val(Func(%E13, specialize(%Box, %E13, %82)))
+}
+[nameHint("Box.held")]
+generic %Boxx5Fheld	: %80
+{
+block %83(
+		[nameHint("E")]
+		param %E14	: type_t,
+		param %84	: witness_table_t(%Shape)):
+	[nameHint("Box.held")]
+		func %Boxx5Fheld1	: Func(%E14, specialize(%Box, %E14, %84))
+	{
+block %85(
+			[nameHint("this")]
+			param %this5	: specialize(%Box, %E14, %84)):
+		let  %86	: %E14	= get_field(%this5, %Boxx5Fcontent)
+		return_val(%86)
+}
+	return_val(%Boxx5Fheld1)
+}
+generic %87	: Generic
+{
+block %88(
+		[nameHint("E")]
+		param %E15	: type_t,
+		param %89	: witness_table_t(%Shape)):
+	return_val(Func(specialize(%Box, %E15, %89), specialize(%Box, %E15, %89)))
+}
+[nameHint("Box.next")]
+generic %Boxx5Fnext	: %87
+{
+block %90(
+		[nameHint("E")]
+		param %E16	: type_t,
+		param %91	: witness_table_t(%Shape)):
+	[nameHint("Box.next")]
+		func %Boxx5Fnext1	: Func(specialize(%Box, %E16, %91), specialize(%Box, %E16, %91))
+	{
+block %92(
+			[nameHint("this")]
+			param %this6	: specialize(%Box, %E16, %91)):
+		return_val(%this6)
+}
+	return_val(%Boxx5Fnext1)
+}
+generic %93	: Generic
+{
+block %94(
+		[nameHint("E")]
+		param %E17	: type_t,
+		[nameHint("H")]
+		param %H	: type_t,
+		param %95	: witness_table_t(%Shape),
+		param %96	: witness_table_t(specialize(%Holder, %E17, %95))):
+	return_val(Func(Int, %H))
+}
+[nameHint("areaOfNext")]
+generic %areaOfNext	: %93
+{
+block %97(
+		[nameHint("E")]
+		param %E18	: type_t,
+		[nameHint("H")]
+		param %H1	: type_t,
+		param %98	: witness_table_t(%Shape),
+		param %99	: witness_table_t(specialize(%Holder, %E18, %98))):
+	let  %100	: Func(Int, %E18)	= lookupWitness(%98, %Shapex5Farea)
+	let  %101	: Type	= lookupWitness(%99, %Holderx5FNext)
+	let  %102	: Func(%101, %H1)	= lookupWitness(%99, %Holderx5Fnext)
+	let  %103	: witness_table_t(specialize(%Holder, %E18, %98))	= lookupWitness(%99, %63)
+	let  %104	: witness_table_t(specialize(%Holder, %E18, %98))	= lookupWitness(%103, %63)
+	let  %105	: Type	= lookupWitness(%103, %Holderx5FNext)
+	let  %106	: Func(%E18, %105)	= lookupWitness(%104, %Holderx5Fheld)
+	let  %107	: Func(%105, %101)	= lookupWitness(%103, %Holderx5Fnext)
+	[nameHint("areaOfNext")]
+		func %areaOfNext1	: Func(Int, %H1)
+	{
+block %108(
+			[nameHint("holder")]
+			param %holder	: %H1):
+		let  %109	: %101	= call %102(%holder)
+		let  %110	: %105	= call %107(%109)
+		let  %111	: %E18	= call %106(%110)
+		let  %112	: Int	= call %100(%111)
+		return_val(%112)
+}
+	return_val(%areaOfNext1)
+}
+[nameHint("areaOfNextInBox")]
+func %areaOfNextInBox	: Func(Int, specialize(%Box, %Square, %66))
+{
+block %113(
+		[nameHint("box")]
+		param %box	: specialize(%Box, %Square, %66)):
+	let  %114	: Int	= call specialize(%areaOfNext, %Square, specialize(%Box, %Square, %66), %66, specialize(%76, %Square, %66))(%box)
+	return_val(%114)
+}
+[nameHint("Tagged.shape")]
+let  %Taggedx5Fshape	: _	= key
+[nameHint("Tagged")]
+generic %Tagged	: Type
+{
+block %115(
+		[nameHint("T")]
+		param %T3	: type_t,
+		param %116	: witness_table_t(%Shape)):
+	[nameHint("Tagged")]
+	struct %Tagged1	: Type
+	{
+		field(%Taggedx5Fshape, %T3)
+	}
+
+	return_val(%Tagged1)
+}
+[nameHint("TaggedSource.tagged")]
+let  %TaggedSourcex5Ftagged	: _	= key
+[nameHint("TaggedSource")]
+generic %TaggedSource	: Type
+{
+block %117(
+		[nameHint("T")]
+		param %T4	: type_t,
+		param %118	: witness_table_t(%Shape)):
+	[nameHint("TaggedSource")]
+	struct %TaggedSource1	: Type
+	{
+		field(%TaggedSourcex5Ftagged, specialize(%Tagged, %T4, %118))
+	}
+
+	return_val(%TaggedSource1)
+}
+generic %119	: Generic
+{
+block %120(
+		[nameHint("T")]
+		param %T5	: type_t,
+		param %121	: witness_table_t(%Shape)):
+	return_val(witness_table_t(specialize(%Source, specialize(%Tagged, %T5, %121))))
+}
+generic %122	: %119
+{
+block %123(
+		[nameHint("T")]
+		param %T6	: type_t,
+		param %124	: witness_table_t(%Shape)):
+	witness_table %125	: witness_table_t(specialize(%Source, specialize(%Tagged, %T6, %124)))(specialize(%TaggedSource, %T6, %124))
+	{
+		witness_table_entry(%Sourcex5Fnext,specialize(%TaggedSourcex5Fnext, %T6, %124))
+
+		witness_table_entry(%Sourcex5Fskip,specialize(%TaggedSourcex5Fskip, %T6, %124))
+
+	}
+
+	return_val(%125)
+}
+generic %126	: Generic
+{
+block %127(
+		[nameHint("T")]
+		param %T7	: type_t,
+		param %128	: witness_table_t(%Shape)):
+	return_val(Func(specialize(%Tagged, %T7, %128), specialize(%TaggedSource, %T7, %128)))
+}
+[nameHint("TaggedSource.next")]
+generic %TaggedSourcex5Fnext	: %126
+{
+block %129(
+		[nameHint("T")]
+		param %T8	: type_t,
+		param %130	: witness_table_t(%Shape)):
+	[nameHint("TaggedSource.next")]
+		func %TaggedSourcex5Fnext1	: Func(specialize(%Tagged, %T8, %130), specialize(%TaggedSource, %T8, %130))
+	{
+block %131(
+			[nameHint("this")]
+			param %this7	: specialize(%TaggedSource, %T8, %130)):
+		let  %132	: specialize(%Tagged, %T8, %130)	= get_field(%this7, %TaggedSourcex5Ftagged)
+		return_val(%132)
+}
+	return_val(%TaggedSourcex5Fnext1)
+}
+generic %133	: Generic
+{
+block %134(
+		[nameHint("T")]
+		param %T9	: type_t,
+		param %135	: witness_table_t(%Shape)):
+	return_val(Func(Int, specialize(%TaggedSource, %T9, %135), Int))
+}
+[nameHint("TaggedSource.skip")]
+generic %TaggedSourcex5Fskip	: %133
+{
+block %136(
+		[nameHint("T")]
+		param %T10	: type_t,
+		param %137	: witness_table_t(%Shape)):
+	[nameHint("TaggedSource.skip")]
+		func %TaggedSourcex5Fskip1	: Func(Int, specialize(%TaggedSource, %T10, %137), Int)
+	{
+block %138(
+			[nameHint("this")]
+			param %this8	: specialize(%TaggedSource, %T10, %137),
+			[nameHint("count")]
+			param %count2	: Int):
+		return_val(%count2)
+}
+	return_val(%TaggedSourcex5Fskip1)
+}
+generic %139	: Generic
+{
+block %140(
+		[nameHint("S")]
+		param %S4	: type_t,
+		[nameHint("T")]
+		param %T11	: type_t,
+		param %141	: witness_table_t(specialize(%Source, specialize(%Tagged, %T11, %142))),
+		param %142	: witness_table_t(%Shape)):
+	return_val(Func(Int, %S4))
+}
+[nameHint("areaOfTagged")]
+generic %areaOfTagged	: %139
+{
+block %143(
+		[nameHint("S")]
+		param %S5	: type_t,
+		[nameHint("T")]
+		param %T12	: type_t,
+		param %144	: witness_table_t(specialize(%Source, specialize(%Tagged, %T12, %145))),
+		param %145	: witness_table_t(%Shape)):
+	let  %146	: Func(Int, %T12)	= lookupWitness(%145, %Shapex5Farea)
+	let  %147	: Func(specialize(%Tagged, %T12, %145), %S5)	= lookupWitness(%144, %Sourcex5Fnext)
+	[nameHint("areaOfTagged")]
+		func %areaOfTagged1	: Func(Int, %S5)
+	{
+block %148(
+			[nameHint("source")]
+			param %source2	: %S5):
+		let  %149	: specialize(%Tagged, %T12, %145)	= call %147(%source2)
+		let  %150	: %T12	= get_field(%149, %Taggedx5Fshape)
+		let  %151	: Int	= call %146(%150)
+		return_val(%151)
+}
+	return_val(%areaOfTagged1)
+}
+[nameHint("areaOfTaggedSquare")]
+func %areaOfTaggedSquare	: Func(Int, specialize(%TaggedSource, %Square, %66))
+{
+block %152(
+		[nameHint("source")]
+		param %source3	: specialize(%TaggedSource, %Square, %66)):
+	let  %153	: Int	= call specialize(%areaOfTagged, specialize(%TaggedSource, %Square, %66), %Square, specialize(%122, %Square, %66), %66)(%source3)
+	return_val(%153)
+}
+[nameHint("Link")]
+generic %Link	: Type
+{
+block %154(
+		[nameHint("E")]
+		param %E19	: type_t):
+	let  %155	: witness_table_t(specialize(%Link, %E19))	= thisTypeWitness
+	[nameHint("Link")]
+	let  %Link1	: Type	= interface
+	return_val(%Link1)
+}
+let  %156	: witness_table_t(%Tie)	= thisTypeWitness
+let  %157	: _	= interface_req_entry(%Tiex5Ftie, Func(Int, this_type(%Tie), specialize(%Loop, %Knot, %158)))
+[nameHint("Tie")]
+let  %Tie	: Type	= interface(%157)
+[nameHint("Tie.tie")]
+let  %Tiex5Ftie	: _	= key
+[nameHint("Loop")]
+generic %Loop	: Type
+{
+block %159(
+		[nameHint("T")]
+		param %T13	: type_t,
+		param %160	: witness_table_t(specialize(%Link, specialize(%Wrap, %Knot, %161)))):
+	[nameHint("Loop")]
+	struct %Loop1	: Type;
+
+	return_val(%Loop1)
+}
+[nameHint("Wrap")]
+generic %Wrap	: Type
+{
+block %162(
+		[nameHint("T")]
+		param %T14	: type_t,
+		param %163	: witness_table_t(%Tie)):
+	[nameHint("Wrap")]
+	struct %Wrap1	: Type;
+
+	return_val(%Wrap1)
+}
+[nameHint("Knot")]
+struct %Knot	: Type;
+
+witness_table %161	: witness_table_t(%Tie)(%Knot)
+{
+	witness_table_entry(%Tiex5Ftie,%Knotx5Ftie)
+
+}
+
+witness_table %158	: witness_table_t(specialize(%Link, specialize(%Wrap, %Knot, %161)))(%Knot);
+
+[nameHint("Knot.tie")]
+func %Knotx5Ftie	: Func(Int, %Knot, specialize(%Loop, %Knot, %158))
+{
+block %164(
+		[nameHint("this")]
+		param %this9	: %Knot,
+		[nameHint("loop")]
+		param %loop	: specialize(%Loop, %Knot, %158)):
+	return_val(1 : Int)
+}

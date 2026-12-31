@@ -40,7 +40,7 @@ Such a module holds no error value, no `ErrorExpr` and no `ErrorStmt`, and lower
 
 Lowering reports each declaration, and each construct of a body, that it cannot lower yet, with the diagnostic that the checker uses for a construct that it does not support.
 The IR of a module with such a report is incomplete.
-It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value, for a place or for the witness of a conformance, and `void` for a type or for an interface.
+It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value or for a place, and `void` for a type.
 A struct whose field has an initial value lacks that value.
 An enum that states a tag type or a conformance, or whose case states its value, has the IR of an enum that states none of them.
 
@@ -50,22 +50,22 @@ Lowering creates the instruction of a declaration when something first needs it:
 A table from each binding to its instruction makes every use of one declaration refer to one instruction.
 The body of a function is lowered after that, from a queue, so that a function can call itself, or a function that the source text declares later.
 
-| Declaration                               | Instructions                                                                                                                                  |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| A struct                                  | A struct type, with a field for each field of the struct                                                                                      |
-| A field                                   | A struct key                                                                                                                                  |
-| An interface                              | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface type       |
-| A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry      |
-| An associated type of an interface        | A struct key, and its requirement entry                                                                                                       |
-| A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                        |
-| A conformance of a struct                 | A witness table, with an entry for each requirement entry of the interface type                                                               |
-| An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum |
-| A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                            |
-| A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                          |
-| A constructor                             | A function that returns the instance, which is a variable of its body                                                                         |
-| A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                |
-| A compile-time constant                   | A global constant, whose value stands in the module                                                                                           |
-| A type alias                              | None: a use of the alias is already the type that it names                                                                                    |
+| Declaration                               | Instructions                                                                                                                                                     |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A struct                                  | A struct type, with a field for each field of the struct                                                                                                         |
+| A field                                   | A struct key                                                                                                                                                     |
+| An interface                              | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface at its own generic parameters |
+| A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                         |
+| An associated type of an interface        | A struct key, and its requirement entry                                                                                                                          |
+| A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                                           |
+| A conformance of a struct                 | A witness table, with an entry for each requirement entry of the interface type                                                                                  |
+| An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                    |
+| A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                                               |
+| A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                             |
+| A constructor                             | A function that returns the instance, which is a variable of its body                                                                                            |
+| A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                                   |
+| A compile-time constant                   | A global constant, whose value stands in the module                                                                                                              |
+| A type alias                              | None: a use of the alias is already the type that it names                                                                                                       |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
@@ -77,7 +77,7 @@ A type of the HIR becomes an IR type as follows:
 | `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                                                    |
 | A struct                                  | Its struct type                                                                              |
 | An enum                                   | Its enum type                                                                                |
-| The conforming type of an interface       | The type `this_type` of the interface type                                                   |
+| The conforming type of an interface       | The type `this_type` of the interface at its own generic parameters                          |
 | An associated type through a witness      | A `lookupWitness` of the key of the associated type in the instruction of the witness        |
 | A conformance proposition                 | The witness table type of the interface of the proposition                                   |
 | A tuple type without elements             | `Void`                                                                                       |
@@ -92,14 +92,17 @@ A struct that states one interface twice has two conformances with the same prop
 Both are the one witness table that the IR holds for that interface type and that conforming type.
 
 Lowering creates the instruction of a struct, of an enum, of an interface, of a callable or of a conformance in an order that does not depend on the order of the declarations in the source text, although an interface, the types of its requirements and the conformances to it can each mention the others.
-Before it creates anything of a declaration, it lowers each interface that a constraint of the declaration, or of a generic declaration around it, names, and for a conformance also the interface and the struct of the conformance.
-It then records the instruction of the declaration before it lowers the parts of the declaration, so that a part that mentions the declaration finds the instruction.
+Lowering a type can lead back to the declaration whose instruction is being created: the type of an IR parameter for a constraint names an interface at generic arguments, a generic argument can take a conformance as a witness, and a witness table names the functions that satisfy the requirements of its interface.
+Lowering therefore records the instruction that a use of a declaration refers to before it lowers a type for the declaration, so that a part that mentions the declaration finds the instruction:
+
+- For a declaration with [generics](#generics), it records the outermost generic as soon as the generics and their parameters exist, before it lowers the type of a parameter.
+- For a struct, an enum, an interface or a callable without generics, it records the type or the function as soon as it has created it, before it lowers a field, a requirement or the type of the function.
+- A witness table names its interface and its conforming type from the start, so lowering lowers both before it creates the table of a conformance without generics.
+  It then looks whether lowering them has created the table, and creates nothing more when it has.
 
 Lowering reports every other declaration: an extension, a property, a subscript, and a variable of any other category.
 It reports the following about interfaces:
 
-- A generic interface is reported whole, and `void` stands for it where a conformance or a constraint names it.
-  A conformance to such an interface gets no witness table, and no report of its own: a poison value of a witness table type stands for its witness.
 - The bases of an interface are reported, and the interface type has the requirements that the interface declares.
 - A requirement that the checker does not judge is reported, and the interface type has no entry for it.
   [The analysis `Satisfaction`](../front-end/checker/checker.md#the-analysis-satisfaction) lists the requirements that the checker judges.
@@ -116,27 +119,31 @@ Lowering gives no declaration a linkage decoration, and an entry point no decora
 A _generic_ of the IR is an instruction that holds a block with parameters and with the instructions of one value, which the block returns.
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
-A struct, an enum, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
+A struct, an enum, an interface, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
 A conformance of a struct that is generic, or that lies in a generic declaration, gets such generics around its witness table as well.
+The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
+For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
 Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint.
+The type of such a parameter names the interface of the constraint at its generic arguments, which can mention any parameter of the generic: in `func f<U : J<V<T>>, T : I>()`, the type `V<T>` takes the witness that `T` conforms to `I`, whose parameter stands after the parameter for the constraint of `U`.
+The IR lets the type of a parameter of a generic stand after the parameter, so lowering creates all the parameters of a generic before it gives one of them its type.
 For `struct Box<T> { func replaced<U>(value: U) -> Box<U> {} }`, the struct type lies in a generic with a parameter for `T`.
 The function lies in a generic with a parameter for `U`, and that generic lies in another generic, which has a parameter of its own for `T`.
 One generic parameter therefore has a separate IR parameter in each declaration that can name it, and the functions that lower a type take the generic environment of the code whose instructions they build.
 
-| HIR                                                                                                | IR                                                                                                                                                                                                                                                                          |
-| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A generic type parameter, as a type                                                                | The instruction that the generic environment of the code at hand gives for it                                                                                                                                                                                               |
-| A witness parameter, as a witness                                                                  | The instruction that the generic environment of the code at hand gives for it                                                                                                                                                                                               |
-| A conformance requirement through a witness, as a witness                                          | A `lookupWitness` of the key of the conformance requirement in the instruction of that witness, whose type is the witness table type of the proposition of the conformance requirement                                                                                      |
-| A conformance, as a witness                                                                        | Its witness table, or a `specialize` of the outermost generic around the table at the generic arguments of the path to the conformance                                                                                                                                      |
-| A requirement that a call reaches through a witness                                                | A `lookupWitness` of the key of the requirement in the instruction of the witness, which the call then calls                                                                                                                                                                |
-| The self witness of an interface, as a witness                                                     | In a requirement entry of the interface type, the `thisTypeWitness` of the interface type. In what lowering makes at a reference that reaches a requirement through a witness, such as the default value of a parameter of the requirement, the instruction of that witness |
-| A reference with the generic arguments of one declaration                                          | A `specialize` of the outermost generic of the declaration at the instructions of the arguments: the IR type of each type, and then the instruction of each witness                                                                                                         |
-| A reference with the generic arguments of several declarations, such as `Box<Int>.replaced<Float>` | A `specialize` for each of those declarations, from the outermost inward, in which the result of one `specialize` is the generic that the next one specializes: `specialize(specialize(%Box.replaced, Int), Float)`                                                         |
-| A field of a generic struct                                                                        | One struct key, which stands in the module and names the field at any generic arguments                                                                                                                                                                                     |
+| HIR                                                                                                | IR                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A generic type parameter, as a type                                                                | The instruction that the generic environment of the code at hand gives for it                                                                                                                                                                                                                        |
+| A witness parameter, as a witness                                                                  | The instruction that the generic environment of the code at hand gives for it                                                                                                                                                                                                                        |
+| A conformance requirement through a witness, as a witness                                          | A `lookupWitness` of the key of the conformance requirement in the instruction of that witness, whose type is the witness table type of the proposition of the conformance requirement                                                                                                               |
+| A conformance, as a witness                                                                        | Its witness table, or a `specialize` of the outermost generic around the table at the generic arguments of the path to the conformance                                                                                                                                                               |
+| A requirement that a call reaches through a witness                                                | A `lookupWitness` of the key of the requirement in the instruction of the witness, which the call then calls                                                                                                                                                                                         |
+| The self witness of an interface, as a witness                                                     | In a requirement entry of the interface type, the `thisTypeWitness` of the interface at its own generic parameters. In what lowering makes at a reference that reaches a requirement through a witness, such as the default value of a parameter of the requirement, the instruction of that witness |
+| A reference with the generic arguments of one declaration                                          | A `specialize` of the outermost generic of the declaration at the instructions of the arguments: the IR type of each type, and then the instruction of each witness                                                                                                                                  |
+| A reference with the generic arguments of several declarations, such as `Box<Int>.replaced<Float>` | A `specialize` for each of those declarations, from the outermost inward, in which the result of one `specialize` is the generic that the next one specializes: `specialize(specialize(%Box.replaced, Int), Float)`                                                                                  |
+| A field of a generic struct                                                                        | One struct key, which stands in the module and names the field at any generic arguments                                                                                                                                                                                                              |
 
 The table from each binding to its instruction holds the outermost generic of such a declaration, because that is what a use refers to.
-The type of a generic around a struct or an enum is the kind of types.
+The type of a generic around a struct, an enum or an interface is the kind of types.
 The type of a generic around a function is a generic of its own, with the same parameters, whose value is the type of the function: that is how the IR states the type of a function at each choice of generic arguments.
 The type of a generic around a witness table is such a generic too, whose value is the type of the witness table.
 

@@ -1,26 +1,26 @@
 let  %1	: Type	= lookupWitness(%2, %Warehousex5FStorage)
 let  %3	: Type	= lookupWitness(%4, %Containerx5FElement)
+let  %5	: witness_table_t(%Shape)	= thisTypeWitness
+let  %6	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
+let  %7	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
 [nameHint("Shape")]
-let  %Shape	: Type	= interface(%5, %6)
-let  %7	: witness_table_t(%Shape)	= thisTypeWitness
+let  %Shape	: Type	= interface(%6, %7)
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
-let  %5	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 [StaticRequirementDecoration]
 [nameHint("Shape.sides")]
 let  %Shapex5Fsides	: _	= key
-let  %6	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
-[nameHint("Container")]
-let  %Container	: Type	= interface(%8, %9, %10)
 let  %4	: witness_table_t(%Container)	= thisTypeWitness
+let  %8	: _	= interface_req_entry(%Containerx5FElement, associated_type)
+let  %9	: _	= interface_req_entry(%10, witness_table_t(%Shape))
+let  %11	: _	= interface_req_entry(%Containerx5Ffirst, Func(%3, this_type(%Container)))
+[nameHint("Container")]
+let  %Container	: Type	= interface(%8, %9, %11)
 [nameHint("Container.Element")]
 let  %Containerx5FElement	: _	= key
-let  %8	: _	= interface_req_entry(%Containerx5FElement, associated_type)
-let  %11	: _	= key
-let  %9	: _	= interface_req_entry(%11, witness_table_t(%Shape))
+let  %10	: _	= key
 [nameHint("Container.first")]
 let  %Containerx5Ffirst	: _	= key
-let  %10	: _	= interface_req_entry(%Containerx5Ffirst, Func(%3, this_type(%Container)))
 [nameHint("Square.side")]
 let  %Squarex5Fside	: _	= key
 [nameHint("Square")]
@@ -66,7 +66,7 @@ witness_table %18	: witness_table_t(%Container)(%Box)
 {
 	witness_table_entry(%Containerx5FElement,%Square)
 
-	witness_table_entry(%11,%12)
+	witness_table_entry(%10,%12)
 
 	witness_table_entry(%Containerx5Ffirst,%Boxx5Ffirst)
 
@@ -116,7 +116,7 @@ block %27(
 	{
 		witness_table_entry(%Containerx5FElement,%S2)
 
-		witness_table_entry(%11,%28)
+		witness_table_entry(%10,%28)
 
 		witness_table_entry(%Containerx5Ffirst,specialize(%Shelfx5Ffirst, %S2, %28))
 
@@ -165,7 +165,7 @@ block %40(
 		[nameHint("C")]
 		param %C1	: type_t,
 		param %41	: witness_table_t(%Container)):
-	let  %42	: witness_table_t(%Shape)	= lookupWitness(%41, %11)
+	let  %42	: witness_table_t(%Shape)	= lookupWitness(%41, %10)
 	let  %43	: Func(Int)	= lookupWitness(%42, %Shapex5Fsides)
 	let  %44	: Type	= lookupWitness(%41, %Containerx5FElement)
 	let  %45	: Func(Int, %44)	= lookupWitness(%42, %Shapex5Farea)
@@ -226,7 +226,7 @@ block %63(
 		[nameHint("C")]
 		param %C3	: type_t,
 		param %64	: witness_table_t(%Container)):
-	let  %65	: witness_table_t(%Shape)	= lookupWitness(%64, %11)
+	let  %65	: witness_table_t(%Shape)	= lookupWitness(%64, %10)
 	let  %66	: Type	= lookupWitness(%64, %Containerx5FElement)
 	let  %67	: Func(%66, %C3)	= lookupWitness(%64, %Containerx5Ffirst)
 	[nameHint("areaOfFirstShape")]
@@ -241,17 +241,17 @@ block %68(
 }
 	return_val(%areaOfFirstShape1)
 }
-[nameHint("Warehouse")]
-let  %Warehouse	: Type	= interface(%71, %72, %73)
 let  %2	: witness_table_t(%Warehouse)	= thisTypeWitness
+let  %71	: _	= interface_req_entry(%Warehousex5FStorage, associated_type)
+let  %72	: _	= interface_req_entry(%73, witness_table_t(%Container))
+let  %74	: _	= interface_req_entry(%Warehousex5Fstorage, Func(%1, this_type(%Warehouse)))
+[nameHint("Warehouse")]
+let  %Warehouse	: Type	= interface(%71, %72, %74)
 [nameHint("Warehouse.Storage")]
 let  %Warehousex5FStorage	: _	= key
-let  %71	: _	= interface_req_entry(%Warehousex5FStorage, associated_type)
-let  %74	: _	= key
-let  %72	: _	= interface_req_entry(%74, witness_table_t(%Container))
+let  %73	: _	= key
 [nameHint("Warehouse.storage")]
 let  %Warehousex5Fstorage	: _	= key
-let  %73	: _	= interface_req_entry(%Warehousex5Fstorage, Func(%1, this_type(%Warehouse)))
 generic %75	: Generic
 {
 block %76(
@@ -267,8 +267,8 @@ block %78(
 		[nameHint("W")]
 		param %W1	: type_t,
 		param %79	: witness_table_t(%Warehouse)):
-	let  %80	: witness_table_t(%Container)	= lookupWitness(%79, %74)
-	let  %81	: witness_table_t(%Shape)	= lookupWitness(%80, %11)
+	let  %80	: witness_table_t(%Container)	= lookupWitness(%79, %73)
+	let  %81	: witness_table_t(%Shape)	= lookupWitness(%80, %10)
 	let  %82	: Type	= lookupWitness(%80, %Containerx5FElement)
 	let  %83	: Func(Int, %82)	= lookupWitness(%81, %Shapex5Farea)
 	let  %84	: Type	= lookupWitness(%79, %Warehousex5FStorage)
@@ -299,7 +299,7 @@ witness_table %91	: witness_table_t(%Warehouse)(%Depot)
 {
 	witness_table_entry(%Warehousex5FStorage,%Box)
 
-	witness_table_entry(%74,%18)
+	witness_table_entry(%73,%18)
 
 	witness_table_entry(%Warehousex5Fstorage,%Depotx5Fstorage)
 
@@ -355,17 +355,17 @@ block %107:
 }
 	return_val(%sidesOf1)
 }
+let  %109	: witness_table_t(%Crate)	= thisTypeWitness
+let  %110	: _	= interface_req_entry(%Cratex5FContent, associated_type)
+let  %111	: _	= interface_req_entry(%112, witness_table_t(%Shape))
+let  %113	: _	= interface_req_entry(%Cratex5Fcount, Func(Int, this_type(%Crate), Int))
 [nameHint("Crate")]
-let  %Crate	: Type	= interface(%109, %110, %111)
-let  %112	: witness_table_t(%Crate)	= thisTypeWitness
+let  %Crate	: Type	= interface(%110, %111, %113)
 [nameHint("Crate.Content")]
 let  %Cratex5FContent	: _	= key
-let  %109	: _	= interface_req_entry(%Cratex5FContent, associated_type)
-let  %113	: _	= key
-let  %110	: _	= interface_req_entry(%113, witness_table_t(%Shape))
+let  %112	: _	= key
 [nameHint("Crate.count")]
 let  %Cratex5Fcount	: _	= key
-let  %111	: _	= interface_req_entry(%Cratex5Fcount, Func(Int, this_type(%Crate), Int))
 generic %114	: Generic
 {
 block %115(
@@ -382,7 +382,7 @@ block %117(
 		param %C5	: type_t,
 		param %118	: witness_table_t(%Crate)):
 	let  %119	: Func(Int, %C5, Int)	= lookupWitness(%118, %Cratex5Fcount)
-	let  %120	: witness_table_t(%Shape)	= lookupWitness(%118, %113)
+	let  %120	: witness_table_t(%Shape)	= lookupWitness(%118, %112)
 	let  %121	: Type	= lookupWitness(%118, %Cratex5FContent)
 	[nameHint("countInCrate")]
 		func %countInCrate1	: Func(Int, %C5)
