@@ -132,6 +132,12 @@ struct CoreOperation
     /// The opcode of the instruction that a call of the function becomes.
     ///
     IROp op;
+
+    /// Is the function a compound assignment? Such a function takes the place of its
+    /// first operand, and writes there the result of the instruction on the value that
+    /// the place held and on the second operand.
+    ///
+    bool isCompoundAssignment;
 };
 
 /// The operations that the functions of the core module stand for.
@@ -157,6 +163,11 @@ const CoreOperation kCoreOperations[] = {
     {"<=", 2, Slang::kIROp_Leq},
     {">", 2, Slang::kIROp_Greater},
     {">=", 2, Slang::kIROp_Geq},
+    {"+=", 2, Slang::kIROp_Add, true},
+    {"-=", 2, Slang::kIROp_Sub, true},
+    {"*=", 2, Slang::kIROp_Mul, true},
+    {"/=", 2, Slang::kIROp_Div, true},
+    {"%=", 2, Slang::kIROp_IRem, true},
 };
 
 /// The object that lowers one module.
@@ -1000,11 +1011,27 @@ private:
         IRType* resultType = lowerType(node->type);
         if (isDeclarationOfCoreModule(callee))
         {
-            return builder.emitIntrinsicInst(
-                resultType,
-                getOpOfCoreFunction(callee, params.getCount()),
-                Slang::UInt(arguments.getCount()),
-                arguments.getBuffer());
+            const CoreOperation& operation = getOperationOfCoreFunction(callee, params.getCount());
+            if (!operation.isCompoundAssignment)
+            {
+                return builder.emitIntrinsicInst(
+                    resultType,
+                    operation.op,
+                    Slang::UInt(arguments.getCount()),
+                    arguments.getBuffer());
+            }
+
+            // The first argument of a compound assignment is the address of the place
+            // that it changes: we read the value that the place holds, apply the
+            // operation to that value and to the second argument, and write the result
+            // back. The call itself has no value.
+            //
+            IRInst* address = arguments[0];
+            IRInst* operands[] = {builder.emitLoad(address), arguments[1]};
+            IRInst* result =
+                builder.emitIntrinsicInst(operands[0]->getDataType(), operation.op, 2, operands);
+            builder.emitStore(address, result);
+            return builder.getVoidValue();
         }
 
         // The value of a constant has no block that could hold a call.
@@ -1072,21 +1099,21 @@ private:
             if (content->contentClass == DeclContentClass::Struct)
                 getBasicTypeOfCoreModule(binding);
             else if (content->contentClass == DeclContentClass::Func)
-                getOpOfCoreFunction(binding, content->parameterScope->bindings.getCount());
+                getOperationOfCoreFunction(binding, content->parameterScope->bindings.getCount());
         }
     }
 
-    /// Get the opcode of the operation that the function of `binding`, a function of
-    /// the core module with `paramCount` parameters, stands for.
+    /// Get the operation that the function of `binding`, a function of the core module
+    /// with `paramCount` parameters, stands for.
     ///
-    IROp getOpOfCoreFunction(const DeclBinding* binding, Index paramCount)
+    const CoreOperation& getOperationOfCoreFunction(const DeclBinding* binding, Index paramCount)
     {
         for (const CoreOperation& operation : kCoreOperations)
         {
             if (operation.paramCount != paramCount)
                 continue;
             if (binding->name == UnownedStringSlice(operation.name))
-                return operation.op;
+                return operation;
         }
         SLANG_UNREACHABLE("the core module declares a function that lowering has no operation for");
     }

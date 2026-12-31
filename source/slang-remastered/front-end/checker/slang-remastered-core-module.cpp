@@ -70,6 +70,23 @@ public func ==(left: Bool, right: Bool) -> Bool;
 public func !=(left: Bool, right: Bool) -> Bool;
 
 //
+// The compound assignment operators
+//
+// Each of them changes the value that the place of its first operand holds.
+//
+
+public func +=(left: inout Int, right: Int);
+public func -=(left: inout Int, right: Int);
+public func *=(left: inout Int, right: Int);
+public func /=(left: inout Int, right: Int);
+public func %=(left: inout Int, right: Int);
+
+public func +=(left: inout Float, right: Float);
+public func -=(left: inout Float, right: Float);
+public func *=(left: inout Float, right: Float);
+public func /=(left: inout Float, right: Float);
+
+//
 // The logical operators
 //
 

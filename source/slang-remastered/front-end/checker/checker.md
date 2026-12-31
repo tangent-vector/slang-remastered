@@ -284,7 +284,7 @@ A type with an error, which a diagnostic has reported, is compared with no other
 The checker reports each form that it does not handle yet as not supported:
 
 - A member of an expression that is neither a field nor a function that is called on an instance
-- The operators `&&` and `||`, and the compound assignment operators
+- The operators `&&` and `||`
 - A function that is used as a value
 - An enum case, a property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
@@ -361,7 +361,7 @@ The checker handles the following statements:
 | `break`, `continue`     | A loop around the statement                                                                |
 
 The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, a statement with a label, and the other kinds of statement.
-A compound assignment is an expression statement whose expression is an application of an operator, and the checker reports the operator.
+A compound assignment is an expression statement whose expression is an application of an operator: a call of the functions with the name of the operator, such as `+=`, which take the first operand as a place that they change.
 It does not check that a function returns on every path, or that a variable has a value before it is read.
 
 ## Tests and Tools

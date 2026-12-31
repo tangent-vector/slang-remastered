@@ -236,8 +236,7 @@ bool doParametersFromIndexHaveDefaultValues(const DeclBinding* binding, Index fi
 /// Is the infix operator of the lexeme kind `kind` one that no function implements?
 ///
 /// `&&` and `||` evaluate their second operand only when the first does not decide the
-/// result, and a compound assignment writes to its first operand, so neither is a call
-/// of a function with the operands as its arguments.
+/// result, so neither is a call of a function with the operands as its arguments.
 ///
 bool isInfixOperatorWithoutFunction(LexemeKind kind)
 {
@@ -245,7 +244,6 @@ bool isInfixOperatorWithoutFunction(LexemeKind kind)
     {
     case InfixOperatorGroup::LogicalAnd:
     case InfixOperatorGroup::LogicalOr:
-    case InfixOperatorGroup::CompoundAssignment:
         return true;
     default:
         return false;
@@ -1074,7 +1072,8 @@ PreparedTerm Checker::prepareOperatorTerm(
     }
 
     // Any other operator is the name of the functions that implement it, and a lookup
-    // finds them as it finds the functions of any name.
+    // finds them as it finds the functions of any name. A compound assignment is such
+    // an operator: its functions take the first operand as a place that they change.
     //
     const LookupResult result = lookUpName(context.scope, name);
     List<const DeclBinding*> candidates;

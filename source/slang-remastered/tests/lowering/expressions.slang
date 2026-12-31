@@ -4,7 +4,8 @@ module expressions;
 // The operators of the core module become instructions, and a literal takes the type
 // that the expression around it expects. A call becomes a call instruction, also when
 // a function calls itself. A tuple becomes a tuple of its elements, and the empty tuple
-// becomes the value of `void`.
+// becomes the value of `void`. A compound assignment reads the place of its first
+// operand, applies its operation, and writes the result back.
 
 func arithmetic(a : Int, b : Int) -> Int
 {
@@ -34,4 +35,12 @@ func paired(a : Int, b : Bool) -> (Int, Bool)
 func nothing() -> ()
 {
     return ();
+}
+
+func accumulated(a : Int) -> Int
+{
+    var sum = a;
+    sum += 2;
+    sum *= sum;
+    return sum;
 }

@@ -65,3 +65,22 @@ func %nothing	: Func(Void)
 block %21:
 	return_val(void_constant)
 }
+[nameHint("accumulated")]
+func %accumulated	: Func(Int, Int)
+{
+block %22(
+		[nameHint("a")]
+		param %a5	: Int):
+	[nameHint("sum")]
+	let  %sum	: Ptr(Int)	= var
+	store(%sum, %a5)
+	let  %23	: Int	= load(%sum)
+	let  %24	: Int	= add(%23, 2 : Int)
+	store(%sum, %24)
+	let  %25	: Int	= load(%sum)
+	let  %26	: Int	= load(%sum)
+	let  %27	: Int	= mul(%26, %25)
+	store(%sum, %27)
+	let  %28	: Int	= load(%sum)
+	return_val(%28)
+}

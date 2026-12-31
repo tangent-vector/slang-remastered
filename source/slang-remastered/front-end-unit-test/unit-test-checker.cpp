@@ -462,6 +462,26 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
         "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
 
+    // A compound assignment is a call of the functions with the name of its operator,
+    // which take the first operand as a place that they change. A module can declare
+    // such a function for a type of its own.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { var x = 1; x += 2; var y = 1.5; y *= 2; }",
+        "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call += x 2)) (LocalVar y:Float 1.5) "
+        "(ExprStmt (Call *= y 2)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var v: Int; } func +=(a: inout S, b: Int) { a.v += b; } "
+        "func f(s: inout S) { s += 1; }",
+        "(BlockStmt (ExprStmt (Call += s 1)))");
+
+    // The first operand of a compound assignment is a place that allows modifying,
+    // which a `let` variable is not.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x += 2; }", "39999");
+
     // A call of a function on an instance passes the instance as its first argument:
     // the value of the base of a member term, or the instance of the body when the
     // call names the function alone.
@@ -641,10 +661,9 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func f(a: Bool, b: Bool) -> Bool { return a || b; }",
         "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { var x = 1; x += 1; }", "31431");
     SLANG_CHECK(doesDiagnosticOutputHold(
-        "func f() { var x = 1; x += 1; }",
-        "the compiler does not support the operator '+=' yet"));
+        "func f(a: Bool, b: Bool) -> Bool { return a && b; }",
+        "the compiler does not support the operator '&&' yet"));
 
     // A value that the checker builds no expression for
     //

@@ -74,6 +74,9 @@ It finds the declarations that a module uses from it by their names: the three t
 | `-` with one parameter           | `neg`                                                |
 | `!`                              | `not`                                                |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | `cmpEQ`, `cmpNE`, `cmpLT`, `cmpLE`, `cmpGT`, `cmpGE` |
+| `+=`, `-=`, `*=`, `/=`, `%=`     | `add`, `sub`, `mul`, `div`, `irem`                   |
+
+A call of a compound assignment of the core module, such as `+=`, becomes three instructions: a `load` of the place of its first operand, the instruction of its operation on the loaded value and on the second operand, and a `store` of the result to the place.
 
 ## Places
 
