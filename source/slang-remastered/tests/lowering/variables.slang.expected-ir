@@ -1,0 +1,41 @@
+let  %1	: Int	= Poison
+[nameHint("counter")]
+global_var %counter	: Ptr(Int)
+{
+block %2:
+	let  %3	: Int	= mul(3 : Int, 4 : Int)
+	return_val(%3)
+}
+[nameHint("total")]
+global_var %total	: Ptr(Float);
+
+[nameHint("limit")]
+let  %limit	: Int	= globalConstant(10 : Int)
+let  %4	: Int	= mul(%limit, 2 : Int)
+[nameHint("scale")]
+let  %scale	: Int	= globalConstant(%4)
+[nameHint("next")]
+func %next	: Func(Int)
+{
+block %5:
+	let  %6	: Int	= load(%counter)
+	let  %7	: Int	= add(%6, 1 : Int)
+	store(%counter, %7)
+	let  %8	: Int	= load(%counter)
+	let  %9	: Int	= sub(%8, 1 : Int)
+	[nameHint("result")]
+	let  %result	: Ptr(Int)	= var
+	store(%result, %9)
+	let  %10	: Int	= load(%counter)
+	let  %11	: Bool	= cmpGT(%10, %limit)
+	ifElse(%11, %12, %13, %13)
+
+block %12:
+	store(%result, %scale)
+	unconditionalBranch(%13)
+
+block %13:
+	store(%total, 0.5 : Float)
+	let  %14	: Int	= load(%result)
+	return_val(%14)
+}

@@ -388,6 +388,54 @@ target_sources(
 )
 
 #
+# Lowering
+#
+# `slang-remastered-lowering` turns a module that the front end has checked into IR, as
+# `lowering/lowering.md` describes. It is a target of its own, and no part of the target
+# of the front end, because it includes the headers of the IR, which belong to the
+# compiler's common objects. We therefore compile it with the arguments of the common
+# objects, as we compile the shim.
+#
+slang_add_target(
+    lowering
+    OBJECT
+    TARGET_NAME slang-remastered-lowering
+    ${slang_build_args}
+    ${slang_link_args}
+    LINK_WITH_PRIVATE slang-remastered-front-end
+    EXCLUDE_FROM_ALL
+    FOLDER remastered
+)
+
+#
+# The IR dump tool
+#
+# `slang-remastered-ir-dump` shows the IR that lowering makes of a source file, and
+# `ir-dump/slang-remastered-ir-dump-main.cpp` describes its modes. The IR is part of the
+# compiler's common objects, so the tool links what the remastered library links, and
+# lowering as well. It links the objects themselves, and not the remastered library,
+# because a shared library exports only the functions of the compiler's API. It is
+# compiled with the arguments of the common objects, so that it declares the functions
+# of the API as the objects that it links define them.
+#
+slang_add_target(
+    ir-dump
+    EXECUTABLE
+    TARGET_NAME slang-remastered-ir-dump
+    OUTPUT_DIR remastered
+    ${slang_build_args}
+    ${slang_link_args}
+    LINK_WITH_PRIVATE
+        slang-common-objects
+        slang-remastered-shim
+        slang-remastered-lowering
+        slang-remastered-front-end
+        slang-no-embedded-core-module
+        slang-no-embedded-core-module-source
+    FOLDER remastered
+)
+
+#
 # Tests
 #
 # `slang-remastered.md` says why the tests of `slangc` run under CTest and not under
@@ -441,6 +489,31 @@ if(SLANG_ENABLE_TESTS)
         NAME slang-remastered-checker-covers-source-files
         COMMAND
             slang-remastered-dump -check-hir ${slang_SOURCE_DIR}/tests
+            ${slang_SOURCE_DIR}/source
+    )
+endif()
+
+# The test `slang-remastered-lowering-matches-expected-ir` runs the IR dump tool on the
+# source files of `tests/lowering`. It checks that the IR that lowering makes of each
+# file is the IR of the expected file beside it, as `lowering/lowering.md` describes.
+#
+# The test `slang-remastered-lowering-covers-source-files` runs the tool on every
+# `.slang` file under `tests/` and `source/`. It checks that lowering finishes on each
+# module that the checker reports no error for, without a failed assertion, and that
+# the IR of each module that lowering reports no error for is valid, as
+# `validateIRModule` checks it.
+#
+if(SLANG_ENABLE_TESTS)
+    add_test(
+        NAME slang-remastered-lowering-matches-expected-ir
+        COMMAND
+            slang-remastered-ir-dump -test-ir
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/lowering
+    )
+    add_test(
+        NAME slang-remastered-lowering-covers-source-files
+        COMMAND
+            slang-remastered-ir-dump -check-ir ${slang_SOURCE_DIR}/tests
             ${slang_SOURCE_DIR}/source
     )
 endif()

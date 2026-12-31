@@ -1,0 +1,6 @@
+[nameHint("supported")]
+func %supported	: Func(Int)
+{
+block %1:
+	return_val(1 : Int)
+}

@@ -1,0 +1,142 @@
+# Lowering
+
+Lowering turns a module that the [remastered front end](../front-end/front-end.md) has checked into IR, the form of a program on which [the rest of the compiler](../../slang/compiler.md) works.
+`lowerModule`, which `slang-remastered-lowering.h` declares, takes a checked module and adds its instructions to an IR module that the caller created.
+Nothing but the IR dump tool calls it yet: [the remastered library](../slang-remastered.md) does not compile source code.
+
+Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declarations, the facts about them, and the body nodes of its function bodies and initial values.
+[The description of the IR](../../slang/ir/ir.md) defines _instruction_, _decoration_ and _IR builder_, and the description of the HIR defines the terms for the HIR, such as _binding_, _fact_, _body node_ and _place_.
+
+## Concepts
+
+- A _code context_ is what lowering knows about the code that it is building: the body of one function, or the initial value of one variable.
+  It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop go to.
+- A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
+  A place that the program cannot change after it gets its value has none: it is the value itself.
+
+## What Lowering Requires
+
+`lowerModule` requires a module that the checker reported no error for.
+Such a module holds no error value, no `ErrorExpr` and no `ErrorStmt`, and lowering asserts that it meets none.
+
+Lowering reports each declaration, and each construct of a body, that it cannot lower yet, with the diagnostic that the checker uses for a construct that it does not support.
+The IR of a module with such a report is incomplete: it lacks the declaration, or holds a poison value where the construct stands.
+
+## Declarations
+
+Lowering creates the instruction of a declaration when something first needs it: the walk over the declarations of the module, or a use of the declaration by another.
+A table from each binding to its instruction makes every use of one declaration refer to one instruction.
+The body of a function is lowered after that, from a queue, so that a function can call itself, and a function that the source text declares later.
+
+| Declaration                              | Instructions                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| A struct                                 | A struct type, with a field for each field of the struct                                                  |
+| A field                                  | A struct key                                                                                              |
+| A function, or an entry point            | A function, whose parameters are the parameters of the declaration                                        |
+| A function that is called on an instance | A function whose first parameter is the instance, and whose other parameters are those of the declaration |
+| A constructor                            | A function that returns the instance, which is a variable of its body                                     |
+| A global variable                        | A global variable, with a block that returns its initial value when it has one                            |
+| A compile-time constant                  | A global constant, whose value stands in the module                                                       |
+| A type alias                             | None: a use of the alias is already the type that it names                                                |
+
+Each instruction of a declaration carries the name of the declaration as a name hint.
+The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
+
+A type of the HIR becomes an IR type as follows:
+
+| Type                                      | IR type                                                    |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                  |
+| A struct                                  | Its struct type                                            |
+| A tuple type without elements             | `Void`                                                     |
+| Any other tuple type                      | A tuple type                                               |
+| A function type                           | A function type                                            |
+| A parameter of the mode `in`              | The type of the parameter                                  |
+| A parameter of any other mode             | The pointer type of the mode, to the type of the parameter |
+
+Lowering reports every other declaration: an enum, an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
+It also reports the initial value of a field, and a function that throws.
+It ignores the default value of a parameter, which no call can leave to the parameter yet.
+
+Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
+
+## The Core Module
+
+A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
+Lowering does not lower the core module.
+It finds the declarations that a module uses from it by their names: the three types above, and the functions, each of which becomes the instruction of its operation where a call names it.
+
+| Function                         | Instruction                                          |
+| -------------------------------- | ---------------------------------------------------- |
+| `+`, `-`, `*`, `/`, `%`          | `add`, `sub`, `mul`, `div`, `irem`                   |
+| `-` with one parameter           | `neg`                                                |
+| `!`                              | `not`                                                |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | `cmpEQ`, `cmpNE`, `cmpLT`, `cmpLE`, `cmpGT`, `cmpGE` |
+
+## Places
+
+An expression that denotes a place lowers to an address or to a value, and the body node that uses the place handles both:
+
+| Place                                      | What it lowers to                                   |
+| ------------------------------------------ | --------------------------------------------------- |
+| A local `var`                              | The address of a variable of the function           |
+| A local `let`                              | Its initial value, or poison when it has none       |
+| A parameter of the mode `in`               | The parameter, as a value                           |
+| A parameter of any other mode              | The parameter, as an address                        |
+| A global variable                          | The global variable, as an address                  |
+| A compile-time constant                    | The global constant, as a value                     |
+| `this` in a function called on an instance | The first parameter, as a value                     |
+| `this` in a constructor                    | The address of the variable that holds the instance |
+| A field of a place with an address         | The address of the field                            |
+| A field of a place that is a value         | The field of the value                              |
+
+A `Read` of a place with an address is a `load`, and a `Read` of a value is the value.
+A `Write` is a `store`, and the checker has shown that its target allows writing, which only a place with an address does.
+
+An argument of a call for a parameter of the mode `out`, `inout` or `ref` is the address of its place.
+An argument for a parameter of the mode `borrow` is a value, which lowering stores to a variable of its own, whose address it passes.
+
+## Statements
+
+Each statement adds its instructions to the block that the builder of the code context points at.
+A statement that branches or jumps ends that block, and starts the blocks that it needs:
+
+- An `If` ends its block with a conditional branch, has a block for each of its statements, and continues in a block after them.
+- A `While` has a block that tests its condition, a block for its statement, and a block after the loop.
+  A `Continue` jumps to the first, and a `Break` to the last.
+- A statement after a jump can never run.
+  Lowering starts a block for it that nothing jumps to.
+
+Control that reaches the end of a function body returns.
+In a constructor it returns the instance, as each `Return` of a constructor does.
+In a function that returns a value, the IR marks the end as a missing return, because the checker does not require every path of a function to return.
+
+## Tests and Tools
+
+`slang-remastered-ir-dump` shows the IR of a source file, after the diagnostics of the checker and of lowering:
+
+```bash
+./build/remastered/Release/bin/slang-remastered-ir-dump -ir file.slang
+```
+
+The tests of lowering are the source files in `../tests/lowering/`.
+Each has an _expected file_ beside it, whose name is the name of the source file followed by `.expected-ir`, and which holds what the mode `-ir` writes to standard output for the source file.
+The mode `-test-ir` of the tool compares the two for each source file under the paths that it is given, and the CTest test `slang-remastered-lowering-matches-expected-ir` runs it on that directory.
+A change that alters the IR of a test on purpose writes the expected file again, with the output of the mode `-ir`.
+
+The mode `-check-ir` lowers every module, among the files that its paths name, that the checker reports no error for, and validates the IR of each with `validateIRModule` when lowering reported no error either.
+The CTest test `slang-remastered-lowering-covers-source-files` runs it on every `.slang` file under `tests/` and `source/`.
+Most of those files are written in the legacy language and do not check, so the mode writes how many modules it lowered.
+
+No test checks the diagnostics that lowering reports: the test `unsupported.slang` shows only that lowering goes on to the rest of a module after a report.
+
+## Decomposition and Ownership
+
+Beside this document, the directory holds `slang-remastered-lowering.h`, which declares `lowerModule`, and `slang-remastered-lowering.cpp`, which implements it.
+`../ir-dump/slang-remastered-ir-dump-main.cpp` is the tool.
+
+Lowering is the build target `slang-remastered-lowering`, and no part of the target of the front end.
+It includes the headers of the IR, which belong to the compiler's common objects and bring in the declarations of the AST and of the rest of the compiler, and [the front end may not use those](../front-end/front-end.md#what-the-front-end-may-use).
+Its declarations are in the namespace `SlangRemastered`, as those of the front end are.
+A file of lowering imports each name of the IR that it uses with a using-declaration at its head, and writes `Slang::` before any other name of the compiler.
+The tool links the common objects, and so does any other binary that links lowering.

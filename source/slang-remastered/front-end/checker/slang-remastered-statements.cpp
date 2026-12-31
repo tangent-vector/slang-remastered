@@ -86,6 +86,21 @@ bool hasStaticModifier(const DeclBinding* binding)
 
 } // namespace
 
+InstanceOfCallable getInstanceOfCallable(const DeclBinding* binding)
+{
+    if (getLeafContent(binding)->contentClass == DeclContentClass::Constructor)
+        return InstanceOfCallable::Result;
+
+    // A member of a module has no instance to be called on, and a member of a type
+    // that carries `static` is called on none.
+    //
+    if (binding->scope->owner->contentClass == DeclContentClass::Module)
+        return InstanceOfCallable::None;
+    if (hasStaticModifier(binding))
+        return InstanceOfCallable::None;
+    return InstanceOfCallable::Receiver;
+}
+
 AccessSet getAccessesOfVariable(const DeclBinding* binding)
 {
     // A parameter allows what its passing mode lets the callee do with the argument.
@@ -151,35 +166,42 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     context.tree = binding->tree;
     context.body = &body;
 
-    // A constructor fills in the instance that it returns, so its body returns
-    // nothing, and can do anything with the instance. A function that is a member of a
-    // struct, and is not static, works on an instance that it can read.
-    //
     const Value* funcType = require(&run, Analysis::Signature, binding).value;
     body.resultType = getResultTypeOfFuncType(funcType);
     const DeclContent* owner = binding->scope->owner;
-    if (content->contentClass == DeclContentClass::Constructor)
+    switch (getInstanceOfCallable(binding))
     {
+    case InstanceOfCallable::None:
+        break;
+
+    // A constructor fills in the instance that it returns, so its body returns
+    // nothing, and can do anything with the instance.
+    //
+    case InstanceOfCallable::Result:
         body.typeOfThis = body.resultType;
         body.accessesOfThis = Access::Everything;
         body.resultType = m_values.getUnitType();
-    }
-    else if (owner->contentClass == DeclContentClass::Struct && !hasStaticModifier(binding))
-    {
+        break;
+
+    // A function that is called on an instance can read the instance.
+    //
+    case InstanceOfCallable::Receiver:
+        if (owner->contentClass != DeclContentClass::Struct)
+        {
+            // A member of an enum, of an interface or of an extension works on an
+            // instance whose type we do not compute yet, and its body cannot be
+            // checked without it.
+            //
+            diagnoseNotSupportedYet(
+                context,
+                "the body of a member of an enum, of an interface or of an extension",
+                getRangeToReport(binding));
+            return result;
+        }
         body.typeOfThis =
             getReferenceFromInside(context, owner->binding, getRangeToReport(binding));
         body.accessesOfThis = Access::Read;
-    }
-    else if (owner->contentClass != DeclContentClass::Module && !hasStaticModifier(binding))
-    {
-        // A member of an enum, of an interface or of an extension works on an instance
-        // whose type we do not compute yet, and its body cannot be checked without it.
-        //
-        diagnoseNotSupportedYet(
-            context,
-            "the body of a member of an enum, of an interface or of an extension",
-            getRangeToReport(binding));
-        return result;
+        break;
     }
 
     // An instance whose type has an error is no instance that the body can use.

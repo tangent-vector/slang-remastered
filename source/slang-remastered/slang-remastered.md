@@ -5,6 +5,7 @@ While they write the replacement, the build produces two compiler libraries that
 This directory contains the following:
 
 - The code that the remastered library links and the legacy library does not
+- Lowering, which turns a module that the remastered front end has checked into IR, and which no library links yet
 - The unit tests of the remastered front end
 - The description of how to build the remastered library, its `slangc`, and the unit tests
 
@@ -88,15 +89,18 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 | [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end. |
 | `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                  |
 | `front-end-dump/`                   | `slang-remastered-dump`                | Show what the front end makes of a source file.                       |
+| [Lowering](lowering/lowering.md)    | `slang-remastered-lowering`            | Turn a module that the front end has checked into IR.                 |
+| `ir-dump/`                          | `slang-remastered-ir-dump`             | Show the IR that lowering makes of a source file.                     |
 | `tests/`                            |                                        | Provide the input files of the tests that `CMakeLists.txt` registers. |
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers up to twelve tests with CTest.
+`CMakeLists.txt` in this directory registers up to fourteen tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
 `slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, and checks that the lexer finishes on each file and that the token list of each file holds the whole text of the file, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
 `slang-remastered-parser-covers-source-files` runs the tool on the same files, and checks that the parser finishes on each file and that the syntax tree of each file has the properties that the verifier of the tree checks, as [the parser's description](front-end/parser/parser.md#tests-and-tools) says.
 `slang-remastered-checker-covers-source-files` runs the tool on the same files, and checks that the steps of the checker finish on the syntax tree of each file, and that the declarations of each file and the facts about them have the properties that their verifiers check, as [the checker's description](front-end/checker/checker.md#tests-and-tools) says.
+`slang-remastered-lowering-matches-expected-ir` runs `slang-remastered-ir-dump` on the source files of `tests/lowering/`, and checks that the IR of each is the IR of the expected file beside it, and `slang-remastered-lowering-covers-source-files` runs that tool on every `.slang` file under `tests/` and `source/`, and checks that lowering finishes on each module that checks without an error and leaves valid IR, as [the description of lowering](lowering/lowering.md#tests-and-tools) says.
 `slang-remastered-fiddle-rejects-macro` checks that `slang-fiddle` rejects a file that invokes the `FIDDLE()` macro when the tool runs with the `--templates-only` option, with which the build generates code for the front end and for its unit tests.
 [The front end's description](front-end/front-end.md#generated-code) says what that rejection is for.
 Five tests run the script `extras/check-remastered-front-end-uses.py` or the tests of that script, and CMake registers them only where it finds a Python interpreter of at least the version that the script needs:
@@ -151,7 +155,8 @@ It also links three targets that stand for code that `slang-fiddle` generates: `
 Because of `slang-fiddle-output`, the build runs `slang-fiddle` over the `.h` and `.cpp` files of `source/slang/`, the legacy front end's included, before it compiles the executable.
 `source/slang/slang-diagnostic-infos.cpp` is the only file of `source/slang/` that the build compiles into the executable, and the same holds for the dump tool.
 That file defines the `DiagnosticInfo` objects, which [the front end may refer to](front-end/front-end.md#what-the-front-end-may-use), and the executable links no compiler library that would supply the definitions.
-[The front end's description](front-end/front-end.md#what-the-front-end-may-use) expects the front end to use the IR, which is part of the common objects, and the change that makes the front end use the IR decides how the executable links what the front end then needs.
+The front end does not use the IR, which is part of the common objects: [lowering](lowering/lowering.md) does, and it is a target of its own, so the executable needs no part of the compiler for it.
+The tests of lowering run in `slang-remastered-ir-dump`, which links the common objects.
 
 A unit test receives a `UnitTestContext` whose fields are all null or zero: the executable has no compiler library to create a global session with, and it supplies no directory and no render API only because none of the unit tests needs one.
 
@@ -239,6 +244,7 @@ The unit test `example` fails when one of its test cases fails, and the executab
 - The build does not install the remastered library or its `slangc`.
   An installation has one directory for libraries and one for tools, where they would replace the legacy library and its `slangc`.
 - `slangc` is the only tool that is built against the remastered library.
+  `slang-remastered-ir-dump` links the objects that the library links, and not the library, because the library exports only the functions of the compiler's API.
   The other tools, the `slang` proxy library, and the libraries that the compiler loads at run time, such as `slang-llvm`, exist only in the legacy library's directory.
 - The build does not support the CMake variables that ask for every output of one kind in a single directory, such as `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, and `cmake/SlangTarget.cmake` stops the configuration when one of them is defined.
   In a single directory, the two libraries, or the two copies of `slangc`, would overwrite each other.

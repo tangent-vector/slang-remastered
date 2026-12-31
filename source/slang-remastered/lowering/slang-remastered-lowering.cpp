@@ -1,0 +1,1140 @@
+// slang-remastered-lowering.cpp
+#include "slang-remastered/lowering/slang-remastered-lowering.h"
+
+#include "slang-remastered/front-end/checker/slang-remastered-checker.h"
+#include "slang-remastered/front-end/slang-remastered-diagnostics.h"
+#include "slang/ir/slang-ir-insts.h"
+
+//
+// # Lowering a Checked Module to IR
+//
+// This file implements `lowerModule`, which turns the HIR of a checked module into IR.
+// `lowering.md`, beside this file, says what each declaration and each body node
+// becomes, and defines the term *code context*.
+//
+// The HIR and the IR differ in three ways that shape the work:
+//
+// - The HIR refers to a declaration by its binding, wherever the source text declares
+//   it, and an instruction of the IR can only refer to an instruction that exists. We
+//   therefore create the instruction of a declaration when something first needs it,
+//   and keep a table from each binding to its instruction. The body of a function is
+//   lowered later, from a queue, so that a function that calls itself, or a function
+//   that the source text declares later, already has an instruction to call.
+// - A body node that denotes a place has no single form in the IR. A variable that the
+//   program can change is storage with an address, which a `load` reads and a `store`
+//   writes, and a variable that it cannot change is just the value that it was given.
+//   `lowerPlace` returns which of the two a place is, and the nodes that use a place
+//   handle both.
+// - A statement of the HIR is a tree, and the IR is a list of blocks that end in
+//   jumps. Each statement adds instructions to the block that the builder of the code
+//   context points at, and a statement that jumps or branches starts new blocks.
+//
+// The functions of the core module have no body, because each stands for an operation
+// that the IR has an instruction for. A call of one becomes that instruction.
+//
+
+namespace SlangRemastered
+{
+
+namespace
+{
+
+using Slang::IRBlock;
+using Slang::IRBuilder;
+using Slang::IRBuilderSourceLocRAII;
+using Slang::IRFunc;
+using Slang::IRGlobalValueWithCode;
+using Slang::IRInst;
+using Slang::IRModule;
+using Slang::IROp;
+using Slang::IRType;
+
+/// What an expression that denotes a place lowers to.
+///
+struct LoweredPlace
+{
+    /// The address of the place when `isAddress` is `true`, and otherwise the value
+    /// that the place holds.
+    ///
+    IRInst* inst = nullptr;
+
+    /// Is `inst` the address of the place? A place that the program cannot change
+    /// after it gets its value needs no storage, and lowers to the value alone.
+    ///
+    bool isAddress = false;
+};
+
+/// The blocks that the jumps of one loop go to.
+///
+struct LoopTargets
+{
+    /// The block that a `break` jumps to: the block after the loop.
+    ///
+    IRBlock* breakBlock = nullptr;
+
+    /// The block that a `continue` jumps to: the block that tests the condition.
+    ///
+    IRBlock* continueBlock = nullptr;
+};
+
+/// A code context: what lowering knows about the code that it is building, which is the
+/// body of one function or the initial value of one variable.
+///
+struct CodeContext
+{
+    /// The builder that adds each instruction of the code after the instructions that
+    /// the code has so far.
+    ///
+    IRBuilder builder;
+
+    /// The function or the global variable that holds the blocks of the code. It is
+    /// null for the value of a constant, whose instructions stand in the module itself.
+    ///
+    IRGlobalValueWithCode* owner = nullptr;
+
+    /// The syntax tree that the body nodes of the code came from.
+    ///
+    const SyntaxTree* tree = nullptr;
+
+    /// The place of the instance that `this` denotes. Its instruction is null when the
+    /// code has no instance.
+    ///
+    LoweredPlace instance;
+
+    /// Is the code the body of a constructor, which returns the instance when it ends?
+    ///
+    bool isBodyOfConstructor = false;
+
+    /// The place of each parameter and of each local variable that the code has
+    /// declared so far.
+    ///
+    Dictionary<const DeclBinding*, LoweredPlace> variables;
+
+    /// The targets of each loop around the statement that lowering is at.
+    ///
+    Dictionary<const BodyNode*, LoopTargets> loops;
+};
+
+/// A function of the core module that stands for one operation of the IR.
+///
+struct CoreOperation
+{
+    /// The name of the function.
+    ///
+    const char* name;
+
+    /// The number of parameters of the function, which tells the function that negates
+    /// a number from the function that subtracts one from another.
+    ///
+    Index paramCount;
+
+    /// The opcode of the instruction that a call of the function becomes.
+    ///
+    IROp op;
+};
+
+/// The operations that the functions of the core module stand for. The functions of
+/// one name and one number of parameters differ only in the type that they work on, and
+/// the instruction of the operation takes that type from its operands.
+///
+const CoreOperation kCoreOperations[] = {
+    {"+", 2, Slang::kIROp_Add},
+    {"-", 2, Slang::kIROp_Sub},
+    {"*", 2, Slang::kIROp_Mul},
+    {"/", 2, Slang::kIROp_Div},
+    {"%", 2, Slang::kIROp_IRem},
+    {"-", 1, Slang::kIROp_Neg},
+    {"!", 1, Slang::kIROp_Not},
+    {"==", 2, Slang::kIROp_Eql},
+    {"!=", 2, Slang::kIROp_Neq},
+    {"<", 2, Slang::kIROp_Less},
+    {"<=", 2, Slang::kIROp_Leq},
+    {">", 2, Slang::kIROp_Greater},
+    {">=", 2, Slang::kIROp_Geq},
+};
+
+/// The object that lowers one module.
+///
+class Lowerer
+{
+public:
+    Lowerer(const CompileScope& compileScope, IRModule* irModule, DiagnosticSink* sink)
+        : m_compileScope(compileScope), m_irModule(irModule), m_sink(sink), m_builder(irModule)
+    {
+        m_builder.setInsertInto(irModule);
+    }
+
+    /// Lower each declaration of `scope`, which is the member scope of a module or of
+    /// a struct.
+    ///
+    void lowerDeclarationsOfScope(const Scope* scope)
+    {
+        for (const DeclBinding* binding : scope->bindings)
+            lowerDeclaration(binding);
+    }
+
+    /// Lower the body of each function that the queue holds, until the queue is empty.
+    ///
+    void lowerQueuedBodies()
+    {
+        // The body of one function can be the first use of another function, which
+        // then joins the queue, so we walk the queue by index while it grows.
+        //
+        for (Index i = 0; i < m_queuedCallables.getCount(); i++)
+            lowerBodyOfCallable(m_queuedCallables[i]);
+    }
+
+private:
+    //
+    // ## Declarations
+    //
+
+    /// Lower the declaration of `binding`, and the declarations that it holds.
+    ///
+    void lowerDeclaration(const DeclBinding* binding)
+    {
+        // We look at the content of the binding and not at its leaf content, so that a
+        // generic declaration is a case of its own.
+        //
+        switch (binding->content->contentClass)
+        {
+        case DeclContentClass::Struct:
+            getTypeOfDeclaration(binding);
+            lowerDeclarationsOfScope(binding->content->memberScope);
+            return;
+
+        case DeclContentClass::Func:
+        case DeclContentClass::EntryPoint:
+        case DeclContentClass::Constructor:
+            getFuncOfCallable(binding);
+            return;
+
+        case DeclContentClass::GlobalVar:
+            getGlobalVar(binding);
+            return;
+
+        case DeclContentClass::CompileTimeConstant:
+            getConstant(binding);
+            return;
+
+        // The struct that holds a field creates the instructions of the field, and a
+        // type alias has none: every use of an alias is already the type that it names.
+        //
+        case DeclContentClass::Field:
+        case DeclContentClass::TypeAlias:
+            return;
+
+        default:
+            break;
+        }
+        reportNotSupported("the lowering of this declaration to IR", getRangeToReport(binding));
+    }
+
+    /// Get the IR type that the declaration of `binding` declares.
+    ///
+    IRType* getTypeOfDeclaration(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return static_cast<IRType*>(*found);
+
+        // A type of the core module is one of the basic types of the IR.
+        //
+        IRType* type = nullptr;
+        if (isDeclarationOfCoreModule(binding))
+        {
+            type = getBasicTypeOfCoreModule(binding);
+        }
+        else if (binding->content->contentClass == DeclContentClass::Struct)
+        {
+            return createStruct(binding);
+        }
+        else
+        {
+            // We report a type that we cannot lower once, and let `void` stand for it
+            // in the instructions that use it, so that lowering can go on to the
+            // rest of the module.
+            //
+            reportNotSupported("the lowering of this type to IR", getRangeToReport(binding));
+            type = m_builder.getVoidType();
+        }
+        m_instsOfDeclarations.add(binding, type);
+        return type;
+    }
+
+    /// Is the declaration of `binding` a member of the core module?
+    ///
+    bool isDeclarationOfCoreModule(const DeclBinding* binding) const
+    {
+        const DeclBinding* coreModule = m_compileScope.coreModule;
+        SLANG_ASSERT(coreModule);
+        return binding->scope == coreModule->content->memberScope;
+    }
+
+    /// Get the basic type of the IR that the type of `binding`, a type of the core
+    /// module, stands for.
+    ///
+    IRType* getBasicTypeOfCoreModule(const DeclBinding* binding)
+    {
+        const UnownedStringSlice name = binding->name;
+        if (name == UnownedStringSlice("Int"))
+            return m_builder.getIntType();
+        if (name == UnownedStringSlice("Float"))
+            return m_builder.getFloatType();
+        if (name == UnownedStringSlice("Bool"))
+            return m_builder.getBoolType();
+        SLANG_UNREACHABLE("the core module declares a type that lowering has no IR type for");
+    }
+
+    /// Create the struct type of the struct of `binding`, with its fields.
+    ///
+    IRType* createStruct(const DeclBinding* binding)
+    {
+        // A field has a key, which names it wherever code reaches it, and an entry of
+        // the struct type, which gives the key its type. We create the keys first, so
+        // that each stands in the module before the struct type that uses it.
+        //
+        const ConstArrayView<const DeclBinding*> members = binding->content->memberScope->bindings;
+        for (const DeclBinding* member : members)
+        {
+            if (member->content->contentClass != DeclContentClass::Field)
+                continue;
+            Slang::IRStructKey* key = m_builder.createStructKey();
+            addNameHint(key, member);
+            m_instsOfDeclarations.add(member, key);
+        }
+
+        // We record the type before we lower the types of its fields, because the type
+        // of a field can name the struct, as the pointee of a pointer does.
+        //
+        Slang::IRStructType* structType = m_builder.createStructType();
+        addNameHint(structType, binding);
+        m_instsOfDeclarations.add(binding, structType);
+
+        for (const DeclBinding* member : members)
+        {
+            if (member->content->contentClass != DeclContentClass::Field)
+                continue;
+            IRType* fieldType = lowerType(getFact(Analysis::Signature, member).value);
+            m_builder.createStructField(
+                structType,
+                static_cast<Slang::IRStructKey*>(m_instsOfDeclarations.getValue(member)),
+                fieldType);
+
+            // A constructor would have to store the initial value of a field, and we do
+            // not lower that yet.
+            //
+            if (getFact(Analysis::Initializer, member).node)
+                reportNotSupported("the initial value of a field", getRangeToReport(member));
+        }
+        return structType;
+    }
+
+    /// Get the IR function of the callable of `binding`, and queue its body when it
+    /// has one and the function is new.
+    ///
+    IRFunc* getFuncOfCallable(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return static_cast<IRFunc*>(*found);
+
+        IRFunc* func = m_builder.createFunc();
+        addNameHint(func, binding);
+        m_instsOfDeclarations.add(binding, func);
+
+        // A function that is called on an instance takes the instance as its first
+        // parameter. A constructor takes none: it returns the instance, as its
+        // function type in the HIR already says.
+        //
+        const Value* funcType = getFact(Analysis::Signature, binding).value;
+        List<IRType*> paramTypes;
+        if (getInstanceOfCallable(binding) == InstanceOfCallable::Receiver)
+            paramTypes.add(getTypeOfDeclaration(binding->scope->owner->binding));
+        for (const Value* param : getParamsOfFuncType(funcType))
+        {
+            paramTypes.add(lowerTypeOfParam(
+                getTypeOfFuncTypeParam(param),
+                getPassingModeOfFuncTypeParam(param)));
+        }
+        IRType* resultType = lowerType(getResultTypeOfFuncType(funcType));
+        m_builder.setDataType(func, m_builder.getFuncType(paramTypes, resultType));
+
+        if (getErrorTypeOfFuncType(funcType))
+            reportNotSupported("a function that throws", getRangeToReport(binding));
+
+        if (getFact(Analysis::Body, binding).node)
+            m_queuedCallables.add(binding);
+        return func;
+    }
+
+    /// Get the IR global variable of the global variable of `binding`.
+    ///
+    IRInst* getGlobalVar(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+
+        IRType* type = lowerType(getFact(Analysis::Signature, binding).value);
+        Slang::IRGlobalVar* globalVar = m_builder.createGlobalVar(type);
+        addNameHint(globalVar, binding);
+        m_instsOfDeclarations.add(binding, globalVar);
+
+        // The initial value of a global variable is code of the variable itself: a
+        // block that computes the value and returns it.
+        //
+        const BodyNode* initialValue = getFact(Analysis::Initializer, binding).node;
+        if (initialValue)
+        {
+            CodeContext code;
+            code.builder = IRBuilder(m_irModule);
+            code.owner = globalVar;
+            code.tree = binding->tree;
+            code.builder.setInsertInto(globalVar);
+            code.builder.setInsertInto(code.builder.emitBlock());
+            code.builder.emitReturn(lowerExpr(code, initialValue));
+        }
+        return globalVar;
+    }
+
+    /// Get the IR value of the compile-time constant of `binding`.
+    ///
+    IRInst* getConstant(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+
+        // The instructions that compute the value of a constant stand in the module,
+        // where no block holds them, so the code context has no owner.
+        //
+        IRType* type = lowerType(getFact(Analysis::Signature, binding).value);
+        const BodyNode* initialValue = getFact(Analysis::Initializer, binding).node;
+        IRInst* constant = nullptr;
+        if (initialValue)
+        {
+            CodeContext code;
+            code.builder = IRBuilder(m_irModule);
+            code.tree = binding->tree;
+            code.builder.setInsertInto(m_irModule);
+            constant = m_builder.emitGlobalConstant(type, lowerExpr(code, initialValue));
+        }
+        else
+        {
+            constant = m_builder.emitGlobalConstant(type);
+        }
+        addNameHint(constant, binding);
+        m_instsOfDeclarations.add(binding, constant);
+        return constant;
+    }
+
+    /// Lower the body of the callable of `binding`, whose IR function exists.
+    ///
+    void lowerBodyOfCallable(const DeclBinding* binding)
+    {
+        IRFunc* func = static_cast<IRFunc*>(m_instsOfDeclarations.getValue(binding));
+        const DeclContent* content = getLeafContent(binding);
+        const Value* funcType = getFact(Analysis::Signature, binding).value;
+        const InstanceOfCallable instanceOfCallable = getInstanceOfCallable(binding);
+
+        CodeContext code;
+        code.builder = IRBuilder(m_irModule);
+        code.owner = func;
+        code.tree = binding->tree;
+        code.isBodyOfConstructor = instanceOfCallable == InstanceOfCallable::Result;
+        code.builder.setInsertInto(func);
+        code.builder.setInsertInto(code.builder.emitBlock());
+
+        // The parameters of the IR function are the parameters of its first block, in
+        // the order of its function type: the instance first, when the function is
+        // called on one, which the body can only read.
+        //
+        if (instanceOfCallable == InstanceOfCallable::Receiver)
+        {
+            IRInst* instance =
+                code.builder.emitParam(getTypeOfDeclaration(binding->scope->owner->binding));
+            code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
+            code.instance.inst = instance;
+        }
+
+        // A parameter of the mode `in` is the value of its argument. A parameter of any
+        // other mode is the address of the place that the caller passes.
+        //
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
+        const ConstArrayView<const DeclBinding*> paramBindings = content->parameterScope->bindings;
+        SLANG_ASSERT(params.getCount() == paramBindings.getCount());
+        for (Index i = 0; i < params.getCount(); i++)
+        {
+            const PassingMode passingMode = getPassingModeOfFuncTypeParam(params[i]);
+            IRInst* param = code.builder.emitParam(
+                lowerTypeOfParam(getTypeOfFuncTypeParam(params[i]), passingMode));
+            addNameHint(param, paramBindings[i]);
+
+            LoweredPlace place;
+            place.inst = param;
+            place.isAddress = passingMode != PassingMode::In;
+            code.variables.add(paramBindings[i], place);
+        }
+
+        // A constructor has the instance that it fills in as a variable of its own,
+        // which it returns when it ends.
+        //
+        if (code.isBodyOfConstructor)
+        {
+            IRInst* instance = code.builder.emitVar(lowerType(getResultTypeOfFuncType(funcType)));
+            code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
+            code.instance.inst = instance;
+            code.instance.isAddress = true;
+        }
+
+        lowerStatement(code, getFact(Analysis::Body, binding).node);
+
+        // Control that reaches the end of the body returns. A function that returns a
+        // value has nothing to return there, which the IR marks as a missing return,
+        // because the checker does not yet require every path to return.
+        //
+        if (!isBlockOpen(code))
+            return;
+        if (code.isBodyOfConstructor)
+            code.builder.emitReturn(code.builder.emitLoad(code.instance.inst));
+        else if (getResultTypeOfFuncType(funcType) == m_compileScope.values.getUnitType())
+            code.builder.emitReturn();
+        else
+            code.builder.emitMissingReturn();
+    }
+
+    //
+    // ## Types
+    //
+
+    /// Get the IR type of the type `type`.
+    ///
+    IRType* lowerType(const Value* type)
+    {
+        switch (type->valueClass)
+        {
+        // The tuple type without elements is the type of a function that returns
+        // nothing, which is `void` in the IR.
+        //
+        case ValueClass::TupleType:
+            {
+                const ConstArrayView<const Value*> elements = getElementsOfTupleType(type);
+                if (elements.getCount() == 0)
+                    return m_builder.getVoidType();
+                List<IRType*> elementTypes;
+                for (const Value* element : elements)
+                    elementTypes.add(lowerType(element));
+                return m_builder.getTupleType(elementTypes);
+            }
+
+        case ValueClass::FuncType:
+            {
+                List<IRType*> paramTypes;
+                for (const Value* param : getParamsOfFuncType(type))
+                {
+                    paramTypes.add(lowerTypeOfParam(
+                        getTypeOfFuncTypeParam(param),
+                        getPassingModeOfFuncTypeParam(param)));
+                }
+                return m_builder.getFuncType(paramTypes, lowerType(getResultTypeOfFuncType(type)));
+            }
+
+        case ValueClass::DirectDeclRef:
+        case ValueClass::StaticMemberRef:
+            return getTypeOfDeclaration(getBindingOfPath(type));
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a value that is no type of a module without errors");
+    }
+
+    /// Get the IR type of a parameter of the type `type` with the passing mode
+    /// `passingMode`.
+    ///
+    IRType* lowerTypeOfParam(const Value* type, PassingMode passingMode)
+    {
+        // A parameter of any mode but `in` is a pointer to the place of its argument,
+        // and the class of the pointer type says what the callee may do with the place.
+        //
+        IRType* valueType = lowerType(type);
+        switch (passingMode)
+        {
+        case PassingMode::In:
+            return valueType;
+        case PassingMode::Out:
+            return m_builder.getOutParamType(valueType);
+        case PassingMode::InOut:
+            return m_builder.getBorrowInOutParamType(valueType);
+        case PassingMode::Ref:
+            return m_builder.getRefParamType(valueType, Slang::AddressSpace::Generic);
+        case PassingMode::Borrow:
+            return m_builder.getBorrowInParamType(valueType, Slang::AddressSpace::Generic);
+        }
+        SLANG_UNREACHABLE("a parameter has no passing mode");
+    }
+
+    //
+    // ## Statements
+    //
+
+    /// Lower the statement `node`, at the end of the code of `code`.
+    ///
+    void lowerStatement(CodeContext& code, const BodyNode* node)
+    {
+        // A statement after a jump can never run, and its instructions still need a
+        // block to stand in, which nothing jumps to.
+        //
+        if (!isBlockOpen(code))
+            startBlock(code, code.builder.createBlock());
+
+        IRBuilder& builder = code.builder;
+        const IRBuilderSourceLocRAII sourceLocScope(&builder, getSourceLocOfNode(code, node));
+        const ConstArrayView<const BodyNode*> children = node->children;
+        switch (node->nodeClass)
+        {
+        case BodyNodeClass::BlockStmt:
+            for (const BodyNode* child : children)
+                lowerStatement(code, child);
+            return;
+
+        // A variable that the program can change is storage, which holds its initial
+        // value first.
+        //
+        case BodyNodeClass::LocalVar:
+            {
+                IRInst* var = builder.emitVar(lowerType(node->type));
+                addNameHint(var, node->binding);
+                if (children.getCount() != 0)
+                    builder.emitStore(var, lowerExpr(code, children[0]));
+
+                LoweredPlace place;
+                place.inst = var;
+                place.isAddress = true;
+                code.variables.add(node->binding, place);
+                return;
+            }
+
+        // A variable that the program cannot change is its initial value. Without one
+        // it holds nothing that a program may rely on, which the IR calls poison.
+        //
+        case BodyNodeClass::LocalLet:
+            {
+                LoweredPlace place;
+                if (children.getCount() != 0)
+                    place.inst = lowerExpr(code, children[0]);
+                else
+                    place.inst = builder.getPoison(lowerType(node->type));
+                code.variables.add(node->binding, place);
+                return;
+            }
+
+        // The checker has shown that the target allows writing, and only a place with
+        // an address does.
+        //
+        case BodyNodeClass::Write:
+            {
+                const LoweredPlace target = lowerPlace(code, children[0]);
+                SLANG_ASSERT(target.isAddress);
+                builder.emitStore(target.inst, lowerExpr(code, children[1]));
+                return;
+            }
+
+        case BodyNodeClass::ExprStmt:
+            lowerExpr(code, children[0]);
+            return;
+
+        case BodyNodeClass::If:
+            lowerIf(code, node);
+            return;
+
+        case BodyNodeClass::While:
+            lowerWhile(code, node);
+            return;
+
+        // A constructor returns the instance that it has filled in, wherever it
+        // returns.
+        //
+        case BodyNodeClass::Return:
+            if (children.getCount() != 0)
+                builder.emitReturn(lowerExpr(code, children[0]));
+            else if (code.isBodyOfConstructor)
+                builder.emitReturn(builder.emitLoad(code.instance.inst));
+            else
+                builder.emitReturn();
+            return;
+
+        case BodyNodeClass::Break:
+            builder.emitBranch(code.loops.getValue(node->target).breakBlock);
+            return;
+
+        case BodyNodeClass::Continue:
+            builder.emitBranch(code.loops.getValue(node->target).continueBlock);
+            return;
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a statement that a module without errors does not hold");
+    }
+
+    /// Lower the `If` statement `node`.
+    ///
+    void lowerIf(CodeContext& code, const BodyNode* node)
+    {
+        // The statement ends the current block with a branch on its condition. Each
+        // of its statements gets a block of its own, and control meets again in the
+        // block after the statement, which the branch names as its merge point.
+        //
+        IRBuilder& builder = code.builder;
+        const ConstArrayView<const BodyNode*> children = node->children;
+        IRInst* condition = lowerExpr(code, children[0]);
+        IRBlock* thenBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+        if (children.getCount() == 3)
+        {
+            IRBlock* elseBlock = builder.createBlock();
+            builder.emitIfElse(condition, thenBlock, elseBlock, afterBlock);
+            startBlock(code, thenBlock);
+            lowerStatement(code, children[1]);
+            startBlock(code, afterBlock, elseBlock);
+            lowerStatement(code, children[2]);
+        }
+        else
+        {
+            builder.emitIf(condition, thenBlock, afterBlock);
+            startBlock(code, thenBlock);
+            lowerStatement(code, children[1]);
+        }
+        startBlock(code, afterBlock);
+    }
+
+    /// Lower the `While` statement `node`.
+    ///
+    void lowerWhile(CodeContext& code, const BodyNode* node)
+    {
+        // A loop has three blocks: the head, which tests the condition each time
+        // around, the body, and the block after the loop. A `continue` jumps to the
+        // head, and a `break` to the block after the loop.
+        //
+        IRBuilder& builder = code.builder;
+        IRBlock* headBlock = builder.createBlock();
+        IRBlock* bodyBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+
+        LoopTargets targets;
+        targets.breakBlock = afterBlock;
+        targets.continueBlock = headBlock;
+        code.loops.add(node, targets);
+
+        builder.emitLoop(headBlock, afterBlock, headBlock);
+        startBlock(code, headBlock);
+        IRInst* condition = lowerExpr(code, node->children[0]);
+        builder.emitLoopTest(condition, bodyBlock, afterBlock);
+
+        startBlock(code, bodyBlock);
+        lowerStatement(code, node->children[1]);
+        startBlock(code, headBlock, afterBlock);
+    }
+
+    /// Is the block that the builder of `code` points at still open: does it lack the
+    /// jump that ends a block?
+    ///
+    bool isBlockOpen(CodeContext& code)
+    {
+        IRBlock* block = code.builder.getBlock();
+        SLANG_ASSERT(block);
+        return block->getTerminator() == nullptr;
+    }
+
+    /// End the current block of `code` with a jump to `block`, when the block is still
+    /// open, and make `block` the block that the builder adds instructions to.
+    ///
+    void startBlock(CodeContext& code, IRBlock* block) { startBlock(code, block, block); }
+
+    /// End the current block of `code` with a jump to `target`, when the block is
+    /// still open, and make `block` the block that the builder adds instructions to.
+    ///
+    void startBlock(CodeContext& code, IRBlock* target, IRBlock* block)
+    {
+        if (isBlockOpen(code))
+            code.builder.emitBranch(target);
+        code.owner->addBlock(block);
+        code.builder.setInsertInto(block);
+    }
+
+    //
+    // ## Expressions
+    //
+
+    /// Lower the expression `node`, which denotes a value, at the end of the code of
+    /// `code`, and return the instruction of the value.
+    ///
+    IRInst* lowerExpr(CodeContext& code, const BodyNode* node)
+    {
+        IRBuilder& builder = code.builder;
+        const IRBuilderSourceLocRAII sourceLocScope(&builder, getSourceLocOfNode(code, node));
+        const ConstArrayView<const BodyNode*> children = node->children;
+        switch (node->nodeClass)
+        {
+        // A `ValueExpr` that is no place and no callee is a constant: the checker
+        // does not let a function be used as a value.
+        //
+        case BodyNodeClass::ValueExpr:
+            return lowerConstant(node->value);
+
+        case BodyNodeClass::Read:
+            {
+                const LoweredPlace place = lowerPlace(code, children[0]);
+                if (!place.isAddress)
+                    return place.inst;
+                if (!code.owner)
+                {
+                    reportNotSupported(
+                        "a read of a variable in the value of a constant",
+                        getRangeOfNode(*code.tree, node->origin));
+                    return builder.getPoison(lowerType(node->type));
+                }
+                return builder.emitLoad(place.inst);
+            }
+
+        case BodyNodeClass::Call:
+            return lowerCall(code, node);
+
+        // A `Member` that is no place has a base that is none either.
+        //
+        case BodyNodeClass::Member:
+            return builder.emitFieldExtract(lowerExpr(code, children[0]), getKeyOfField(node));
+
+        case BodyNodeClass::MakeTuple:
+            {
+                // The tuple without elements is the value of the type `void`.
+                //
+                if (children.getCount() == 0)
+                    return builder.getVoidValue();
+                List<IRInst*> elements;
+                for (const BodyNode* child : children)
+                    elements.add(lowerExpr(code, child));
+                return builder.emitMakeTuple(lowerType(node->type), elements);
+            }
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("an expression that denotes no value in a module without errors");
+    }
+
+    /// Lower the expression `node`, which denotes a place, at the end of the code of
+    /// `code`.
+    ///
+    LoweredPlace lowerPlace(CodeContext& code, const BodyNode* node)
+    {
+        IRBuilder& builder = code.builder;
+        switch (node->nodeClass)
+        {
+        case BodyNodeClass::ValueExpr:
+            return getPlaceOfVariable(code, node);
+
+        case BodyNodeClass::ThisExpr:
+            SLANG_ASSERT(code.instance.inst);
+            return code.instance;
+
+        // A field of a place with an address has an address of its own. A field of a
+        // value is the part of the value that the field names.
+        //
+        case BodyNodeClass::Member:
+            {
+                const BodyNode* base = node->children[0];
+                LoweredPlace basePlace;
+                if (base->isPlace)
+                    basePlace = lowerPlace(code, base);
+                else
+                    basePlace.inst = lowerExpr(code, base);
+
+                LoweredPlace place;
+                place.isAddress = basePlace.isAddress;
+                if (basePlace.isAddress)
+                    place.inst = builder.emitFieldAddress(basePlace.inst, getKeyOfField(node));
+                else
+                    place.inst = builder.emitFieldExtract(basePlace.inst, getKeyOfField(node));
+                return place;
+            }
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("an expression that denotes no place in a module without errors");
+    }
+
+    /// Get the place of the variable that the `ValueExpr` `node` refers to.
+    ///
+    LoweredPlace getPlaceOfVariable(CodeContext& code, const BodyNode* node)
+    {
+        // A parameter or a local variable belongs to the code, which has recorded its
+        // place. Any other variable is a declaration of a module.
+        //
+        const DeclBinding* binding = getBindingOfPath(node->value);
+        if (const LoweredPlace* found = code.variables.tryGetValue(binding))
+            return *found;
+
+        LoweredPlace place;
+        switch (getLeafContent(binding)->contentClass)
+        {
+        case DeclContentClass::GlobalVar:
+            place.inst = getGlobalVar(binding);
+            place.isAddress = true;
+            return place;
+
+        case DeclContentClass::CompileTimeConstant:
+            place.inst = getConstant(binding);
+            return place;
+
+        default:
+            break;
+        }
+        reportNotSupported(
+            "the lowering of a use of this variable to IR",
+            getRangeOfNode(*code.tree, node->origin));
+        place.inst = code.builder.getPoison(lowerType(node->type));
+        return place;
+    }
+
+    /// Get the key of the field that the `Member` `node` reaches.
+    ///
+    IRInst* getKeyOfField(const BodyNode* node)
+    {
+        // The struct that declares the field creates the key, so we make sure that the
+        // struct has its instructions first.
+        //
+        const DeclBinding* field = getBindingOfPath(node->value);
+        getTypeOfDeclaration(field->scope->owner->binding);
+        return m_instsOfDeclarations.getValue(field);
+    }
+
+    /// Lower the `Call` `node`.
+    ///
+    IRInst* lowerCall(CodeContext& code, const BodyNode* node)
+    {
+        IRBuilder& builder = code.builder;
+        const BodyNode* calleeNode = node->children[0];
+        const DeclBinding* callee = getBindingOfPath(calleeNode->value);
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(calleeNode->type);
+        SLANG_ASSERT(node->children.getCount() == params.getCount() + 1);
+
+        List<IRInst*> arguments;
+        for (Index i = 0; i < params.getCount(); i++)
+        {
+            arguments.add(lowerArgument(
+                code,
+                node->children[i + 1],
+                getPassingModeOfFuncTypeParam(params[i])));
+        }
+
+        // A function of the core module stands for an operation of the IR.
+        //
+        IRType* resultType = lowerType(node->type);
+        if (isDeclarationOfCoreModule(callee))
+        {
+            return builder.emitIntrinsicInst(
+                resultType,
+                getOpOfCoreFunction(callee, params.getCount()),
+                Slang::UInt(arguments.getCount()),
+                arguments.getBuffer());
+        }
+
+        // The checker reports a call that would need an instance, so the callee takes
+        // only the arguments of the call.
+        //
+        SLANG_ASSERT(getInstanceOfCallable(callee) != InstanceOfCallable::Receiver);
+        if (!code.owner)
+        {
+            reportNotSupported(
+                "a call of a function in the value of a constant",
+                getRangeOfNode(*code.tree, node->origin));
+            return builder.getPoison(resultType);
+        }
+        return builder.emitCallInst(resultType, getFuncOfCallable(callee), arguments);
+    }
+
+    /// Lower the argument `node` of a call, for a parameter with the passing mode
+    /// `passingMode`.
+    ///
+    IRInst* lowerArgument(CodeContext& code, const BodyNode* node, PassingMode passingMode)
+    {
+        IRBuilder& builder = code.builder;
+        switch (passingMode)
+        {
+        case PassingMode::In:
+            return lowerExpr(code, node);
+
+        // The callee writes to the place of the argument, which the checker has shown
+        // to allow writing, so the place has an address.
+        //
+        case PassingMode::Out:
+        case PassingMode::InOut:
+        case PassingMode::Ref:
+            {
+                const LoweredPlace place = lowerPlace(code, node);
+                SLANG_ASSERT(place.isAddress);
+                return place.inst;
+            }
+
+        // The callee reads the argument through a pointer, and the argument is a value,
+        // so we give the value storage of its own for the call.
+        //
+        case PassingMode::Borrow:
+            {
+                IRInst* value = lowerExpr(code, node);
+                IRInst* temporary = builder.emitVar(value->getDataType());
+                builder.emitStore(temporary, value);
+                return temporary;
+            }
+        }
+        SLANG_UNREACHABLE("a parameter has no passing mode");
+    }
+
+    /// Get the opcode of the operation that the function of `binding`, a function of
+    /// the core module with `paramCount` parameters, stands for.
+    ///
+    IROp getOpOfCoreFunction(const DeclBinding* binding, Index paramCount)
+    {
+        for (const CoreOperation& operation : kCoreOperations)
+        {
+            if (operation.paramCount != paramCount)
+                continue;
+            if (binding->name == UnownedStringSlice(operation.name))
+                return operation.op;
+        }
+        SLANG_UNREACHABLE("the core module declares a function that lowering has no operation for");
+    }
+
+    /// Get the IR constant of the constant `value`.
+    ///
+    IRInst* lowerConstant(const Value* value)
+    {
+        switch (value->valueClass)
+        {
+        case ValueClass::IntValue:
+            return m_builder.getIntValue(
+                lowerType(getStoredClassifier(value)),
+                getIntegerOfIntValue(value));
+
+        case ValueClass::FloatValue:
+            return m_builder.getFloatValue(
+                lowerType(getStoredClassifier(value)),
+                getNumberOfFloatValue(value));
+
+        case ValueClass::BoolValue:
+            return m_builder.getBoolValue(getTruthValueOfBoolValue(value));
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a value that is no constant of a module without errors");
+    }
+
+    //
+    // ## Helpers
+    //
+
+    /// Get the fact of the analysis `analysis` about the declaration of `binding`,
+    /// which the check of the module has left in the analysis tables.
+    ///
+    const AnalysisResult& getFact(Analysis analysis, const DeclBinding* binding) const
+    {
+        AnalysisKey key;
+        key.analysis = analysis;
+        key.binding = binding;
+        const AnalysisResult* result = m_compileScope.analyses.findResult(key);
+        SLANG_ASSERT(result);
+        return *result;
+    }
+
+    /// Give `inst` the name of the declaration of `binding` as a hint for a reader of
+    /// the IR, when the declaration has a name. The name of a member of a type follows
+    /// the names of the types around it, as in `Outer.Inner.member`, and a constructor
+    /// has the name `init`.
+    ///
+    void addNameHint(IRInst* inst, const DeclBinding* binding)
+    {
+        UnownedStringSlice name = binding->name;
+        if (getLeafContent(binding)->contentClass == DeclContentClass::Constructor)
+            name = UnownedStringSlice("init");
+        if (name.getLength() == 0)
+            return;
+
+        // The owner of the scope that holds a binding is the declaration around it. A
+        // parameter and a local variable keep their own name alone.
+        //
+        StringBuilder qualifiedName;
+        const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
+        const bool isNameQualified = contentClass != DeclContentClass::Param &&
+                                     contentClass != DeclContentClass::LocalBinding;
+        if (isNameQualified)
+            appendNamesOfTypesAround(qualifiedName, binding);
+        qualifiedName << name;
+        m_builder.addNameHintDecoration(inst, qualifiedName.getUnownedSlice());
+    }
+
+    /// Append to `builder` the name of each type that the declaration of `binding` is
+    /// nested in, from the outermost inward, each followed by a `.`.
+    ///
+    void appendNamesOfTypesAround(StringBuilder& builder, const DeclBinding* binding)
+    {
+        const DeclBinding* container = binding->scope->owner->binding;
+        if (container->content->contentClass == DeclContentClass::Module)
+            return;
+        appendNamesOfTypesAround(builder, container);
+        builder << container->name << ".";
+    }
+
+    /// Get the source location that the instructions of `node` carry.
+    ///
+    SourceLoc getSourceLocOfNode(const CodeContext& code, const BodyNode* node) const
+    {
+        if (node->origin->isEmpty())
+            return SourceLoc();
+        return getRangeOfNode(*code.tree, node->origin).begin;
+    }
+
+    /// Report that lowering does not support `construct` yet, at `range`. `construct`
+    /// is a noun phrase with an article.
+    ///
+    void reportNotSupported(const char* construct, SourceRange range)
+    {
+        m_sink->diagnose(Diagnostics::NotSupportedYet{.construct = construct, .location = range});
+    }
+
+    const CompileScope& m_compileScope;
+    IRModule* m_irModule;
+    DiagnosticSink* m_sink;
+
+    /// The builder that adds each instruction of a declaration at the end of the
+    /// module.
+    ///
+    IRBuilder m_builder;
+
+    /// The instruction of each declaration that has one so far: the type of a struct,
+    /// the key of a field, the function of a callable, the global variable or the
+    /// constant of a variable.
+    ///
+    Dictionary<const DeclBinding*, IRInst*> m_instsOfDeclarations;
+
+    /// The callables that have a body, in the order in which they got their IR
+    /// function. `lowerQueuedBodies` lowers the body of each in that order.
+    ///
+    List<const DeclBinding*> m_queuedCallables;
+};
+
+} // namespace
+
+void lowerModule(
+    const CompileScope& compileScope,
+    const CheckedModule& module,
+    Slang::IRModule* irModule,
+    DiagnosticSink* sink)
+{
+    SLANG_ASSERT(irModule);
+    Lowerer lowerer(compileScope, irModule, sink);
+    lowerer.lowerDeclarationsOfScope(module.binding->content->memberScope);
+    lowerer.lowerQueuedBodies();
+}
+
+} // namespace SlangRemastered

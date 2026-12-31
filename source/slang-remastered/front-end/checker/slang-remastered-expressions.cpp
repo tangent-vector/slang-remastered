@@ -1014,6 +1014,19 @@ PreparedTerm Checker::finishCall(
     const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
     SLANG_ASSERT(params.getCount() == arguments.getCount());
 
+    // A function that is called on an instance needs the instance as well as its
+    // arguments, and we do not pass one yet, whether the call names the function
+    // through an instance or by its name alone inside another member of its type.
+    //
+    if (getInstanceOfCallable(callee) == InstanceOfCallable::Receiver)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a call of a function on an instance",
+            getRangeOfNode(*context.tree, term));
+        return makeErrorTerm(term);
+    }
+
     const Value* calleeReference =
         getReferenceFromInside(context, callee, getRangeOfNode(*context.tree, term));
     if (calleeReference == m_values.getErrorValue())

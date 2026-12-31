@@ -1,0 +1,63 @@
+[nameHint("set")]
+func %set	: Func(Void, OutParam(Int))
+{
+block %1(
+		[nameHint("a")]
+		param %a	: OutParam(Int)):
+	store(%a, 1 : Int)
+	return_val(void_constant)
+}
+[nameHint("swap")]
+func %swap	: Func(Void, BorrowInOutParam(Int), BorrowInOutParam(Int))
+{
+block %2(
+		[nameHint("a")]
+		param %a1	: BorrowInOutParam(Int),
+		[nameHint("b")]
+		param %b	: BorrowInOutParam(Int)):
+	let  %3	: Int	= load(%a1)
+	let  %4	: Int	= load(%b)
+	store(%a1, %4)
+	store(%b, %3)
+	return_val(void_constant)
+}
+[nameHint("increment")]
+func %increment	: Func(Void, RefParam(Int, 0 : UInt64, 2147483647 : UInt64, DefaultLayout))
+{
+block %5(
+		[nameHint("a")]
+		param %a2	: RefParam(Int, 0 : UInt64, 2147483647 : UInt64, DefaultLayout)):
+	let  %6	: Int	= load(%a2)
+	let  %7	: Int	= add(%6, 1 : Int)
+	store(%a2, %7)
+	return_val(void_constant)
+}
+[nameHint("read")]
+func %read	: Func(Int, BorrowInParam(Int, 1 : UInt64, 2147483647 : UInt64, DefaultLayout))
+{
+block %8(
+		[nameHint("a")]
+		param %a3	: BorrowInParam(Int, 1 : UInt64, 2147483647 : UInt64, DefaultLayout)):
+	let  %9	: Int	= load(%a3)
+	return_val(%9)
+}
+[nameHint("caller")]
+func %caller	: Func(Int)
+{
+block %10:
+	[nameHint("x")]
+	let  %x	: Ptr(Int)	= var
+	[nameHint("y")]
+	let  %y	: Ptr(Int)	= var
+	store(%y, 2 : Int)
+	call %set(%x)
+	call %swap(%x, %y)
+	call %increment(%y)
+	let  %11	: Int	= load(%x)
+	let  %12	: Int	= load(%y)
+	let  %13	: Int	= add(%11, %12)
+	let  %14	: Ptr(Int)	= var
+	store(%14, %13)
+	let  %15	: Int	= call %read(%14)
+	return_val(%15)
+}

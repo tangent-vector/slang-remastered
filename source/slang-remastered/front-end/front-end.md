@@ -8,7 +8,10 @@ Of the parts that the front end needs for its task, it holds three:
 
 - [Its lexer](lexer/lexer.md) turns a source unit into the list of its tokens.
 - [Its parser](parser/parser.md) turns the token lists of the source units of a module into [concrete syntax trees](cst/cst.md).
-- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, and computes the type that each declaration states.
+- [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, computes the type that each declaration states, and checks the bodies of functions and the initial values of variables, for code without generics.
+
+The step that follows them, [lowering](../lowering/lowering.md), turns the HIR of a module into IR.
+It is not among the parts of this directory: it is a build target of its own, because it uses the IR, which the target of the front end may not.
 
 It also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
 No service of the front end uses the lexer, the parser or the checker yet: its unit tests and the dump tool `slang-remastered-dump` call them.
@@ -61,8 +64,8 @@ Each of the following exclusions has a reason:
   Two of the allowed headers, `slang-diagnostic-sink.h` and `slang-core-diagnostics.h`, include `slang-token.h` for their own use, and the front end does not use the names that `slang-token.h` declares.
 - The front end uses neither the AST nor the legacy front end, because it is to replace the legacy front end and represents programs with types of its own.
 - The front end does not use the compiler's sessions, modules, and component types, or the headers that depend on them, because the code that calls the front end connects it to them.
-- The front end does not use the IR yet, because it does not produce IR yet.
-  The change that makes the front end build IR adds the IR's headers to the list.
+- The front end does not use the IR.
+  The headers of the IR include those of the AST and of the rest of the compiler, so [lowering](../lowering/lowering.md), which builds IR from the HIR, is a build target of its own and uses the front end through its headers.
 
 A change that needs the front end to use something else adds it in the same change, with its purpose: a header as an entry of the list, and a Lua file of another directory in the paragraph above about text templates.
 
@@ -217,6 +220,6 @@ The three files whose names end in `-names.h` are the [imported-names headers](#
 `lexer/` holds [the lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.
 `cst/` holds [the concrete syntax tree](cst/cst.md), the form in which the front end holds the syntactic structure of a source unit.
 `parser/` holds [the parser](parser/parser.md), which builds the trees of the source units of a module.
-`hir/` holds [the HIR](hir/hir.md), the form in which the front end holds a module that has been checked, which at present is the declarations of the module, the values that describe them, and the facts that the checker has computed about them.
+`hir/` holds [the HIR](hir/hir.md), the form in which the front end holds a module that has been checked, which at present is the declarations of the module, the values that describe them, the checked expressions and statements of their bodies, and the facts that the checker has computed about them.
 `checker/` holds [the checker](checker/checker.md), which creates the HIR from the trees of a module.
 `../front-end-unit-test/` holds the unit tests of the front end, and [the description of the remastered library](../slang-remastered.md#unit-tests-of-the-front-end) says how to build and run them.

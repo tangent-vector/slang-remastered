@@ -1,0 +1,59 @@
+#language slang remastered
+module controlFlow;
+
+// A statement that branches or jumps ends its block and starts new ones.
+
+func choose(a : Bool) -> Int
+{
+    if (a)
+    {
+        return 1;
+    }
+    return 2;
+}
+
+func chooseEither(a : Bool) -> Int
+{
+    var result = 0;
+    if (a)
+    {
+        result = 1;
+    }
+    else
+    {
+        result = 2;
+    }
+    return result;
+}
+
+func count(n : Int) -> Int
+{
+    var i = 0;
+    while (i < n)
+    {
+        i = i + 1;
+        if (i == 3)
+        {
+            continue;
+        }
+        if (i > 100)
+        {
+            break;
+        }
+    }
+    return i;
+}
+
+func afterReturn() -> Int
+{
+    return 1;
+    return 2;
+}
+
+func withoutReturn(a : Bool)
+{
+    if (a)
+    {
+        return;
+    }
+}

@@ -260,6 +260,18 @@ const DeclBinding* getBindingOfPath(const Value* path);
 ///
 const Value* getBaseOfPath(const Value* path);
 
+/// Get the integer that the constant `intValue`, an `IntValue`, holds.
+///
+int64_t getIntegerOfIntValue(const Value* intValue);
+
+/// Get the number that the constant `floatValue`, a `FloatValue`, holds.
+///
+double getNumberOfFloatValue(const Value* floatValue);
+
+/// Get the truth value that the constant `boolValue`, a `BoolValue`, holds.
+///
+bool getTruthValueOfBoolValue(const Value* boolValue);
+
 /// One parameter of a function type that a client asks a `ValueTable` for.
 ///
 struct FuncTypeParamDesc

@@ -1,0 +1,67 @@
+[nameHint("arithmetic")]
+func %arithmetic	: Func(Int, Int, Int)
+{
+block %1(
+		[nameHint("a")]
+		param %a	: Int,
+		[nameHint("b")]
+		param %b	: Int):
+	let  %2	: Int	= add(%a, %b)
+	let  %3	: Int	= mul(%2, 2 : Int)
+	let  %4	: Int	= div(%a, %b)
+	let  %5	: Int	= irem(%4, 3 : Int)
+	let  %6	: Int	= sub(%3, %5)
+	return_val(%6)
+}
+[nameHint("negated")]
+func %negated	: Func(Float, Float)
+{
+block %7(
+		[nameHint("a")]
+		param %a1	: Float):
+	let  %8	: Float	= neg(%a1)
+	let  %9	: Float	= mul(%8, 1.5 : Float)
+	let  %10	: Float	= add(%9, 1 : Float)
+	return_val(%10)
+}
+[nameHint("compared")]
+func %compared	: Func(Bool, Int, Int)
+{
+block %11(
+		[nameHint("a")]
+		param %a2	: Int,
+		[nameHint("b")]
+		param %b1	: Int):
+	let  %12	: Bool	= cmpLT(%a2, %b1)
+	let  %13	: Bool	= not(%12)
+	let  %14	: Bool	= cmpGE(%a2, %b1)
+	let  %15	: Bool	= cmpEQ(%13, %14)
+	return_val(%15)
+}
+[nameHint("called")]
+func %called	: Func(Int, Int)
+{
+block %16(
+		[nameHint("a")]
+		param %a3	: Int):
+	let  %17	: Int	= call %called(%a3)
+	let  %18	: Int	= call %arithmetic(%17, 1 : Int)
+	return_val(%18)
+}
+[nameHint("paired")]
+func %paired	: Func(tuple_type(Int, Bool), Int, Bool)
+{
+block %19(
+		[nameHint("a")]
+		param %a4	: Int,
+		[nameHint("b")]
+		param %b2	: Bool):
+	let  %20	: tuple_type(Int, Bool)	= makeTuple(%a4, %b2)
+	return_val(%20)
+}
+[nameHint("nothing")]
+func %nothing	: Func(Void)
+{
+block %21:
+	return_val(void_constant)
+}

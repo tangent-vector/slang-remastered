@@ -492,6 +492,23 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
         "struct S { var x: Int; } func f(s: S) { let y = s.z; }",
         "30027");
 
+    // A function that is called on an instance cannot be called yet, by its name alone
+    // inside its type or through an instance. A `static` function can.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func a() -> Int { return 1; } func b() -> Int { return a(); } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func a() -> Int { return 1; } } func f(s: S) -> Int { return s.a(); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { static func a() -> Int { return 1; } func b() -> Int { return a(); } } "
+        "func f() -> Int { return S.a(); }",
+        "");
+
     // One mistake gives one diagnostic, however many terms hold it.
     //
     SLANG_CHECK_RENDERING(

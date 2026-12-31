@@ -189,6 +189,30 @@ const Value* getBaseOfPath(const Value* path)
     return path->operands[0];
 }
 
+int64_t getIntegerOfIntValue(const Value* intValue)
+{
+    SLANG_ASSERT(intValue->valueClass == ValueClass::IntValue);
+    return int64_t(intValue->payload.bits);
+}
+
+double getNumberOfFloatValue(const Value* floatValue)
+{
+    // The payload holds the bits of the number, as `ValueTable::getFloatValue` stores
+    // them.
+    //
+    SLANG_ASSERT(floatValue->valueClass == ValueClass::FloatValue);
+    double number;
+    static_assert(sizeof(number) == sizeof(floatValue->payload.bits));
+    memcpy(&number, &floatValue->payload.bits, sizeof(number));
+    return number;
+}
+
+bool getTruthValueOfBoolValue(const Value* boolValue)
+{
+    SLANG_ASSERT(boolValue->valueClass == ValueClass::BoolValue);
+    return boolValue->payload.bits != 0;
+}
+
 //
 // ## The Table
 //
@@ -572,19 +596,15 @@ void appendValue(StringBuilder& builder, const Value* value)
         return;
 
     case ValueClass::IntValue:
-        builder << int64_t(value->payload.bits);
+        builder << getIntegerOfIntValue(value);
         return;
 
     case ValueClass::FloatValue:
-        {
-            double number;
-            memcpy(&number, &value->payload.bits, sizeof(number));
-            builder << number;
-            return;
-        }
+        builder << getNumberOfFloatValue(value);
+        return;
 
     case ValueClass::BoolValue:
-        builder << (value->payload.bits != 0 ? "true" : "false");
+        builder << (getTruthValueOfBoolValue(value) ? "true" : "false");
         return;
 
     case ValueClass::StringValue:

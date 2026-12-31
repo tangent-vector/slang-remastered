@@ -33,4 +33,31 @@ void checkDeclarations(
     const DeclBinding* moduleBinding,
     DiagnosticSink* sink);
 
+/// The way in which the body of a callable gets an instance to work on, which `this`
+/// denotes in the body.
+///
+enum class InstanceOfCallable : uint8_t
+{
+    /// The body works on no instance: the callable is a member of a module, or it
+    /// carries the modifier `static`.
+    ///
+    None,
+
+    /// The callable is called on an instance, which its body can read.
+    ///
+    Receiver,
+
+    /// The callable is a constructor: its body fills in the instance that the
+    /// constructor returns.
+    ///
+    Result,
+};
+
+/// Get the way in which the body of the callable of `binding` gets an instance to work
+/// on.
+///
+/// `binding` must be the binding of a function, of an entry point or of a constructor.
+///
+InstanceOfCallable getInstanceOfCallable(const DeclBinding* binding);
+
 } // namespace SlangRemastered
