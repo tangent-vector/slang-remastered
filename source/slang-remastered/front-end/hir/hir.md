@@ -198,11 +198,17 @@ The node classes of statements are the following:
 | `Switch`               | None                                                                                    | The subject, which is an expression, and then a `SwitchCase` for each case                                                      | A choice among statements by the value of the subject                                              |
 | `Return`               | None                                                                                    | The expression of the result, when the statement has one                                                                        | A return from the function                                                                         |
 | `Break`, `Continue`    | The loop or the `Switch` that a `Break` leaves, or the loop that a `Continue` continues | None                                                                                                                            | A jump out of a loop or of a `Switch`, or to the next iteration of a loop                          |
+| `Discard`              | None                                                                                    | None                                                                                                                            | The end of the run of a fragment shader, whose fragment the graphics system discards               |
+| `Defer`                | None                                                                                    | The deferred statement                                                                                                          | A statement that the program runs when control leaves the scope of the `Defer`                     |
 | `ErrorStmt`            | None                                                                                    | None                                                                                                                            | A statement that the checker or the parser has already reported                                    |
 
 `Loop` contains `While`, `DoWhile` and `For`.
 A `Continue` ends the run of the statement that its loop repeats, so the step of a `For` runs after it.
 A label of the source text has no body node: a `Break` or a `Continue` names the node of its loop or of its `Switch`, whether the source text names that statement with a label or not.
+
+A `For` is the loop of a _C-style `for` statement_, which has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement here.
+A `for` statement without a condition gives a `For` whose condition is the constant `true`.
+The initializer of a `for` statement is no part of its `For`: a `for` statement with an initializer gives a `BlockStmt` that holds the statement of the initializer and then the `For`, so that a variable that the initializer declares is in scope to the end of that block, as any local variable is.
 
 A `SwitchCase` holds the values of a case, each of which is a constant of the type of the subject, and then the `BlockStmt` of the statements of the case.
 The program runs the statements of the case that holds the value of the subject.
@@ -211,9 +217,13 @@ The values that the source text states beside a `default` label are not in the n
 No value stands in two cases of one `Switch`.
 A case whose statements reach their end leaves the `Switch`: control never goes on to the next case.
 An `ErrorExpr` stands in the place of a value for a `case` label that the checker has reported, and for a `default` label that follows another `default` label of its `switch` statement.
-A `For` is the loop of a _C-style `for` statement_, which has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement here.
-A `for` statement without a condition gives a `For` whose condition is the constant `true`.
-The initializer of a `for` statement is no part of its `For`: a `for` statement with an initializer gives a `BlockStmt` that holds the statement of the initializer and then the `For`, so that a variable that the initializer declares is in scope to the end of that block, as any local variable is.
+
+A `Defer` holds its _deferred statement_, which the program does not run where the `Defer` stands.
+The _scope_ of a `Defer` is the `BlockStmt` that holds it.
+A `Defer` that no `BlockStmt` holds is the whole of a branch of an `If`, of the statement that a loop repeats or of the deferred statement of another `Defer`, and it is a scope by itself.
+When control leaves a scope, the program runs the deferred statement of each `Defer` of that scope that control has passed, in the reverse of the order in which control passed them.
+That holds however control leaves the scope: at the end of the scope, with a `Break` or a `Continue` that names a statement around it, or with a `Return`.
+A deferred statement ends where it began: a `Break` or a `Continue` beneath a `Defer` names a statement beneath that `Defer`, and no `Return` stands beneath a `Defer`.
 
 A local variable is a declaration, with a binding and a content of the class `LocalBinding`.
 Its binding stands alone in a scope of its own, whose parent is the scope of the statements before it, so that a [lookup](../checker/checker.md#lookup) from a later statement of the block finds the variable, and a lookup from an earlier statement does not.

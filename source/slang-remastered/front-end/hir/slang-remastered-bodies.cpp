@@ -256,6 +256,8 @@ public:
         }
         if (!verifyPartsOfNode(node))
             return false;
+        if (node->nodeClass == BodyNodeClass::Defer)
+            return verifyDeferredStatement(node->children[0]);
 
         // A jump names a loop or a `Switch` that is around it, so the walk keeps those
         // statements around the node that it is at. `verifyPartsOfNode` has shown that
@@ -281,6 +283,37 @@ public:
     }
 
 private:
+    /// Verify `statement`, the deferred statement of a `Defer`, and then each node
+    /// beneath it.
+    ///
+    bool verifyDeferredStatement(const BodyNode* statement)
+    {
+        // The program runs a deferred statement while control is leaving a scope, and
+        // control then goes on as it would have without the statement. A deferred
+        // statement therefore ends where it began: a jump in it names a statement
+        // beneath the `Defer`, and no `Return` stands in it. While the walk is beneath
+        // the `Defer`, the loops and the `Switch` statements around the `Defer` are
+        // statements that no jump can name.
+        //
+        const Index countOfTargetsAroundOuterDefer = m_countOfTargetsAroundDefer;
+        const bool wasBeneathDefer = m_isBeneathDefer;
+        m_countOfTargetsAroundDefer = m_loopsAndSwitchesAround.getCount();
+        m_isBeneathDefer = true;
+        const bool isStatementValid = verifyNode(statement);
+        m_countOfTargetsAroundDefer = countOfTargetsAroundOuterDefer;
+        m_isBeneathDefer = wasBeneathDefer;
+        return isStatementValid;
+    }
+
+    /// Can a jump at the node that the walk is at name `target`: is it a loop or a
+    /// `Switch` around that node, and beneath the innermost `Defer` around that node,
+    /// when there is one?
+    ///
+    bool canJumpName(const BodyNode* target)
+    {
+        return m_loopsAndSwitchesAround.lastIndexOf(target) >= m_countOfTargetsAroundDefer;
+    }
+
     /// Verify the parts of `node` that its class gives it, without verifying the nodes
     /// beneath it in turn.
     ///
@@ -418,21 +451,31 @@ private:
             return verifyPartsOfSwitchCase(node);
 
         case BodyNodeClass::Return:
+            if (m_isBeneathDefer)
+                return fail(node, "stands beneath a `Defer`");
             return verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1});
 
         // A `Break` leaves a loop or a `Switch`, and a `Continue` continues a loop.
         //
         case BodyNodeClass::Break:
-            if (!node->target || !m_loopsAndSwitchesAround.contains(node->target))
-                return fail(node, "names no loop or `Switch` that is around it");
+            if (!canJumpName(node->target))
+                return fail(node, "names no loop or `Switch` that it can leave");
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::Continue:
-            if (!node->target || !m_loopsAndSwitchesAround.contains(node->target))
-                return fail(node, "names no loop that is around it");
+            if (!canJumpName(node->target))
+                return fail(node, "names no loop that it can continue");
             if (!isNodeOfClass(node->target, BodyNodeClass::Loop))
                 return fail(node, "names a statement that is no loop");
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
+        case BodyNodeClass::Discard:
+            return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
+
+        // A `Defer` holds its deferred statement.
+        //
+        case BodyNodeClass::Defer:
+            return verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 0});
 
         default:
             break;
@@ -644,6 +687,16 @@ private:
     /// the outermost.
     ///
     List<const BodyNode*> m_loopsAndSwitchesAround;
+
+    /// The number of statements at the start of `m_loopsAndSwitchesAround` that stand
+    /// around the innermost `Defer` around the node that the walk is at, or zero when
+    /// no `Defer` is around that node.
+    ///
+    Index m_countOfTargetsAroundDefer = 0;
+
+    /// Is a `Defer` around the node that the walk is at?
+    ///
+    bool m_isBeneathDefer = false;
 };
 
 } // namespace

@@ -40,6 +40,11 @@
 // checks a loop or a `switch` statement creates the node of the statement before it
 // checks what is beneath, so that a jump there can name the node.
 //
+// The statement of a `defer` statement runs while control is leaving a scope, so a
+// jump in it cannot name a target around the `defer` statement. The body context holds
+// how many of the jump targets stand around the innermost `defer` statement, and
+// `checkJump` reports a jump that names one of those.
+//
 
 namespace SlangRemastered
 {
@@ -92,23 +97,21 @@ bool canJumpNameTarget(const JumpTarget& target, bool isContinue)
 /// `isContinue` holds, and a `break` otherwise. `targets` lists the targets from the
 /// outermost.
 ///
-/// Returns null when no target is the one that the jump names.
+/// Returns the index of that target in `targets`, or -1 when no target is the one that
+/// the jump names.
 ///
-const JumpTarget* findTargetOfJump(
-    const List<JumpTarget>& targets,
-    UnownedStringSlice label,
-    bool isContinue)
+Index findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label, bool isContinue)
 {
     const bool hasLabel = label.getLength() != 0;
     for (Index i = targets.getCount() - 1; i >= 0; i--)
     {
         const JumpTarget& target = targets[i];
         if (hasLabel && target.label == label)
-            return &target;
+            return i;
         if (!hasLabel && canJumpNameTarget(target, isContinue))
-            return &target;
+            return i;
     }
-    return nullptr;
+    return -1;
 }
 
 /// Is `type` the type of the values of an enum?
@@ -430,6 +433,16 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::BreakStatement:
     case CSTNodeClass::ContinueStatement:
         return checkJump(context, statement);
+
+    // A `discard` statement ends the run of a fragment shader. Nothing tells the
+    // checker yet which code can run in a fragment shader, so it takes the statement
+    // wherever it stands.
+    //
+    case CSTNodeClass::DiscardStatement:
+        return createNode(BodyNodeClass::Discard, statement);
+
+    case CSTNodeClass::DeferStatement:
+        return checkDefer(context, static_cast<const CSTDeferStatement*>(statement));
 
     // The parser has reported an erroneous statement.
     //
@@ -1090,10 +1103,48 @@ BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForActio
     return checkExpressionAsStatement(context, expressionAction->expression, action);
 }
 
+/// Check the `defer` statement `statement`.
+///
+BodyNode* Checker::checkDefer(const CheckContext& context, const CSTDeferStatement* statement)
+{
+    // The program runs the statement of a `defer` statement when control leaves the
+    // scope that the `defer` statement stands in, however control leaves it, and
+    // control then goes on as it would have without that statement. The statement
+    // must therefore end where it began: a jump in it cannot name a statement around
+    // the `defer` statement, and no `return` can stand in it. While we check the
+    // statement, the jump targets around the `defer` statement are targets that no
+    // jump can name.
+    //
+    BodyContext& body = *context.body;
+    const Index countOfJumpTargetsAroundOuterDefer = body.countOfJumpTargetsAroundDefer;
+    const bool wasInsideDefer = body.isInsideDefer;
+    body.countOfJumpTargetsAroundDefer = body.jumpTargetsAround.getCount();
+    body.isInsideDefer = true;
+    BodyNode* deferredStatement = checkStatement(context, statement->body);
+    body.countOfJumpTargetsAroundDefer = countOfJumpTargetsAroundOuterDefer;
+    body.isInsideDefer = wasInsideDefer;
+
+    BodyNode* node = createNode(BodyNodeClass::Defer, statement);
+    setChild(node, deferredStatement);
+    return node;
+}
+
 /// Check the `return` statement `statement`.
 ///
 BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnStatement* statement)
 {
+    // No `return` can stand in the statement of a `defer` statement, whatever it
+    // returns, so we report such a `return` without a look at its value.
+    //
+    if (context.body->isInsideDefer)
+    {
+        diagnose(
+            context,
+            Diagnostics::ReturnInsideDefer{
+                .stmt = getRangeOfToken(*context.tree, statement->returnKeyword)});
+        return createErrorStmt(statement);
+    }
+
     const Value* resultType = context.body->resultType;
     BodyNode* node = createNode(BodyNodeClass::Return, statement);
 
@@ -1133,10 +1184,11 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     const bool isContinue = continueStatement != nullptr;
     const TokenIndex labelToken = breakStatement ? breakStatement->label : continueStatement->label;
     const UnownedStringSlice label = getSpellingOrEmpty(tree, labelToken);
-    const JumpTarget* target = findTargetOfJump(context.body->jumpTargetsAround, label, isContinue);
-    if (!target)
+    const SourceRange rangeOfKeyword = getRangeOfToken(tree, statement->firstToken);
+    const List<JumpTarget>& targets = context.body->jumpTargetsAround;
+    const Index indexOfTarget = findTargetOfJump(targets, label, isContinue);
+    if (indexOfTarget < 0)
     {
-        const SourceRange rangeOfKeyword = getRangeOfToken(tree, statement->firstToken);
         if (labelToken != kNoToken)
         {
             diagnose(
@@ -1159,7 +1211,8 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     // Only a target with a label can be a statement that the jump cannot name: a
     // jump without a label takes a statement that it can name.
     //
-    if (!canJumpNameTarget(*target, isContinue))
+    const JumpTarget& target = targets[indexOfTarget];
+    if (!canJumpNameTarget(target, isContinue))
     {
         diagnose(
             context,
@@ -1169,9 +1222,21 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
                 .location = getRangeOfToken(tree, labelToken)});
         return createErrorStmt(statement);
     }
+
+    // A jump in the statement of a `defer` statement cannot leave that statement, so
+    // it cannot name a target around the `defer` statement.
+    //
+    if (indexOfTarget < context.body->countOfJumpTargetsAroundDefer)
+    {
+        if (isContinue)
+            diagnose(context, Diagnostics::ContinueInsideDefer{.stmt = rangeOfKeyword});
+        else
+            diagnose(context, Diagnostics::BreakInsideDefer{.stmt = rangeOfKeyword});
+        return createErrorStmt(statement);
+    }
     BodyNode* node =
         createNode(breakStatement ? BodyNodeClass::Break : BodyNodeClass::Continue, statement);
-    node->target = target->loopOrSwitch;
+    node->target = target.loopOrSwitch;
     return node;
 }
 

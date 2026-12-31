@@ -127,6 +127,11 @@ A statement that branches or jumps ends that block, and starts the blocks that i
   The end of the statements of a case jumps to the block after the statement.
   The instruction compares integers: a subject of an enum is turned into the number of its case with `CastEnumToInt`, and a value of a case that is an enum case is that number.
   A `Switch` without cases has the instructions of its subject alone.
+- A `Defer` ends its block with a `defer` instruction, has a block in which its deferred statement begins, and continues in a block after that statement.
+  The instruction names those two blocks, and the block at the end of the scope of the `Defer`, from which a pass of the IR finds where control leaves the scope: that pass copies the deferred statement to each of those places.
+  A `BlockStmt` that holds a `Defer` therefore ends with a block of its own, which the end of its statements jumps to.
+  For a `Defer` that is a scope by itself, the block at the end of the scope is the block in which control goes on after the branch of the `If`, the statement that the loop repeats or the deferred statement that the `Defer` is.
+- A `Discard` is a `discard` instruction, which does not end its block.
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 

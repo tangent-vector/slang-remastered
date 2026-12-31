@@ -27,6 +27,9 @@
 // | 30019 | Expression of another type than the type that is expected      |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
+// | 30108 | `break` out of the statement of a `defer` statement            |
+// | 30109 | `continue` out of the statement of a `defer` statement         |
+// | 30110 | `return` in the statement of a `defer` statement               |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
@@ -955,6 +958,65 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
         "31431");
 }
 
+// The test `statementsCheckDeferAndDiscard` checks `defer` and `discard` statements:
+// the nodes that they give, and what the checker requires of the statement of a
+// `defer` statement.
+//
+SLANG_UNIT_TEST(statementsCheckDeferAndDiscard, NoRenderApi)
+{
+    // A `Defer` holds its deferred statement, and a `Discard` holds nothing.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g() {} func f(c: Bool) { defer g(); if (c) discard; }",
+        "(BlockStmt (Defer (ExprStmt (Call g))) (If (Read c) (Discard)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(c: Bool) { while (c) { defer { switch (1) { case 1: break; } } defer defer "
+        "discard; } }",
+        "(BlockStmt (While (Read c) (BlockStmt (Defer (BlockStmt (Switch 1 (SwitchCase 1 "
+        "(BlockStmt (Break)))))) (Defer (Defer (Discard))))))");
+
+    // A jump in the statement of a `defer` statement names a statement inside that
+    // statement, and a jump after the `defer` statement names a statement around it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool) { defer { while (c) { break; } } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() {} func f(c: Bool) { while (c) { defer g(); break; } }",
+        "");
+
+    // The checker reports a jump that names a statement around the `defer` statement,
+    // with a label or without one, and a jump that finds no statement at all as it
+    // does outside a `defer` statement.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool) { while (c) { defer { break; } } }",
+        "30108");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool) { a: while (c) { defer { break a; } } }",
+        "30108");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool) { while (c) { defer { continue; } } }",
+        "30109");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { defer { break; } }", "30003");
+
+    // The checker reports a `return` in the statement of a `defer` statement, and
+    // nothing about the value of that `return`.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { defer { return; } }", "30110");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Int { defer { return missing; } return 1; }",
+        "30110");
+}
+
 // The test `expressionsCheckAccessesOfPlaces` checks what a place allows: a field
 // allows what its instance and its own keyword allow, and a parameter that takes a
 // place takes one that allows what the callee does to it.
@@ -1422,4 +1484,40 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     jump.nodeClass = BodyNodeClass::Break;
     switchNode.children = makeConstArrayView(partsOfSwitch, 3);
     SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
+
+    // A `Defer` holds one statement. A jump beneath it names a statement beneath it,
+    // and no `Return` stands beneath it.
+    //
+    BodyNode defer;
+    BodyNode loopAroundDefer;
+    BodyNode returnNode;
+    const BodyNode* const partsOfDefer[] = {&loop, &loop};
+    const BodyNode* const partsOfLoopAroundDefer[] = {&errorExpr, &defer};
+    const BodyNode* const returnOfDefer = &returnNode;
+    loop.nodeClass = BodyNodeClass::While;
+    loop.children = makeConstArrayView(partsOfLoop, 2);
+    jump.target = &loop;
+    defer.nodeClass = BodyNodeClass::Defer;
+    defer.children = makeConstArrayView(partsOfDefer, 1);
+    loopAroundDefer.nodeClass = BodyNodeClass::While;
+    loopAroundDefer.children = makeConstArrayView(partsOfLoopAroundDefer, 2);
+    returnNode.nodeClass = BodyNodeClass::Return;
+    SLANG_CHECK(verifyBodyNode(&loopAroundDefer, problem));
+    defer.children = makeConstArrayView(partsOfDefer, 2);
+    SLANG_CHECK(!verifyBodyNode(&loopAroundDefer, problem));
+    defer.children = makeConstArrayView(partsOfDefer, 1);
+    jump.target = &loopAroundDefer;
+    SLANG_CHECK(!verifyBodyNode(&loopAroundDefer, problem));
+    jump.target = &loop;
+    SLANG_CHECK(verifyBodyNode(&returnNode, problem));
+    defer.children = makeConstArrayView(&returnOfDefer, 1);
+    SLANG_CHECK(!verifyBodyNode(&loopAroundDefer, problem));
+
+    // A `Discard` holds nothing.
+    //
+    BodyNode discard;
+    discard.nodeClass = BodyNodeClass::Discard;
+    SLANG_CHECK(verifyBodyNode(&discard, problem));
+    discard.children = makeConstArrayView(&returnOfDefer, 1);
+    SLANG_CHECK(!verifyBodyNode(&discard, problem));
 }

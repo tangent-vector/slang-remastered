@@ -119,6 +119,13 @@ struct CodeContext
     /// in the code so far.
     ///
     Dictionary<const BodyNode*, BlocksOfJumps> blocksOfJumps;
+
+    /// The block at the end of the scope that the statement that lowering is at stands
+    /// in: the block in which control goes on when it reaches the end of that scope.
+    /// It is null in the scope of a `BlockStmt` until a `Defer` of that scope asks for
+    /// the block, because only a `Defer` needs it.
+    ///
+    IRBlock* endBlockOfScope = nullptr;
 };
 
 /// A function of the core module that stands for one operation of the IR.
@@ -775,8 +782,7 @@ private:
         switch (node->nodeClass)
         {
         case BodyNodeClass::BlockStmt:
-            for (const BodyNode* child : children)
-                lowerStatement(code, child);
+            lowerBlockStmt(code, node);
             return;
 
         // A variable that the program can change is storage, which holds its initial
@@ -880,10 +886,82 @@ private:
             builder.emitBranch(code.blocksOfJumps.getValue(node->target).continueBlock);
             return;
 
+        // The `discard` instruction of the IR is no terminator, so the block goes on
+        // after it, with the instructions of the statements that follow.
+        //
+        case BodyNodeClass::Discard:
+            builder.emitDiscard();
+            return;
+
+        case BodyNodeClass::Defer:
+            lowerDefer(code, node);
+            return;
+
         default:
             break;
         }
         SLANG_UNREACHABLE("a statement that a module without errors does not hold");
+    }
+
+    /// Lower the `BlockStmt` statement `node`.
+    ///
+    void lowerBlockStmt(CodeContext& code, const BodyNode* node)
+    {
+        // A `BlockStmt` is the scope of the statements that it holds. A `Defer` among
+        // them needs the block at the end of that scope, and creates it. We end the
+        // scope with that block when there is one, so that control that reaches the
+        // end of the statements passes through it.
+        //
+        IRBlock* endBlockOfOuterScope = code.endBlockOfScope;
+        code.endBlockOfScope = nullptr;
+        for (const BodyNode* child : node->children)
+            lowerStatement(code, child);
+        if (code.endBlockOfScope)
+        {
+            jumpIfBlockIsOpen(code, code.endBlockOfScope);
+            startBlock(code, code.endBlockOfScope);
+        }
+        code.endBlockOfScope = endBlockOfOuterScope;
+    }
+
+    /// Lower `node`, a statement that is a scope by itself: a branch of an `If`, the
+    /// statement that a loop repeats, or the deferred statement of a `Defer`. Control
+    /// that reaches the end of the statement goes on in `endBlock`, which the caller
+    /// starts.
+    ///
+    void lowerStatementAsScope(CodeContext& code, const BodyNode* node, IRBlock* endBlock)
+    {
+        IRBlock* endBlockOfOuterScope = code.endBlockOfScope;
+        code.endBlockOfScope = endBlock;
+        lowerStatement(code, node);
+        jumpIfBlockIsOpen(code, endBlock);
+        code.endBlockOfScope = endBlockOfOuterScope;
+    }
+
+    /// Lower the `Defer` statement `node`.
+    ///
+    void lowerDefer(CodeContext& code, const BodyNode* node)
+    {
+        // The IR has a `defer` instruction, which ends a block and names three blocks:
+        // the block in which the deferred statement begins, the block in which the
+        // code after the `Defer` goes on, and the block at the end of the scope of the
+        // `Defer`. A pass after lowering replaces the instruction: it finds, from the
+        // third block, where control leaves the scope, and copies the deferred
+        // statement to each of those places.
+        //
+        IRBuilder& builder = code.builder;
+        IRBlock* deferredBlock = builder.createBlock();
+        IRBlock* afterBlock = builder.createBlock();
+        if (!code.endBlockOfScope)
+            code.endBlockOfScope = builder.createBlock();
+        builder.emitDefer(deferredBlock, afterBlock, code.endBlockOfScope);
+
+        // The deferred statement is a scope by itself, which ends where the code after
+        // the `Defer` goes on.
+        //
+        startBlock(code, deferredBlock);
+        lowerStatementAsScope(code, node->children[0], afterBlock);
+        startBlock(code, afterBlock);
     }
 
     /// Lower the `If` statement `node`.
@@ -904,18 +982,16 @@ private:
             IRBlock* elseBlock = builder.createBlock();
             builder.emitIfElse(condition, thenBlock, elseBlock, afterBlock);
             startBlock(code, thenBlock);
-            lowerStatement(code, children[1]);
-            jumpIfBlockIsOpen(code, afterBlock);
+            lowerStatementAsScope(code, children[1], afterBlock);
             startBlock(code, elseBlock);
-            lowerStatement(code, children[2]);
+            lowerStatementAsScope(code, children[2], afterBlock);
         }
         else
         {
             builder.emitIf(condition, thenBlock, afterBlock);
             startBlock(code, thenBlock);
-            lowerStatement(code, children[1]);
+            lowerStatementAsScope(code, children[1], afterBlock);
         }
-        jumpIfBlockIsOpen(code, afterBlock);
         startBlock(code, afterBlock);
     }
 
@@ -945,8 +1021,7 @@ private:
         builder.emitLoopTest(condition, bodyBlock, afterBlock);
 
         startBlock(code, bodyBlock);
-        lowerStatement(code, node->children[1]);
-        jumpIfBlockIsOpen(code, headBlock);
+        lowerStatementAsScope(code, node->children[1], headBlock);
         startBlock(code, afterBlock);
     }
 
@@ -971,8 +1046,7 @@ private:
 
         builder.emitLoop(bodyBlock, afterBlock, testBlock);
         startBlock(code, bodyBlock);
-        lowerStatement(code, node->children[1]);
-        jumpIfBlockIsOpen(code, testBlock);
+        lowerStatementAsScope(code, node->children[1], testBlock);
 
         // The test leaves the loop when the condition does not hold, and otherwise
         // repeats the body. A conditional branch of the IR names the block in which
@@ -1020,8 +1094,7 @@ private:
         builder.emitLoopTest(condition, bodyBlock, afterBlock);
 
         startBlock(code, bodyBlock);
-        lowerStatement(code, children[1]);
-        jumpIfBlockIsOpen(code, stepBlock);
+        lowerStatementAsScope(code, children[1], stepBlock);
 
         // The step can start blocks of its own, as a step with a conditional does.
         // Control goes on to the head from the block that the step ends in, unless the

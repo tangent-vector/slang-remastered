@@ -1,0 +1,141 @@
+[nameHint("log")]
+global_var %log	: Ptr(Int)
+{
+block %1:
+	return_val(0 : Int)
+}
+[nameHint("note")]
+func %note	: Func(Void, Int)
+{
+block %2(
+		[nameHint("n")]
+		param %n	: Int):
+	store(%log, %n)
+	return_val(void_constant)
+}
+[nameHint("leave")]
+func %leave	: Func(Int, Bool)
+{
+block %3(
+		[nameHint("early")]
+		param %early	: Bool):
+	defer(%4, %5, %6)
+
+block %4:
+	call %note(1 : Int)
+	unconditionalBranch(%5)
+
+block %5:
+	ifElse(%early, %7, %8, %8)
+
+block %7:
+	return_val(1 : Int)
+
+block %8:
+	call %note(2 : Int)
+	return_val(2 : Int)
+
+block %6:
+	missingReturn
+}
+[nameHint("nest")]
+func %nest	: Func(Void, Int)
+{
+block %9(
+		[nameHint("limit")]
+		param %limit	: Int):
+	[nameHint("i")]
+	let  %i	: Ptr(Int)	= var
+	store(%i, 0 : Int)
+	loop(%10, %11, %10)
+
+block %10:
+	let  %12	: Int	= load(%i)
+	let  %13	: Bool	= cmpLT(%12, %limit)
+	ifElse(%13, %14, %11, %14)
+
+block %14:
+	defer(%15, %16, %17)
+
+block %15:
+	call %note(3 : Int)
+	unconditionalBranch(%16)
+
+block %16:
+	let  %18	: Int	= load(%i)
+	let  %19	: Int	= add(%18, 1 : Int)
+	store(%i, %19)
+	defer(%20, %21, %22)
+
+block %20:
+	call %note(4 : Int)
+	call %note(5 : Int)
+	unconditionalBranch(%21)
+
+block %21:
+	let  %23	: Int	= load(%i)
+	let  %24	: Bool	= cmpEQ(%23, 2 : Int)
+	ifElse(%24, %25, %26, %26)
+
+block %25:
+	unconditionalBranch(%10)
+
+block %26:
+	let  %27	: Int	= load(%i)
+	let  %28	: Bool	= cmpEQ(%27, 4 : Int)
+	ifElse(%28, %29, %30, %30)
+
+block %29:
+	unconditionalBranch(%11)
+
+block %30:
+	unconditionalBranch(%22)
+
+block %22:
+	call %note(6 : Int)
+	unconditionalBranch(%17)
+
+block %17:
+	unconditionalBranch(%10)
+
+block %11:
+	return_val(void_constant)
+}
+[nameHint("alone")]
+func %alone	: Func(Void, Bool)
+{
+block %31(
+		[nameHint("now")]
+		param %now	: Bool):
+	ifElse(%now, %32, %33, %33)
+
+block %32:
+	defer(%34, %35, %33)
+
+block %34:
+	call %note(7 : Int)
+	unconditionalBranch(%35)
+
+block %35:
+	unconditionalBranch(%33)
+
+block %33:
+	call %note(8 : Int)
+	return_val(void_constant)
+}
+[nameHint("drop")]
+func %drop	: Func(Void, Bool)
+{
+block %36(
+		[nameHint("hidden")]
+		param %hidden	: Bool):
+	ifElse(%hidden, %37, %38, %38)
+
+block %37:
+	discard
+	unconditionalBranch(%38)
+
+block %38:
+	call %note(9 : Int)
+	return_val(void_constant)
+}

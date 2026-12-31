@@ -226,6 +226,17 @@ struct BodyContext
     ///
     List<JumpTarget> jumpTargetsAround;
 
+    /// The number of jump targets at the start of `jumpTargetsAround` that stand
+    /// around the innermost `defer` statement around the statement that the checker is
+    /// checking, or zero when no `defer` statement is around that statement. No jump
+    /// in the statement of a `defer` statement can name such a target.
+    ///
+    Index countOfJumpTargetsAroundDefer = 0;
+
+    /// Is a `defer` statement around the statement that the checker is checking?
+    ///
+    bool isInsideDefer = false;
+
     /// The local variables that the checker has met in the code so far.
     ///
     Dictionary<const DeclBinding*, LocalInfo> locals;
@@ -733,6 +744,7 @@ private:
         const CSTCaseLabel* label,
         const Value* typeOfSubject,
         LabelsOfSwitch& labelsSoFar);
+    BodyNode* checkDefer(const CheckContext& context, const CSTDeferStatement* statement);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
     BodyNode* checkLabeledStatement(CheckContext& context, const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);

@@ -57,6 +57,8 @@ local definitions = {
         { class = "Return" },
         { class = "Break" },
         { class = "Continue" },
+        { class = "Discard" },
+        { class = "Defer" },
         { class = "ErrorStmt" },
     },
     { class = "SwitchCase" },
