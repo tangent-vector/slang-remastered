@@ -46,21 +46,15 @@ func highest() -> Level
 @Compile let limit : Int = true ? 1 : 2;
 @Compile let nothing : () = (total += 1);
 
-// A generic declaration is reported, and so is each expression that uses one with
-// generic arguments, which is lowered with a placeholder for its value. A type with
-// generic arguments is lowered as the placeholder for a type.
+// A generic declaration that states a constraint is reported whole, with the
+// declarations that it holds.
 
-struct Box<T>
+struct Bounded<T : Shape>
 {
     var content : T;
-}
 
-func identity<T>(value : T) -> T
-{
-    return value;
-}
-
-func unbox(box : Box<Int>) -> Int
-{
-    return identity<Int>(box.content);
+    func get() -> T
+    {
+        return content;
+    }
 }

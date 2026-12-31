@@ -51,6 +51,17 @@ CheckedModule checkModule(
     ConstArrayView<SourceUnit> sourceUnits,
     DiagnosticSink* sink);
 
+/// Does the checker take generic arguments for the generic declaration of `generic`?
+///
+/// The checker takes them for a declaration whose generic parameters are all type
+/// parameters, and which states no constraint on them. It reports a use that gives
+/// generic arguments to any other generic declaration as not supported, so a module
+/// without errors uses such a declaration nowhere outside the declaration itself.
+///
+/// `generic` must be the binding of a generic declaration.
+///
+bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic);
+
 /// Get the text of the core module: the module of the declarations that every module
 /// can use without an import, such as the type `Int`.
 ///

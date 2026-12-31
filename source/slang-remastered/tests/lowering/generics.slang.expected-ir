@@ -1,0 +1,260 @@
+generic %1	: Generic
+{
+block %2(
+		[nameHint("T")]
+		param %T	: type_t):
+	return_val(Func(%T, %T))
+}
+[nameHint("identity")]
+generic %identity	: %1
+{
+block %3(
+		[nameHint("T")]
+		param %T1	: type_t):
+	[nameHint("identity")]
+		func %identity1	: Func(%T1, %T1)
+	{
+block %4(
+			[nameHint("value")]
+			param %value	: %T1):
+		return_val(%value)
+}
+	return_val(%identity1)
+}
+[nameHint("callIdentity")]
+func %callIdentity	: Func(Int)
+{
+block %5:
+	let  %6	: Int	= call specialize(%identity, Int)(1 : Int)
+	return_val(%6)
+}
+[nameHint("Box.content")]
+let  %Boxx5Fcontent	: _	= key
+[nameHint("Box")]
+generic %Box	: Type
+{
+block %7(
+		[nameHint("T")]
+		param %T2	: type_t):
+	[nameHint("Box")]
+	struct %Box1	: Type
+	{
+		field(%Boxx5Fcontent, %T2)
+	}
+
+	return_val(%Box1)
+}
+generic %8	: Generic
+{
+block %9(
+		[nameHint("T")]
+		param %T3	: type_t):
+	return_val(Func(specialize(%Box, %T3), %T3))
+}
+[nameHint("Box.init")]
+generic %Boxx5Finit	: %8
+{
+block %10(
+		[nameHint("T")]
+		param %T4	: type_t):
+	[nameHint("Box.init")]
+		func %Boxx5Finit1	: Func(specialize(%Box, %T4), %T4)
+	{
+block %11(
+			[nameHint("value")]
+			param %value1	: %T4):
+		[nameHint("this")]
+		let  %this	: Ptr(specialize(%Box, %T4))	= var
+		let  %12	: Ptr(%T4, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Boxx5Fcontent)
+		store(%12, %value1)
+		let  %13	: specialize(%Box, %T4)	= load(%this)
+		return_val(%13)
+}
+	return_val(%Boxx5Finit1)
+}
+generic %14	: Generic
+{
+block %15(
+		[nameHint("T")]
+		param %T5	: type_t):
+	return_val(Func(%T5, specialize(%Box, %T5)))
+}
+[nameHint("Box.get")]
+generic %Boxx5Fget	: %14
+{
+block %16(
+		[nameHint("T")]
+		param %T6	: type_t):
+	[nameHint("Box.get")]
+		func %Boxx5Fget1	: Func(%T6, specialize(%Box, %T6))
+	{
+block %17(
+			[nameHint("this")]
+			param %this1	: specialize(%Box, %T6)):
+		let  %18	: %T6	= get_field(%this1, %Boxx5Fcontent)
+		return_val(%18)
+}
+	return_val(%Boxx5Fget1)
+}
+generic %19	: Generic
+{
+block %20(
+		[nameHint("T")]
+		param %T7	: type_t):
+		generic %21	: Generic
+	{
+block %22(
+			[nameHint("U")]
+			param %U	: type_t):
+		return_val(Func(specialize(%Box, %U), specialize(%Box, %T7), %U))
+}
+	return_val(%21)
+}
+[nameHint("Box.replaced")]
+generic %Boxx5Freplaced	: %19
+{
+block %23(
+		[nameHint("T")]
+		param %T8	: type_t):
+		generic %24	: Generic
+	{
+block %25(
+			[nameHint("U")]
+			param %U1	: type_t):
+		return_val(Func(specialize(%Box, %U1), specialize(%Box, %T8), %U1))
+}
+	[nameHint("Box.replaced")]
+		generic %Boxx5Freplaced1	: %24
+	{
+block %26(
+			[nameHint("U")]
+			param %U2	: type_t):
+		[nameHint("Box.replaced")]
+				func %Boxx5Freplaced2	: Func(specialize(%Box, %U2), specialize(%Box, %T8), %U2)
+		{
+block %27(
+				[nameHint("this")]
+				param %this2	: specialize(%Box, %T8),
+				[nameHint("value")]
+				param %value2	: %U2):
+			let  %28	: specialize(%Box, %U2)	= call specialize(%Boxx5Finit, %U2)(%value2)
+			return_val(%28)
+}
+		return_val(%Boxx5Freplaced2)
+}
+	return_val(%Boxx5Freplaced1)
+}
+[nameHint("Box.Pair.first")]
+let  %Boxx5FPairx5Ffirst	: _	= key
+[nameHint("Box.Pair.second")]
+let  %Boxx5FPairx5Fsecond	: _	= key
+[nameHint("Box.Pair")]
+generic %Boxx5FPair	: Type
+{
+block %29(
+		[nameHint("T")]
+		param %T9	: type_t):
+	[nameHint("Box.Pair")]
+	struct %Boxx5FPair1	: Type
+	{
+		field(%Boxx5FPairx5Ffirst, %T9)
+		field(%Boxx5FPairx5Fsecond, %T9)
+	}
+
+	return_val(%Boxx5FPair1)
+}
+[nameHint("useBox")]
+func %useBox	: Func(Float, specialize(%Box, Int))
+{
+block %30(
+		[nameHint("box")]
+		param %box	: specialize(%Box, Int)):
+	[nameHint("changed")]
+	let  %changed	: Ptr(specialize(%Box, Int))	= var
+	store(%changed, %box)
+	let  %31	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%changed, %Boxx5Fcontent)
+	let  %32	: Int	= call specialize(%Boxx5Fget, Int)(%box)
+	store(%31, %32)
+	let  %33	: specialize(%Box, Int)	= load(%changed)
+	let  %34	: specialize(%Box, Float)	= call specialize(specialize(%Boxx5Freplaced, Int), Float)(%33, 1.5 : Float)
+	let  %35	: Float	= get_field(%34, %Boxx5Fcontent)
+	return_val(%35)
+}
+[nameHint("firstOf")]
+func %firstOf	: Func(Bool, specialize(%Boxx5FPair, Bool))
+{
+block %36(
+		[nameHint("pair")]
+		param %pair	: specialize(%Boxx5FPair, Bool)):
+	let  %37	: Bool	= get_field(%pair, %Boxx5FPairx5Ffirst)
+	return_val(%37)
+}
+[nameHint("Choice")]
+generic %Choice	: Type
+{
+block %38(
+		[nameHint("T")]
+		param %T10	: type_t):
+	return_val(Enum(Int))
+}
+[nameHint("choose")]
+func %choose	: Func(specialize(%Choice, Int))
+{
+block %39:
+	let  %40	: specialize(%Choice, Int)	= CastIntToEnum(1 : Int)
+	return_val(%40)
+}
+generic %41	: Generic
+{
+block %42(
+		[nameHint("T")]
+		param %T11	: type_t):
+	return_val(Func(Int))
+}
+[nameHint("zero")]
+generic %zero	: %41
+{
+block %43(
+		[nameHint("T")]
+		param %T12	: type_t):
+	[nameHint("zero")]
+		func %zero1	: Func(Int)
+	{
+block %44:
+		return_val(0 : Int)
+}
+	return_val(%zero1)
+}
+generic %45	: Generic
+{
+block %46(
+		[nameHint("T")]
+		param %T13	: type_t):
+	return_val(Func(Int, %T13, Int))
+}
+[nameHint("pad")]
+generic %pad	: %45
+{
+block %47(
+		[nameHint("T")]
+		param %T14	: type_t):
+	[nameHint("pad")]
+		func %pad1	: Func(Int, %T14, Int)
+	{
+block %48(
+			[nameHint("value")]
+			param %value3	: %T14,
+			[nameHint("count")]
+			param %count	: Int):
+		return_val(%count)
+}
+	return_val(%pad1)
+}
+[nameHint("callPad")]
+func %callPad	: Func(Int)
+{
+block %49:
+	let  %50	: Int	= call specialize(%zero, Float)()
+	let  %51	: Int	= call specialize(%pad, Float)(2.5 : Float, %50)
+	return_val(%51)
+}

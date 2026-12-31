@@ -13,6 +13,8 @@ Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declaration
   It holds the IR builder that adds the instructions, the place of each parameter and local variable, the place of the instance that `this` denotes, and the blocks that the jumps of each loop and of each `Switch` go to.
 - A place _has an address_ when lowering gives it storage, which a `load` reads and a `store` writes.
   A place without storage is the value that it was given, and [the table of places](#places) says which places those are.
+- The _generic parameters_ of a declaration are, for lowering, the IR parameters that stand for the generic parameters that the declaration can name, in the instructions of that declaration.
+  [Generics](#generics) says where they come from.
 
 ## What Lowering Requires
 
@@ -59,14 +61,38 @@ A type of the HIR becomes an IR type as follows:
 | A parameter of the mode `in`              | The type of the parameter                                  |
 | A parameter of any other mode             | The pointer type of the mode, to the type of the parameter |
 
-Lowering reports every other declaration: an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
+Lowering reports every other declaration: an interface, an extension, a property, a subscript, and a variable of any other category.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
 It also reports the initial value of a field, and a function that throws.
-It reports each expression that uses a declaration with generic arguments as well, as `id<Int>(1)` and a field of a `Box<Int>` do, and lowers it as a poison value.
-A type with generic arguments has the stand-in `void` of its generic declaration, which lowering reports at the declaration.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
 Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
+
+## Generics
+
+A _generic_ of the IR is an instruction that holds a block with parameters and with the instructions of one value, which the block returns.
+A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
+
+A struct, an enum, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration around its instructions, with the generic of an outer declaration around that of an inner one.
+Each generic has a parameter for each generic parameter of its generic declaration.
+For `struct Box<T> { func replaced<U>(value: U) -> Box<U> {} }`, the struct type lies in a generic with a parameter for `T`, and the function lies in a generic with a parameter for `U`, which lies in another generic with a parameter of its own for `T`.
+A generic parameter therefore has another IR parameter in each declaration that can name it, and the functions that lower a type work with the generic parameters of the declaration whose instructions they build.
+
+| HIR                                                       | IR                                                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| A generic type parameter, as a type                       | The IR parameter that stands for it among the generic parameters of the declaration at hand     |
+| A reference with the generic arguments of one declaration | A `specialize` of the outermost generic of the declaration at the IR types of the arguments     |
+| A reference with the generic arguments of several         | A `specialize` for each, in which that of an outer declaration is the generic of the next inner |
+| A field of a generic struct                               | One struct key, which stands in the module and names the field at any generic arguments         |
+
+The table from each binding to its instruction holds the outermost generic of such a declaration, because that is what a use refers to.
+The type of a generic around a struct or an enum is the kind of types.
+The type of a generic around a function is a generic of its own, with the same parameters, whose value is the type of the function: that is how the IR states the type of a function at each choice of generic arguments.
+
+The IR builder finds the type of a field only in a struct type, and the type of a value of a generic struct is a `specialize` instruction, so lowering states the type of each field that code reads or takes the address of.
+
+Lowering reports a generic declaration that has a generic parameter which is no type, or that states a constraint, together with everything that it holds: the checker reports each use that gives such a declaration generic arguments, so nothing outside the declaration uses it in a module without errors.
+Lowering also reports an entry point and a variable that can name a generic parameter.
 
 ## The Core Module
 
@@ -146,6 +172,7 @@ In a function that returns a value, the IR marks the end as a missing return, be
 A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call.
 The expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
 The checker makes that so: it looks up the names of a default value from the scope around the callable, and checks the value without an instance.
+The expression can name the generic parameters of the callable, each of which the call gives an argument, so each of them stands for the IR type of its argument while lowering lowers the expression.
 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.

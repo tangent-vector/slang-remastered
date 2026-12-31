@@ -135,6 +135,16 @@ FitOfGenericArguments getFitOfGenericArguments(const DeclBinding* generic, Index
     return FitOfGenericArguments::LeavesOutArgumentWithDefault;
 }
 
+bool doesCheckerTakeGenericArgumentsFor(const DeclBinding* generic)
+{
+    // Arguments in the number of the generic parameters fit exactly when nothing about
+    // the declaration itself keeps the checker from taking arguments for it.
+    //
+    SLANG_ASSERT(generic->content->contentClass == DeclContentClass::Generic);
+    const Index parameterCount = generic->content->parameterScope->bindings.getCount();
+    return getFitOfGenericArguments(generic, parameterCount) == FitOfGenericArguments::Fits;
+}
+
 const Scope* getMemberScopeOfContainer(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))

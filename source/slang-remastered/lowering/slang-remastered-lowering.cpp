@@ -11,7 +11,7 @@
 // `lowering.md`, beside this file, says what each declaration and each body node
 // becomes, and defines the term *code context*.
 //
-// The HIR and the IR differ in three ways that shape the work:
+// The HIR and the IR differ in four ways that shape the work:
 //
 // - The HIR refers to a declaration by its binding, wherever the source text declares
 //   it, and an instruction of the IR can only refer to an instruction that exists. We
@@ -28,6 +28,15 @@
 //   ends in a terminator: a jump, a branch or a return. Each statement adds
 //   instructions to the block that the builder of the code context points at, and a
 //   statement that jumps or branches starts new blocks.
+// - A generic declaration of the HIR holds its members, and a generic of the IR holds
+//   the instructions of one value. Each declaration that is generic, or that lies in a
+//   generic declaration, therefore gets generics of its own: one for each generic
+//   declaration around it, with a parameter for each generic parameter. A generic
+//   parameter then has another IR parameter in each declaration that can name it, so
+//   the functions that lower a type take the *generic parameters* of the declaration
+//   that they work for: the table from each generic parameter that the declaration
+//   can name to its IR parameter there. A reference with generic arguments becomes a
+//   `specialize` instruction of the generic at the IR types of the arguments.
 //
 // The functions of the core module have no body, because each stands for an operation
 // that the IR has an instruction for. A call of one applies that instruction to the
@@ -46,6 +55,7 @@ using Slang::IRBlock;
 using Slang::IRBuilder;
 using Slang::IRBuilderSourceLocRAII;
 using Slang::IRFunc;
+using Slang::IRGeneric;
 using Slang::IRGlobalValueWithCode;
 using Slang::IRInst;
 using Slang::IRModule;
@@ -65,6 +75,52 @@ struct LoweredPlace
     /// `lowering.md` lists the places that have an address.
     ///
     bool isAddress = false;
+};
+
+/// The IR parameter that stands for each generic parameter that one declaration can
+/// name, in the instructions of that declaration.
+///
+using GenericParams = Dictionary<const DeclBinding*, IRInst*>;
+
+/// The IR generics that hold the instructions of one declaration: one for each generic
+/// declaration that the declaration is or lies in.
+///
+struct GenericsOfDeclaration
+{
+    /// The builder that adds an instruction to the innermost generic, or to the module
+    /// when the declaration has no generics.
+    ///
+    IRBuilder builder;
+
+    /// The generic content that each generic stands for, from the outermost inward.
+    ///
+    List<const DeclContent*> contents;
+
+    /// The generics, in the order of `contents`.
+    ///
+    List<IRGeneric*> generics;
+
+    /// The IR parameter of each generic parameter of `contents`, in `generics`.
+    ///
+    GenericParams params;
+};
+
+/// A callable whose body waits to be lowered.
+///
+struct QueuedCallable
+{
+    /// The binding of the callable.
+    ///
+    const DeclBinding* binding = nullptr;
+
+    /// The IR function of the callable, which gets the blocks of the body.
+    ///
+    IRFunc* func = nullptr;
+
+    /// The generic parameters of the callable: the IR parameter of each generic
+    /// parameter that the body can name.
+    ///
+    GenericParams genericParams;
 };
 
 /// The blocks that the jumps of one loop, or of one `Switch`, go to.
@@ -100,6 +156,10 @@ struct CodeContext
     /// The syntax tree that the body nodes of the code came from.
     ///
     const SyntaxTree* tree = nullptr;
+
+    /// The generic parameters of the declaration that the code belongs to.
+    ///
+    GenericParams genericParams;
 
     /// The place of the instance that `this` denotes. Its instruction is null when the
     /// code has no instance.
@@ -212,7 +272,12 @@ public:
         // then joins the queue, so we walk the queue by index while it grows.
         //
         for (Index i = 0; i < m_queuedCallables.getCount(); i++)
-            lowerBodyOfCallable(m_queuedCallables[i]);
+        {
+            // The queue can move its entries when it grows, so we work on a copy.
+            //
+            const QueuedCallable callable = m_queuedCallables[i];
+            lowerBodyOfCallable(callable);
+        }
     }
 
 private:
@@ -224,34 +289,57 @@ private:
     ///
     void lowerDeclaration(const DeclBinding* binding)
     {
-        // We look at the content of the binding and not at its leaf content, so that a
-        // generic declaration matches no case below, and is reported as not supported.
+        // An IR generic has a parameter for each generic parameter that is a type, and
+        // nothing for a constraint. A generic declaration with anything else is reported
+        // whole, with the declarations that it holds. Nothing in a module without
+        // errors uses such a declaration from outside it, because the checker reports
+        // every use that gives it generic arguments.
         //
-        switch (binding->content->contentClass)
+        const bool isGeneric = binding->content->contentClass == DeclContentClass::Generic;
+        if (isGeneric && !doesCheckerTakeGenericArgumentsFor(binding))
+        {
+            reportUnsupportedDeclaration(binding);
+            return;
+        }
+
+        const DeclContent* content = getLeafContent(binding);
+        switch (content->contentClass)
         {
         case DeclContentClass::Struct:
-            getTypeOfDeclaration(binding);
-            lowerDeclarationsOfScope(binding->content->memberScope);
+            getInstOfTypeDeclaration(binding);
+            lowerDeclarationsOfScope(content->memberScope);
             return;
 
         // The cases of an enum have no instructions of their own: a use of a case is
         // the value that the case stands for.
         //
         case DeclContentClass::Enum:
-            getTypeOfDeclaration(binding);
+            getInstOfTypeDeclaration(binding);
             return;
 
         case DeclContentClass::Func:
-        case DeclContentClass::EntryPoint:
         case DeclContentClass::Constructor:
-            getFuncOfCallable(binding);
+            getInstOfCallable(binding);
+            return;
+
+        // An entry point and a variable with generic parameters in scope would need
+        // generics of their own, which we do not build for them yet.
+        //
+        case DeclContentClass::EntryPoint:
+            if (canNameGenericParams(binding))
+                break;
+            getInstOfCallable(binding);
             return;
 
         case DeclContentClass::GlobalVar:
+            if (canNameGenericParams(binding))
+                break;
             getGlobalVar(binding);
             return;
 
         case DeclContentClass::CompileTimeConstant:
+            if (canNameGenericParams(binding))
+                break;
             getCompileTimeConstant(binding);
             return;
 
@@ -269,25 +357,28 @@ private:
         reportUnsupportedDeclaration(binding);
     }
 
-    /// Get the IR type that the declaration of `binding` declares.
+    /// Get the instruction that a use of the type that the declaration of `binding`
+    /// declares refers to: the IR type, or the outermost of the IR generics that hold
+    /// it.
     ///
-    IRType* getTypeOfDeclaration(const DeclBinding* binding)
+    IRInst* getInstOfTypeDeclaration(const DeclBinding* binding)
     {
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
-            return static_cast<IRType*>(*found);
+            return *found;
 
         // A type of the core module is one of the basic types of the IR.
         //
-        IRType* type = nullptr;
+        const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
+        IRInst* type = nullptr;
         if (isDeclarationOfCoreModule(binding))
         {
             type = getBasicTypeOfCoreModule(binding);
         }
-        else if (binding->content->contentClass == DeclContentClass::Struct)
+        else if (contentClass == DeclContentClass::Struct)
         {
             return createStruct(binding);
         }
-        else if (binding->content->contentClass == DeclContentClass::Enum)
+        else if (contentClass == DeclContentClass::Enum)
         {
             type = createEnum(binding);
         }
@@ -303,9 +394,230 @@ private:
         return type;
     }
 
-    /// Create the IR type of the enum of `binding`.
+    //
+    // ## Generics
+    //
+
+    /// Get the binding of the declaration that holds the declaration of `binding`, or
+    /// null when `binding` is the binding of a module.
     ///
-    IRType* createEnum(const DeclBinding* binding)
+    static const DeclBinding* getBindingOfContainer(const DeclBinding* binding)
+    {
+        const Scope* scope = binding->scope;
+        if (!scope)
+            return nullptr;
+        return scope->owner->binding;
+    }
+
+    /// Can the declaration of `binding` name a generic parameter: is it generic, or does
+    /// it lie in a generic declaration?
+    ///
+    static bool canNameGenericParams(const DeclBinding* binding)
+    {
+        for (const DeclBinding* declaration = binding; declaration;
+             declaration = getBindingOfContainer(declaration))
+        {
+            if (declaration->content->contentClass == DeclContentClass::Generic)
+                return true;
+        }
+        return false;
+    }
+
+    /// Start the IR generics that hold the instructions of the declaration of
+    /// `binding`, and fill in `generics` with them: one generic for the declaration
+    /// itself when it is generic, inside one for each generic declaration that it lies
+    /// in. `generics` is left without generics for a declaration that can name no
+    /// generic parameter.
+    ///
+    /// Each generic has a parameter for each generic parameter of its generic
+    /// declaration, and still lacks the instruction that returns its value, which
+    /// `endGenerics` adds.
+    ///
+    void beginGenerics(const DeclBinding* binding, GenericsOfDeclaration& generics)
+    {
+        // We find the generic declarations from the declaration outward, and the
+        // generic of an outer one holds the generic of an inner one.
+        //
+        for (const DeclBinding* declaration = binding; declaration;
+             declaration = getBindingOfContainer(declaration))
+        {
+            if (declaration->content->contentClass == DeclContentClass::Generic)
+                generics.contents.add(declaration->content);
+        }
+        generics.contents.reverse();
+
+        generics.builder = IRBuilder(m_irModule);
+        generics.builder.setInsertInto(m_irModule);
+        for (const DeclContent* content : generics.contents)
+        {
+            IRGeneric* generic = generics.builder.emitGeneric();
+            addNameHint(generic, binding);
+            addBlockWithParamsOfGeneric(generics.builder, generic, content, generics.params);
+            generics.generics.add(generic);
+        }
+    }
+
+    /// Give `generic` its block, with an IR parameter for each generic parameter of
+    /// `content`, a generic content. The function adds each parameter to `params`, and
+    /// leaves `builder` at the end of the block.
+    ///
+    void addBlockWithParamsOfGeneric(
+        IRBuilder& builder,
+        IRGeneric* generic,
+        const DeclContent* content,
+        GenericParams& params)
+    {
+        // `lowerDeclaration` lowers a generic declaration only when each of its generic
+        // parameters is a type.
+        //
+        builder.setInsertInto(generic);
+        builder.setInsertInto(builder.emitBlock());
+        for (const DeclBinding* parameter : content->parameterScope->bindings)
+        {
+            SLANG_ASSERT(parameter->content->contentClass == DeclContentClass::GenericTypeParam);
+            IRInst* param = builder.emitParam(builder.getTypeType());
+            addNameHint(param, parameter);
+            params.add(parameter, param);
+        }
+    }
+
+    /// Get the instruction that a use of a declaration refers to, when `generics` holds
+    /// the generics of the declaration and `declaration` is the instruction of the
+    /// declaration itself: the outermost generic, or `declaration` without generics.
+    ///
+    static IRInst* getOutermostInst(const GenericsOfDeclaration& generics, IRInst* declaration)
+    {
+        if (generics.generics.getCount() == 0)
+            return declaration;
+        return generics.generics[0];
+    }
+
+    /// End the generics of `generics`: make `declaration`, the instruction of their
+    /// declaration, the value of the innermost generic, and each generic the value of
+    /// the generic around it.
+    ///
+    /// `funcType` is the function type of the declaration when it is a callable, and
+    /// null when it is a type.
+    ///
+    void endGenerics(
+        const GenericsOfDeclaration& generics,
+        IRInst* declaration,
+        const Value* funcType)
+    {
+        IRInst* value = declaration;
+        for (Index level = generics.generics.getCount() - 1; level >= 0; level--)
+        {
+            // A generic whose value is a type, or a generic of types, is itself a type
+            // for the IR. The type of a generic around a function is a generic of its
+            // own, which gives the type of the function at each choice of arguments.
+            //
+            IRGeneric* generic = generics.generics[level];
+            if (funcType)
+                generic->setFullType(createTypeOfGenericAroundFunc(generics, level, funcType));
+            else
+                generic->setFullType(m_builder.getTypeKind());
+
+            IRBuilder builder(m_irModule);
+            builder.setInsertInto(generic->getFirstBlock());
+            builder.emitReturn(value);
+            value = generic;
+        }
+    }
+
+    /// Create the type of the generic of `generics` with the index `level`, for a
+    /// callable with the function type `funcType`.
+    ///
+    /// The type is a generic that takes the parameters of that generic, and that holds
+    /// such a generic for each generic inside it. The value of the innermost one is the
+    /// IR type of `funcType` at those parameters.
+    ///
+    IRType* createTypeOfGenericAroundFunc(
+        const GenericsOfDeclaration& generics,
+        Index level,
+        const Value* funcType)
+    {
+        // The type stands before its generic, where the parameters of the generics
+        // around that one are in scope, so those parameters stand for themselves.
+        //
+        GenericParams params;
+        for (Index i = 0; i < level; i++)
+        {
+            for (const DeclBinding* parameter : generics.contents[i]->parameterScope->bindings)
+                params.add(parameter, generics.params.getValue(parameter));
+        }
+
+        IRBuilder builder(m_irModule);
+        builder.setInsertBefore(generics.generics[level]);
+        List<IRGeneric*> typeGenerics;
+        for (Index i = level; i < generics.contents.getCount(); i++)
+        {
+            IRGeneric* typeGeneric = builder.emitGeneric();
+            typeGeneric->setFullType(builder.getGenericKind());
+            addBlockWithParamsOfGeneric(builder, typeGeneric, generics.contents[i], params);
+            typeGenerics.add(typeGeneric);
+        }
+
+        IRInst* value = lowerType(params, funcType);
+        for (Index i = typeGenerics.getCount() - 1; i >= 0; i--)
+        {
+            builder.setInsertInto(typeGenerics[i]->getFirstBlock());
+            builder.emitReturn(value);
+            value = typeGenerics[i];
+        }
+        return static_cast<IRType*>(value);
+    }
+
+    /// Get what the instruction `declaration` is at the generic arguments of the path
+    /// `reference`, in the instructions of a declaration with the generic parameters
+    /// `genericParams`.
+    ///
+    /// `declaration` is the instruction that a use of the declaration of `reference`
+    /// refers to, and `type` is the IR type of what the reference names. The result is
+    /// `declaration` itself for a reference without generic arguments.
+    ///
+    IRInst* specializeForReference(
+        const GenericParams& genericParams,
+        const Value* reference,
+        IRInst* declaration,
+        IRType* type)
+    {
+        // The stand-in for a declaration that we could not lower is no generic, and
+        // stands for the declaration at any arguments.
+        //
+        if (m_reportedDeclarations.contains(getBindingOfPath(reference)))
+            return declaration;
+
+        // The path holds the arguments of the innermost generic declaration first, and
+        // the IR applies those of the outermost generic first: a generic gives the
+        // generic inside it, until the innermost gives the declaration.
+        //
+        List<const Value*> specializedParts;
+        for (const Value* part = reference; part; part = getBaseOfPath(part))
+        {
+            if (part->valueClass == ValueClass::SpecializedValue)
+                specializedParts.add(part);
+        }
+
+        IRInst* inst = declaration;
+        for (Index i = specializedParts.getCount() - 1; i >= 0; i--)
+        {
+            List<IRInst*> arguments;
+            for (const Value* argument : getArgumentsOfSpecializedValue(specializedParts[i]))
+                arguments.add(lowerType(genericParams, argument));
+            IRType* typeOfInst = i == 0 ? type : m_builder.getGenericKind();
+            inst = m_builder.emitSpecializeInst(typeOfInst, inst, arguments);
+        }
+        return inst;
+    }
+
+    //
+    // ## Types and Callables
+    //
+
+    /// Create the IR type of the enum of `binding`, and return the instruction that a
+    /// use of the enum refers to.
+    ///
+    IRInst* createEnum(const DeclBinding* binding)
     {
         // An enum is a type whose values are the values of its tag type that its cases
         // stand for. The tag type is `Int` unless the enum states another in its bases
@@ -325,7 +637,7 @@ private:
                 "an enum that states a tag type or a conformance",
                 getRangeToReport(binding));
         }
-        for (const DeclBinding* enumCase : binding->content->memberScope->bindings)
+        for (const DeclBinding* enumCase : getLeafContent(binding)->memberScope->bindings)
         {
             if (doesEnumCaseStateValue(enumCase))
                 reportNotSupported(
@@ -333,10 +645,15 @@ private:
                     getRangeToReport(enumCase));
         }
 
-        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
-        IRType* enumType = m_builder.createEnumType(m_builder.getIntType());
+        GenericsOfDeclaration generics;
+        beginGenerics(binding, generics);
+        const IRBuilderSourceLocRAII sourceLocScope(
+            &generics.builder,
+            getSourceLocOfDeclaration(binding));
+        IRType* enumType = generics.builder.createEnumType(m_builder.getIntType());
         addNameHint(enumType, binding);
-        return enumType;
+        endGenerics(generics, enumType, nullptr);
+        return getOutermostInst(generics, enumType);
     }
 
     /// Does the declaration of `enumCase`, an enum case, state the value that the case
@@ -374,32 +691,32 @@ private:
         SLANG_UNREACHABLE("an enum case that the scope of its enum does not hold");
     }
 
-    /// Get the IR value of the enum case that the value `reference` refers to, in
-    /// the code of `code`.
+    /// Get the IR value of the enum case that the `ValueExpr` `node` refers to, in the
+    /// code of `code`.
     ///
-    IRInst* lowerEnumCase(CodeContext& code, const Value* reference)
+    IRInst* lowerEnumCase(CodeContext& code, const BodyNode* node)
     {
         // We lower a use of a case to the number that the case stands for, as an `Int`
-        // that the code converts to the type of the enum. `createEnum` lowers every
-        // enum as one whose cases state no values, in which that number is the number
-        // of the cases before the case.
+        // that the code converts to the type of the enum, which is the type of the
+        // node. `createEnum` lowers every enum as one whose cases state no values, in
+        // which that number is the number of the cases before the case.
         //
-        const DeclBinding* enumCase = getBindingOfPath(reference);
+        const DeclBinding* enumCase = getBindingOfPath(node->value);
         SLANG_ASSERT(getLeafContent(enumCase)->contentClass == DeclContentClass::EnumCase);
-        const DeclBinding* enumBinding = enumCase->scope->owner->binding;
         IRInst* tag =
             m_builder.getIntValue(m_builder.getIntType(), getCountOfEnumCasesBefore(enumCase));
         return code.builder.emitIntrinsicInst(
-            getTypeOfDeclaration(enumBinding),
+            lowerType(code.genericParams, node->type),
             Slang::kIROp_CastIntToEnum,
             1,
             &tag);
     }
 
     /// Lower the `DefaultValue` expression `node` at the end of the code of `code`, and
-    /// return the instruction of the value.
+    /// return the instruction of the value. `callee` is the reference to the callable
+    /// whose call passes the default value.
     ///
-    IRInst* lowerDefaultValue(CodeContext& code, const BodyNode* node)
+    IRInst* lowerDefaultValue(CodeContext& code, const BodyNode* node, const Value* callee)
     {
         // The default value of a parameter is an expression that names no parameter, no
         // local variable and no instance, so it means the same wherever the program
@@ -410,13 +727,45 @@ private:
         // be another tree than that of the code around the call, so the code context
         // names that tree while we lower the expression.
         //
+        // The expression is also stated in terms of the generic parameters that the
+        // callable can name, and the call gives each of them an argument. While we
+        // lower the expression, each of those parameters therefore stands for the IR
+        // type of its argument.
+        //
         const BodyNode* defaultValue = getFact(Analysis::Initializer, node->binding).node;
         SLANG_ASSERT(defaultValue);
         const SyntaxTree* treeOfCode = code.tree;
+        const GenericParams genericParamsOfCode = code.genericParams;
         code.tree = node->binding->tree;
+        code.genericParams = getGenericParamsAtReference(genericParamsOfCode, callee);
         IRInst* value = lowerExpr(code, defaultValue);
         code.tree = treeOfCode;
+        code.genericParams = genericParamsOfCode;
         return value;
+    }
+
+    /// Get the generic parameters that stand for the generic arguments of the path
+    /// `reference`: the table from each generic parameter that the path gives an
+    /// argument to the IR type of that argument, in the instructions of a declaration
+    /// with the generic parameters `genericParams`.
+    ///
+    GenericParams getGenericParamsAtReference(
+        const GenericParams& genericParams,
+        const Value* reference)
+    {
+        GenericParams result;
+        for (const Value* part = reference; part; part = getBaseOfPath(part))
+        {
+            if (part->valueClass != ValueClass::SpecializedValue)
+                continue;
+            const ConstArrayView<const DeclBinding*> parameters =
+                getBindingOfPath(part)->content->parameterScope->bindings;
+            const ConstArrayView<const Value*> arguments = getArgumentsOfSpecializedValue(part);
+            SLANG_ASSERT(parameters.getCount() == arguments.getCount());
+            for (Index i = 0; i < parameters.getCount(); i++)
+                result.add(parameters[i], lowerType(genericParams, arguments[i]));
+        }
+        return result;
     }
 
     /// Is the declaration of `binding` a member of the core module?
@@ -443,15 +792,19 @@ private:
         SLANG_UNREACHABLE("the core module declares a type that lowering has no IR type for");
     }
 
-    /// Create the struct type of the struct of `binding`, with its fields.
+    /// Create the struct type of the struct of `binding`, with its fields, and return
+    /// the instruction that a use of the struct refers to.
     ///
-    IRType* createStruct(const DeclBinding* binding)
+    IRInst* createStruct(const DeclBinding* binding)
     {
         // A field has a key, which names it wherever code reaches it, and an entry of
         // the struct type, which gives the key its type. We create the keys first, so
-        // that each stands in the module before the struct type that uses it.
+        // that each stands in the module before the struct type that uses it. The key
+        // of a field of a generic struct stands in the module as well: one key names
+        // the field at any generic arguments.
         //
-        const ConstArrayView<const DeclBinding*> members = binding->content->memberScope->bindings;
+        const ConstArrayView<const DeclBinding*> members =
+            getLeafContent(binding)->memberScope->bindings;
         for (const DeclBinding* member : members)
         {
             if (member->content->contentClass != DeclContentClass::Field)
@@ -469,10 +822,15 @@ private:
         // type of the field, which the checker does not report yet. Lowering then ends,
         // with a struct type that holds itself.
         //
-        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
-        Slang::IRStructType* structType = m_builder.createStructType();
+        GenericsOfDeclaration generics;
+        beginGenerics(binding, generics);
+        const IRBuilderSourceLocRAII sourceLocScope(
+            &generics.builder,
+            getSourceLocOfDeclaration(binding));
+        Slang::IRStructType* structType = generics.builder.createStructType();
         addNameHint(structType, binding);
-        m_instsOfDeclarations.add(binding, structType);
+        IRInst* instOfStruct = getOutermostInst(generics, structType);
+        m_instsOfDeclarations.add(binding, instOfStruct);
 
         for (const DeclBinding* member : members)
         {
@@ -480,7 +838,7 @@ private:
                 continue;
             const Value* typeOfField = getFact(Analysis::Signature, member).value;
             reportUnsupportedPartsOfType(typeOfField, getRangeToReport(member));
-            IRType* fieldType = lowerType(typeOfField);
+            IRType* fieldType = lowerType(generics.params, typeOfField);
             m_builder.createStructField(
                 structType,
                 static_cast<Slang::IRStructKey*>(m_instsOfDeclarations.getValue(member)),
@@ -492,21 +850,29 @@ private:
             if (getFact(Analysis::Initializer, member).node)
                 reportNotSupported("the initial value of a field", getRangeToReport(member));
         }
-        return structType;
+        endGenerics(generics, structType, nullptr);
+        return instOfStruct;
     }
 
-    /// Get the IR function of the callable of `binding`, and queue its body when it
-    /// has one and the function is new.
+    /// Get the instruction that a use of the callable of `binding` refers to: its IR
+    /// function, or the outermost of the IR generics that hold the function. The
+    /// function also queues the body of the callable when it has one and the IR
+    /// function is new.
     ///
-    IRFunc* getFuncOfCallable(const DeclBinding* binding)
+    IRInst* getInstOfCallable(const DeclBinding* binding)
     {
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
-            return static_cast<IRFunc*>(*found);
+            return *found;
 
-        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
-        IRFunc* func = m_builder.createFunc();
+        GenericsOfDeclaration generics;
+        beginGenerics(binding, generics);
+        const IRBuilderSourceLocRAII sourceLocScope(
+            &generics.builder,
+            getSourceLocOfDeclaration(binding));
+        IRFunc* func = generics.builder.createFunc();
         addNameHint(func, binding);
-        m_instsOfDeclarations.add(binding, func);
+        IRInst* instOfCallable = getOutermostInst(generics, func);
+        m_instsOfDeclarations.add(binding, instOfCallable);
 
         // The function type in the HIR has the parameters of the IR function: it takes
         // the instance as its first parameter when the function is called on one, and
@@ -519,19 +885,27 @@ private:
         {
             reportUnsupportedPartsOfType(getTypeOfFuncTypeParam(param), range);
             paramTypes.add(lowerTypeOfParam(
+                generics.params,
                 getTypeOfFuncTypeParam(param),
                 getPassingModeOfFuncTypeParam(param)));
         }
         reportUnsupportedPartsOfType(getResultTypeOfFuncType(funcType), range);
-        IRType* resultType = lowerType(getResultTypeOfFuncType(funcType));
+        IRType* resultType = lowerType(generics.params, getResultTypeOfFuncType(funcType));
         m_builder.setDataType(func, m_builder.getFuncType(paramTypes, resultType));
 
         if (getErrorTypeOfFuncType(funcType))
             reportNotSupported("a function that throws", range);
+        endGenerics(generics, func, funcType);
 
         if (getFact(Analysis::Body, binding).node)
-            m_queuedCallables.add(binding);
-        return func;
+        {
+            QueuedCallable callable;
+            callable.binding = binding;
+            callable.func = func;
+            callable.genericParams = generics.params;
+            m_queuedCallables.add(callable);
+        }
+        return instOfCallable;
     }
 
     /// Get the IR global variable of the global variable of `binding`.
@@ -544,7 +918,8 @@ private:
         const Value* typeOfVariable = getFact(Analysis::Signature, binding).value;
         reportUnsupportedPartsOfType(typeOfVariable, getRangeToReport(binding));
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
-        Slang::IRGlobalVar* globalVar = m_builder.createGlobalVar(lowerType(typeOfVariable));
+        Slang::IRGlobalVar* globalVar =
+            m_builder.createGlobalVar(lowerType(m_noGenericParams, typeOfVariable));
         addNameHint(globalVar, binding);
         m_instsOfDeclarations.add(binding, globalVar);
 
@@ -574,7 +949,7 @@ private:
 
         const Value* typeOfConstant = getFact(Analysis::Signature, binding).value;
         reportUnsupportedPartsOfType(typeOfConstant, getRangeToReport(binding));
-        IRType* type = lowerType(typeOfConstant);
+        IRType* type = lowerType(m_noGenericParams, typeOfConstant);
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
 
         // A constant without an initial value gets its value from somewhere that we do
@@ -608,11 +983,12 @@ private:
         return constant;
     }
 
-    /// Lower the body of the callable of `binding`, whose IR function exists.
+    /// Lower the body of `callable` into its IR function.
     ///
-    void lowerBodyOfCallable(const DeclBinding* binding)
+    void lowerBodyOfCallable(const QueuedCallable& callable)
     {
-        IRFunc* func = static_cast<IRFunc*>(m_instsOfDeclarations.getValue(binding));
+        const DeclBinding* binding = callable.binding;
+        IRFunc* func = callable.func;
         const DeclContent* content = getLeafContent(binding);
         const Value* funcType = getFact(Analysis::Signature, binding).value;
         const InstanceSource instanceSource = getInstanceSourceOfCallable(binding);
@@ -621,6 +997,7 @@ private:
         code.builder = IRBuilder(m_irModule);
         code.owner = func;
         code.tree = binding->tree;
+        code.genericParams = callable.genericParams;
         code.isBodyOfConstructor = instanceSource == InstanceSource::Result;
         code.builder.setInsertInto(func);
         code.builder.setInsertInto(code.builder.emitBlock());
@@ -632,7 +1009,8 @@ private:
         if (instanceSource == InstanceSource::Receiver)
         {
             const Value* typeOfInstance = getTypeOfInstanceParamOfFuncType(funcType, binding);
-            IRInst* instance = code.builder.emitParam(lowerType(typeOfInstance));
+            IRInst* instance =
+                code.builder.emitParam(lowerType(code.genericParams, typeOfInstance));
             code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
             code.instance.inst = instance;
         }
@@ -650,8 +1028,10 @@ private:
             const IRBuilderSourceLocRAII sourceLocScope(
                 &code.builder,
                 getSourceLocOfDeclaration(paramBindings[i]));
-            IRInst* param = code.builder.emitParam(
-                lowerTypeOfParam(getTypeOfFuncTypeParam(params[i]), passingMode));
+            IRInst* param = code.builder.emitParam(lowerTypeOfParam(
+                code.genericParams,
+                getTypeOfFuncTypeParam(params[i]),
+                passingMode));
             addNameHint(param, paramBindings[i]);
 
             LoweredPlace place;
@@ -665,7 +1045,8 @@ private:
         //
         if (code.isBodyOfConstructor)
         {
-            IRInst* instance = code.builder.emitVar(lowerType(getResultTypeOfFuncType(funcType)));
+            IRInst* instance = code.builder.emitVar(
+                lowerType(code.genericParams, getResultTypeOfFuncType(funcType)));
             code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
             code.instance.inst = instance;
             code.instance.isAddress = true;
@@ -691,9 +1072,10 @@ private:
     // ## Types
     //
 
-    /// Get the IR type of the type `type`.
+    /// Get the IR type of the type `type`, in the instructions of a declaration with
+    /// the generic parameters `genericParams`.
     ///
-    IRType* lowerType(const Value* type)
+    IRType* lowerType(const GenericParams& genericParams, const Value* type)
     {
         switch (type->valueClass)
         {
@@ -707,7 +1089,7 @@ private:
                     return m_builder.getVoidType();
                 List<IRType*> elementTypes;
                 for (const Value* element : elements)
-                    elementTypes.add(lowerType(element));
+                    elementTypes.add(lowerType(genericParams, element));
                 return m_builder.getTupleType(elementTypes);
             }
 
@@ -721,20 +1103,19 @@ private:
                 for (const Value* param : getParamsOfFuncType(type))
                 {
                     paramTypes.add(lowerTypeOfParam(
+                        genericParams,
                         getTypeOfFuncTypeParam(param),
                         getPassingModeOfFuncTypeParam(param)));
                 }
-                return m_builder.getFuncType(paramTypes, lowerType(getResultTypeOfFuncType(type)));
+                return m_builder.getFuncType(
+                    paramTypes,
+                    lowerType(genericParams, getResultTypeOfFuncType(type)));
             }
 
-        // A type with generic arguments is what a generic declaration declares, at
-        // those arguments. `getTypeOfDeclaration` reports a generic declaration, and
-        // gives the placeholder for a type that we cannot lower.
-        //
         case ValueClass::DirectDeclRef:
         case ValueClass::StaticMemberRef:
         case ValueClass::SpecializedValue:
-            return getTypeOfDeclaration(getBindingOfPath(type));
+            return lowerTypeOfPath(genericParams, type);
 
         default:
             break;
@@ -742,15 +1123,40 @@ private:
         SLANG_UNREACHABLE("a value that is no type of a module without errors");
     }
 
-    /// Get the IR type of a parameter of the type `type` with the passing mode
-    /// `passingMode`.
+    /// Get the IR type of the type that the path `path` refers to, in the instructions
+    /// of a declaration with the generic parameters `genericParams`.
     ///
-    IRType* lowerTypeOfParam(const Value* type, PassingMode passingMode)
+    IRType* lowerTypeOfPath(const GenericParams& genericParams, const Value* path)
+    {
+        // A generic type parameter is the IR parameter that stands for it in those
+        // instructions.
+        //
+        const DeclBinding* binding = getBindingOfPath(path);
+        if (getContentOfPath(path)->contentClass == DeclContentClass::GenericTypeParam)
+            return static_cast<IRType*>(genericParams.getValue(binding));
+
+        // Any other type is what a declaration declares, at the generic arguments of
+        // the path. `getInstOfTypeDeclaration` gives the placeholder for a type that we
+        // cannot lower.
+        //
+        IRInst* declaration = getInstOfTypeDeclaration(binding);
+        return static_cast<IRType*>(
+            specializeForReference(genericParams, path, declaration, m_builder.getTypeKind()));
+    }
+
+    /// Get the IR type of a parameter of the type `type` with the passing mode
+    /// `passingMode`, in the instructions of a declaration with the generic parameters
+    /// `genericParams`.
+    ///
+    IRType* lowerTypeOfParam(
+        const GenericParams& genericParams,
+        const Value* type,
+        PassingMode passingMode)
     {
         // A parameter of any mode but `in` is a pointer to the place of its argument,
         // and the class of the pointer type says what the callee may do with the place.
         //
-        IRType* valueType = lowerType(type);
+        IRType* valueType = lowerType(genericParams, type);
         switch (passingMode)
         {
         case PassingMode::In:
@@ -798,7 +1204,7 @@ private:
                 reportUnsupportedPartsOfType(
                     node->type,
                     getRangeOfNode(*code.tree, node->syntaxNode));
-                IRInst* var = builder.emitVar(lowerType(node->type));
+                IRInst* var = builder.emitVar(lowerType(code.genericParams, node->type));
                 addNameHint(var, node->binding);
                 if (children.getCount() != 0)
                     builder.emitStore(var, lowerExpr(code, children[0]));
@@ -822,7 +1228,7 @@ private:
                 if (children.getCount() != 0)
                     place.inst = lowerExpr(code, children[0]);
                 else
-                    place.inst = builder.getPoison(lowerType(node->type));
+                    place.inst = builder.getPoison(lowerType(code.genericParams, node->type));
                 code.variables.add(node->binding, place);
                 return;
             }
@@ -1246,15 +1652,6 @@ private:
         IRBuilder& builder = code.builder;
         const IRBuilderSourceLocRAII sourceLocScope(&builder, getSourceLocOfNode(code, node));
 
-        // Poison stands for the value of an expression that we cannot lower, so that
-        // the code around the expression has a value to work on.
-        //
-        if (doesExprUseGenericArguments(node))
-        {
-            reportUseOfGenericArguments(code, node);
-            return builder.getPoison(lowerType(node->type));
-        }
-
         const ConstArrayView<const BodyNode*> children = node->children;
         switch (node->nodeClass)
         {
@@ -1263,11 +1660,8 @@ private:
         //
         case BodyNodeClass::ValueExpr:
             if (isValueOfClass(node->value, ValueClass::Path))
-                return lowerEnumCase(code, node->value);
+                return lowerEnumCase(code, node);
             return lowerConstant(node->value);
-
-        case BodyNodeClass::DefaultValue:
-            return lowerDefaultValue(code, node);
 
         case BodyNodeClass::Read:
             {
@@ -1282,7 +1676,7 @@ private:
                     reportNotSupported(
                         "a read of a variable in the value of a constant",
                         getRangeOfNode(*code.tree, node->syntaxNode));
-                    return builder.getPoison(lowerType(node->type));
+                    return builder.getPoison(lowerType(code.genericParams, node->type));
                 }
                 return builder.emitLoad(place.inst);
             }
@@ -1293,10 +1687,16 @@ private:
         case BodyNodeClass::Conditional:
             return lowerConditional(code, node);
 
-        // A `Member` that is no place has a base that is none either.
+        // A `Member` that is no place has a base that is none either. We state the type
+        // of the field, which is the type of the node, because the builder can find it
+        // only in a struct type, and the type of the base can be a `specialize`
+        // instruction.
         //
         case BodyNodeClass::Member:
-            return builder.emitFieldExtract(lowerExpr(code, children[0]), getKeyOfField(node));
+            return builder.emitFieldExtract(
+                lowerType(code.genericParams, node->type),
+                lowerExpr(code, children[0]),
+                getKeyOfField(node));
 
         case BodyNodeClass::MakeTuple:
             {
@@ -1307,7 +1707,7 @@ private:
                 List<IRInst*> elements;
                 for (const BodyNode* child : children)
                     elements.add(lowerExpr(code, child));
-                return builder.emitMakeTuple(lowerType(node->type), elements);
+                return builder.emitMakeTuple(lowerType(code.genericParams, node->type), elements);
             }
 
         default:
@@ -1322,12 +1722,6 @@ private:
     LoweredPlace lowerPlace(CodeContext& code, const BodyNode* node)
     {
         IRBuilder& builder = code.builder;
-        if (doesExprUseGenericArguments(node))
-        {
-            reportUseOfGenericArguments(code, node);
-            return getPoisonPlace(code, node);
-        }
-
         switch (node->nodeClass)
         {
         case BodyNodeClass::ValueExpr:
@@ -1347,12 +1741,23 @@ private:
                 SLANG_ASSERT(base->isPlace);
                 const LoweredPlace basePlace = lowerPlace(code, base);
 
+                // We state the type of the field, as `lowerExpr` does for a `Member`.
+                //
+                IRType* fieldType = lowerType(code.genericParams, node->type);
                 LoweredPlace place;
                 place.isAddress = basePlace.isAddress;
                 if (basePlace.isAddress)
-                    place.inst = builder.emitFieldAddress(basePlace.inst, getKeyOfField(node));
+                {
+                    place.inst = builder.emitFieldAddress(
+                        getTypeOfFieldAddress(builder, basePlace.inst, fieldType),
+                        basePlace.inst,
+                        getKeyOfField(node));
+                }
                 else
-                    place.inst = builder.emitFieldExtract(basePlace.inst, getKeyOfField(node));
+                {
+                    place.inst =
+                        builder.emitFieldExtract(fieldType, basePlace.inst, getKeyOfField(node));
+                }
                 return place;
             }
 
@@ -1373,15 +1778,22 @@ private:
         if (const LoweredPlace* found = code.variables.tryGetValue(binding))
             return *found;
 
+        // `lowerDeclaration` lowers no variable that can name a generic parameter.
+        //
         LoweredPlace place;
+        const bool isVariableOfModule = !canNameGenericParams(binding);
         switch (getLeafContent(binding)->contentClass)
         {
         case DeclContentClass::GlobalVar:
+            if (!isVariableOfModule)
+                break;
             place.inst = getGlobalVar(binding);
             place.isAddress = true;
             return place;
 
         case DeclContentClass::CompileTimeConstant:
+            if (!isVariableOfModule)
+                break;
             place.inst = getCompileTimeConstant(binding);
             return place;
 
@@ -1404,42 +1816,10 @@ private:
         // and the code that writes to it both have an address to work on.
         //
         LoweredPlace place;
-        place.inst = code.builder.getPoison(code.builder.getPtrType(lowerType(node->type)));
+        place.inst = code.builder.getPoison(
+            code.builder.getPtrType(lowerType(code.genericParams, node->type)));
         place.isAddress = true;
         return place;
-    }
-
-    /// Does the expression `node` use a declaration with generic arguments: does the
-    /// reference that the node holds, or the callee of the node when it is a `Call`,
-    /// have generic arguments?
-    ///
-    /// Such an expression uses what a generic declaration declares, at those
-    /// arguments, which lowering does not build yet.
-    ///
-    bool doesExprUseGenericArguments(const BodyNode* node)
-    {
-        const BodyNode* nodeWithReference = node;
-        if (node->nodeClass == BodyNodeClass::Call)
-            nodeWithReference = node->children[0];
-
-        // The value of a `ValueExpr` can be a constant, which is no reference.
-        //
-        const Value* reference = nodeWithReference->value;
-        if (!reference)
-            return false;
-        if (!isValueOfClass(reference, ValueClass::Path))
-            return false;
-        return doesPathHaveGenericArguments(reference);
-    }
-
-    /// Report the expression `node`, which uses a declaration with generic arguments,
-    /// as not supported.
-    ///
-    void reportUseOfGenericArguments(CodeContext& code, const BodyNode* node)
-    {
-        reportNotSupported(
-            "the lowering of a use of a declaration with generic arguments to IR",
-            getRangeOfNode(*code.tree, node->syntaxNode));
     }
 
     /// Get the key of the field that the `Member` `node` reaches.
@@ -1450,8 +1830,25 @@ private:
         // declares the field, so we make sure that the struct type exists first.
         //
         const DeclBinding* field = getBindingOfPath(node->value);
-        getTypeOfDeclaration(field->scope->owner->binding);
+        getInstOfTypeDeclaration(field->scope->owner->binding);
         return m_instsOfDeclarations.getValue(field);
+    }
+
+    /// Get the type of the address of a field of the type `fieldType`, in the struct
+    /// whose address is `baseAddress`.
+    ///
+    static IRType* getTypeOfFieldAddress(IRBuilder& builder, IRInst* baseAddress, IRType* fieldType)
+    {
+        // The address of a field is a pointer that allows what the address of its
+        // struct allows, and that points into the same address space.
+        //
+        auto typeOfBase = Slang::as<Slang::IRPtrTypeBase>(baseAddress->getDataType());
+        SLANG_ASSERT(typeOfBase);
+        return builder.getPtrType(
+            fieldType,
+            typeOfBase->getAccessQualifier(),
+            typeOfBase->getAddressSpace(),
+            typeOfBase->getDataLayout());
     }
 
     /// Lower the `Conditional` `node`.
@@ -1459,7 +1856,7 @@ private:
     IRInst* lowerConditional(CodeContext& code, const BodyNode* node)
     {
         IRBuilder& builder = code.builder;
-        IRType* type = lowerType(node->type);
+        IRType* type = lowerType(code.genericParams, node->type);
 
         // The value of a constant has no block that could branch.
         //
@@ -1530,12 +1927,13 @@ private:
             arguments.add(lowerArgument(
                 code,
                 node->children[i + 1],
-                getPassingModeOfFuncTypeParam(params[i])));
+                getPassingModeOfFuncTypeParam(params[i]),
+                calleeNode->value));
         }
 
         // A function of the core module stands for an operation of the IR.
         //
-        IRType* resultType = lowerType(node->type);
+        IRType* resultType = lowerType(code.genericParams, node->type);
         if (isDeclarationOfCoreModule(callee))
         {
             const CoreOperation& operation = getOperationOfCoreFunction(callee, params.getCount());
@@ -1583,19 +1981,33 @@ private:
                 getRangeOfNode(*code.tree, node->syntaxNode));
             return builder.getPoison(resultType);
         }
-        return builder.emitCallInst(resultType, getFuncOfCallable(callee), arguments);
+
+        // The callee is the IR function of the callable, at the generic arguments of
+        // the reference to it. The type of the callee node is the function type at
+        // those arguments.
+        //
+        IRInst* func = specializeForReference(
+            code.genericParams,
+            calleeNode->value,
+            getInstOfCallable(callee),
+            lowerType(code.genericParams, calleeNode->type));
+        return builder.emitCallInst(resultType, func, arguments);
     }
 
-    /// Lower the argument `node` of a call, for a parameter with the passing mode
-    /// `passingMode`.
+    /// Lower the argument `node` of a call of the callable that `callee` refers to,
+    /// for a parameter with the passing mode `passingMode`.
     ///
-    IRInst* lowerArgument(CodeContext& code, const BodyNode* node, PassingMode passingMode)
+    IRInst* lowerArgument(
+        CodeContext& code,
+        const BodyNode* node,
+        PassingMode passingMode,
+        const Value* callee)
     {
         IRBuilder& builder = code.builder;
         switch (passingMode)
         {
         case PassingMode::In:
-            return lowerExpr(code, node);
+            return lowerValueOfArgument(code, node, callee);
 
         // The callee writes to the place of the argument, which the checker has shown
         // to allow writing, so the place has an address.
@@ -1614,13 +2026,26 @@ private:
         //
         case PassingMode::Borrow:
             {
-                IRInst* value = lowerExpr(code, node);
+                IRInst* value = lowerValueOfArgument(code, node, callee);
                 IRInst* temporary = builder.emitVar(value->getDataType());
                 builder.emitStore(temporary, value);
                 return temporary;
             }
         }
         SLANG_UNREACHABLE("a parameter has no passing mode");
+    }
+
+    /// Lower the argument `node` of a call of the callable that `callee` refers to,
+    /// for a parameter that takes a value, and return the instruction of the value.
+    ///
+    IRInst* lowerValueOfArgument(CodeContext& code, const BodyNode* node, const Value* callee)
+    {
+        // A `DefaultValue` stands nowhere but as such an argument, and it needs the
+        // generic arguments of the callee, so `lowerExpr` does not handle it.
+        //
+        if (node->nodeClass == BodyNodeClass::DefaultValue)
+            return lowerDefaultValue(code, node, callee);
+        return lowerExpr(code, node);
     }
 
     /// Check that lowering has an IR type for each type of the core module, and an
@@ -1666,12 +2091,12 @@ private:
         {
         case ValueClass::IntValue:
             return m_builder.getIntValue(
-                lowerType(getStoredClassifier(value)),
+                lowerType(m_noGenericParams, getStoredClassifier(value)),
                 getIntegerOfIntValue(value));
 
         case ValueClass::FloatValue:
             return m_builder.getFloatValue(
-                lowerType(getStoredClassifier(value)),
+                lowerType(m_noGenericParams, getStoredClassifier(value)),
                 getNumberOfFloatValue(value));
 
         case ValueClass::BoolValue:
@@ -1715,15 +2140,29 @@ private:
             return;
 
         // The owner of the scope that holds a binding is the declaration around it. A
-        // parameter and a local variable keep their own name alone.
+        // parameter of either kind and a local variable keep their own name alone.
         //
         StringBuilder qualifiedName;
-        const bool isNameQualified = contentClass != DeclContentClass::Param &&
-                                     contentClass != DeclContentClass::LocalBinding;
-        if (isNameQualified)
+        if (!isNameOfDeclarationAlone(contentClass))
             appendNamesOfTypesAround(qualifiedName, binding);
         qualifiedName << name;
         m_builder.addNameHintDecoration(inst, qualifiedName.getUnownedSlice());
+    }
+
+    /// Does a declaration with the leaf content class `contentClass` get its name alone
+    /// as its name hint, without the names of the types around it?
+    ///
+    static bool isNameOfDeclarationAlone(DeclContentClass contentClass)
+    {
+        switch (contentClass)
+        {
+        case DeclContentClass::Param:
+        case DeclContentClass::GenericTypeParam:
+        case DeclContentClass::LocalBinding:
+            return true;
+        default:
+            return false;
+        }
     }
 
     /// Append to `builder` the name of each type that the declaration of `binding` is
@@ -1801,7 +2240,7 @@ private:
             reportUnsupportedPartsOfType(getResultTypeOfFuncType(type), range);
             return;
 
-        // `getTypeOfDeclaration` reports a declaration whose type it cannot lower.
+        // `getInstOfTypeDeclaration` reports a declaration whose type it cannot lower.
         //
         default:
             return;
@@ -1817,16 +2256,23 @@ private:
     ///
     IRBuilder m_builder;
 
-    /// The instruction of each declaration that has one so far: the type of a struct or
-    /// of an enum, the key of a field, the function of a callable, the global variable
-    /// or the constant of a variable.
+    /// The generic parameters of a declaration that can name none.
+    ///
+    const GenericParams m_noGenericParams;
+
+    /// The instruction that a use of a declaration refers to, for each declaration that
+    /// has one so far: the type of a struct or of an enum, the key of a field, the
+    /// function of a callable, the global variable or the constant of a variable. For a
+    /// type or a callable that is generic, or that lies in a generic declaration, the
+    /// instruction is the outermost of the IR generics that hold the type or the
+    /// function.
     ///
     Dictionary<const DeclBinding*, IRInst*> m_instsOfDeclarations;
 
     /// The callables that have a body, in the order in which they got their IR
     /// function. `lowerQueuedBodies` lowers the body of each in that order.
     ///
-    List<const DeclBinding*> m_queuedCallables;
+    List<QueuedCallable> m_queuedCallables;
 
     /// The declarations that `reportUnsupportedDeclaration` has reported.
     ///
