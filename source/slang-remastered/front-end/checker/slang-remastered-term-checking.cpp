@@ -614,7 +614,10 @@ void Checker::reportWrongCountOfGenericArguments(
     Index argumentCount,
     SourceRange range)
 {
-    const Index parameterCount = generic->content->parameterScope->bindings.getCount();
+    // The source text writes an argument for each parameter that the generic
+    // parameters clause declares, and none for a witness parameter.
+    //
+    const Index parameterCount = getDeclaredParamsOfGeneric(generic->content).getCount();
     diagnose(
         context,
         Diagnostics::GenericSpecializationArityMismatch{

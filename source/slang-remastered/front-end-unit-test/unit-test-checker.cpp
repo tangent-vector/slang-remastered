@@ -1680,6 +1680,13 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I {} struct V<T: I> {} @Global var g: V<Int, Int>;",
         "30438");
+
+    // The diagnostic counts the parameters that the generic parameters clause
+    // declares, and not the witness parameter of a constraint.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} struct V<T: I> {} @Global var g: V<Int, Int>;",
+        "it expects 1 parameter(s) but the call provides 2 argument(s)"));
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<each T> {} @Global var g: V<Int, Int>;",
