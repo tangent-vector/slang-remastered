@@ -490,7 +490,7 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
         "(Generic name:f parameters:[(GenericTypeParam name:T) (GenericTypeParam name:U) "
         "(GenericTypeParam name:V) (WitnessParam) (WitnessParam)] inner:(Func))");
 
-    // A `where` clause with a conformance proposition is a witness parameter as
+    // A `where` clause with a conformance proposition has a witness parameter as
     // well. The witness parameters of the `where` clauses stand after those of the
     // type parameters, in the order of the clauses. A `where` clause with another
     // proposition has no binding, and neither has a `where` clause of a declaration
@@ -544,7 +544,8 @@ SLANG_UNIT_TEST(collectionWrapsGenericDeclarations, NoRenderApi)
     SLANG_CHECK(!isWitnessParamOfWhereClause(parameters[3]));
 
     // The witness parameter of a `where` clause names the clause as the node that it
-    // came from, and a declaration says whether each of its `where` clauses has one.
+    // came from, and `doesDeclarationStateWhereClauseWithoutWitnessParam` says whether
+    // a declaration states a `where` clause that has none.
     //
     const UnownedStringSlice textsWithWhereClauses[] = {UnownedStringSlice::fromLiteral(
         "func f<T : I>() where T : J {} func g<T>() where T == Int {} func h() where Int : I {}")};

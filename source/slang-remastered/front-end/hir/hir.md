@@ -10,7 +10,7 @@ At present the HIR has four families of objects:
 - [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable or the checked body of a function.
 
 The HIR does not yet hold the bases of an enum or of an extension.
-It holds a `where` clause only as the witness parameter of the constraint that the clause states, so it holds nothing for a `where` clause that states no constraint.
+It holds a `where` clause only as a witness parameter, which a clause has when it states a conformance proposition and its declaration has a generic parameters clause, so it holds nothing for any other `where` clause.
 
 ## Concepts
 
@@ -51,7 +51,7 @@ The description of the declarations uses the following terms:
   There are two kinds:
   - A generic declaration has a witness parameter for each _constraint_ that it states.
     A type parameter states a constraint after its name, as in `T : I`, and a `where` clause states one when its proposition is a conformance proposition, as in `where T.A : J`.
-    A reference to the generic declaration at generic arguments gives that parameter a witness: that the argument for `T` conforms to `I`, and that the associated type `A` of that argument conforms to `J`.
+    A reference to the generic declaration at generic arguments gives each witness parameter a witness: for those two constraints, that the argument for `T` conforms to `I`, and that the associated type `A` of that argument conforms to `J`.
   - An interface has a witness parameter that is called its _self witness parameter_, which takes a witness that the conforming type conforms to the interface.
     A reference to that parameter is the _self witness_ of the interface.
     What a requirement is depends on the type that conforms to the interface, so the declarations of the interface reach its requirements through the self witness.
@@ -214,10 +214,11 @@ A path has four forms:
   For `interface K : I`, the conformance requirement of the base through the witness parameter of `T : K` is the witness that `T` conforms to `I`.
   `isAbstractWitness` says whether a value is an abstract witness.
   `appendValue` writes a `DynamicMemberRef` as the source text names the requirement, after the conforming type of the proposition of its witness:
-  - `T.m`, through the witness parameter of the constraint of the type parameter `T`
+  - `T.m`, through the witness parameter of the constraint that the type parameter `T` states after its name
+  - `T.A.m`, through the witness parameter of a `where` clause with the subject `T.A`: the subject as the source text of the clause spells it, which can differ from the text of the same type that a value reaches in another way
   - `m`, through the self witness of an interface, as the declarations of the interface name it
   - `T.A.m`, through the conformance requirement of a base of the associated type `T.A`
-  - `T.m`, through the conformance requirement of a base of an interface through a witness of `T`, which is a witness of `T` as well
+  - `T.m`, through a witness that `T` conforms to a base of an interface: the conformance requirement of that base, through a witness that `T` conforms to the interface
 
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
@@ -245,6 +246,9 @@ Either substitution can give the witness parameter of the root of the witness of
 A fact of `Satisfaction` states what a struct provides, and a table of values reads no facts, so the caller of a substitution passes a _requirement reducer_ (`RequirementReducer`), which says what a requirement is through a conformance.
 A reference through a chain of conformance requirements asks the reducer once for each step: for `T.A.B`, the substitution asks first for the witness that satisfies the conformance requirement of `A`, and then for `B` through that witness.
 A step for which the reducer gives the error value makes the whole reference the error value.
+A substitution can also give the witness of a `DynamicMemberRef` another abstract witness.
+The reference to a conformance requirement through an abstract witness is an abstract witness itself, and another witness can prove the same proposition, so the substitution asks the reducer for the witness to use in the place of that reference.
+A reducer gives one witness for every reference that proves one proposition, so that the values of a compile hold one witness for one proposition, or gives none, and the substitution then keeps the reference.
 A reference to a generic declaration holds no generic argument with an error, so a substitution that gives an argument an error makes that whole reference the error value as well, and with it a member of the reference and a conformance proposition about it.
 
 `KindOfPropositions` is the classifier of a proposition, and a proposition is the classifier of each of its witnesses.
@@ -478,7 +482,9 @@ The declarations of every module have the following properties, whatever source 
   In the parameter scope of a generic content, the witness parameters stand after the declared parameters.
   The first of them have each the type ascription clause of exactly one type parameter of the scope as their node, and after them stands one witness parameter for each `where` clause of the declaration that states a conformance proposition, in the order of those clauses.
 - **Conformance requirements.**
-  The conformance requirements of the bases of an interface are the first bindings of its member scope, and the conformance requirements of an associated type stand right after the associated type: a conformance requirement that has a binding before it has an associated type or another conformance requirement right before it.
+  Each conformance requirement of an interface stands at a position that says which declaration states it.
+  The requirements of the bases of the interface stand before every binding of another class in the member scope.
+  The requirements of the bases of an associated type stand right after the associated type, one after another.
 
 `verifyDeclarations`, which `slang-remastered-decl-verifier.h` declares, checks these properties.
 

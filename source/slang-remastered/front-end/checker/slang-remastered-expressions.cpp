@@ -674,8 +674,10 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
-    // Inside a type declaration, the name `This` denotes the type of the
-    // declaration, which no declaration declares. A type is a static value.
+    // Inside a struct, an enum or an interface, the name `This` denotes a type, and
+    // no declaration gives the name that meaning, so the lookup does not find it. A
+    // type is a static value. The result is the error value, after a report, for
+    // the name inside an extension.
     //
     if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
     {
@@ -696,6 +698,21 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     // instance of another type than a function of the outer type takes, and
     // `buildCall` tests the type of the instance once the call has chosen its callee.
     //
+    // Inside an interface, a name that no declaration up to the body of the
+    // interface has can be a requirement of a base of the interface, which is
+    // nearer to the term than a declaration around the interface. We do not reach a
+    // requirement from an expression inside an interface yet, as for a requirement
+    // of the interface itself below. When the kind is `BlockedByError`, a diagnostic
+    // has reported the witness that could give the requirement.
+    //
+    const MembersThroughWitness requirementsOfBases =
+        findRequirementsOfBasesWithName(context, name);
+    if (requirementsOfBases.kind != MembersThroughWitness::Kind::None)
+    {
+        if (requirementsOfBases.kind != MembersThroughWitness::Kind::BlockedByError)
+            reportRequirementNamedInExpressionInsideInterface(context, range);
+        return makeErrorTerm(term);
+    }
     const LookupResult result = lookUpName(context.scope, name);
 
     // A name inside an interface can find a requirement of the interface, as the name
@@ -710,7 +727,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
-        reportNameThatLookupDoesNotFind(context, name, range);
+        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
         return makeErrorTerm(term);
 
     case LookupResultKind::OneItem:

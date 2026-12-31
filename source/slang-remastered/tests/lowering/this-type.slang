@@ -2,9 +2,9 @@
 module thisType;
 
 // This test shows the IR of the name `This`. Inside an interface it names the
-// conforming type, which is the `this_type` of the interface type in the type of a
-// requirement, and whose members are found through the `thisTypeWitness` of the
-// interface. Inside a struct it names the type of the struct.
+// conforming type. The entry of a requirement writes that type as the `this_type` of
+// the interface, and the IR finds a member of it through the `thisTypeWitness` of
+// the interface. Inside a struct the name is the type of the struct.
 
 interface Monoid
 {
@@ -21,8 +21,9 @@ interface Source
 }
 
 // The conforming type of `Counted` has the associated type `Item` through the base
-// `Source`, so the type of `peek` looks the witness table of the base up in the
-// `thisTypeWitness` of `Counted`, and `Item` in that witness table.
+// `Source`. The IR for the type of `peek` therefore has two `lookupWitness`
+// instructions: one finds the witness table of the base in the `thisTypeWitness` of
+// `Counted`, and the other finds `Item` in that witness table.
 
 interface Counted : Source
 {

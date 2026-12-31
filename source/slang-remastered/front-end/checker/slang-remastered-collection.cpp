@@ -12,14 +12,16 @@
 // declarations that the node holds: its generic parameters, its parameters, its members
 // and its accessors. Each of those groups goes into a scope of the content.
 //
-// The walk also creates five kinds of binding for a node that is no declaration,
+// The walk also creates six kinds of binding for a node that is no declaration,
 // because a reference has to be able to name what each stands for:
 //
 // - A conformance, for the term of each base of a struct
+// - A conformance requirement, for the term of each base of an interface
 // - A conformance requirement, for the term of each base of an associated type of an
 //   interface
 // - The witness parameter of a constraint, for the clause in which a generic type
-//   parameter states the constraint
+//   parameter states the constraint after its name, and for each `where` clause that
+//   states a conformance proposition
 // - The conforming type of an interface, for the body of the interface
 // - The self witness parameter of an interface, for the body of the interface as well
 //
@@ -101,7 +103,7 @@ private:
 
     void collectDeclarationInto(const CSTDeclaration* declaration, ScopeBuilder& scope);
     void collectDeclarationsInto(CSTList<CSTDeclaration> declarations, ScopeBuilder& scope);
-    void collectConformanceRequirements(
+    void collectConformanceRequirementsOfAssociatedType(
         const CSTAssociatedTypeDeclaration* declaration,
         ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
@@ -367,10 +369,13 @@ DeclContent* DeclarationCollector::addDeclaration(
         for (Index i = 0; i < parameters.getCount(); i++)
             collectGenericParameter(parameters[i], parameterScope);
 
-        // A constraint that a type parameter states has a generic parameter of its
-        // own, its witness parameter. The witness parameters stand after the declared
+        // A constraint has a generic parameter of its own, its witness parameter,
+        // whether a type parameter states the constraint after its name or a `where`
+        // clause states it. The witness parameters stand after the declared
         // parameters, so that the position of a declared parameter in the scope is its
-        // position in the clause.
+        // position in the clause. Those of the type parameters stand first, in the
+        // order of the type parameters, and those of the `where` clauses after them,
+        // in the order of the clauses.
         //
         for (Index i = 0; i < parameters.getCount(); i++)
             collectWitnessParameter(parameters[i], parameterScope);
@@ -662,7 +667,7 @@ void DeclarationCollector::collectDeclarationInto(
         {
             auto node = static_cast<const CSTAssociatedTypeDeclaration*>(declaration);
             addDeclaration(scope, node, node->name, DeclContentClass::AssociatedType);
-            collectConformanceRequirements(node, scope);
+            collectConformanceRequirementsOfAssociatedType(node, scope);
             return;
         }
 
@@ -682,7 +687,7 @@ void DeclarationCollector::collectDeclarationInto(
 /// conformance requirement for each base of the associated type `declaration`, whose
 /// own binding `scope` already holds. Adds nothing to any other scope.
 ///
-void DeclarationCollector::collectConformanceRequirements(
+void DeclarationCollector::collectConformanceRequirementsOfAssociatedType(
     const CSTAssociatedTypeDeclaration* declaration,
     ScopeBuilder& scope)
 {

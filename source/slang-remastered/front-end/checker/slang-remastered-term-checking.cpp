@@ -17,7 +17,11 @@
 // a function type. The work has three parts:
 //
 // - `evaluateStaticTerm` finds the static value that a term denotes. It looks up each
-//   name, and builds the reference to the declaration that the name finds.
+//   name, and builds the reference to the declaration that the name finds. Two kinds
+//   of name get their meaning before the lookup, because no declaration around the
+//   term gives it: `findTypeThatNameThisDenotes` gives the name `This` the type of
+//   the declaration around the term, and `findRequirementOfBaseThatNameDenotes`
+//   gives a name inside an interface the requirement of a base of the interface.
 // - `getReferenceFromInside`, `getReferenceToMember` and `normalizeReference` build
 //   that reference in its one normal form, so that two terms that name one declaration
 //   give one value.
@@ -41,13 +45,17 @@
 // `Box<Int>.x`, and `getTypeOfReference` gives its type there: the type of `x` with
 // `Int` substituted for `T`.
 //
-// A generic type parameter has the requirements of the interface of its constraint
-// as its members, and a term reaches them through the witness parameter of the
+// A generic type parameter has the requirements of the interface of each of its
+// constraints as its members: the constraint that it states after its name, and each
+// `where` clause about it. A term reaches them through the witness parameter of the
 // constraint. An associated type through a witness has the requirements of the
 // interface of each of its bases as its members in the same way, and a term reaches
-// them through the conformance requirement of the base. `getReferenceToMember` builds
-// the reference to a requirement through such a witness, and `getTypeOfReference`
-// gives its type at the arguments that the proposition of the witness states. A name
+// them through the conformance requirement of the base. The conforming type of an
+// interface has the requirements of the interface, through the self witness. Each of
+// those types also has the requirements of the bases of those interfaces, through
+// the conformance requirement of the base. `getReferenceToMember` builds the
+// reference to a requirement through such a witness, and `getTypeOfReference` gives
+// its type at the arguments that the proposition of the witness states. A name
 // inside an interface that finds a requirement of the interface reaches it through
 // the self witness of the interface, and `evaluateNameWithoutGenericArguments`
 // builds that reference.
@@ -86,38 +94,50 @@ bool isExpressionTerm(const CSTTerm* term)
 
 } // namespace
 
-/// Does an interface around `scope` state bases? The interfaces around a scope are
-/// the interface that owns the scope, when an interface does, and each interface
-/// that the owner of the scope lies in.
+/// Find the interface whose bases could require a member with the name `name`, for a
+/// term whose names are looked up from `scope`: the content of the innermost
+/// interface whose member scope lies around the term, when neither that member scope
+/// nor a scope between it and the term holds a declaration with the name. Returns
+/// null when no interface lies around the term in that way.
 ///
-static bool doesInterfaceAroundScopeStateBases(const Scope* scope)
+/// The scope of the generic parameters of a generic interface is outside its body.
+/// The bases, the constraints and the `where` clauses of the interface are looked up
+/// from that scope, and none of them can name a member of the interface.
+///
+static const DeclContent* findInterfaceWhoseBasesCouldRequireName(
+    const Scope* scope,
+    UnownedStringSlice name)
 {
     for (; scope; scope = scope->parent)
     {
-        auto declaration = as<CSTInterfaceDeclaration>(scope->owner->binding->syntaxNode);
-        if (!declaration)
+        // A declaration with the name that stands nearer to the term than the bases
+        // of the interface is what the name means, and the lookup finds it.
+        //
+        if (findBindingsWithName(*scope, name).getCount() != 0)
+            return nullptr;
+        const DeclContent* owner = scope->owner;
+        if (owner->contentClass != DeclContentClass::Interface)
             continue;
-        if (declaration->bases)
-            return true;
+        if (scope == owner->memberScope)
+            return owner;
     }
-    return false;
+    return nullptr;
 }
 
-const Value* Checker::findTypeThatNameThisDenotes(
-    const CheckContext& context,
-    UnownedStringSlice name,
-    SourceRange range)
+const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
+    const Scope* scope,
+    UnownedStringSlice name)
 {
     if (name != UnownedStringSlice("This"))
         return nullptr;
 
-    // We walk outward to the member scope of the innermost declaration that gives
-    // the name its meaning. A declaration with the name in a scope on the way, or
-    // in that member scope, is nearer to the term than the meaning that the
-    // declaration gives the name, so the name means that declaration, and the
-    // lookup finds it.
+    // We walk outward to the member scope of the innermost struct, enum, interface
+    // or extension, which is what gives the name its meaning. A declaration with
+    // the name `This` that stands in a scope on the way, or in that member scope, is
+    // nearer to the term than that meaning, so the name means the declaration with
+    // the name, and the lookup finds it.
     //
-    for (const Scope* scope = context.scope; scope; scope = scope->parent)
+    for (; scope; scope = scope->parent)
     {
         if (findBindingsWithName(*scope, name).getCount() != 0)
             return nullptr;
@@ -126,56 +146,124 @@ const Value* Checker::findTypeThatNameThisDenotes(
             continue;
         switch (owner->contentClass)
         {
-        // The code of a struct or of an enum works on instances of the type that the
-        // declaration declares, which is the self reference of the declaration.
-        //
         case DeclContentClass::Struct:
         case DeclContentClass::Enum:
-            return getSelfReference(context, owner->binding);
-
-        // The declarations of an interface are about the type that conforms to the
-        // interface.
-        //
         case DeclContentClass::Interface:
-            return getReferenceFromInside(context, getConformingTypeParamOfInterface(owner));
-
-        // The code of an extension works on instances of the type that the
-        // extension extends, which we do not compute yet.
-        //
         case DeclContentClass::Extension:
-            diagnoseNotSupportedYet(context, "the name `This` inside an extension", range);
-            return m_values.getErrorValue();
+            return owner;
 
-        // A module declares no type, and no other declaration has a member scope.
+        // Every other declaration with a member scope gives the name no meaning: a
+        // module, and a property or a subscript, whose member scope holds its
+        // accessors. The walk goes on to the scopes around such a declaration.
         //
         default:
-            SLANG_ASSERT(owner->contentClass == DeclContentClass::Module);
             break;
         }
     }
     return nullptr;
 }
 
-void Checker::reportNameThatLookupDoesNotFind(
+const Value* Checker::findTypeThatNameThisDenotes(
     const CheckContext& context,
     UnownedStringSlice name,
     SourceRange range)
 {
-    // An interface has the requirements of its bases as well, and a declaration of
-    // the interface names one of them by its name alone. The lookup of a name does
-    // not look at the bases of an interface yet, so a name that it does not find
-    // inside an interface that states bases could be such a requirement, and we
-    // cannot say that the name is undefined.
+    const DeclContent* declaration =
+        findDeclarationThatGivesNameThisItsMeaning(context.scope, name);
+    if (!declaration)
+        return nullptr;
+    switch (declaration->contentClass)
+    {
+    // The code of a struct or of an enum works on instances of the type that the
+    // declaration declares, which is the self reference of the declaration.
     //
-    if (doesInterfaceAroundScopeStateBases(context.scope))
+    case DeclContentClass::Struct:
+    case DeclContentClass::Enum:
+        return getSelfReference(context, declaration->binding);
+
+    // The declarations of an interface are about the type that conforms to the
+    // interface.
+    //
+    case DeclContentClass::Interface:
+        return getReferenceFromInside(context, getConformingTypeParamOfInterface(declaration));
+
+    // The code of an extension works on instances of the type that the extension
+    // extends, which we do not compute yet.
+    //
+    case DeclContentClass::Extension:
+        diagnoseNotSupportedYet(context, "the name `This` inside an extension", range);
+        return m_values.getErrorValue();
+
+    default:
+        SLANG_UNEXPECTED("a declaration that gives the name `This` no meaning");
+    }
+}
+
+MembersThroughWitness Checker::findRequirementsOfBasesWithName(
+    const CheckContext& context,
+    UnownedStringSlice name)
+{
+    // An interface has the requirements of its bases as well, and a declaration of
+    // the interface names one of them by its name alone, as it names a requirement
+    // of the interface itself. The lookup of a name walks the scopes, and the
+    // requirements of a base stand in no scope around the term. They are the
+    // members that the conforming type of the interface has through its witnesses:
+    // the self witness of the interface, and the conformance requirement of each
+    // base through it.
+    //
+    const DeclContent* interfaceContent =
+        findInterfaceWhoseBasesCouldRequireName(context.scope, name);
+    if (!interfaceContent)
+        return MembersThroughWitness();
+    const Value* conformingType =
+        getReferenceFromInside(context, getConformingTypeParamOfInterface(interfaceContent));
+    return findMembersThroughWitnesses(context, conformingType, name);
+}
+
+const Value* Checker::findRequirementOfBaseThatNameDenotes(
+    const CheckContext& context,
+    UnownedStringSlice name,
+    SourceRange range)
+{
+    const MembersThroughWitness requirements = findRequirementsOfBasesWithName(context, name);
+    switch (requirements.kind)
+    {
+    case MembersThroughWitness::Kind::None:
+        return nullptr;
+
+    // A diagnostic has reported the witness that could give the requirement.
+    //
+    case MembersThroughWitness::Kind::BlockedByError:
+        return m_values.getErrorValue();
+
+    case MembersThroughWitness::Kind::RequiredThroughTwoWitnesses:
+        diagnoseNotSupportedYet(
+            context,
+            "a member name that two of the interfaces that a type conforms to each require",
+            range);
+        return m_values.getErrorValue();
+
+    case MembersThroughWitness::Kind::Found:
+        break;
+    }
+
+    // Only a call, with its arguments, can choose among several requirements with
+    // one name, and we do not check a call of a requirement inside an interface yet.
+    //
+    if (requirements.members.getCount() > 1)
     {
         diagnoseNotSupportedYet(
             context,
-            "a name that no declaration around it has, inside an interface that states bases",
+            "a name inside an interface that several members of the interface have",
             range);
-        return;
+        return m_values.getErrorValue();
     }
-    diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
+    if (!doesCheckerJudgeRequirement(requirements.members[0]))
+    {
+        reportRequirementThatCheckerDoesNotJudge(context, range);
+        return m_values.getErrorValue();
+    }
+    return getReferenceToMember(context, requirements.witness, requirements.members[0]);
 }
 
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
@@ -465,11 +553,20 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
-    // Inside a type declaration, the name `This` denotes the type of the
-    // declaration, which no declaration declares.
+    // Inside a struct, an enum or an interface, the name `This` denotes a type, and
+    // no declaration gives the name that meaning, so the lookup does not find it.
+    // The result is the error value, after a report, for the name inside an
+    // extension.
     //
     if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
         return thisType;
+
+    // Inside an interface, a name that no declaration up to the body of the
+    // interface has can be a requirement of a base of the interface, which is
+    // nearer to the term than a declaration around the interface.
+    //
+    if (const Value* requirement = findRequirementOfBaseThatNameDenotes(context, name, range))
+        return requirement;
     const LookupResult result = lookUpName(context.scope, name);
 
     // A name inside an interface can find a requirement of the interface, as the
@@ -514,7 +611,7 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     switch (result.kind)
     {
     case LookupResultKind::NotFound:
-        reportNameThatLookupDoesNotFind(context, name, range);
+        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
         return m_values.getErrorValue();
 
     case LookupResultKind::OneItem:
@@ -612,10 +709,11 @@ MembersWithName Checker::findMembersWithName(
     UnownedStringSlice name,
     SourceRange range)
 {
-    // A generic type parameter and an associated type have no members of their own.
-    // Each has the requirements of the interfaces that it conforms to, and a term
-    // reaches them through the witness of that conformance, which then stands in the
-    // place of the container in the reference to a member.
+    // A generic type parameter, an associated type and the conforming type of an
+    // interface have no members of their own. Each has the requirements of the
+    // interfaces that it conforms to, and a term reaches them through the witness of
+    // that conformance, which then stands in the place of the container in the
+    // reference to a member.
     //
     MembersWithName result;
     const MembersThroughWitness membersThroughWitness =
@@ -654,6 +752,13 @@ MembersWithName Checker::findMembersWithName(
     }
     if (result.members.getCount() == 0)
     {
+        // A `where` clause whose subject we do not read could give the type a
+        // conformance to an interface that requires the member, and a diagnostic
+        // has reported the clause.
+        //
+        if (couldUnreadWhereClauseBeAboutType(context.scope, typeOrModule))
+            return result;
+
         StringBuilder textOfTypeOrModule;
         appendValue(textOfTypeOrModule, typeOrModule);
         diagnose(
@@ -954,9 +1059,13 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //   for a witness whose proposition is the error value.
     // - A name inside an interface reaches a requirement through the self witness of
     //   the interface, whose proposition is never the error value.
-    // - The reference to a conformance requirement through a witness is built for an
-    //   associated type through that same witness, and a type of that form comes
-    //   about in one of the two ways above.
+    // - The reference to the conformance requirement of a base of an associated
+    //   type through a witness is built for the associated type through that same
+    //   witness, and a type of that form comes about in one of the two ways above.
+    // - The reference to the conformance requirement of a base of an interface
+    //   through a witness is built by `appendAbstractWitnessesOfType`, for a witness
+    //   whose proposition `findKnownPropositionOfWitness` gives, which is never the
+    //   error value.
     // - A substitution replaces the witness of a reference by a witness that
     //   `findWitness` found for a proposition, which is then the proposition of that
     //   witness.

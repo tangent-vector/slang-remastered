@@ -1,39 +1,43 @@
-let  %1	: witness_table_t(%Shape)	= thisTypeWitness
-let  %2	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
+let  %1	: Type	= lookupWitness(%2, %Sourcex5FItem)
+let  %2	: witness_table_t(%Source)	= lookupWitness(%3, %4)
+let  %5	: Type	= lookupWitness(%6, %Sourcex5FItem)
+let  %6	: witness_table_t(%Source)	= lookupWitness(%7, %8)
+let  %9	: witness_table_t(%Shape)	= thisTypeWitness
+let  %10	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 [nameHint("Shape")]
-let  %Shape	: Type	= interface(%2)
+let  %Shape	: Type	= interface(%10)
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
-let  %3	: witness_table_t(%Named)	= thisTypeWitness
-let  %4	: _	= interface_req_entry(%Namedx5Fname, Func(Int, this_type(%Named)))
+let  %11	: witness_table_t(%Named)	= thisTypeWitness
+let  %12	: _	= interface_req_entry(%Namedx5Fname, Func(Int, this_type(%Named)))
 [nameHint("Named")]
-let  %Named	: Type	= interface(%4)
+let  %Named	: Type	= interface(%12)
 [nameHint("Named.name")]
 let  %Namedx5Fname	: _	= key
-let  %5	: witness_table_t(%Solid)	= thisTypeWitness
-let  %6	: _	= interface_req_entry(%7, witness_table_t(%Shape))
-let  %8	: _	= interface_req_entry(%9, witness_table_t(%Named))
-let  %10	: _	= interface_req_entry(%Solidx5Fvolume, Func(Int, this_type(%Solid)))
+let  %13	: witness_table_t(%Solid)	= thisTypeWitness
+let  %14	: _	= interface_req_entry(%15, witness_table_t(%Shape))
+let  %16	: _	= interface_req_entry(%17, witness_table_t(%Named))
+let  %18	: _	= interface_req_entry(%Solidx5Fvolume, Func(Int, this_type(%Solid)))
 [nameHint("Solid")]
-let  %Solid	: Type	= interface(%6, %8, %10)
-let  %7	: _	= key
-let  %9	: _	= key
+let  %Solid	: Type	= interface(%14, %16, %18)
+let  %15	: _	= key
+let  %17	: _	= key
 [nameHint("Solid.volume")]
 let  %Solidx5Fvolume	: _	= key
-let  %11	: witness_table_t(%Heavy)	= thisTypeWitness
-let  %12	: _	= interface_req_entry(%13, witness_table_t(%Solid))
-let  %14	: _	= interface_req_entry(%Heavyx5Fweight, Func(Int, this_type(%Heavy)))
+let  %19	: witness_table_t(%Heavy)	= thisTypeWitness
+let  %20	: _	= interface_req_entry(%21, witness_table_t(%Solid))
+let  %22	: _	= interface_req_entry(%Heavyx5Fweight, Func(Int, this_type(%Heavy)))
 [nameHint("Heavy")]
-let  %Heavy	: Type	= interface(%12, %14)
-let  %13	: _	= key
+let  %Heavy	: Type	= interface(%20, %22)
+let  %21	: _	= key
 [nameHint("Heavy.weight")]
 let  %Heavyx5Fweight	: _	= key
-let  %15	: witness_table_t(%Light)	= thisTypeWitness
-let  %16	: _	= interface_req_entry(%17, witness_table_t(%Shape))
-let  %18	: _	= interface_req_entry(%Lightx5Flift, Func(Int, this_type(%Light)))
+let  %23	: witness_table_t(%Light)	= thisTypeWitness
+let  %24	: _	= interface_req_entry(%25, witness_table_t(%Shape))
+let  %26	: _	= interface_req_entry(%Lightx5Flift, Func(Int, this_type(%Light)))
 [nameHint("Light")]
-let  %Light	: Type	= interface(%16, %18)
-let  %17	: _	= key
+let  %Light	: Type	= interface(%24, %26)
+let  %25	: _	= key
 [nameHint("Light.lift")]
 let  %Lightx5Flift	: _	= key
 [nameHint("Cube.side")]
@@ -44,17 +48,17 @@ struct %Cube	: Type
 	field(%Cubex5Fside, Int)
 }
 
-witness_table %19	: witness_table_t(%Solid)(%Cube)
+witness_table %27	: witness_table_t(%Solid)(%Cube)
 {
-	witness_table_entry(%7,%20)
+	witness_table_entry(%15,%28)
 
-	witness_table_entry(%9,%21)
+	witness_table_entry(%17,%29)
 
 	witness_table_entry(%Solidx5Fvolume,%Cubex5Fvolume)
 
 }
 
-witness_table %20	: witness_table_t(%Shape)(%Cube)
+witness_table %28	: witness_table_t(%Shape)(%Cube)
 {
 	witness_table_entry(%Shapex5Farea,%Cubex5Farea)
 
@@ -63,15 +67,15 @@ witness_table %20	: witness_table_t(%Shape)(%Cube)
 [nameHint("Cube.area")]
 func %Cubex5Farea	: Func(Int, %Cube)
 {
-block %22(
+block %30(
 		[nameHint("this")]
 		param %this	: %Cube):
-	let  %23	: Int	= get_field(%this, %Cubex5Fside)
-	let  %24	: Int	= get_field(%this, %Cubex5Fside)
-	let  %25	: Int	= mul(%23, %24)
-	return_val(%25)
+	let  %31	: Int	= get_field(%this, %Cubex5Fside)
+	let  %32	: Int	= get_field(%this, %Cubex5Fside)
+	let  %33	: Int	= mul(%31, %32)
+	return_val(%33)
 }
-witness_table %21	: witness_table_t(%Named)(%Cube)
+witness_table %29	: witness_table_t(%Named)(%Cube)
 {
 	witness_table_entry(%Namedx5Fname,%Cubex5Fname)
 
@@ -80,7 +84,7 @@ witness_table %21	: witness_table_t(%Named)(%Cube)
 [nameHint("Cube.name")]
 func %Cubex5Fname	: Func(Int, %Cube)
 {
-block %26(
+block %34(
 		[nameHint("this")]
 		param %this1	: %Cube):
 	return_val(1 : Int)
@@ -88,159 +92,289 @@ block %26(
 [nameHint("Cube.volume")]
 func %Cubex5Fvolume	: Func(Int, %Cube)
 {
-block %27(
+block %35(
 		[nameHint("this")]
 		param %this2	: %Cube):
-	let  %28	: Int	= get_field(%this2, %Cubex5Fside)
-	let  %29	: Int	= get_field(%this2, %Cubex5Fside)
-	let  %30	: Int	= mul(%28, %29)
-	let  %31	: Int	= get_field(%this2, %Cubex5Fside)
-	let  %32	: Int	= mul(%30, %31)
-	return_val(%32)
-}
-generic %33	: Generic
-{
-block %34(
-		[nameHint("T")]
-		param %T	: type_t,
-		param %35	: witness_table_t(%Shape)):
-	return_val(Func(Int, %T))
-}
-[nameHint("areaOf")]
-generic %areaOf	: %33
-{
-block %36(
-		[nameHint("T")]
-		param %T1	: type_t,
-		param %37	: witness_table_t(%Shape)):
-	let  %38	: Func(Int, %T1)	= lookupWitness(%37, %Shapex5Farea)
-	[nameHint("areaOf")]
-		func %areaOf1	: Func(Int, %T1)
-	{
-block %39(
-			[nameHint("shape")]
-			param %shape	: %T1):
-		let  %40	: Int	= call %38(%shape)
-		return_val(%40)
-}
-	return_val(%areaOf1)
+	let  %36	: Int	= get_field(%this2, %Cubex5Fside)
+	let  %37	: Int	= get_field(%this2, %Cubex5Fside)
+	let  %38	: Int	= mul(%36, %37)
+	let  %39	: Int	= get_field(%this2, %Cubex5Fside)
+	let  %40	: Int	= mul(%38, %39)
+	return_val(%40)
 }
 generic %41	: Generic
 {
 block %42(
 		[nameHint("T")]
-		param %T2	: type_t,
-		param %43	: witness_table_t(%Solid)):
-	return_val(Func(Int, %T2))
+		param %T	: type_t,
+		param %43	: witness_table_t(%Shape)):
+	return_val(Func(Int, %T))
 }
-[nameHint("volumeOf")]
-generic %volumeOf	: %41
+[nameHint("areaOf")]
+generic %areaOf	: %41
 {
 block %44(
 		[nameHint("T")]
+		param %T1	: type_t,
+		param %45	: witness_table_t(%Shape)):
+	let  %46	: Func(Int, %T1)	= lookupWitness(%45, %Shapex5Farea)
+	[nameHint("areaOf")]
+		func %areaOf1	: Func(Int, %T1)
+	{
+block %47(
+			[nameHint("shape")]
+			param %shape	: %T1):
+		let  %48	: Int	= call %46(%shape)
+		return_val(%48)
+}
+	return_val(%areaOf1)
+}
+generic %49	: Generic
+{
+block %50(
+		[nameHint("T")]
+		param %T2	: type_t,
+		param %51	: witness_table_t(%Solid)):
+	return_val(Func(Int, %T2))
+}
+[nameHint("volumeOf")]
+generic %volumeOf	: %49
+{
+block %52(
+		[nameHint("T")]
 		param %T3	: type_t,
-		param %45	: witness_table_t(%Solid)):
-	let  %46	: witness_table_t(%Shape)	= lookupWitness(%45, %7)
-	let  %47	: Func(Int, %T3)	= lookupWitness(%46, %Shapex5Farea)
-	let  %48	: Func(Int, %T3)	= lookupWitness(%45, %Solidx5Fvolume)
+		param %53	: witness_table_t(%Solid)):
+	let  %54	: witness_table_t(%Shape)	= lookupWitness(%53, %15)
+	let  %55	: Func(Int, %T3)	= lookupWitness(%54, %Shapex5Farea)
+	let  %56	: Func(Int, %T3)	= lookupWitness(%53, %Solidx5Fvolume)
 	[nameHint("volumeOf")]
 		func %volumeOf1	: Func(Int, %T3)
 	{
-block %49(
+block %57(
 			[nameHint("solid")]
 			param %solid	: %T3):
-		let  %50	: Int	= call %48(%solid)
-		let  %51	: Int	= call %47(%solid)
-		let  %52	: Int	= add(%50, %51)
-		let  %53	: Int	= call specialize(%areaOf, %T3, %46)(%solid)
-		let  %54	: Int	= add(%52, %53)
-		return_val(%54)
+		let  %58	: Int	= call %56(%solid)
+		let  %59	: Int	= call %55(%solid)
+		let  %60	: Int	= add(%58, %59)
+		let  %61	: Int	= call specialize(%areaOf, %T3, %54)(%solid)
+		let  %62	: Int	= add(%60, %61)
+		return_val(%62)
 }
 	return_val(%volumeOf1)
 }
-generic %55	: Generic
+generic %63	: Generic
 {
-block %56(
+block %64(
 		[nameHint("T")]
 		param %T4	: type_t,
-		param %57	: witness_table_t(%Heavy)):
+		param %65	: witness_table_t(%Heavy)):
 	return_val(Func(Int, %T4))
 }
 [nameHint("measure")]
-generic %measure	: %55
+generic %measure	: %63
 {
-block %58(
+block %66(
 		[nameHint("T")]
 		param %T5	: type_t,
-		param %59	: witness_table_t(%Heavy)):
-	let  %60	: witness_table_t(%Solid)	= lookupWitness(%59, %13)
-	let  %61	: witness_table_t(%Named)	= lookupWitness(%60, %9)
-	let  %62	: witness_table_t(%Shape)	= lookupWitness(%60, %7)
-	let  %63	: Func(Int, %T5)	= lookupWitness(%61, %Namedx5Fname)
-	let  %64	: Func(Int, %T5)	= lookupWitness(%62, %Shapex5Farea)
-	let  %65	: Func(Int, %T5)	= lookupWitness(%60, %Solidx5Fvolume)
-	let  %66	: Func(Int, %T5)	= lookupWitness(%59, %Heavyx5Fweight)
+		param %67	: witness_table_t(%Heavy)):
+	let  %68	: witness_table_t(%Solid)	= lookupWitness(%67, %21)
+	let  %69	: witness_table_t(%Named)	= lookupWitness(%68, %17)
+	let  %70	: witness_table_t(%Shape)	= lookupWitness(%68, %15)
+	let  %71	: Func(Int, %T5)	= lookupWitness(%69, %Namedx5Fname)
+	let  %72	: Func(Int, %T5)	= lookupWitness(%70, %Shapex5Farea)
+	let  %73	: Func(Int, %T5)	= lookupWitness(%68, %Solidx5Fvolume)
+	let  %74	: Func(Int, %T5)	= lookupWitness(%67, %Heavyx5Fweight)
 	[nameHint("measure")]
 		func %measure1	: Func(Int, %T5)
 	{
-block %67(
+block %75(
 			[nameHint("heavy")]
 			param %heavy	: %T5):
-		let  %68	: Int	= call %66(%heavy)
-		let  %69	: Int	= call %65(%heavy)
-		let  %70	: Int	= add(%68, %69)
-		let  %71	: Int	= call %64(%heavy)
-		let  %72	: Int	= add(%70, %71)
-		let  %73	: Int	= call %63(%heavy)
-		let  %74	: Int	= add(%72, %73)
-		return_val(%74)
+		let  %76	: Int	= call %74(%heavy)
+		let  %77	: Int	= call %73(%heavy)
+		let  %78	: Int	= add(%76, %77)
+		let  %79	: Int	= call %72(%heavy)
+		let  %80	: Int	= add(%78, %79)
+		let  %81	: Int	= call %71(%heavy)
+		let  %82	: Int	= add(%80, %81)
+		return_val(%82)
 }
 	return_val(%measure1)
 }
-generic %75	: Generic
+generic %83	: Generic
 {
-block %76(
+block %84(
 		[nameHint("T")]
 		param %T6	: type_t,
-		param %77	: witness_table_t(%Solid),
-		param %78	: witness_table_t(%Light)):
+		param %85	: witness_table_t(%Solid),
+		param %86	: witness_table_t(%Light)):
 	return_val(Func(Int, %T6))
 }
 [nameHint("weigh")]
-generic %weigh	: %75
+generic %weigh	: %83
 {
-block %79(
+block %87(
 		[nameHint("T")]
 		param %T7	: type_t,
-		param %80	: witness_table_t(%Solid),
-		param %81	: witness_table_t(%Light)):
-	let  %82	: witness_table_t(%Shape)	= lookupWitness(%80, %7)
-	let  %83	: Func(Int, %T7)	= lookupWitness(%81, %Lightx5Flift)
-	let  %84	: Func(Int, %T7)	= lookupWitness(%80, %Solidx5Fvolume)
-	let  %85	: Func(Int, %T7)	= lookupWitness(%82, %Shapex5Farea)
+		param %88	: witness_table_t(%Solid),
+		param %89	: witness_table_t(%Light)):
+	let  %90	: witness_table_t(%Shape)	= lookupWitness(%88, %15)
+	let  %91	: Func(Int, %T7)	= lookupWitness(%89, %Lightx5Flift)
+	let  %92	: Func(Int, %T7)	= lookupWitness(%88, %Solidx5Fvolume)
+	let  %93	: Func(Int, %T7)	= lookupWitness(%90, %Shapex5Farea)
 	[nameHint("weigh")]
 		func %weigh1	: Func(Int, %T7)
 	{
-block %86(
+block %94(
 			[nameHint("item")]
 			param %item	: %T7):
-		let  %87	: Int	= call %85(%item)
-		let  %88	: Int	= call %84(%item)
-		let  %89	: Int	= add(%87, %88)
-		let  %90	: Int	= call %83(%item)
-		let  %91	: Int	= add(%89, %90)
-		return_val(%91)
+		let  %95	: Int	= call %93(%item)
+		let  %96	: Int	= call %92(%item)
+		let  %97	: Int	= add(%95, %96)
+		let  %98	: Int	= call %91(%item)
+		let  %99	: Int	= add(%97, %98)
+		return_val(%99)
 }
 	return_val(%weigh1)
 }
 [nameHint("use")]
 func %use	: Func(Int, %Cube)
 {
-block %92(
+block %100(
 		[nameHint("cube")]
 		param %cube	: %Cube):
-	let  %93	: Int	= call specialize(%areaOf, %Cube, %20)(%cube)
-	let  %94	: Int	= call specialize(%volumeOf, %Cube, %19)(%cube)
-	let  %95	: Int	= add(%93, %94)
-	return_val(%95)
+	let  %101	: Int	= call specialize(%areaOf, %Cube, %28)(%cube)
+	let  %102	: Int	= call specialize(%volumeOf, %Cube, %27)(%cube)
+	let  %103	: Int	= add(%101, %102)
+	return_val(%103)
+}
+let  %104	: witness_table_t(%Source)	= thisTypeWitness
+let  %105	: _	= interface_req_entry(%Sourcex5FItem, associated_type)
+[nameHint("Source")]
+let  %Source	: Type	= interface(%105)
+[nameHint("Source.Item")]
+let  %Sourcex5FItem	: _	= key
+let  %7	: witness_table_t(%Producer)	= thisTypeWitness
+let  %106	: _	= interface_req_entry(%8, witness_table_t(%Source))
+let  %107	: _	= interface_req_entry(%Producerx5Fproduce, Func(%5, this_type(%Producer)))
+[nameHint("Producer")]
+let  %Producer	: Type	= interface(%106, %107)
+let  %8	: _	= key
+[nameHint("Producer.produce")]
+let  %Producerx5Fproduce	: _	= key
+let  %3	: witness_table_t(%Consumer)	= thisTypeWitness
+let  %108	: _	= interface_req_entry(%4, witness_table_t(%Source))
+let  %109	: _	= interface_req_entry(%Consumerx5Fconsume, Func(Int, this_type(%Consumer), %1))
+[nameHint("Consumer")]
+let  %Consumer	: Type	= interface(%108, %109)
+let  %4	: _	= key
+[nameHint("Consumer.consume")]
+let  %Consumerx5Fconsume	: _	= key
+let  %110	: witness_table_t(%Pipe)	= thisTypeWitness
+let  %111	: _	= interface_req_entry(%112, witness_table_t(%Producer))
+let  %113	: _	= interface_req_entry(%114, witness_table_t(%Consumer))
+[nameHint("Pipe")]
+let  %Pipe	: Type	= interface(%111, %113)
+let  %112	: _	= key
+let  %114	: _	= key
+[nameHint("Counter.count")]
+let  %Counterx5Fcount	: _	= key
+[nameHint("Counter")]
+struct %Counter	: Type
+{
+	field(%Counterx5Fcount, Int)
+}
+
+witness_table %115	: witness_table_t(%Pipe)(%Counter)
+{
+	witness_table_entry(%112,%116)
+
+	witness_table_entry(%114,%117)
+
+}
+
+witness_table %116	: witness_table_t(%Producer)(%Counter)
+{
+	witness_table_entry(%8,%118)
+
+	witness_table_entry(%Producerx5Fproduce,%Counterx5Fproduce)
+
+}
+
+witness_table %118	: witness_table_t(%Source)(%Counter)
+{
+	witness_table_entry(%Sourcex5FItem,Int)
+
+}
+
+[nameHint("Counter.produce")]
+func %Counterx5Fproduce	: Func(Int, %Counter)
+{
+block %119(
+		[nameHint("this")]
+		param %this3	: %Counter):
+	let  %120	: Int	= get_field(%this3, %Counterx5Fcount)
+	return_val(%120)
+}
+witness_table %117	: witness_table_t(%Consumer)(%Counter)
+{
+	witness_table_entry(%4,%118)
+
+	witness_table_entry(%Consumerx5Fconsume,%Counterx5Fconsume)
+
+}
+
+[nameHint("Counter.consume")]
+func %Counterx5Fconsume	: Func(Int, %Counter, Int)
+{
+block %121(
+		[nameHint("this")]
+		param %this4	: %Counter,
+		[nameHint("item")]
+		param %item1	: Int):
+	let  %122	: Int	= get_field(%this4, %Counterx5Fcount)
+	let  %123	: Int	= add(%item1, %122)
+	return_val(%123)
+}
+generic %124	: Generic
+{
+block %125(
+		[nameHint("T")]
+		param %T8	: type_t,
+		param %126	: witness_table_t(%Pipe)):
+	return_val(Func(Int, %T8))
+}
+[nameHint("pump")]
+generic %pump	: %124
+{
+block %127(
+		[nameHint("T")]
+		param %T9	: type_t,
+		param %128	: witness_table_t(%Pipe)):
+	let  %129	: witness_table_t(%Consumer)	= lookupWitness(%128, %114)
+	let  %130	: witness_table_t(%Producer)	= lookupWitness(%128, %112)
+	let  %131	: witness_table_t(%Source)	= lookupWitness(%130, %8)
+	let  %132	: Type	= lookupWitness(%131, %Sourcex5FItem)
+	let  %133	: Func(Int, %T9, %132)	= lookupWitness(%129, %Consumerx5Fconsume)
+	let  %134	: Func(%132, %T9)	= lookupWitness(%130, %Producerx5Fproduce)
+	[nameHint("pump")]
+		func %pump1	: Func(Int, %T9)
+	{
+block %135(
+			[nameHint("pipe")]
+			param %pipe	: %T9):
+		let  %136	: %132	= call %134(%pipe)
+		let  %137	: Int	= call %133(%pipe, %136)
+		return_val(%137)
+}
+	return_val(%pump1)
+}
+[nameHint("usePipe")]
+func %usePipe	: Func(Int, %Counter)
+{
+block %138(
+		[nameHint("counter")]
+		param %counter	: %Counter):
+	let  %139	: Int	= call specialize(%pump, %Counter, %115)(%counter)
+	return_val(%139)
 }

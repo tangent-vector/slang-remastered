@@ -2838,7 +2838,7 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
 //   interface, by way of one base or of several
 // - The witness with which a struct satisfies it, and the report for a struct that
 //   does not state the base itself
-// - The report for a name inside an interface that could be a requirement of a base
+// - The names of the requirements of a base inside the interface
 //
 SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
 {
@@ -2884,6 +2884,43 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
     SLANG_CHECK(doesDiagnosticOutputHold(
         "interface A : B {} interface B : A {}",
         "what a base of interface 'A' states depends on itself"));
+
+    // A generic interface can be a base of itself at other generic arguments, so
+    // that each step along its bases reaches another interface type. The checker
+    // reports the base once, and a search for a witness or for a member of a type
+    // that conforms to the interface ends.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct W<T> {} interface I<T> : I<W<T>> { func m() -> Int; } "
+        "func f<T : I<Int>>(x: T) -> Int { return x.m(); }",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct W<T> {} interface I<T> : I<W<T>> { associatedtype A; func n(a: This.A); }",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct W<T> {} interface I<T> : J<W<T>> {} interface J<T> : I<W<T>> {} "
+        "struct R<T> where T : J<Int> { var t: T; }",
+        "31430");
+
+    // The generic arguments of a base can need a conformance to an interface that
+    // states the base's interface as its own base, and no interface is then a base
+    // of itself, in whichever order the interfaces stand.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface Q {} interface X<E> {} struct V<U : Q> {} "
+        "interface A<T : B> : X<V<T>> {} interface B : A<Z>, Q {} "
+        "struct Z : B, A<Z>, X<V<Z>>, Q {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface Q {} interface X<E> {} struct V<U : Q> {} "
+        "interface B : A<Z>, Q {} interface A<T : B> : X<V<T>> {} "
+        "struct Z : B, A<Z>, X<V<Z>>, Q {}",
+        "");
 
     // A type parameter has the requirements of each base of the interface of its
     // constraint, and of the bases of those, through the conformance requirement of
@@ -2951,9 +2988,9 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "func g<T : B>(x: T) -> Int { return x.a(); } func f(s: S) -> Int { return g(s); }",
         "(BlockStmt (Return (Call g<S> (Read s))))");
 
-    // The HIR has no declaration yet for a conformance that a struct states by way
-    // of another, so the checker reports a conformance to an interface with a base
-    // that the struct does not state, once for all the bases of the interface.
+    // The HIR has no declaration yet for the conformance of a struct to a base that
+    // the struct does not state itself, so the checker reports a conformance to an
+    // interface with such a base, once for all the bases of the interface.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2963,16 +3000,127 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "interface A {} interface B : A {} struct S : B {}",
         "a conformance to an interface with a base that the struct does not state itself"));
 
-    // The lookup of a name does not look at the bases of an interface yet. Inside
-    // an interface that states bases, a name that the lookup does not find could be
-    // a requirement of a base, so the checker reports it as not supported. It
-    // reports the same name as undefined in an interface without bases.
+    // That report is the only one for the base that the struct leaves out: a use
+    // that needs the struct to conform to the base, or to a base of it, gets none.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A {} interface C : B {} "
+        "struct S : C, B { func a() -> Int { return 1; } } "
+        "func g<T : A>(x: T) -> Int { return x.a(); } struct V<T : A> {} "
+        "func f(s: S, v: V<S>) -> Int { return g(s) + g<S>(s); }",
+        "31431");
+
+    // A declaration of an interface names a requirement of a base by its name
+    // alone, as it names a requirement of the interface itself. That requirement is
+    // nearer to the name than a declaration around the interface, so `E` below is
+    // the associated type and not the struct.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface A { associatedtype E; } interface B : A { func m() -> E; }",
-        "31431");
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct E {} interface A { associatedtype E; } interface B : A { func m() -> E; } "
+        "func f<T : B>(t: T) -> T.E { return t.m(); }",
+        "");
+
+    // A name that neither a declaration around it nor a base of the interface has
+    // is undefined, with and without bases.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B : A { func m() -> E; }",
+        "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface B { func m() -> E; }", "30015");
+
+    // The checker does not reach a requirement from an expression inside an
+    // interface yet, whether the interface or a base of it states the requirement.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A { func a() -> Int; } interface B : A { func d(x: Int = a()); }",
+        "31431");
+
+    // A term that stands before the body of the interface, in its generic
+    // parameters, its bases or its `where` clauses, cannot name a requirement of a
+    // base, so the checker reports a name that the lookup does not find there as
+    // undefined.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B<T> : Nope { func m(); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B<T : Nope> : A { func m(); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B<T> : A where T : Nope { func m(); }",
+        "30015");
+}
+
+// The test `oneWitnessProvesOneProposition` checks that a type which has two abstract
+// witnesses of one proposition has one associated type through them, so that a value
+// of that type is a value of it whichever witness a term reaches it through:
+//
+// - Two bases of one interface that share a base
+// - The interfaces of two constraints that share a base
+// - A `where` clause of an inner declaration about a type parameter of an outer one
+// - A generic type whose arguments hold the witness
+//
+SLANG_UNIT_TEST(oneWitnessProvesOneProposition, NoRenderApi)
+{
+    // `D` and `E` both state the base `C`, so a type that conforms to both has two
+    // references to the conformance requirement of `C`. The associated type `A` of
+    // `C` is one type, so what `make` gives is an argument for `take`.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface D : C { func make() -> This.A; } "
+        "interface E : C { func take(a: This.A) -> Int; } interface F : D, E {} "
+        "func f<T : F>(t: T) -> Int { return t.take(t.make()); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface D : C { func make() -> This.A; } "
+        "interface E : C { func take(a: This.A) -> Int; } "
+        "func f<T>(t: T) -> Int where T : D where T : E { return t.take(t.make()); }",
+        "");
+
+    // A `where` clause can state a base of the interface of another constraint. A
+    // generic function that takes the other constraint alone then takes the same
+    // associated type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface D : C {} "
+        "func q<T : D>(t: T, a: T.A) -> T.A { return a; } "
+        "func p<T>(t: T, a: T.A) -> T.A where T : D where T : C { return q(t, a); }",
+        "");
+
+    // The code of an inner declaration sees the witnesses of the code around it
+    // before those of its own `where` clauses, so a field of the outer declaration
+    // has the type that the inner one names.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface D : C {} "
+        "struct H<T : D> { var x: T.A; func f<U>(u: U) -> T.A where T : C { return x; } }",
+        "");
+
+    // A generic type holds the witness of each of its constraints among its generic
+    // arguments, so `W<T>` is one type only when `T : C` has one witness.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { func a() -> Int; } interface D : C {} struct W<T : C> { var t: T; } "
+        "func h<T : C>(w: W<T>) -> Int { return w.t.a(); } "
+        "func f<T : D>(t: T, w: W<T>) -> Int where T : C { return h(w); } "
+        "struct Z<T : D> { var w: W<T>; func g<U>(u: U) -> W<T> where T : C { return w; } }",
+        "");
 }
 
 // The test `nameThisDenotesTypeOfDeclaration` checks the name `This`:
@@ -3003,8 +3151,8 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
 
     // Inside an enum, it denotes the type of the enum. The validation reports a
     // function inside an enum, and the checker still checks the function, so the
-    // name gets no report of its own, and the value of the parameter is one of the
-    // result type.
+    // name gets no report of its own, and the parameter has the result type of the
+    // function.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3094,6 +3242,30 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
     SLANG_CHECK(doesDiagnosticOutputHold(
         "interface I {} struct S {} extension S : I { func m(a: This) {} }",
         "the name `This` inside an extension"));
+
+    // The terms that a declaration states before its body stand outside it: its
+    // bases, its generic parameters and its `where` clauses. The declaration gives
+    // the name no meaning there, so the name is undefined in the bases clause of a
+    // struct in a module, and denotes the outer struct in that of a nested struct.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<T> {} struct S : I<This> {}",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<T> {} func g<X : I<Outer>>(x: X) {} "
+        "struct Outer { struct S : I<This> {} func f(s: S) { g(s); } }",
+        "");
+
+    // A property and a subscript have a member scope, which holds their accessors,
+    // and give the name no meaning: inside an accessor, the name denotes the type
+    // of the struct around the property.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { property p: Int { set(v: This); } }",
+        "");
 }
 
 // The test `whereClausesStateConstraints` checks the witness parameter that stands
@@ -3230,10 +3402,19 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
         "30027 30015");
 
     // The checker supports a subject that is the name of a generic type parameter,
-    // or a member access that names an associated type. It reports a clause about a
-    // struct, a subject with generic arguments, and a subject that names an
-    // associated type through a type alias.
+    // or a member access that names an associated type, where the name at the start
+    // of the subject is that of a generic type parameter, or is `This` inside an
+    // interface. It reports a clause about a struct, a subject with generic
+    // arguments, and a subject that names its type through a type alias.
     //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface I { associatedtype A; func m<U>(u: U) where This.A : J; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct H<T> { typealias X = T; func f<U>() where X : I {} }",
+        "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct S {} func f<T>() where S : I {}",
@@ -3261,13 +3442,65 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
         "interface J<X> { associatedtype E; } func f<T>() where T : J<T.E> {}",
         "the constraint of a `where` clause of function 'f' depends on itself"));
 
-    // The checker does not gather the members that a name finds through two
-    // witnesses yet, even when both witnesses are about one interface.
+    // The subject of one clause can need a second clause, while the interface of a
+    // third clause about the same type needs the first. No clause then needs
+    // itself, in whichever order the clauses stand, because the third clause names
+    // an interface that does not require the member that the subject names.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface J { associatedtype B; } interface K<X> {} "
+        "func f<T>() where T.A : J where T : K<T.A.B> where T : C {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface J { associatedtype B; } interface K<X> {} "
+        "func f<T>() where T : K<T.A.B> where T.A : J where T : C {}",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface C { associatedtype A; } interface J { associatedtype B; } interface K<X> {} "
+        "func f<T : C>() where T.A : J where T : K<T.A.B> {}",
+        "");
+
+    // A clause whose subject the checker does not read gets one report. A use that
+    // the clause could make valid gets none: a member of a type that the clause
+    // could be about, and a generic argument that it could give a witness.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } func f<T>(x: T) where (T) : I { x.m(); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } struct S {} func g<U : I>(u: U) {} "
+        "func f<T>(s: S) where S : I { s.m(); g(s); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; } interface J { func n(); } "
+        "struct H<T : I> { typealias B = T.A; func g<U>(x: T) where B : J { x.m().n(); } }",
+        "31431");
+
+    // A clause can state what another constraint states already: what a type
+    // parameter states after its name, what an outer declaration states, or what
+    // the declaration of an associated type states. The type has one witness of the
+    // proposition, so a name finds a requirement of the interface once.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { func m(); } func f<T : I>(a: T) where T : I { a.m(); }",
-        "31431");
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } "
+        "struct H<T : I> { var t: T; func f<U>(u: U) where T : I { t.m(); } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J { func n(); } interface I { associatedtype A : J; func m() -> A; } "
+        "func f<T : I>(a: T) where T.A : J { a.m().n(); }",
+        "");
 
     // A `where` clause of a declaration without a generic parameters clause has no
     // witness parameter, so the checker does not read it, and reports a member that

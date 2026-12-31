@@ -240,7 +240,8 @@ private:
 
         // The fact about a witness parameter is the proposition that its constraint
         // states, and the fact about a conformance requirement is the proposition
-        // that its base states about its associated type.
+        // that its base states, about the conforming type of the interface or about
+        // an associated type.
         //
         case DeclContentClass::WitnessParam:
         case DeclContentClass::ConformanceRequirement:

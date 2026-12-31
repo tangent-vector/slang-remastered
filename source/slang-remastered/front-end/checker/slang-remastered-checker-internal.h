@@ -529,6 +529,16 @@ enum class OutcomeOfInference : uint8_t
     NeedsDefaultValue,
 };
 
+/// The abstract witnesses that the checker has gathered for one type, which
+/// `slang-remastered-conformances.cpp` defines.
+///
+struct GatheredWitnesses;
+
+/// What a search among the abstract witnesses of a type looks for, which
+/// `slang-remastered-conformances.cpp` defines.
+///
+struct WitnessSearch;
+
 /// The result of `Checker::findMembersThroughWitnesses`: the members of one name that
 /// a type has through a witness that it conforms to an interface.
 ///
@@ -655,8 +665,7 @@ struct SpecializationOfGeneric
         /// A diagnostic has reported an error that keeps the checker from telling
         /// whether a constraint holds. The error is in a constraint of the
         /// declaration, or in what could state that a type conforms as a constraint
-        /// asks: the constraint of a type parameter, a base of a struct, or a base of
-        /// an associated type.
+        /// asks, which the documentation of `Checker::findWitness` lists.
         ///
         BlockedByError,
 
@@ -847,6 +856,13 @@ struct CheckContext
 class Checker
 {
 public:
+    //
+    // A member function of this class that has no comment here is used by one file
+    // only, and has its documentation comment at its definition in that file. Such a
+    // declaration can stand right after a documented one, whose comment does not
+    // cover it.
+    //
+
     /// Create a checker that stores its results in `compileScope`, and reports to
     /// `sink`.
     ///
@@ -999,9 +1015,11 @@ public:
     /// are looked up, which is the parameter scope that holds `binding`.
     ///
     /// Returns the error value, after a report, when the constraint names no
-    /// interface, and when the subject of a `where` clause names no type or names a
-    /// type that is neither a generic type parameter nor an associated type, which
-    /// the checker does not support yet. Returns the error value without a report
+    /// interface, and when the subject of a `where` clause names no type or is a
+    /// subject that the checker does not support yet: one that does not start at the
+    /// name of a generic type parameter, or at `This` inside an interface, or that
+    /// names neither a generic type parameter nor an associated type. Returns the
+    /// error value without a report
     /// when a diagnostic has already reported a term of the constraint. The
     /// proposition of a self witness parameter is never the error value.
     ///
@@ -1030,6 +1048,20 @@ public:
     const Value* getPropositionOfConformanceRequirement(
         const CheckContext& context,
         const DeclBinding* binding);
+
+    /// Does the interface with the leaf content `startInterface` reach the interface
+    /// with the leaf content `targetInterface` through bases: is the target the
+    /// start itself, an interface of a base of the start, an interface of a base of
+    /// such an interface, and so on?
+    ///
+    /// The function reads the fact of `Signature` about each base on the way, and
+    /// computes one that the tables do not hold yet. It does not follow a base whose
+    /// fact is being computed, or one whose fact is the error value.
+    ///
+    bool doesInterfaceReachInterfaceThroughBases(
+        const CheckContext& context,
+        const DeclContent* startInterface,
+        const DeclContent* targetInterface);
     const Value* evaluateInterfaceOfConstraintOrBase(
         const CheckContext& context,
         const CSTTerm* term);
@@ -1037,24 +1069,55 @@ public:
         const CheckContext& context,
         const DeclBinding* witnessParam,
         const Value* type);
-    void appendWitnessParamsOfWhereClauses(
+    void appendWitnessParamsOfWhereClausesOfScope(
         const CheckContext& context,
+        const Scope* parameterScope,
         const Value* type,
+        Index depthOfType,
+        const WitnessSearch& search,
         List<const Value*>& outWitnesses);
     void appendAbstractWitnessesOfType(
         const CheckContext& context,
         const Value* type,
+        const WitnessSearch& search,
         List<const Value*>& outWitnesses);
-    void appendWitnessesOfBasesOfInterfaces(
+    void addWitnessUnlessPropositionIsProved(
         const CheckContext& context,
-        Index indexOfFirstWitness,
-        List<const Value*>& outWitnesses);
-    const Value* findPropositionOfWitnessWithBases(
+        GatheredWitnesses& gathered,
+        const Value* witness);
+    void addWitnessesOfBasesOfInterfaces(
+        const CheckContext& context,
+        GatheredWitnesses& gathered,
+        Index indexOfFirstWitnessToWalk);
+
+    /// Get the proposition of the abstract witness `witness`, or null when the
+    /// proposition is not known: when it is being computed, and when it is the error
+    /// value.
+    ///
+    const Value* findKnownPropositionOfWitness(const CheckContext& context, const Value* witness);
+
+    /// Get the first witness of the proposition that the abstract witness `witness`
+    /// proves, as the comment "One Witness for One Proposition" in
+    /// `slang-remastered-conformances.cpp` defines it, for code that looks up its
+    /// names from the scope of `context`. Returns `witness` itself when it is that
+    /// first witness, and when its proposition is not known.
+    ///
+    const Value* findFirstWitnessOfSameProposition(
         const CheckContext& context,
         const Value* witness);
+
+    /// Find the witness that a substitution uses in place of the reference to
+    /// `requirement`, a conformance requirement, through the abstract witness
+    /// `witness`: the first witness of the proposition that the reference proves.
+    ///
+    const Value* findWitnessInPlaceOfConformanceRequirement(
+        const CheckContext& context,
+        const Value* witness,
+        const DeclBinding* requirement);
     void appendWitnessesOfType(
         const CheckContext& context,
         const Value* type,
+        const WitnessSearch& search,
         List<const Value*>& outWitnesses);
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
@@ -1067,9 +1130,11 @@ public:
     /// witness has a witness for each conformance requirement that its declaration
     /// states. Each of the two also has the witness parameter of each `where` clause
     /// about it, among the clauses of the declarations around the scope of
-    /// `context`, and through each of its witnesses a witness for each base of the
-    /// interface of that witness. No other type has a witness here: the members of
-    /// a struct are the declarations of its member scope.
+    /// `context`. The conforming type of an interface has the self witness of the
+    /// interface. Each of the three kinds of type has, through each of its
+    /// witnesses, a witness for each base of the interface of that witness. No
+    /// other type has a witness here: the members of a struct are the declarations
+    /// of its member scope.
     ///
     MembersThroughWitness findMembersThroughWitnesses(
         const CheckContext& context,
@@ -1080,8 +1145,8 @@ public:
     /// `typeOrModule` has, for the member access at `range`.
     ///
     /// A module and a type have the declarations of their member scope. A generic
-    /// type parameter and an associated type have the requirements that
-    /// `findMembersThroughWitnesses` finds instead.
+    /// type parameter, an associated type and the conforming type of an interface
+    /// have the requirements that `findMembersThroughWitnesses` finds instead.
     ///
     /// Returns no member, after a report at `range`, when `typeOrModule` has no
     /// member of the name, and when two of the interfaces that a type conforms to
@@ -1183,7 +1248,7 @@ public:
     /// abstract witness has one for each conformance requirement that its declaration
     /// states: the reference to that requirement through the same witness. A generic
     /// type parameter and an associated type also have one for each `where` clause
-    /// about them that `appendWitnessParamsOfWhereClauses` gives. The conforming type
+    /// about them that a generic declaration around the code states. The conforming type
     /// of an interface has the self witness of the interface. Each of the last three
     /// kinds of type also has a witness for each base of an interface that it has a
     /// witness for: the reference to the conformance requirement of the base through
@@ -1193,13 +1258,25 @@ public:
     /// Returns the error value when the function finds no witness and a diagnostic has
     /// reported an error that could be why:
     ///
-    /// - The constraint of the generic type parameter, or a base of the struct or of
-    ///   the associated type, has an error.
+    /// - A statement that could give the conforming type the conformance has an
+    ///   error: the constraint of the generic type parameter, a `where` clause that
+    ///   could be about the type, a base of the struct or of the associated type, or
+    ///   a base of an interface that the type conforms to.
     /// - The proposition of the constraint or of a base is being computed and asks
     ///   for this witness. The function then reports that this proposition depends
     ///   on itself.
+    /// - The conforming type is a struct, and a conformance of it names an interface
+    ///   with a base that the struct does not state itself, by way of which the
+    ///   struct could conform to the interface of the proposition. The checker does
+    ///   not find the witness of such a base yet, and it reports the conformance.
+    /// - A `where` clause whose subject the checker does not read could be about
+    ///   the conforming type, as `couldUnreadWhereClauseBeAboutType` says.
     ///
     const Value* findWitness(const CheckContext& context, const Value* proposition);
+    const Value* findStatedWitness(const CheckContext& context, const Value* proposition);
+    bool couldStructConformByWayOfUnstatedBase(
+        const CheckContext& context,
+        const Value* proposition);
     const char* findUnreadStatementOfConformance(
         const CheckContext& context,
         const Value* proposition);
@@ -1222,8 +1299,11 @@ public:
         const Value* generic,
         ConstArrayView<const Value*> typeArguments);
 
-    /// Report, at `range`, that `unmetConstraint` does not hold: that a type argument
-    /// does not conform to the interface that its generic parameter requires.
+    /// Report, at `range`, that `unmetConstraint` does not hold: that a type does not
+    /// conform to the interface that a constraint of a generic declaration requires
+    /// of it. The type is a type argument, for the constraint that a type parameter
+    /// states after its name, or the type that the subject of a `where` clause names
+    /// at the type arguments.
     ///
     void reportUnmetConstraint(
         const CheckContext& context,
@@ -1262,7 +1342,10 @@ public:
     /// The name `This` denotes the type that the innermost struct, enum or interface
     /// around the term declares, as the code of that declaration sees it: the type of
     /// the instances of a struct or of an enum, at the generic parameters of a generic
-    /// declaration, and the conforming type of an interface. No declaration declares
+    /// declaration, and the conforming type of an interface. A declaration lies
+    /// around a term that stands in its body. The terms of its generic parameters
+    /// clause, of its bases clause and of its `where` clauses stand before the body,
+    /// and the declaration gives the name no meaning there. No declaration declares
     /// that meaning, so a lookup does not find it. A declaration with the name `This`
     /// that stands inside the struct, enum or interface is what the name means in
     /// its place, and the lookup finds that declaration.
@@ -1278,12 +1361,33 @@ public:
         UnownedStringSlice name,
         SourceRange range);
 
-    /// Report, at `range`, the name `name` that the lookup from the scope of
-    /// `context` does not find: as undefined, or, inside an interface that states
-    /// bases, as a name that the checker does not support yet, because the lookup
-    /// does not look at the requirements of the bases of an interface.
+    /// Find the requirements with the name `name` that the bases of an interface
+    /// give a term inside that interface whose names are looked up from the scope of
+    /// `context`: the members with the name that the conforming type of the
+    /// innermost interface around the term has through its witnesses.
     ///
-    void reportNameThatLookupDoesNotFind(
+    /// A declaration of an interface names a requirement of a base by its name
+    /// alone, and that requirement is nearer to the term than a declaration around
+    /// the interface. The result is of the kind `None` when the term does not stand
+    /// in the body of an interface, and when the body of the innermost interface
+    /// around it, or a scope between that body and the term, holds a declaration
+    /// with the name, which is then what the name means.
+    ///
+    MembersThroughWitness findRequirementsOfBasesWithName(
+        const CheckContext& context,
+        UnownedStringSlice name);
+
+    /// Get the static value that the name `name` at `range` denotes as a requirement
+    /// of a base of an interface, as `findRequirementsOfBasesWithName` finds it: the
+    /// reference to the requirement through the witness that gives it.
+    ///
+    /// Returns null when the name finds no such requirement, so that the lookup
+    /// decides what the name means. Returns the error value when a diagnostic has
+    /// reported the witness that could give the requirement, and, after a report,
+    /// when the name finds several requirements or one that the checker does not
+    /// judge.
+    ///
+    const Value* findRequirementOfBaseThatNameDenotes(
         const CheckContext& context,
         UnownedStringSlice name,
         SourceRange range);
@@ -1450,11 +1554,6 @@ public:
     AnalysisResult computeInitializer(AnalysisRun& run);
 
 private:
-    //
-    // A member function below that has no comment here is used by one file only, and
-    // has its documentation comment at its definition in that file.
-    //
-
     /// Compute the fact of `run` with the function of its analysis.
     ///
     AnalysisResult runAnalysis(AnalysisRun& run);
@@ -1884,11 +1983,24 @@ private:
     ///
     List<Reduction> m_reductionsWithoutResult;
 
+    //
+    // The two lists below hold something that a run has computed and that is no
+    // fact, so that a request further down the chain of requests can tell that a
+    // computation is in progress. The section on the runs of the analyses in
+    // `checker.md` names them as the exceptions to its rules about what a run stores
+    // and reads.
+    //
+
     /// The conforming type of each `where` clause whose proposition is being
     /// computed and whose subject has been evaluated, in the order in which the
     /// computations began.
     ///
     List<ConformingTypeOfWhereClause> m_conformingTypesOfWhereClausesInProgress;
+
+    /// The abstract witnesses whose proposition `getPropositionOfWitness` is stating
+    /// by a substitution, innermost last.
+    ///
+    List<const Value*> m_witnessesWhosePropositionIsBeingSubstituted;
 };
 
 /// The requirement reducer of a checker, which reads what a requirement is through a
@@ -1910,6 +2022,16 @@ public:
         const DeclBinding* requirement) override
     {
         return m_checker.getRequirementThroughConformance(m_context, conformance, requirement);
+    }
+
+    const Value* findWitnessInPlaceOfConformanceRequirement(
+        const Value* witness,
+        const DeclBinding* requirement) override
+    {
+        return m_checker.findWitnessInPlaceOfConformanceRequirement(
+            m_context,
+            witness,
+            requirement);
     }
 
 private:
@@ -1992,6 +2114,30 @@ bool isReferenceToInterface(const Value* value);
 /// variable.
 ///
 const Scope* getScopeOfSignature(const DeclBinding* binding);
+
+/// Find the declaration that gives the name `name` its meaning as the name `This`,
+/// for a term whose names are looked up from `scope`: the content of the innermost
+/// struct, enum, interface or extension whose member scope lies around the term.
+///
+/// Returns null when `name` is not `This`, when no such declaration lies around the
+/// term, and when a declaration with the name `This` stands in that member scope or
+/// in a scope between it and the term, which is then what the name means.
+///
+const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
+    const Scope* scope,
+    UnownedStringSlice name);
+
+/// Could a `where` clause whose subject the checker does not read be about the type
+/// `type`, for code that looks up its names from `scope`?
+///
+/// The checker reads a clause whose subject starts at the name of a generic type
+/// parameter, or at the name `This` inside an interface. The proposition of a clause
+/// with any other subject is the error value, which a diagnostic reports, and the
+/// declarations alone do not show which type the clause is about. Such a clause of a
+/// generic declaration around `scope` could therefore state that any type which its
+/// code can name conforms to an interface.
+///
+bool couldUnreadWhereClauseBeAboutType(const Scope* scope, const Value* type);
 
 //
 // A variable is declared by a node of one of three classes: a variable declaration, a

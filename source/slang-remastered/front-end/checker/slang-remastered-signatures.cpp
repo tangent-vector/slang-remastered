@@ -21,15 +21,20 @@
 //   its result type.
 // - For a witness parameter, it is no type: it is the proposition that a witness for
 //   the parameter proves, which `slang-remastered-conformances.cpp` computes. The
-//   constraint of a type parameter states the proposition of its witness parameter,
-//   and no term states the proposition of the self witness parameter of an
-//   interface.
+//   constraint that a type parameter states after its name, or a `where` clause,
+//   states the proposition of its witness parameter, and no term states the
+//   proposition of the self witness parameter of an interface.
 // - For a conformance requirement, it is no type either: it is the proposition that
 //   its base states, which that file computes as well.
 //
 // The analysis checks the type terms that the declaration states, and the names in
 // those terms are looked up from the scope around the declaration, so that a generic
-// parameter of the declaration is found and a parameter of a function is not.
+// parameter of the declaration is found and a parameter of a function is not. The
+// term of a base of an interface is the one exception: its conformance requirement
+// stands in the member scope of the interface, and the names of the term are looked
+// up from the scope around that member scope, because the bases clause stands before
+// the body of the interface. `getScopeOfSignature` gives the scope for each kind of
+// declaration.
 //
 
 namespace SlangRemastered

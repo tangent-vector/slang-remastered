@@ -1,5 +1,6 @@
 // slang-remastered-conformances.cpp
 #include "slang-remastered/front-end/checker/slang-remastered-checker-internal.h"
+#include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
 
 //
 // # Checking Conformances and Finding Witnesses
@@ -20,8 +21,9 @@
 // - `findWitness` finds the witness of a proposition, and `specializeGenericAtTypes`
 //   finds, for each constraint of a generic declaration, the witness that the
 //   constraint holds for given types.
-// - `findMembersThroughWitnesses` finds the members that a generic type parameter or
-//   an associated type has through its witnesses.
+// - `findMembersThroughWitnesses` finds the members that a generic type parameter, an
+//   associated type or the conforming type of an interface has through its
+//   witnesses.
 // - `substituteArgumentsOfPath`, `substituteArgumentsOfWitness` and
 //   `getRequirementThroughConformance` make the substitutions that read the facts of
 //   `Satisfaction`.
@@ -70,8 +72,9 @@
 // `hir.md` describes its forms. The reference to a conformance of a struct is one.
 // The others are *abstract witnesses*:
 //
-// - The reference to the *witness parameter* that collection creates for the
-//   constraint that a generic type parameter states after its name
+// - The reference to the *witness parameter* that collection creates for a
+//   constraint of a generic declaration: the constraint that a generic type parameter
+//   states after its name, or a `where` clause that states a conformance proposition
 // - The reference to the *self witness parameter* of an interface, which stands for
 //   the witness that the conforming type conforms to the interface
 // - The reference to a conformance requirement through an abstract witness, which
@@ -96,6 +99,21 @@
 // keeps a chain of reductions from being endless. `getRequirementThroughConformance`
 // keeps the reductions that are in progress, and reports a reduction that needs
 // itself and a chain that is longer than a fixed limit.
+//
+// A search among the abstract witnesses of a type, for a witness or for a member, has
+// three problems of its own, and a section of this file solves each:
+//
+// - The proposition of one `where` clause can need another clause, so a search must
+//   know which clauses to leave alone before it asks for their propositions. The
+//   *depth* of a type and of a subject, and what the declarations alone say about
+//   the interface of a clause, tell it. The comments "The Depth of a Type" and
+//   "`where` Clauses That a Search Can Leave Out" describe the two.
+// - Several witnesses can prove one proposition, and a type through each of them
+//   would be a type of its own. The comment "One Witness for One Proposition" says
+//   which of them the checker uses.
+// - A type that conforms to an interface conforms to the bases of that interface, so
+//   the search walks over the bases of the interfaces of the witnesses that it has.
+//   `getPropositionOfConformanceRequirement` makes sure that the walk ends.
 //
 
 namespace SlangRemastered
@@ -268,41 +286,60 @@ bool doesDeclarationAroundScopeStateWhereClauseWithoutWitnessParam(const Scope* 
 }
 
 /// Can code that looks up its names from `scope` name the type `type`, as far as the
-/// generic parameters go?
+/// parameters of declarations go?
 ///
 /// Such code cannot name a generic type parameter of a declaration that does not lie
-/// around `scope`, and it cannot name an associated type of such a type parameter. We
-/// take it that the code can name every other type.
+/// around `scope`, or the conforming type of an interface whose body does not lie
+/// around `scope`, and it cannot name an associated type of either. We take it that
+/// the code can name every other type.
 ///
 bool canCodeOfScopeNameType(const Scope* scope, const Value* type)
 {
-    // A type is an associated type of a type parameter through an abstract witness,
-    // and the root of that witness is the witness parameter of a constraint. That
-    // witness parameter stands in the parameter scope of the declaration that states
-    // the constraint, which is the declaration whose code can name the associated
-    // type through it. So either kind of type leads to the parameter scope of the
-    // declaration whose code can name it.
+    // A type is an associated type through an abstract witness, and the root of that
+    // witness is a witness parameter: that of a constraint about a type parameter,
+    // or the self witness parameter of an interface, which is about the conforming
+    // type. So each kind of type leads to a parameter of the declaration whose code
+    // can name the type.
     //
-    const Scope* parameterScope = nullptr;
+    const DeclBinding* parameter = nullptr;
     switch (type->valueClass)
     {
     case ValueClass::DirectDeclRef:
-        if (getBindingOfPath(type)->content->contentClass == DeclContentClass::GenericTypeParam)
-            parameterScope = getBindingOfPath(type)->scope;
+        switch (getBindingOfPath(type)->content->contentClass)
+        {
+        case DeclContentClass::GenericTypeParam:
+        case DeclContentClass::ConformingTypeParam:
+            parameter = getBindingOfPath(type);
+            break;
+
+        default:
+            break;
+        }
         break;
 
     case ValueClass::DynamicMemberRef:
-        parameterScope = getBindingOfPath(getRootOfAbstractWitness(getBaseOfPath(type)))->scope;
+        parameter = getBindingOfPath(getRootOfAbstractWitness(getBaseOfPath(type)));
         break;
 
     default:
         break;
     }
-    if (!parameterScope)
+    if (!parameter)
         return true;
+
+    // A generic parameter stands in the parameter scope of its generic declaration,
+    // which lies around the code of that declaration. The conforming type and the
+    // self witness parameter of an interface stand in the parameter scope of the
+    // interface, which lies around no code: the code that can name them is the
+    // code of the body of the interface, whose scope is the member scope.
+    //
+    const Scope* scopeOfCodeThatCanNameType = parameter->scope;
+    const DeclContent* ownerOfParameter = parameter->scope->owner;
+    if (ownerOfParameter->contentClass == DeclContentClass::Interface)
+        scopeOfCodeThatCanNameType = ownerOfParameter->memberScope;
     for (; scope; scope = scope->parent)
     {
-        if (scope == parameterScope)
+        if (scope == scopeOfCodeThatCanNameType)
             return true;
     }
     return false;
@@ -393,7 +430,6 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
                 .inheritanceDecl = rangeOfBase});
         return result;
     }
-
 
     // The conforming type is the struct as its own members see it. The reference to a
     // struct is a path: only the reference to a type alias can be the error value.
@@ -533,10 +569,12 @@ void Checker::reportStructWithoutMemberForRequirement(
 //
 
 /// Get the *required proposition* of the conformance requirement of `requirement` for
-/// the conformance `conformance`: the proposition that the type with which the struct
-/// satisfies the associated type of the requirement conforms to the interface of the
-/// requirement. The scope of `context` must be the member scope of the struct of the
-/// conformance.
+/// the conformance `conformance`: the proposition of the requirement at the
+/// conformance. For a base of the interface, it says that the struct of the
+/// conformance conforms to the interface of the base. For a base of an associated
+/// type, it says that the type with which the struct satisfies the associated type
+/// conforms to the interface of the base. The scope of `context` must be the member
+/// scope of the struct of the conformance.
 ///
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance.
@@ -544,8 +582,9 @@ void Checker::reportStructWithoutMemberForRequirement(
 /// Returns the error value when a diagnostic has reported one of the following:
 ///
 /// - The base that states the requirement has an error.
-/// - The struct lacks the associated type of the requirement, or another associated
-///   type that the base names.
+/// - The struct lacks an associated type that the proposition of the requirement
+///   names: the associated type whose base states the requirement, or one that the
+///   term of the base names.
 ///
 const Value* Checker::getRequiredPropositionOfConformanceRequirement(
     const CheckContext& context,
@@ -553,9 +592,11 @@ const Value* Checker::getRequiredPropositionOfConformanceRequirement(
     const DeclBinding* requirement)
 {
     // The fact of `Signature` about the requirement is the proposition that its base
-    // states about its associated type, in terms of the parameters of the interface.
-    // What the struct has to show is that proposition at the conformance, in which
-    // the type that satisfies the associated type stands for the associated type.
+    // states, about the conforming type of the interface or about an associated
+    // type, in terms of the parameters of the interface. What the struct has to show
+    // is that proposition at the conformance, in which the struct stands for the
+    // conforming type, and the type that satisfies an associated type stands for
+    // that associated type.
     //
     SLANG_ASSERT(requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
     const Value* propositionOfRequirement =
@@ -574,13 +615,13 @@ const Value* Checker::getRequiredPropositionOfConformanceRequirement(
 }
 
 /// Does the struct of the conformance `conformance` lack a witness for the
-/// conformance requirement of `requirement`: does `findWitness` find none for the
-/// required proposition of the requirement?
+/// conformance requirement of `requirement`: does `findStatedWitness` find none for
+/// the required proposition of the requirement?
 ///
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance. Returns false when a diagnostic has reported why the search has no
-/// answer: the required proposition is the error value, or `findWitness` returns the
-/// error value.
+/// answer: the required proposition is the error value, or `findStatedWitness`
+/// returns the error value.
 ///
 bool Checker::doesConformanceLackWitnessForRequirement(
     const CheckContext& context,
@@ -591,7 +632,7 @@ bool Checker::doesConformanceLackWitnessForRequirement(
         getRequiredPropositionOfConformanceRequirement(context, conformance, requirement);
     if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
         return false;
-    return findWitness(context, requiredProposition) == nullptr;
+    return findStatedWitness(context, requiredProposition) == nullptr;
 }
 
 /// Get the conformance requirements that the bases clause which states the
@@ -642,11 +683,12 @@ bool Checker::doesEarlierConformanceRequirementLackWitness(
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance.
 ///
-/// Returns the error value, after a report, when `findWitness` finds no witness of
-/// the required proposition, unless the report for an earlier conformance requirement
-/// of the same bases clause covers the mistake. Returns the error value without a
-/// report when the required proposition is the error value, and when `findWitness`
-/// returns the error value. A diagnostic has reported the cause of each.
+/// Returns the error value, after a report, when `findStatedWitness` finds no
+/// witness of the required proposition, unless the report for an earlier conformance
+/// requirement of the same bases clause covers the mistake. Returns the error value
+/// without a report when the required proposition is the error value, and when
+/// `findStatedWitness` returns the error value. A diagnostic has reported the cause
+/// of each.
 ///
 const Value* Checker::computeSatisfactionOfConformanceRequirement(
     const CheckContext& context,
@@ -658,7 +700,11 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
     if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
         return m_values.getErrorValue();
 
-    const Value* witness = findWitness(context, requiredProposition);
+    // We search among the witnesses that the struct states, and do not ask
+    // `findWitness`, which gives the error value for a base that the struct does not
+    // state: the report for such a base is the one below.
+    //
+    const Value* witness = findStatedWitness(context, requiredProposition);
     if (witness)
         return witness;
 
@@ -673,7 +719,7 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
     // A struct that conforms to an interface conforms to each base of the interface
     // as well, whether or not it states that base itself. We find the witness only
     // of a base that the struct states, because the HIR has no declaration yet for
-    // a conformance that a struct states by way of another.
+    // the conformance of a struct to a base that the struct does not state itself.
     //
     if (isConformanceRequirementOfBaseOfInterface(requirement))
     {
@@ -1072,10 +1118,23 @@ const Value* Checker::getPropositionOfWitnessParam(
 }
 
 //
+// ### The Depth of a Type
+//
+// The subject of one `where` clause can need another clause: the subject `C.Element`
+// of `where C.Element : I` needs `where C : Container`, which gives `C` its member
+// `Element`. A search among the `where` clauses about a type therefore has to know
+// which clauses could be about the type before it evaluates their subjects, so that
+// it leaves alone a clause whose subject is being evaluated further up the chain of
+// requests. The depth of a type, which the term of a subject shows before its
+// evaluation, tells it.
+//
 // The *depth* of a generic type parameter is 0, and the depth of an associated type
 // through an abstract witness is one more than the depth of the conforming type of
 // that witness: with `T : I` and `associatedtype A : J` in `I`, the depth of `T.A` is
-// 1, and that of an associated type `T.A.B` of `J` is 2.
+// 1, and that of an associated type `T.A.B` of `J` is 2. The conforming type of an
+// interface stands where a type parameter does, so an associated type `This.A` has
+// the depth 1. The conforming type itself has no depth of its own here, because no
+// `where` clause that the checker reads is about it.
 //
 // The source text names a type of the depth `n` as a name with `n` member accesses
 // when the name is that of the type parameter and each member access names an
@@ -1119,6 +1178,74 @@ static Index findDepthOfSubjectOfWhereClause(const DeclBinding* witnessParam)
     return findDepthOfTerm(proposition->subject);
 }
 
+/// Does the subject of the `where` clause of the witness parameter `witnessParam`
+/// start at a type that stands for an argument, as the declarations alone show it?
+///
+/// The subject does when it is a name, or a chain of member accesses on a name, none
+/// of them with generic arguments, and that name is the name of one generic type
+/// parameter, or is the name `This` where it denotes the conforming type of an
+/// interface. Only such a subject can name a generic type parameter, or an
+/// associated type, as a term of the depth of that type.
+///
+static bool doesSubjectOfWhereClauseStartAtTypeParameter(const DeclBinding* witnessParam)
+{
+    auto whereClause = as<CSTWhereClause>(witnessParam->syntaxNode);
+    SLANG_ASSERT(whereClause);
+    auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
+    SLANG_ASSERT(proposition);
+    const CSTTerm* term = proposition->subject;
+    if (findDepthOfTerm(term) < 0)
+        return false;
+    while (auto memberTerm = as<CSTMemberTerm>(term))
+        term = memberTerm->base;
+    auto nameTerm = as<CSTNameTerm>(term);
+    SLANG_ASSERT(nameTerm);
+
+    // A name that the source text lacks is the name of nothing.
+    //
+    const UnownedStringSlice name = getSpellingOrEmpty(*witnessParam->tree, nameTerm->name);
+    if (name.getLength() == 0)
+        return false;
+
+    // The conforming type of an interface stands where a type parameter does, and
+    // the name `This` denotes it inside the interface. Inside any other declaration
+    // that gives `This` a meaning, the name denotes a type that the declaration
+    // declares or extends.
+    //
+    const Scope* scope = getScopeOfSignature(witnessParam);
+    if (const DeclContent* declaration = findDeclarationThatGivesNameThisItsMeaning(scope, name))
+        return declaration->contentClass == DeclContentClass::Interface;
+    const LookupResult result = lookUpName(scope, name);
+    if (result.kind != LookupResultKind::OneItem)
+        return false;
+    return result.items[0].binding->content->contentClass == DeclContentClass::GenericTypeParam;
+}
+
+bool couldUnreadWhereClauseBeAboutType(const Scope* scope, const Value* type)
+{
+    // A clause can only be about a type that its code can name.
+    //
+    if (!canCodeOfScopeNameType(scope, type))
+        return false;
+
+    // The witness parameters of the `where` clauses of a generic declaration stand
+    // in the parameter scope of its generic content.
+    //
+    for (; scope; scope = scope->parent)
+    {
+        if (scope->owner->contentClass != DeclContentClass::Generic)
+            continue;
+        for (const DeclBinding* parameter : scope->bindings)
+        {
+            if (!isWitnessParamOfWhereClause(parameter))
+                continue;
+            if (!doesSubjectOfWhereClauseStartAtTypeParameter(parameter))
+                return true;
+        }
+    }
+    return false;
+}
+
 /// Get the depth of the conforming type of the proposition of the abstract witness
 /// `witness`.
 ///
@@ -1137,10 +1264,12 @@ static Index getDepthOfConformingTypeOfAbstractWitness(const Value* witness)
     }
 
     // The root of the witness is a witness parameter. That of a `where` clause is
-    // about the type that the subject of the clause names. A value names such a
-    // witness parameter only when the proposition of the clause has no error, and
-    // `getPropositionOfWhereClause` then makes sure that the term of the subject has
-    // the depth of that type.
+    // about the type that the subject of the clause names. This function gets the
+    // witness of an associated type that the checker has built, and the checker
+    // builds such a type only through a witness whose proposition is no error
+    // value: `getTypeOfReference` gives the reasons. `getPropositionOfWhereClause`
+    // gives a clause such a proposition only when the term of its subject has the
+    // depth of the type that it names.
     //
     const DeclBinding* witnessParam = getBindingOfPath(witness);
     SLANG_ASSERT(witnessParam->content->contentClass == DeclContentClass::WitnessParam);
@@ -1183,6 +1312,23 @@ static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
     }
 }
 
+/// Does the checker read the `where` clause of the witness parameter `witnessParam`,
+/// whose subject names the type `conformingType`: does the subject start at a type
+/// that stands for an argument, and is `conformingType` a generic type parameter or
+/// an associated type of the depth of the subject?
+///
+static bool doesCheckerReadWhereClauseAboutType(
+    const DeclBinding* witnessParam,
+    const Value* conformingType)
+{
+    if (!doesSubjectOfWhereClauseStartAtTypeParameter(witnessParam))
+        return false;
+    const Index depthOfConformingType = findDepthOfTypeParameterOrAssociatedType(conformingType);
+    if (depthOfConformingType < 0)
+        return false;
+    return depthOfConformingType == findDepthOfSubjectOfWhereClause(witnessParam);
+}
+
 /// Get the proposition that the `where` clause of the witness parameter of `binding`
 /// states: that the type which the subject of the clause names conforms to the
 /// interface that the clause names.
@@ -1205,18 +1351,16 @@ const Value* Checker::getPropositionOfWhereClause(
         return m_values.getErrorValue();
 
     // We read a clause about a generic type parameter or about an associated type,
-    // whose subject names that type as a term of the depth of the type. A clause
-    // about a struct, or about another type that a declaration states, would need a
-    // rule for which witness of the type a term means: the conformance that the type
-    // states, or the witness parameter of the clause. And
-    // `appendWitnessParamsOfWhereClauses` tells from the depth of the subject which
-    // types a clause could be about, which a subject that names its type in another
-    // way, as through a type alias, would defeat.
+    // whose subject names that type as a term of the depth of the type. Two reasons
+    // keep us from reading any other clause. A clause about a struct, or about
+    // another type that a declaration declares, would need a rule for which witness
+    // of the type a term means: a conformance of the type, or the witness parameter
+    // of the clause. And a subject that names its type in another way, as through a
+    // type alias, has a term whose depth is not the depth of the type, while
+    // `appendWitnessParamsOfWhereClausesOfScope` relies on the depth of the term to
+    // tell which types a clause could be about.
     //
-    const Index depthOfConformingType = findDepthOfTypeParameterOrAssociatedType(conformingType);
-    const bool doesSubjectHaveDepthOfType =
-        depthOfConformingType == findDepthOfSubjectOfWhereClause(binding);
-    if (depthOfConformingType < 0 || !doesSubjectHaveDepthOfType)
+    if (!doesCheckerReadWhereClauseAboutType(binding, conformingType))
     {
         diagnoseNotSupportedYet(
             context,
@@ -1257,15 +1401,27 @@ const Value* Checker::getPropositionOfConformanceRequirement(
     if (isConformanceRequirementOfBaseOfInterface(binding))
     {
         // An interface cannot be a base of itself, directly or by way of other
-        // interfaces. We ask for the proposition of each base of the interface of
-        // this base, which asks for those of its own bases in turn, so that the
-        // request for a proposition that needs itself reports such a cycle. The
-        // propositions themselves say nothing that this one needs.
+        // interfaces. The proposition of such a base is the error value, so that
+        // a walk over the bases of an interface, as
+        // `addWitnessesOfBasesOfInterfaces` makes, never goes around a cycle of
+        // interfaces: with `interface I<T> : I<W<T>>`, each step of such a walk
+        // would reach another interface type, and the walk would not end.
         //
         const DeclContent* contentOfBase = getContentOfPath(interfaceOfBase);
-        for (const DeclBinding* baseOfBase :
-             getConformanceRequirementsOfBasesOfInterface(contentOfBase))
-            requireFact(context.run, Analysis::Signature, baseOfBase);
+        if (doesInterfaceReachInterfaceThroughBases(context, contentOfBase, interfaceContent))
+        {
+            AnalysisKey key;
+            key.analysis = Analysis::Signature;
+            key.binding = binding;
+            StringBuilder fact;
+            appendDescriptionOfFact(fact, key);
+            diagnose(
+                context,
+                Diagnostics::CyclicDependency{
+                    .fact = fact.produceString(),
+                    .decl = getRangeOfNode(*context.tree, term)});
+            return m_values.getErrorValue();
+        }
         const Value* conformingType =
             getReferenceFromInside(context, getConformingTypeParamOfInterface(interfaceContent));
         return m_values.getConformanceProposition(interfaceOfBase, conformingType);
@@ -1281,6 +1437,53 @@ const Value* Checker::getPropositionOfConformanceRequirement(
         getReferenceFromInside(context, selfWitnessParam),
         getAssociatedTypeOfConformanceRequirement(binding));
     return m_values.getConformanceProposition(interfaceOfBase, associatedType);
+}
+
+bool Checker::doesInterfaceReachInterfaceThroughBases(
+    const CheckContext& context,
+    const DeclContent* startInterface,
+    const DeclContent* targetInterface)
+{
+    // We walk the interfaces that the start reaches, each of them once. The list
+    // holds those that the walk has found, and the loop looks at the bases of each
+    // in turn, so the list grows while the walk goes on.
+    //
+    List<const DeclContent*> reachedInterfaces;
+    reachedInterfaces.add(startInterface);
+    for (Index i = 0; i < reachedInterfaces.getCount(); i++)
+    {
+        const DeclContent* reachedInterface = reachedInterfaces[i];
+        if (reachedInterface == targetInterface)
+            return true;
+        for (const DeclBinding* base :
+             getConformanceRequirementsOfBasesOfInterface(reachedInterface))
+        {
+            // The walk can run while the analysis of one of these bases does: the
+            // term of a base can need a witness that the search looks for among the
+            // bases of another interface. Such a base says nothing yet, and a
+            // request for its fact would report a dependency that the program does
+            // not have. When the base lies on a cycle of interfaces, the walk from
+            // the base whose analysis began first finds the cycle, because every
+            // other fact on the cycle is known, or can be computed, by then.
+            //
+            AnalysisKey key;
+            key.analysis = Analysis::Signature;
+            key.binding = base;
+            if (m_compileScope.analyses.getStateOfEntry(key) == AnalysisEntryState::Running)
+                continue;
+
+            // A base with an error names no interface that the walk could go on to.
+            //
+            const Value* proposition = requireFact(context.run, key).value;
+            if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
+                continue;
+            const DeclContent* interfaceOfBase =
+                getContentOfPath(getInterfaceOfConformanceProposition(proposition));
+            if (!reachedInterfaces.contains(interfaceOfBase))
+                reachedInterfaces.add(interfaceOfBase);
+        }
+    }
+    return false;
 }
 
 /// Get the reference to the interface that `term` names. `term` is the term of the
@@ -1370,13 +1573,17 @@ bool Checker::couldWhereClauseBeAboutType(
                 return entry.conformingType == type;
         }
 
-        // The subject of the clause is still being evaluated. That evaluation asks
-        // only about types of a smaller depth, so the term of the interface of
-        // another clause, whose proposition the evaluation needs, has asked about a
-        // type that the subject could name. The proposition of this clause could
-        // then depend on itself. The caller passes over a witness whose proposition
-        // is being computed, and asks for that proposition, which reports the cycle,
-        // when nothing else answers its question.
+        // The subject of the clause is still being evaluated, so the conforming type
+        // of the clause is not known. Three requests lead here. The evaluation of
+        // the subject asked for the members of a type of a smaller depth. That
+        // lookup asked for the proposition of another clause, which is about that
+        // type. The term of the interface of the other clause now asks about
+        // `type`, which the subject of this clause could name, and the proposition
+        // of this clause could then depend on itself. We cannot rule that out here,
+        // so the answer is that the clause could be about `type`. The witness of the
+        // clause is then one whose proposition is being computed, and the
+        // documentation of `appendAbstractWitnessesOfType` says what a search does
+        // with such a witness.
         //
         return true;
     }
@@ -1387,78 +1594,342 @@ bool Checker::couldWhereClauseBeAboutType(
     return getConformingTypeOfConformanceProposition(proposition) == type;
 }
 
+//
+// ### `where` Clauses That a Search Can Leave Out
+//
+// A search among the witnesses of a type asks for the proposition of each `where`
+// clause that could be about the type. The proposition of one clause can need
+// another: the subject `T.A` of `where T.A : J` needs the clause that gives `T` its
+// member `A`, and the interface of `where T : K<T.A.B>` needs the clause about
+// `T.A`. If the lookup of `A` in `T` asked for the proposition of every clause about
+// `T`, it would ask for that of `T : K<T.A.B>` while the subject `T.A` is being
+// evaluated, and the two clauses would each need the other, though `K` requires no
+// member `A`.
+//
+// A search therefore first asks the declarations alone whether a clause can matter
+// to it. The name at the head of the term of an interface says which interface is
+// declared there, and the bases of that declaration say which other interfaces it
+// reaches, all without the evaluation of a generic argument. A search for a member
+// leaves out a clause whose interface, with the interfaces that it reaches,
+// requires no member of the name. A search for the witness of a proposition leaves
+// out a clause whose interface does not reach the declaration of the interface of
+// the proposition. A clause about which the declarations alone do not say enough
+// stays, and the search asks for its proposition.
+//
+
+/// What a search among the abstract witnesses of a type looks for. A search that
+/// names neither a member nor an interface takes every witness of the type.
+///
+struct WitnessSearch
+{
+    /// The name of the member that the search looks for through a witness, or an
+    /// empty name when the search does not look for a member.
+    ///
+    UnownedStringSlice nameOfMember;
+
+    /// The leaf content of the interface of the proposition whose witness the
+    /// search looks for, or null when the search does not look for the witness of a
+    /// proposition.
+    ///
+    const DeclContent* interfaceOfProposition = nullptr;
+};
+
+/// Find the interface that the term `term` names, as the declarations alone show
+/// it: the leaf content of the one declaration that a lookup from `scope` finds for
+/// the name of `term`, when `term` is a name, with or without generic arguments, and
+/// that declaration is an interface. `tree` is the syntax tree that holds `term`.
+///
+/// Returns null when the declarations alone do not show which interface `term`
+/// names, as for a member access, and for a name that finds a type alias.
+///
+static const DeclContent* findInterfaceThatDeclarationsShowForTerm(
+    const SyntaxTree& tree,
+    const Scope* scope,
+    const CSTTerm* term)
+{
+    auto nameTerm = as<CSTNameTerm>(term);
+    if (!nameTerm)
+        return nullptr;
+    const UnownedStringSlice name = getSpellingOrEmpty(tree, nameTerm->name);
+    if (name.getLength() == 0)
+        return nullptr;
+    const LookupResult result = lookUpName(scope, name);
+    if (result.kind != LookupResultKind::OneItem)
+        return nullptr;
+    const DeclContent* content = getLeafContent(result.items[0].binding);
+    if (content->contentClass != DeclContentClass::Interface)
+        return nullptr;
+    return content;
+}
+
+/// Append to `outInterfaces` the leaf content of the interface that the term `term`
+/// names, and of each interface that it reaches through bases, as the declarations
+/// alone show them. `tree` is the syntax tree that holds `term`, and `scope` is the
+/// scope from which the names of `term` are looked up.
+///
+/// Returns false when the declarations alone do not show one of those interfaces,
+/// and `outInterfaces` then holds only some of them.
+///
+static bool tryAppendInterfacesThatDeclarationsShowForTerm(
+    const SyntaxTree& tree,
+    const Scope* scope,
+    const CSTTerm* term,
+    List<const DeclContent*>& outInterfaces)
+{
+    const DeclContent* interfaceOfTerm =
+        findInterfaceThatDeclarationsShowForTerm(tree, scope, term);
+    if (!interfaceOfTerm)
+        return false;
+
+    // The list grows while we walk it, and it holds each interface once, so the
+    // walk ends for interfaces that are bases of one another as well.
+    //
+    const Index indexOfFirstInterface = outInterfaces.getCount();
+    outInterfaces.add(interfaceOfTerm);
+    for (Index i = indexOfFirstInterface; i < outInterfaces.getCount(); i++)
+    {
+        for (const DeclBinding* base :
+             getConformanceRequirementsOfBasesOfInterface(outInterfaces[i]))
+        {
+            const DeclContent* interfaceOfBase = findInterfaceThatDeclarationsShowForTerm(
+                *base->tree,
+                getScopeOfSignature(base),
+                static_cast<const CSTTerm*>(base->syntaxNode));
+            if (!interfaceOfBase)
+                return false;
+            if (!outInterfaces.contains(interfaceOfBase))
+                outInterfaces.add(interfaceOfBase);
+        }
+    }
+    return true;
+}
+
+/// Do the declarations alone show that the `where` clause of the witness parameter
+/// `witnessParam` cannot give the search `search` what it looks for?
+///
+static bool canSearchLeaveOutWhereClause(
+    const DeclBinding* witnessParam,
+    const WitnessSearch& search)
+{
+    const bool doesSearchLookForMember = search.nameOfMember.getLength() != 0;
+    if (!doesSearchLookForMember && !search.interfaceOfProposition)
+        return false;
+
+    auto whereClause = as<CSTWhereClause>(witnessParam->syntaxNode);
+    SLANG_ASSERT(whereClause);
+    auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
+    SLANG_ASSERT(proposition);
+    List<const DeclContent*> interfaces;
+    const bool doDeclarationsShowInterfaces = tryAppendInterfacesThatDeclarationsShowForTerm(
+        *witnessParam->tree,
+        getScopeOfSignature(witnessParam),
+        proposition->type,
+        interfaces);
+    if (!doDeclarationsShowInterfaces)
+        return false;
+
+    // A witness of the clause, or of a base that its interface reaches, proves a
+    // proposition about one of these interfaces, and gives the members that one of
+    // them requires.
+    //
+    if (search.interfaceOfProposition)
+        return !interfaces.contains(search.interfaceOfProposition);
+    for (const DeclContent* interfaceContent : interfaces)
+    {
+        if (findBindingsWithName(*interfaceContent->memberScope, search.nameOfMember).getCount() !=
+            0)
+            return false;
+    }
+    return true;
+}
+
 /// Append to `outWitnesses` the reference to the witness parameter of each `where`
-/// clause that is about the type `type` or could be about it, among the `where`
-/// clauses of the declarations around the scope of `context`.
+/// clause of one generic declaration that is about the type `type` or could be about
+/// it, and that the search `search` cannot leave out. `parameterScope` is the
+/// parameter scope of the generic content of the declaration, and `depthOfType` is
+/// the depth of `type`, which must be a generic type parameter or an associated
+/// type.
 ///
-/// Appends nothing for a type that is neither a generic type parameter nor an
-/// associated type.
-///
-void Checker::appendWitnessParamsOfWhereClauses(
+void Checker::appendWitnessParamsOfWhereClausesOfScope(
     const CheckContext& context,
+    const Scope* parameterScope,
     const Value* type,
+    Index depthOfType,
+    const WitnessSearch& search,
     List<const Value*>& outWitnesses)
 {
-    // A clause whose proposition has no error is about a type parameter or about an
-    // associated type, and the term of its subject has the depth of that type.
-    //
-    const Index depthOfType = findDepthOfTypeParameterOrAssociatedType(type);
-    if (depthOfType < 0)
-        return;
-
-    // The code of a declaration, and of each declaration that it holds, can rely on
-    // what the `where` clauses of the declaration state. The witness parameters of
-    // those clauses stand in the parameter scope of the generic content of the
-    // declaration, which is one of the scopes around the code.
-    //
-    for (const Scope* scope = context.scope; scope; scope = scope->parent)
+    for (const DeclBinding* parameter : parameterScope->bindings)
     {
-        if (scope->owner->contentClass != DeclContentClass::Generic)
+        if (!isWitnessParamOfWhereClause(parameter))
             continue;
-        for (const DeclBinding* parameter : scope->bindings)
-        {
-            if (!isWitnessParamOfWhereClause(parameter))
-                continue;
+        if (canSearchLeaveOutWhereClause(parameter, search))
+            continue;
 
-            // We ask for the proposition of a clause only when its subject has the
-            // depth of `type`. The subject of a clause can name an associated type
-            // that another clause gives its type, as the subject of
-            // `where C.Element : I` needs `where C : Container`, so the evaluation
-            // of a subject asks which clauses are about a type of a smaller depth.
-            // If that question computed the proposition of every clause, it would
-            // compute that of a clause about a type of a greater depth, which in
-            // turn needs the subject that is being evaluated.
-            //
-            if (findDepthOfSubjectOfWhereClause(parameter) != depthOfType)
-                continue;
-            if (!couldWhereClauseBeAboutType(context, parameter, type))
-                continue;
-            outWitnesses.add(getReferenceFromInside(context, parameter));
+        // We ask for the proposition of a clause only when its subject has the
+        // depth of `type`. The subject of a clause can name an associated type
+        // that another clause gives its type, as the subject of
+        // `where C.Element : I` needs `where C : Container`, so the evaluation
+        // of a subject asks which clauses are about a type of a smaller depth.
+        // If that question computed the proposition of every clause, it would
+        // compute that of a clause about a type of a greater depth, which in
+        // turn needs the subject that is being evaluated.
+        //
+        if (findDepthOfSubjectOfWhereClause(parameter) != depthOfType)
+            continue;
+        if (!couldWhereClauseBeAboutType(context, parameter, type))
+            continue;
+        outWitnesses.add(getReferenceFromInside(context, parameter));
+    }
+}
+
+//
+// ### One Witness for One Proposition
+//
+// Two abstract witnesses can prove one proposition. With `interface J : I` and
+// `interface K : I`, a type that conforms to `J` and to `K` conforms to `I` by way of
+// either, and a `where` clause can state what a constraint or a base states already.
+// A reference to a requirement holds the witness that it goes through, so `T.A`
+// through each of two witnesses of one proposition would be two types. We therefore
+// give each proposition about a type one witness, its *first witness*: the first of
+// the witnesses of the type that prove it, in the following order.
+//
+// - The witnesses that the declaration of the type gives it: the conformance
+//   requirements of an associated type, the constraint that a generic type parameter
+//   states after its name, or the self witness of an interface
+// - The witnesses of the bases of the interfaces of those witnesses, and of the bases
+//   of those in turn
+// - For each generic declaration around the code, from the outermost inward, the
+//   witness parameters of its `where` clauses about the type, and then the witnesses
+//   of the bases of their interfaces
+//
+// The code of an inner declaration sees the witnesses that the code around it sees,
+// in the same order, and after them those of its own `where` clauses. A proposition
+// therefore has the same first witness in every piece of code that can name that
+// witness. `appendAbstractWitnessesOfType` gives the witnesses of a type in that
+// order, and leaves out a witness of a proposition that an earlier one proves. A
+// substitution can build a reference to a conformance requirement through any
+// witness, and `findFirstWitnessOfSameProposition` gives the first witness to use in
+// its place.
+//
+
+/// The abstract witnesses that `appendAbstractWitnessesOfType` has gathered for one
+/// type, each with the proposition that it proves.
+///
+struct GatheredWitnesses
+{
+    /// The list that holds the witnesses, from the index `indexOfFirstWitness` on.
+    ///
+    List<const Value*>& witnesses;
+
+    /// The index of the first gathered witness in `witnesses`.
+    ///
+    Index indexOfFirstWitness = 0;
+
+    /// The proposition of each gathered witness, in the order of the witnesses, or
+    /// null for a witness whose proposition `findKnownPropositionOfWitness` does not
+    /// give.
+    ///
+    List<const Value*> propositions;
+};
+
+const Value* Checker::findKnownPropositionOfWitness(
+    const CheckContext& context,
+    const Value* witness)
+{
+    // The proposition of a witness is not known while the analysis that computes it
+    // runs. Nor is it while the substitution that states it for a reference through
+    // another witness is in progress: that substitution can ask for the first
+    // witness of a proposition, which gathers the witnesses of a type, and the
+    // witness whose proposition is being stated can be among them.
+    //
+    if (isPropositionOfWitnessBeingComputed(witness))
+        return nullptr;
+    if (m_witnessesWhosePropositionIsBeingSubstituted.contains(witness))
+        return nullptr;
+    const Value* proposition = getPropositionOfWitness(context, witness);
+    if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
+        return nullptr;
+    return proposition;
+}
+
+/// Add the abstract witness `witness` to `gathered`, unless a gathered witness
+/// proves the proposition of `witness` already.
+///
+void Checker::addWitnessUnlessPropositionIsProved(
+    const CheckContext& context,
+    GatheredWitnesses& gathered,
+    const Value* witness)
+{
+    // A witness whose proposition is not known stays: a search has to see that the
+    // proposition is being computed, or that it has an error.
+    //
+    const Value* proposition = findKnownPropositionOfWitness(context, witness);
+    if (proposition && gathered.propositions.contains(proposition))
+        return;
+    gathered.witnesses.add(witness);
+    gathered.propositions.add(proposition);
+}
+
+/// Add to `gathered`, for each of its witnesses from the index
+/// `indexOfFirstWitnessToWalk` on, the witness of each base of the interface of that
+/// witness, which is the reference to the conformance requirement of the base
+/// through the witness. The function does the same for each witness that it adds, so
+/// it reaches the bases of a base.
+///
+void Checker::addWitnessesOfBasesOfInterfaces(
+    const CheckContext& context,
+    GatheredWitnesses& gathered,
+    Index indexOfFirstWitnessToWalk)
+{
+    // The list grows while we walk it. The walk ends, because no chain of bases
+    // goes around a cycle of interfaces: the proposition of a base that closes such
+    // a cycle is the error value, and we do not walk the bases of a witness whose
+    // proposition is not known.
+    //
+    for (Index i = indexOfFirstWitnessToWalk; i < gathered.witnesses.getCount(); i++)
+    {
+        const Value* proposition = gathered.propositions[i - gathered.indexOfFirstWitness];
+        if (!proposition)
+            continue;
+        const Value* witness = gathered.witnesses[i];
+        const DeclContent* interfaceContent =
+            getContentOfPath(getInterfaceOfConformanceProposition(proposition));
+        for (const DeclBinding* requirement :
+             getConformanceRequirementsOfBasesOfInterface(interfaceContent))
+        {
+            addWitnessUnlessPropositionIsProved(
+                context,
+                gathered,
+                m_values.getDynamicMemberRef(witness, requirement));
         }
     }
 }
 
 /// Append to `outWitnesses` each abstract witness that the type `type` conforms to an
-/// interface, for code that looks up its names from the scope of `context`:
+/// interface, for code that looks up its names from the scope of `context`, in the
+/// order that the comment "One Witness for One Proposition" gives, and without a
+/// witness of a proposition that an earlier witness of the list proves. The list
+/// lacks the witnesses of each `where` clause that the search `search` can leave
+/// out, which gives the search nothing that it looks for.
 ///
-/// - For a generic type parameter, the reference to the witness parameter of the
-///   constraint that the type parameter states after its name.
-/// - For an associated type through an abstract witness, the reference to each
-///   conformance requirement of the associated type through that same witness.
-/// - For either, the reference to the witness parameter of each `where` clause that
-///   `appendWitnessParamsOfWhereClauses` gives.
-/// - For the conforming type of an interface, the self witness of the interface.
-/// - For each of those witnesses, the witnesses that
-///   `appendWitnessesOfBasesOfInterfaces` gives.
+/// The list can hold a witness whose proposition is not known: one whose proposition
+/// is being computed, which `isPropositionOfWitnessBeingComputed` tells, and one
+/// whose proposition is the error value. A search of the list looks at every other
+/// witness before it asks for a proposition that is being computed. When no other
+/// witness gives the search what it looks for, the one whose proposition is being
+/// computed could, and the request for that proposition then reports that the
+/// proposition depends on itself.
 ///
-/// Appends nothing for any other type.
+/// Appends nothing for a type that is no generic type parameter, no associated type
+/// through an abstract witness, and no conforming type of an interface.
 ///
 void Checker::appendAbstractWitnessesOfType(
     const CheckContext& context,
     const Value* type,
+    const WitnessSearch& search,
     List<const Value*>& outWitnesses)
 {
-    const Index indexOfFirstWitness = outWitnesses.getCount();
+    GatheredWitnesses gathered{outWitnesses, outWitnesses.getCount()};
 
     // An associated type through an abstract witness conforms to the interface of
     // each conformance requirement that its declaration states, and the reference to
@@ -1472,7 +1943,10 @@ void Checker::appendAbstractWitnessesOfType(
         for (const DeclBinding* requirement :
              getConformanceRequirementsOfAssociatedType(associatedType))
         {
-            outWitnesses.add(m_values.getDynamicMemberRef(witnessOfInterface, requirement));
+            addWitnessUnlessPropositionIsProved(
+                context,
+                gathered,
+                m_values.getDynamicMemberRef(witnessOfInterface, requirement));
         }
     }
 
@@ -1480,12 +1954,7 @@ void Checker::appendAbstractWitnessesOfType(
     // states after its name.
     //
     if (const Value* witness = findWitnessOfTypeParameter(context, type))
-        outWitnesses.add(witness);
-
-    // A `where` clause states a conformance of a type as well, for the code of its
-    // declaration.
-    //
-    appendWitnessParamsOfWhereClauses(context, type, outWitnesses);
+        addWitnessUnlessPropositionIsProved(context, gathered, witness);
 
     // The conforming type of an interface conforms to the interface, and the self
     // witness of the interface is the witness of that. Only the code of the
@@ -1493,93 +1962,110 @@ void Checker::appendAbstractWitnessesOfType(
     // scope there.
     //
     if (const DeclBinding* selfWitnessParam = findSelfWitnessParamOfConformingType(type))
-        outWitnesses.add(getReferenceFromInside(context, selfWitnessParam));
+    {
+        addWitnessUnlessPropositionIsProved(
+            context,
+            gathered,
+            getReferenceFromInside(context, selfWitnessParam));
+    }
 
     // A type that conforms to an interface conforms to each base of that interface.
     //
-    appendWitnessesOfBasesOfInterfaces(context, indexOfFirstWitness, outWitnesses);
-}
+    addWitnessesOfBasesOfInterfaces(context, gathered, gathered.indexOfFirstWitness);
 
-/// Append to `outWitnesses`, for each abstract witness that the list holds from
-/// `indexOfFirstWitness` on, the witnesses that the conforming type of that witness
-/// conforms to the bases of its interface, and to the bases of those in turn: the
-/// reference to the conformance requirement of each base, through the witness.
-///
-/// Leaves out a witness that proves a proposition which a witness of the list from
-/// `indexOfFirstWitness` on proves already.
-///
-void Checker::appendWitnessesOfBasesOfInterfaces(
-    const CheckContext& context,
-    Index indexOfFirstWitness,
-    List<const Value*>& outWitnesses)
-{
-    // Two witnesses can lead to one base: with `interface J : I` and
-    // `interface K : I`, a type that conforms to `J` and to `K` conforms to `I` by
-    // way of either. The requirements of `I` through the two are the same members,
-    // so we keep the first witness of each proposition. That also ends the walk
-    // over interfaces that are bases of one another, which a diagnostic reports.
+    // A `where` clause states a conformance of a generic type parameter or of an
+    // associated type as well, for the code of its declaration and of each
+    // declaration that the declaration holds. The witness parameters of the clauses
+    // stand in the parameter scope of the generic content of the declaration, which
+    // is one of the scopes around the code.
     //
-    // We hold the proposition of each witness of the list from `indexOfFirstWitness`
-    // on, or null for a witness whose bases we do not add: one whose proposition is
-    // being computed, which the caller passes over, and one whose proposition is
-    // the error value.
-    //
-    List<const Value*> propositions;
-    for (Index i = indexOfFirstWitness; i < outWitnesses.getCount(); i++)
-        propositions.add(findPropositionOfWitnessWithBases(context, outWitnesses[i]));
-
-    // The list grows while we walk it, so the walk reaches the bases of each base.
-    //
-    for (Index i = indexOfFirstWitness; i < outWitnesses.getCount(); i++)
+    const Index depthOfType = findDepthOfTypeParameterOrAssociatedType(type);
+    if (depthOfType < 0)
+        return;
+    List<const Scope*> parameterScopesFromInnermost;
+    for (const Scope* scope = context.scope; scope; scope = scope->parent)
     {
-        const Value* proposition = propositions[i - indexOfFirstWitness];
-        if (!proposition)
-            continue;
-        const Value* witness = outWitnesses[i];
-        const DeclContent* interfaceContent =
-            getContentOfPath(getInterfaceOfConformanceProposition(proposition));
-        for (const DeclBinding* requirement :
-             getConformanceRequirementsOfBasesOfInterface(interfaceContent))
-        {
-            const Value* witnessOfBase = m_values.getDynamicMemberRef(witness, requirement);
-            const Value* propositionOfBase =
-                findPropositionOfWitnessWithBases(context, witnessOfBase);
-            if (propositionOfBase && propositions.contains(propositionOfBase))
-                continue;
-            outWitnesses.add(witnessOfBase);
-            propositions.add(propositionOfBase);
-        }
+        if (scope->owner->contentClass == DeclContentClass::Generic)
+            parameterScopesFromInnermost.add(scope);
+    }
+
+    // We take the clauses of the outermost declaration first, so that the code of an
+    // inner declaration sees every witness that the code around it sees before a
+    // witness of its own clauses.
+    //
+    for (Index i = parameterScopesFromInnermost.getCount() - 1; i >= 0; i--)
+    {
+        List<const Value*> witnessParams;
+        appendWitnessParamsOfWhereClausesOfScope(
+            context,
+            parameterScopesFromInnermost[i],
+            type,
+            depthOfType,
+            search,
+            witnessParams);
+        const Index indexOfFirstWitnessOfScope = outWitnesses.getCount();
+        for (const Value* witnessParam : witnessParams)
+            addWitnessUnlessPropositionIsProved(context, gathered, witnessParam);
+        addWitnessesOfBasesOfInterfaces(context, gathered, indexOfFirstWitnessOfScope);
     }
 }
 
-/// Get the proposition of the abstract witness `witness`, or null when the
-/// proposition is being computed or is the error value.
-///
-const Value* Checker::findPropositionOfWitnessWithBases(
+const Value* Checker::findFirstWitnessOfSameProposition(
     const CheckContext& context,
     const Value* witness)
 {
-    if (isPropositionOfWitnessBeingComputed(witness))
-        return nullptr;
-    const Value* proposition = getPropositionOfWitness(context, witness);
-    if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
-        return nullptr;
-    return proposition;
+    const Value* proposition = findKnownPropositionOfWitness(context, witness);
+    if (!proposition)
+        return witness;
+
+    // The first witness of the proposition is the first witness of its conforming
+    // type that proves it. When the witnesses of the type hold `witness` before any
+    // other witness of the proposition, `witness` is that first witness.
+    //
+    WitnessSearch search;
+    search.interfaceOfProposition =
+        getContentOfPath(getInterfaceOfConformanceProposition(proposition));
+    List<const Value*> witnesses;
+    appendAbstractWitnessesOfType(
+        context,
+        getConformingTypeOfConformanceProposition(proposition),
+        search,
+        witnesses);
+    for (const Value* other : witnesses)
+    {
+        if (other == witness)
+            return witness;
+        if (findKnownPropositionOfWitness(context, other) == proposition)
+            return other;
+    }
+    return witness;
+}
+
+const Value* Checker::findWitnessInPlaceOfConformanceRequirement(
+    const CheckContext& context,
+    const Value* witness,
+    const DeclBinding* requirement)
+{
+    return findFirstWitnessOfSameProposition(
+        context,
+        m_values.getDynamicMemberRef(witness, requirement));
 }
 
 /// Append to `outWitnesses` each witness that the type `type` conforms to an
-/// interface: the abstract witnesses of a generic type parameter and of an associated
-/// type, as `appendAbstractWitnessesOfType` gives them, and the reference to each
-/// conformance of a struct.
+/// interface: the abstract witnesses of a generic type parameter, of an associated
+/// type and of the conforming type of an interface, as
+/// `appendAbstractWitnessesOfType` gives them for the search `search`, and the
+/// reference to each conformance of a struct.
 ///
 /// Appends nothing for any other type.
 ///
 void Checker::appendWitnessesOfType(
     const CheckContext& context,
     const Value* type,
+    const WitnessSearch& search,
     List<const Value*>& outWitnesses)
 {
-    appendAbstractWitnessesOfType(context, type, outWitnesses);
+    appendAbstractWitnessesOfType(context, type, search, outWitnesses);
 
     // A struct conforms to the interface of each of its conformances, which are
     // members of the struct.
@@ -1619,8 +2105,10 @@ MembersThroughWitness Checker::findMembersThroughWitnesses(
     // A type has, through each of its abstract witnesses, the requirements of the
     // interface of that witness.
     //
+    WitnessSearch search;
+    search.nameOfMember = name;
     List<const Value*> witnesses;
-    appendAbstractWitnessesOfType(context, type, witnesses);
+    appendAbstractWitnessesOfType(context, type, search, witnesses);
     MembersThroughWitness result;
     bool hasWitnessWithError = false;
     const Value* witnessBeingComputed = nullptr;
@@ -1708,7 +2196,16 @@ const Value* Checker::getPropositionOfWitness(const CheckContext& context, const
     //
     const DeclBinding* binding = getBindingOfPath(witness);
     if (isAbstractWitness(witness))
-        return getTypeOfReference(context, witness);
+    {
+        // The type of a reference through another witness is a substitution, which
+        // can ask for the witnesses of a type. `findKnownPropositionOfWitness` reads
+        // this list, so that such a request does not ask for this proposition again.
+        //
+        m_witnessesWhosePropositionIsBeingSubstituted.add(witness);
+        const Value* proposition = getTypeOfReference(context, witness);
+        m_witnessesWhosePropositionIsBeingSubstituted.removeLast();
+        return proposition;
+    }
 
     SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
     const Value* proposition = requireFact(context.run, Analysis::ConformanceTarget, binding).value;
@@ -1861,22 +2358,136 @@ void Checker::reportReductionThatNeedsItself(const CheckContext& context, Index 
 
 const Value* Checker::findWitness(const CheckContext& context, const Value* proposition)
 {
+    if (const Value* witness = findStatedWitness(context, proposition))
+        return witness;
+
+    // A struct conforms to each base of an interface that it conforms to, whether or
+    // not it states that base itself, and we find the witness only of a base that
+    // the struct states. A proposition that could hold by way of a base that the
+    // struct does not state has a witness that we do not find, and the report for
+    // the conformance that leaves the base out says so.
+    //
+    if (couldStructConformByWayOfUnstatedBase(context, proposition))
+        return m_values.getErrorValue();
+
+    // A `where` clause whose subject we do not read could state the proposition,
+    // and a diagnostic has reported the clause.
+    //
+    const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
+    if (couldUnreadWhereClauseBeAboutType(context.scope, conformingType))
+        return m_values.getErrorValue();
+    return nullptr;
+}
+
+/// Could the struct that is the conforming type of `proposition` conform to the
+/// interface of `proposition` by way of a base that it does not state itself: does a
+/// conformance of the struct name an interface with a base for which the struct
+/// states no conformance, and does the interface of that base reach the interface of
+/// `proposition` through bases?
+///
+/// `proposition` must be a conformance proposition whose operands have no error.
+/// Returns false when its conforming type is not a struct.
+///
+bool Checker::couldStructConformByWayOfUnstatedBase(
+    const CheckContext& context,
+    const Value* proposition)
+{
+    const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
+    if (!isValueOfClass(conformingType, ValueClass::Path))
+        return false;
+    const DeclContent* contentOfType = getContentOfPath(conformingType);
+    if (contentOfType->contentClass != DeclContentClass::Struct)
+        return false;
+    const DeclContent* interfaceOfProposition =
+        getContentOfPath(getInterfaceOfConformanceProposition(proposition));
+    for (const DeclBinding* member : contentOfType->memberScope->bindings)
+    {
+        if (member->content->contentClass != DeclContentClass::Conformance)
+            continue;
+
+        // A conformance whose proposition is being computed, or is the error value,
+        // names no interface whose bases we could look at.
+        //
+        if (isPropositionOfWitnessBeingComputed(
+                m_values.getStaticMemberRef(conformingType, member)))
+            continue;
+        StatedConformance conformance;
+        conformance.binding = member;
+        conformance.proposition =
+            requireFact(context.run, Analysis::ConformanceTarget, member).value;
+        if (!isValueOfClass(conformance.proposition, ValueClass::ConformanceProposition))
+            continue;
+
+        // A required proposition is stated for code in the member scope of the
+        // struct, where the conformance stands.
+        //
+        CheckContext contextOfConformance;
+        contextOfConformance.run = context.run;
+        contextOfConformance.scope = member->scope;
+        contextOfConformance.tree = member->tree;
+
+        // We compare the declarations of the interfaces, and not their generic
+        // arguments: a struct that leaves out the base `I<Int>` has a report for
+        // that, which could be why a search finds no witness for `I` at any
+        // arguments.
+        //
+        const DeclContent* interfaceOfConformance =
+            getContentOfPath(getInterfaceOfConformanceProposition(conformance.proposition));
+        for (const DeclBinding* base :
+             getConformanceRequirementsOfBasesOfInterface(interfaceOfConformance))
+        {
+            const bool doesStructLeaveOutBase =
+                doesConformanceLackWitnessForRequirement(contextOfConformance, conformance, base);
+            if (!doesStructLeaveOutBase)
+                continue;
+            const Value* propositionOfBase =
+                requireFact(context.run, Analysis::Signature, base).value;
+            SLANG_ASSERT(isValueOfClass(propositionOfBase, ValueClass::ConformanceProposition));
+            const DeclContent* interfaceOfBase =
+                getContentOfPath(getInterfaceOfConformanceProposition(propositionOfBase));
+            if (doesInterfaceReachInterfaceThroughBases(
+                    context,
+                    interfaceOfBase,
+                    interfaceOfProposition))
+                return true;
+        }
+    }
+    return false;
+}
+
+/// Find a witness of `proposition`, a conformance proposition whose operands have no
+/// error, among the witnesses of the statements that the checker reads, which the
+/// documentation of `findWitness` lists.
+///
+/// Returns null when none of those witnesses proves the proposition. Returns the
+/// error value when none does and a constraint or a base has an error, and when the
+/// proposition of a constraint or of a base is being computed and asks for this
+/// witness, which the function reports.
+///
+const Value* Checker::findStatedWitness(const CheckContext& context, const Value* proposition)
+{
     SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
     SLANG_ASSERT(isReferenceToInterface(getInterfaceOfConformanceProposition(proposition)));
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
     SLANG_ASSERT(!doesTypeHaveError(conformingType));
 
     // A type conforms to the interfaces that a statement which we read gives it,
-    // and to no other: a struct to the interface of each of its conformances, a
-    // generic type parameter or an associated type through an abstract witness to
-    // the interface of each of its constraints and bases, and such a type also to
-    // each base of an interface that it conforms to. Each of those statements has a
-    // witness, and the witness of the proposition is the one whose proposition is
-    // that very proposition. Two propositions are the same value when they state the
-    // same thing, because the table of values holds one value for each structure.
+    // and to no other. A struct conforms to the interface of each of its
+    // conformances. A generic type parameter conforms to the interface of each of
+    // its constraints, an associated type through an abstract witness to the
+    // interface of each of its bases and of each `where` clause about it, and the
+    // conforming type of an interface to that interface. Each of the last three
+    // kinds of type also conforms to each base of an interface that it conforms to.
+    // Each of those statements has a witness, and the witness of the proposition is
+    // the one whose proposition is that very proposition. Two propositions are the
+    // same value when they state the same thing, because the table of values holds
+    // one value for each structure.
     //
+    WitnessSearch search;
+    search.interfaceOfProposition =
+        getContentOfPath(getInterfaceOfConformanceProposition(proposition));
     List<const Value*> witnesses;
-    appendWitnessesOfType(context, conformingType, witnesses);
+    appendWitnessesOfType(context, conformingType, search, witnesses);
     bool hasWitnessWithError = false;
     const Value* witnessBeingComputed = nullptr;
     for (const Value* witness : witnesses)

@@ -50,7 +50,8 @@
 //   the key up in a witness table. An interface, the types of its requirements and
 //   the conformances to it can each mention the others. We therefore create each of
 //   them when something first needs it, and record the instruction that a use of a
-//   declaration refers to before we lower a type for the declaration.
+//   declaration refers to before we lower a type for the declaration, apart from
+//   the witness table of a conformance without generics.
 //
 // The functions of the core module have no body, because each stands for an operation
 // that the IR has an instruction for. A call of one applies that instruction to the
@@ -347,10 +348,11 @@ private:
         // that is a type parameter, and for the witness parameter of each constraint.
         // They have none yet for a declared parameter of another kind, and the HIR
         // holds nothing for a `where` clause whose proposition is no conformance
-        // proposition. We report a generic declaration that has either whole, with
-        // the declarations that it holds. Nothing that we lower uses such a
-        // declaration from outside it, because the checker reports each term of a
-        // signature or of a body that gives the declaration generic arguments.
+        // proposition. We report the whole of a generic declaration that has either
+        // of the two, with the declarations that it holds. Nothing that we lower
+        // uses such a declaration from outside it, because the checker reports each
+        // term of a signature or of a body that gives the declaration generic
+        // arguments.
         //
         const bool isGeneric = binding->content->contentClass == DeclContentClass::Generic;
         if (isGeneric && !doesCheckerTakeGenericArgumentsFor(binding))
@@ -495,20 +497,30 @@ private:
     }
 
     //
-    // Each function that creates the instruction of a declaration follows one order,
-    // because lowering a type can lead back to the declaration whose instruction is
-    // being created: the type of a witness parameter names an interface at generic
+    // Lowering a type can lead back to the declaration whose instruction is being
+    // created: the type of a witness parameter names an interface at generic
     // arguments, a generic argument can take a conformance as a witness, and a witness
-    // table names the functions that satisfy the requirements of its interface.
+    // table names the functions that satisfy the requirements of its interface. Each
+    // function that creates the instruction of a struct, of an enum, of an interface,
+    // of a callable or of a conformance therefore records that instruction before
+    // it lowers a type for the declaration, in three steps:
     //
-    // - `beginGenerics` creates the IR generics of the declaration and their
-    //   parameters, and records the outermost generic as the instruction that a use
-    //   of the declaration refers to, before it lowers the type of a parameter.
+    // - `beginGenericsAndRecordOutermost` creates the IR generics of the declaration
+    //   and their parameters, and records the outermost generic as the instruction
+    //   that a use of the declaration refers to, before it lowers the type of a
+    //   parameter.
     // - The function creates the type, the function or the witness table of the
-    //   declaration inside those generics, and `recordInstOfDeclaration` records it
-    //   for a declaration without generics, before the function lowers a part of the
-    //   declaration.
+    //   declaration inside those generics, and `recordInstUnlessGenericIsRecorded`
+    //   records it for a declaration without generics, before the function lowers
+    //   a part of the declaration.
     // - `endGenerics` gives each generic its value.
+    //
+    // A conformance without generics departs from that order. A witness table names
+    // its interface and its conforming type from the start, so `getInstOfConformance`
+    // lowers both before it creates the table, and then looks whether lowering them
+    // has created the table. The functions for a global variable and for a
+    // compile-time constant lower the type of the variable first, because that type
+    // cannot mention the variable.
     //
 
     /// Start the IR generics that hold the instructions of the declaration of
@@ -523,7 +535,9 @@ private:
     /// the outermost one as the instruction that a use of the declaration refers to.
     /// The declaration must have no instruction yet.
     ///
-    void beginGenerics(const DeclBinding* binding, GenericsOfDeclaration& generics)
+    void beginGenericsAndRecordOutermost(
+        const DeclBinding* binding,
+        GenericsOfDeclaration& generics)
     {
         // We find the generic declarations from the declaration outward, and the
         // generic of an outer one holds the generic of an inner one.
@@ -602,10 +616,12 @@ private:
         //
         // The generic arguments of that interface can mention any generic parameter
         // of the content, a witness parameter that stands later in the scope
-        // included: in `func f<U : J<V<T>>, T : I>()`, the type `V<T>` takes the
-        // witness that `T` conforms to `I`. The parameters therefore all exist before
-        // one of them gets its type. The IR accepts a parameter of a generic whose
-        // type stands after it in the block of the generic.
+        // included: in `func f<U : J<V<T>>, T : I>()`, with `struct V<X : I>`, the
+        // type `V<T>` takes the witness that `T` conforms to `I`. The parameters
+        // therefore all exist before one of them gets its type. The IR accepts a
+        // parameter of a generic whose type stands after it in the block of the
+        // generic: the IR validator makes that exception to its rule that an
+        // operand stands before its user, in `canRelaxInstOrderRule`.
         //
         for (const DeclBinding* parameter : content->parameterScope->bindings)
         {
@@ -630,14 +646,14 @@ private:
     }
 
     /// Record the instruction that a use of the declaration of `binding` refers to,
-    /// unless `beginGenerics` has recorded it, and return that instruction.
+    /// unless `beginGenericsAndRecordOutermost` has recorded it, and return that instruction.
     ///
     /// `generics` holds the generics of the declaration, and `innermostInst` is the
-    /// instruction that those generics hold. `beginGenerics` has recorded the
+    /// instruction that those generics hold. `beginGenericsAndRecordOutermost` has recorded the
     /// outermost generic of a declaration that has generics, so this function
     /// records `innermostInst` for a declaration without generics.
     ///
-    IRInst* recordInstOfDeclaration(
+    IRInst* recordInstUnlessGenericIsRecorded(
         const DeclBinding* binding,
         const GenericsOfDeclaration& generics,
         IRInst* innermostInst)
@@ -674,9 +690,9 @@ private:
             }
             else
             {
-                // The type of a generic around a struct or an enum is the kind of
-                // types, whether the value of the generic is the type or another
-                // generic around it.
+                // The type of a generic around a struct, an enum or an interface is
+                // the kind of types, whether the value of the generic is the type or
+                // another generic around it.
                 //
                 generic->setFullType(m_builder.getTypeKind());
             }
@@ -866,8 +882,8 @@ private:
     // ## Types and Callables
     //
 
-    /// Create the IR type of the enum of `binding`, and return the instruction that a
-    /// use of the enum refers to.
+    /// Create the IR type of the enum of `binding`, record the instruction that a use
+    /// of the enum refers to, and return that instruction.
     ///
     IRInst* createEnum(const DeclBinding* binding)
     {
@@ -898,13 +914,13 @@ private:
         }
 
         GenericsOfDeclaration generics;
-        beginGenerics(binding, generics);
+        beginGenericsAndRecordOutermost(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
             &generics.builder,
             getSourceLocOfDeclaration(binding));
         IRType* enumType = generics.builder.createEnumType(m_builder.getIntType());
         addNameHint(enumType, binding);
-        IRInst* instOfEnum = recordInstOfDeclaration(binding, generics, enumType);
+        IRInst* instOfEnum = recordInstUnlessGenericIsRecorded(binding, generics, enumType);
         endGenerics(generics, enumType, nullptr);
         return instOfEnum;
     }
@@ -1112,8 +1128,8 @@ private:
         SLANG_UNREACHABLE("the core module declares a type that lowering has no IR type for");
     }
 
-    /// Create the struct type of the struct of `binding`, with its fields, and return
-    /// the instruction that a use of the struct refers to.
+    /// Create the struct type of the struct of `binding`, with its fields, record the
+    /// instruction that a use of the struct refers to, and return that instruction.
     ///
     IRInst* createStruct(const DeclBinding* binding)
     {
@@ -1143,13 +1159,13 @@ private:
         // with a struct type that holds itself.
         //
         GenericsOfDeclaration generics;
-        beginGenerics(binding, generics);
+        beginGenericsAndRecordOutermost(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
             &generics.builder,
             getSourceLocOfDeclaration(binding));
         Slang::IRStructType* structType = generics.builder.createStructType();
         addNameHint(structType, binding);
-        IRInst* instOfStruct = recordInstOfDeclaration(binding, generics, structType);
+        IRInst* instOfStruct = recordInstUnlessGenericIsRecorded(binding, generics, structType);
 
         for (const DeclBinding* member : members)
         {
@@ -1173,8 +1189,8 @@ private:
     }
 
     /// Create the interface type of the interface of `binding`, with an entry for each
-    /// requirement that we lower, and return the instruction that a use of the
-    /// interface refers to.
+    /// requirement that we lower, record the instruction that a use of the interface
+    /// refers to, and return that instruction.
     ///
     IRInst* createInterface(const DeclBinding* binding)
     {
@@ -1210,7 +1226,7 @@ private:
         // as in `interface I { associatedtype A : I; }`.
         //
         GenericsOfDeclaration generics;
-        beginGenerics(binding, generics);
+        beginGenericsAndRecordOutermost(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
             &generics.builder,
             getSourceLocOfDeclaration(binding));
@@ -1218,7 +1234,8 @@ private:
             Slang::UInt(judgedRequirements.getCount()),
             nullptr);
         addNameHint(interfaceType, binding);
-        IRInst* instOfInterface = recordInstOfDeclaration(binding, generics, interfaceType);
+        IRInst* instOfInterface =
+            recordInstUnlessGenericIsRecorded(binding, generics, interfaceType);
 
         // The entries of the interface type are its operands, and in the block of a
         // generic an operand stands before the instruction that uses it. We
@@ -1399,7 +1416,7 @@ private:
         //
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
         GenericsOfDeclaration generics;
-        beginGenerics(binding, generics);
+        beginGenericsAndRecordOutermost(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
             &generics.builder,
             getSourceLocOfDeclaration(binding));
@@ -1431,7 +1448,8 @@ private:
         // requirements, because the type of a member can name the conformance: as the
         // witness of a constraint of a generic type that it mentions.
         //
-        IRInst* instOfConformance = recordInstOfDeclaration(binding, generics, witnessTable);
+        IRInst* instOfConformance =
+            recordInstUnlessGenericIsRecorded(binding, generics, witnessTable);
 
         // The IR holds one witness table for an interface type and a conforming type.
         // Two conformances of one struct that state the same proposition therefore
@@ -1477,13 +1495,13 @@ private:
             return *found;
 
         GenericsOfDeclaration generics;
-        beginGenerics(binding, generics);
+        beginGenericsAndRecordOutermost(binding, generics);
         const IRBuilderSourceLocRAII sourceLocScope(
             &generics.builder,
             getSourceLocOfDeclaration(binding));
         IRFunc* func = generics.builder.createFunc();
         addNameHint(func, binding);
-        IRInst* instOfCallable = recordInstOfDeclaration(binding, generics, func);
+        IRInst* instOfCallable = recordInstUnlessGenericIsRecorded(binding, generics, func);
 
         // The function type in the HIR has the parameters of the IR function: it takes
         // the instance as its first parameter when the function is called on one, and

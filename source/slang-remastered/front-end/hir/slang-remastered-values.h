@@ -363,13 +363,16 @@ struct FuncTypeParamDesc
 };
 
 /// A *requirement reducer* says what a requirement of an interface is through a
-/// witness that is a conformance.
+/// witness that a substitution gives.
 ///
 /// A reference to a requirement through an abstract witness is a value of its own, a
 /// `DynamicMemberRef`. When a substitution gives the witness a conformance, the
 /// reference is what the conforming type provides for the requirement, which a fact
-/// of the analysis `Satisfaction` states. A table of values reads no facts, so whoever
-/// asks for a substitution passes a reducer that does.
+/// of the analysis `Satisfaction` states. When a substitution gives the witness
+/// another abstract witness, and the requirement is a conformance requirement, the
+/// reference is a witness itself, and another witness can prove the same
+/// proposition. A table of values reads no facts and knows no witnesses of a type, so
+/// whoever asks for a substitution passes a reducer that does.
 ///
 class RequirementReducer
 {
@@ -381,6 +384,19 @@ public:
     ///
     virtual const Value* getRequirementThroughConformance(
         const Value* conformance,
+        const DeclBinding* requirement) = 0;
+
+    /// Find the witness that a substitution uses in place of the reference to
+    /// `requirement`, a conformance requirement, through the abstract witness
+    /// `witness`. Returns null when the substitution uses that reference itself.
+    ///
+    /// A reducer that gives another witness gives one that proves the same
+    /// proposition as the reference, and gives the same one for every reference that
+    /// proves that proposition, so that the values of a compile hold one witness for
+    /// one proposition.
+    ///
+    virtual const Value* findWitnessInPlaceOfConformanceRequirement(
+        const Value* witness,
         const DeclBinding* requirement) = 0;
 
 protected:
@@ -685,12 +701,18 @@ private:
 ///   values that differ in a witness alone have one text.
 /// - A requirement through a witness is written after the conforming type of the
 ///   proposition of the witness, as the source text names that type:
-///   - `T.m`, through the witness parameter of the constraint of the type parameter
-///     `T`
+///   - `T.m`, through the witness parameter of the constraint that the type
+///     parameter `T` states after its name
+///   - `T.A.m`, through the witness parameter of a `where` clause with the subject
+///     `T.A`: the subject as the source text of the clause spells it, which can
+///     differ from the text of the same type that a value reaches in another way
 ///   - `m`, through the self witness of an interface, as the declarations of the
 ///     interface name it
 ///   - `T.A.m`, through the conformance requirement of a base of the associated
 ///     type `T.A`
+///   - `T.m`, through a witness that `T` conforms to a base of an interface: the
+///     conformance requirement of that base, through a witness that `T` conforms to
+///     the interface
 /// - A constant is written as a literal, with the text of a string between quotes and
 ///   without escapes, and the error value as `<error>`.
 ///

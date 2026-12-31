@@ -160,7 +160,8 @@ local placements = {
     --
     -- The collection creates the conforming type and the self witness parameter of
     -- an interface, each conformance requirement of an interface, and each conformance
-    -- of a struct, in one place only, so no program can break these four rules. They
+    -- of a struct, each under one class of owner only, so no program can break these
+    -- four rules. They
     -- are here because the validation judges every binding and denies by default:
     -- without a rule, it would report each interface, each base of an interface or of
     -- an associated type, and each base of a struct.

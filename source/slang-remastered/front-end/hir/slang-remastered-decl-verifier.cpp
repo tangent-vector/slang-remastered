@@ -112,12 +112,15 @@ private:
     }
 
     /// Verify, when `content` is the content of an interface, that each conformance
-    /// requirement of the interface stands where the base that states it puts it:
-    /// among the first bindings of the member scope, for a base of the interface, or
-    /// right after an associated type or after another conformance requirement of
-    /// that associated type. `isConformanceRequirementOfBaseOfInterface`,
+    /// requirement of the interface stands at a position that says which declaration
+    /// states it: before every binding of another class in the member scope, or
+    /// right after an associated type or after another conformance requirement that
+    /// follows an associated type. `isConformanceRequirementOfBaseOfInterface`,
     /// `getAssociatedTypeOfConformanceRequirement` and
-    /// `getConformanceRequirementsOfAssociatedType` rely on that position.
+    /// `getConformanceRequirementsOfAssociatedType` tell from that position whether
+    /// a base of the interface or a base of an associated type states a
+    /// requirement. The function does not compare the position with the base term
+    /// that is the node of the requirement.
     /// `verifyScope` must have accepted the member scope of `content`.
     ///
     bool verifyConformanceRequirementsOfInterface(const DeclContent* content)
@@ -184,8 +187,8 @@ private:
 
         // The witness parameters of a generic content stand after its declared
         // parameters, which is how `getDeclaredParamsOfGeneric` tells the two apart.
-        // The first of them came each from the clause in which one type parameter of
-        // the scope states its constraint, which is how a type parameter and its
+        // Each of the first of them came from the clause in which one type parameter
+        // of the scope states its constraint, which is how a type parameter and its
         // witness parameter find each other. The witness parameters of the `where`
         // clauses follow those.
         //

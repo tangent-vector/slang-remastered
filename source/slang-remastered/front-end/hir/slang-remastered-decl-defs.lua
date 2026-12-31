@@ -86,19 +86,21 @@
 -- - `Conformance` is the class of one conformance that a declaration states: one base
 --   of the bases clause of a struct.
 -- - `ConformanceRequirement` is the class of the conformance requirement that one
---   base of a bases clause of an interface states. A base of the interface itself
---   requires that the conforming type conform to the interface of the base, and a
---   base of an associated type requires that the type which satisfies the associated
---   type conform to it.
+--   base states inside an interface: a base of the interface, or a base of one of
+--   its associated types. A base of the interface itself requires that the
+--   conforming type conform to the interface of the base, and a base of an
+--   associated type requires that the type which satisfies the associated type
+--   conform to it.
 -- - `WitnessParam` is the class of a witness parameter, which takes a witness that a
 --   type conforms to an interface. A constraint of a generic declaration has one,
 --   which is a generic parameter of its own: the constraint that a generic type
 --   parameter states after its name, and the constraint of a `where` clause that
 --   states a conformance proposition. An interface has one as well, its self witness
 --   parameter, for the type that conforms to it. The class stands under
---   `GenericParam` for the first of the two. A binding of the class is a generic
---   parameter only in the parameter scope of a generic content, and
---   `isSelfWitnessParam` tells the two apart.
+--   `GenericParam` for the witness parameter of a constraint. A binding of the
+--   class is a generic parameter only in the parameter scope of a generic content,
+--   and `isSelfWitnessParam` tells the witness parameter of a constraint from the
+--   self witness parameter of an interface.
 -- - `Generic` is the class of the content that a generic parameters clause adds around
 --   the content of a declaration.
 -- - `LocalBinding` is the class of a variable that a statement of a function body

@@ -810,7 +810,25 @@ const Value* ValueTable::substituteInOperands(
             if (isValueOfClass(witness, ValueClass::ErrorValue))
                 return witness;
             if (isAbstractWitness(witness))
+            {
+                // The reference to a conformance requirement through an abstract
+                // witness is an abstract witness as well, and the reducer can know
+                // another witness that the values of the compile use for the same
+                // proposition.
+                //
+                const bool isConformanceRequirement =
+                    requirement->content->contentClass == DeclContentClass::ConformanceRequirement;
+                if (isConformanceRequirement)
+                {
+                    const Value* witnessInPlace =
+                        argumentsOfParams.reducer->findWitnessInPlaceOfConformanceRequirement(
+                            witness,
+                            requirement);
+                    if (witnessInPlace)
+                        return witnessInPlace;
+                }
                 return getDynamicMemberRef(witness, requirement);
+            }
             SLANG_ASSERT(getContentOfPath(witness)->contentClass == DeclContentClass::Conformance);
             return argumentsOfParams.reducer->getRequirementThroughConformance(
                 witness,
@@ -990,10 +1008,6 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
 ///
 static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const Value* witness)
 {
-    // The witness of a conformance requirement is about an associated type, which
-    // the source text reaches as a member of the type that the witness before it is
-    // about.
-    //
     const DeclBinding* binding = getBindingOfPath(witness);
     if (witness->valueClass == ValueClass::DynamicMemberRef)
     {
@@ -1003,6 +1017,11 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
         //
         if (isConformanceRequirementOfBaseOfInterface(binding))
             return appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness));
+
+        // The conformance requirement of a base of an associated type is about
+        // that associated type, which the source text reaches as a member of the
+        // type that the witness before it is about.
+        //
         if (appendConformingTypeOfAbstractWitness(builder, getBaseOfPath(witness)))
             builder << ".";
         appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));
@@ -1026,6 +1045,13 @@ static bool appendConformingTypeOfAbstractWitness(StringBuilder& builder, const 
         auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
         SLANG_ASSERT(proposition);
         const CSTTerm* subject = proposition->subject;
+
+        // The parser gives a clause without a subject a term without tokens. The
+        // proposition of such a clause is the error value, so the checker builds
+        // no reference to a requirement through its witness parameter. A dump can
+        // still be asked to write a value that names one, and it then writes the
+        // requirement without a type before it.
+        //
         if (subject->isEmpty())
             return false;
         for (TokenIndex token = subject->firstToken; token <= subject->lastToken; token++)

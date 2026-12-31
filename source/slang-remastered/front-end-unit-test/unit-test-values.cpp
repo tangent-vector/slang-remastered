@@ -38,7 +38,8 @@ String render(const Value* value)
 const size_t kArenaBlockSize = 16 * 1024;
 
 /// A requirement reducer for a test whose substitutions give no witness parameter a
-/// conformance, so that none of them asks the reducer anything.
+/// conformance, and build no reference to a conformance requirement, so that none of
+/// them asks the reducer anything.
 ///
 class ReducerThatNothingAsks final : public RequirementReducer
 {
@@ -47,10 +48,18 @@ public:
     {
         SLANG_UNEXPECTED("a substitution that gives a witness parameter a conformance");
     }
+
+    const Value* findWitnessInPlaceOfConformanceRequirement(const Value*, const DeclBinding*)
+        override
+    {
+        SLANG_UNEXPECTED("a substitution that builds a reference to a conformance requirement");
+    }
 };
 
-/// A requirement reducer that gives `valueToGive` for every requirement, and notes
-/// the conformance and the requirement of the latest request.
+/// A requirement reducer that gives `valueToGive` for every requirement through a
+/// conformance, and notes the conformance and the requirement of the latest such
+/// request. It gives no witness in place of a reference to a conformance requirement
+/// through an abstract witness.
 ///
 class ReducerThatGivesOneValue final : public RequirementReducer
 {
@@ -66,6 +75,12 @@ public:
         latestConformance = conformance;
         latestRequirement = requirement;
         return valueToGive;
+    }
+
+    const Value* findWitnessInPlaceOfConformanceRequirement(const Value*, const DeclBinding*)
+        override
+    {
+        return nullptr;
     }
 };
 

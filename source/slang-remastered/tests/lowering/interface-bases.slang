@@ -33,8 +33,9 @@ interface Light : Shape
     func lift() -> Int;
 }
 
-// A struct states each interface that it conforms to, the bases of an interface that
-// it states among them.
+// A struct conforms to each base of an interface that it states. `Cube` states the
+// bases `Shape` and `Named` of `Solid` itself, because the checker does not yet find
+// the conformance of a struct to a base that the struct does not state.
 
 struct Cube : Solid, Shape, Named
 {
@@ -61,9 +62,9 @@ func areaOf<T : Shape>(shape : T) -> Int
     return shape.area();
 }
 
-// A witness for `Solid` gives the requirements of `Shape` through the requirement
-// that the base states, and it stands for a witness for `Shape` as the generic
-// argument that the call to `areaOf` needs.
+// A witness for `Solid` holds a witness for `Shape`, under the key of the requirement
+// that the base states. Generic code looks that witness up to reach a requirement of
+// `Shape`, and to pass it as the generic argument that the call to `areaOf` needs.
 
 func volumeOf<T : Solid>(solid : T) -> Int
 {
@@ -77,9 +78,10 @@ func measure<T : Heavy>(heavy : T) -> Int
     return heavy.weight() + heavy.volume() + heavy.area() + heavy.name();
 }
 
-// `Solid` and `Light` both state the base `Shape`, so two witnesses of `T` give a
-// witness for `Shape`. Both prove the same proposition, and `area` is found once,
-// through the witness of the first constraint.
+// `Solid` and `Light` both state the base `Shape`, so the witness of each of the two
+// constraints of `T` holds a witness for `Shape`. Those two witnesses for `Shape`
+// prove the same proposition, and the checker uses the one that the witness of the
+// first constraint holds, so `area` is found once, through it.
 
 func weigh<T>(item : T) -> Int where T : Solid where T : Light
 {
@@ -89,4 +91,55 @@ func weigh<T>(item : T) -> Int where T : Solid where T : Light
 func use(cube : Cube) -> Int
 {
     return areaOf(cube) + volumeOf(cube);
+}
+
+// Two bases of an interface can state one base. A type that conforms to the
+// interface has one witness for the shared base, the one that it reaches through the
+// first of the two, so an associated type of the shared base is one type: what a
+// requirement of one base gives can be the argument of a requirement of the other.
+
+interface Source
+{
+    associatedtype Item;
+}
+
+interface Producer : Source
+{
+    func produce() -> This.Item;
+}
+
+interface Consumer : Source
+{
+    func consume(item : This.Item) -> Int;
+}
+
+interface Pipe : Producer, Consumer
+{
+}
+
+struct Counter : Pipe, Producer, Consumer, Source
+{
+    typealias Item = Int;
+
+    var count : Int;
+
+    func produce() -> Int
+    {
+        return count;
+    }
+
+    func consume(item : Int) -> Int
+    {
+        return item + count;
+    }
+}
+
+func pump<T : Pipe>(pipe : T) -> Int
+{
+    return pipe.consume(pipe.produce());
+}
+
+func usePipe(counter : Counter) -> Int
+{
+    return pump(counter);
 }

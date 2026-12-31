@@ -279,8 +279,9 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         }
 
         // A conformance requirement has no name either, so the phrase names the
-        // associated type whose base states it: "what a base of associated type 'A'
-        // states".
+        // declaration whose base states it, an interface or an associated type:
+        // "what a base of interface 'I' states", or "what a base of associated type
+        // 'A' states".
         //
         if (contentClass == DeclContentClass::ConformanceRequirement)
         {
@@ -332,8 +333,9 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
     // as the conformance that is being checked gives it, and the fact then asks for
     // itself. A cycle can hold the fact about a conformance requirement of that
     // associated type in the same way. A conformance requirement has no name, so the
-    // phrase for the fact about one names the associated type whose base states it:
-    // "what satisfies a base of associated type 'A' for a conformance of struct 'S'".
+    // phrase for the fact about one names the declaration whose base states it, an
+    // interface or an associated type, as in "what satisfies a base of associated
+    // type 'A' for a conformance of struct 'S'".
     //
     case Analysis::Satisfaction:
         appendDescriptionOfSatisfier(builder, key.requirement);

@@ -213,8 +213,10 @@ struct Scope
     /// The bindings of the scope, in the order in which their declarations stand in the
     /// source text, with two exceptions. The bindings of the member scope of a module
     /// are in the order of the source units of the module. The witness parameters of
-    /// the parameter scope of a generic content stand after its declared parameters,
-    /// in the order of the type parameters that state their constraints.
+    /// the parameter scope of a generic content stand after its declared parameters:
+    /// first those of the constraints that type parameters state after their names,
+    /// in the order of the type parameters, and then those of the `where` clauses,
+    /// in the order of the clauses.
     ///
     ConstArrayView<const DeclBinding*> bindings;
 
@@ -264,8 +266,9 @@ struct DeclBinding
     /// - The binding of a conformance came from the term of the base that states it.
     /// - The binding of a conformance requirement came from the term of the base
     ///   that states it.
-    /// - The binding of the witness parameter of a constraint came from the clause in
-    ///   which a type parameter states the constraint.
+    /// - The binding of the witness parameter of a constraint came from the clause
+    ///   that states the constraint: the type ascription clause of a type parameter,
+    ///   or a `where` clause, which `isWitnessParamOfWhereClause` tells apart.
     /// - The binding of the conforming type of an interface came from the body of the
     ///   `interface` declaration, because the source text does not write it.
     /// - The binding of the self witness parameter of an interface came from that

@@ -39,11 +39,12 @@ namespace SlangRemastered
 ///   one witness parameter for each `where` clause of the declaration that states a
 ///   conformance proposition, in the order of those clauses, with the clause as its
 ///   node.
-/// - **Conformance requirements.** The conformance requirements of the bases of an
-///   interface are the first bindings of its member scope, and those of an associated
-///   type stand right after the associated type: a conformance requirement that has
-///   a binding of another class before it has an associated type or another
-///   conformance requirement right before it.
+/// - **Conformance requirements.** Each conformance requirement of an interface
+///   stands at a position that says which declaration states it: before every binding
+///   of another class in the member scope, as the requirements of the bases of the
+///   interface do, or right after an associated type or after another conformance
+///   requirement that follows an associated type, as the requirements of the bases of
+///   that associated type do.
 ///
 /// Returns `true` when the declarations have every property. Otherwise the function
 /// appends a description of the first property that it found broken to `outProblem`,
