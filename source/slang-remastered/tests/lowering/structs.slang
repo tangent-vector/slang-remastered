@@ -4,11 +4,11 @@ module structs;
 // A struct becomes a struct type with a key for each field, and a struct that is
 // nested in another is named through the outer one. A function that is called on an
 // instance takes the instance as its first parameter, and a `static` function takes
-// none. A call of such a function passes the instance as its first argument: the value
-// of the base, or the instance of the body when the call names the function alone. A
-// constructor returns the instance that it fills in, whether its body ends
-// without a `return`, with a bare `return`, or with `return ()`. A field is read out of
-// a value, and written through the fields of a place that lead to it.
+// none. A call of a function on an instance passes the instance to that first
+// parameter: the value of the base, or the instance of the body when the call names the
+// function alone. A constructor returns the instance that it fills in, whether its body
+// ends without a `return`, with a bare `return`, or with `return ()`. A field is read
+// out of a value, and written through the fields of a place that lead to it.
 
 struct Meters
 {

@@ -121,7 +121,40 @@ bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass)
         getBodyNodeClassInfo(outerClass).containedClassCount);
 }
 
-void appendBodyNode(StringBuilder& builder, const BodyNode* node)
+namespace
+{
+
+/// Append to `builder` the part of the jump `jump` that says which loop it names, when
+/// that loop is not the innermost of `loopsAround`, the loops around the jump from the
+/// outermost.
+///
+void appendTargetOfJump(
+    StringBuilder& builder,
+    const BodyNode* jump,
+    const List<const BodyNode*>& loopsAround)
+{
+    // The number that we write is the number of loops around the jump that stand
+    // inside the loop that the jump names. The verifier reports a jump that names no
+    // loop around it, and the dump of such a jump says that it found none.
+    //
+    const Index indexOfTarget = loopsAround.lastIndexOf(jump->target);
+    if (indexOfTarget < 0)
+    {
+        builder << " outer:?";
+        return;
+    }
+    const Index countOfLoopsInside = loopsAround.getCount() - 1 - indexOfTarget;
+    if (countOfLoopsInside != 0)
+        builder << " outer:" << countOfLoopsInside;
+}
+
+/// Append `node` to `builder` as `appendBodyNode` does, as a node that stands inside
+/// the loops `loopsAround`, which the list holds from the outermost.
+///
+void appendBodyNodeInsideLoops(
+    StringBuilder& builder,
+    const BodyNode* node,
+    List<const BodyNode*>& loopsAround)
 {
     // A value has a form of its own, which is short and has no parentheses around it,
     // so a body that names a variable or a constant stays readable.
@@ -142,14 +175,33 @@ void appendBodyNode(StringBuilder& builder, const BodyNode* node)
         builder << " " << node->binding->name << ":";
         appendValue(builder, node->type);
     }
+    if (isNodeOfClass(node, BodyNodeClass::Break) || isNodeOfClass(node, BodyNodeClass::Continue))
+        appendTargetOfJump(builder, node, loopsAround);
+
+    // A loop is around each node beneath it.
+    //
+    const bool isLoop = isNodeOfClass(node, BodyNodeClass::Loop);
+    if (isLoop)
+        loopsAround.add(node);
     for (const BodyNode* child : node->children)
     {
         builder << " ";
-        appendBodyNode(builder, child);
+        appendBodyNodeInsideLoops(builder, child, loopsAround);
     }
+    if (isLoop)
+        loopsAround.removeLast();
+
     if (node->nodeClass == BodyNodeClass::Member)
         builder << " " << getBindingOfPath(node->value)->name;
     builder << ")";
+}
+
+} // namespace
+
+void appendBodyNode(StringBuilder& builder, const BodyNode* node)
+{
+    List<const BodyNode*> loopsAround;
+    appendBodyNodeInsideLoops(builder, node, loopsAround);
 }
 
 namespace
@@ -320,8 +372,8 @@ private:
         case BodyNodeClass::DoWhile:
             return verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 1});
 
-        // A `For` can have a third node beneath it: the statement that it runs after
-        // each run of the statement that it repeats.
+        // A `For` can have a third node beneath it: its step, which is the statement
+        // that it runs after each run of the statement that it repeats.
         //
         case BodyNodeClass::For:
             return verifyChildren(node, {.minCount = 2, .maxCount = 3, .exprCount = 1});

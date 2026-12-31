@@ -1,16 +1,34 @@
 let  %1	: Ptr(Int)	= Poison
+let  %2	: Int	= Poison
 [nameHint("supported")]
 func %supported	: Func(Int)
 {
-block %2:
+block %3:
 	return_val(1 : Int)
 }
 [nameHint("bump")]
 func %bump	: Func(Void)
 {
-block %3:
-	let  %4	: Int	= load(%1)
-	let  %5	: Int	= add(%4, 1 : Int)
-	store(%1, %5)
+block %4:
+	let  %5	: Int	= load(%1)
+	let  %6	: Int	= add(%5, 1 : Int)
+	store(%1, %6)
 	return_val(void_constant)
 }
+[nameHint("highest")]
+func %highest	: Func(Enum(Int))
+{
+block %7:
+	let  %8	: Enum(Int)	= CastIntToEnum(1 : Int)
+	return_val(%8)
+}
+[nameHint("total")]
+global_var %total	: Ptr(Int)
+{
+block %9:
+	return_val(0 : Int)
+}
+[nameHint("limit")]
+let  %limit	: Int	= globalConstant(%2)
+[nameHint("nothing")]
+globalConstant(void_constant)

@@ -244,16 +244,24 @@ const Value* getErrorTypeOfFuncType(const Value* funcType);
 ///
 ConstArrayView<const Value*> getParamsOfFuncType(const Value* funcType);
 
-/// Get the parameters of `funcType` that stand for the parameters that the callable of
-/// `callable` declares: every parameter but the one for the instance, which comes
-/// first when the callable is called on an instance.
+/// Get the parameters of `funcType` that stand for the parameters that the declaration
+/// of `binding` states: every parameter but the one for the instance, which comes first
+/// when the declaration is a function that is called on an instance.
 ///
-/// `funcType` must be the function type of the callable of `callable`, which is the
-/// binding of a function, of an entry point or of a constructor.
+/// `binding` must be the binding of a function, of an entry point or of a constructor,
+/// and `funcType` must be the function type of that declaration.
 ///
 ConstArrayView<const Value*> getDeclaredParamsOfFuncType(
     const Value* funcType,
-    const DeclBinding* callable);
+    const DeclBinding* binding);
+
+/// Get the type of the parameter of `funcType` that stands for the instance: the type of
+/// the instance on which the function of `binding` is called.
+///
+/// `binding` must be the binding of a function that is called on an instance, and
+/// `funcType` must be the function type of that function.
+///
+const Value* getTypeOfInstanceParamOfFuncType(const Value* funcType, const DeclBinding* binding);
 
 /// Get the passing mode of `param`, a `FuncTypeParam`.
 ///

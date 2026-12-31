@@ -18,6 +18,7 @@
 //
 // | ID    | Diagnostic                                                     |
 // |-------|----------------------------------------------------------------|
+// | 20001 | Unexpected token, where the grammar requires another           |
 // | 30003 | `break` outside a loop                                         |
 // | 30004 | `continue` outside a loop                                      |
 // | 30006 | `return` without a value in a function that returns one        |
@@ -31,9 +32,11 @@
 // | 31431 | Construct that the compiler does not support yet               |
 // | 31432 | Passing mode on a type that is not the type of a parameter     |
 // | 31433 | Variable with neither a type nor an initial value              |
-// | 31434 | Use of `this` or of a field where there is no instance         |
+// | 31434 | `this`, a field or a call that needs an instance, without one  |
 // | 31435 | Type or module where a value is needed                         |
 // | 31436 | Expression statement whose value is lost                       |
+// | 31437 | Jump with a label that no statement around it has              |
+// | 31438 | Jump with a label that stands on a statement that is no loop   |
 // | 39999 | Ambiguous name, or call without exactly one function to take it |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
@@ -286,7 +289,8 @@ SLANG_UNIT_TEST(signatureGivesFunctionTypesOfCallables, NoRenderApi)
         "Body:{(BlockStmt)} parameters:[(Param name:a Signature:{Int})])])");
 
     // The checker does not compute the type of the instance of a function of an
-    // interface yet, which it reports once for the function.
+    // interface yet, and reports a function that is called on such an instance, once.
+    // A `static` function is called on no instance, and gets no report.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { func m() {} }", "31431");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { static func m() {} }", "");
@@ -418,8 +422,8 @@ SLANG_UNIT_TEST(signatureReportsVariablesWithoutType, NoRenderApi)
 //
 
 // The test `expressionsReadPlacesAndCallFunctions` checks the expressions that name a
-// variable, read a field, call a function or a constructor, choose between two values,
-// and change a place with a compound assignment.
+// variable or an enum case, read a field, make a tuple, and call a function or a
+// constructor.
 //
 SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
 {
@@ -463,13 +467,21 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         "func g(a: inout Int) {} func f() { var x = 1; g(x); }",
         "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call g x)))");
 
-    // An enum case is a value of its enum, which a member of the enum names.
+    // An enum case is a value of its enum, which a member term on the enum names, as
+    // `E.a` does.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "enum E { a, b } func f(c: Bool) -> E { let e = E.a; return c ? e : E.b; }",
         "(BlockStmt (LocalLet e:E E.a) (Return (Conditional (Read c) (Read e) E.b)))");
+}
 
+// The test `conditionalsChooseBetweenTwoValues` checks conditionals, and the operators
+// `&&` and `||`, which are conditionals: the nodes that they give, the rule that
+// decides the type of a conditional, and the types that the parts must have.
+//
+SLANG_UNIT_TEST(conditionalsChooseBetweenTwoValues, NoRenderApi)
+{
     // A conditional computes its condition and then one of its two values, and `&&` and
     // `||` are conditionals in which a constant is one of the values.
     //
@@ -483,9 +495,9 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         "(BlockStmt (Return (Conditional (Conditional (Read a) (Read b) false) true "
         "(Call ! (Read a)))))");
 
-    // The value with a type of its own decides the type of a conditional, and the
-    // default type of the first value decides when neither has one. The condition is a
-    // `Bool`, and so is each operand of `&&` and of `||`.
+    // The first value decides the type of a conditional, unless only the second value
+    // has a fixed type, as the variable `a` has here and the literal `1` has not. The
+    // first of two literals decides with its default type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -496,6 +508,18 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func f(c: Bool) { let x = c ? 1 : 2.5; }",
         "30019");
+
+    // A value of another type than the type of the conditional is one mistake, and
+    // gives one diagnostic: the code around the conditional does not report the
+    // conditional again, although it expects the type of that value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(c: Bool, x: Int, y: Float) -> Float { return c ? x : y; }",
+        "30019");
+
+    // The condition is a `Bool`, and so is each operand of `&&` and of `||`.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(c: Int) -> Int { return c ? 1 : 2; }",
@@ -504,10 +528,16 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func f(a: Bool, b: Int) -> Bool { return a && b; }",
         "30019");
+}
 
+// The test `compoundAssignmentsCallFunctions` checks that a compound assignment is a
+// call of a function that takes its first operand as a place.
+//
+SLANG_UNIT_TEST(compoundAssignmentsCallFunctions, NoRenderApi)
+{
     // A compound assignment is a call of the functions with the name of its operator,
     // which take the first operand as a place that they change. A module can declare
-    // such a function for a type of its own.
+    // such a function for a type that it declares.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -524,10 +554,15 @@ SLANG_UNIT_TEST(expressionsReadPlacesAndCallFunctions, NoRenderApi)
     // which a `let` variable is not.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x += 2; }", "39999");
+}
 
-    // A call of a function on an instance passes the instance as its first argument:
-    // the value of the base of a member term, or the instance of the body when the
-    // call names the function alone.
+// The test `callsPassInstances` checks that a call of a function that is called on an
+// instance passes the instance before its arguments.
+//
+SLANG_UNIT_TEST(callsPassInstances, NoRenderApi)
+{
+    // The instance is the value of the base of a member term, or the instance of the
+    // body when the call names the function alone.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -582,7 +617,7 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "(BlockStmt (LocalLet x:Int (Call g 1)) (LocalLet y:Bool (Call g 1.5)))");
 
     // A call chooses in the same way among the functions that are called on an
-    // instance, which does not help to choose.
+    // instance, and the instance does not help to choose.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -601,7 +636,7 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "39999");
 
     // No function takes an `Int` and a `Float`, a numeric literal is no `Bool`, a
-    // floating-point literal is no `Int`, and a call has as many arguments as its
+    // floating-point literal is no `Int`, and a call has no more arguments than its
     // callee has parameters.
     //
     SLANG_CHECK_RENDERING(
@@ -621,8 +656,9 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
 
 // The test `expressionsReportMisuse` checks the expressions that the checker reports:
 // a term that is no value where one is needed, a use of an instance where there is
-// none, a name that no member has, and a call that the checker does not support yet.
-// It also checks that one mistake gives one diagnostic.
+// none, a name that no member has, and a call of a function on an instance where the
+// call gives no instance of the type that the function takes. It also checks that one
+// mistake gives one diagnostic.
 //
 SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 {
@@ -708,12 +744,18 @@ SLANG_UNIT_TEST(expressionsReportWhatIsNotSupported, NoRenderApi)
         "func g<T>(a: T) -> T { return a; } func f() -> Int { return g(1); }",
         "31431");
 
-    // A `static` function that a call names through an instance
+    // A `static` function that a call names through an instance, and with it the
+    // functions of the same name that are called on an instance
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct S { static func a() -> Int { return 1; } } "
         "func f(s: S) -> Int { return s.a(); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { func a(v: Int) -> Int { return v; } static func a(v: Float) -> Float { "
+        "return v; } } func f(s: S) -> Int { return s.a(1); }",
         "31431");
 
     // A member of a generic declaration that works on an instance: the type of the
@@ -754,19 +796,25 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         "(DefaultValue n:Int))))");
 
     // A parameter for which the call passes a default value does not help to choose
-    // among the candidates: the types of the arguments that the call states do.
+    // among the candidates: the types of the arguments that the call states do. No
+    // type is expected of the call here, so the default type of the argument chooses,
+    // and the type of `x` shows which candidate the call took.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func g(a: Int, b: Float = 0) -> Float { return b; } "
         "func g(a: Float, b: Int = 0) -> Int { return b; } "
-        "func f() -> Float { return g(1); }",
-        "(BlockStmt (Return (Call g 1 (DefaultValue b:Float))))");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
+        "func f() { let x = g(1); }",
+        "(BlockStmt (LocalLet x:Float (Call g 1 (DefaultValue b:Float))))");
+
+    // Two candidates that take the stated arguments with the same types leave the
+    // call ambiguous. The ID is also that of a call that no candidate takes, so the
+    // check reads the message.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
         "func g(a: Int) -> Int { return a; } func g(a: Int, b: Int = 0) -> Int { return a; } "
         "func f() -> Int { return g(1); }",
-        "39999");
+        "ambiguous call to 'g'"));
 
     // A call cannot leave out the argument of a parameter without a default value, or
     // of a parameter that takes a place.
@@ -786,6 +834,10 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g(a: Int = g()) -> Int { return a; }",
         "31430");
+
+    // A function can call itself with its own default value: the body needs the
+    // default value, and the default value does not need the body.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Int = 1) -> Int { return g(); }",
@@ -863,6 +915,14 @@ SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Int; }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x; }", "31433");
 
+    // A label on a statement that declares a variable does not end the scope of the
+    // variable: the statement beneath the label is a statement of the block.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() -> Int { a: let x = 1; b: c: var y = x; return y; }",
+        "(BlockStmt (LocalLet x:Int 1) (LocalVar y:Int (Read x)) (Return (Read y)))");
+
     // The initializer of a `for` statement and the loop are the statements of a block
     // of their own, so the variable of the initializer is in scope for the condition,
     // the step and the body, and for nothing after the statement.
@@ -918,6 +978,11 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         "(BlockStmt (LocalVar i:Int (Read n)) (DoWhile (Call > (Read i) 0) (BlockStmt "
         "(ExprStmt (Call -= i 1)) (If (Call == (Read i) 5) (Continue)))))");
 
+    // The condition of a `for` statement and of a `do`-`while` statement is a `Bool`.
+    // The step of a `for` statement meets what its statement requires: an expression
+    // gives no value that would be lost, and an assignment writes to a place that
+    // allows writing.
+    //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { for (;1;) {} }", "30019");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} while (1); }", "30019");
     SLANG_CHECK_RENDERING(
@@ -935,25 +1000,41 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { do {} }", "20001");
 
     // A label has no body node, and a jump with a label names a loop around it that
-    // the label stands on. The rendering does not show which loop a jump names, and
-    // the lowering test `loops.slang` does.
+    // the label stands on. The rendering writes `outer:1` for a jump that names the
+    // loop around the innermost one.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f() { outer: while (true) { inner: for (;;) { continue outer; } break outer; } }",
-        "(BlockStmt (While true (BlockStmt (For true (BlockStmt (Continue))) (Break))))");
+        "(BlockStmt (While true (BlockStmt (For true (BlockStmt (Continue outer:1))) "
+        "(Break))))");
+
+    // Each of several labels on one loop names the loop.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { a: b: while (true) { while (true) { break a; } continue b; } }",
+        "(BlockStmt (While true (BlockStmt (While true (BlockStmt (Break outer:1))) "
+        "(Continue))))");
+
+    // A jump with a label needs a statement around it that has the label, and that is
+    // a loop. The report of a `continue` does not speak of a `break`.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() { while (true) { break missing; } }",
-        "30053");
+        "31437");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() { a: while (true) {} while (true) { continue a; } }",
-        "30053");
+        "31437");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() { a: { while (true) { break a; } } }",
-        "30054");
+        "31438");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f() { while (true) { continue missing; } }",
+        "no statement around this one has the label 'missing'"));
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { a: { break; } }", "30003");
 
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a = 1; }", "30011");

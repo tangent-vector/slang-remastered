@@ -2,11 +2,14 @@
 module loops;
 
 // A `for` statement has a block for its step, which the end of its body and a
-// `continue` both jump to, and which jumps to the block that tests the condition. Its
+// `continue` both jump to, and the loop computes its condition again after the step. Its
 // initializer runs before the loop, in the block that the statement stands in. A
-// `do`-`while` statement runs its body first, and tests its condition in a block after
-// the body, which a `continue` jumps to. A jump with a label goes to the blocks of the
-// loop that the label stands on.
+// `do`-`while` statement runs its body first, and computes its condition in a block
+// after the body, which a `continue` jumps to. A jump with a label goes to a block of
+// the loop that the label stands on: a `break` to the block after that loop, and a
+// `continue` to the block that a `continue` in that loop jumps to. A condition or a
+// step that branches ends in another block than the one in which it begins, and the
+// loop goes on from the block in which it ends.
 
 func sum(n : Int) -> Int
 {
@@ -53,6 +56,26 @@ func countPairs(n : Int) -> Int
             }
             count += 1;
         }
+    }
+    return count;
+}
+
+func countBelowBoth(n : Int, limit : Int) -> Int
+{
+    var i = 0;
+    while (i < n && i < limit)
+    {
+        i += 1;
+    }
+    return i;
+}
+
+func countUnevenSteps(n : Int) -> Int
+{
+    var count = 0;
+    for (var i = 0; i < n; i += (i < 4 ? 1 : 3))
+    {
+        count += 1;
     }
     return count;
 }

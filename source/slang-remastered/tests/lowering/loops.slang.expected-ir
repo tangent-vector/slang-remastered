@@ -151,41 +151,134 @@ block %32:
 	let  %60	: Int	= load(%count)
 	return_val(%60)
 }
-[nameHint("countDown")]
-func %countDown	: Func(Int, Int)
+[nameHint("countBelowBoth")]
+func %countBelowBoth	: Func(Int, Int, Int)
 {
 block %61(
 		[nameHint("n")]
-		param %n2	: Int):
-	[nameHint("x")]
-	let  %x1	: Ptr(Int)	= var
-	store(%x1, %n2)
-	loop(%62, %63, %64)
+		param %n2	: Int,
+		[nameHint("limit")]
+		param %limit1	: Int):
+	[nameHint("i")]
+	let  %i2	: Ptr(Int)	= var
+	store(%i2, 0 : Int)
+	loop(%62, %63, %62)
 
 block %62:
-	let  %65	: Int	= load(%x1)
-	let  %66	: Int	= sub(%65, 1 : Int)
-	store(%x1, %66)
-	let  %67	: Int	= load(%x1)
-	let  %68	: Bool	= cmpEQ(%67, 5 : Int)
-	ifElse(%68, %69, %70, %70)
+	let  %64	: Ptr(Bool)	= var
+	let  %65	: Int	= load(%i2)
+	let  %66	: Bool	= cmpLT(%65, %n2)
+	ifElse(%66, %67, %68, %69)
+
+block %67:
+	let  %70	: Int	= load(%i2)
+	let  %71	: Bool	= cmpLT(%70, %limit1)
+	store(%64, %71)
+	unconditionalBranch(%69)
+
+block %68:
+	store(%64, false)
+	unconditionalBranch(%69)
 
 block %69:
-	unconditionalBranch(%64)
+	let  %72	: Bool	= load(%64)
+	ifElse(%72, %73, %63, %73)
 
-block %70:
-	unconditionalBranch(%64)
-
-block %64:
-	let  %71	: Int	= load(%x1)
-	let  %72	: Bool	= cmpGT(%71, 0 : Int)
-	let  %73	: Bool	= not(%72)
-	ifElse(%73, %63, %74, %74)
-
-block %74:
+block %73:
+	let  %74	: Int	= load(%i2)
+	let  %75	: Int	= add(%74, 1 : Int)
+	store(%i2, %75)
 	unconditionalBranch(%62)
 
 block %63:
-	let  %75	: Int	= load(%x1)
-	return_val(%75)
+	let  %76	: Int	= load(%i2)
+	return_val(%76)
+}
+[nameHint("countUnevenSteps")]
+func %countUnevenSteps	: Func(Int, Int)
+{
+block %77(
+		[nameHint("n")]
+		param %n3	: Int):
+	[nameHint("count")]
+	let  %count1	: Ptr(Int)	= var
+	store(%count1, 0 : Int)
+	[nameHint("i")]
+	let  %i3	: Ptr(Int)	= var
+	store(%i3, 0 : Int)
+	loop(%78, %79, %80)
+
+block %78:
+	let  %81	: Int	= load(%i3)
+	let  %82	: Bool	= cmpLT(%81, %n3)
+	ifElse(%82, %83, %79, %83)
+
+block %83:
+	let  %84	: Int	= load(%count1)
+	let  %85	: Int	= add(%84, 1 : Int)
+	store(%count1, %85)
+	unconditionalBranch(%80)
+
+block %80:
+	let  %86	: Ptr(Int)	= var
+	let  %87	: Int	= load(%i3)
+	let  %88	: Bool	= cmpLT(%87, 4 : Int)
+	ifElse(%88, %89, %90, %91)
+
+block %89:
+	store(%86, 1 : Int)
+	unconditionalBranch(%91)
+
+block %90:
+	store(%86, 3 : Int)
+	unconditionalBranch(%91)
+
+block %91:
+	let  %92	: Int	= load(%86)
+	let  %93	: Int	= load(%i3)
+	let  %94	: Int	= add(%93, %92)
+	store(%i3, %94)
+	unconditionalBranch(%78)
+
+block %79:
+	let  %95	: Int	= load(%count1)
+	return_val(%95)
+}
+[nameHint("countDown")]
+func %countDown	: Func(Int, Int)
+{
+block %96(
+		[nameHint("n")]
+		param %n4	: Int):
+	[nameHint("x")]
+	let  %x1	: Ptr(Int)	= var
+	store(%x1, %n4)
+	loop(%97, %98, %99)
+
+block %97:
+	let  %100	: Int	= load(%x1)
+	let  %101	: Int	= sub(%100, 1 : Int)
+	store(%x1, %101)
+	let  %102	: Int	= load(%x1)
+	let  %103	: Bool	= cmpEQ(%102, 5 : Int)
+	ifElse(%103, %104, %105, %105)
+
+block %104:
+	unconditionalBranch(%99)
+
+block %105:
+	unconditionalBranch(%99)
+
+block %99:
+	let  %106	: Int	= load(%x1)
+	let  %107	: Bool	= cmpGT(%106, 0 : Int)
+	let  %108	: Bool	= not(%107)
+	ifElse(%108, %98, %109, %109)
+
+block %109:
+	unconditionalBranch(%97)
+
+block %98:
+	let  %110	: Int	= load(%x1)
+	return_val(%110)
 }

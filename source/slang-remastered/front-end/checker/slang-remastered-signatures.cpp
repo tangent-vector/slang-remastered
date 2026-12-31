@@ -11,7 +11,9 @@
 //   type of its initial value when the declaration writes none.
 // - For a property, it is the type that the declaration writes after its name.
 // - For a function, an entry point or a constructor, it is a function type, which we
-//   build from the type of each parameter and from the result type.
+//   build from the type of each parameter and from the result type. A function that
+//   is called on an instance has the type of the instance as the type of a first
+//   parameter, which its declaration does not state.
 // - For a type alias, it is the type that the alias names.
 // - For an enum case, it is the type of the `enum` declaration that holds the case.
 // - For a subscript, it is the type of the elements, which the declaration writes as
@@ -285,7 +287,10 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
     {
         FuncTypeParamDesc instanceParam;
         instanceParam.passingMode = PassingMode::In;
-        instanceParam.type = getTypeOfInstanceOfFunction(context, binding);
+        instanceParam.type = getTypeOfInstancesThatMemberWorksOn(
+            context,
+            binding,
+            "a function that is called on an instance of an interface or of an extension");
         params.add(instanceParam);
     }
 
@@ -309,9 +314,16 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
     const CSTFunctionSignature* signature = getSignatureOfDeclaration(binding->syntaxNode);
     const Value* resultType = m_values.getUnitType();
     if (content->contentClass == DeclContentClass::Constructor)
-        resultType = getResultTypeOfConstructor(context, binding);
+    {
+        resultType = getTypeOfInstancesThatMemberWorksOn(
+            context,
+            binding,
+            "a constructor of an interface or of an extension");
+    }
     else if (signature->resultType)
+    {
         resultType = checkTypeTerm(context, signature->resultType->type);
+    }
 
     // A callable states the type of the errors that it throws in a `throws` clause.
     //
@@ -325,67 +337,48 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
         errorType);
 }
 
-/// Get the type of the instance that the function of `binding` is called on.
+/// Get the type of the instances that the member of `binding` works on: the type of
+/// the instance that a function is called on, or of the instance that a constructor
+/// returns. `memberToReport` describes the member for the report of one that the
+/// checker does not support yet.
 ///
-/// `binding` must be the binding of a function that is called on an instance.
+/// `binding` must be the binding of a function that is called on an instance, or of a
+/// constructor.
 ///
-const Value* Checker::getTypeOfInstanceOfFunction(
+/// Returns the error value in two cases:
+///
+/// - The member is a member of an interface or of an extension. The function reports
+///   the member as not supported.
+/// - The member is a member of a declaration of any other kind but a struct, which
+///   validation has reported.
+///
+const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     const CheckContext& context,
-    const DeclBinding* binding)
+    const DeclBinding* binding,
+    const char* memberToReport)
 {
+    SLANG_ASSERT(getInstanceSourceOfCallable(binding) != InstanceSource::None);
+
+    // The binding of a member has a scope, because only the binding of a module has
+    // none.
+    //
     const DeclContent* owner = binding->scope->owner;
     switch (owner->contentClass)
     {
     case DeclContentClass::Struct:
         return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
 
-    // A function of an interface works on a value of the type that conforms to the
-    // interface, and a function of an extension on a value of the type that the
+    // A member of an interface works on an instance of the type that conforms to the
+    // interface, and a member of an extension on an instance of the type that the
     // extension extends. We compute neither type yet.
     //
     case DeclContentClass::Interface:
     case DeclContentClass::Extension:
-        diagnoseNotSupportedYet(
-            context,
-            "a function that is called on an instance of an interface or of an extension",
-            getRangeToReport(binding));
+        diagnoseNotSupportedYet(context, memberToReport, getRangeToReport(binding));
         return m_values.getErrorValue();
 
-    // Validation reports a function that stands anywhere else.
-    //
-    default:
-        return m_values.getErrorValue();
-    }
-}
-
-/// Get the type of the values that the constructor of `binding` returns.
-///
-const Value* Checker::getResultTypeOfConstructor(
-    const CheckContext& context,
-    const DeclBinding* binding)
-{
-    // The binding of a constructor has a scope, because only the binding of a module
-    // has none.
-    //
-    const DeclContent* owner = binding->scope->owner;
-    switch (owner->contentClass)
-    {
-    case DeclContentClass::Struct:
-        return getTypeOfInstancesFromInside(context, owner, getRangeToReport(binding));
-
-    // The type that a constructor of an extension returns is the type that the
-    // extension extends, and the type that a constructor of an interface returns is the
-    // type that conforms to the interface. We compute neither yet.
-    //
-    case DeclContentClass::Interface:
-    case DeclContentClass::Extension:
-        diagnoseNotSupportedYet(
-            context,
-            "a constructor of an interface or of an extension",
-            getRangeToReport(binding));
-        return m_values.getErrorValue();
-
-    // Validation reports a constructor that stands anywhere else.
+    // Validation reports a function that is called on an instance, or a constructor,
+    // that stands anywhere else.
     //
     default:
         return m_values.getErrorValue();

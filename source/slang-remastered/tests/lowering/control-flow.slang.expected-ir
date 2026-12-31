@@ -125,17 +125,71 @@ block %38:
 	let  %39	: Int	= load(%29)
 	return_val(%39)
 }
-[nameHint("withoutReturn")]
-func %withoutReturn	: Func(Void, Bool)
+[nameHint("either")]
+func %either	: Func(Bool, Bool, Bool)
 {
 block %40(
 		[nameHint("a")]
-		param %a3	: Bool):
-	ifElse(%a3, %41, %42, %42)
-
-block %41:
-	return_val(void_constant)
+		param %a3	: Bool,
+		[nameHint("b")]
+		param %b1	: Bool):
+	let  %41	: Ptr(Bool)	= var
+	ifElse(%a3, %42, %43, %44)
 
 block %42:
+	store(%41, true)
+	unconditionalBranch(%44)
+
+block %43:
+	store(%41, %b1)
+	unconditionalBranch(%44)
+
+block %44:
+	let  %45	: Bool	= load(%41)
+	return_val(%45)
+}
+[nameHint("note")]
+func %note	: Func(Void, Int)
+{
+block %46(
+		[nameHint("value")]
+		param %value	: Int):
+	return_val(void_constant)
+}
+[nameHint("noteOne")]
+func %noteOne	: Func(Void, Bool, Int, Int)
+{
+block %47(
+		[nameHint("c")]
+		param %c1	: Bool,
+		[nameHint("a")]
+		param %a4	: Int,
+		[nameHint("b")]
+		param %b2	: Int):
+	ifElse(%c1, %48, %49, %50)
+
+block %48:
+	call %note(%a4)
+	unconditionalBranch(%50)
+
+block %49:
+	call %note(%b2)
+	unconditionalBranch(%50)
+
+block %50:
+	return_val(void_constant)
+}
+[nameHint("withoutReturn")]
+func %withoutReturn	: Func(Void, Bool)
+{
+block %51(
+		[nameHint("a")]
+		param %a5	: Bool):
+	ifElse(%a5, %52, %53, %53)
+
+block %52:
+	return_val(void_constant)
+
+block %53:
 	return_val(void_constant)
 }

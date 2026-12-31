@@ -4849,7 +4849,7 @@ err(
     "no-instance-in-scope",
     31434,
     "no instance in scope",
-    span { loc = "location", message = "'~name' needs an instance, and this code has none" }
+    span { loc = "location", message = "'~name' needs an instance, and it is used here without one" }
 )
 
 err(
@@ -4864,6 +4864,20 @@ err(
     31436,
     "value not used",
     span { loc = "location", message = "the value of this expression is not used" }
+)
+
+err(
+    "jump-label-not-found",
+    31437,
+    "label not found",
+    span { loc = "location", message = "no statement around this one has the label '~label'" }
+)
+
+err(
+    "jump-label-not-on-loop",
+    31438,
+    "label does not stand on a loop",
+    span { loc = "location", message = "the statement with the label '~label' is not a loop" }
 )
 
 --

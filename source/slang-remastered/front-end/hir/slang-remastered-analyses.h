@@ -33,8 +33,9 @@ struct AnalysisKey
 /// The result of an analysis: the fact that it computed.
 ///
 /// The fact of `Signature` is a value. The fact of `Initializer` or of `Body` is a body
-/// node, or nothing when the declaration has no initial value or no body, or when the
-/// checker has reported that it does not check the body.
+/// node, or nothing when the declaration has no initial value or no body. The fact of
+/// `Body` is also nothing when the instance on which the body works has a type with an
+/// error, which a diagnostic has reported.
 ///
 struct AnalysisResult
 {
@@ -118,7 +119,8 @@ private:
 ///   function type, which has one parameter for each parameter of the declaration, with
 ///   the type that is the fact of `Signature` about that parameter. Before those, it
 ///   has a parameter of the mode `in` for the instance when the callable is called on
-///   one.
+///   one. The function does not check the type of that parameter, because only the
+///   checker computes the type of the instances of a declaration.
 /// - The fact of `Signature` about any other declaration is a type or the error value.
 /// - The fact of `Initializer` is an expression or nothing, and the fact of `Body` is a
 ///   block statement or nothing. A body node that is a fact has the parts that

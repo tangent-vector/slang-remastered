@@ -1,7 +1,6 @@
 // slang-remastered-lowering.cpp
 #include "slang-remastered/lowering/slang-remastered-lowering.h"
 
-#include "slang-remastered/front-end/checker/slang-remastered-checker.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 #include "slang/ir/slang-ir-insts.h"
 
@@ -31,7 +30,10 @@
 //   statement that jumps or branches starts new blocks.
 //
 // The functions of the core module have no body, because each stands for an operation
-// that the IR has an instruction for. A call of one becomes that instruction.
+// that the IR has an instruction for. A call of one applies that instruction to the
+// values of its arguments. A call of a compound assignment, such as `+=`, also reads
+// the place of its first operand before the instruction, and writes the result there
+// after it.
 //
 
 namespace SlangRemastered
@@ -130,15 +132,16 @@ struct CoreOperation
     ///
     Index paramCount;
 
-    /// The opcode of the instruction that a call of the function becomes.
+    /// The opcode of the instruction that a call of the function applies to its
+    /// operands.
     ///
     IROp op;
 
-    /// Is the function a compound assignment? Such a function takes the place of its
-    /// first operand, and writes there the result of the instruction on the value that
-    /// the place held and on the second operand.
+    /// Is the function a compound assignment? Such a function takes its first operand
+    /// as a place: a call reads the value that the place holds, applies the instruction
+    /// to that value and to the second operand, and writes the result to the place.
     ///
-    bool isCompoundAssignment;
+    bool isCompoundAssignment = false;
 };
 
 /// The operations that the functions of the core module stand for.
@@ -151,24 +154,24 @@ struct CoreOperation
 /// takes the type from its operands.
 ///
 const CoreOperation kCoreOperations[] = {
-    {"+", 2, Slang::kIROp_Add},
-    {"-", 2, Slang::kIROp_Sub},
-    {"*", 2, Slang::kIROp_Mul},
-    {"/", 2, Slang::kIROp_Div},
-    {"%", 2, Slang::kIROp_IRem},
-    {"-", 1, Slang::kIROp_Neg},
-    {"!", 1, Slang::kIROp_Not},
-    {"==", 2, Slang::kIROp_Eql},
-    {"!=", 2, Slang::kIROp_Neq},
-    {"<", 2, Slang::kIROp_Less},
-    {"<=", 2, Slang::kIROp_Leq},
-    {">", 2, Slang::kIROp_Greater},
-    {">=", 2, Slang::kIROp_Geq},
-    {"+=", 2, Slang::kIROp_Add, true},
-    {"-=", 2, Slang::kIROp_Sub, true},
-    {"*=", 2, Slang::kIROp_Mul, true},
-    {"/=", 2, Slang::kIROp_Div, true},
-    {"%=", 2, Slang::kIROp_IRem, true},
+    {.name = "+", .paramCount = 2, .op = Slang::kIROp_Add},
+    {.name = "-", .paramCount = 2, .op = Slang::kIROp_Sub},
+    {.name = "*", .paramCount = 2, .op = Slang::kIROp_Mul},
+    {.name = "/", .paramCount = 2, .op = Slang::kIROp_Div},
+    {.name = "%", .paramCount = 2, .op = Slang::kIROp_IRem},
+    {.name = "-", .paramCount = 1, .op = Slang::kIROp_Neg},
+    {.name = "!", .paramCount = 1, .op = Slang::kIROp_Not},
+    {.name = "==", .paramCount = 2, .op = Slang::kIROp_Eql},
+    {.name = "!=", .paramCount = 2, .op = Slang::kIROp_Neq},
+    {.name = "<", .paramCount = 2, .op = Slang::kIROp_Less},
+    {.name = "<=", .paramCount = 2, .op = Slang::kIROp_Leq},
+    {.name = ">", .paramCount = 2, .op = Slang::kIROp_Greater},
+    {.name = ">=", .paramCount = 2, .op = Slang::kIROp_Geq},
+    {.name = "+=", .paramCount = 2, .op = Slang::kIROp_Add, .isCompoundAssignment = true},
+    {.name = "-=", .paramCount = 2, .op = Slang::kIROp_Sub, .isCompoundAssignment = true},
+    {.name = "*=", .paramCount = 2, .op = Slang::kIROp_Mul, .isCompoundAssignment = true},
+    {.name = "/=", .paramCount = 2, .op = Slang::kIROp_Div, .isCompoundAssignment = true},
+    {.name = "%=", .paramCount = 2, .op = Slang::kIROp_IRem, .isCompoundAssignment = true},
 };
 
 /// The object that lowers one module.
@@ -297,9 +300,10 @@ private:
     {
         // An enum is a type whose values are the values of its tag type that its cases
         // stand for. The tag type is `Int` unless the enum states another in its bases
-        // clause, and a case stands for the number of cases before it unless a case
-        // states a value. We read neither the bases clause nor the value of a case yet,
-        // so we report an enum that has either, and lower it as if it had neither.
+        // clause. In an enum whose cases state no values, a case stands for the number
+        // of the cases before it. We read neither the bases clause nor the value that a
+        // case states yet, so we report an enum that has either, and lower it as if it
+        // had neither.
         //
         // The members of an enum are its cases alone, because the checker reports any
         // other declaration in an enum, and we lower a module without errors.
@@ -341,20 +345,41 @@ private:
         return caseDeclaration->initialValue != nullptr;
     }
 
+    /// Get the number of the enum cases that stand before `enumCase` in its enum.
+    ///
+    static Index getCountOfEnumCasesBefore(const DeclBinding* enumCase)
+    {
+        // The bindings of a scope are in the order of the source text, so the cases
+        // that we meet before `enumCase` are the cases that stand before it. We count
+        // the cases alone, so that the count does not depend on what else the scope of
+        // an enum holds.
+        //
+        Index count = 0;
+        for (const DeclBinding* member : enumCase->scope->bindings)
+        {
+            if (member == enumCase)
+                return count;
+            if (getLeafContent(member)->contentClass == DeclContentClass::EnumCase)
+                count++;
+        }
+        SLANG_UNREACHABLE("an enum case that the scope of its enum does not hold");
+    }
+
     /// Get the IR value of the enum case that the value `reference` refers to, in
     /// the code of `code`.
     ///
     IRInst* lowerEnumCase(CodeContext& code, const Value* reference)
     {
-        // The value of a case is the value of the tag type that the case stands for,
-        // as a value of the enum: the number of cases before the case in its enum.
+        // We lower a use of a case to the number that the case stands for, as an `Int`
+        // that the code converts to the type of the enum. `createEnum` lowers every
+        // enum as one whose cases state no values, in which that number is the number
+        // of the cases before the case.
         //
         const DeclBinding* enumCase = getBindingOfPath(reference);
         SLANG_ASSERT(getLeafContent(enumCase)->contentClass == DeclContentClass::EnumCase);
         const DeclBinding* enumBinding = enumCase->scope->owner->binding;
-        IRInst* tag = m_builder.getIntValue(
-            m_builder.getIntType(),
-            enumCase->scope->bindings.indexOf(enumCase));
+        IRInst* tag =
+            m_builder.getIntValue(m_builder.getIntType(), getCountOfEnumCasesBefore(enumCase));
         return code.builder.emitIntrinsicInst(
             getTypeOfDeclaration(enumBinding),
             Slang::kIROp_CastIntToEnum,
@@ -369,10 +394,12 @@ private:
     {
         // The default value of a parameter is an expression that names no parameter, no
         // local variable and no instance, so it means the same wherever the program
-        // evaluates it, and we lower it where the call stands. Its body nodes came from
-        // the syntax tree of the declaration of the parameter, which can be another
-        // tree than that of the code around the call, so the code context names that
-        // tree while we lower the expression.
+        // evaluates it, and we lower it where the call stands. The analysis
+        // `Initializer` makes that so: it looks up the names of a default value from the
+        // scope around the callable, and checks the value without an instance. Its body
+        // nodes came from the syntax tree of the declaration of the parameter, which can
+        // be another tree than that of the code around the call, so the code context
+        // names that tree while we lower the expression.
         //
         const BodyNode* defaultValue = getFact(Analysis::Initializer, node->binding).node;
         SLANG_ASSERT(defaultValue);
@@ -595,7 +622,7 @@ private:
         //
         if (instanceSource == InstanceSource::Receiver)
         {
-            const Value* typeOfInstance = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
+            const Value* typeOfInstance = getTypeOfInstanceParamOfFuncType(funcType, binding);
             IRInst* instance = code.builder.emitParam(lowerType(typeOfInstance));
             code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
             code.instance.inst = instance;
@@ -890,9 +917,11 @@ private:
     ///
     void lowerWhile(CodeContext& code, const BodyNode* node)
     {
-        // A loop has three blocks: the head, which tests the condition each time
-        // around, the body, and the block after the loop. A `continue` jumps to the
-        // head, and a `break` to the block after the loop.
+        // A loop has three blocks: the head, in which the computation of the condition
+        // begins each time around, the body, and the block after the loop. A `continue`
+        // jumps to the head, and a `break` to the block after the loop. A condition that
+        // branches, as one with `&&` does, ends the head, and the loop then tests the
+        // result of the condition in the block that the condition ends in.
         //
         IRBuilder& builder = code.builder;
         IRBlock* headBlock = builder.createBlock();
@@ -920,8 +949,9 @@ private:
     void lowerDoWhile(CodeContext& code, const BodyNode* node)
     {
         // The loop runs its body before it tests its condition, so the body is the
-        // head of the loop, and the test has a block of its own after the body. A
-        // `continue` jumps to the test, and a `break` to the block after the loop.
+        // head of the loop, and the computation of the condition begins in a block of
+        // its own after the body. A `continue` jumps to that block, and a `break` to the
+        // block after the loop.
         //
         IRBuilder& builder = code.builder;
         IRBlock* bodyBlock = builder.createBlock();
@@ -938,13 +968,14 @@ private:
         lowerStatement(code, node->children[1]);
         jumpIfBlockIsOpen(code, testBlock);
 
-        // The test leaves the loop when the condition does not hold. A conditional
-        // branch of the IR names the block in which control goes on after it, as the
-        // block after an `if` statement, and a jump back to the head of a loop is no
-        // such block. We therefore give the test the form of `if (!condition) break;`
-        // at the end of the body: the branch tests the opposite of the condition, leaves
-        // the loop when that holds, and otherwise goes on in a block of its own, which
-        // jumps back to the head.
+        // The test leaves the loop when the condition does not hold, and otherwise
+        // repeats the body. A conditional branch of the IR names the block in which
+        // control goes on after it. The head of the loop cannot be that block, because
+        // control has passed it before the branch, so the way back to the head goes
+        // through a block of its own. The branch tests the opposite of the condition,
+        // and leaves the loop when that holds, as `if (!condition) break;` at the end
+        // of the body would. That is the form that the lowering of the legacy front end
+        // gives the statement, so the passes after lowering are known to handle it.
         //
         startBlock(code, testBlock);
         IRInst* condition = lowerExpr(code, node->children[0]);
@@ -986,12 +1017,14 @@ private:
         lowerStatement(code, children[1]);
         jumpIfBlockIsOpen(code, stepBlock);
 
-        // The step is an assignment or an expression, neither of which ends a block.
+        // The step can start blocks of its own, as a step with a conditional does.
+        // Control goes on to the head from the block that the step ends in, unless the
+        // step is a statement that jumps.
         //
         startBlock(code, stepBlock);
         if (children.getCount() == 3)
             lowerStatement(code, children[2]);
-        builder.emitBranch(headBlock);
+        jumpIfBlockIsOpen(code, headBlock);
         startBlock(code, afterBlock);
     }
 
@@ -1205,11 +1238,17 @@ private:
         }
 
         // The code computes only one of the two values, so each gets a block of its
-        // own, as the statements of an `If` do. Each block writes its value to a
-        // variable, which the block after the two reads.
+        // own, as the statements of an `If` do. Each of the two blocks writes its value
+        // to a variable, which the block after them reads. We use a variable, and not a
+        // parameter of that block, because lowering keeps in a variable whatever code
+        // can reach on more than one path, as it keeps a local `var`: a later pass of
+        // the compiler turns such variables into values. A conditional of the type `()`
+        // has no value to keep, so it gets no variable.
         //
         const ConstArrayView<const BodyNode*> children = node->children;
-        IRInst* result = builder.emitVar(type);
+        IRInst* result = nullptr;
+        if (type->getOp() != Slang::kIROp_VoidType)
+            result = builder.emitVar(type);
         IRInst* condition = lowerExpr(code, children[0]);
         IRBlock* blockWhenTrue = builder.createBlock();
         IRBlock* blockWhenFalse = builder.createBlock();
@@ -1217,15 +1256,28 @@ private:
         builder.emitIfElse(condition, blockWhenTrue, blockWhenFalse, afterBlock);
 
         startBlock(code, blockWhenTrue);
-        builder.emitStore(result, lowerExpr(code, children[1]));
+        lowerValueOfConditional(code, children[1], result);
         builder.emitBranch(afterBlock);
 
         startBlock(code, blockWhenFalse);
-        builder.emitStore(result, lowerExpr(code, children[2]));
+        lowerValueOfConditional(code, children[2], result);
         builder.emitBranch(afterBlock);
 
         startBlock(code, afterBlock);
+        if (!result)
+            return builder.getVoidValue();
         return builder.emitLoad(result);
+    }
+
+    /// Lower `node`, one of the two values of a conditional, and write its value to
+    /// the variable `result` of the conditional. `result` is null for a conditional of
+    /// the type `()`, which has no variable.
+    ///
+    void lowerValueOfConditional(CodeContext& code, const BodyNode* node, IRInst* result)
+    {
+        IRInst* value = lowerExpr(code, node);
+        if (result)
+            code.builder.emitStore(result, value);
     }
 
     /// Lower the `Call` `node`.
@@ -1262,10 +1314,23 @@ private:
                     arguments.getBuffer());
             }
 
+            // The value of a constant has no block that could hold the read and the
+            // write of a compound assignment.
+            //
+            if (!code.owner)
+            {
+                reportNotSupported(
+                    "a compound assignment in the value of a constant",
+                    getRangeOfNode(*code.tree, node->syntaxNode));
+                return builder.getVoidValue();
+            }
+
             // The first argument of a compound assignment is the address of the place
             // that it changes: we read the value that the place holds, apply the
             // operation to that value and to the second argument, and write the result
-            // back. The call itself has no value.
+            // back. Both arguments are computed by now, so the read sees what the
+            // computation of the second argument did to the place. The call itself has
+            // no value.
             //
             IRInst* address = arguments[0];
             IRInst* operands[] = {builder.emitLoad(address), arguments[1]};
@@ -1518,9 +1583,9 @@ private:
     ///
     IRBuilder m_builder;
 
-    /// The instruction of each declaration that has one so far: the type of a struct,
-    /// the key of a field, the function of a callable, the global variable or the
-    /// constant of a variable.
+    /// The instruction of each declaration that has one so far: the type of a struct or
+    /// of an enum, the key of a field, the function of a callable, the global variable
+    /// or the constant of a variable.
     ///
     Dictionary<const DeclBinding*, IRInst*> m_instsOfDeclarations;
 

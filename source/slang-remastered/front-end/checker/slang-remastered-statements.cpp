@@ -24,6 +24,19 @@
 // and is not a fact of an analysis: only the code of that body can name the variable,
 // so no other analysis asks about it.
 //
+// A `break` or a `continue` finds the loop that it leaves or continues through the jump
+// targets of the body context: the loops and the statements with labels around the
+// statement that the checker is at, from the outermost. The list holds exactly those
+// statements, because each function that checks one of them adds a target before it
+// checks the statement beneath, and removes the target afterward: `checkLabeledStatement`
+// for a label, and `checkBodyOfLoop` for a loop without a label. A loop with labels has
+// the targets of its labels and no other, and `checkBodyOfLoop` gives each of them the
+// node of the loop. `checkJump` takes the innermost target that has the label of the
+// jump, or the innermost loop for a jump without a label, and reports a jump that
+// finds no target, or one that is no loop. Each function that checks a loop creates
+// the node of the loop before it checks the body, so that a jump in the body can name
+// the node.
+//
 
 namespace SlangRemastered
 {
@@ -43,6 +56,17 @@ const CSTBlockStatement* getBodyOfCallable(const CSTNode* declaration)
     auto constructor = as<CSTConstructorDeclaration>(declaration);
     SLANG_ASSERT(constructor);
     return constructor->body;
+}
+
+/// Get the statement beneath the label of `labeledStatement`, and beneath every other
+/// label that stands between that label and the statement.
+///
+const CSTStatement* getStatementBeneathLabels(const CSTLabeledStatement* labeledStatement)
+{
+    const CSTStatement* statement = labeledStatement->statement;
+    while (auto innerLabeledStatement = as<CSTLabeledStatement>(statement))
+        statement = innerLabeledStatement->statement;
+    return statement;
 }
 
 /// Find, among `targets`, the target that a jump names: the innermost statement with
@@ -182,11 +206,11 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
         body.resultType = m_values.getUnitType();
         break;
 
-    // A function that is called on an instance can read the instance, whose type is
-    // the type of the first parameter of the function type.
+    // A function that is called on an instance can read the instance, whose type the
+    // function type gives.
     //
     case InstanceSource::Receiver:
-        body.typeOfThis = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
+        body.typeOfThis = getTypeOfInstanceParamOfFuncType(funcType, binding);
         body.accessesOfThis = Access::Read;
         break;
     }
@@ -257,23 +281,39 @@ BodyNode* Checker::checkBlock(const CheckContext& context, const CSTBlockStateme
     CheckContext blockContext = context;
     List<const BodyNode*> statements;
     for (Index i = 0; i < block->statements.getCount(); i++)
-    {
-        const CSTStatement* statement = block->statements[i];
-        if (auto bindingStatement = as<CSTBindingStatement>(statement))
-            statements.add(checkBinding(blockContext, bindingStatement->binding, statement));
-        else
-            statements.add(checkStatement(blockContext, statement));
-    }
+        statements.add(checkStatementAndExtendScope(blockContext, block->statements[i]));
     BodyNode* node = createNode(BodyNodeClass::BlockStmt, block);
     setChildren(node, statements);
     return node;
 }
 
+/// Check `statement`, and make the scope of `context` a scope that holds the variable
+/// that the statement declares, when it declares one.
+///
+/// Returns the checked form of the statement.
+///
+BodyNode* Checker::checkStatementAndExtendScope(
+    CheckContext& context,
+    const CSTStatement* statement)
+{
+    // A binding statement declares a variable, and so does a binding statement with a
+    // label: the statement beneath a label is a statement of the scope that the
+    // labeled statement stands in. No other statement declares a variable for the
+    // statements after it.
+    //
+    if (auto bindingStatement = as<CSTBindingStatement>(statement))
+        return checkBinding(context, bindingStatement->binding, statement);
+    if (auto labeledStatement = as<CSTLabeledStatement>(statement))
+        return checkLabeledStatement(context, labeledStatement);
+    return checkStatement(context, statement);
+}
+
 /// Check `statement`, and leave the scope of `context` as it is.
 ///
-/// A binding statement that is checked here declares a variable that no later
-/// statement can name. `checkBlock` checks the binding statements of a block with
-/// `checkBinding` instead, so that the variable is in scope for the rest of the block.
+/// A binding statement that is checked here, with or without a label, declares a
+/// variable that no later statement can name. `checkBlock` checks the statements of a
+/// block with `checkStatementAndExtendScope` instead, so that such a variable is in
+/// scope for the rest of the block.
 ///
 BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatement* statement)
 {
@@ -321,8 +361,17 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     case CSTNodeClass::ReturnStatement:
         return checkReturn(context, static_cast<const CSTReturnStatement*>(statement));
 
+    // A labeled statement that is the whole body of an `if` or of a loop can hold a
+    // binding statement, whose variable is in a scope that ends with the statement
+    // too.
+    //
     case CSTNodeClass::LabeledStatement:
-        return checkLabeledStatement(context, static_cast<const CSTLabeledStatement*>(statement));
+        {
+            CheckContext labeledContext = context;
+            return checkLabeledStatement(
+                labeledContext,
+                static_cast<const CSTLabeledStatement*>(statement));
+        }
 
     case CSTNodeClass::BreakStatement:
     case CSTNodeClass::ContinueStatement:
@@ -348,12 +397,14 @@ BodyNode* Checker::checkStatement(const CheckContext& context, const CSTStatemen
     return createErrorStmt(statement);
 }
 
-/// Check `binding`, the binding of the binding statement or of the `for` initializer
-/// `syntaxNode`, and make the scope of `context` a scope that holds the variable that
-/// the binding declares.
+/// Check `binding`, and make the scope of `context` a scope that holds the variable
+/// that the binding declares. `syntaxNode` is the node that holds `binding`: a binding
+/// statement, or a `for` initializer.
 ///
 /// Returns the statement that declares the variable, which has `syntaxNode` as its
-/// syntax node.
+/// syntax node. For a binding whose pattern is not a name, the function returns an
+/// `ErrorStmt` instead, after a report unless the parser has reported the pattern, and
+/// leaves the scope of `context` as it is.
 ///
 BodyNode* Checker::checkBinding(
     CheckContext& context,
@@ -484,11 +535,13 @@ const DeclBinding* Checker::createLocalVariable(
     return localBinding;
 }
 
-/// Check `assignment`, the assignment of the assignment statement or of the action of
-/// a `for` statement `syntaxNode`.
+/// Check `assignment`. `syntaxNode` is the node that holds `assignment`: an assignment
+/// statement, or an action of a `for` statement.
 ///
 /// Returns the statement that writes to the target, which has `syntaxNode` as its
-/// syntax node.
+/// syntax node. For a target that has an error, or that is no place that allows
+/// writing, the function returns an `ErrorStmt` instead, after a report unless the
+/// target has been reported.
 ///
 BodyNode* Checker::checkAssignment(
     const CheckContext& context,
@@ -531,8 +584,8 @@ BodyNode* Checker::checkAssignment(
     return node;
 }
 
-/// Check `term`, the expression of the expression statement or of the action of a
-/// `for` statement `syntaxNode`.
+/// Check `term` as an expression that is run for what it does. `syntaxNode` is the node
+/// that holds `term`: an expression statement, or an action of a `for` statement.
 ///
 /// Returns the statement that runs the expression, which has `syntaxNode` as its
 /// syntax node.
@@ -582,7 +635,7 @@ BodyNode* Checker::checkCondition(const CheckContext& context, const CSTConditio
             getRangeOfNode(*context.tree, clause));
         return createErrorExpr(clause);
     }
-    return checkTerm(context, prepareTerm(context, condition->expression), getCoreType("Bool"));
+    return checkTermAsBool(context, prepareTerm(context, condition->expression));
 }
 
 /// Check the `if` statement `statement`.
@@ -599,29 +652,38 @@ BodyNode* Checker::checkIf(const CheckContext& context, const CSTIfStatement* st
     return node;
 }
 
-/// Check `body`, the statement that the loop `loop` repeats.
+/// Check `body`, the statement that the loop `loop` repeats, with the loop as a jump
+/// target.
 ///
 /// `loop` is the node of the loop, which the caller creates before its body is
-/// checked, so that a `break` or a `continue` in the body can name the loop.
+/// checked, so that a `break` or a `continue` in the body can name the loop. The
+/// syntax node of `loop` must be the statement of the loop, which is the statement
+/// that a label of the loop stands on.
+///
+/// Returns the checked form of `body`.
 ///
 BodyNode* Checker::checkBodyOfLoop(
     const CheckContext& context,
     BodyNode* loop,
     const CSTStatement* body)
 {
-    // A label names the loop when it stands on the statement of the loop itself. The
-    // labeled statement is then the innermost jump target, because the checker comes
-    // from it to the loop without another statement between them, and the loop takes
-    // that target. Any other loop is a jump target of its own, without a label.
+    // Each label of the loop has a jump target already, which `checkLabeledStatement`
+    // added, and which holds the statement of the loop as the statement beneath its
+    // label. Those targets are the innermost ones, because the checker comes from the
+    // labels to the loop without another statement between them. We give each of them
+    // the loop. A loop without a label gets a target of its own.
     //
     List<JumpTarget>& targets = context.body->jumpTargetsAround;
-    const bool isLoopLabeled =
-        targets.getCount() != 0 && targets.getLast().labeledStatement == loop->syntaxNode;
-    if (isLoopLabeled)
+    bool isLoopLabeled = false;
+    for (Index i = targets.getCount() - 1; i >= 0; i--)
     {
-        targets.getLast().loop = loop;
+        JumpTarget& target = targets[i];
+        if (target.statementBeneathLabels != loop->syntaxNode)
+            break;
+        target.loop = loop;
+        isLoopLabeled = true;
     }
-    else
+    if (!isLoopLabeled)
     {
         JumpTarget target;
         target.loop = loop;
@@ -630,33 +692,37 @@ BodyNode* Checker::checkBodyOfLoop(
 
     BodyNode* node = checkStatement(context, body);
 
-    // The loop is no target of a jump after its body. A labeled statement removes its
-    // own target, which `checkLabeledStatement` added.
+    // The loop is no target of a jump after its body. `checkLabeledStatement` removes
+    // the targets that it added, so we remove only the target that we added here.
     //
     if (!isLoopLabeled)
         targets.removeLast();
     return node;
 }
 
-/// Check the labeled statement `statement`.
+/// Check the labeled statement `statement`, and make the scope of `context` a scope
+/// that holds the variable that the statement beneath the label declares, when it
+/// declares one.
 ///
-/// Returns the checked form of the statement that the label stands on: a label has
-/// no body node of its own, because a jump names the node of the loop that it leaves
-/// or continues.
+/// Returns the checked form of the statement beneath the label: a label has no body
+/// node of its own, because a jump names the node of the loop that it leaves or
+/// continues.
 ///
 BodyNode* Checker::checkLabeledStatement(
-    const CheckContext& context,
+    CheckContext& context,
     const CSTLabeledStatement* statement)
 {
-    // The label is in scope for the statement that it stands on, and a label of an
-    // inner statement hides the same label of an outer one, because a jump takes the
-    // innermost target with its label.
+    // The label is in scope for the statement beneath it, and a label of an inner
+    // statement hides the same label of an outer one, because a jump takes the
+    // innermost target with its label. Several labels can stand on one statement, as
+    // in `a: b: while (c) {}`, and each of them names that statement, so the target
+    // of a label holds the statement beneath all the labels after it.
     //
     JumpTarget target;
     target.label = getSpellingOrEmpty(*context.tree, statement->label);
-    target.labeledStatement = statement->statement;
+    target.statementBeneathLabels = getStatementBeneathLabels(statement);
     context.body->jumpTargetsAround.add(target);
-    BodyNode* node = checkStatement(context, statement->statement);
+    BodyNode* node = checkStatementAndExtendScope(context, statement->statement);
     context.body->jumpTargetsAround.removeLast();
     return node;
 }
@@ -684,18 +750,17 @@ BodyNode* Checker::checkDoWhile(const CheckContext& context, const CSTDoWhileSta
     BodyNode* node = createNode(BodyNodeClass::DoWhile, statement);
     BodyNode* body = checkBodyOfLoop(context, node, statement->body);
 
-    // The condition is an expression of the type `Bool`. The loop has run its body
-    // when it tests the condition, so a variable that the body declares is not in
-    // scope for the condition. The parser has reported a `while` clause that the
-    // source text lacks.
+    // The condition is an expression of the type `Bool`. It stands outside the body,
+    // whose variables are in scope to the end of the body only, so we check it with
+    // the scope of `context`. The parser has reported a `while` clause that the source
+    // text lacks.
     //
     const CSTDoWhileClause* clause = statement->whileClause;
     BodyNode* condition = nullptr;
     if (clause->hasFlag(CSTNodeFlag::IsMissing))
         condition = createErrorExpr(clause);
     else
-        condition =
-            checkTerm(context, prepareTerm(context, clause->condition), getCoreType("Bool"));
+        condition = checkTermAsBool(context, prepareTerm(context, clause->condition));
 
     List<const BodyNode*> children;
     children.add(condition);
@@ -729,7 +794,7 @@ BodyNode* Checker::checkFor(const CheckContext& context, const CSTCStyleForState
     if (statement->condition)
     {
         const PreparedTerm condition = prepareTerm(loopContext, statement->condition);
-        children.add(checkTerm(loopContext, condition, getCoreType("Bool")));
+        children.add(checkTermAsBool(loopContext, condition));
     }
     else
     {
@@ -758,10 +823,12 @@ BodyNode* Checker::checkFor(const CheckContext& context, const CSTCStyleForState
 /// `context` a scope that holds the variable that the initializer declares, when it
 /// declares one.
 ///
+/// Returns the statement that the initializer becomes.
+///
 BodyNode* Checker::checkForInitializer(CheckContext& context, const CSTForInitializer* initializer)
 {
-    // An initializer either binds a variable or is an action, as the step of the
-    // statement is.
+    // An initializer binds a variable, or it is an action, which is what the step of a
+    // `for` statement is too.
     //
     if (auto bindingInitializer = as<CSTBindingForInitializer>(initializer))
         return checkBinding(context, bindingInitializer->binding, initializer);
@@ -772,6 +839,8 @@ BodyNode* Checker::checkForInitializer(CheckContext& context, const CSTForInitia
 
 /// Check `action`, an action of a `for` statement: what an assignment statement or an
 /// expression statement holds before its `;`.
+///
+/// Returns the statement that the action becomes.
 ///
 BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForAction* action)
 {
@@ -813,7 +882,7 @@ BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnState
 ///
 BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* statement)
 {
-    const SourceRange range = getRangeOfToken(*context.tree, statement->firstToken);
+    const SyntaxTree& tree = *context.tree;
     auto breakStatement = as<CSTBreakStatement>(statement);
     auto continueStatement = as<CSTContinueStatement>(statement);
 
@@ -822,24 +891,41 @@ BodyNode* Checker::checkJump(const CheckContext& context, const CSTStatement* st
     // the innermost loop around it.
     //
     const TokenIndex labelToken = breakStatement ? breakStatement->label : continueStatement->label;
-    const UnownedStringSlice label = getSpellingOrEmpty(*context.tree, labelToken);
+    const UnownedStringSlice label = getSpellingOrEmpty(tree, labelToken);
     const JumpTarget* target = findTargetOfJump(context.body->jumpTargetsAround, label);
     if (!target)
     {
+        const SourceRange rangeOfKeyword = getRangeOfToken(tree, statement->firstToken);
         if (labelToken != kNoToken)
-            diagnose(context, Diagnostics::BreakLabelNotFound{.label = label, .stmt = range});
+        {
+            diagnose(
+                context,
+                Diagnostics::JumpLabelNotFound{
+                    .label = label,
+                    .location = getRangeOfToken(tree, labelToken)});
+        }
         else if (breakStatement)
-            diagnose(context, Diagnostics::BreakOutsideLoop{.stmt = range});
+        {
+            diagnose(context, Diagnostics::BreakOutsideLoop{.stmt = rangeOfKeyword});
+        }
         else
-            diagnose(context, Diagnostics::ContinueOutsideLoop{.stmt = range});
+        {
+            diagnose(context, Diagnostics::ContinueOutsideLoop{.stmt = rangeOfKeyword});
+        }
         return createErrorStmt(statement);
     }
+
+    // Only a target with a label can be a statement that is no loop: a jump without a
+    // label takes a loop.
+    //
     BodyNode* loop = target->loop;
     if (!loop)
     {
         diagnose(
             context,
-            Diagnostics::TargetLabelDoesNotMarkBreakableStmt{.label = label, .stmt = range});
+            Diagnostics::JumpLabelNotOnLoop{
+                .label = label,
+                .location = getRangeOfToken(tree, labelToken)});
         return createErrorStmt(statement);
     }
     BodyNode* node =

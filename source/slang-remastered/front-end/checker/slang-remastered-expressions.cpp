@@ -30,14 +30,26 @@
 //
 // A call chooses among the functions that its callee names:
 //
-// - The candidates that can take the arguments are the *applicable* candidates.
+// - A candidate is *applicable* when it can take each argument that the call states,
+//   and the call can leave out the argument of every other parameter of the candidate,
+//   which a parameter with a default value allows.
 // - One applicable candidate is the callee.
 // - Several applicable candidates make the call a pending call, and the type that is
 //   expected of the call chooses among them. Without such a type, the call takes the
 //   one candidate whose parameters have the default types of the arguments.
 //
-// An operator is a function whose name is the operator, so an application of an
-// operator is a call of the functions that a lookup of the operator finds.
+// A function that a type declares without `static` is called on an instance. The
+// callee term of a call can give the call such an *instance*: the base of a member
+// term, or the instance of the body for a name alone. The instance is not among the
+// arguments, and takes no part in the choice of the callee. `buildCall` passes it to
+// the callee that the call has chosen, before the arguments, and passes the default
+// value of each parameter whose argument the call leaves out, after them.
+//
+// An operator other than `&&` and `||` is a function whose name is the operator, so an
+// application of such an operator is a call of the functions that a lookup of the
+// operator finds. `&&` and `||` do not always evaluate their second operand, so an
+// application of one of them is a conditional, as a term of the form `c ? a : b` is:
+// an expression that computes one of two values of one type.
 //
 // Two types are the same type exactly when they are the same value, because the
 // checker handles no conversion between types yet.
@@ -222,9 +234,9 @@ bool isGenericFunction(const DeclBinding* binding)
 ///
 bool canCallLeaveOutArgumentOf(const DeclBinding* parameter)
 {
-    // A call that leaves out an argument passes the default value of the parameter,
-    // which is a value. A parameter that takes a place gets no place from it, so a
-    // default value that such a parameter states serves no call.
+    // A call that leaves out an argument passes the default value of the parameter.
+    // A default value is not a place, so a call cannot leave out the argument of a
+    // parameter that takes a place, even when the parameter states a default value.
     //
     if (!getInitialValueOfVariable(parameter->syntaxNode))
         return false;
@@ -262,10 +274,12 @@ bool isGroupOfLogicalOperator(InfixOperatorGroup operatorGroup)
     }
 }
 
-/// Does `prepared` have a type that no expected type can change: is it a value or a
-/// place?
+/// Does `prepared` have a *fixed type*: a type that no expected type can change?
 ///
-bool doesTermHaveTypeOfItsOwn(const PreparedTerm& prepared)
+/// A term of the kind `Value` or `Place` has one. A term of any other kind takes its
+/// type from the type that is expected of it, as a literal does, or has no type.
+///
+bool doesTermHaveFixedType(const PreparedTerm& prepared)
 {
     switch (prepared.kind)
     {
@@ -289,15 +303,25 @@ bool isEveryBindingOverloadable(ConstArrayView<const DeclBinding*> bindings)
     return true;
 }
 
-/// Is each declaration of `bindings` a function that is called on an instance?
+/// Is each declaration of `bindings` a function, generic or not?
 ///
-bool isEveryBindingFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> bindings)
+bool isEveryBindingFunction(ConstArrayView<const DeclBinding*> bindings)
 {
     for (const DeclBinding* binding : bindings)
     {
         if (!isNonGenericFunction(binding) && !isGenericFunction(binding))
             return false;
-        if (getInstanceSourceOfCallable(binding) != InstanceSource::Receiver)
+    }
+    return true;
+}
+
+/// Is each function of `functions` called on an instance?
+///
+bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> functions)
+{
+    for (const DeclBinding* function : functions)
+    {
+        if (getInstanceSourceOfCallable(function) != InstanceSource::Receiver)
             return false;
     }
     return true;
@@ -344,8 +368,8 @@ void Checker::setChild(BodyNode* node, const BodyNode* child)
     node->children = makeConstArrayView(m_compileScope.arena.allocateAndCopyArray(&child, 1), 1);
 }
 
-/// Create the expression that denotes the instance of the body that `context` checks,
-/// for the term `term`. The body must have an instance.
+/// Create the expression that denotes the instance of the body that the checker is
+/// checking with `context`, for the term `term`. The body must have an instance.
 ///
 BodyNode* Checker::createThisExpr(const CheckContext& context, const CSTTerm* term)
 {
@@ -356,9 +380,9 @@ BodyNode* Checker::createThisExpr(const CheckContext& context, const CSTTerm* te
     return instance;
 }
 
-/// Create the expression that reads the instance of the body that `context` checks,
-/// for the term `term`. Returns null when `context` checks no body, or a body without
-/// an instance.
+/// Create the expression that reads the instance of the body that the checker is
+/// checking with `context`, for the term `term`. Returns null when `context` has no
+/// body context, or the body context of code without an instance.
 ///
 BodyNode* Checker::createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term)
 {
@@ -432,6 +456,22 @@ PreparedTerm Checker::makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessS
     return prepared;
 }
 
+PreparedTerm Checker::makeOverloadSetTerm(
+    const CSTTerm* term,
+    UnownedStringSlice name,
+    ConstArrayView<const DeclBinding*> candidates,
+    BodyNode* instance)
+{
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::OverloadSet;
+    prepared.syntax = term;
+    prepared.name = name;
+    for (const DeclBinding* candidate : candidates)
+        prepared.candidates.add(candidate);
+    prepared.instance = instance;
+    return prepared;
+}
+
 // ## Preparing a Term
 //
 
@@ -468,8 +508,9 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     case CSTNodeClass::ConditionalTerm:
         return prepareConditionalTerm(context, static_cast<const CSTConditionalTerm*>(term));
 
-    // An application of an operator is a call of the functions with the name of the
-    // operator, with the operands as the arguments.
+    // An application of an operator other than `&&` and `||` is a call of the functions
+    // with the name of the operator, with the operands as the arguments.
+    // `prepareOperatorTerm` tells those two operators from the others.
     //
     case CSTNodeClass::InfixTerm:
         {
@@ -529,6 +570,14 @@ PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTName
     }
 
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+    // A name alone can find functions that are called on an instance, in the body of a
+    // member of their type, which can be one of those functions itself. A call of such
+    // a function works on the instance of the body, so the instance of the body, when
+    // the body has one, goes along with the functions that the name finds. The
+    // instance is only offered here. The body of a member of a nested type has an
+    // instance of another type than a function of the outer type takes, and
+    // `buildCall` tests the type of the instance once the call has chosen its callee.
+    //
     const LookupResult result = lookUpName(context.scope, name);
     switch (result.kind)
     {
@@ -536,10 +585,6 @@ PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTName
         diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
         return makeErrorTerm(term);
 
-    // A name alone can find a function that is called on an instance, in the body of
-    // another member of the same type. A call of such a function works on the instance
-    // of the body.
-    //
     case LookupResultKind::OneItem:
         {
             PreparedTerm prepared =
@@ -551,14 +596,14 @@ PreparedTerm Checker::prepareNameTerm(const CheckContext& context, const CSTName
 
     case LookupResultKind::OverloadSet:
         {
-            PreparedTerm prepared;
-            prepared.kind = PreparedTerm::Kind::OverloadSet;
-            prepared.syntax = term;
-            prepared.name = name;
+            List<const DeclBinding*> candidates;
             for (const LookupItem& item : result.items)
-                prepared.candidates.add(item.binding);
-            prepared.instance = createReadOfThisOrNull(context, term);
-            return prepared;
+                candidates.add(item.binding);
+            return makeOverloadSetTerm(
+                term,
+                name,
+                makeConstArrayView(candidates.getBuffer(), candidates.getCount()),
+                createReadOfThisOrNull(context, term));
         }
 
     case LookupResultKind::Ambiguous:
@@ -583,17 +628,12 @@ PreparedTerm Checker::prepareReferenceToBinding(
 
     // One function is an overload set of one candidate, so that a call treats every
     // function that a name finds in the same way. A generic function is a candidate
-    // too, and `resolveCall` reports a call that would need it.
+    // too, and `resolveCall` reports a call that would need it. The set has no
+    // instance here: `prepareNameTerm` adds the instance of the body to the set of a
+    // name alone.
     //
     if (isNonGenericFunction(binding) || isGenericFunction(binding))
-    {
-        PreparedTerm prepared;
-        prepared.kind = PreparedTerm::Kind::OverloadSet;
-        prepared.syntax = term;
-        prepared.name = binding->name;
-        prepared.candidates.add(binding);
-        return prepared;
-    }
+        return makeOverloadSetTerm(term, binding->name, makeConstArrayView(&binding, 1), nullptr);
 
     // An enum case is a value of its enum, which a reference to the case denotes.
     //
@@ -978,13 +1018,9 @@ PreparedTerm Checker::prepareMemberTerm(const CheckContext& context, const CSTMe
         if (members.getCount() == 1)
             return prepareReferenceToBinding(context, term, member);
 
-        PreparedTerm prepared;
-        prepared.kind = PreparedTerm::Kind::OverloadSet;
-        prepared.syntax = term;
-        prepared.name = name;
-        for (const DeclBinding* candidate : members)
-            prepared.candidates.add(candidate);
-        return prepared;
+        // A name that is reached through a module or a type gives a call no instance.
+        //
+        return makeOverloadSetTerm(term, name, members, nullptr);
     }
 
     // Of the members of an instance, we handle its fields, and its functions that are
@@ -993,24 +1029,29 @@ PreparedTerm Checker::prepareMemberTerm(const CheckContext& context, const CSTMe
     //
     if (memberClass == DeclContentClass::Field)
         return prepareFieldOfInstance(context, term, member, base.expr, base.accesses);
-    if (!isEveryBindingFunctionCalledOnInstance(members))
+    if (!isEveryBindingFunction(members))
     {
         diagnoseNotSupportedYet(
             context,
-            "a member of an instance that is neither a field nor a function that is called on "
-            "an instance",
+            "a member of an instance that is neither a field nor a function",
             range);
         return makeErrorTerm(term);
     }
 
-    PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::OverloadSet;
-    prepared.syntax = term;
-    prepared.name = name;
-    for (const DeclBinding* candidate : members)
-        prepared.candidates.add(candidate);
-    prepared.instance = settleTermAsValue(context, base);
-    return prepared;
+    // The language lets a call name a `static` function through an instance, which we
+    // do not handle yet. One such function among the members makes us refuse them all,
+    // because a call chooses among all the functions with the name, and the callee
+    // that the language chooses could be the one that we leave out.
+    //
+    if (!isEveryFunctionCalledOnInstance(members))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a `static` function that is named through an instance",
+            range);
+        return makeErrorTerm(term);
+    }
+    return makeOverloadSetTerm(term, name, members, settleTermAsValue(context, base));
 }
 
 // ## Conditionals
@@ -1042,21 +1083,24 @@ PreparedTerm Checker::prepareConditionalTerm(
     const CheckContext& context,
     const CSTConditionalTerm* term)
 {
-    const BodyNode* condition =
-        checkTerm(context, prepareTerm(context, term->condition), getCoreType("Bool"));
+    const BodyNode* condition = checkTermAsBool(context, prepareTerm(context, term->condition));
     const PreparedTerm whenTrue = prepareTerm(context, term->thenTerm);
     const PreparedTerm whenFalse = prepareTerm(context, term->elseTerm);
 
     // The two values of a conditional have one type, which is the type of the
-    // conditional. A value with a type of its own decides that type, and the other
-    // value is checked against it. When neither has one, as with two literals, the
-    // default type of the first value decides. The type that is expected of the
-    // conditional does not help to decide yet.
+    // conditional. The first value decides that type, and the second value is checked
+    // against it, unless only the second value has a fixed type: the second value then
+    // decides, so that a literal takes the type of the value that it stands beside. A
+    // value without a fixed type that decides, as the first of two literals does,
+    // decides with its default type. The type that is expected of the conditional does
+    // not help to decide yet.
     //
     const BodyNode* valueWhenTrue = nullptr;
     const BodyNode* valueWhenFalse = nullptr;
     const Value* type = nullptr;
-    if (!doesTermHaveTypeOfItsOwn(whenTrue) && doesTermHaveTypeOfItsOwn(whenFalse))
+    const bool doesOnlySecondValueHaveFixedType =
+        !doesTermHaveFixedType(whenTrue) && doesTermHaveFixedType(whenFalse);
+    if (doesOnlySecondValueHaveFixedType)
     {
         valueWhenFalse = settleTermAsValue(context, whenFalse);
         type = valueWhenFalse->type;
@@ -1068,6 +1112,14 @@ PreparedTerm Checker::prepareConditionalTerm(
         type = valueWhenTrue->type;
         valueWhenFalse = checkTerm(context, whenFalse, type);
     }
+
+    // A value with an error has been reported, and it leaves the conditional without
+    // a type that both values have. The conditional is then a term with an error too,
+    // so that the code around it does not report the same mistake again as a
+    // conditional of the wrong type.
+    //
+    if (doesTypeHaveError(valueWhenTrue->type) || doesTypeHaveError(valueWhenFalse->type))
+        return makeErrorTerm(term);
     return makeValueTerm(
         term,
         createConditional(term, type, condition, valueWhenTrue, valueWhenFalse));
@@ -1083,20 +1135,25 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
     const PreparedTerm& firstOperand,
     const PreparedTerm& secondOperand)
 {
+    SLANG_ASSERT(isGroupOfLogicalOperator(operatorGroup));
     const Value* typeOfBool = getCoreType("Bool");
-    const BodyNode* first = checkTerm(context, firstOperand, typeOfBool);
-    const BodyNode* second = checkTerm(context, secondOperand, typeOfBool);
+    const BodyNode* first = checkTermAsBool(context, firstOperand);
+    const BodyNode* second = checkTermAsBool(context, secondOperand);
 
     // Each of the two operators is a conditional on its first operand, in which the
-    // second operand is one value and a constant is the other: `a && b` is `b` when `a`
-    // holds and `false` otherwise, and `a || b` is `true` when `a` holds and `b`
+    // second operand is one value and a constant is the other: `a || b` is `true` when
+    // `a` holds and `b` otherwise, and `a && b` is `b` when `a` holds and `false`
     // otherwise.
     //
-    const bool isOr = operatorGroup == InfixOperatorGroup::LogicalOr;
-    BodyNode* constant = createBoolConstant(term, isOr);
-    BodyNode* conditional = isOr ? createConditional(term, typeOfBool, first, constant, second)
-                                 : createConditional(term, typeOfBool, first, second, constant);
-    return makeValueTerm(term, conditional);
+    if (operatorGroup == InfixOperatorGroup::LogicalOr)
+    {
+        return makeValueTerm(
+            term,
+            createConditional(term, typeOfBool, first, createBoolConstant(term, true), second));
+    }
+    return makeValueTerm(
+        term,
+        createConditional(term, typeOfBool, first, second, createBoolConstant(term, false)));
 }
 
 // ## Calls
@@ -1312,8 +1369,8 @@ const DeclBinding* Checker::findCandidateOfDefaultTypes(
 }
 
 /// Get the default type of `prepared`: the type that the term has when no type is
-/// expected of it. Returns null for a term that has no type of its own: an overload
-/// set, a static value, or a pending call that its defaults do not decide.
+/// expected of it. Returns null for a term that has no default type: an overload set,
+/// a static value, or a pending call that its defaults do not decide.
 ///
 const Value* Checker::getDefaultType(const CheckContext& context, const PreparedTerm& prepared)
 {
@@ -1463,10 +1520,10 @@ PreparedTerm Checker::resolveCall(
     // A candidate is applicable when it declares a parameter for each argument of the
     // call, each argument can be passed to its parameter, and the call can leave out
     // the argument of each parameter that the candidate declares after those. The
-    // instance of a candidate that is called on one is no argument of the call, and
-    // does not help to choose: `buildCall` passes it to the candidate that the call
-    // chooses. A generic function takes a call in one more way, which we do not handle
-    // yet, and we note that the call has such a candidate.
+    // instance of the call is not among its arguments, and does not help to choose:
+    // `buildCall` passes it to the candidate that the call chooses. A generic function
+    // can also take a call for the generic arguments that the call implies, which we do
+    // not infer yet, and we note that the call has such a candidate.
     //
     List<const DeclBinding*> applicableCandidates;
     bool isAnyCandidateGeneric = false;
@@ -1559,18 +1616,23 @@ PreparedTerm Checker::resolveCall(
     return pending;
 }
 
-/// Build the call `term` of the function of `callee` with the arguments `arguments`,
-/// each of which can be passed to its parameter. The call passes the default value of
-/// each parameter that the callee declares after the parameters of the arguments, and
-/// must be able to leave out the argument of each of them. `instance` computes the
-/// instance on which the callee is called when it takes one, and is null when the call
-/// gives no instance.
+/// Build the call `term` of the function of `callee` with the arguments `arguments`.
+/// `instance` computes the instance on which the callee is called when it takes one,
+/// and is null when the call gives no instance.
 ///
-/// Returns the call, or an error term in three cases. The callee takes an instance
-/// and the call gives none of its type, which the function reports. The call needs a
-/// reference to a member of a generic declaration, which the checker does not build
-/// yet, and which the function reports. The type of the instance that the callee takes
-/// has an error, which a diagnostic has reported.
+/// The callee must be applicable: each argument can be passed to the parameter that
+/// takes it, and the call can leave out the argument of each parameter that the callee
+/// declares after those parameters. The call passes the default value of each
+/// parameter whose argument it leaves out.
+///
+/// Returns the call, or an error term in three cases:
+///
+/// - The callee takes an instance, and the call gives no instance of the type that the
+///   callee takes. `buildCall` reports the call.
+/// - The call needs a reference to a member of a generic declaration, which the
+///   checker does not build yet. `buildCall` reports the call.
+/// - The type of the instance that the callee takes has an error, which a diagnostic
+///   has reported.
 ///
 PreparedTerm Checker::buildCall(
     const CheckContext& context,
@@ -1594,17 +1656,18 @@ PreparedTerm Checker::buildCall(
     List<const BodyNode*> children;
     children.add(calleeExpr);
 
-    // A function that is called on an instance takes the instance as its first
-    // argument. The call gives an instance of the type that the function takes when
-    // it names the function through an instance, or by its name alone in the body of
-    // another member of the same type. It gives none when it names the function
+    // A function that is called on an instance takes the instance in its first
+    // parameter, before the parameters that take the arguments. The call gives an
+    // instance of the type that the function takes when it names the function through
+    // an instance, or by its name alone in the body of a member of the same type, which
+    // can be the function itself. It gives none when it names the function
     // through its type, as in `S.f()`, or in a body without an instance, and it gives
     // one of another type in the body of a member of a type that is nested in the type
     // of the function.
     //
     if (getInstanceSourceOfCallable(callee) == InstanceSource::Receiver)
     {
-        const Value* typeOfInstance = getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
+        const Value* typeOfInstance = getTypeOfInstanceParamOfFuncType(funcType, callee);
         if (doesTypeHaveError(typeOfInstance))
             return makeErrorTerm(term);
         if (!instance || instance->type != typeOfInstance)
@@ -1627,11 +1690,11 @@ PreparedTerm Checker::buildCall(
     }
 
     // The call leaves out the arguments of the parameters that are left, and passes
-    // the default value of each. The node names the parameter, whose `Initializer`
-    // fact is the expression of the default value. We ask for that fact here, although
-    // the node does not hold it, so that a default value that needs itself, as that
-    // of `func f(a: Int = f())` does, is reported as a cycle: no code could evaluate
-    // it.
+    // the default value of each. For each of them, we add a `DefaultValue` node, which
+    // names the parameter, whose `Initializer` fact is the expression of the default
+    // value. We ask for that fact here, although the node does not hold it, so that a
+    // default value that needs itself, as that of `func f(a: Int = f())` does, is
+    // reported as a cycle: no code could evaluate it.
     //
     const auto& parameters = getLeafContent(callee)->parameterScope->bindings;
     for (Index i = arguments.getCount(); i < params.getCount(); i++)
@@ -1814,6 +1877,11 @@ BodyNode* Checker::settleTermAsValue(const CheckContext& context, const Prepared
         break;
     }
     SLANG_UNREACHABLE("a settled term has a kind that waits for an expected type");
+}
+
+BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
+{
+    return checkTerm(context, prepared, getCoreType("Bool"));
 }
 
 BodyNode* Checker::checkTerm(

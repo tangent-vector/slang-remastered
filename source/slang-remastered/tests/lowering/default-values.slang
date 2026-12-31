@@ -32,5 +32,5 @@ struct Counter
 func callers() -> Int
 {
     let counter = Counter();
-    return scaled(1) + scaled(1, 2) + scaled(1, 2, 3) + counter.plus();
+    return scaled(base()) + scaled(1, 2) + scaled(1, 2, 3) + counter.plus();
 }

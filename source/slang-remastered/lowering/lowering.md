@@ -23,6 +23,7 @@ Lowering reports each declaration, and each construct of a body, that it cannot 
 The IR of a module with such a report is incomplete.
 It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value or for a place, `void` for a type, and a function type without an error type for a function that throws.
 A struct whose field has an initial value lacks that value.
+An enum that states a tag type or a conformance, or whose case states its value, has the IR of an enum that states none of them.
 
 ## Declarations
 
@@ -51,6 +52,7 @@ A type of the HIR becomes an IR type as follows:
 | ----------------------------------------- | ---------------------------------------------------------- |
 | `Int`, `Float`, `Bool` of the core module | The basic types `Int`, `Float` and `Bool`                  |
 | A struct                                  | Its struct type                                            |
+| An enum                                   | Its enum type                                              |
 | A tuple type without elements             | `Void`                                                     |
 | Any other tuple type                      | A tuple type                                               |
 | A function type                           | A function type                                            |
@@ -60,7 +62,7 @@ A type of the HIR becomes an IR type as follows:
 Lowering reports every other declaration: an interface, an extension, a generic declaration, a property, a subscript, and a variable of any other category.
 It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
 It also reports the initial value of a field, and a function that throws.
-It ignores the default value of a parameter: no call can omit an argument yet, so nothing uses a default value.
+The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
 Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
 
@@ -68,7 +70,8 @@ Lowering gives no declaration a linkage decoration, and an entry point no decora
 
 A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
 Lowering does not lower the core module.
-It finds the declarations that a module uses from it by their names: the three types above, and the functions, each of which becomes the instruction of its operation where a call names it.
+It finds the declarations that a module uses from it by their names: the three types above, and the functions in the table below.
+A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment also reads and writes the place of its first operand.
 
 | Function                         | Instruction                                          |
 | -------------------------------- | ---------------------------------------------------- |
@@ -79,6 +82,8 @@ It finds the declarations that a module uses from it by their names: the three t
 | `+=`, `-=`, `*=`, `/=`, `%=`     | `add`, `sub`, `mul`, `div`, `irem`                   |
 
 A call of a compound assignment of the core module, such as `+=`, becomes three instructions: a `load` of the place of its first operand, the instruction of its operation on the loaded value and on the second operand, and a `store` of the result to the place.
+Lowering computes the second operand before the `load`, so the `load` reads what the computation of the second operand left in the place.
+The value of a compile-time constant has no block that could hold the `load` and the `store`, so lowering reports a compound assignment there.
 
 ## Places
 
@@ -102,7 +107,6 @@ A `Write` is a `store`, and the checker has shown that its target allows writing
 
 An argument of a call for a parameter of the mode `out`, `inout` or `ref` is the address of its place.
 An argument for a parameter of the mode `borrow` is a value, which lowering stores to a variable of its own, whose address it passes.
-A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call: the expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
 
 ## Statements
 
@@ -110,20 +114,31 @@ Each statement adds its instructions to the block that the builder of the code c
 A statement that branches or jumps ends that block, and starts the blocks that it needs:
 
 - An `If` ends its block with a conditional branch, has a block for each of its statements, and continues in a block after them.
-- A `While` has a block that tests its condition, a block for its statement, and a block after the loop.
+- A `While` has a block in which the computation of its condition begins, a block for its statement, and a block after the loop.
   A `Continue` jumps to the first, and a `Break` to the last.
-- A `For` has the blocks of a `While` and a block for its step, which jumps to the block that tests the condition.
-  The end of its statement and a `Continue` jump to the block of the step.
-- A `DoWhile` starts with the block for its statement, and tests its condition in a block after that one, which a `Continue` jumps to.
+  A condition that branches, as one with `&&` does, ends in another block than the one that it begins in, and the loop tests the condition in the block that it ends in.
+- A `For` has the blocks of a `While` and a block in which its step begins.
+  The end of its statement and a `Continue` jump to that block, and control goes from the end of the step to the block in which the condition begins.
+- A `DoWhile` starts with the block for its statement, and the computation of its condition begins in a block after that one, which a `Continue` jumps to.
+  A `Break` jumps to the block after the loop.
   The test has the form of `if (!condition) break;`: it leaves the loop when the condition does not hold, and otherwise goes on in a block that jumps back to the start.
 - A statement after a jump can never run.
   Lowering starts a block for it that nothing jumps to.
 
-A `Conditional` is an expression that branches as an `If` does: it has a block for each of its two values, each of which writes its value to a variable, and it continues in a block that reads the variable.
-
 Control that reaches the end of a function body returns.
 In a constructor it returns the instance, as each `Return` of a constructor does.
 In a function that returns a value, the IR marks the end as a missing return, because the checker does not require every path of a function to return.
+
+## Default Values and Conditionals
+
+A `DefaultValue` lowers to the instructions of the default value of its parameter, in the code that holds the call.
+The expression of a default value names no parameter, no local variable and no instance, so it means the same wherever the program evaluates it.
+The checker makes that so: it looks up the names of a default value from the scope around the callable, and checks the value without an instance.
+
+A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
+Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.
+A `Conditional` of the type `()` has no variable, because neither value holds anything to read.
+The value of a compile-time constant has no block that could branch, so lowering reports a `Conditional` there.
 
 ## Tests and Tools
 

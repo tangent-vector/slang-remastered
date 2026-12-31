@@ -151,7 +151,11 @@ struct LocalInfo
     AccessSet accesses = 0;
 };
 
-/// A statement that a jump can name: a loop, or a statement with a label.
+/// A *jump target*: a statement around the statement that the checker is checking,
+/// which a jump in that statement can name. It is a loop, or a statement with a label.
+///
+/// A jump can leave or continue only a loop, so a jump that names a target that is no
+/// loop is a mistake.
 ///
 struct JumpTarget
 {
@@ -159,13 +163,19 @@ struct JumpTarget
     ///
     UnownedStringSlice label;
 
-    /// The statement that the label stands on, or null when the statement has no
-    /// label.
+    /// The statement beneath the label, and beneath every other label that stands
+    /// between the label and that statement, or null when the target has no label.
     ///
-    const CSTStatement* labeledStatement = nullptr;
+    const CSTStatement* statementBeneathLabels = nullptr;
 
-    /// The node of the loop, or null when the statement is no loop, which a jump can
-    /// neither leave nor continue.
+    /// The node of the loop when the target is a loop, and null when the target is a
+    /// statement of any other kind.
+    ///
+    /// The target of a label on a loop exists before the checker reaches the loop, so
+    /// `loop` is null in it until `Checker::checkBodyOfLoop` fills it in. No jump meets
+    /// the target in that state: between the label and the body of the loop, the
+    /// checker checks only the initializer and the condition of the loop, which hold
+    /// no jump.
     ///
     BodyNode* loop = nullptr;
 };
@@ -193,8 +203,9 @@ struct BodyContext
     ///
     AccessSet accessesOfThis = 0;
 
-    /// The loops and the statements with labels around the statement that the checker
-    /// is checking, from the outermost.
+    /// The jump targets: the loops and the statements with labels around the
+    /// statement that the checker is checking, from the outermost. A loop with labels
+    /// has a target for each label, and no other.
     ///
     List<JumpTarget> jumpTargetsAround;
 
@@ -232,7 +243,8 @@ struct PreparedTerm
         Place,
 
         /// The term names the functions of `candidates`, which have the name `name`,
-        /// and only a call can choose among them.
+        /// and only a call can choose among them. `instance` computes the instance
+        /// that the term gives such a call, when it gives one.
         ///
         OverloadSet,
 
@@ -244,8 +256,9 @@ struct PreparedTerm
         Literal,
 
         /// The term is a call that several functions of `candidates`, which have the
-        /// name `name`, can take with the arguments `arguments`. The type that is
-        /// expected of the call can choose among them, and without one the call takes
+        /// name `name`, can take with the arguments `arguments`. `instance` computes
+        /// the instance of the call, when the call has one. The type that is expected
+        /// of the call can choose among the functions, and without one the call takes
         /// `candidateOfDefaultTypes`.
         ///
         PendingCall,
@@ -462,6 +475,14 @@ public:
     ///
     BodyNode* settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared);
 
+    /// Check `prepared` as a term that is expected to give a value of the type `Bool`
+    /// of the core module, as a condition is.
+    ///
+    /// Returns the expression that computes the value, or an `ErrorExpr`, as
+    /// `checkTerm` does.
+    ///
+    BodyNode* checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared);
+
     /// Create a body node of the class `nodeClass` that came from the syntax node
     /// `syntaxNode`.
     ///
@@ -526,12 +547,10 @@ private:
     const Value* getTypeOfVariable(const CheckContext& context, const DeclBinding* binding);
     const Value* getFuncTypeOfCallable(const CheckContext& context, const DeclContent* content);
     const Value* getTypeOfEnumCase(const CheckContext& context, const DeclBinding* binding);
-    const Value* getTypeOfInstanceOfFunction(
+    const Value* getTypeOfInstancesThatMemberWorksOn(
         const CheckContext& context,
-        const DeclBinding* binding);
-    const Value* getResultTypeOfConstructor(
-        const CheckContext& context,
-        const DeclBinding* binding);
+        const DeclBinding* binding,
+        const char* memberToReport);
     const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
     const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
@@ -561,6 +580,17 @@ private:
     /// denotes and allows `accesses`.
     ///
     PreparedTerm makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses);
+
+    /// Make the prepared term of the kind `OverloadSet` for `term`, which names the
+    /// functions `candidates` by the name `name`. `instance` computes the instance
+    /// that the term gives a call of one of the functions, and is null when the term
+    /// gives none.
+    ///
+    PreparedTerm makeOverloadSetTerm(
+        const CSTTerm* term,
+        UnownedStringSlice name,
+        ConstArrayView<const DeclBinding*> candidates,
+        BodyNode* instance);
     PreparedTerm prepareFieldOfInstance(
         const CheckContext& context,
         const CSTTerm* term,
@@ -645,6 +675,7 @@ private:
         const List<PreparedTerm>& arguments);
 
     BodyNode* checkStatement(const CheckContext& context, const CSTStatement* statement);
+    BodyNode* checkStatementAndExtendScope(CheckContext& context, const CSTStatement* statement);
     BodyNode* checkBlock(const CheckContext& context, const CSTBlockStatement* block);
     BodyNode* checkBinding(
         CheckContext& context,
@@ -669,9 +700,7 @@ private:
         BodyNode* loop,
         const CSTStatement* body);
     BodyNode* checkReturn(const CheckContext& context, const CSTReturnStatement* statement);
-    BodyNode* checkLabeledStatement(
-        const CheckContext& context,
-        const CSTLabeledStatement* statement);
+    BodyNode* checkLabeledStatement(CheckContext& context, const CSTLabeledStatement* statement);
     BodyNode* checkJump(const CheckContext& context, const CSTStatement* statement);
     BodyNode* checkCondition(const CheckContext& context, const CSTConditionClause* clause);
     const DeclBinding* createLocalVariable(

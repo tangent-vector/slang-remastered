@@ -134,7 +134,7 @@ The description of the step uses the following terms:
 - A _run_ is the computation of one fact by its analysis.
 - The _requester_ of a run is the run that asked for its fact, when a run did.
 - A _check context_ holds what varies while the checker checks a piece of syntax: the run that the checking is part of, the scope from which names are looked up, the syntax tree that holds the syntax, and the body context when the syntax is part of a body or of an initial value.
-- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the innermost loop, and the type and the accesses of each local variable.
+- A _body context_ holds what the checker knows about the code that it is checking, which is the body of a callable or the initial value of a variable: the type that a `return` statement returns, the type of the instance that `this` denotes and the accesses that it allows, the loops and the statements with labels around the statement that the checker is at, and the type and the accesses of each local variable.
   An initial value has none of these, and its body context says so.
 
 ### How the analyses run
@@ -217,8 +217,9 @@ A body with an instance can name a field of the type of the instance by its name
 The body of a constructor returns nothing, because the instance is its result.
 The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
 A function that is not `static` and that is a member of an interface or of an extension works on an instance whose type the checker does not compute yet.
-`Signature` reports such a function as not supported, its function type takes an instance of the error value, and the fact of `Body` about the function has no body node.
-The same holds for a member of a generic declaration that works on an instance.
+`Signature` reports such a function as not supported, the instance parameter of its function type has the error value as its type, and the fact of `Body` about the function has no body node.
+`Signature` reports a constructor of an interface or of an extension in the same way: the result type of its function type is the error value, and the fact of `Body` about the constructor has no body node.
+Both hold as well for a function that is called on an instance, and for a constructor, of a generic declaration, which `Signature` reports as a member of a generic declaration.
 
 ### Expressions
 
@@ -265,19 +266,19 @@ The declaration of a variable decides which accesses the variable allows, and a 
 
 The checker handles the following terms as expressions:
 
-| Term                                | Expression                                                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| A name                              | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                       |
-| `true`, `false`, a numeric literal  | A constant                                                                                                             |
-| `this`                              | The instance of the body                                                                                               |
-| A term between parentheses          | The term                                                                                                               |
-| A tuple                             | A `MakeTuple` of the values of its elements                                                                            |
-| A member of a module or of a type   | What the member with that name is                                                                                      |
-| A member of an expression           | The field with that name of the type of the expression, or its functions with that name that are called on an instance |
-| A call                              | A `Call` of the function that [the call chooses](#calls)                                                               |
-| An application of an operator       | A call of the functions with the name of the operator                                                                  |
-| A conditional, as in `c ? a : b`    | A `Conditional` of the condition and of the two values                                                                 |
-| An application of `&&` or of `\|\|` | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other             |
+| Term                                                     | Expression                                                                                                                          |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| A name                                                   | What the lookup of the name finds: a variable, an enum case, the functions with the name, a type                                    |
+| `true`, `false`, a numeric literal                       | A constant                                                                                                                          |
+| `this`                                                   | The instance of the body                                                                                                            |
+| A term between parentheses                               | The term                                                                                                                            |
+| A tuple                                                  | A `MakeTuple` of the values of its elements                                                                                         |
+| A member of a module or of a type                        | What the member with that name is                                                                                                   |
+| A member of an expression                                | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance |
+| A call                                                   | A `Call` of the function that [the call chooses](#calls)                                                                            |
+| An application of an operator other than `&&` and `\|\|` | A call of the functions with the name of the operator                                                                               |
+| A conditional, as in `c ? a : b`                         | A `Conditional` of the condition and of the two values                                                                              |
+| An application of `&&` or of `\|\|`                      | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                          |
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -285,7 +286,8 @@ A type with an error, which a diagnostic has reported, is compared with no other
 
 The checker reports each form that it does not handle yet as not supported:
 
-- A member of an expression that is neither a field nor a function that is called on an instance
+- A member of an expression that is neither a field nor a function
+- A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
 - A property, a generic value parameter or an entry point that is used as a value
 - The keywords `none` and `nullptr`
@@ -295,27 +297,30 @@ Two gaps give another report, or none.
 A member that an extension declares, or that a type has through a base, is reported as no member of the type, because the lookup of a member looks at the member scope of the type alone.
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the type and the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report four mistakes in declarations yet:
+The checker does not report five mistakes in declarations yet:
 
 - A second `throws` clause of a function, of which the checker uses the first
 - A struct that holds a field of its own type, of which no value can exist
 - A second `module` declaration among the source units of a module, of which the collection uses the first
 - A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
+- A function with the name `&&` or `||`, which no application of the operator calls
 
 ### Conditionals
 
 The condition of a conditional is a `Bool`, and its two values have one type, which is the type of the conditional.
-A value that is a value or a place of the program has a type of its own, and decides the type: the other value is checked against it.
-When neither value has a type of its own, as with two literals, the default type of the first value decides.
+A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Value or Place has one, and a literal, an overload set and a pending call have none.
+The first value decides the type of the conditional, and the second value is checked against that type, unless only the second value has a fixed type: the second value then decides, and the first is checked against its type.
+A value without a fixed type that decides, as the first of two literals does, decides with its default type.
 The type that is expected of a conditional does not help to decide yet, so `let x: Float = c ? 1 : 2` is reported as a mismatch of types.
+A conditional with a value that has an error is an error term, so the checker reports a value of the wrong type once, and not again as a conditional of the wrong type.
 
 `a && b` is the conditional that gives `b` when `a` holds and `false` otherwise, and `a || b` is the one that gives `true` when `a` holds and `b` otherwise.
-Each operand is a `Bool`, and no function implements either operator.
+Each operand is a `Bool`, and an application of either operator is a call of no function: the checker looks up no function with the name of the operator.
 
 ### Calls
 
 A call names its callee with a term, and the term can name several functions: the functions that share a name, or the constructors of a type when the term names a struct.
-An operator is a function whose name is the operator, so an application of an operator is a call of the functions that a lookup of the operator finds.
+An operator other than `&&` and `||` is a function whose name is the operator, so an application of such an operator is a call of the functions that a lookup of the operator finds.
 A prefix operator and a postfix operator consider only the functions that carry the modifier `prefix` or `postfix`, and an infix operator only the functions that carry neither.
 
 The description of how a call chooses its callee uses the following terms:
@@ -323,7 +328,7 @@ The description of how a call chooses its callee uses the following terms:
 - A _candidate_ is a function that the callee term names.
 - A candidate is _applicable_ when it declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the candidate declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
-- The _instance_ of a call is the value on which the callee works when the callee is a function that is called on an instance.
+- The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a struct declares without `static` is.
   It is the value of the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
   A callee term that names a function through its type, as in `S.f()`, gives no instance.
 
@@ -345,13 +350,14 @@ The number of applicable candidates decides what the call is:
   The checker reports a call that this leaves without one callee as ambiguous.
   A pending call with an argument that has an error is not reported again: it is an error term.
 
-The instance of a call is no argument, and does not help to choose the callee.
-A callee that is called on an instance takes the instance of the call as its first argument, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
+The instance of a call is not among its arguments, and does not help to choose the callee.
+The `Call` passes the instance to the first parameter of the function type of a callee that is called on an instance, before the arguments, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
 The body of a member of a nested type has an instance of another type than a function of the outer type takes.
 
-A call passes a `DefaultValue` for each argument that it leaves out, which names the parameter.
+For each argument that a call leaves out, the call passes a `DefaultValue`, which names the parameter of that argument.
 The call asks for the `Initializer` fact of that parameter, so a default value that needs itself, as that of `func f(a: Int = f())` does, is reported as a cycle.
-A parameter for which a call passes a default value does not help to choose the callee, so a call that two candidates take with the same types for the arguments that it states is ambiguous.
+A parameter for which a call passes a default value does not help to choose the callee.
+When two candidates take the arguments that a call states with the same types, only the type that is expected of the call can choose between them, and the call is ambiguous when that type does not.
 
 The language has one more way for a candidate to take a call, which the checker does not handle yet: a generic function takes a call for the generic arguments that the call implies.
 The checker reports a call with such a candidate as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge.
@@ -362,7 +368,7 @@ The rule about default types stands in for two rules that the checker does not h
 ### Statements
 
 The statements of a block are checked in the order of the source text.
-A statement that declares a variable gives the statements after it, to the end of its block, a new scope that holds the variable, as [the description of body nodes](../hir/hir.md#bodies) says.
+A statement that declares a variable, with or without a label, gives the statements after it, to the end of its block, a new scope that holds the variable, as [the description of body nodes](../hir/hir.md#bodies) says.
 The initial value of a local variable is checked before the variable is in scope, and a local variable hides a declaration with the same name that an outer scope holds, an earlier local variable of the same block included.
 
 The checker handles the following statements:
@@ -374,21 +380,25 @@ The checker handles the following statements:
 | An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                   |
 | A block                     | Nothing                                                                                                                                   |
 | `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                      |
-| `for` with two `;`          | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require |
+| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                |
 | `break`, `continue`         | A loop around the statement; with a label, a statement around it that has the label and is a loop                                         |
 | A statement with a label    | What the statement requires                                                                                                               |
 
+A _C-style `for` statement_ has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement in the rest of this section.
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
 A variable that the initializer declares is in scope for the rest of the `for` statement, and for nothing after it.
 The condition of a `do`-`while` statement is outside its body, so it cannot name a variable that the body declares.
 
 A label is in scope for the statement that it stands on, and a jump with a label takes the innermost statement around it that has the label.
+Several labels can stand on one statement, as in `a: b: while (c) {}`, and each of them names that statement.
 The checker reports a jump whose label no statement around it has, and a jump whose label stands on a statement that is no loop.
 
+A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
+It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
+
 The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and the other kinds of statement, such as `for`-`in`, `switch`, `defer` and `do`-`catch`.
-A compound assignment is an expression statement whose expression is an application of an operator: a call of the functions with the name of the operator, such as `+=`, which take the first operand as a place that they change.
-It does not check that a function returns on every path, or that a variable has a value before it is read.
+The checker does not check that a function returns on every path, or that a variable has a value before it is read.
 
 ## Tests and Tools
 

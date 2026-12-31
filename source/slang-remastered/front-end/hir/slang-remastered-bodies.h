@@ -137,6 +137,10 @@ inline bool isNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
 ///   the type of the variable, and then its initial value when it has one.
 /// - A `DefaultValue` is written with the name of its parameter, a `:`, and the type of
 ///   the parameter.
+/// - A `Break` or a `Continue` that names the innermost loop around it is written
+///   without a part. One that names a loop further out is written with `outer:` and
+///   the number of loops that stand around the jump inside the loop that it names, as
+///   in `(Break outer:1)`.
 /// - Any other node is written with the nodes beneath it, in their order.
 ///
 /// `(Return (Call + (Read a) 1))` is the form of a statement that returns the sum of
@@ -151,7 +155,10 @@ void appendBodyNode(StringBuilder& builder, const BodyNode* node);
 ///
 /// The check covers what the nodes themselves can show. It leaves out what only a fact
 /// of an analysis or a type of the core module can show: the type of a `ValueExpr`, of
-/// a `ThisExpr` and of a `Member`, and that a condition is a `Bool`.
+/// a `ThisExpr`, of a `Member` and of a `DefaultValue`, and that a condition is a
+/// `Bool`. It also leaves out where a `DefaultValue` stands, which is beneath a `Call`,
+/// after the arguments that the call states, for the parameter of the callee at that
+/// position.
 ///
 /// Returns `true` when every node does. Otherwise the function appends a description of
 /// the first node that it found wrong to `outProblem`, and returns `false`.

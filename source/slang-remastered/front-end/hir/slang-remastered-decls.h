@@ -324,8 +324,7 @@ enum class InstanceSource : uint8_t
     ///
     None,
 
-    /// The callable is called on an instance, which its body can read. Its function
-    /// type takes the instance as its first parameter.
+    /// The callable is called on an instance, which its body can read.
     ///
     Receiver,
 
