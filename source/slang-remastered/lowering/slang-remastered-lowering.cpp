@@ -389,10 +389,15 @@ private:
             return;
 
         // An extension has no instruction of its own. It holds its conformances and its
-        // members, which we lower as we lower those of a nominal type declaration.
+        // members, which we lower as we lower those of a nominal type declaration. A
+        // conformance of the extension can share its witness table with a conformance
+        // that the declaration of the extended type states, and we then lower that
+        // conformance first, as `lowerConformancesOfDeclarationOfExtendedType`
+        // explains.
         //
         case DeclContentClass::Extension:
-            lowerConformancesOfDeclarationOfExtendedType(binding);
+            if (canExtensionShareWitnessTableWithDeclarationOfExtendedType(binding))
+                lowerConformancesOfDeclarationOfExtendedType(binding);
             lowerDeclarationsOfScope(content->memberScope);
             return;
 
@@ -497,36 +502,64 @@ private:
         return scope->owner->binding;
     }
 
-    /// Lower each conformance that the declaration of the nominal type which the
-    /// extension of `extension` extends states, when one of them could share its
-    /// witness table with a conformance of the extension.
+    /// Get the binding of the nominal type declaration that declares the extended type
+    /// of the extension `extension`.
+    ///
+    const DeclBinding* getDeclarationOfExtendedType(const DeclBinding* extension)
+    {
+        const Value* extendedType = getFact(Analysis::ExtendedType, extension).value;
+        SLANG_ASSERT(isNominalType(extendedType));
+        return getBindingOfPath(extendedType);
+    }
+
+    /// Can a conformance that the extension `extension` states share its witness table
+    /// with a conformance that the declaration of the extended type of the extension
+    /// states?
+    ///
+    /// That is so when neither of the two declarations can name a generic parameter,
+    /// and one module holds both.
+    ///
+    bool canExtensionShareWitnessTableWithDeclarationOfExtendedType(const DeclBinding* extension)
+    {
+        // Two stated conformances of one nominal type can state the same proposition,
+        // which the checker does not report yet. The IR holds one witness table for an
+        // interface type and a conforming type, so the two conformances lower to one
+        // table, unless one of them lies in an IR generic: two tables are one
+        // instruction only when neither does. Only an extension and a nominal type
+        // declaration that can name no generic parameter are therefore in question.
+        //
+        if (canNameGenericParams(extension))
+            return false;
+        const DeclBinding* declaration = getDeclarationOfExtendedType(extension);
+        if (canNameGenericParams(declaration))
+            return false;
+
+        // The conformances of a declaration of another module are lowered with that
+        // module.
+        //
+        return getMemberScopeOfModuleAround(declaration) == getMemberScopeOfModuleAround(extension);
+    }
+
+    /// Lower each conformance that the declaration of the extended type of the
+    /// extension `extension` states.
     ///
     void lowerConformancesOfDeclarationOfExtendedType(const DeclBinding* extension)
     {
-        // Two stated conformances of one nominal type can state the same proposition,
-        // which the checker does not report yet. Both are then one witness table, and
-        // the first of them that we lower gives the table its entries, as
-        // `addEntriesOfWitnessTable` describes. The checker takes the first stated
-        // conformance as the witness of the proposition, and the conformances of the
-        // nominal type declaration stand before those of an extension in that order,
-        // wherever the extension stands in the source text. We therefore lower them
-        // before those of the extension. The extensions of one module come in the order
-        // of the source text in both orders.
+        // Where a conformance of the declaration and a conformance of the extension
+        // share a witness table, `addEntriesOfWitnessTable` needs the one that the
+        // checker takes as the witness of their proposition to be lowered first. The
+        // checker takes the first of them in the order of the stated conformances, in
+        // which the conformances of the nominal type declaration stand before those of
+        // an extension, wherever the extension stands in the source text. We therefore
+        // lower the conformances of the declaration before the walk lowers those of the
+        // extension. No use has lowered a conformance of the extension before that,
+        // because a use names the witness that the checker takes.
         //
-        // Two tables are one instruction only when neither lies in an IR generic, so
-        // only an extension and a nominal type declaration that can name no generic
-        // parameter are in question. The conformances of a declaration of another
-        // module are lowered with that module.
+        // Two extensions of one module need no such step: the walk over the
+        // declarations and the order of the stated conformances both follow the source
+        // text.
         //
-        if (canNameGenericParams(extension))
-            return;
-        const Value* extendedType = getFact(Analysis::ExtendedType, extension).value;
-        SLANG_ASSERT(isNominalType(extendedType));
-        const DeclBinding* declaration = getBindingOfPath(extendedType);
-        if (canNameGenericParams(declaration))
-            return;
-        if (getOutermostScopeAround(declaration) != getOutermostScopeAround(extension))
-            return;
+        const DeclBinding* declaration = getDeclarationOfExtendedType(extension);
         for (const DeclBinding* member : getLeafContent(declaration)->memberScope->bindings)
         {
             if (member->content->contentClass == DeclContentClass::Conformance)
@@ -534,10 +567,10 @@ private:
         }
     }
 
-    /// Get the outermost scope around the declaration of `binding`, which is the member
-    /// scope of the module that holds the declaration.
+    /// Get the member scope of the module that holds the declaration of `binding`,
+    /// which is the outermost scope around the declaration.
     ///
-    static const Scope* getOutermostScopeAround(const DeclBinding* binding)
+    static const Scope* getMemberScopeOfModuleAround(const DeclBinding* binding)
     {
         const Scope* scope = binding->scope;
         SLANG_ASSERT(scope);
@@ -947,6 +980,25 @@ private:
             getCountOfEnumCasesBefore(binding));
     }
 
+    /// Try to get the integer of each instruction of `operands`.
+    ///
+    /// Returns true, and sets `outIntegers` to the integers in the order of the
+    /// operands, when every operand is an integer literal of the IR. Returns false in
+    /// every other case, and `outIntegers` then holds nothing of use.
+    ///
+    static bool tryGetIntegersOfLiterals(const List<IRInst*>& operands, List<int64_t>& outIntegers)
+    {
+        outIntegers.clear();
+        for (IRInst* operand : operands)
+        {
+            auto literal = Slang::as<Slang::IRIntLit>(operand);
+            if (!literal)
+                return false;
+            outIntegers.add(literal->getValue());
+        }
+        return true;
+    }
+
     /// Get the instruction of the stuck call `call`, in code with the generic
     /// environment `genericEnvironment`: an IR constant when the instruction of each
     /// argument is a constant for which the operation of the call gives a value, and
@@ -964,23 +1016,16 @@ private:
             operands.add(lowerCompileTimeValue(genericEnvironment, argument));
 
         // A generic environment can give a constant for a generic value parameter, as
-        // the environment at a reference to a generic declaration does. The operands of
-        // a call that is stuck on such a parameter are then all constants. We compute
-        // the result of such a call as the value table does for a call with constant
-        // arguments, so that the argument `N + 1` at an `N` of 3 and the argument `4`
-        // are one IR constant.
+        // the environment at a reference to a generic declaration does. When it gives a
+        // constant for every generic value parameter that a stuck call depends on, the
+        // operands of the call are all constants. We compute the result of such a call
+        // as the value table does for a call with constant arguments, so that the
+        // argument `N + 1` at an `N` of 3 and the argument `4` are one IR constant.
         //
         const KnownOperation operation =
             findKnownOperationOfFunction(getBindingOfPath(getCalleeOfCallValue(call)));
         List<int64_t> integers;
-        for (IRInst* operand : operands)
-        {
-            auto literal = Slang::as<Slang::IRIntLit>(operand);
-            if (!literal)
-                break;
-            integers.add(literal->getValue());
-        }
-        if (integers.getCount() == operands.getCount())
+        if (tryGetIntegersOfLiterals(operands, integers))
         {
             int64_t result = 0;
             const bool hasResult = tryComputeKnownOperation(
@@ -991,15 +1036,15 @@ private:
                 return m_builder.getIntValue(type, result);
         }
 
-        // For every other call, the IR has an instruction for each known operation that
-        // the builder treats as it treats a type. The builder gives one instruction for
-        // one operation at the same operands, and it places that instruction in the
-        // block of the innermost IR generic that defines one of the operands, after the
-        // parameters of the generic and after those operands. An instruction whose
-        // operands are all constants is therefore an instruction of the module. The
-        // passes over the IR compute the result when the operands have become
-        // constants, and they report an operation that gives no value for its operands,
-        // such as a division by zero.
+        // For every other call, we emit the `constexpr` instruction of its operation.
+        // Like a type, such an instruction is hoistable, as `lowering.md` describes:
+        // the builder gives one instruction for one operation at the same operands, and
+        // it places that instruction in the block of the innermost IR generic that
+        // defines one of the operands, after the parameters of the generic and after
+        // those operands. An instruction whose operands are all constants is therefore
+        // an instruction of the module. The passes over the IR compute the result when
+        // the operands have become constants, and they report an operation that gives
+        // no value for its operands, such as a division by zero.
         //
         switch (operation)
         {
@@ -1101,8 +1146,8 @@ private:
         // a case stands for the number of the cases before it. We do not read the
         // value that a case states yet, so we report a case that states one, and
         // lower it as if it stated none. The other members of an enum are its
-        // conformances and the members that a struct can hold as well, and the walk
-        // over the declarations lowers those.
+        // conformances and members of the kinds that a struct can hold too, such as
+        // functions, and the walk over the declarations lowers those.
         //
         for (const DeclBinding* member : getLeafContent(binding)->memberScope->bindings)
         {
@@ -1597,14 +1642,14 @@ private:
         case DeclContentClass::AssociatedType:
             return lowerType(environment, satisfier);
 
-        // What satisfies a function is a function of the stating declaration or, for a
-        // conformance that an extension states, a function of the nominal type that the
-        // extension extends. The fact names the function by a path from inside the
-        // stating declaration. The type of the function is stated in terms of the
-        // generic parameters that the function can name, which are not those of the
-        // stating declaration for a function of the extended type. The path gives each
-        // of them its argument, so we lower the type in the generic environment that
-        // the path gives.
+        // What satisfies a requirement that is a function is a function of the stating
+        // declaration or, for a conformance that an extension states, a function of the
+        // extended type of the extension. The fact names the function by a path from
+        // inside the stating declaration. The type of the function is stated in terms
+        // of the generic parameters that the function can name, which are not those of
+        // the stating declaration for a function of the extended type. The path gives
+        // each of them its argument, so we lower the type in the generic environment
+        // that the path gives.
         //
         default:
             {
@@ -1717,13 +1762,13 @@ private:
         Slang::IRWitnessTable* witnessTable)
     {
         // The IR holds one witness table for an interface type and a conforming type.
-        // Two conformances of one nominal type that state the same proposition
-        // therefore share a table, which the checker does not report yet. The first of
-        // them to arrive here gives the table its entries. The members that satisfy the
-        // requirements can differ between the two, because a conformance that an
-        // extension states takes the members of the extension first, so the order
-        // matters. `lowerConformancesOfDeclarationOfExtendedType` makes it the order in
-        // which the checker takes the first of them as the witness of the proposition.
+        // Two conformances of one nominal type that state the same proposition, which
+        // the checker does not report yet, therefore share a table when neither lies in
+        // an IR generic. The first of the two to arrive here gives the table its
+        // entries. The members that satisfy the requirements can differ between the
+        // two, because a conformance that an extension states takes the members of the
+        // extension first. The conformance that the checker takes as the witness of the
+        // proposition therefore has to arrive here before the other one.
         //
         if (!m_witnessTablesWithEntries.add(witnessTable))
             return;

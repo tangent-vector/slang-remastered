@@ -369,7 +369,8 @@ bool isWitnessParamOfWhereClause(const DeclBinding* binding);
 
 /// A *known operation* is an operation whose result the front end can compute from
 /// constants. A function states that it performs one with the attribute
-/// `[KnownSemantics("name")]`, whose argument is the name of the operation.
+/// `[KnownSemantics("name")]`, which says that the front end knows the semantics of the
+/// function, and whose argument is the name of the operation.
 ///
 enum class KnownOperation : uint8_t
 {
@@ -405,17 +406,19 @@ enum class KnownOperation : uint8_t
 /// Get the known operation that the declaration of `function`, a function, states with
 /// an attribute `[KnownSemantics(...)]`, or `KnownOperation::None` when it states none.
 ///
-/// The declaration states a known operation when it has such an attribute whose
-/// arguments are one string literal that is the name of a known operation. The function
-/// reads the first attribute with the name `KnownSemantics`, and asks neither which
-/// module declares the function nor which parameters it has: the code that gives a call
-/// its meaning decides which functions may state a known operation.
+/// Only the first attribute of the declaration with the name `KnownSemantics` counts.
+/// The declaration states a known operation when the arguments of that attribute are
+/// one string literal that is the name of a known operation.
+///
+/// The result says what the declaration claims, whatever module holds the declaration
+/// and whatever parameters it declares. A caller decides whether to trust the claim.
 ///
 KnownOperation findKnownOperationOfFunction(const DeclBinding* function);
 
 /// Compute the integer that the known operation `operation` gives for `operands`, and
-/// set `outResult` to it. `operands` holds one integer of the type `Int` for each
-/// operand of the operation, in the order of the operands.
+/// set `outResult` to it. `operation` must not be `KnownOperation::None`, and
+/// `operands` holds one integer of the type `Int` for each operand of the operation, in
+/// the order of the operands.
 ///
 /// Returns false, and leaves `outResult` as it is, when the operation gives no value
 /// for the operands. That is so in two cases:
@@ -424,8 +427,9 @@ KnownOperation findKnownOperationOfFunction(const DeclBinding* function);
 /// - A division or a remainder of the least integer of the type by -1, whose result
 ///   depends on the target
 ///
-/// A result that the 32 bits of the type `Int` do not hold wraps around. `Int` is the
-/// one integer type of the core module.
+/// A sum, a difference, a product or a negation that the 32 bits of the type `Int` do
+/// not hold wraps around. The function takes no type for its operands, because `Int` is
+/// the one integer type of the core module.
 ///
 bool tryComputeKnownOperation(
     KnownOperation operation,

@@ -312,8 +312,8 @@ const Value* getBaseOfPath(const Value* path);
 /// Is `value` a *nominal type*: a path that reaches the content of a nominal type
 /// declaration, which is a struct or an enum?
 ///
-/// The term is narrower here than in the specification, as `hir.md` says where it
-/// defines the term.
+/// Unlike in the specification, an interface is no nominal type here, as `hir.md` says
+/// where it defines the term.
 ///
 /// A path to a generic nominal type declaration without its generic arguments reaches a
 /// generic content, and is no type.
@@ -603,7 +603,8 @@ public:
     /// error value for a conformance requirement of the chain.
     ///
     /// A stuck call becomes what `getCallValue` gives for its arguments after the
-    /// replacement, which is a constant when the replacement gives each of them one.
+    /// replacement, which is a constant when the replacement makes each of them a
+    /// constant and the operation of the call gives a value for those constants.
     ///
     /// Where a replacement puts an error into a generic argument, the reference with
     /// that argument becomes the error value, and so does a member of that reference.

@@ -2,11 +2,11 @@
 module expressions;
 
 // The operators of the core module become instructions, and a literal takes the type
-// that the expression around it expects. A call becomes a call instruction, also when
-// a function calls itself. A tuple becomes a tuple of its elements, each of which has
-// the type that the type of the tuple gives it, and the empty tuple becomes the value
-// of `void`. A compound assignment reads the place of its first operand, applies its
-// operation, and writes the result back.
+// that the expression around it expects. A call becomes a call instruction, also when a
+// function calls itself. A tuple becomes a tuple of its elements, each of which takes
+// the element type at its position where a tuple type is expected, and the empty tuple
+// becomes the value of `void`. A compound assignment reads the place of its first
+// operand, applies its operation, and writes the result back.
 
 func arithmetic(a : Int, b : Int) -> Int
 {

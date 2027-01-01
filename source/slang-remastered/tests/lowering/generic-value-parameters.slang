@@ -2,10 +2,10 @@
 
 //
 // A generic declaration can have a value parameter, for which a use of the declaration
-// states a compile-time value: an integer literal, an enum case, or a value parameter
-// that the use can name. This test lowers declarations with value parameters. The IR
-// generic of such a declaration has an IR parameter of the type of the value parameter,
-// and a `specialize` instruction states the value as its argument.
+// states a compile-time value, such as an integer literal, an enum case, or a value
+// parameter that the use can name. This test lowers declarations with value parameters.
+// The IR generic of such a declaration has an IR parameter of the type of the value
+// parameter, and a `specialize` instruction states the value as its argument.
 //
 
 struct Fixed<let N : Int>
@@ -109,9 +109,10 @@ func inferValueParameters(a: Fixed<3>, slots: Slots<Bool, 4>, padded: Padded<2, 
 
 //
 // A value parameter can have an enum type, and its argument is then a case of the enum,
-// or a value parameter of that type that the use can name. The argument of the
-// `specialize` instruction is a constant of the type of the enum, whose number is the
-// number of the cases before the case, so that two uses of one case name one type.
+// or a value parameter of that type that the use can name. For a case, the argument of
+// the `specialize` instruction is a constant of the type of the enum, whose number is
+// the number of the cases before the case. The IR holds one instruction for a constant,
+// so two uses of one case name one type.
 //
 
 enum Axis

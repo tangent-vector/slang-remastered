@@ -1057,7 +1057,7 @@ BodyNode* Checker::checkValueOfCaseLabel(
     // The value must be known without running the program, so no part of its
     // expression may read something that the program computes.
     //
-    if (!isExprKnownAtLinkTime(valueNode))
+    if (!isExprKnownAtLinkTime(context, valueNode))
     {
         diagnose(context, Diagnostics::ExpectedIntegerConstantNotConstant{.location = range});
         return createErrorExpr(label->pattern);

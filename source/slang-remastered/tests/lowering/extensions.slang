@@ -141,11 +141,11 @@ extension Slot<Int> : Sized
 {
 }
 
-// The checker does not report a second stated conformance with the proposition of an
-// earlier one yet, and both are one witness table. The table holds what satisfies the
-// requirements for the first of the two, which is the conformance that the declaration
-// of the type states, also when an extension with the other one stands before that
-// declaration.
+// The declaration of a type and an extension can state one conformance, which the
+// checker does not report yet. The two conformances share one witness table here,
+// because neither lies in a generic. The conformance of the declaration comes first in
+// the order of the stated conformances, also when the extension stands before the
+// declaration, so the table holds what satisfies the requirements for that conformance.
 
 extension Circle : Sized
 {

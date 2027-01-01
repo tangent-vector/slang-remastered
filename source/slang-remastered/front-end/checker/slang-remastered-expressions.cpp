@@ -27,8 +27,9 @@
 //   term already, as most are, or one of the forms that wait for what is expected of
 //   the term: an overload set, a literal, a tuple, or a pending call.
 // - `checkTerm` finishes a prepared term of which a value of a given type is expected,
-//   and `settleTerm` finishes one of which no type is expected. `checkTypeTerm`, in
-//   `slang-remastered-term-checking.cpp`, finishes one of which a type is expected.
+//   and `settleTerm` finishes one of which no type is expected.
+//   `checkPreparedTypeTerm`, in `slang-remastered-term-checking.cpp`, finishes one of
+//   which a type is expected.
 //
 // A checked term is a value that the front end knows without running the program, an
 // expression that computes a value, or an expression that denotes a place with the
@@ -48,11 +49,12 @@
 //   other parameter of the candidate, which a parameter with a default value allows. A
 //   generic function that the callee term leaves partially specialized, because the
 //   term states a generic argument for fewer declared parameters than the function has,
-//   is applicable at the generic arguments that the term states and that
-//   `inferGenericArguments` infers for the other declared parameters from the arguments
-//   of the call, when it is applicable at those and each of its constraints holds for
-//   them. The callee of such a candidate states a witness for each constraint, which
-//   `specializeGenericAtArguments` finds.
+//   is applicable when three things hold. `inferGenericArguments` infers a generic
+//   argument for each of the other declared parameters from the arguments of the call.
+//   The function at the stated and the inferred generic arguments takes the arguments
+//   of the call in the way that the first sentence describes. Each constraint of the
+//   function holds for those generic arguments. The callee of such a candidate states a
+//   witness for each constraint, which `specializeGenericAtArguments` finds.
 // - When exactly one candidate is applicable, the call calls it.
 // - Among several applicable candidates, one is *better* than another when it is less
 //   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
@@ -533,15 +535,19 @@ const Value* Checker::getArrayStruct()
 /// `name`, without generic arguments. The core module must declare exactly one
 /// declaration with the name.
 ///
-const Value* Checker::getCoreDeclaration(const char* name)
+const DeclBinding* Checker::getBindingOfCoreModule()
 {
     // The core module is the module that the compile scope holds as such, or the
     // module that the checker checks, while the checker checks the core module itself.
     //
-    const DeclBinding* coreModule = m_compileScope.coreModule;
-    if (!coreModule)
-        coreModule = m_moduleBinding;
+    if (m_compileScope.coreModule)
+        return m_compileScope.coreModule;
+    return m_moduleBinding;
+}
 
+const Value* Checker::getCoreDeclaration(const char* name)
+{
+    const DeclBinding* coreModule = getBindingOfCoreModule();
     const ConstArrayView<const DeclBinding*> bindings =
         findBindingsWithName(*coreModule->content->memberScope, UnownedStringSlice(name));
     SLANG_ASSERT(bindings.getCount() == 1);
@@ -550,12 +556,7 @@ const Value* Checker::getCoreDeclaration(const char* name)
 
 bool Checker::isDeclarationOfCoreModule(const DeclBinding* binding)
 {
-    // The core module is the module that the compile scope holds as such, or the module
-    // that the checker checks, while the checker checks the core module itself.
-    //
-    const DeclBinding* coreModule = m_compileScope.coreModule;
-    if (!coreModule)
-        coreModule = m_moduleBinding;
+    const DeclBinding* coreModule = getBindingOfCoreModule();
 
     // The binding of a module is the one binding that no scope holds, and the owner of
     // each scope leads to it.
@@ -627,7 +628,7 @@ PreparedTerm Checker::makeOverloadSetTerm(
         const Value* reference =
             getReferenceThroughContainerOrFromInside(context, function, container);
         SLANG_ASSERT(isValueOfClass(reference, ValueClass::Path));
-        prepared.candidates.add(reference);
+        prepared.candidates.add(makeCandidateWithoutStatedGenericArguments(reference));
     }
     return prepared;
 }
@@ -736,8 +737,8 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
         break;
     }
 
-    // Every other term is of a form that needs a declaration of the core module that
-    // it does not have yet, such as a pointer type or a pack.
+    // We handle no other form of term yet: a term of a pack, which needs pack
+    // parameters, and a lambda.
     //
     diagnoseNotSupportedYet(context, "a term of this form", getRangeOfNode(*context.tree, term));
     return makeErrorTerm(term);
@@ -823,9 +824,8 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
         {
             diagnoseNotSupportedYet(
                 context,
-                "a use, inside an interface, of a member of the interface that is neither a "
-                "function without generic parameters nor an associated type without a `where` "
-                "clause",
+                "a use, inside an interface, of a member of the interface other than an "
+                "associated type without a `where` clause",
                 range);
             return makeErrorTerm(term);
         }
@@ -879,8 +879,9 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
 /// to a requirement of the interface, or of a base of the interface, through a witness
 /// of the conforming type of the interface.
 ///
-/// An associated type is a type, which is a static value. Returns an error term, after
-/// a report, for any other requirement.
+/// `requirement` must refer to a requirement that a name finds and that the checker
+/// judges, which is an associated type or a function. An associated type is a type,
+/// which is a static value. Returns an error term, after a report, for a function.
 ///
 PreparedTerm Checker::prepareRequirementNamedInsideInterface(
     const CheckContext& context,
@@ -893,8 +894,10 @@ PreparedTerm Checker::prepareRequirementNamedInsideInterface(
     // content of the requirement.
     //
     SLANG_ASSERT(isValueOfClass(requirement, ValueClass::Path));
-    if (getContentOfPath(requirement)->contentClass != DeclContentClass::AssociatedType)
+    const DeclContentClass classOfRequirement = getContentOfPath(requirement)->contentClass;
+    if (classOfRequirement != DeclContentClass::AssociatedType)
     {
+        SLANG_ASSERT(classOfRequirement == DeclContentClass::Func);
         reportFunctionOfInterfaceNamedInsideInterface(context, getRangeOfNode(*context.tree, term));
         return makeErrorTerm(term);
     }
@@ -905,9 +908,9 @@ PreparedTerm Checker::prepareRequirementNamedInsideInterface(
 /// prepared term of `term` without its generic arguments.
 ///
 /// Returns the prepared term of what `prepared` names at the generic arguments, or an
-/// error term when there is no such term. The function reports a term that names
-/// neither a static value nor an overload set, and `specializeStaticValue` and
-/// `specializeOverloadSet` say when each of them reports.
+/// error term when there is no such term. The function reports a term that is of
+/// neither the kind `StaticValue` nor the kind `OverloadSet`, and
+/// `specializeStaticValue` and `specializeOverloadSet` say when each of them reports.
 ///
 PreparedTerm Checker::applyGenericArguments(
     const CheckContext& context,
@@ -946,26 +949,29 @@ PreparedTerm Checker::applyGenericArguments(
 /// Get the overload set that `term` names: the generic functions of `overloadSet` that
 /// declare a parameter for each of the generic arguments of `clause`, and whose
 /// declared parameters accept those arguments. Each argument is prepared once, and
-/// checked against the classifier of the declared parameter that takes it once for each
+/// judged against the classifier of the declared parameter that takes it once for each
 /// function.
 ///
 /// A function that declares as many parameters as the clause states arguments is in the
 /// set at those arguments, when its constraints hold for them. A function that declares
 /// more parameters is in the set partially specialized, as the documentation of
-/// `PreparedTerm::statedGenericArgumentsOfCandidates` defines that: a call infers its
-/// other generic arguments, and the code that resolves the call tests its constraints.
+/// `CandidateOfCall` defines that: a call infers its other generic arguments, and the
+/// code that resolves the call tests its constraints.
 ///
 /// Returns an error term, after a report, in the following cases:
 ///
 /// - No function of the set is generic, or each generic function of the set declares
 ///   fewer parameters than the clause states arguments.
-/// - The checker does not take generic arguments for a function of the set that
-///   declares a parameter for each of the arguments.
+/// - The checker does not take generic arguments for a function of the set that takes
+///   the number of the arguments: one that declares a parameter for each of them, or
+///   one that has a pack parameter.
 /// - Each function that declares a parameter for each of the arguments has a declared
 ///   parameter that does not accept its argument. The report is about the first such
 ///   function.
 /// - The checker does not support an argument yet that the language lets a declared
 ///   parameter of a function accept.
+/// - An argument that a declared parameter of a function accepts divides by a constant
+///   that is zero.
 /// - Each function whose declared parameters accept the arguments declares no more
 ///   parameters than those, and has a constraint that does not hold for the arguments.
 /// - The checker cannot tell whether a constraint of a function holds, because a
@@ -989,7 +995,8 @@ PreparedTerm Checker::specializeOverloadSet(
     // states no generic arguments yet, and each of its generic functions is the
     // reference to a generic declaration.
     //
-    SLANG_ASSERT(overloadSet.statedGenericArgumentsOfCandidates.getCount() == 0);
+    for (const CandidateOfCall& candidate : overloadSet.candidates)
+        SLANG_ASSERT(candidate.statedGenericArguments.getCount() == 0);
 
     // The generic arguments choose among the functions before a call does: a function
     // stays a candidate when it is generic and declares a parameter for each of the
@@ -1001,8 +1008,9 @@ PreparedTerm Checker::specializeOverloadSet(
     const Index argumentCount = clause->arguments.getCount();
     List<const Value*> candidatesThatFit;
     const DeclBinding* firstGenericOfWrongCount = nullptr;
-    for (const Value* candidate : overloadSet.candidates)
+    for (const CandidateOfCall& candidateOfSet : overloadSet.candidates)
     {
+        const Value* candidate = candidateOfSet.reference;
         if (getContentOfPath(candidate)->contentClass != DeclContentClass::Generic)
             continue;
 
@@ -1023,10 +1031,10 @@ PreparedTerm Checker::specializeOverloadSet(
             continue;
         }
 
-        // A function that declares a parameter for each of the arguments can be the one
-        // that the language chooses. When the checker takes no generic arguments for
-        // it, we therefore refuse the term, even when the checker takes them for
-        // another function of the set.
+        // A function that takes the number of the arguments can be the one that the
+        // language chooses. When the checker takes no generic arguments for it, we
+        // therefore refuse the term, even when the checker takes them for another
+        // function of the set.
         //
         if (!checkThatCheckerTakesGenericArgumentsFor(context, generic, range))
             return makeErrorTerm(term);
@@ -1068,8 +1076,18 @@ PreparedTerm Checker::specializeOverloadSet(
     // The value of an argument belongs to the function whose parameter takes it,
     // because the classifier of the parameter says what the argument is.
     //
-    List<const Value*> candidatesThatAcceptArguments;
-    List<JudgmentOfGenericArguments> judgmentsOfCandidatesThatAccept;
+    struct CandidateThatAcceptsArguments
+    {
+        /// The reference to the generic declaration of the function.
+        ///
+        const Value* generic = nullptr;
+
+        /// The value that each argument has for the function, in the order of the
+        /// arguments.
+        ///
+        List<const Value*> valuesOfArguments;
+    };
+    List<CandidateThatAcceptsArguments> candidatesThatAcceptArguments;
     const DeclBinding* firstGenericThatDoesNotAccept = nullptr;
     JudgmentOfGenericArguments judgmentOfFirstGenericThatDoesNotAccept;
     for (const Value* candidate : candidatesThatFit)
@@ -1077,15 +1095,15 @@ PreparedTerm Checker::specializeOverloadSet(
         const DeclBinding* generic = getBindingOfPath(candidate);
         const JudgmentOfGenericArguments judgment =
             judgeGenericArguments(context, generic, arguments);
-        if (judgment.indexOfFirstNotAccepted == -1)
+        if (judgment.indexOfFirstWithoutValue == -1)
         {
-            candidatesThatAcceptArguments.add(candidate);
-            judgmentsOfCandidatesThatAccept.add(judgment);
+            candidatesThatAcceptArguments.add(
+                CandidateThatAcceptsArguments{candidate, judgment.values});
             continue;
         }
-        if (!doesJudgmentRuleOutGenericArgument(judgment.judgmentOfFirstNotAccepted.kind))
+        if (!isJudgmentThatParamDoesNotAcceptArgument(judgment.judgmentOfFirstWithoutValue))
         {
-            reportFirstGenericArgumentNotAccepted(context, generic, arguments, judgment);
+            reportFirstGenericArgumentWithoutValue(context, generic, arguments, judgment);
             return makeErrorTerm(term);
         }
         if (!firstGenericThatDoesNotAccept)
@@ -1100,7 +1118,7 @@ PreparedTerm Checker::specializeOverloadSet(
     //
     if (candidatesThatAcceptArguments.getCount() == 0)
     {
-        reportFirstGenericArgumentNotAccepted(
+        reportFirstGenericArgumentWithoutValue(
             context,
             firstGenericThatDoesNotAccept,
             arguments,
@@ -1123,16 +1141,15 @@ PreparedTerm Checker::specializeOverloadSet(
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
     UnmetConstraint firstUnmetConstraint;
-    for (Index i = 0; i < candidatesThatAcceptArguments.getCount(); i++)
+    for (const CandidateThatAcceptsArguments& candidateThatAccepts : candidatesThatAcceptArguments)
     {
-        const Value* candidate = candidatesThatAcceptArguments[i];
-        const List<const Value*>& values = judgmentsOfCandidatesThatAccept[i].values;
+        const Value* candidate = candidateThatAccepts.generic;
+        const List<const Value*>& values = candidateThatAccepts.valuesOfArguments;
         const Index declaredParameterCount =
             getDeclaredParamsOfGeneric(getBindingOfPath(candidate)->content).getCount();
         if (values.getCount() < declaredParameterCount)
         {
-            specialized.candidates.add(candidate);
-            specialized.statedGenericArgumentsOfCandidates.add(values);
+            specialized.candidates.add(CandidateOfCall{candidate, values});
             continue;
         }
 
@@ -1143,8 +1160,8 @@ PreparedTerm Checker::specializeOverloadSet(
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
-            specialized.candidates.add(specialization.reference);
-            specialized.statedGenericArgumentsOfCandidates.add(List<const Value*>());
+            specialized.candidates.add(
+                makeCandidateWithoutStatedGenericArguments(specialization.reference));
             break;
 
         case SpecializationOfGeneric::Kind::LacksWitness:
@@ -1191,9 +1208,9 @@ PreparedTerm Checker::prepareReferenceToBinding(
     // One function is an overload set of one candidate, so that a call treats every
     // function that a name finds in the same way. A generic function is a candidate
     // too: generic arguments after the name make it a function that a call can take,
-    // and `resolveCall` reports a call of it without them. The set has no instance
-    // here: `prepareNameWithoutGenericArguments` adds the instance of the body to the
-    // set of a name alone.
+    // and a call of it without them infers them. The set has no instance here:
+    // `prepareNameWithoutGenericArguments` adds the instance of the body to the set of
+    // a name alone.
     //
     if (isNonGenericFunction(binding) || isGenericFunction(binding))
     {
@@ -1346,16 +1363,14 @@ PreparedTerm Checker::prepareVariable(
         leafClass == DeclContentClass::CompileTimeConstant && !doesTypeHaveError(expr->type);
     if (isConstantWithType)
     {
-        // The fact of `Initializer` is a body node or nothing, so a result with a value
-        // holds the error value that stands for a fact whose analysis is in progress:
-        // this term closes such a cycle, and the report of the cycle is the report of
-        // its mistake. The term is an error term then, so that the initial value of a
-        // constant on the cycle holds an expression with an error. The evaluation of an
-        // initial value follows the constants that the value names, and it ends at such
-        // an expression.
+        // A term that asks for a fact in progress closes a cycle, and the report of the
+        // cycle says what is wrong with the term. The term is an error term then, so
+        // that the initial value of a constant on the cycle holds an expression with an
+        // error. The evaluation of an initial value follows the constants that the
+        // value names, and it ends at such an expression.
         //
         const AnalysisResult initializer = requireFact(context.run, Analysis::Initializer, binding);
-        if (initializer.value)
+        if (isResultOfNodeFactInProgress(initializer))
             return makeErrorTerm(term);
     }
 
@@ -1542,12 +1557,15 @@ PreparedTerm Checker::prepareTupleTerm(const CheckContext& context, const CSTTup
 
 /// Prepare `term` as an operand: an argument of a call, or an operand of an operator.
 ///
-/// The code that chooses the callee of a call does not pass the element types of a
-/// parameter whose type is a tuple type down to an argument that is a tuple, so a
-/// tuple is settled here, as a tuple of which no type is expected.
+/// The result is not of the kind `Tuple`: a tuple is settled as a tuple of which no
+/// type is expected, so each literal among its elements has its default type.
 ///
 PreparedTerm Checker::prepareOperand(const CheckContext& context, const CSTTerm* term)
 {
+    // The code that chooses the callee of a call does not pass the element types of a
+    // parameter whose type is a tuple type down to an argument that is a tuple, so we
+    // settle a tuple here.
+    //
     const PreparedTerm prepared = prepareTerm(context, term);
     if (prepared.kind != PreparedTerm::Kind::Tuple)
         return prepared;
@@ -1577,7 +1595,7 @@ BodyNode* Checker::settleTupleAsValue(const CheckContext& context, const Prepare
 
 /// Check `tuple`, a term of the kind `Tuple`, as a term that is expected to give a value
 /// of the tuple type `tupleType`, which has as many elements as the tuple. Each element
-/// of the tuple is checked against the type of its element of the tuple type.
+/// of the tuple is checked against the corresponding element type of `tupleType`.
 ///
 /// Returns the expression that computes the tuple. An element that does not give a
 /// value of its type is an `ErrorExpr` in it, which a diagnostic has reported, and the
@@ -1866,8 +1884,8 @@ PreparedTerm Checker::prepareTryTerm(const CheckContext& context, const CSTTryTe
     return prepareTerm(context, operand);
 }
 
-/// Prepare the subscript term `term`: an array type when the base of the term is a
-/// static value, and an element of an array when the base is a value or a place.
+/// Prepare the subscript term `term`: an array type when the base of the term denotes a
+/// type, and an element of an array when the base is a value or a place.
 ///
 PreparedTerm Checker::prepareSubscriptTerm(
     const CheckContext& context,
@@ -1887,6 +1905,11 @@ PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const 
     const PreparedTerm prepared = prepareTerm(context, base);
     if (prepared.kind == PreparedTerm::Kind::Tuple)
     {
+        // A diagnostic has reported a tuple with an element that has an error, and such
+        // a tuple does not say whether it is a tuple type.
+        //
+        if (doesTermHaveError(prepared))
+            return makeErrorTerm(base);
         if (const Value* tupleType = findStaticValueOfTerm(prepared))
             return makeStaticValueTerm(base, tupleType);
     }
@@ -1901,8 +1924,22 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     const CSTSubscriptTerm* term,
     const PreparedTerm& base)
 {
+    // A diagnostic has reported a base with an error. Such a base does not say whether
+    // the term is an array type or an element of an array, so we judge nothing about
+    // the terms between the brackets. We prepare each of them all the same, so that a
+    // mistake that preparing one finds is reported.
+    //
     if (base.kind == PreparedTerm::Kind::Error)
+    {
+        const auto& argumentNodes = term->arguments->arguments;
+        for (Index i = 0; i < argumentNodes.getCount(); i++)
+        {
+            auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
+            SLANG_ASSERT(positional);
+            prepareTerm(context, positional->value);
+        }
         return makeErrorTerm(term);
+    }
 
     // A subscript term whose base is a type is an array type, which is a static value
     // like any other type.
@@ -1990,19 +2027,21 @@ PreparedTerm Checker::prepareCallTerm(
         arguments.add(prepareOperand(context, positional->value));
     }
 
+    // A diagnostic has reported a callee with an error, and the call gets no report of
+    // its own.
+    //
+    if (doesTermHaveError(callee))
+        return makeErrorTerm(term);
+
     const SourceRange range = getRangeOfNode(*context.tree, term);
     switch (callee.kind)
     {
-    case PreparedTerm::Kind::Error:
-        return makeErrorTerm(term);
-
     case PreparedTerm::Kind::OverloadSet:
         return resolveCall(
             context,
             term,
             callee.name,
             callee.candidates,
-            callee.statedGenericArgumentsOfCandidates,
             arguments,
             callee.instance,
             tryTerm);
@@ -2030,11 +2069,13 @@ PreparedTerm Checker::prepareCallTerm(
             // of a generic nominal type is reached at the generic arguments of the
             // type.
             //
-            List<const Value*> constructors;
+            List<CandidateOfCall> constructors;
             for (const DeclBinding* member : typeContent->memberScope->bindings)
             {
-                if (getLeafContent(member)->contentClass == DeclContentClass::Constructor)
-                    constructors.add(getReferenceToMember(context, callee.value, member));
+                if (getLeafContent(member)->contentClass != DeclContentClass::Constructor)
+                    continue;
+                constructors.add(makeCandidateWithoutStatedGenericArguments(
+                    getReferenceToMember(context, callee.value, member)));
             }
             // A constructor creates the instance that it works on, so the call gives
             // it none. The callee term names a type, and states no generic arguments
@@ -2045,7 +2086,6 @@ PreparedTerm Checker::prepareCallTerm(
                 term,
                 typeContent->binding->name,
                 constructors,
-                List<List<const Value*>>(),
                 arguments,
                 nullptr,
                 tryTerm);
@@ -2095,12 +2135,10 @@ PreparedTerm Checker::prepareCalleeOfCall(
     // type, which the array type accepts as it does where the term states a count.
     // The count is a constant of the type `Int`, so no report is about it.
     //
-    const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
-    const Value* arrayType =
-        getArrayTypeOfSubscriptTermAtElementCount(context, subscript, base.value, elementCount);
-    if (isValueOfClass(arrayType, ValueClass::ErrorValue))
+    if (!checkThatElementTypeOfArrayTypeIsProper(context, subscript, base.value))
         return makeErrorTerm(callee);
-    return makeStaticValueTerm(callee, arrayType);
+    const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
+    return makeStaticValueTerm(callee, getArrayTypeAt(context, base.value, elementCount));
 }
 
 /// Prepare the call `term` whose callee is the array type `arrayType`: an array whose
@@ -2115,10 +2153,10 @@ PreparedTerm Checker::prepareCallOfArrayType(
     const CSTTryTerm* tryTerm)
 {
     // The call states the value of each element, so we compare the number of its
-    // arguments with the element count, which must then be a constant. Inside a generic
-    // declaration, the element count can be a value parameter, or a call that is stuck
-    // on one. The value of such a count differs from one use of the declaration to the
-    // next, and we have nothing that could compare the number of the arguments with it.
+    // arguments with the element count, which must then be a constant. The element
+    // count can also be a generic value parameter or a stuck call. The checker does not
+    // know the value of such a count, so we have nothing that could compare the number
+    // of the arguments with it.
     //
     const Value* elementType = getElementTypeOfArrayType(arrayType);
     const Value* elementCount = getElementCountOfArrayType(arrayType);
@@ -2224,6 +2262,18 @@ PreparedTerm Checker::prepareOperatorApplication(
     }
 }
 
+/// Is `term` a postfix operator term whose operand denotes a proper type? `operand` is
+/// the prepared operand of the term.
+///
+bool Checker::isPostfixOperatorTermAfterType(const CSTTerm* term, const PreparedTerm& operand)
+{
+    if (term->nodeClass != CSTNodeClass::PostfixOperatorTerm)
+        return false;
+    if (operand.kind != PreparedTerm::Kind::StaticValue)
+        return false;
+    return isProperType(operand.value);
+}
+
 /// Prepare `term` as an application of the operator at `operatorToken` to
 /// `firstOperand`, and to `secondOperand` when the operator stands between two
 /// operands. `tryTerm` is the `try` term whose operand the application is, or null
@@ -2266,7 +2316,7 @@ PreparedTerm Checker::prepareOperatorTerm(
     // an operator: its functions take the first operand as a place that they change.
     //
     const LookupResult result = lookUpName(context.scope, name);
-    List<const Value*> candidates;
+    List<CandidateOfCall> candidates;
     for (const LookupItem& item : result.items)
     {
         const bool isFunction =
@@ -2275,27 +2325,31 @@ PreparedTerm Checker::prepareOperatorTerm(
             continue;
         if (!doesFixityOfFunctionFit(item.binding, term->nodeClass))
             continue;
-        candidates.add(getReferenceFromInside(context, item.binding));
+        candidates.add(makeCandidateWithoutStatedGenericArguments(
+            getReferenceFromInside(context, item.binding)));
     }
     if (candidates.getCount() == 0)
     {
+        // A postfix operator after a type forms a type, as `Int*` forms a pointer type.
+        // No function implements such an operator: the type needs a declaration of the
+        // core module that it does not have yet.
+        //
+        if (isPostfixOperatorTermAfterType(term, arguments[0]))
+        {
+            const SourceRange rangeOfTerm = getRangeOfNode(*context.tree, term);
+            diagnoseNotSupportedYet(context, "a type of this form", rangeOfTerm);
+            return makeErrorTerm(term);
+        }
         diagnose(
             context,
             Diagnostics::UndefinedIdentifier{.name = name, .location = operatorRange});
         return makeErrorTerm(term);
     }
+
     // An operator works on its operands alone, so the call gives its function no
     // instance, and an operator token states no generic arguments.
     //
-    return resolveCall(
-        context,
-        term,
-        name,
-        candidates,
-        List<List<const Value*>>(),
-        arguments,
-        nullptr,
-        tryTerm);
+    return resolveCall(context, term, name, candidates, arguments, nullptr, tryTerm);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -2311,34 +2365,48 @@ void Checker::appendTypesOfArguments(
     {
         if (i != 0)
             builder << ", ";
-        const PreparedTerm& argument = arguments[i];
-        if (const Value* type = getDefaultType(context, argument))
-        {
-            appendValue(builder, type);
-            continue;
-        }
-
-        switch (argument.kind)
-        {
-        case PreparedTerm::Kind::StaticValue:
-            builder << "<";
-            appendDescriptionOfValue(builder, argument.value);
-            builder << ">";
-            break;
-
-        case PreparedTerm::Kind::OverloadSet:
-            builder << "<function '" << argument.name << "'>";
-            break;
-
-        case PreparedTerm::Kind::PendingCall:
-            builder << "<ambiguous call of '" << argument.name << "'>";
-            break;
-
-        default:
-            SLANG_UNREACHABLE("a prepared term of this kind has a default type");
-        }
+        appendDefaultTypeOrDescriptionOfTerm(context, builder, arguments[i]);
     }
     builder << ")";
+}
+
+/// Append to `builder` the default type of `term`, for a message, or what the term is
+/// when it has no default type.
+///
+void Checker::appendDefaultTypeOrDescriptionOfTerm(
+    const CheckContext& context,
+    StringBuilder& builder,
+    const PreparedTerm& term)
+{
+    if (const Value* type = getDefaultType(context, term))
+    {
+        appendValue(builder, type);
+        return;
+    }
+
+    switch (term.kind)
+    {
+    case PreparedTerm::Kind::StaticValue:
+        builder << "<";
+        appendDescriptionOfValue(builder, term.value);
+        builder << ">";
+        return;
+
+    case PreparedTerm::Kind::OverloadSet:
+        builder << "<function '" << term.name << "'>";
+        return;
+
+    case PreparedTerm::Kind::PendingCall:
+        builder << "<ambiguous call of '" << term.name << "'>";
+        return;
+
+    case PreparedTerm::Kind::Tuple:
+        builder << "<tuple>";
+        return;
+
+    default:
+        SLANG_UNREACHABLE("a prepared term of this kind has a default type");
+    }
 }
 
 /// Find, among `candidates`, the one function whose declared parameters have the
@@ -2424,6 +2492,16 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
     case PreparedTerm::Kind::Place:
         return doesTypeHaveError(prepared.type);
 
+    // A tuple has the errors of its elements.
+    //
+    case PreparedTerm::Kind::Tuple:
+        for (const PreparedTerm& element : prepared.elements)
+        {
+            if (doesTermHaveError(element))
+                return true;
+        }
+        return false;
+
     default:
         return false;
     }
@@ -2450,6 +2528,12 @@ bool Checker::canPass(
     const Value* paramType,
     PassingMode passingMode)
 {
+    // A tuple among the arguments of a call is settled as an operand is, and
+    // `judgeGenericArgumentAgainstType` judges a generic argument that is a tuple
+    // itself, so no caller has a tuple that waits for the type of a parameter.
+    //
+    SLANG_ASSERT(argument.kind != PreparedTerm::Kind::Tuple);
+
     // An argument with an error rules no candidate out: its mistake has been reported,
     // and the candidate can be the one that the code means.
     //
@@ -2493,9 +2577,9 @@ bool Checker::canPass(
     // argument with an error does not.
     //
     case PreparedTerm::Kind::PendingCall:
-        for (const Value* candidate : argument.candidates)
+        for (const Value* callee : argument.calleesOfCandidates)
         {
-            const Value* funcType = getTypeOfReference(context, candidate);
+            const Value* funcType = getTypeOfReference(context, callee);
             const Value* resultType = getResultTypeOfFuncType(funcType);
             if (resultType == paramType)
                 return true;
@@ -2504,7 +2588,7 @@ bool Checker::canPass(
         }
         return false;
 
-    // An overload set and a static value are no values of the program.
+    // A term of the kind `OverloadSet` or `StaticValue` is no value of the program.
     //
     default:
         return false;
@@ -2513,11 +2597,9 @@ bool Checker::canPass(
 
 /// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
 /// call, which are functions with the name `name`, for the arguments `arguments`.
-/// `statedGenericArgumentsOfCandidates` holds the generic arguments that the callee
-/// term states for the candidates that it leaves partially specialized, as a prepared
-/// term of the kind `OverloadSet` holds them. `instance` computes the instance on which
-/// a candidate is called when it takes one, and is null when the call gives no
-/// instance. `tryTerm` is the `try` term whose operand the call is, or null.
+/// `instance` computes the instance on which a candidate is called when it takes one,
+/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
+/// operand the call is, or null.
 ///
 /// Returns one of the following:
 ///
@@ -2538,8 +2620,7 @@ PreparedTerm Checker::resolveCall(
     const CheckContext& context,
     const CSTTerm* term,
     UnownedStringSlice name,
-    const List<const Value*>& candidates,
-    const List<List<const Value*>>& statedGenericArgumentsOfCandidates,
+    const List<CandidateOfCall>& candidates,
     const List<PreparedTerm>& arguments,
     BodyNode* instance,
     const CSTTryTerm* tryTerm)
@@ -2549,23 +2630,11 @@ PreparedTerm Checker::resolveCall(
     // its arguments, and does not help to choose: `buildCall` passes it to the
     // candidate that the call chooses.
     //
-    const bool doesCalleeStateGenericArguments = statedGenericArgumentsOfCandidates.getCount() != 0;
-    SLANG_ASSERT(
-        !doesCalleeStateGenericArguments ||
-        statedGenericArgumentsOfCandidates.getCount() == candidates.getCount());
     List<ApplicableCandidate> applicableCandidates;
     bool isAnyCandidateBlockedByError = false;
     const char* unsupportedConstruct = nullptr;
-    for (Index i = 0; i < candidates.getCount(); i++)
+    for (const CandidateOfCall& candidate : candidates)
     {
-        CandidateOfCall candidate;
-        candidate.reference = candidates[i];
-        if (doesCalleeStateGenericArguments)
-        {
-            const List<const Value*>& statedArguments = statedGenericArgumentsOfCandidates[i];
-            candidate.statedGenericArguments =
-                makeConstArrayView(statedArguments.getBuffer(), statedArguments.getCount());
-        }
         const JudgmentOfCandidate judgment = judgeCandidate(context, candidate, arguments);
         switch (judgment.kind)
         {
@@ -2671,7 +2740,7 @@ PreparedTerm Checker::resolveCall(
     pending.kind = PreparedTerm::Kind::PendingCall;
     pending.syntax = term;
     pending.name = name;
-    pending.candidates = calleesOfBestCandidates;
+    pending.calleesOfCandidates = calleesOfBestCandidates;
     pending.arguments = arguments;
     pending.instance = instance;
     pending.tryTerm = tryTerm;
@@ -2719,19 +2788,22 @@ JudgmentOfCandidate Checker::judgeCandidate(
     // arguments. The callee of a generic function that the callee term leaves partially
     // specialized is the function at the generic arguments that the callee term states,
     // at those that the arguments of the call imply for its other declared parameters,
-    // when they imply some, and at the witness of each of its constraints for those
-    // generic arguments.
+    // and at the witness of each of its constraints for those generic arguments. The
+    // candidate has no callee, and is not applicable, when the arguments of the call
+    // imply no generic argument for one of those parameters.
     //
     const Value* callee = candidate.reference;
     if (getContentOfPath(candidate.reference)->contentClass == DeclContentClass::Generic)
     {
-        List<const Value*> inferredArguments;
+        List<const Value*> declaredArguments;
         const OutcomeOfInference outcomeOfInference = inferGenericArguments(
             context,
             candidate.reference,
-            candidate.statedGenericArguments,
+            makeConstArrayView(
+                candidate.statedGenericArguments.getBuffer(),
+                candidate.statedGenericArguments.getCount()),
             arguments,
-            inferredArguments);
+            declaredArguments);
         switch (outcomeOfInference)
         {
         case OutcomeOfInference::Inferred:
@@ -2761,7 +2833,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
         const SpecializationOfGeneric specialization = specializeGenericAtArguments(
             context,
             candidate.reference,
-            makeConstArrayView(inferredArguments.getBuffer(), inferredArguments.getCount()));
+            makeConstArrayView(declaredArguments.getBuffer(), declaredArguments.getCount()));
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
@@ -2806,14 +2878,15 @@ JudgmentOfCandidate Checker::judgeCandidate(
 ///
 /// The result is of the kind `Specialized`, with the reference of the candidate itself,
 /// for a function that the callee term does not leave partially specialized, and for
-/// one for which it states no generic argument: the reference to a generic declaration
-/// is the reference to the function at its own generic parameters. For a partially
+/// one for which it states no generic argument. The reference of such a candidate is
+/// the reference to its generic declaration, for which `getTypeOfReference` gives the
+/// type of the function in terms of its own generic parameters. For a partially
 /// specialized function with stated arguments, the result is what
 /// `specializeGenericAtArguments` gives for those generic arguments. A constraint of
 /// the function that mentions only declared parameters without a stated argument has
 /// its own witness parameter as its witness there.
 ///
-SpecializationOfGeneric Checker::specializeCandidateAsNamed(
+SpecializationOfGeneric Checker::specializeCandidateAsCalleeTermNamesIt(
     const CheckContext& context,
     const CandidateOfCall& candidate)
 {
@@ -2849,16 +2922,16 @@ SpecializationOfGeneric Checker::specializeCandidateAsNamed(
 /// may have an error.
 ///
 /// The types of the parameters of `other` are those of the function as the callee term
-/// names it, which `specializeCandidateAsNamed` gives. A generic parameter whose
-/// generic argument the callee term states is that argument there. A generic parameter
-/// of a partially specialized function whose generic argument the callee term does not
-/// state is a type of its own there, or for a value parameter a compile-time value of
-/// its own, which is the same as no other.
+/// names it, which `specializeCandidateAsCalleeTermNamesIt` gives. A generic parameter
+/// whose generic argument the callee term states is that argument there. A generic
+/// parameter of a partially specialized function whose generic argument the callee term
+/// does not state is a type of its own there, or for a value parameter a compile-time
+/// value of its own, which is the same as no other.
 ///
 /// The judgment is of the kind `BlockedByError` or `NotSupported` only in two cases:
 /// the checker cannot tell whether a constraint of `candidate` holds for the generic
-/// arguments that those types imply, or `specializeCandidateAsNamed` gives no reference
-/// for `other`.
+/// arguments that those types imply, or `specializeCandidateAsCalleeTermNamesIt` gives
+/// no reference for `other`.
 ///
 JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const CheckContext& context,
@@ -2871,18 +2944,20 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // better.
     //
     JudgmentOfCandidate judgmentWithoutTypes;
-    const SpecializationOfGeneric otherAsNamed = specializeCandidateAsNamed(context, other);
-    switch (otherAsNamed.kind)
+    const SpecializationOfGeneric otherAsCalleeTermNamesIt =
+        specializeCandidateAsCalleeTermNamesIt(context, other);
+    switch (otherAsCalleeTermNamesIt.kind)
     {
     case SpecializationOfGeneric::Kind::Specialized:
         break;
 
     // `other` is applicable to the call, so each of its constraints holds at the
     // generic arguments of the call. A constraint without a witness here therefore
-    // mentions both a declared parameter whose generic argument the callee term states
-    // and one that stands for itself: it holds for some generic arguments of the second
-    // and not for others, and the parameter types of `other` at its witness are types
-    // that no reference can state.
+    // mentions two declared parameters of `other`: one whose generic argument the
+    // callee term states, and one that stands for itself here. Such a constraint holds
+    // for some generic arguments of the parameter that stands for itself and not for
+    // others, so no reference states the parameter types of `other` as the callee term
+    // names them.
     //
     case SpecializationOfGeneric::Kind::LacksWitness:
         judgmentWithoutTypes.kind = JudgmentOfCandidate::Kind::NotSupported;
@@ -2898,7 +2973,7 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
 
     case SpecializationOfGeneric::Kind::NotSupported:
         judgmentWithoutTypes.kind = JudgmentOfCandidate::Kind::NotSupported;
-        judgmentWithoutTypes.unsupportedConstruct = otherAsNamed.unsupportedConstruct;
+        judgmentWithoutTypes.unsupportedConstruct = otherAsCalleeTermNamesIt.unsupportedConstruct;
         return judgmentWithoutTypes;
     }
 
@@ -2910,7 +2985,7 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // `judgeCandidate` reads their kind, their type and their accesses alone.
     //
     const DeclBinding* function = getBindingOfPath(other.reference);
-    const Value* funcType = getTypeOfReference(context, otherAsNamed.reference);
+    const Value* funcType = getTypeOfReference(context, otherAsCalleeTermNamesIt.reference);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
     SLANG_ASSERT(params.getCount() >= parameterCount);
 
@@ -3037,29 +3112,45 @@ void Checker::appendCalleesOfBestCandidates(
 
     // Some candidate has no better one, because "better" has no cycle. A candidate is
     // applicable to the parameter types of another exactly when two things hold. The
-    // types that it declares for its parameters match those types, with one type for
-    // each of its declared parameters. Each of its constraints has a witness at the
-    // types of the match, where a type parameter of the other candidate has the
-    // witness parameters of that candidate as its witnesses.
+    // types that it declares for its parameters match those types, with one generic
+    // argument for each of its declared parameters whose argument the callee term does
+    // not state: a type for a type parameter, and a compile-time value for a value
+    // parameter. Each of its constraints has a witness at the generic arguments of the
+    // match, where a type parameter of the other candidate has, as its witnesses, the
+    // witness parameters of the constraints that the other candidate states after the
+    // names of its type parameters.
     //
-    // The relation "is applicable to the parameter types of" is transitive. A match
-    // with types that themselves match a third list of types is a match with that
-    // third list. A witness that the first match found is found again at the types of
-    // the third list, whichever of three kinds it is:
+    // The search looks for a `where` clause only around the code of the call, so it
+    // does not find the witness parameter of a `where` clause of the other candidate.
+    // The comparison therefore takes a candidate that states a constraint in a `where`
+    // clause to be more general than one that states the same constraint after the name
+    // of the parameter. A generic argument that the callee term states is the same
+    // value in every comparison. A stuck call in a declared type decides nothing in a
+    // match: the candidate is applicable only when its types at the generic arguments
+    // of the match are the given types.
     //
-    // - A witness parameter of the second candidate has a witness there, because the
-    //   second candidate is applicable to those types.
-    // - A conformance that a nominal type declaration states holds at any generic
-    //   arguments: it states the same proposition at each, which the search compares by
-    //   identity.
+    // The relation "is applicable to the parameter types of" is transitive. Let a
+    // candidate A be applicable to the parameter types of a candidate B, and B to those
+    // of a candidate C. The declared types of A match the types of B, which match the
+    // types of C, so the declared types of A match the types of C. A witness that the
+    // judgment of A at the types of B found is found again at the types of C, whichever
+    // of three kinds it is:
+    //
+    // - A witness parameter of B has a witness at the types of C, because B is
+    //   applicable to those types.
+    // - A conformance that a nominal type declaration states is one stated proposition,
+    //   and the proposition of the conformance at given generic arguments is the
+    //   substitution of that one. The conformance therefore holds at the types of C as
+    //   it does at the types of B.
     // - A conformance that a generic extension states holds at the generic arguments
-    //   for which each constraint of the extension has a witness. The first match found
-    //   those witnesses, and this same argument finds each of them again.
+    //   for which each constraint of the extension has a witness. The judgment of A at
+    //   the types of B found those witnesses, and the reasoning of this list finds each
+    //   of them again at the types of C.
     //
-    // A search can also be unable to judge an extension at the types of the third list,
-    // as when the chain of extension applications passes its limit there. A diagnostic
-    // then reports what keeps the search from judging, and the comparison is one that
-    // we cannot make.
+    // A search can also be unable to judge an extension at the types of C, as when the
+    // chain of extension applications passes its limit there. A diagnostic then reports
+    // what keeps the search from judging, and the comparison is one that we cannot
+    // make.
     //
     // "Better" is the part of the relation that does not hold in both directions, which
     // then has no cycle. A comparison that we cannot make drops no candidate, so it
@@ -3156,10 +3247,18 @@ PreparedTerm Checker::buildCall(
     // default value that needs itself, as that of `func f(a: Int = f())` does, is
     // reported as a cycle: no code could evaluate it.
     //
+    // A call that asks for a fact in progress closes such a cycle, and the report of
+    // the cycle says what is wrong with the call. The call is an error term then, so
+    // that no default value on the cycle holds a `DefaultValue` node that leads back to
+    // itself.
+    //
     const auto& parameters = getLeafContent(function)->parameterScope->bindings;
     for (Index i = arguments.getCount(); i < params.getCount(); i++)
     {
-        requireFact(context.run, Analysis::Initializer, parameters[i]);
+        const AnalysisResult initializer =
+            requireFact(context.run, Analysis::Initializer, parameters[i]);
+        if (isResultOfNodeFactInProgress(initializer))
+            return makeErrorTerm(term);
         BodyNode* defaultValue = createNode(BodyNodeClass::DefaultValue, term);
         defaultValue->binding = parameters[i];
         defaultValue->type = getTypeOfFuncTypeParam(params[i]);
@@ -3333,12 +3432,12 @@ PreparedTerm Checker::settlePendingCall(
     SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
 
     // The expected type keeps the candidates that return it, and one such candidate is
-    // the callee.
+    // the callee. The pending call holds each candidate as its callee.
     //
     List<const Value*> candidatesOfExpectedType;
     if (expectedType)
     {
-        for (const Value* candidate : pending.candidates)
+        for (const Value* candidate : pending.calleesOfCandidates)
         {
             const Value* funcType = getTypeOfReference(context, candidate);
             if (getResultTypeOfFuncType(funcType) == expectedType)
@@ -3362,8 +3461,9 @@ PreparedTerm Checker::settlePendingCall(
     // the candidates when there is none, so that the caller reports the type that the
     // call has.
     //
-    const List<const Value*>& candidates =
-        candidatesOfExpectedType.getCount() != 0 ? candidatesOfExpectedType : pending.candidates;
+    const List<const Value*>& candidates = candidatesOfExpectedType.getCount() != 0
+                                               ? candidatesOfExpectedType
+                                               : pending.calleesOfCandidates;
     const Value* callee = pending.candidateOfDefaultTypes;
     if (candidatesOfExpectedType.getCount() != 0)
         callee = findCandidateOfDefaultTypes(context, candidates, pending.arguments);
@@ -3512,9 +3612,10 @@ BodyNode* Checker::checkTerm(
         expr = settleTermAsValue(context, settlePendingCall(context, prepared, expectedType));
         break;
 
-    // A tuple of which a tuple type with as many elements is expected passes the type
-    // of each element down to its element. Any other expected type is one that the
-    // tuple cannot have, and the tuple that we settle shows its own type in the report.
+    // Where a tuple type with as many elements as the tuple is expected, each element
+    // of the tuple is checked against the corresponding element type of the expected
+    // tuple type. Any other expected type is one that the tuple cannot have, and the
+    // tuple that we settle shows its own type in the report.
     //
     case PreparedTerm::Kind::Tuple:
         {

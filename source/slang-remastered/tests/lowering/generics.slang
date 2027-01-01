@@ -117,10 +117,10 @@ func inferArguments(box : Box<Int>) -> Float
     return same.replaced(2.5).content;
 }
 
-// A call that states the generic arguments of the first generic parameters of a
-// function alone lowers in the same way: the callee is a `specialize` of the generic
-// at the stated generic arguments, and at those that the checker infers for the other
-// generic parameters.
+// A call that states generic arguments for only the first generic parameters of a
+// function lowers in the same way: the callee is a `specialize` of the generic at the
+// stated generic arguments, and at those that the checker infers for the other generic
+// parameters.
 
 func keepFirst<T, U>(first : T, second : U) -> T
 {

@@ -1003,16 +1003,17 @@ const Value* ValueTable::substituteInOperands(
         }
 
     // A replacement can give an argument of a stuck call a constant, so we build the
-    // call again with the function that computes the result of a call whose arguments
-    // are constants. An argument with an error makes the call the error value, as it
-    // does for a reference to a generic declaration.
+    // call again with `getCallValue`, which computes the constant when it can. An
+    // argument with an error makes the call the error value, as it does for a reference
+    // to a generic declaration, and so does a path to the function that the replacement
+    // has made the error value.
     //
     case ValueClass::CallValue:
         {
             const Value* type = substituteInOperands(getStoredClassifier(value), argumentsOfParams);
             const Value* callee =
                 substituteInOperands(getCalleeOfCallValue(value), argumentsOfParams);
-            if (doesTypeHaveError(type) || doesTypeHaveError(callee))
+            if (doesTypeHaveError(type) || isValueOfClass(callee, ValueClass::ErrorValue))
                 return getErrorValue();
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfCallValue(value))
@@ -1083,8 +1084,8 @@ const Value* ValueTable::getCallValue(
     SLANG_ASSERT(operation != KnownOperation::None);
 
     // The operation computes a constant from constants. Every known operation works on
-    // integers, so an argument that is no `IntValue` is one that is not known yet: a
-    // generic value parameter, or another stuck call.
+    // integers, so an argument that is no `IntValue` is no constant: it is a generic
+    // value parameter, or another stuck call.
     //
     bool isEachArgumentConstant = true;
     List<int64_t> integers;
@@ -1176,13 +1177,16 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
     builder << "<" << getDeclContentClassInfo(contentClass).name << ">";
 }
 
-/// Append the conforming type of the proposition of the witness `witness`, as the
-/// source text names that type, and return whether the function appended anything.
+/// Append what stands before the name of a requirement in the text of a reference to
+/// the requirement through the witness `witness`, and return whether the function
+/// appended anything.
 ///
-/// For a conformance that an extension states, the function appends the reference to
-/// the extension in place of the conforming type.
+/// That is the conforming type of the proposition of the witness, as the source text
+/// names that type. A conformance that an extension states is the exception: for it,
+/// the function appends the reference to the extension, which `appendValue` writes as
+/// `<Extension>`, because an extension has no name.
 ///
-static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* witness)
+static bool appendTextBeforeRequirementThroughWitness(StringBuilder& builder, const Value* witness)
 {
     const DeclBinding* binding = getBindingOfPath(witness);
 
@@ -1204,13 +1208,13 @@ static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* w
         // before it is about.
         //
         if (isConformanceRequirementOfBaseOfInterface(binding))
-            return appendConformingTypeOfWitness(builder, getBaseOfPath(witness));
+            return appendTextBeforeRequirementThroughWitness(builder, getBaseOfPath(witness));
 
         // The conformance requirement of a base of an associated type is about
         // that associated type, which the source text reaches as a member of the
         // type that the witness before it is about.
         //
-        if (appendConformingTypeOfWitness(builder, getBaseOfPath(witness)))
+        if (appendTextBeforeRequirementThroughWitness(builder, getBaseOfPath(witness)))
             builder << ".";
         appendNameOfBinding(builder, getAssociatedTypeOfConformanceRequirement(binding));
         return true;
@@ -1254,15 +1258,15 @@ static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* w
     return true;
 }
 
-/// Is `name`, the name of a function, the name of an operator?
+/// Is `name`, the name of the function of a stuck call, the name of an operator?
 ///
 static bool isNameOfOperator(UnownedStringSlice name)
 {
-    // The name of a function is an identifier or an operator, and an identifier starts
-    // with a letter or with `_`.
+    // A stuck call calls a function that a callee term has named, so the function has a
+    // name. That name is an identifier or an operator, and an identifier starts with a
+    // letter or with `_`.
     //
-    if (name.getLength() == 0)
-        return false;
+    SLANG_ASSERT(name.getLength() != 0);
     const char first = name[0];
     if (first >= 'a' && first <= 'z')
         return false;
@@ -1271,15 +1275,16 @@ static bool isNameOfOperator(UnownedStringSlice name)
     return first != '_';
 }
 
-/// Append `argument`, an argument of a stuck call, to `builder`: between parentheses
-/// when it is a stuck call itself, and as `appendValue` writes it otherwise.
+/// Append `operand`, an operand of a stuck call of an operator, to `builder`: between
+/// parentheses when it is a stuck call itself, and as `appendValue` writes it
+/// otherwise.
 ///
-static void appendArgumentOfCallValue(StringBuilder& builder, const Value* argument)
+static void appendOperandOfOperator(StringBuilder& builder, const Value* operand)
 {
-    const bool isStuckCall = argument->valueClass == ValueClass::CallValue;
+    const bool isStuckCall = operand->valueClass == ValueClass::CallValue;
     if (isStuckCall)
         builder << "(";
-    appendValue(builder, argument);
+    appendValue(builder, operand);
     if (isStuckCall)
         builder << ")";
 }
@@ -1378,7 +1383,7 @@ void appendValue(StringBuilder& builder, const Value* value)
     // requirement alone.
     //
     case ValueClass::DynamicMemberRef:
-        if (appendConformingTypeOfWitness(builder, getBaseOfPath(value)))
+        if (appendTextBeforeRequirementThroughWitness(builder, getBaseOfPath(value)))
             builder << ".";
         appendNameOfBinding(builder, getBindingOfPath(value));
         return;
@@ -1422,8 +1427,8 @@ void appendValue(StringBuilder& builder, const Value* value)
 
     // A stuck call is written as the source text writes the call: an application of an
     // operator for a function whose name is an operator, and a call of a name for any
-    // other function. An argument that is a stuck call itself stands between
-    // parentheses, so that the text needs no rule of precedence.
+    // other function. An operand of an operator that is a stuck call itself stands
+    // between parentheses, so that the text needs no rule of precedence.
     //
     case ValueClass::CallValue:
         {
@@ -1433,14 +1438,14 @@ void appendValue(StringBuilder& builder, const Value* value)
             if (isNameAnOperator && arguments.getCount() == 1)
             {
                 builder << name;
-                appendArgumentOfCallValue(builder, arguments[0]);
+                appendOperandOfOperator(builder, arguments[0]);
                 return;
             }
             if (isNameAnOperator && arguments.getCount() == 2)
             {
-                appendArgumentOfCallValue(builder, arguments[0]);
+                appendOperandOfOperator(builder, arguments[0]);
                 builder << " " << name << " ";
-                appendArgumentOfCallValue(builder, arguments[1]);
+                appendOperandOfOperator(builder, arguments[1]);
                 return;
             }
             builder << name << "(";

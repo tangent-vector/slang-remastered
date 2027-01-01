@@ -83,11 +83,11 @@
 --
 -- - `NominalType` holds the classes of the *nominal type declarations*: a `struct`
 --   declaration and an `enum` declaration. Each declares a type of its own, which is
---   distinct from the type of every other declaration. The class is there for the rules
---   that the two share: how a base states a conformance, what the name `This` means
---   inside the declaration, and which members the declaration may hold apart from the
---   fields of a struct and the cases of an enum. A rule that names this class covers
---   both.
+--   distinct from the type that any other nominal type declaration declares. The class
+--   is there for the rules that the two share: how a base states a conformance, what
+--   the name `This` means inside the declaration, and which members, other than the
+--   fields of a struct and the cases of an enum, the declaration may hold. A rule that
+--   names this class covers both.
 -- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
@@ -198,25 +198,30 @@ local definitions = {
 -- checker has reported that it does not check the body.
 --
 -- `ExtendedType` computes the *extended type* of an extension: the nominal type that
--- the extension states conformances about, in terms of the generic parameters of a
--- generic extension.
+-- the term before the bases clause of the extension names, in terms of the generic
+-- parameters of a generic extension.
 --
 -- `ConformanceTarget` computes the *target* of a conformance, which is the proposition
 -- that the conformance states: that the type of the stating declaration of the
 -- conformance conforms to the interface that the base names. For a conformance that an
--- extension states, that type is the fact of `ExtendedType` about the extension.
+-- extension states, that type is the fact of `ExtendedType` about the extension, so
+-- `ExtendedType` stands before `ConformanceTarget` in the list.
 --
--- `Satisfaction` computes what satisfies one requirement of that interface for the
--- conforming type: a function for a requirement that is a function, which is a member
--- of the type or of the extension that states the conformance, a type for an associated
--- type, and a witness for a conformance requirement. It is the one analysis with
--- several facts about a declaration: one for each requirement of the interface, and one
--- for each requirement of the interface of each implied conformance that the
--- conformance leads to, which `hir.md` describes. The requirements of the first kind
--- are those of the interface in the fact of `ConformanceTarget`, so `ConformanceTarget`
--- stands before `Satisfaction` in the list. The interface of an implied conformance is
--- the one in the fact of `Signature` about a conformance requirement, and `Signature`
--- stands before both.
+-- `Satisfaction` computes what satisfies one requirement of the interface of that
+-- proposition for the conforming type:
+--
+-- - For a requirement that is a function, a function that is a member of the type or of
+--   the extension that states the conformance
+-- - For an associated type, a type
+-- - For a conformance requirement, a witness
+--
+-- It is the one analysis with several facts about a declaration: one for each
+-- requirement of the interface, and one for each requirement of the interface of each
+-- implied conformance that the conformance leads to, which `hir.md` describes. The
+-- requirements of the first kind are those of the interface in the fact of
+-- `ConformanceTarget`, so `ConformanceTarget` stands before `Satisfaction` in the list.
+-- The interface of an implied conformance is the one in the fact of `Signature` about a
+-- conformance requirement, and `Signature` stands before both.
 --
 local analyses = {
     { name = "Signature" },

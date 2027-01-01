@@ -3,14 +3,14 @@
 //
 // The generic argument of a value parameter is a compile-time value, which the checker
 // computes from the expression that states it. This test lowers the compile-time values
-// that are more than a constant or a value parameter alone:
+// that come from a call of an arithmetic operator or from a compile-time constant:
 //
 // - A call of an arithmetic operator with constant arguments is the constant that the
 //   operator computes, and a compile-time constant is the value of its initial value.
-// - A call with an argument that is a value parameter is a stuck call. Lowering gives
-//   it a `constexpr` instruction of the IR, in the block of the IR generic whose
-//   parameter the call is stuck on. The passes over the IR compute the instruction
-//   once a `specialize` instruction gives the generic its arguments.
+// - A call whose result depends on a value parameter is a stuck call. Lowering gives it
+//   a `constexpr` instruction of the IR, in the block of the innermost IR generic that
+//   defines a value parameter on which the call depends. The passes over the IR compute
+//   the instruction once a `specialize` instruction gives the generic its arguments.
 //
 
 struct Fixed<let N : Int>
@@ -34,8 +34,9 @@ struct Fixed<let N : Int>
 }
 
 //
-// The element count of an array type is a compile-time value as well. The loop over
-// the array `cells` counts up to the instruction of the stuck call `Width * Height`.
+// The element count of an array type is a compile-time value as well. The loop over the
+// array `cells` counts up to the value of the instruction of the stuck call `Width *
+// Height`.
 //
 
 struct Grid<let Width : Int, let Height : Int>
@@ -55,9 +56,10 @@ struct Grid<let Width : Int, let Height : Int>
 }
 
 //
-// A type that names a compile-time constant states the value of the constant, and a
-// call of an operator with constant arguments states the result: the types of the
-// parameters `sized` and `cells` below are `Fixed<7>` and `Int[6]`.
+// A type that names a compile-time constant has the value of the constant in place of
+// the name, and a type that states a call of an operator with constant arguments has
+// the result in place of the call: the types of the parameters `sized` and `cells`
+// below are `Fixed<7>` and `Int[6]`.
 //
 // The call of `getNext` infers `N` from its first argument, because the stuck call
 // `N + 1` in the type of the second parameter says nothing about `N`. The call is

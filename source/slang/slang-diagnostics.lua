@@ -4916,10 +4916,10 @@ err(
 err(
     "chain-of-extension-applications-too-long",
     31441,
-    "constraints of extensions lead to a chain that is too long",
+    "chain of extensions whose constraints depend on one another is too long",
     span {
         loc = "decl",
-        message = "whether this extension applies to type '~type' depends on a chain of ~limit further questions of whether an extension applies to a type, each of which depends on the next, which is more than the compiler follows",
+        message = "whether this extension applies to type '~type' depends on whether an extension applies to another type, and so on through a chain of at least ~limit such questions, which is longer than the compiler follows",
     }
 )
 
@@ -4929,7 +4929,17 @@ err(
     "generic argument not known at link time",
     span {
         loc = "expr",
-        message = "the value of a generic argument must be known at link time, and the value of this expression is known only later",
+        message = "the value of a generic argument must be known at link time, and the value of this expression is not known until the program runs",
+    }
+)
+
+err(
+    "too-many-extension-applications",
+    31443,
+    "constraints of extensions lead to too many questions",
+    span {
+        loc = "decl",
+        message = "whether this extension applies to type '~type' depends on more than ~limit further questions of whether an extension applies to a type, which is more than the compiler follows",
     }
 )
 

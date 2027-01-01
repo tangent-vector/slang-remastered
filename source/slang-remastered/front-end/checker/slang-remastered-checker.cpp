@@ -351,8 +351,8 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << "the body of ";
         break;
 
-    // An extension has no name, and the only other way to identify one is by its
-    // extended type, which is what this fact computes. The phrase for the fact
+    // An extension has no name, and the only other way to identify one in a phrase is
+    // by its extended type, which is what this fact computes. The phrase for the fact
     // therefore names no declaration.
     //
     case Analysis::ExtendedType:

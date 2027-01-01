@@ -47,6 +47,7 @@ It is written in the language, and `slang-remastered-core-module.cpp` holds its 
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
 This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
+A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of `Int` does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function whose arguments are constants.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 
@@ -106,9 +107,9 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
-No step of the check reads an attribute either.
+The check reads one attribute by name all the same: `[KnownSemantics(...)]` on a function of the core module, which names the [known operation](#generic-arguments) that the function performs.
 
-The front end reads two attributes of an entry point by name all the same, in a function that is no step of the check, because the rest of the compiler needs what they state in order to emit code for the entry point.
+The front end also reads two attributes of an entry point by name, in a function that is no step of the check, because the rest of the compiler needs what they state in order to emit code for the entry point.
 `readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the thread group size of a compute entry point.
 A caller of the front end that compiles an entry point calls the function after the check.
 The function reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
@@ -205,15 +206,16 @@ The following state of the checker is an exception to the second and the third r
 - While the checker states the proposition of an abstract witness or of an implied witness by a substitution, it holds that witness, so that a search among the witnesses of a type inside the substitution does not ask for the same proposition again.
 - While the checker looks for the first witness of a nominal type in the place of a witness that a substitution has built, it holds that witness, so that a substitution inside the search lets the same witness stand and does not start the search again.
 - While the checker [reduces a requirement through a conformance](#members-through-a-witness), it holds that reduction, so that it finds a reduction that needs itself, and it holds each reduction that it has reported, so that it reports the reduction once.
-- While an [extension application](#conformances-that-extensions-state) is in progress, the checker holds that application, so that a search inside it that asks for its answer does not begin it again, and it holds each extension application that has no answer because a diagnostic has reported it, so that it reports the application once.
+- While an [extension application](#conformances-that-extensions-state) is in progress, the checker holds that application, so that a search inside it that asks for its answer does not begin it again, and it holds each extension application that a diagnostic has reported as one that it cannot decide, so that it reports the application once.
 - While an extension application is in progress, the checker holds answers of extension applications that have ended, so that a chain of applications does not compute one answer many times.
-  With each answer, it holds how many of the applications in progress the answer depends on, and it drops the answer when one of those ends.
+  With each answer, it holds how many of the applications in progress the answer depends on, and it drops the answer when one of those ends with an extension that applies.
+- While an extension application is in progress, the checker holds the number of extension applications that have begun since the outermost one did, so that it can report a number above its limit, and it holds from then on that it has made that report.
 
 An entry for a computation in progress says that a computation further up the chain of requests is in progress, as the state of a fact that is being computed does, and the checker removes the entry when that computation ends.
 The checker drops the answers of extension applications when no extension application is in progress, and keeps what it has reported for as long as it checks the module.
 
-One result of the checker does depend on the order of the runs: whether a fact and an extension application [need each other](#conformances-that-extensions-state).
-Another way of ordering the runs can give a program with such a pair another report, or none.
+Two results of the checker do depend on the order of the runs: whether a fact and an extension application [need each other](#conformances-that-extensions-state), and whether a program reaches one of the limits on extension applications, because a fact that the checker has computed earlier begins no extension application again.
+Another way of ordering the runs can give a program with such a pair, or one near such a limit, another report, or none.
 A way of ordering the runs that sets a run aside and takes it up again would have to keep each entry with the chain of requests that it belongs to.
 
 ### The analysis `Signature`
@@ -269,11 +271,11 @@ The static value of a prepared term is the value that the term denotes and that 
 A term without a static value, such as a call, computes its value when the program runs.
 Only the check of a [generic argument](#generic-arguments) evaluates such an expression, to a compile-time value.
 The checker reports such a term where a type is expected, as in "expected a type, got an expression".
-`evaluateStaticTerm` gives the static value of a term of which an interface is expected, as the base of a declaration is, and reports a term that has none, or whose static value is a constant.
+`getStaticValueOfTermWhereInterfaceIsExpected` gives the static value of a term of which an interface is expected, as the base of a declaration is, and reports a term that has none, or whose static value is a constant.
 
 A term can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
 
-The following terms denote a type, or another static value that is no value of the program:
+The following forms of term have a static value:
 
 | Term                                                                            | Value                                                                  |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -309,6 +311,8 @@ The checker reports an array type with more than one element count with the diag
 The language requires that an element count is not negative, so `Int[0]` is a type, whose arrays have no elements.
 `checkElementCountOfArrayType` reports an element count that is a negative constant, as in `Int[-1]` and `Array<Int, 2 - 3>`, with the diagnostic of the language that says that an array size must be non-negative.
 An element count that is a generic value parameter or a stuck call is no constant, so the checker cannot tell whether it is negative, and accepts it.
+A substitution can make such a count a negative constant, as the generic argument 0 does for the count `N - 1`, and neither the checker nor the lowering tests the count again then, so an array type can have a negative element count.
+A subscript term whose base has an error does not say whether it is an array type or [an element of an array](#expressions), so the checker judges nothing about the terms between its brackets, and reports only a mistake that it finds in one of those terms by itself, such as an undefined name.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
@@ -325,7 +329,7 @@ A reference to a generic declaration without arguments is no type: the checker r
 A term leaves a generic function _partially specialized_ when it states a generic argument for fewer declared parameters than the function has: for none of them, as a name alone does, or for the first of them, as `convert<Int>` does for `func convert<To, From>(value: From) -> To`.
 The stated arguments stand for the first declared parameters of the function, in their order.
 [A call](#calls) whose callee term leaves a function partially specialized calls the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call.
-The checker leaves only a function partially specialized: a term that names any other generic declaration states all of its generic arguments, and a call of a generic nominal type without its generic arguments is not supported yet.
+The checker leaves only a function partially specialized: where it takes generic arguments for any other generic declaration, the term must state all of them, and a call of a generic nominal type without its generic arguments is not supported yet.
 
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
@@ -355,15 +359,17 @@ When several rows of the following table apply to one term, the checker gives th
 
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
-Every declared parameter has a _classifier_, which says what a generic argument for the parameter has to be: the kind of proper types for a type parameter, and the type that the parameter states for a value parameter.
-That is the one difference between the two for the checker, and `getClassifierOfDeclaredParam` gives the classifier of either.
+Every declared parameter that is no pack parameter has a _classifier_, which says what a generic argument for the parameter has to be: the kind of proper types for a type parameter, and the type that the parameter states for a value parameter.
+The check of a generic argument tells the two apart by the classifier alone, and `getClassifierOfDeclaredParam` gives the classifier of either.
 The term of an argument does not say what the argument is for, because a name can denote a type or a value.
 `prepareGenericArguments` therefore prepares each argument as it prepares any other term, and `judgeGenericArgument` checks the prepared term against the classifier of the declared parameter that takes it:
 
 - Against a kind, the argument must denote a type of that kind: its [static value](#type-terms) is a proper type, and a tuple is the tuple type of its elements.
 - Against a type, the argument must be an expression of that type, as an argument of a call is for a parameter of the type, and its value must be _known at link time_.
   Every generic parameter takes its argument at the rate `Link`, so no part of the argument may read something that the program computes later: a variable of a function, a field, a global variable, or `this`.
-  A constant, an enum case, a generic value parameter, and a constant that a `let` with the rate `Compile` or `Link` declares are known at link time, and so is the result of a call whose arguments are.
+  A constant such as `1`, an enum case, a generic value parameter, and a variable that a `let` with the rate `Compile` or `Link` declares outside a function body are known at link time.
+  The checker takes the result of a call to be known at link time when the arguments of the call and its instance are: a function states no rate yet, so nothing says whether its body reads something that the program computes later.
+  The default value of a parameter is the argument of a call that leaves that argument out.
   A variable that a statement of a function body declares is not, whatever its initial value is: the checker infers no rate, and it does not read the modifiers of a statement yet, so a `@Compile let` in a function body is as any other `let` there.
 
 The value of an argument that checks against a type is a _compile-time value_: a constant, a reference to an enum case, a reference to a generic value parameter, or a _stuck call_, which [the description of the HIR](../hir/hir.md#values) defines.
@@ -374,7 +380,8 @@ The value of an argument that checks against a type is a _compile-time value_: a
 - A call has a value when its callee is a function of the core module that states a _known operation_ with the attribute `[KnownSemantics(...)]`: an arithmetic operator of the type `Int`.
   Its value is what `ValueTable::getCallValue` gives for the values of its arguments: the constant that the operation computes from constants, and a stuck call when an argument is not known yet, as `N + 1` is inside a declaration with the value parameter `N`.
 
-A call that divides by a constant that is zero has no value, whatever it divides, and the checker reports it.
+A call that divides by a constant that is zero has no value, whatever it divides, and the checker reports it where the expression of a generic argument states such a call.
+A stuck call whose divisor becomes zero only by a substitution, as `10 / N` does at the generic argument 0, stays a stuck call, and the passes over the IR report the division.
 The checker reports every other argument that is known at link time as not supported:
 
 - A call of any other function
@@ -383,11 +390,12 @@ The checker reports every other argument that is known at link time as not suppo
 - An expression of any other form, such as a conditional expression
 
 The checker knows no law of arithmetic, so the stuck calls `N + 1` and `1 + N` are two values, and `Fixed<N + 1>` and `Fixed<1 + N>` are two types.
-The evaluation follows a constant to its initial value each time that a generic argument names the constant.
+The evaluation follows a constant to its initial value each time that a generic argument names the constant, and evaluates that initial value once for one argument, however many expressions name the constant.
 Constants that are defined through each other are a cycle of facts, which the checker reports where a term closes the cycle.
 That term is an error term, so the initial value of a constant on the cycle has an error, and the evaluation ends there.
+An expression with an error, which a diagnostic has reported, rules nothing out: it counts as known at link time, and an expression that holds one and that the checker does not evaluate gets no report of its own.
 
-A term that names several generic functions checks one argument against the type of a value parameter of each, and `PreparedGenericArgument` keeps the checked expression of the argument for each such type, so that the checker reports a mistake of the argument once.
+For a term that names several generic functions, the checker checks one argument against the type of a value parameter of each, and `PreparedGenericArgument` keeps the checked expression of the argument for each such type, so that the checker reports a mistake of the argument once.
 Parentheses around an argument change nothing.
 
 The table above gives the report about each argument that does not check against its classifier.
@@ -400,7 +408,7 @@ A function for which the checker does not support an argument, or for which an e
 The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
 The language allows an integer type or an enum type there, and `Int` is the one integer type of the core module.
 The checker reports a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have.
-It reports an enum type that states generic arguments as not supported: such a type can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
+It reports the type of an enum that is generic, or that a generic declaration holds, as not supported: such a type states generic arguments, which can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
 The fact is the error value in both cases.
 A reference to a value parameter in an expression is a `ValueExpr` of that type.
 The checker judges the arguments only for a declaration for which it takes generic arguments, so that the report about any other declaration is the only one.
@@ -413,7 +421,7 @@ The proposition that needs a witness is the proposition of the witness parameter
 For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
 `specializeGenericAtArguments` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
 A reference to a generic declaration at its own declared parameters is the exception: it is the self reference of the declaration, which a later paragraph of this section defines, and in which each witness parameter is its own argument.
-A search could give another witness there, because two constraints of one declaration can state one proposition, and the first witness of both is then the witness parameter of the first.
+A search could give another witness there, because two constraints of one declaration can state one proposition, and the first witness of that proposition is then the witness parameter of the earlier of the two.
 `findWitness` finds a witness of a proposition as follows:
 
 - For a nominal type as the conforming type, the witness is the reference to the first stated conformance of the nominal type that states the proposition at the generic arguments of the type, in [the order of the stated conformances](#conformances-that-extensions-state): those of the nominal type declaration, and then those of the extensions that apply to the type.
@@ -606,14 +614,14 @@ The fact is also the error value when the term has a diagnostic of its own, such
 
 The members of an extension are there to satisfy the requirements of the interfaces of its conformances, as [the analysis `Satisfaction`](#the-analysis-satisfaction) describes.
 That an extension adds no member to its extended type is a rule of the language, and not something that the checker has yet to do.
-The lookup of a member of a type therefore does not look at them, so a term outside the extension cannot name one, and the checker reports such a term as it reports any name that is no member of the type.
+The lookup of a member of a type therefore does not look at the members of an extension, so a term outside the extension cannot name one, and the checker reports such a term as it reports any name that is no member of the type.
 Code inside an extension finds a member of the extension by its name alone, and not through an instance or through the type: `this.m()` finds no member `m` that the extension declares.
 It reaches a member of the extended type through an instance or through the type, as in `this.x`, and not by its name alone.
 
 ### Conformances that extensions state
 
 An extension without generic parameters _extends_ its extended type alone.
-A generic extension extends each type that its extended type is at some generic arguments, as `extension<T> Box<T> : I {}` extends `Box<Int>`, and its constraints say for which generic arguments it states its conformances.
+A generic extension extends each type that results from substituting generic arguments for its generic parameters in its extended type, as `extension<T> Box<T> : I {}` extends `Box<Int>`, and its constraints say for which generic arguments it states its conformances.
 An extension _applies_ to a type when it extends the type at generic arguments for which each of its constraints holds.
 A nominal type conforms to the interface of each conformance of its declaration, and of each conformance of an extension that applies to it.
 
@@ -636,8 +644,9 @@ The extension applies when each constraint has a witness, and the extended type 
 A search asks for the fact of `ExtendedType` about an extension only when the term of the extended type could name the type.
 A term that is a name, with or without generic arguments, cannot name the type when the name differs from that of the nominal type declaration and a lookup of the name finds nominal type declarations alone.
 Any other term could name the type: a type alias can name any type, a generic type parameter stands for every type, and a term that names no type makes the fact the error value.
-When the fact about an extension that a search asks is the error value, a diagnostic has reported the extension, so a search that finds no witness then reports nothing more, and the term that needs the witness is an error term.
-A search looks at the extensions in the scope of a module, and for a nominal type alone, so an extension that validation has reported for its place, and a use of a type that is no nominal type, still get the report that the type does not conform.
+When the fact of `ExtendedType` that a search asks for is the error value, a diagnostic has reported the extension, so a search that finds no witness then reports nothing more, and the term that needs the witness is an error term.
+A search looks at the extensions in the scope of a module, and for a nominal type alone.
+A term that needs a conformance which only an extension in another place states therefore still gets the report that the type does not conform, after the report of validation about the place of the extension, and so does a term that needs a conformance of a type that is no nominal type.
 
 A search can meet an extension whose fact of `ExtendedType` is being computed.
 When the computation of that fact itself makes the search, the search passes over the extension: the computation needs the answer of the search, so an answer that used the extension would make the extended type depend on a conformance that the extension itself states.
@@ -650,17 +659,26 @@ No finite chain of statements shows that the extension applies to `Box<S>`, so i
 
 A fact that the checker computes inside an extension application can need the answer of that application as well, as the proposition of a base of `S` would if the base named a type that takes a witness that `Box<S>` conforms to `I`.
 The fact stays for the whole compile, and what a search finds when it passes over the extension holds only while the application is in progress.
-The checker therefore reports the fact and the application as a fact that depends on itself, and the application has no answer.
+The checker therefore reports a cyclic dependency between the fact and the application, in the form of its report about [a fact that depends on itself](#how-the-analyses-run), and the answer of the application is _blocked by an error_ from then on: the checker cannot tell whether the extension applies.
 Whether a program has such a pair depends on which of the two the checker begins first, and so on the order of the declarations: a fact that the checker has computed before the application begins needs nothing of the application.
-The checker does not yet make the two orders agree, so it can report one order of the declarations of a program and accept another.
+The checker does not yet give a program one result whichever of the two it begins first, so it can report a program and accept the same program with its declarations in another order.
+A request for the same extension and the same type from the code of another scope is another extension application, which the checker carries out while the first one is in progress, and in which no search passes over the extension on account of the first one.
 
-A chain of extension applications can also go on without one of them coming up again, so the checker follows a chain of at most 64 extension applications, each of which needs the next, and reports a longer chain once.
-A search that meets an extension application without an answer, which a diagnostic has reported, reports nothing more, and the term that needs the witness is an error term.
+A chain of extension applications can also go on without one of them coming up again, so the checker follows a chain of at most 64 extension applications, each of which needs the next, and reports a longer chain once for the application that began it.
+The report is about the application that began the chain, whose answer is blocked by an error from then on.
+A search that meets an extension application whose answer is blocked by an error reports nothing more, and the term that needs the witness is an error term.
+The report names the extension and the type, so it covers the extension applications of that extension and that type for the code of every scope.
 
 One extension application can come up many times while another is in progress, so the checker keeps the answers of the extension applications that have ended, for as long as an application is in progress.
 An answer can depend on a computation in progress, which a search passed over while the checker found the answer, and it then holds only while that computation is in progress.
-For an answer that depends on extension applications in progress, the checker records how many of them have to be in progress for the answer to hold, and drops the answer when one of them ends.
+For an answer that depends on extension applications in progress, the checker records how many of them have to be in progress for the answer to hold.
+When the last of those ends, the checker drops the answer, unless that application has found that its extension does not apply, which is what a search that passed over the extension took to be the case.
 It keeps no answer that depends on another kind of computation in progress.
+
+The kept answers do not bound the work for every program.
+Where several extensions state one conformance of a type, with constraints that lead to one another, the checker finds an answer again after an application that a search passed over has ended with an extension that applies, and the number of extension applications can grow with the number of paths through those extensions.
+The checker therefore counts the extension applications that begin while one is in progress, and reports a count above 4096 once, about the outermost application.
+The answer of every extension application is blocked by an error after that report.
 
 ### The analysis `ConformanceTarget`
 
@@ -698,8 +716,8 @@ The _witness of the conformance_ is the path to a stated conformance of the nomi
 The fact is the reference to the function that satisfies a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement.
 It is the error value when the nominal type provides nothing for the requirement, or when the checker cannot judge whether it does.
 
-The _available members_ of a conformance are the members that can satisfy a requirement with a name: the members of the stating declaration of the conformance, and, for a conformance that an extension states, then the members of the extended type of the extension.
-A member of the extension stands before a member of the nominal type, so a requirement that both could satisfy is satisfied by the member of the extension.
+The _available members_ of a conformance are the members among which the checker looks for what satisfies a requirement with a name: the members of the stating declaration of the conformance, and, for a conformance that an extension states, then the members of the extended type of the extension.
+A member of the extension stands before a member of the extended type, so a requirement that both could satisfy is satisfied by the member of the extension.
 The type of a member of a generic nominal type is stated in terms of the generic parameters of its declaration, and a conformance that an extension states takes the member at the generic arguments of the extended type.
 
 An available member satisfies a requirement that is an associated type when it has the name of the associated type and is a struct, an enum or a type alias without generic parameters.
@@ -788,16 +806,16 @@ The checker therefore checks a term in two steps, and the description of the ste
 
 A prepared term has one of the following kinds:
 
-| Kind         | What the term is                                                            | What finishing it does                                                                                                                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Value        | An expression that computes a value                                         | Nothing                                                                                                                                                                                                                                      |
-| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                          |
-| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                                                                                                                                                                                          |
-| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value                                                                                                                                                                        |
-| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                   |
-| Tuple        | A tuple of prepared terms                                                   | Makes the tuple of the values of its elements: each element is checked against its element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
-| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                              |
-| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                      |
+| Kind         | What the term is                                                            | What finishing it does                                                                                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Value        | An expression that computes a value                                         | Nothing                                                                                                                                                                                                                                                    |
+| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                                        |
+| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                                                                                                                                                                                                        |
+| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value                                                                                                                                                                                      |
+| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
+| Tuple        | A tuple of prepared terms                                                   | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
+| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                                    |
 
 An integer literal can have the type `Int` or the type `Float`, and `Int` is its default type.
 The checker tests the value of an integer literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
@@ -874,7 +892,7 @@ A member that a type has through a `where` clause without a witness parameter is
 
 The schema gives no analysis to the value of an enum case, to the body of an accessor, or to the default value of a generic value parameter, so the checker does not check them, and reports nothing about them.
 
-The checker does not report six mistakes in declarations yet:
+The checker does not report seven mistakes in declarations yet:
 
 - A second stated conformance of a nominal type with the proposition of an earlier one, of which [the search for a witness](#generic-arguments) finds the first
 - A second `throws` clause of a function, of which the checker uses the first
@@ -882,6 +900,7 @@ The checker does not report six mistakes in declarations yet:
 - A second `module` declaration among the source units of a module, of which the collection uses the first
 - A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
 - A function with the name `&&` or `||`, which no application of the operator calls
+- An array type whose element count a generic argument makes negative, as the count `N - 1` is at the generic argument 0
 
 ### Conditionals
 
@@ -918,6 +937,7 @@ The description of how a call chooses its callee uses the following terms:
 An argument can be passed to a parameter in the following cases:
 
 - A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can be given that type, as a literal and a pending call can.
+  A tuple among the arguments is a value of the tuple type of the default types of its elements, and is given no other type: `f((1, 2))` does not apply to a parameter of the type `(Int, Float)`, although `let x : (Int, Float) = (1, 2);` is accepted.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
 - An argument with an error rules no candidate out, and neither does the type of a parameter when that type has an error.
@@ -930,7 +950,7 @@ The number of applicable candidates decides what the call is:
 - With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
   The comparison takes each candidate as the callee term names it.
-  A generic parameter of a partially specialized function is the generic argument that the callee term states for it there.
+  A generic parameter of a partially specialized function whose generic argument the callee term states is that argument there.
   A generic type parameter without a stated argument is a type of its own, which is the same type as no other, and a generic value parameter without one is a compile-time value of its own.
   `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
   A constraint makes a candidate less general in the same way: `f<T : I>(a: T)` is better than `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to an argument of the type `U`.
@@ -1172,7 +1192,7 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
 - `slang-remastered-conformances.cpp` holds the analyses `ExtendedType`, `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration and the extensions that apply to a type, and builds the reference to the declaration at its generic arguments.
-- `slang-remastered-term-checking.cpp` finishes a term of which a type or another static value is expected, builds the reference to a declaration, and decides which generic arguments the checker takes.
+- `slang-remastered-term-checking.cpp` finishes a term of which a type or another static value is expected, builds the reference to a declaration, decides which generic arguments the checker takes, judges a generic argument against the classifier of its parameter, and evaluates a checked expression to a compile-time value.
 - `slang-remastered-expressions.cpp` prepares every term, and checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call, and matches a type with the extended type of a generic extension.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.

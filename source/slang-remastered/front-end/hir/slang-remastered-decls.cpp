@@ -251,46 +251,29 @@ bool isWitnessParamOfWhereClause(const DeclBinding* binding)
 KnownOperation findKnownOperationOfFunction(const DeclBinding* function)
 {
     // The node of a function is its declaration, which holds its attributes among its
-    // modifiers. The name of an attribute can have several parts, and the attribute
-    // that we look for has one.
+    // modifiers. Only the first attribute with the name counts.
     //
     auto declaration = as<CSTDeclaration>(function->syntaxNode);
     SLANG_ASSERT(declaration);
-    const TokenList& tokenList = *function->tree->tokenList;
+    const SyntaxTree& tree = *function->tree;
     const CSTAttribute* attribute = nullptr;
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
-        auto candidate = as<CSTAttribute>(modifiers[i]);
-        if (!candidate || candidate->name.getCount() != 1)
-            continue;
-        const UnownedStringSlice name = tokenList.tokens[candidate->name.getItem(0)].getSpelling();
-        if (name != UnownedStringSlice("KnownSemantics"))
-            continue;
-        attribute = candidate;
-        break;
+        attribute = asAttributeWithName(tree, modifiers[i], "KnownSemantics");
+        if (attribute)
+            break;
     }
     if (!attribute)
         return KnownOperation::None;
 
-    // The argument is one string literal, which we read from its token: its spelling
-    // without the two quotation marks, which every string literal that is not malformed
-    // has. No known operation has a name with an escape in it.
+    // A function names an operation only with an argument list of one string literal.
+    // We compare the spelling between the quotation marks without decoding an escape,
+    // because no known operation has a name that needs one.
     //
-    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
+    UnownedStringSlice nameOfOperation;
+    if (!tryGetSpellingInsideSoleStringLiteralArgument(tree, attribute, nameOfOperation))
         return KnownOperation::None;
-    auto positionalArgument = as<CSTPositionalArgument>(attribute->arguments->arguments[0]);
-    if (!positionalArgument)
-        return KnownOperation::None;
-    auto literalTerm = as<CSTLiteralTerm>(positionalArgument->value);
-    if (!literalTerm)
-        return KnownOperation::None;
-    const Token& literal = tokenList.tokens[literalTerm->literal];
-    if (literal.isMalformed() || literal.getKind() != LexemeKind::StringLiteral)
-        return KnownOperation::None;
-    const UnownedStringSlice spelling = literal.getSpelling();
-    SLANG_ASSERT(spelling.getLength() >= 2);
-    const UnownedStringSlice nameOfOperation = spelling.subString(1, spelling.getLength() - 2);
 
     struct NamedOperation
     {
@@ -323,6 +306,7 @@ bool tryComputeKnownOperation(
     // for one operation. That arithmetic wraps a result that overflows, and flags a
     // result that is undefined or that depends on the target.
     //
+    SLANG_ASSERT(operation != KnownOperation::None);
     const MathIntType type = MathIntType::Int32Type;
     const bool isUnaryOperation = operation == KnownOperation::Negate;
     SLANG_ASSERT(operands.getCount() == (isUnaryOperation ? 1 : 2));
@@ -358,7 +342,7 @@ bool tryComputeKnownOperation(
             break;
 
         default:
-            SLANG_UNREACHABLE("a known operation that takes two integers");
+            SLANG_UNREACHABLE("a known operation with two operands that we do not compute");
         }
     }
 

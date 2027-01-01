@@ -6,18 +6,20 @@
 // # Checking Terms
 //
 // This file implements the rules for a term of which a *static value* is expected: a
-// value that the front end knows without running the program, such as a type, a
-// module, a reference to a declaration, or a constant. The name has nothing to do with
-// the modifier `static`. The grammar has one syntax for expressions and for types, and
-// one function gives a term its meaning wherever it stands: `prepareTerm`, in
-// `slang-remastered-expressions.cpp`. The functions of this file finish a prepared
-// term where the language expects something other than a value of the program:
+// value that the term denotes by itself, and that the front end therefore knows without
+// evaluating an expression, such as a type, a module, a reference to a declaration, or
+// the constant of a literal. The name has nothing to do with the modifier `static`. The
+// grammar has one syntax for expressions and for types, and one function gives a term
+// its meaning wherever it stands: `prepareTerm`, in `slang-remastered-expressions.cpp`.
+// The functions of this file finish a prepared term where the language expects a type,
+// an interface or a generic argument:
 //
 // - `checkTypeTerm` checks a term of which a proper type is expected, as the type of a
 //   variable is. A tuple is a tuple type there, and any other term must have a proper
 //   type as its static value.
-// - `evaluateStaticTerm` gives the static value of a term of which another static
-//   value is expected, as an interface is of a base.
+// - `getStaticValueOfTermWhereInterfaceIsExpected` gives the static value of a term of
+//   which an interface is expected, as it is of a base, and leaves the test for an
+//   interface to its caller.
 // - `judgeGenericArgument` checks a generic argument against the classifier of the
 //   declared parameter that takes it: a type is expected of the argument of a type
 //   parameter, and an expression of the type of the parameter, whose value is known at
@@ -28,9 +30,10 @@
 // The value of the argument of a value parameter is the compile-time value of a checked
 // expression, which `evaluateExpr` computes. It is the one function that evaluates an
 // expression: it computes a call of a function of the core module that states a known
-// operation, and it follows a compile-time constant to its initial value. A call that
-// it cannot compute, because an argument is a generic value parameter, is a stuck call,
-// which is a value of its own that `hir.md` describes.
+// operation, and it follows a compile-time constant to its initial value. The value of
+// such a call is a stuck call, which is a value of its own that `hir.md` describes,
+// when an argument is not known yet or the operation gives no value for the arguments.
+// The function evaluates no call of any other function.
 //
 // The file also holds what `prepareTerm` needs in order to give a name its meaning:
 //
@@ -43,18 +46,21 @@
 //   the reference to a declaration in its one normal form, so that two terms that name
 //   one declaration give one value.
 //
-// Each of these functions returns the error value for a term that has an error, after
-// it has reported the error, and reports nothing about a term whose part is the error
-// value. One mistake in the source text therefore gives one diagnostic.
+// One mistake in the source text gives one diagnostic. Each function of this file that
+// returns the value that a term denotes therefore returns the error value for a term
+// that has an error, after it has reported the error, and reports nothing about a term
+// whose part has an error. `findStaticValueOfTerm`, `judgeGenericArgument` and
+// `evaluateExpr` report nothing themselves: each says in its result that an error
+// blocks it, and its caller then reports nothing either.
 //
 // A term with generic arguments, as in `Box<Int>`, denotes what a generic declaration
 // wraps, at those arguments. `specializeStaticValue` builds the reference for a term
 // that names one declaration, once `checkFitOfGenericArguments` has said that the
-// checker takes the arguments for the declaration, and `judgeGenericArguments` that
-// each declared parameter accepts its argument. The reference also states a witness for
-// each constraint of the declaration, which `specializeGenericAtArguments` finds, and
-// the term has an error when a constraint does not hold for the arguments. Code inside
-// a generic declaration reaches the declaration at its own generic parameters, without
+// checker takes the arguments for the declaration, and `judgeGenericArguments` has
+// found a value for each argument. The reference also states a witness for each
+// constraint of the declaration, which `specializeGenericAtArguments` finds, and the
+// term has an error when a constraint does not hold for the arguments. Code inside a
+// generic declaration reaches the declaration at its own generic parameters, without
 // stating arguments: `getSelfReference` builds that reference, so a member `x` of
 // `struct Box<T>` is `Box<T>.x` for the code of the struct. Other code reaches the
 // member as `Box<Int>.x`, and `getTypeOfReference` gives its type there: the type of
@@ -389,7 +395,21 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
 
 const Value* Checker::checkTypeTerm(const CheckContext& context, const CSTTerm* term)
 {
-    return getProperTypeThatTermDenotes(context, prepareTerm(context, term));
+    return checkPreparedTypeTerm(context, prepareTerm(context, term));
+}
+
+/// Is `value`, the static value of a term, a constant, as the static value of a literal
+/// is?
+///
+/// A static value of the level 0 is a value of the program, and the static value of a
+/// term is then a constant or a path, which is the reference to a declaration. No term
+/// has a stuck call as its static value: only `Checker::evaluateExpr` gives one.
+///
+static bool isStaticValueOfTermConstant(const Value* value)
+{
+    if (value->level != 0)
+        return false;
+    return !isValueOfClass(value, ValueClass::Path);
 }
 
 /// Append to `builder` what a term with the static value `value` denotes, for a report
@@ -397,11 +417,11 @@ const Value* Checker::checkTypeTerm(const CheckContext& context, const CSTTerm* 
 ///
 static void appendDescriptionOfStaticValueOfTerm(StringBuilder& builder, const Value* value)
 {
-    // A constant is what a term of the program states, as a literal does, so the
-    // report calls such a term an expression, as it does a term without a static
-    // value.
+    // The static value of a term is a constant only when the term is an expression that
+    // states the constant, as a literal is. The report therefore calls such a term an
+    // expression, as it does a term without a static value.
     //
-    if (value->level == 0 && !isValueOfClass(value, ValueClass::Path))
+    if (isStaticValueOfTermConstant(value))
     {
         builder << "an expression";
         return;
@@ -409,18 +429,30 @@ static void appendDescriptionOfStaticValueOfTerm(StringBuilder& builder, const V
     appendDescriptionOfValue(builder, value);
 }
 
-const Value* Checker::getProperTypeThatTermDenotes(
+const Value* Checker::checkPreparedTypeTerm(
     const CheckContext& context,
     const PreparedTerm& prepared)
 {
     // A tuple of which a type is expected is a tuple type, and a type is expected of
     // each of its elements.
     //
+    // We check each element before we look at the result of any, so that each element
+    // that is no type gets a report of its own. A tuple with such an element denotes no
+    // type.
+    //
     if (prepared.kind == PreparedTerm::Kind::Tuple)
     {
         List<const Value*> elementTypes;
+        bool isEachElementType = true;
         for (const PreparedTerm& element : prepared.elements)
-            elementTypes.add(getProperTypeThatTermDenotes(context, element));
+        {
+            const Value* elementType = checkPreparedTypeTerm(context, element);
+            if (isValueOfClass(elementType, ValueClass::ErrorValue))
+                isEachElementType = false;
+            elementTypes.add(elementType);
+        }
+        if (!isEachElementType)
+            return m_values.getErrorValue();
         return m_values.getTupleType(
             makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
     }
@@ -431,7 +463,7 @@ const Value* Checker::getProperTypeThatTermDenotes(
     const Value* value = findStaticValueOfTerm(prepared);
     if (!value)
     {
-        reportTermWithoutStaticValue(context, prepared);
+        reportTermThatIsOverloadSetOrExpression(context, prepared);
         return m_values.getErrorValue();
     }
     if (isProperType(value))
@@ -446,7 +478,6 @@ const Value* Checker::getProperTypeThatTermDenotes(
             .expr = getRangeOfNode(*context.tree, prepared.syntax)});
     return m_values.getErrorValue();
 }
-
 
 /// Does `value` denote a proper type: a type that a variable can have?
 ///
@@ -509,18 +540,24 @@ const Value* Checker::findStaticValueOfTerm(const PreparedTerm& prepared)
         return prepared.expr->value;
 
     // Only a call, with its arguments, can choose among several functions with one
-    // name.
+    // name. A term that leaves its one function partially specialized denotes the
+    // function at generic arguments that only a call gives it, and no value stands for
+    // that yet. The reference to the generic declaration stands for it here, which
+    // tells a caller that the term names a function and no type.
     //
     case PreparedTerm::Kind::OverloadSet:
         if (prepared.candidates.getCount() != 1)
             return nullptr;
-        return prepared.candidates[0];
+        return prepared.candidates[0].reference;
 
     // A tuple of types is a tuple type. A tuple of values of the program has no static
-    // value, because no value stands for a tuple of constants yet.
+    // value, because no value stands for a tuple of constants yet. A tuple with an
+    // element that has an error is a term with an error.
     //
     case PreparedTerm::Kind::Tuple:
         {
+            if (doesTermHaveError(prepared))
+                return m_values.getErrorValue();
             List<const Value*> elementTypes;
             for (const PreparedTerm& element : prepared.elements)
             {
@@ -543,13 +580,13 @@ const Value* Checker::findStaticValueOfTerm(const PreparedTerm& prepared)
     SLANG_UNREACHABLE("a prepared term has no kind");
 }
 
-void Checker::reportTermWithoutStaticValue(
+void Checker::reportTermThatIsOverloadSetOrExpression(
     const CheckContext& context,
     const PreparedTerm& prepared)
 {
-    // Several functions have the name. Only a call, with its arguments, can choose
-    // among overloaded declarations, and a term of which a static value is expected is
-    // not the callee of a call.
+    // Several functions have the name of an overload set without a static value. Only a
+    // call, with its arguments, can choose among overloaded declarations, and the term
+    // is not the callee of a call.
     //
     const SourceRange range = getRangeOfNode(*context.tree, prepared.syntax);
     if (prepared.kind == PreparedTerm::Kind::OverloadSet)
@@ -560,34 +597,35 @@ void Checker::reportTermWithoutStaticValue(
         return;
     }
 
-    // Any other term without a static value computes a value when the program runs.
+    // Any other term is an expression: it computes a value when the program runs, or it
+    // states a constant.
     //
     diagnose(context, Diagnostics::ExpectedAType{.whatWeGot = "an expression", .expr = range});
 }
 
-const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTTerm* term)
+const Value* Checker::getStaticValueOfTermWhereInterfaceIsExpected(
+    const CheckContext& context,
+    const CSTTerm* term)
 {
-    // A tuple of which a static value is expected is a tuple type, as it is where a
-    // type is expected, so that each element that is no type gets a report of its own.
+    // A tuple is a tuple type here, as it is where a type is expected, so that each
+    // element that is no type gets a report of its own.
     //
     const PreparedTerm prepared = prepareTerm(context, term);
     if (prepared.kind == PreparedTerm::Kind::Tuple)
-        return getProperTypeThatTermDenotes(context, prepared);
+        return checkPreparedTypeTerm(context, prepared);
 
     // A term without a static value computes a value when the program runs, and a
-    // constant is a value of the program as well. Neither is what a caller of this
-    // function expects, and one report says so for both.
+    // constant is a value of the program as well. Neither can be an interface, and one
+    // report says so for both.
     //
     const Value* value = findStaticValueOfTerm(prepared);
-    const bool isConstant = value && value->level == 0 && !isValueOfClass(value, ValueClass::Path);
-    if (value && !isConstant)
-        return value;
-    if (value == m_values.getErrorValue())
-        return value;
-    reportTermWithoutStaticValue(context, prepared);
-    return m_values.getErrorValue();
+    if (!value || isStaticValueOfTermConstant(value))
+    {
+        reportTermThatIsOverloadSetOrExpression(context, prepared);
+        return m_values.getErrorValue();
+    }
+    return value;
 }
-
 
 MembersWithName Checker::findMembersWithName(
     const CheckContext& context,
@@ -694,9 +732,9 @@ const Value* Checker::specializeStaticValue(
     List<PreparedGenericArgument> arguments;
     prepareGenericArguments(context, clause, arguments);
     const JudgmentOfGenericArguments judgment = judgeGenericArguments(context, generic, arguments);
-    if (judgment.indexOfFirstNotAccepted != -1)
+    if (judgment.indexOfFirstWithoutValue != -1)
     {
-        reportFirstGenericArgumentNotAccepted(context, generic, arguments, judgment);
+        reportFirstGenericArgumentWithoutValue(context, generic, arguments, judgment);
         return m_values.getErrorValue();
     }
     const ConstArrayView<const Value*> argumentsOfClause =
@@ -766,9 +804,9 @@ const Value* Checker::getClassifierOfDeclaredParam(
     return requireFact(context.run, Analysis::Signature, parameter).value;
 }
 
-bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind)
+bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& judgment)
 {
-    switch (kind)
+    switch (judgment.kind)
     {
     case JudgmentOfGenericArgument::Kind::DenotesNoType:
     case JudgmentOfGenericArgument::Kind::IsNoValue:
@@ -776,13 +814,23 @@ bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind)
     case JudgmentOfGenericArgument::Kind::IsKnownTooLate:
         return true;
 
-    case JudgmentOfGenericArgument::Kind::Accepted:
+    case JudgmentOfGenericArgument::Kind::HasValue:
     case JudgmentOfGenericArgument::Kind::DividesByZero:
     case JudgmentOfGenericArgument::Kind::NotSupported:
     case JudgmentOfGenericArgument::Kind::BlockedByError:
         return false;
     }
     SLANG_UNREACHABLE("a judgment of a generic argument has no kind");
+}
+
+/// Is `classifier`, the classifier of a declared parameter, a type, as the classifier
+/// of a value parameter is, and no kind?
+///
+static bool isClassifierType(const Value* classifier)
+{
+    // A type is a value of the level 1.
+    //
+    return classifier->level == 1;
 }
 
 JudgmentOfGenericArgument Checker::judgeGenericArgument(
@@ -795,19 +843,19 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     //
     const PreparedTerm& argument = ioArgument.term;
     JudgmentOfGenericArgument judgment;
+    judgment.kind = JudgmentOfGenericArgument::Kind::BlockedByError;
     const Value* classifier = getClassifierOfDeclaredParam(context, parameter);
     if (doesTermHaveError(argument) || isValueOfClass(classifier, ValueClass::ErrorValue))
         return judgment;
 
     // A classifier that is a type classifies values of the program.
     //
-    if (classifier->level == 1)
+    if (isClassifierType(classifier))
         return judgeGenericArgumentAgainstType(context, classifier, ioArgument);
 
     // The one kind that a declared parameter can have as its classifier is the kind of
     // proper types, which classifies the types that a variable can have. A tuple of
-    // types is the tuple type of its elements there. A type with an error has been
-    // reported where the term was prepared.
+    // types is the tuple type of its elements there.
     //
     SLANG_ASSERT(classifier == m_values.getKindOfProperTypes());
     const Value* type = findStaticValueOfTerm(argument);
@@ -816,16 +864,20 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
         judgment.kind = JudgmentOfGenericArgument::Kind::DenotesNoType;
         return judgment;
     }
+
+    // A type with an error has been reported where the term was prepared.
+    //
     if (doesTypeHaveError(type))
         return judgment;
-    judgment.kind = JudgmentOfGenericArgument::Kind::Accepted;
+    judgment.kind = JudgmentOfGenericArgument::Kind::HasValue;
     judgment.value = type;
     return judgment;
 }
 
-/// Judge whether `ioArgument`, a prepared generic argument without an error, checks
-/// against `type`, the classifier of a value parameter, which has no error either, as
-/// the documentation of `judgeGenericArgument` says.
+/// Judge, as the documentation of `judgeGenericArgument` describes, whether
+/// `ioArgument` checks against `type`. `ioArgument` is a prepared generic argument
+/// without an error, and `type` is the classifier of a value parameter, which has no
+/// error either.
 ///
 JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     const CheckContext& context,
@@ -833,16 +885,12 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     PreparedGenericArgument& ioArgument)
 {
     const PreparedTerm& argument = ioArgument.term;
-
-    // The argument must be an expression that a parameter of the type `type` would
-    // take. The type of the parameter is stated in terms of the generic parameters of
-    // its declaration, and the type of the argument in terms of the code that states
-    // the argument. We can compare the two as they are only because
-    // `getTypeOfGenericValueParam` gives no type that names a generic parameter.
-    //
     JudgmentOfGenericArgument judgment;
     switch (argument.kind)
     {
+    // A term that denotes a type, a module or a generic declaration, or that names
+    // functions, is no expression.
+    //
     case PreparedTerm::Kind::StaticValue:
     case PreparedTerm::Kind::OverloadSet:
         judgment.kind = JudgmentOfGenericArgument::Kind::IsNoValue;
@@ -860,6 +908,15 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     default:
         break;
     }
+
+    // The argument must be an expression that a parameter of a function would take if
+    // it had the type `type`. The type of the value parameter is stated in terms of the
+    // generic parameters of its declaration, and the type of the argument in terms of
+    // the code that states the argument. We can compare the two as they are only
+    // because `getTypeOfGenericValueParam` gives no type that names a generic
+    // parameter.
+    //
+    SLANG_ASSERT(!doesPathStateGenericArguments(type));
     if (!canPass(context, argument, type, PassingMode::In))
     {
         judgment.kind = JudgmentOfGenericArgument::Kind::HasAnotherType;
@@ -869,7 +926,7 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     // The value of the argument must be known at link time: every generic parameter
     // takes its argument at that rate.
     //
-    if (!isTermKnownAtLinkTime(argument))
+    if (!isTermKnownAtLinkTime(context, argument))
     {
         judgment.kind = JudgmentOfGenericArgument::Kind::IsKnownTooLate;
         return judgment;
@@ -877,7 +934,7 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
 
     // We check the argument as a value of the type, as the argument of a call is
     // checked against the type of its parameter, unless an earlier judgment against the
-    // same type has left the checked expression with the argument. A literal and a call
+    // same type has stored the checked expression in `ioArgument`. A literal and a call
     // that waits for a type take the type of the parameter there.
     //
     BodyNode* expr = nullptr;
@@ -898,7 +955,7 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     switch (evaluation.kind)
     {
     case EvaluationOfExpr::Kind::Evaluated:
-        judgment.kind = JudgmentOfGenericArgument::Kind::Accepted;
+        judgment.kind = JudgmentOfGenericArgument::Kind::HasValue;
         judgment.value = evaluation.value;
         return judgment;
 
@@ -943,12 +1000,61 @@ static bool doesKnownOperationDivideByZero(
     return getIntegerOfIntValue(divisor) == 0;
 }
 
+/// Is `expr`, or an expression beneath it, an `ErrorExpr`, which stands for an
+/// expression with an error that a diagnostic has reported?
+///
+static bool doesExprHoldErrorExpr(const BodyNode* expr)
+{
+    if (expr->nodeClass == BodyNodeClass::ErrorExpr)
+        return true;
+    for (const BodyNode* child : expr->children)
+    {
+        if (doesExprHoldErrorExpr(child))
+            return true;
+    }
+    return false;
+}
+
+/// Get the evaluation of `expr`, an expression that the checker does not evaluate yet.
+/// `unsupportedConstruct` is a phrase for what the checker does not handle.
+///
+static EvaluationOfExpr getEvaluationOfUnsupportedExpr(
+    const BodyNode* expr,
+    const char* unsupportedConstruct)
+{
+    // A diagnostic has reported an expression with an error. The mistake of an
+    // expression that holds one can be that error alone, so the expression gets no
+    // report of its own.
+    //
+    EvaluationOfExpr evaluation;
+    evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
+    if (doesExprHoldErrorExpr(expr))
+        return evaluation;
+    evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
+    evaluation.unsupportedConstruct = unsupportedConstruct;
+    return evaluation;
+}
+
 EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNode* expr)
+{
+    EvaluationsOfInitialValues evaluationsOfInitialValues;
+    return evaluateExpr(context, expr, evaluationsOfInitialValues);
+}
+
+/// Evaluate `expr`, as the other `evaluateExpr` does, as a part of one evaluation.
+/// `ioEvaluationsOfInitialValues` holds what that evaluation has found so far for the
+/// initial values of compile-time constants.
+///
+EvaluationOfExpr Checker::evaluateExpr(
+    const CheckContext& context,
+    const BodyNode* expr,
+    EvaluationsOfInitialValues& ioEvaluationsOfInitialValues)
 {
     // A diagnostic has reported the mistake of an expression with an error, and of an
     // expression whose type has one.
     //
     EvaluationOfExpr evaluation;
+    evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
     if (doesTypeHaveError(expr->type))
         return evaluation;
     switch (expr->nodeClass)
@@ -959,119 +1065,13 @@ EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNo
     // A read of a place has the value that the place holds.
     //
     case BodyNodeClass::Read:
-        return evaluateExpr(context, expr->children[0]);
+        return evaluateExpr(context, expr->children[0], ioEvaluationsOfInitialValues);
 
     case BodyNodeClass::ValueExpr:
-        {
-            // A `ValueExpr` holds a constant, or a reference to a declaration.
-            //
-            const Value* value = expr->value;
-            if (!isValueOfClass(value, ValueClass::Path))
-            {
-                evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
-                evaluation.value = value;
-                return evaluation;
-            }
-
-            const DeclBinding* binding = getBindingOfPath(value);
-            switch (getLeafContent(binding)->contentClass)
-            {
-            // A reference to an enum case or to a generic value parameter stands for
-            // its value.
-            //
-            case DeclContentClass::EnumCase:
-            case DeclContentClass::GenericValueParam:
-                evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
-                evaluation.value = value;
-                return evaluation;
-
-            // The value of a compile-time constant is the value of its initial value,
-            // which is stated in terms of the generic parameters of the declarations
-            // around the constant. The reference states the arguments of those
-            // parameters. Constants that are defined through each other are a cycle of
-            // facts, which the request for the fact reports.
-            //
-            case DeclContentClass::CompileTimeConstant:
-                {
-                    const BodyNode* initialValue =
-                        requireFact(context.run, Analysis::Initializer, binding).node;
-                    if (!initialValue)
-                    {
-                        evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
-                        evaluation.unsupportedConstruct =
-                            "the evaluation of a compile-time constant without an initial value";
-                        return evaluation;
-                    }
-                    evaluation = evaluateExpr(context, initialValue);
-                    if (evaluation.kind != EvaluationOfExpr::Kind::Evaluated)
-                        return evaluation;
-                    evaluation.value = substituteArgumentsOfPath(context, evaluation.value, value);
-                    if (isValueOfClass(evaluation.value, ValueClass::ErrorValue))
-                        evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
-                    return evaluation;
-                }
-
-            // The value of a link-time constant is known when the program is linked,
-            // and no value stands for it before that yet.
-            //
-            case DeclContentClass::LinkTimeConstant:
-                evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
-                evaluation.unsupportedConstruct =
-                    "the evaluation of an expression that names a link-time constant";
-                return evaluation;
-
-            default:
-                break;
-            }
-            break;
-        }
+        return evaluateValueExpr(context, expr, ioEvaluationsOfInitialValues);
 
     case BodyNodeClass::Call:
-        {
-            // The first expression beneath a call is its callee, which refers to one
-            // function. We know what a function does only when it is a function of the
-            // core module that states a known operation. No such function is called on
-            // an instance, so the other expressions beneath the call are its arguments.
-            //
-            const Value* callee = expr->children[0]->value;
-            const DeclBinding* function = getBindingOfPath(callee);
-            KnownOperation operation = KnownOperation::None;
-            if (isDeclarationOfCoreModule(function))
-                operation = findKnownOperationOfFunction(function);
-            if (operation == KnownOperation::None)
-            {
-                evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
-                evaluation.unsupportedConstruct =
-                    "the evaluation of a call of a function other than an arithmetic "
-                    "operator of the type `Int`";
-                return evaluation;
-            }
-
-            List<const Value*> arguments;
-            for (Index i = 1; i < expr->children.getCount(); i++)
-            {
-                const EvaluationOfExpr evaluationOfArgument =
-                    evaluateExpr(context, expr->children[i]);
-                if (evaluationOfArgument.kind != EvaluationOfExpr::Kind::Evaluated)
-                    return evaluationOfArgument;
-                arguments.add(evaluationOfArgument.value);
-            }
-            const ConstArrayView<const Value*> viewOfArguments =
-                makeConstArrayView(arguments.getBuffer(), arguments.getCount());
-
-            // A division by zero has no value, whatever it divides, so the call is a
-            // mistake even when its first argument is not known yet. The value table
-            // would keep such a call as a stuck call.
-            //
-            if (doesKnownOperationDivideByZero(operation, viewOfArguments))
-            {
-                evaluation.kind = EvaluationOfExpr::Kind::DividesByZero;
-                return evaluation;
-            }
-            evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
-            evaluation.value = m_values.getCallValue(expr->type, callee, viewOfArguments);
-            return evaluation;
-        }
+        return evaluateCallExpr(context, expr, ioEvaluationsOfInitialValues);
 
     default:
         break;
@@ -1079,32 +1079,177 @@ EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNo
 
     // We evaluate no expression of any other form yet.
     //
-    evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
-    evaluation.unsupportedConstruct = "the evaluation of an expression of this form";
+    return getEvaluationOfUnsupportedExpr(expr, "the evaluation of an expression of this form");
+}
+
+/// Evaluate `expr`, a `ValueExpr` whose type has no error, as a part of one evaluation,
+/// as `evaluateExpr` does.
+///
+EvaluationOfExpr Checker::evaluateValueExpr(
+    const CheckContext& context,
+    const BodyNode* expr,
+    EvaluationsOfInitialValues& ioEvaluationsOfInitialValues)
+{
+    // A `ValueExpr` holds a constant, or a reference to a declaration.
+    //
+    EvaluationOfExpr evaluation;
+    const Value* value = expr->value;
+    if (!isValueOfClass(value, ValueClass::Path))
+    {
+        evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+        evaluation.value = value;
+        return evaluation;
+    }
+
+    const DeclBinding* binding = getBindingOfPath(value);
+    switch (getLeafContent(binding)->contentClass)
+    {
+    // A reference to an enum case or to a generic value parameter stands for its value.
+    //
+    case DeclContentClass::EnumCase:
+    case DeclContentClass::GenericValueParam:
+        evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+        evaluation.value = value;
+        return evaluation;
+
+    // The value of a link-time constant is known when the program is linked, and no
+    // value stands for it before that yet.
+    //
+    case DeclContentClass::LinkTimeConstant:
+        return getEvaluationOfUnsupportedExpr(
+            expr,
+            "the evaluation of an expression that names a link-time constant");
+
+    case DeclContentClass::CompileTimeConstant:
+        break;
+
+    // We evaluate no reference to any other declaration yet.
+    //
+    default:
+        return getEvaluationOfUnsupportedExpr(expr, "the evaluation of an expression of this form");
+    }
+
+    // The value of a compile-time constant is the value of its initial value, which is
+    // stated in terms of the generic parameters of the declarations around the
+    // constant. The reference states the arguments of those parameters. Constants that
+    // are defined through each other are a cycle of facts, which the request for the
+    // fact reports.
+    //
+    // The term that names a constant whose initial value is being computed is an error
+    // term, so no expression that we evaluate names such a constant.
+    //
+    const AnalysisResult initializer = requireFact(context.run, Analysis::Initializer, binding);
+    SLANG_ASSERT(!isResultOfNodeFactInProgress(initializer));
+    const BodyNode* initialValue = initializer.node;
+    if (!initialValue)
+    {
+        return getEvaluationOfUnsupportedExpr(
+            expr,
+            "the evaluation of a compile-time constant without an initial value");
+    }
+
+    // Several expressions of one evaluation can name one constant, and so can the
+    // initial values of the constants that they name. We evaluate the initial value of
+    // a constant once in an evaluation: evaluating it for each expression that names
+    // the constant takes time that doubles with each constant in a chain such as `let b
+    // = a + a; let c = b + b;`.
+    //
+    if (!ioEvaluationsOfInitialValues.tryGetValue(binding, evaluation))
+    {
+        evaluation = evaluateExpr(context, initialValue, ioEvaluationsOfInitialValues);
+        ioEvaluationsOfInitialValues.add(binding, evaluation);
+    }
+    if (evaluation.kind != EvaluationOfExpr::Kind::Evaluated)
+        return evaluation;
+    evaluation.value = substituteArgumentsOfPath(context, evaluation.value, value);
+    if (isValueOfClass(evaluation.value, ValueClass::ErrorValue))
+        evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
     return evaluation;
 }
 
-bool Checker::isTermKnownAtLinkTime(const PreparedTerm& term)
+/// Evaluate `expr`, a `Call` whose type has no error, as a part of one evaluation, as
+/// `evaluateExpr` does.
+///
+EvaluationOfExpr Checker::evaluateCallExpr(
+    const CheckContext& context,
+    const BodyNode* expr,
+    EvaluationsOfInitialValues& ioEvaluationsOfInitialValues)
+{
+    // The first expression beneath a call is its callee, which refers to one function.
+    // We know what a function does only when it is a function of the core module that
+    // states a known operation. No such function is called on an instance, so the other
+    // expressions beneath the call are its arguments.
+    //
+    const Value* callee = expr->children[0]->value;
+    const DeclBinding* function = getBindingOfPath(callee);
+    KnownOperation operation = KnownOperation::None;
+    if (isDeclarationOfCoreModule(function))
+        operation = findKnownOperationOfFunction(function);
+    if (operation == KnownOperation::None)
+    {
+        return getEvaluationOfUnsupportedExpr(
+            expr,
+            "the evaluation of a call of a function other than an arithmetic "
+            "operator of the type `Int`");
+    }
+
+    List<const Value*> arguments;
+    for (Index i = 1; i < expr->children.getCount(); i++)
+    {
+        const EvaluationOfExpr evaluationOfArgument =
+            evaluateExpr(context, expr->children[i], ioEvaluationsOfInitialValues);
+        if (evaluationOfArgument.kind != EvaluationOfExpr::Kind::Evaluated)
+            return evaluationOfArgument;
+        arguments.add(evaluationOfArgument.value);
+    }
+    const ConstArrayView<const Value*> viewOfArguments =
+        makeConstArrayView(arguments.getBuffer(), arguments.getCount());
+
+    // A division by zero has no value, whatever it divides, so the call is a mistake
+    // even when its first argument is not known yet. The value table would keep such a
+    // call as a stuck call.
+    //
+    EvaluationOfExpr evaluation;
+    if (doesKnownOperationDivideByZero(operation, viewOfArguments))
+    {
+        evaluation.kind = EvaluationOfExpr::Kind::DividesByZero;
+        return evaluation;
+    }
+    evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+    evaluation.value = m_values.getCallValue(expr->type, callee, viewOfArguments);
+    return evaluation;
+}
+
+bool Checker::isTermKnownAtLinkTime(const CheckContext& context, const PreparedTerm& term)
 {
     switch (term.kind)
     {
-    // A static value and a literal are known when the compiler runs, and an error term
-    // rules nothing out.
+    // A static value and a literal are known when the compiler runs, which is before
+    // link time. A diagnostic has reported an error term, so we do not also find it to
+    // be known too late.
     //
     case PreparedTerm::Kind::Error:
     case PreparedTerm::Kind::StaticValue:
-    case PreparedTerm::Kind::OverloadSet:
     case PreparedTerm::Kind::Literal:
         return true;
 
+    // The functions that an overload set names are known when the compiler runs. The
+    // instance that the term gives a call of one of them is an expression of the
+    // program.
+    //
+    case PreparedTerm::Kind::OverloadSet:
+        if (!term.instance)
+            return true;
+        return isExprKnownAtLinkTime(context, term.instance);
+
     case PreparedTerm::Kind::Value:
     case PreparedTerm::Kind::Place:
-        return isExprKnownAtLinkTime(term.expr);
+        return isExprKnownAtLinkTime(context, term.expr);
 
     case PreparedTerm::Kind::Tuple:
         for (const PreparedTerm& element : term.elements)
         {
-            if (!isTermKnownAtLinkTime(element))
+            if (!isTermKnownAtLinkTime(context, element))
                 return false;
         }
         return true;
@@ -1112,11 +1257,11 @@ bool Checker::isTermKnownAtLinkTime(const PreparedTerm& term)
     // The result of a call is known when its arguments and its instance are.
     //
     case PreparedTerm::Kind::PendingCall:
-        if (term.instance && !isExprKnownAtLinkTime(term.instance))
+        if (term.instance && !isExprKnownAtLinkTime(context, term.instance))
             return false;
         for (const PreparedTerm& argument : term.arguments)
         {
-            if (!isTermKnownAtLinkTime(argument))
+            if (!isTermKnownAtLinkTime(context, argument))
                 return false;
         }
         return true;
@@ -1124,8 +1269,13 @@ bool Checker::isTermKnownAtLinkTime(const PreparedTerm& term)
     SLANG_UNREACHABLE("a prepared term has no kind");
 }
 
-bool Checker::isExprKnownAtLinkTime(const BodyNode* expr)
+bool Checker::isExprKnownAtLinkTime(const CheckContext& context, const BodyNode* expr)
 {
+    // A diagnostic has reported an expression with an error, which rules nothing out.
+    //
+    if (expr->nodeClass == BodyNodeClass::ErrorExpr)
+        return true;
+
     // A `ValueExpr` holds a constant or a reference to a declaration. A declaration
     // that is no variable is known when the compiler runs, as a function, an enum case
     // and a generic value parameter are. Of the variables, only a constant that a `let`
@@ -1151,21 +1301,38 @@ bool Checker::isExprKnownAtLinkTime(const BodyNode* expr)
         }
     }
 
+    // A `DefaultValue` stands for the default value of its parameter, which the
+    // `Initializer` fact of the parameter holds. The call that the node is an argument
+    // of has asked for that fact, and is an error term when the fact was in progress
+    // then, so the fact is there, and the default values that we follow here do not
+    // lead back to one another.
+    //
+    if (expr->nodeClass == BodyNodeClass::DefaultValue)
+    {
+        const AnalysisResult initializer =
+            requireFact(context.run, Analysis::Initializer, expr->binding);
+        SLANG_ASSERT(!isResultOfNodeFactInProgress(initializer));
+        SLANG_ASSERT(initializer.node);
+        return isExprKnownAtLinkTime(context, initializer.node);
+    }
+
     // Any other expression is known when each expression that it computes its value
-    // from is. An expression without such a part reads something of the running
-    // program, as `this` does.
+    // from is. We take an expression without such a part to read something of the
+    // running program, as `this` does. That is the cautious answer for a form of
+    // expression that is added later, and for an expression that reads nothing, as the
+    // empty tuple does: its type is no type that a generic value parameter has.
     //
     if (expr->children.getCount() == 0)
         return false;
     for (const BodyNode* child : expr->children)
     {
-        if (!isExprKnownAtLinkTime(child))
+        if (!isExprKnownAtLinkTime(context, child))
             return false;
     }
     return true;
 }
 
-void Checker::reportGenericArgumentNotAccepted(
+void Checker::reportGenericArgumentWithoutValue(
     const CheckContext& context,
     const DeclBinding* parameter,
     const PreparedTerm& argument,
@@ -1174,8 +1341,8 @@ void Checker::reportGenericArgumentNotAccepted(
     const SourceRange range = getRangeOfNode(*context.tree, argument.syntax);
     switch (judgment.kind)
     {
-    case JudgmentOfGenericArgument::Kind::Accepted:
-        SLANG_UNREACHABLE("a report about a generic argument that its parameter accepts");
+    case JudgmentOfGenericArgument::Kind::HasValue:
+        SLANG_UNREACHABLE("a report about a generic argument that has a value");
 
     case JudgmentOfGenericArgument::Kind::BlockedByError:
         return;
@@ -1188,18 +1355,19 @@ void Checker::reportGenericArgumentNotAccepted(
     // with a report for each element of a tuple that is no type.
     //
     case JudgmentOfGenericArgument::Kind::DenotesNoType:
-        getProperTypeThatTermDenotes(context, argument);
+        checkPreparedTypeTerm(context, argument);
         return;
 
-    // Several functions with one name are no value either, and only a call can choose
-    // among them.
+    // An argument that is no expression has a static value that is no value of the
+    // program, or it is an overload set without a static value: several functions with
+    // one name, among which only a call can choose.
     //
     case JudgmentOfGenericArgument::Kind::IsNoValue:
         {
             const Value* value = findStaticValueOfTerm(argument);
             if (!value)
             {
-                reportTermWithoutStaticValue(context, argument);
+                reportTermThatIsOverloadSetOrExpression(context, argument);
                 return;
             }
             StringBuilder whatWeGot;
@@ -1217,10 +1385,7 @@ void Checker::reportGenericArgumentNotAccepted(
             StringBuilder expectedText;
             appendValue(expectedText, getClassifierOfDeclaredParam(context, parameter));
             StringBuilder actualText;
-            if (const Value* typeOfArgument = getDefaultType(context, argument))
-                appendValue(actualText, typeOfArgument);
-            else
-                actualText << "a tuple";
+            appendDefaultTypeOrDescriptionOfTerm(context, actualText, argument);
             diagnose(
                 context,
                 Diagnostics::TypeMismatch{
@@ -1250,37 +1415,37 @@ JudgmentOfGenericArguments Checker::judgeGenericArguments(
         getDeclaredParamsOfGeneric(generic->content);
     SLANG_ASSERT(ioArguments.getCount() <= parameters.getCount());
     JudgmentOfGenericArguments judgment;
-    judgment.judgmentOfFirstNotAccepted.kind = JudgmentOfGenericArgument::Kind::Accepted;
+    judgment.judgmentOfFirstWithoutValue.kind = JudgmentOfGenericArgument::Kind::HasValue;
     for (Index i = 0; i < ioArguments.getCount(); i++)
     {
         const JudgmentOfGenericArgument judgmentOfArgument =
             judgeGenericArgument(context, parameters[i], ioArguments[i]);
-        if (judgmentOfArgument.kind == JudgmentOfGenericArgument::Kind::Accepted)
+        if (judgmentOfArgument.kind == JudgmentOfGenericArgument::Kind::HasValue)
         {
             judgment.values.add(judgmentOfArgument.value);
             continue;
         }
-        judgment.indexOfFirstNotAccepted = i;
-        judgment.judgmentOfFirstNotAccepted = judgmentOfArgument;
+        judgment.indexOfFirstWithoutValue = i;
+        judgment.judgmentOfFirstWithoutValue = judgmentOfArgument;
         judgment.values.clear();
         break;
     }
     return judgment;
 }
 
-void Checker::reportFirstGenericArgumentNotAccepted(
+void Checker::reportFirstGenericArgumentWithoutValue(
     const CheckContext& context,
     const DeclBinding* generic,
     const List<PreparedGenericArgument>& arguments,
     const JudgmentOfGenericArguments& judgment)
 {
-    const Index index = judgment.indexOfFirstNotAccepted;
+    const Index index = judgment.indexOfFirstWithoutValue;
     SLANG_ASSERT(index != -1);
-    reportGenericArgumentNotAccepted(
+    reportGenericArgumentWithoutValue(
         context,
         getDeclaredParamsOfGeneric(generic->content)[index],
         arguments[index].term,
-        judgment.judgmentOfFirstNotAccepted);
+        judgment.judgmentOfFirstWithoutValue);
 }
 
 bool Checker::checkThatCheckerTakesGenericArgumentsFor(
@@ -1369,68 +1534,59 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
     // language also has the type `T[]`, of an array whose type does not state how
     // many elements it has, which we do not handle yet.
     //
-    // A diagnostic has reported an element type with an error, and the term then
-    // gets no report about how many element counts it states.
-    //
+    SLANG_ASSERT(!doesTypeHaveError(elementType));
     const auto& argumentNodes = term->arguments->arguments;
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    const bool doesElementTypeHaveError = doesTypeHaveError(elementType);
     if (argumentNodes.getCount() == 0)
     {
-        if (!doesElementTypeHaveError)
-            diagnoseNotSupportedYet(context, "an array type that states no element count", range);
+        diagnoseNotSupportedYet(context, "an array type that states no element count", range);
         return m_values.getErrorValue();
     }
     if (argumentNodes.getCount() > 1)
     {
-        if (!doesElementTypeHaveError)
-            diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
         return m_values.getErrorValue();
     }
 
-    // The element count is the generic argument of the value parameter of the struct
-    // `Array`, so we judge it as we judge any generic argument, and report a mistake in
-    // the count whatever the element type is. A diagnostic has then reported an element
-    // type or an element count that has an error.
+    // The element count and the element type are two parts of the term, and a mistake
+    // in each gets a report of its own, so we check both before we look at the result
+    // of either.
     //
     auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
     SLANG_ASSERT(positional);
+    const Value* elementCount = checkElementCountTerm(context, positional->value);
+    if (!checkThatElementTypeOfArrayTypeIsProper(context, term, elementType))
+        return m_values.getErrorValue();
+    if (isValueOfClass(elementCount, ValueClass::ErrorValue))
+        return m_values.getErrorValue();
+    return getArrayTypeAt(context, elementType, elementCount);
+}
+
+const Value* Checker::checkElementCountTerm(const CheckContext& context, const CSTTerm* term)
+{
+    // The element count is the generic argument of the value parameter of the struct
+    // `Array`, so we judge it as we judge any generic argument.
+    //
     const ConstArrayView<const DeclBinding*> parameters =
         getDeclaredParamsOfGeneric(getBindingOfPath(getArrayStruct())->content);
     SLANG_ASSERT(parameters.getCount() == 2);
     PreparedGenericArgument preparedCount;
-    preparedCount.term = prepareTerm(context, positional->value);
+    preparedCount.term = prepareTerm(context, term);
     const JudgmentOfGenericArgument judgmentOfCount =
         judgeGenericArgument(context, parameters[1], preparedCount);
-    if (judgmentOfCount.kind != JudgmentOfGenericArgument::Kind::Accepted)
+    if (judgmentOfCount.kind != JudgmentOfGenericArgument::Kind::HasValue)
     {
-        reportGenericArgumentNotAccepted(
+        reportGenericArgumentWithoutValue(
             context,
             parameters[1],
             preparedCount.term,
             judgmentOfCount);
-        if (!doesElementTypeHaveError)
-        {
-            // The element type gets its own report when it is no proper type.
-            //
-            getArrayTypeOfSubscriptTermAtElementCount(
-                context,
-                term,
-                elementType,
-                m_values.getErrorValue());
-        }
         return m_values.getErrorValue();
     }
-    const SourceRange rangeOfElementCount = getRangeOfNode(*context.tree, positional->value);
+    const SourceRange rangeOfElementCount = getRangeOfNode(*context.tree, term);
     if (!checkElementCountOfArrayType(context, judgmentOfCount.value, rangeOfElementCount))
         return m_values.getErrorValue();
-    if (doesElementTypeHaveError)
-        return m_values.getErrorValue();
-    return getArrayTypeOfSubscriptTermAtElementCount(
-        context,
-        term,
-        elementType,
-        judgmentOfCount.value);
+    return judgmentOfCount.value;
 }
 
 bool Checker::checkElementCountOfArrayType(
@@ -1440,7 +1596,9 @@ bool Checker::checkElementCountOfArrayType(
 {
     // The language requires that an element count is not negative. We can tell only for
     // a constant: a count that mentions a generic value parameter, as `N - 1` does, is
-    // negative for some generic arguments and not for others.
+    // negative for some generic arguments and not for others. A substitution can make
+    // such a count a negative constant, and neither the checker nor the lowering tests
+    // the count again then.
     //
     if (!isValueOfClass(elementCount, ValueClass::IntValue))
         return true;
@@ -1450,29 +1608,24 @@ bool Checker::checkElementCountOfArrayType(
     return false;
 }
 
-const Value* Checker::getArrayTypeOfSubscriptTermAtElementCount(
+bool Checker::checkThatElementTypeOfArrayTypeIsProper(
     const CheckContext& context,
     const CSTSubscriptTerm* term,
-    const Value* elementType,
-    const Value* elementCount)
+    const Value* elementType)
 {
     // The type parameter of the struct `Array` takes a proper type, which is what a
     // generic argument that checks against its classifier denotes.
     //
-    if (!isProperType(elementType))
-    {
-        StringBuilder whatWeGot;
-        appendDescriptionOfValue(whatWeGot, elementType);
-        diagnose(
-            context,
-            Diagnostics::ExpectedAType{
-                .whatWeGot = whatWeGot.produceString(),
-                .expr = getRangeOfNode(*context.tree, term->base)});
-        return m_values.getErrorValue();
-    }
-    if (isValueOfClass(elementCount, ValueClass::ErrorValue))
-        return m_values.getErrorValue();
-    return getArrayTypeAt(context, elementType, elementCount);
+    if (isProperType(elementType))
+        return true;
+    StringBuilder whatWeGot;
+    appendDescriptionOfValue(whatWeGot, elementType);
+    diagnose(
+        context,
+        Diagnostics::ExpectedAType{
+            .whatWeGot = whatWeGot.produceString(),
+            .expr = getRangeOfNode(*context.tree, term->base)});
+    return false;
 }
 
 const Value* Checker::getArrayTypeAt(

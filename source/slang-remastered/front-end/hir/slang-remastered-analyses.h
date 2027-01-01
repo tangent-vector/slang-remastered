@@ -20,8 +20,8 @@ namespace SlangRemastered
 /// an implied conformance.
 ///
 /// `hir.md` defines the *stated conformances* of a nominal type, which the bases of its
-/// declaration and of its extensions state, and the *stating declaration* of a
-/// conformance.
+/// declaration and of the extensions that apply to it state, and the *stating
+/// declaration* of a conformance.
 ///
 /// The *witness of the key* is the witness of that conformance, in terms of the generic
 /// parameters that the stating declaration can name: `impliedWitness` for an implied

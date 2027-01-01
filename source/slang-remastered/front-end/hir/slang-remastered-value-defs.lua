@@ -128,10 +128,12 @@ local definitions = {
     -- Stuck calls
     --
     -- A `CallValue` is a *stuck call*: a call of one function whose result the front
-    -- end cannot compute, because an argument of the call is not known yet, as the
-    -- generic value parameter `N` is not in `N + 1`. It holds the type of its result as
-    -- its classifier, then the path to the function, and then the arguments of the
-    -- call, in the order of the parameters of the function.
+    -- end does not compute, because an argument of the call is not known yet, or
+    -- because the operation of the function gives no value for the arguments. In `N +
+    -- 1`, for example, the value of the generic value parameter `N` is not known. It
+    -- holds the type of its result as its classifier, then the path to the function,
+    -- and then the arguments of the call, in the order of the parameters of the
+    -- function.
     --
 
     { class = "CallValue", level = 0 },

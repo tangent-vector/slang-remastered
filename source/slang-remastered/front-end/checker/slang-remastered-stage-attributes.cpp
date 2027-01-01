@@ -63,15 +63,9 @@ const CSTAttribute* findFirstAttributeAndReportFurtherOnes(
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
-        // The name of an attribute can have several parts, and we look for a name of
-        // one part.
-        //
-        auto attribute = as<CSTAttribute>(modifiers[i]);
-        if (!attribute || attribute->name.getCount() != 1)
+        const CSTAttribute* attribute = asAttributeWithName(tree, modifiers[i], name);
+        if (!attribute)
             continue;
-        if (getSpellingOrEmpty(tree, attribute->name.getItem(0)) != UnownedStringSlice(name))
-            continue;
-
         if (!firstAttribute)
         {
             firstAttribute = attribute;
@@ -80,24 +74,6 @@ const CSTAttribute* findFirstAttributeAndReportFurtherOnes(
         reportUnsupportedAttribute(tree, attribute, constructOfFurtherAttribute, sink);
     }
     return firstAttribute;
-}
-
-/// Get the token of the literal that is the value of `argument`, or `kNoToken`.
-///
-/// The result is `kNoToken` unless `argument` is a positional argument whose value is a
-/// literal term, and the lexer found nothing wrong with the literal.
-///
-TokenIndex getLiteralTokenOfArgument(const SyntaxTree& tree, const CSTArgument* argument)
-{
-    auto positionalArgument = as<CSTPositionalArgument>(argument);
-    if (!positionalArgument)
-        return kNoToken;
-    auto literalTerm = as<CSTLiteralTerm>(positionalArgument->value);
-    if (!literalTerm)
-        return kNoToken;
-    if (tree.tokenList->tokens[literalTerm->literal].isMalformed())
-        return kNoToken;
-    return literalTerm->literal;
 }
 
 /// Try to read the arguments of `attribute`, an attribute `[shader(...)]`, as the name
@@ -112,21 +88,9 @@ bool tryReadStageName(
     const CSTAttribute* attribute,
     UnownedStringSlice& outStageName)
 {
-    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
+    UnownedStringSlice text;
+    if (!tryGetSpellingInsideSoleStringLiteralArgument(tree, attribute, text))
         return false;
-    const TokenIndex literal = getLiteralTokenOfArgument(tree, attribute->arguments->arguments[0]);
-    if (literal == kNoToken)
-        return false;
-    const Token& token = tree.tokenList->tokens[literal];
-    if (token.getKind() != LexemeKind::StringLiteral)
-        return false;
-
-    // The text of the literal is its spelling without the two quotation marks, which
-    // every string literal that is not malformed has.
-    //
-    const UnownedStringSlice spelling = token.getSpelling();
-    SLANG_ASSERT(spelling.getLength() >= 2);
-    const UnownedStringSlice text = spelling.subString(1, spelling.getLength() - 2);
 
     // An escape in the spelling would stand for another character than it shows, and no
     // stage has a name that needs one, so we do not read a literal with an escape. No

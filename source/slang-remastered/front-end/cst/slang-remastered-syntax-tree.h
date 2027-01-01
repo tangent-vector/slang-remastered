@@ -4,9 +4,10 @@
 ///
 /// This file declares the concrete syntax tree of one source unit: the struct
 /// `SyntaxTree`, the skipped ranges that a tree holds, the functions that read the
-/// spelling of a token and the range of a token or of a node of a tree, and the function that
-/// finds the first token of a declaration after its modifiers. `cst.md` describes the
-/// tree, and defines the terms *skipped range* and *coverage*.
+/// spelling of a token and the range of a token or of a node of a tree, the function
+/// that finds the first token of a declaration after its modifiers, and the functions
+/// that read an attribute by its name and by the literals of its arguments. `cst.md`
+/// describes the tree, and defines the terms *skipped range* and *coverage*.
 ///
 
 #include "slang-remastered/front-end/cst/slang-remastered-cst-nodes.h"
@@ -100,6 +101,75 @@ inline TokenIndex getFirstTokenAfterModifiers(const CSTDeclaration* declaration)
     if (modifierCount == 0)
         return declaration->firstToken;
     return declaration->modifiers[modifierCount - 1]->lastToken + 1;
+}
+
+/// Get `modifier`, a modifier of a declaration of `tree`, as an attribute whose name is
+/// the single part `name`, or null when the modifier is no such attribute.
+///
+/// The name of an attribute can have several parts, and an attribute with such a name
+/// is no attribute with the name `name`.
+///
+inline const CSTAttribute* asAttributeWithName(
+    const SyntaxTree& tree,
+    const CSTModifier* modifier,
+    const char* name)
+{
+    auto attribute = as<CSTAttribute>(modifier);
+    if (!attribute || attribute->name.getCount() != 1)
+        return nullptr;
+    if (getSpellingOrEmpty(tree, attribute->name.getItem(0)) != UnownedStringSlice(name))
+        return nullptr;
+    return attribute;
+}
+
+/// Get the token of the literal that is the value of `argument`, or `kNoToken`.
+///
+/// The result is `kNoToken` unless `argument` is a positional argument whose value is a
+/// literal term, and the lexer found nothing wrong with the literal.
+///
+inline TokenIndex getLiteralTokenOfArgument(const SyntaxTree& tree, const CSTArgument* argument)
+{
+    auto positionalArgument = as<CSTPositionalArgument>(argument);
+    if (!positionalArgument)
+        return kNoToken;
+    auto literalTerm = as<CSTLiteralTerm>(positionalArgument->value);
+    if (!literalTerm)
+        return kNoToken;
+    if (tree.tokenList->tokens[literalTerm->literal].isMalformed())
+        return kNoToken;
+    return literalTerm->literal;
+}
+
+/// Try to read the arguments of `attribute`, an attribute of `tree`, as one string
+/// literal.
+///
+/// Returns true, and sets `outSpelling` to the spelling of the literal between its two
+/// quotation marks, when the arguments of the attribute are one string literal that the
+/// lexer found nothing wrong with. Returns false, and leaves `outSpelling` as it is, in
+/// every other case.
+///
+/// `outSpelling` is a part of the source text, so an escape in it is not decoded.
+///
+inline bool tryGetSpellingInsideSoleStringLiteralArgument(
+    const SyntaxTree& tree,
+    const CSTAttribute* attribute,
+    UnownedStringSlice& outSpelling)
+{
+    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
+        return false;
+    const TokenIndex literal = getLiteralTokenOfArgument(tree, attribute->arguments->arguments[0]);
+    if (literal == kNoToken)
+        return false;
+    const Token& token = tree.tokenList->tokens[literal];
+    if (token.getKind() != LexemeKind::StringLiteral)
+        return false;
+
+    // Every string literal that is not malformed begins and ends with a quotation mark.
+    //
+    const UnownedStringSlice spelling = token.getSpelling();
+    SLANG_ASSERT(spelling.getLength() >= 2);
+    outSpelling = spelling.subString(1, spelling.getLength() - 2);
+    return true;
 }
 
 } // namespace SlangRemastered

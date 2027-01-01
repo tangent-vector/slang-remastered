@@ -26,20 +26,20 @@
 // A *declared type* of a generic declaration is a type that the declaration states, in
 // which the declared parameters of the declaration stand for generic arguments that are
 // not known yet: the type that a function states for a parameter, or the extended type
-// of an extension. Both uses *match* a type with a declared type. The match walks the
-// two types together, and gives each declared parameter what stands in its place in the
-// type. That is a type for a type parameter. For a value parameter, it is the
-// compile-time value that the type states there: the type `Fixed<3>` and the declared
-// type `Fixed<N>` make the value parameter `N` the value `3`. The match fails when the
-// two types differ anywhere else, or when a declared parameter would get two generic
-// arguments that differ. The value table holds one value for each type, so the match is
-// a comparison of values.
+// of an extension. Both uses *match* a type, the *matched type*, with a declared type.
+// The match walks the two types together, and gives each declared parameter what stands
+// in its place in the matched type. That is a type for a type parameter. For a value
+// parameter, it is the compile-time value that the matched type states there: the
+// matched type `Fixed<3>` and the declared type `Fixed<N>` make the value parameter `N`
+// the value `3`. The match fails when the two types differ anywhere else, or when a
+// declared parameter would get two generic arguments that differ. The value table holds
+// one value for each type, so the match is a comparison of values.
 //
 // The declared parameters of the declaration stand in a declared type as themselves.
-// The type can mention the same declared parameters, as the type of an argument does in
-// a generic function that calls itself, and they are types and compile-time values like
-// any other there: the match looks for the declared parameters of the declaration in
-// the declared type only.
+// The matched type can mention the same declared parameters, as the type of an argument
+// does in a generic function that calls itself, and they are types and compile-time
+// values like any other there: the match looks for the declared parameters of the
+// declaration in the declared type only.
 //
 // A declared type can also mention a generic parameter of a declaration around the
 // generic declaration, as a function of `struct Box<T>` can mention `T`. The reference
@@ -55,16 +55,16 @@
 // `T.Element` does for `func first<T : IBox>(box: T, fallback: T.Element)`. Which type
 // the associated type is depends on the witness, so a declared type that names it says
 // nothing about a declared parameter, and the match lets the associated type agree with
-// any type. The code that uses the match tests the type against the declared type at
-// the witnesses that it finds.
+// any type. The code that uses the match tests the matched type against the declared
+// type at the witnesses that it finds.
 //
 // A declared type can state a stuck call as the generic argument of a value parameter,
 // as `Fixed<N + 1>` does. The match does not invert an operation: it does not find the
-// `N` for which `N + 1` is the value that the type states. Such a generic argument
-// therefore says nothing about a declared parameter either, and the match lets the
-// stuck call agree with any compile-time value. The code that uses the match tests the
-// type against the declared type at the generic arguments that the match gives, for
-// which the stuck call has a value.
+// `N` for which `N + 1` is the value that the matched type states. Such a generic
+// argument therefore says nothing about a declared parameter either, and the match lets
+// the stuck call agree with any compile-time value. The code that uses the match tests
+// the matched type against the declared type at the generic arguments that the match
+// gives, at which the value table computes the call again.
 //
 // ## The Arguments of a Call
 //
@@ -120,9 +120,9 @@ namespace
 /// generic function, whose generic arguments the arguments of a call imply, or a
 /// generic extension, whose generic arguments a type that it extends implies.
 ///
-/// The comments on the functions of the inference call that declaration *the generic
-/// declaration*, and a declaration that it stands in, at any depth, an *enclosing
-/// declaration*.
+/// In the comments on the functions of the inference, *the generic declaration* is that
+/// declaration, and an *enclosing declaration* is a declaration that it stands in, at
+/// any depth.
 ///
 struct Inference
 {
@@ -144,11 +144,12 @@ struct Inference
     ///
     ConstArrayView<const DeclBinding*> declaredParameters;
 
-    /// The generic argument that the inference has given each declared parameter so
-    /// far, or null for a declared parameter without one. The list holds one entry for
-    /// each declared parameter, in the order of `declaredParameters`.
+    /// The generic argument that each declared parameter has so far, or null for a
+    /// declared parameter without one: the argument that the callee term states for the
+    /// parameter, or the one that the inference has given it. The list holds one entry
+    /// for each declared parameter, in the order of `declaredParameters`.
     ///
-    List<const Value*> inferredArguments;
+    List<const Value*> declaredArguments;
 };
 
 ///
@@ -210,10 +211,10 @@ bool matchPartOfTypeWithPartOfDeclaredType(
         findIndexOfDeclaredParameter(inference, partOfDeclaredType);
     if (indexOfDeclaredParameter >= 0)
     {
-        const Value*& inferredArgument = inference.inferredArguments[indexOfDeclaredParameter];
-        if (!inferredArgument)
-            inferredArgument = partOfType;
-        return inferredArgument == partOfType;
+        const Value*& declaredArgument = inference.declaredArguments[indexOfDeclaredParameter];
+        if (!declaredArgument)
+            declaredArgument = partOfType;
+        return declaredArgument == partOfType;
     }
 
     // A witness parameter of the generic declaration stands in a declared type where a
@@ -332,7 +333,7 @@ OutcomeOfInference getOutcomeOfInference(const Inference& inference, bool hasMet
     bool doesEachOneWithoutArgumentStateDefaultValue = true;
     for (Index i = 0; i < inference.declaredParameters.getCount(); i++)
     {
-        if (inference.inferredArguments[i])
+        if (inference.declaredArguments[i])
             continue;
         isAnyDeclaredParameterWithoutArgument = true;
         if (!doesGenericParameterStateDefaultValue(inference.declaredParameters[i]->syntaxNode))
@@ -358,7 +359,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     const Value* candidate,
     ConstArrayView<const Value*> statedArguments,
     const List<PreparedTerm>& arguments,
-    List<const Value*>& outInferredArguments)
+    List<const Value*>& outDeclaredArguments)
 {
     // We infer nothing for a function for which the checker would not take stated
     // generic arguments. A `where` clause whose proposition is no conformance
@@ -396,9 +397,9 @@ OutcomeOfInference Checker::inferGenericArguments(
     const Index statedArgumentCount = statedArguments.getCount();
     SLANG_ASSERT(statedArgumentCount <= declaredParameterCount);
     for (Index i = 0; i < statedArgumentCount; i++)
-        inference.inferredArguments.add(statedArguments[i]);
+        inference.declaredArguments.add(statedArguments[i]);
     for (Index i = statedArgumentCount; i < declaredParameterCount; i++)
-        inference.inferredArguments.add(nullptr);
+        inference.declaredArguments.add(nullptr);
 
     // First, we match each argument that has a type of its own with the declared type
     // of its parameter. For each declared parameter, we also note the arguments that
@@ -462,9 +463,9 @@ OutcomeOfInference Checker::inferGenericArguments(
     //
     for (Index i = 0; i < declaredParameterCount; i++)
     {
-        if (inference.inferredArguments[i])
+        if (inference.declaredArguments[i])
             continue;
-        inference.inferredArguments[i] = findDefaultTypeThatArgumentsShare(
+        inference.declaredArguments[i] = findDefaultTypeThatArgumentsShare(
             context,
             arguments,
             params,
@@ -475,7 +476,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     const OutcomeOfInference outcome = getOutcomeOfInference(inference, hasMetError);
     if (outcome != OutcomeOfInference::Inferred)
         return outcome;
-    outInferredArguments.addRange(inference.inferredArguments);
+    outDeclaredArguments.addRange(inference.declaredArguments);
     return OutcomeOfInference::Inferred;
 }
 
@@ -498,10 +499,10 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
         getReferenceFromInside(context, extension),
         getDeclaredParamsOfGeneric(extension->content)};
     for (Index i = 0; i < inference.declaredParameters.getCount(); i++)
-        inference.inferredArguments.add(nullptr);
+        inference.declaredArguments.add(nullptr);
     if (!matchPartOfTypeWithPartOfDeclaredType(inference, type, extendedType))
         return false;
-    outDeclaredArguments.addRange(inference.inferredArguments);
+    outDeclaredArguments.addRange(inference.declaredArguments);
     return true;
 }
 

@@ -309,6 +309,44 @@ struct BodyContext
     Dictionary<const DeclBinding*, LocalInfo> locals;
 };
 
+/// A *candidate* of a call: a function that the call can choose, as the callee term of
+/// the call names it.
+///
+/// A term leaves a generic function *partially specialized* when it states a generic
+/// argument for fewer declared parameters than the function has: for none of them, as a
+/// name alone does, or for the first of them, as `f<Int>` does for `func f<T, U>(a: T,
+/// b: U)`. A call whose callee is the term infers the generic arguments of the other
+/// declared parameters from its arguments.
+///
+struct CandidateOfCall
+{
+    /// The reference to the function with the generic arguments that the callee term
+    /// gives it. For a function that the callee term leaves partially specialized, it
+    /// is the reference to the generic declaration of the function, whose content
+    /// `getContentOfPath` gives as a generic content.
+    ///
+    const Value* reference = nullptr;
+
+    /// The generic arguments that the callee term states for the first declared
+    /// parameters of a function that it leaves partially specialized, in the order of
+    /// those parameters. The value of an argument depends on the classifier of the
+    /// parameter that takes it, so each function has values of its own. The list is
+    /// empty for a partially specialized function for which the callee term states
+    /// none, and for any other function.
+    ///
+    List<const Value*> statedGenericArguments;
+};
+
+/// Make the candidate of a call for `reference`, the reference to a function for which
+/// the callee term states no generic arguments beside those that the reference holds.
+///
+inline CandidateOfCall makeCandidateWithoutStatedGenericArguments(const Value* reference)
+{
+    CandidateOfCall candidate;
+    candidate.reference = reference;
+    return candidate;
+}
+
 /// A prepared term: what the checker makes of a term before it knows which type, if
 /// any, is expected of the term where it stands. `checker.md` describes the kinds.
 ///
@@ -323,8 +361,11 @@ struct PreparedTerm
         ///
         Error,
 
-        /// The term denotes `value`, a value that the front end knows without running
-        /// the program: a type, a module, a generic declaration.
+        /// The term denotes `value`, a static value that is no value of the program: a
+        /// type, a module, a generic declaration. A term of another kind can have a
+        /// static value as well, as a literal does, and
+        /// `Checker::findStaticValueOfTerm` gives the static value of a term of any
+        /// kind.
         ///
         StaticValue,
 
@@ -360,11 +401,11 @@ struct PreparedTerm
         /// The term is a call with the arguments `arguments` that has not chosen its
         /// callee yet. Several functions with the name `name` are applicable to the
         /// call, and several of them are left once the checker has dropped each that
-        /// another is better than: `candidates` holds those. `instance` computes the
-        /// instance of the call, when the call has one. The type that is expected of
-        /// the call can choose among `candidates`, and without such a type the call
-        /// calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose operand
-        /// the call is, when the call is the operand of one.
+        /// another is better than: `calleesOfCandidates` holds the callees of those.
+        /// `instance` computes the instance of the call, when the call has one. The
+        /// type that is expected of the call can choose among them, and without such a
+        /// type the call calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term
+        /// whose operand the call is, when the call is the operand of one.
         ///
         PendingCall,
     };
@@ -401,38 +442,22 @@ struct PreparedTerm
     ///
     UnownedStringSlice name;
 
-    /// The functions among which a term of the kind `OverloadSet` or `PendingCall`
-    /// still has to choose, each as a reference to the function:
+    /// The functions among which a term of the kind `OverloadSet` still has to choose:
+    /// the functions that the term names, each as a candidate of a call whose callee
+    /// the term is.
     ///
-    /// - For an overload set, the functions that the term names, each with the generic
-    ///   arguments that the term gives it. The reference to a generic function that
-    ///   the term leaves partially specialized is the reference to its generic
-    ///   declaration, whose content `getContentOfPath` gives as a generic content.
-    /// - For a pending call, the callees of the applicable candidates that no other
-    ///   applicable candidate is better than. Each holds the generic arguments at
-    ///   which the call would call the function, stated or inferred.
-    ///
-    List<const Value*> candidates;
+    List<CandidateOfCall> candidates;
 
-    /// The generic arguments that a term of the kind `OverloadSet` states for the
-    /// functions that it leaves partially specialized.
+    /// The functions among which a term of the kind `PendingCall` still has to choose:
+    /// the callees of the applicable candidates that no other applicable candidate is
+    /// better than. Each is the reference to the function at the generic arguments at
+    /// which the call would call it, stated or inferred.
     ///
-    /// A term leaves a generic function *partially specialized* when it states a
-    /// generic argument for fewer declared parameters than the function has: for none
-    /// of them, as a name alone does, or for the first of them, as `f<Int>` does for
-    /// `func f<T, U>(a: T, b: U)`. A call whose callee is the term infers the generic
-    /// arguments of the other declared parameters from its arguments.
-    ///
-    /// The list is empty for a term that states no generic arguments. For any other
-    /// term, it holds one entry for each function of `candidates`, in their order. The
-    /// entry of a partially specialized function holds the values of the stated
-    /// arguments, in the order of the declared parameters that take them. The value of
-    /// an argument depends on the classifier of the parameter that takes it, so each
-    /// function has values of its own. The entry of any other function is empty.
-    ///
-    List<List<const Value*>> statedGenericArgumentsOfCandidates;
+    List<const Value*> calleesOfCandidates;
 
-    /// The arguments of a term of the kind `PendingCall`.
+    /// The arguments of a term of the kind `PendingCall`. Each is settled as an operand
+    /// is, so none of them is of the kind `Tuple`: a tuple among the arguments of a
+    /// call is a value of the tuple type of the default types of its elements.
     ///
     List<PreparedTerm> arguments;
 
@@ -441,7 +466,7 @@ struct PreparedTerm
     List<PreparedTerm> elements;
 
     /// For a term of the kind `OverloadSet` or `PendingCall`, the expression that
-    /// computes the instance on which a function of `candidates` is called when the
+    /// computes the instance on which a function of the term is called when the
     /// function takes one: the base of a member term, or `this` for a name alone in a
     /// body that has an instance. It is null when the term gives no instance.
     ///
@@ -529,16 +554,19 @@ bool doesGenericParameterStateDefaultValue(const CSTNode* parameter);
 const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 
 ///
-/// Every declared parameter of a generic declaration has a *classifier*, which says
-/// what a generic argument for the parameter has to be. The classifier of a type
-/// parameter is the kind of proper types, and the classifier of a value parameter is
-/// the type that the parameter states. A generic argument *checks against* a classifier
-/// as follows:
+/// Every declared parameter of a generic declaration that is no pack parameter has a
+/// *classifier*, which says what a generic argument for the parameter has to be. The
+/// classifier of a type parameter is the kind of proper types, and the classifier of a
+/// value parameter is the type that the parameter states. A declared parameter
+/// *accepts* a generic argument that *checks against* its classifier, which an argument
+/// does as follows:
 ///
 /// - Against a kind, the argument must denote a type of that kind.
 /// - Against a type, the argument must be an expression of that type whose value is
 ///   *known at link time*: no part of it reads something that the program computes
-///   later, such as a variable of a function or a global variable.
+///   later, such as a variable of a function or a global variable. The checker reads no
+///   rate of a function yet, so it takes the result of a call to be known when the
+///   arguments of the call are, whatever the body of the callee reads.
 ///
 /// The value of an argument that checks against a type is a *compile-time value*, which
 /// `Checker::evaluateExpr` gives for the expression of the argument: a constant, a
@@ -551,10 +579,11 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 ///
 /// Several declarations can take the generic arguments of one term, as the functions of
 /// an overload set can, and the classifier of the parameter that takes an argument says
-/// what the argument is. The checker therefore prepares an argument once, and checks it
-/// against a type the first time that a declared parameter of that type takes it. A
-/// later judgment against the same type uses the same expression, so that the check
-/// reports a mistake of the argument once.
+/// what the argument is. The checker therefore prepares an argument once, and judges it
+/// against the classifier of a declared parameter once for each declaration. It checks
+/// the argument as an expression of a type the first time that a declared parameter of
+/// that type takes it. A later judgment against the same type uses the same expression,
+/// so that the check reports a mistake of the argument once.
 ///
 struct PreparedGenericArgument
 {
@@ -573,6 +602,18 @@ struct PreparedGenericArgument
     ///
     List<ExprOfType> exprsOfTypes;
 };
+
+/// Does `result`, the result of a request for a fact of `Initializer` or of `Body`,
+/// stand for a fact that is being computed, which is then a fact that depends on
+/// itself?
+///
+/// The fact of either analysis is a body node or nothing, so a result of theirs has a
+/// value only when `Checker::requireFact` gives the error value for a fact in progress.
+///
+inline bool isResultOfNodeFactInProgress(const AnalysisResult& result)
+{
+    return result.value != nullptr;
+}
 
 /// What `Checker::evaluateExpr` finds for a checked expression.
 ///
@@ -611,6 +652,11 @@ struct EvaluationOfExpr
     const char* unsupportedConstruct = nullptr;
 };
 
+/// What one call of `Checker::evaluateExpr` has found so far for the initial values of
+/// compile-time constants: the evaluation of the initial value of each constant, by the
+/// binding of the constant.
+///
+typedef Dictionary<const DeclBinding*, EvaluationOfExpr> EvaluationsOfInitialValues;
 
 /// What `Checker::judgeGenericArgument` finds for one generic argument and the declared
 /// parameter that takes it.
@@ -622,7 +668,7 @@ struct JudgmentOfGenericArgument
         /// The argument checks against the classifier of the parameter, and `value` is
         /// the value of the argument.
         ///
-        Accepted,
+        HasValue,
 
         /// The classifier is a kind, and the argument denotes no type of that kind.
         ///
@@ -661,7 +707,7 @@ struct JudgmentOfGenericArgument
 
     Kind kind = Kind::BlockedByError;
 
-    /// The value of the argument, in a judgment of the kind `Accepted`.
+    /// The value of the argument, in a judgment of the kind `HasValue`.
     ///
     const Value* value = nullptr;
 
@@ -671,30 +717,32 @@ struct JudgmentOfGenericArgument
     const char* unsupportedConstruct = nullptr;
 };
 
-/// Does `kind` say that the argument does not check against the classifier of its
-/// parameter? It does not for an argument that is accepted, for one that checks against
-/// the classifier and has no value, and for one that the checker cannot judge or does
-/// not support.
+/// Does `judgment` say that the parameter does not accept the argument: that the
+/// argument does not check against the classifier of the parameter? It does not say so
+/// of an argument that has a value, of one that checks against the classifier and has
+/// no value, or of one that the checker cannot judge or does not support.
 ///
-bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind);
+bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& judgment);
 
 /// What `Checker::judgeGenericArguments` finds for the generic arguments of a term and
 /// one generic declaration.
 ///
 struct JudgmentOfGenericArguments
 {
-    /// The index of the first argument whose judgment is not of the kind `Accepted`, or
-    /// -1 when each declared parameter accepts its argument.
+    /// The index of the first argument whose judgment is not of the kind `HasValue`, or
+    /// -1 when the judgment of each argument is of that kind.
     ///
-    Index indexOfFirstNotAccepted = -1;
+    Index indexOfFirstWithoutValue = -1;
 
-    /// The judgment of that argument. It is of the kind `Accepted` when
-    /// `indexOfFirstNotAccepted` is -1.
+    /// The judgment of that argument. No argument has such a judgment when
+    /// `indexOfFirstWithoutValue` is -1, which is the test for that case. The field is
+    /// then of the kind `HasValue`, so that code which reads the field alone does not
+    /// take an error to block the arguments.
     ///
-    JudgmentOfGenericArgument judgmentOfFirstNotAccepted;
+    JudgmentOfGenericArgument judgmentOfFirstWithoutValue;
 
-    /// The value of each argument, in the order of the arguments, when each declared
-    /// parameter accepts its argument. The list is empty otherwise.
+    /// The value of each argument, in the order of the arguments, when each argument
+    /// has one. The list is empty otherwise.
     ///
     List<const Value*> values;
 };
@@ -917,34 +965,15 @@ struct SpecializationOfGeneric
     const char* unsupportedConstruct = nullptr;
 };
 
-/// A *candidate* of a call: a function that the call can choose, as the callee term of
-/// the call names it.
-///
-struct CandidateOfCall
-{
-    /// The reference to the function with the generic arguments that the callee term
-    /// gives it. For a function that the callee term leaves partially specialized, as
-    /// the documentation of `PreparedTerm::statedGenericArgumentsOfCandidates` defines
-    /// that, it is the reference to the generic declaration of the function.
-    ///
-    const Value* reference = nullptr;
-
-    /// The generic arguments that the callee term states for the first declared
-    /// parameters of a function that it leaves partially specialized, in the order of
-    /// those parameters. The view is empty for a partially specialized function for
-    /// which the callee term states none, and for any other function.
-    ///
-    ConstArrayView<const Value*> statedGenericArguments;
-};
-
 /// A candidate of a call that is applicable to the arguments of the call, with its
 /// callee.
 ///
 /// The two differ for a generic function that the callee term leaves partially
 /// specialized, and each has a use of its own. The call is built with the callee, which
-/// holds the inferred generic arguments. Two candidates are compared for which is
-/// better by the candidates themselves, because the parameters of the callee of
-/// `f<T>(a: T)` no longer show that the function takes an argument of any type.
+/// holds the inferred generic arguments. Two applicable candidates are compared for
+/// which is better by their fields `candidate`, and not by their callees, because the
+/// parameters of the callee of `f<T>(a: T)` no longer show that the function takes an
+/// argument of any type.
 ///
 struct ApplicableCandidate
 {
@@ -1074,7 +1103,11 @@ struct Reduction
 /// extension applies to a type, for code that looks up its names from one scope:
 /// whether the extension extends the type at some generic arguments for its declared
 /// parameters, and each constraint of the extension holds for those arguments. Its
-/// *answer* is what it decides.
+/// *answer* is what the checker finds for it: that the extension applies, that it does
+/// not, or that an error which a diagnostic has reported keeps the checker from
+/// telling. An answer of the last kind is *blocked by an error*.
+///
+/// An `ExtensionApplication` holds what identifies one such computation.
 ///
 struct ExtensionApplication
 {
@@ -1082,7 +1115,8 @@ struct ExtensionApplication
     ///
     const DeclBinding* extension = nullptr;
 
-    /// The type, which is a nominal type.
+    /// The type about which the application decides whether the extension applies to
+    /// it, which is a nominal type.
     ///
     const Value* type = nullptr;
 
@@ -1110,10 +1144,15 @@ struct ExtensionApplicationInProgress
     ///
     AnalysisRun* run = nullptr;
 
-    /// What `AnswerOfExtensionApplication::requiredCountOfApplicationsInProgress` is
-    /// for the answer of the application, as far as the checker has found that answer.
+    /// The value that the field `requiredCountOfApplicationsInProgress` of the answer
+    /// of the application has so far, while the checker is finding that answer.
     ///
     Index requiredCountOfApplicationsInProgress = 0;
+
+    /// The value that the field `dependsOnOtherComputationInProgress` of the answer of
+    /// the application has so far, while the checker is finding that answer.
+    ///
+    bool dependsOnOtherComputationInProgress = false;
 };
 
 /// The answer of an extension application.
@@ -1138,10 +1177,19 @@ struct AnswerOfExtensionApplication
     /// The number of extension applications that have to be in progress for the answer
     /// to hold, counted from the first of those that were in progress when the checker
     /// found the answer. A search passed over the last of them while the checker found
-    /// the answer, so the answer can be another one once that application has ended.
-    /// Zero for an answer that depends on no application in progress.
+    /// the answer, so the answer can be another one once that application has ended
+    /// with an answer other than that its extension does not apply. Zero for an answer
+    /// that depends on no application in progress.
     ///
     Index requiredCountOfApplicationsInProgress = 0;
+
+    /// Does the answer depend on a computation that is no extension application and
+    /// that was in progress when the checker found the answer? A search passed over
+    /// something because of that computation, so the answer holds only while the
+    /// computation is in progress. Nothing tells the checker when that computation
+    /// ends, so the checker does not keep such an answer.
+    ///
+    bool dependsOnOtherComputationInProgress = false;
 };
 
 /// What varies while the checker checks a piece of syntax.
@@ -1495,8 +1543,9 @@ public:
         const ExtensionApplication& application,
         const Value* extendedType,
         ConstArrayView<const Value*> declaredArguments);
+    bool hasReportedExtensionApplication(const ExtensionApplication& application) const;
     Index findIndexOfExtensionApplicationInProgress(const ExtensionApplication& application) const;
-    void requireApplicationsInProgressForAnswersInProgress(Index requiredCount);
+    void recordThatAnswersInProgressDependOnFirstApplications(Index requiredCount);
     void keepNoAnswerOfExtensionApplicationInProgress();
     void reportFactThatNeedsExtensionApplicationInProgress(
         const CheckContext& context,
@@ -1506,6 +1555,11 @@ public:
     /// time, each of which needs the one after it.
     ///
     static const Index kMaxCountOfExtensionApplicationsInProgress = 64;
+
+    /// The largest number of extension applications that can begin while one extension
+    /// application is in progress, that one included.
+    ///
+    static const Index kMaxCountOfExtensionApplicationsOfOutermostOne = 4096;
 
     Index appendStatedAndImpliedWitnessesOfNominalType(
         const CheckContext& context,
@@ -1684,8 +1738,8 @@ public:
     ///   base of an interface that the type conforms to.
     /// - The function finds no witness, and it cannot tell whether an extension applies
     ///   to the nominal type: the extended type of the extension has an error, or the
-    ///   extension application has no answer, as `answerExtensionApplication`
-    ///   describes.
+    ///   answer of the extension application is blocked by an error, as
+    ///   `answerExtensionApplication` describes.
     /// - The proposition of the constraint or of a base is being computed and asks
     ///   for this witness: the function finds no other witness, or it finds an
     ///   implied witness of a nominal type that stands after those through that base in
@@ -1716,18 +1770,27 @@ public:
     ///
     /// For the reference to the declaration from inside it, at its own declared
     /// parameters, the result is the self reference of the declaration, which states
-    /// each witness parameter as its own argument.
+    /// each witness parameter as its own argument. Where only some of the declared
+    /// parameters are their own arguments, a constraint that mentions no other declared
+    /// parameter has its witness parameter as its witness.
     ///
     /// The function does not report a constraint that does not hold. A computation that
     /// it needs can have no result, which that computation reports: a fact can depend
-    /// on itself, and an extension application can have no answer, as
-    /// `answerExtensionApplication` describes. The result is then of the kind
+    /// on itself, and the answer of an extension application can be blocked by an
+    /// error, as `answerExtensionApplication` describes. The result is then of the kind
     /// `BlockedByError`.
     ///
     SpecializationOfGeneric specializeGenericAtArguments(
         const CheckContext& context,
         const Value* generic,
         ConstArrayView<const Value*> declaredArguments);
+    bool areArgumentsOwnDeclaredParamsOfGeneric(
+        const CheckContext& context,
+        const Value* generic,
+        ConstArrayView<const Value*> declaredArguments);
+    SpecializationOfGeneric specializeGenericAtOwnDeclaredParams(
+        const CheckContext& context,
+        const DeclBinding* bindingOfGeneric);
 
     /// Report, at `range`, that `unmetConstraint` does not hold: that a type does not
     /// conform to the interface that a constraint of a generic declaration requires
@@ -1827,30 +1890,36 @@ public:
     ///
     const Value* checkTypeTerm(const CheckContext& context, const CSTTerm* term);
 
-    /// Get the static value that `term` denotes, where a type, an interface or
-    /// another declaration is expected: the static value of the prepared term, as
-    /// `findStaticValueOfTerm` defines it, or the tuple type that a tuple of types
-    /// denotes.
+    /// Get the static value that `term` denotes, where an interface is expected: the
+    /// static value of the prepared term, as `findStaticValueOfTerm` defines it. A
+    /// tuple is checked as a tuple type, as it is where a type is expected, so that
+    /// each of its elements that is no type gets a report of its own. The caller tests
+    /// whether the value is an interface, and reports a value that is none in its own
+    /// words.
     ///
-    /// Returns the error value when `term` denotes no static value, or a constant, and
-    /// has then reported why, unless a diagnostic has already reported the term.
+    /// Returns the error value when `term` has no static value, or has a constant as
+    /// its static value, and has then reported why, unless a diagnostic has already
+    /// reported the term.
     ///
-    const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
+    const Value* getStaticValueOfTermWhereInterfaceIsExpected(
+        const CheckContext& context,
+        const CSTTerm* term);
 
-    /// Get the *static value* of `prepared`: the value that the term denotes and that
-    /// the front end knows without running the program. Returns null for a term
-    /// without one, such as a call, and the error value for a term with an error.
+    /// Get the *static value* of `prepared`: the value that the term denotes by itself,
+    /// which the front end knows without evaluating an expression. Returns null for a
+    /// term without one, such as a call, and the error value for a term with an error.
     ///
     /// The terms with a static value are the following:
     ///
     /// - A term of the kind `StaticValue`, which denotes a type, a module or a generic
     ///   declaration
     /// - A literal, whose static value is the constant of its default type
-    /// - A value or a place that a reference to a declaration or a constant denotes by
-    ///   itself, as the name of a variable, of an enum case or of a generic value
-    ///   parameter does, and as `true` does
+    /// - A term of the kind `Value` or `Place` whose expression is a reference to a
+    ///   declaration alone, or a constant alone, as the name of a variable, of an enum
+    ///   case or of a generic value parameter is, and as `true` is
     /// - A term that names one function, whose static value is the reference to the
-    ///   function
+    ///   function, or to its generic declaration when the term leaves the function
+    ///   partially specialized
     /// - A tuple each of whose elements has a proper type as its static value, whose
     ///   static value is the tuple type of those types
     ///
@@ -1862,14 +1931,18 @@ public:
     /// Check `prepared` as a term of which a proper type is expected, as
     /// `checkTypeTerm` does for the term that it prepares.
     ///
-    const Value* getProperTypeThatTermDenotes(
+    const Value* checkPreparedTypeTerm(const CheckContext& context, const PreparedTerm& prepared);
+
+    /// Report `prepared`, a term without an error that is one of the following:
+    ///
+    /// - A term that names several functions where no call chooses among them, which
+    ///   the report calls an ambiguous reference
+    /// - An expression where a type or an interface is expected: a term without a
+    ///   static value, or one whose static value is a constant
+    ///
+    void reportTermThatIsOverloadSetOrExpression(
         const CheckContext& context,
         const PreparedTerm& prepared);
-
-    /// Report `prepared`, a term without an error that has no static value, where a
-    /// static value is expected.
-    ///
-    void reportTermWithoutStaticValue(const CheckContext& context, const PreparedTerm& prepared);
 
     /// Get the reference to the declaration of `binding` that a name denotes when the
     /// name finds the declaration by lookup, from the scopes around the name.
@@ -2052,7 +2125,6 @@ private:
         const DeclBinding* binding);
     const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
-
     /// Get the static value that `value` denotes with the generic arguments of
     /// `clause`: the reference to what the generic declaration of `value` wraps, at
     /// those arguments, in normal form. `range` is the range of the term that states
@@ -2087,7 +2159,7 @@ private:
     ///
     /// The term of a generic argument does not say what the argument is for: a name can
     /// denote a type or a value. The function therefore prepares each argument as it
-    /// prepares any other term, and `judgeGenericArgument` checks the prepared term
+    /// prepares any other term, and `judgeGenericArgument` judges the prepared term
     /// against the classifier of the declared parameter that takes it, once for each
     /// declaration that could take the arguments.
     ///
@@ -2097,7 +2169,7 @@ private:
         List<PreparedGenericArgument>& outArguments);
 
     /// Get the classifier of `parameter`, a type parameter or a value parameter of a
-    /// generic declaration, as the comment on `JudgmentOfGenericArgument` defines it.
+    /// generic declaration, as the comment before `PreparedGenericArgument` defines it.
     ///
     /// Returns the error value for a value parameter whose type a diagnostic has
     /// reported.
@@ -2109,11 +2181,11 @@ private:
     /// Judge whether `ioArgument`, a prepared generic argument, checks against the
     /// classifier of `parameter`, a type parameter or a value parameter.
     ///
-    /// Against a type, the function checks the argument as a value of that type, unless
-    /// `ioArgument` holds the expression of an earlier check against the type, and adds
-    /// the expression to `ioArgument`. It reports what that check reports, and nothing
-    /// else. The judgment is of the kind `BlockedByError` when the checked expression
-    /// has an error.
+    /// Against a type, the function uses the expression of an earlier check of the
+    /// argument against that type when `ioArgument` holds one. Otherwise it checks the
+    /// argument as a value of the type, and adds the expression to `ioArgument`. It
+    /// reports what that check reports, and nothing else. The judgment is of the kind
+    /// `BlockedByError` when the checked expression has an error.
     ///
     JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
@@ -2139,11 +2211,29 @@ private:
     ///   and a stuck call otherwise.
     ///
     /// A call that divides by a constant that is zero has no value, and the result says
-    /// so. The checker evaluates no other expression yet, and the result then names
-    /// what it does not handle. An expression with an error, or whose type has one, is
-    /// blocked by that error. The function reports nothing.
+    /// so. A stuck call that comes to divide by zero only when a substitution gives it
+    /// its divisor stays a stuck call, and the passes over the IR report it. The
+    /// checker evaluates no other expression yet, and the result then names what it
+    /// does not handle. An expression with an error, or whose type has one, is blocked
+    /// by that error. The function reports nothing.
     ///
     EvaluationOfExpr evaluateExpr(const CheckContext& context, const BodyNode* expr);
+    EvaluationOfExpr evaluateExpr(
+        const CheckContext& context,
+        const BodyNode* expr,
+        EvaluationsOfInitialValues& ioEvaluationsOfInitialValues);
+    EvaluationOfExpr evaluateValueExpr(
+        const CheckContext& context,
+        const BodyNode* expr,
+        EvaluationsOfInitialValues& ioEvaluationsOfInitialValues);
+    EvaluationOfExpr evaluateCallExpr(
+        const CheckContext& context,
+        const BodyNode* expr,
+        EvaluationsOfInitialValues& ioEvaluationsOfInitialValues);
+
+    /// Get the binding of the core module.
+    ///
+    const DeclBinding* getBindingOfCoreModule();
 
     /// Is the declaration of `binding` a declaration of the core module?
     ///
@@ -2152,21 +2242,30 @@ private:
     /// Is the value of the prepared term `term` known at link time: does no part of it
     /// read something that the program computes later?
     ///
-    /// A constant, an enum case, a generic value parameter, and a constant that a `let`
-    /// with the rate `Compile` or `Link` declares are known at link time. Every other
-    /// variable is known later, and so is the instance of a function.
+    /// A constant such as `1`, an enum case, a generic value parameter, and a variable
+    /// that a `let` with the rate `Compile` or `Link` declares outside a function body
+    /// are known at link time. Every other variable is known later, and so is the
+    /// instance of a function. The result of a call counts as known when its arguments
+    /// and its instance are, and the default value of a parameter is the argument of a
+    /// call that leaves that argument out. An expression with an error, which a
+    /// diagnostic has reported, rules nothing out and counts as known.
     ///
-    bool isTermKnownAtLinkTime(const PreparedTerm& term);
-    bool isExprKnownAtLinkTime(const BodyNode* expr);
+    bool isTermKnownAtLinkTime(const CheckContext& context, const PreparedTerm& term);
 
-    /// Report why `parameter` does not accept `argument`, or that the checker does not
-    /// support the argument yet. `judgment` is what `judgeGenericArgument` gives for
-    /// the two, and must not be of the kind `Accepted`.
+    /// Is the value of `expr`, a checked expression, known at link time, by the rules
+    /// that the documentation of `isTermKnownAtLinkTime` gives?
+    ///
+    bool isExprKnownAtLinkTime(const CheckContext& context, const BodyNode* expr);
+
+    /// Report why `argument` has no value as a generic argument of `parameter`: why the
+    /// parameter does not accept it, that it divides by zero, or that the checker does
+    /// not support it yet. `judgment` is what `judgeGenericArgument` gives for the two,
+    /// and must not be of the kind `HasValue`.
     ///
     /// The function reports nothing for a judgment of the kind `BlockedByError`,
     /// because a diagnostic has then reported what keeps the checker from telling.
     ///
-    void reportGenericArgumentNotAccepted(
+    void reportGenericArgumentWithoutValue(
         const CheckContext& context,
         const DeclBinding* parameter,
         const PreparedTerm& argument,
@@ -2182,11 +2281,11 @@ private:
         const DeclBinding* generic,
         List<PreparedGenericArgument>& ioArguments);
 
-    /// Report the first argument of `arguments` that `judgment` gives as not accepted
-    /// by its parameter. `judgment` is what `judgeGenericArguments` found for `generic`
-    /// and `arguments`, and must name such an argument.
+    /// Report the first argument of `arguments` that `judgment` gives as one without a
+    /// value. `judgment` is what `judgeGenericArguments` found for `generic` and
+    /// `arguments`, and must name such an argument.
     ///
-    void reportFirstGenericArgumentNotAccepted(
+    void reportFirstGenericArgumentWithoutValue(
         const CheckContext& context,
         const DeclBinding* generic,
         const List<PreparedGenericArgument>& arguments,
@@ -2194,8 +2293,8 @@ private:
 
     /// Check that `elementCount`, the compile-time value that a term states as the
     /// element count of an array type, is no negative constant, and report a negative
-    /// one at `range`. An element count that is no constant has a value that differs
-    /// from one use of a generic declaration to the next, and the function accepts it.
+    /// one at `range`. The function accepts an element count that is no constant: a
+    /// generic value parameter or a stuck call, whose value the checker does not know.
     ///
     /// Returns whether the function has accepted the element count.
     ///
@@ -2205,36 +2304,39 @@ private:
         SourceRange range);
 
     /// Get the array type that the subscript term `term` denotes when its base
-    /// denotes the static value `elementType`: the struct `Array` of the core module
-    /// at the generic arguments `elementType` and the element count that the term
-    /// states between its brackets.
+    /// denotes the static value `elementType`, which has no error: the struct `Array`
+    /// of the core module at the generic arguments `elementType` and the element count
+    /// that the term states between its brackets.
     ///
-    /// Returns the error value when the term denotes no array type that the checker
-    /// handles: `elementType` is no proper type, or the term does not state exactly one
-    /// element count that the value parameter of `Array` accepts. The function has then
-    /// reported why, unless `elementType` is the error value, which a diagnostic has
-    /// reported. It reports a mistake in the one element count that the term states
-    /// whatever `elementType` is.
+    /// Returns the error value, after a report, when the term denotes no array type
+    /// that the checker handles: `elementType` is no proper type, or the term does not
+    /// state exactly one element count that `checkElementCountTerm` accepts. A mistake
+    /// in the element type and one in the element count each get a report.
     ///
     const Value* getArrayTypeOfSubscriptTerm(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
         const Value* elementType);
 
-    /// Get the array type of the subscript term `term` whose element type is
-    /// `elementType`, the static value that the base of the term denotes, and whose
-    /// element count is `elementCount`: a value that the value parameter of `Array`
-    /// accepts, or the error value for an element count that a diagnostic has reported.
-    /// `elementType` may not have an error.
+    /// Check `term` as the element count of an array type, and return its compile-time
+    /// value: a value that the value parameter of the struct `Array` accepts and that
+    /// is no negative constant.
     ///
-    /// Returns the error value, after a report, when `elementType` is no proper type,
-    /// and without a report when `elementCount` is the error value.
+    /// Returns the error value for any other term, which the function has then
+    /// reported, unless a diagnostic has already reported the term.
     ///
-    const Value* getArrayTypeOfSubscriptTermAtElementCount(
+    const Value* checkElementCountTerm(const CheckContext& context, const CSTTerm* term);
+
+    /// Check that `elementType`, the static value without an error that the base of the
+    /// subscript term `term` denotes, is a proper type, which the element type of an
+    /// array type must be, and report a value that is none.
+    ///
+    /// Returns whether `elementType` is a proper type.
+    ///
+    bool checkThatElementTypeOfArrayTypeIsProper(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
-        const Value* elementType,
-        const Value* elementCount);
+        const Value* elementType);
 
     /// Get the type of the arrays of `elementCount` elements of the type
     /// `elementType`. `elementType` must be a proper type without an error, and
@@ -2261,9 +2363,10 @@ private:
         const DeclBinding* generic,
         SourceRange range);
 
-    /// Check that the checker takes `argumentCount` generic arguments for the
-    /// declaration of `generic`, which must be a generic declaration, as the whole of
-    /// its generic arguments, and report at `range` what keeps it from taking them.
+    /// Check that the checker takes `argumentCount` generic arguments as all the
+    /// generic arguments of the declaration of `generic`, which must be a generic
+    /// declaration: arguments that do not leave the declaration partially specialized.
+    /// The function reports at `range` what keeps the checker from taking them.
     ///
     /// The function tests the count first, and reports a count that the declaration
     /// does not take whatever else holds. It then reports what
@@ -2452,6 +2555,7 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         const CSTTryTerm* tryTerm);
+    bool isPostfixOperatorTermAfterType(const CSTTerm* term, const PreparedTerm& operand);
     PreparedTerm prepareOperatorTerm(
         const CheckContext& context,
         const CSTTerm* term,
@@ -2465,8 +2569,7 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         UnownedStringSlice name,
-        const List<const Value*>& candidates,
-        const List<List<const Value*>>& statedGenericArgumentsOfCandidates,
+        const List<CandidateOfCall>& candidates,
         const List<PreparedTerm>& arguments,
         BodyNode* instance,
         const CSTTryTerm* tryTerm);
@@ -2474,7 +2577,7 @@ private:
         const CheckContext& context,
         const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments);
-    SpecializationOfGeneric specializeCandidateAsNamed(
+    SpecializationOfGeneric specializeCandidateAsCalleeTermNamesIt(
         const CheckContext& context,
         const CandidateOfCall& candidate);
     JudgmentOfCandidate judgeCandidateAtParameterTypesOf(
@@ -2512,8 +2615,8 @@ private:
         const PreparedTerm& pending,
         const Value* expectedType);
 
-    /// Can `argument` be passed to a parameter of the type `paramType` with the passing
-    /// mode `passingMode`?
+    /// Can `argument`, which is not of the kind `Tuple`, be passed to a parameter of
+    /// the type `paramType` with the passing mode `passingMode`?
     ///
     /// The function reports nothing. `passArgument` does the passing.
     ///
@@ -2536,14 +2639,15 @@ private:
     /// order: each must be one that its parameter accepts, and the inference gives
     /// those parameters no other generic argument.
     ///
-    /// When the result is `Inferred`, the function adds to `outInferredArguments` one
+    /// When the result is `Inferred`, the function adds to `outDeclaredArguments` one
     /// generic argument for each declared parameter of the function, in the order of
-    /// the parameters, and it leaves the list as it is otherwise. The generic argument
-    /// of a type parameter is a type without an error, and that of a value parameter
-    /// is a compile-time value of the type of the parameter. The function is not yet
-    /// applicable at those generic arguments: a constraint of the function can fail to
-    /// hold for them, and an argument can still be one that its parameter does not
-    /// take, as it can for a function that is not generic. The caller tests both.
+    /// the parameters: the stated ones, and then the inferred ones. It leaves the list
+    /// as it is otherwise. The generic argument of a type parameter is a type without
+    /// an error, and that of a value parameter is a compile-time value of the type of
+    /// the parameter. The function is not yet applicable at those generic arguments: a
+    /// constraint of the function can fail to hold for them, and an argument can still
+    /// be one that its parameter does not take, as it can for a function that is not
+    /// generic. The caller tests both.
     ///
     /// The function reports nothing.
     ///
@@ -2552,7 +2656,7 @@ private:
         const Value* candidate,
         ConstArrayView<const Value*> statedArguments,
         const List<PreparedTerm>& arguments,
-        List<const Value*>& outInferredArguments);
+        List<const Value*>& outDeclaredArguments);
 
     /// Match the type `type` with `extendedType`, the fact of `ExtendedType` about the
     /// generic extension of `extension`, in which the declared parameters of the
@@ -2591,7 +2695,7 @@ private:
 
     /// Get the default type of `prepared`: the type that the term has when no type is
     /// expected of it. Returns null for a term that has no default type: an overload
-    /// set, a static value, or a pending call that its defaults do not decide.
+    /// set, a static value, a tuple, or a pending call that its defaults do not decide.
     ///
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
@@ -2600,11 +2704,16 @@ private:
         const List<PreparedTerm>& arguments);
 
     /// Does `prepared` have an error that a diagnostic has reported: is it of the kind
-    /// `Error`, or a value or a place whose type has an error?
+    /// `Error`, a value or a place whose type has an error, or a tuple with an element
+    /// that has an error?
     ///
     bool doesTermHaveError(const PreparedTerm& prepared) const;
     bool canLiteralHaveType(const PreparedTerm& literal, const Value* type);
     BodyNode* createExprOfLiteral(const PreparedTerm& literal, const Value* type);
+    void appendDefaultTypeOrDescriptionOfTerm(
+        const CheckContext& context,
+        StringBuilder& builder,
+        const PreparedTerm& term);
     void appendTypesOfArguments(
         const CheckContext& context,
         StringBuilder& builder,
@@ -2709,10 +2818,26 @@ private:
     ///
     List<ExtensionApplicationInProgress> m_extensionApplicationsInProgress;
 
-    /// The extension applications that have no answer, because a diagnostic has
-    /// reported what keeps the checker from finding one.
+    /// The extension applications that a diagnostic has reported as ones that the
+    /// checker cannot decide. The answer of each is blocked by an error, and so is the
+    /// answer of an application of the same extension and the same type for the code of
+    /// any other scope. An application whose constraint has an error is not among them:
+    /// the diagnostic is about the constraint, and the checker finds from the
+    /// constraint each time that the answer is blocked.
     ///
-    List<ExtensionApplication> m_extensionApplicationsWithoutAnswer;
+    List<ExtensionApplication> m_reportedExtensionApplications;
+
+    /// The number of extension applications that have begun since the outermost of the
+    /// applications in progress began, that one included.
+    ///
+    Index m_countOfExtensionApplicationsOfOutermostOne = 0;
+
+    /// Has a diagnostic reported that more than
+    /// `kMaxCountOfExtensionApplicationsOfOutermostOne` extension applications began
+    /// while one was in progress? The answer of every extension application is blocked
+    /// by an error from then on.
+    ///
+    bool m_hasReportedTooManyExtensionApplications = false;
 
     /// The answers of the extension applications that have ended while an extension
     /// application is in progress, but for the answers that no longer hold and those
@@ -2870,6 +2995,11 @@ const Scope* getScopeOfSignature(const DeclBinding* binding);
 const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
     const Scope* scope,
     UnownedStringSlice name);
+
+/// Does `path`, a path to a declaration, state generic arguments: for the declaration
+/// itself, or for a declaration that the path goes through?
+///
+bool doesPathStateGenericArguments(const Value* path);
 
 /// Could a `where` clause whose subject the checker does not read be about the type
 /// `type`, for code that looks up its names from `scope`?

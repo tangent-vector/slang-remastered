@@ -48,6 +48,21 @@ public typealias float = Float;
 // for the front end, which computes the result of a call of such a function when the
 // arguments of the call are constants.
 //
+// The front end relies on the following for a function with the attribute, and checks
+// none of it:
+//
+// - The function is a function of this module. The attribute means nothing on a
+//   function of another module.
+// - The parameters and the result of the function have the type `Int`, and the function
+//   has as many parameters as its operation has operands.
+// - The function is called on no instance.
+// - The argument of the attribute is the name of a known operation, which
+//   `findKnownOperationOfFunction` lists. The front end evaluates no call of a function
+//   whose attribute states another name.
+//
+// The operators of `Float` have no attribute: no generic parameter takes a `Float` yet,
+// so the front end evaluates no call of one.
+//
 
 [KnownSemantics("add")]
 public func +(left: Int, right: Int) -> Int;

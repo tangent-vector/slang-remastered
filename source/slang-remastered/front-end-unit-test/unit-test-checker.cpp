@@ -68,7 +68,9 @@
 // | 31438 | Label on a statement of a kind that the jump cannot leave or continue |
 // | 31439 | Chain of requirements through conformances that is too long    |
 // | 31440 | Type that does not conform as a `where` clause requires        |
+// | 31441 | Chain of extension applications that is too long               |
 // | 31442 | Generic argument whose value is not known at link time         |
+// | 31443 | Extension application that needs too many further applications |
 // | 38021 | Type argument that does not conform to the interface of a constraint |
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
@@ -536,9 +538,9 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
         "func f() {} @Global var g: f;",
         "expected a type, got function 'f'"));
 
-    // A term means the same where a type is expected as it does anywhere else, so a
-    // field that a type term names through its type is reported as a field that is
-    // named without an instance.
+    // A member term means the same where a type is expected as it does elsewhere, so
+    // the checker reports `S.x` in a type position as it reports any use of a field
+    // without an instance.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -561,13 +563,18 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     // argument either.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "30060");
+
+    // A postfix operator after a type forms a type that the checker does not handle
+    // yet, as the `*` of a pointer type does.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int*;", "31431");
 }
 
-// The test `tupleTermsTakeMeaningFromTheirPlace` checks that a tuple term is a tuple
-// type where its place expects a type and a tuple of values anywhere else, and that a
-// term of any other form means the same in both kinds of place.
+// The test `tupleTermsAreTypesOnlyWhereTypeIsExpected` checks that a tuple term is a
+// tuple type where a type is expected and a tuple of values elsewhere, and that a term
+// of any other form means the same whether or not a type is expected.
 //
-SLANG_UNIT_TEST(tupleTermsTakeMeaningFromTheirPlace, NoRenderApi)
+SLANG_UNIT_TEST(tupleTermsAreTypesOnlyWhereTypeIsExpected, NoRenderApi)
 {
     // A tuple term is a tuple type where a type is expected: as the type of a
     // variable, as a generic argument, and as the base of a subscript that names an
@@ -582,11 +589,11 @@ SLANG_UNIT_TEST(tupleTermsTakeMeaningFromTheirPlace, NoRenderApi)
         "(GlobalVar name:b Signature:{Box<(Int, Float)>}) "
         "(GlobalVar name:c Signature:{Array<(Int, Float), 2>})");
 
-    // A tuple term is a tuple of values anywhere else. Where its place expects a
-    // tuple type of as many elements, each element is checked against the element
-    // type at its position. An integer literal therefore takes the type `Float`
-    // where that is the element type, and the checker reports an element that lacks
-    // its element type.
+    // A tuple term is a tuple of values elsewhere. Where a tuple type with the same
+    // number of elements as the term is expected, the checker checks each element
+    // against the element type at its position. An integer literal therefore takes the
+    // type `Float` where that is the element type, and the checker reports an element
+    // that cannot take the element type at its position.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -602,8 +609,9 @@ SLANG_UNIT_TEST(tupleTermsTakeMeaningFromTheirPlace, NoRenderApi)
         "func f() -> (Int, Bool) { return (1, 2); }",
         "30019");
 
-    // An expected type that is no tuple type of as many elements gives the elements
-    // no type, and the tuple then lacks the expected type.
+    // An expected type that is no tuple type with the same number of elements as the
+    // term gives the elements no expected type, and the type of the tuple then does not
+    // match the expected type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -696,9 +704,10 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "30019");
 
     // An element count between parentheses is the element count itself, and an element
-    // count of zero is allowed. The element count is the compile-time value of its
-    // expression: the constant that a call of an arithmetic operator computes from
-    // constants, or a stuck call where an argument is a generic value parameter.
+    // count of zero is allowed. An element count can be any compile-time value, and
+    // these checks cover the result of arithmetic: the constant that a call of an
+    // arithmetic operator computes from constants, and a stuck call where an argument
+    // is a generic value parameter.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -711,9 +720,9 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
         "(Generic name:S parameters:[(GenericValueParam name:N Signature:{Int})] "
         "inner:(Struct members:[(Field name:a Signature:{Array<Int, N * 2>})]))");
 
-    // An array type has no negative number of elements. The checker reports an element
-    // count that is a negative constant, in either spelling of the array type, and an
-    // element count that divides by zero.
+    // The number of elements of an array type cannot be negative. The checker reports
+    // an element count that is a negative constant, in either spelling of the array
+    // type, and an expression for an element count that divides by zero.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[-1];", "30025");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[2 - 3];", "30025");
@@ -731,6 +740,16 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Undefined[];", "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Undefined[2, 3];", "30015");
+
+    // A subscript term whose base has an error does not say whether it is an array
+    // type, so the checker judges nothing about what stands between its brackets. It
+    // still reports a mistake that it finds in one of those terms by itself.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Undefined[-1];", "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Global var g: Undefined[undefined % 2];",
+        "30015 30015");
 }
 
 // The test `signatureReportsVariablesWithoutType` checks the variables that state no
@@ -1804,6 +1823,19 @@ SLANG_UNIT_TEST(callsOfArrayTypesCreateArrays, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func f() { let a = try Int[2](1, 2); }",
         "30091");
+
+    // A callee with an error gets the report of that error alone: an array type whose
+    // element type is a tuple with an element that is undefined, and a tuple with such
+    // an element.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = (Undefined, Int)[](1); }",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) {} func f() { let a = (undefined, g)(1); }",
+        "30015");
 }
 
 //
@@ -2288,8 +2320,9 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
 
     // The language allows a value parameter of an integer type or of an enum type, and
     // the type of the parameter is its classifier: an argument is an expression of that
-    // type. An enum type that states generic arguments is not supported as the type of
-    // a value parameter yet.
+    // type. The type of an enum that is generic, or that a generic declaration holds,
+    // states generic arguments, and is not supported as the type of a value parameter
+    // yet.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
     SLANG_CHECK_RENDERING(
@@ -2312,7 +2345,12 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "");
     SLANG_CHECK(doesDiagnosticOutputHold(
         "enum E<T> { a } struct V<T, let N: E<T>> {}",
-        "a generic value parameter of an enum type that states generic arguments"));
+        "a generic value parameter whose type is an enum that is generic or that a generic "
+        "declaration holds"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct Box<T> { enum E { a } struct V<let N: E> {} }",
+        "a generic value parameter whose type is an enum that is generic or that a generic "
+        "declaration holds"));
 
     // An argument between parentheses is the argument itself. An argument of another
     // type than the parameter is a type mismatch, whatever its form.
@@ -2331,8 +2369,19 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "struct V<let N: Int> {} @Global var g: V<true>;",
         "30019");
 
-    // The value of an argument must be known at link time. A variable of the running
-    // program is known later, and so is an expression that reads one.
+    // The report about an argument of another type names the type of the argument, or
+    // says what the argument is when it has no type of its own, as a call that several
+    // functions are applicable to has none.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func h(a: Int, b: Float) -> Float { return b; } "
+        "func h(a: Float, b: Int) -> Float { return a; } "
+        "struct V<let N: Int> {} @Global var g: V<h(1, 1)>;",
+        "got '<ambiguous call of 'h'>'"));
+
+    // The value of an argument must be known at link time. The value of a global
+    // variable or of a parameter is known only when the program runs, and so is the
+    // value of an expression that reads one.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2347,9 +2396,9 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "func g<let N: Int>() {} func f(x: Int) { g<x + 1>(); }",
         "31442");
 
-    // The checker evaluates an argument that is known at link time. A call of an
-    // arithmetic operator of the type `Int` whose arguments are constants is the
-    // constant that the operator computes, which wraps to the 32 bits of the type.
+    // The checker evaluates a call of an arithmetic operator on `Int` whose arguments
+    // are constants: the argument is the constant that the operator computes, which
+    // wraps to the 32 bits of the type.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2391,10 +2440,10 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "func f<let M: Int>(a: V<S<4>.twice>, b: V<S<M>.twice>) { let c = a; let d = b; }",
         "(BlockStmt (LocalLet c:V<8> (Read a)) (LocalLet d:V<M * 2> (Read b)))");
 
-    // A call with an argument that is a generic value parameter is a stuck call: a
-    // value of its own, which a type can state as a generic argument. Two calls of one
-    // function with the same arguments are one value, and the checker does not know
-    // that `N + 1` and `1 + N` are equal.
+    // A call of an arithmetic operator whose result depends on a generic value
+    // parameter is a stuck call: a value of its own, which a type can state as a
+    // generic argument. Two calls of one function with the same arguments are one
+    // value, and the checker does not know that `N + 1` and `1 + N` are equal.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2414,7 +2463,8 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "30019");
 
     // A stuck call becomes the constant that its function computes once the generic
-    // arguments of a reference make its arguments constants.
+    // arguments of a reference make its arguments constants for which the function
+    // gives a value.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2439,8 +2489,8 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "30002");
 
     // The checker reports as not supported each argument that is known at link time and
-    // that it does not evaluate yet: a link-time constant, and a call of a function
-    // other than an arithmetic operator of the type `Int`.
+    // that it does not evaluate yet, such as a link-time constant, and a call of a
+    // function other than an arithmetic operator on `Int`.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2450,6 +2500,64 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func two() -> Int { return 2; } struct V<let N: Int> {} @Global var g: V<two()>;",
         "31431");
+
+    // A call that leaves out an argument passes the default value of the parameter, so
+    // the result of the call is known when that default value is.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func h(a: Int = 3) -> Int { return a; } struct V<let N: Int> {} @Global var g: V<h()>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Global var n: Int; func h(a: Int = n) -> Int { return a; } "
+        "struct V<let N: Int> {} @Global var g: V<h()>;",
+        "31442");
+
+    // An argument that holds an expression with an error gets the report of that error
+    // alone. The checker does not say when such an expression is known, and it does not
+    // report a call that it does not evaluate when an argument of the call has an
+    // error, whether the generic argument states the call or names a constant whose
+    // initial value does. A tuple with an element that has an error is an argument with
+    // an error as well.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<undefined % 2>;",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func k(a: Int) -> Int { return a; } struct V<let N: Int> {} "
+        "@Global var g: V<k(undefined)>;",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func k(a: Int) -> Int { return a; } @Compile let bad: Int = k(undefined); "
+        "struct V<let N: Int> {} @Global var g: V<bad>;",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<(undefined, Int)>;",
+        "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<(1, undefined)>;",
+        "30015");
+
+    // The checker evaluates the initial value of a constant once for one argument,
+    // however many expressions name the constant: each constant of this chain names the
+    // one before it twice, and evaluating it for each name would take a time that
+    // doubles with each constant.
+    //
+    {
+        const Index countOfConstants = 64;
+        StringBuilder text;
+        text << "struct V<let N: Int> {} @Compile let c0 = 1; ";
+        for (Index i = 1; i <= countOfConstants; i++)
+            text << "@Compile let c" << i << " = c" << i - 1 << " - c" << i - 1 << "; ";
+        text << "@Global var g: V<c" << countOfConstants << ">;";
+        SLANG_CHECK(getDiagnosticIDsOfModule(text.getUnownedSlice()) == "");
+    }
 
     // A candidate whose value parameter has a type with an error keeps the checker
     // from telling which function the generic arguments choose, so the term gets no
@@ -2749,9 +2857,11 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
 
     // A stuck call in the declared type of a parameter gives a value parameter no
     // generic argument, because the inference does not invert the operation of the
-    // call. Another argument can give the value parameter its generic argument, and the
-    // function is then applicable when the stuck call has, at that generic argument,
-    // the value that the type of its argument states.
+    // call. Another argument of the call can give the value parameter its generic
+    // argument, and the function is then applicable when the stuck call has, at that
+    // generic argument, the value that stands at its position in the type of the
+    // argument for that parameter: for `b: V<N + 1>` and an argument of the type
+    // `V<4>`, `N + 1` must be `4`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2772,8 +2882,9 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
 
 // The test `callsInferGenericArgumentsThatCalleeLeavesOut` checks a call whose callee
 // term states generic arguments for the first declared parameters of a generic function
-// only: the call infers the generic arguments of the other declared parameters from its
-// arguments.
+// only: the checker infers the generic arguments of the other declared parameters from
+// the arguments of the call. `checker.md` calls a function that such a callee term
+// names *partially specialized*.
 //
 SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
 {
@@ -2818,18 +2929,24 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "func f(x: Bool) { let y = pick<Float>(x, x); }",
         "39999");
 
-    // Inside a generic function, a call of the function at its own generic parameters
-    // is a call of its self reference, whether the callee term states all of them or
-    // the first of them.
+    // Inside a generic function, a callee term can name the function at its own generic
+    // parameters, and it can state all of them or the first of them. The inference
+    // gives each parameter that the term leaves out itself as its generic argument, so
+    // the two calls below have one callee.
     //
     SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f<T, U>(a: T, b: U) -> Int { return f<T>(a, b) + f<T, U>(a, b); }",
+        "(BlockStmt (Return (Call + (Call f<T, U> (Read a) (Read b)) "
+        "(Call f<T, U> (Read a) (Read b)))))");
+    SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func r<T, U>(a: T, b: U) -> Int { return r<T>(a, b) + r<T, U>(a, b); }",
+        "func f<T, U>(a: T, b: U) -> Int { return f<T>(a, b) + f<T, U>(a, b); }",
         "");
 
-    // The call tests the constraints of the function, once each declared parameter has
-    // its generic argument. A constraint on a parameter with a stated argument that
-    // does not hold makes the function not applicable.
+    // The checker tests the constraints of the function once each declared parameter
+    // has its generic argument. When a constraint on a parameter with a stated argument
+    // does not hold, the function is not applicable.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2842,9 +2959,10 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "func f(p: P) { m<P>(p, p); }",
         "39999");
 
-    // A declared parameter without a stated argument that no argument of the call gives
-    // a generic argument makes the function not applicable, unless it states a default
-    // value, which the checker does not pass yet.
+    // The function is not applicable when some declared parameter gets no generic
+    // argument, either from the callee term or from the arguments of the call. A
+    // parameter that states a default value is the exception, and the checker does not
+    // support a call that leaves a generic parameter to its default value yet.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2854,9 +2972,10 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "func d<T, U = Int>(a: T) {} func f() { d<Int>(1); }",
         "a call that leaves a generic parameter to its default value"));
 
-    // A function that declares fewer parameters than the callee term states arguments
-    // is no candidate, and an argument that its parameter does not accept is reported
-    // as it is for a function that has all its generic arguments.
+    // A function that declares fewer generic parameters than the callee term states
+    // generic arguments is no candidate, and the checker reports a stated generic
+    // argument that its generic parameter does not accept as it does for a function
+    // that has all its generic arguments.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2876,9 +2995,9 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
 
     // Several functions can be applicable. The checker compares them as the callee term
     // names them: a function that has all its generic arguments is less general than a
-    // partially specialized one that takes an argument of any type in the same place,
-    // and a constraint makes a partially specialized function less general. Each check
-    // states result types that only the less general function fits.
+    // partially specialized one that takes an argument of any type at the same
+    // position, and a constraint makes a partially specialized function less general.
+    // Each check states result types that only the less general function fits.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2893,10 +3012,28 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "func f(s: S) -> Bool { return g<Int>(1, s); }",
         "");
 
-    // Two partially specialized functions that take the same arguments are neither less
-    // general than the other. That holds as well when a parameter of one has a type
-    // through a constraint on a parameter with a stated argument: the type is what the
-    // stated argument makes it, which is `Int` here.
+    // A constraint that a `where` clause states makes a partially specialized function
+    // less general as well, whether it is about a parameter that the callee term leaves
+    // out or about an associated type of one.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func g<T, U>(a: T, b: U) -> Int { return 1; } "
+        "func g<T, U>(a: T, b: U) -> Bool where U : I { return true; } "
+        "func f(s: S) -> Bool { return g<Int>(1, s); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface C { associatedtype A; } struct S : I {} "
+        "struct K : C { typealias A = S; } func g<T, U>(a: T, b: U) -> Int { return 1; } "
+        "func g<T, U : C>(a: T, b: U) -> Bool where U.A : I { return true; } "
+        "func f(k: K) -> Bool { return g<Int>(1, k); }",
+        "");
+
+    // Neither of two partially specialized functions with the same parameter types is
+    // less general than the other. That holds as well when one parameter type is an
+    // associated type of a stated generic argument, such as `X.Element` at the stated
+    // argument `IntBox`, which is `Int`.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2913,8 +3050,9 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "39999");
 
     // The checker cannot compare a partially specialized function that has a constraint
-    // on both a parameter with a stated argument and one without: the constraint holds
-    // for some generic arguments of the second and not for others.
+    // which mentions both a generic parameter with a stated argument and one without:
+    // the constraint holds for some generic arguments of the parameter without a stated
+    // argument and not for others.
     //
     SLANG_CHECK(doesDiagnosticOutputHold(
         "interface IPairs<T> {} struct PairOfInt : IPairs<Int> {} "
@@ -3493,9 +3631,9 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
 
     // A type term inside the interface names an associated type of the interface
     // through the self witness of the interface, and the dump writes such a reference
-    // as the name of the requirement alone. The checker reports the name of a function
-    // of the interface as not supported, in a type term as in an expression, and it
-    // reports the name of a requirement that it does not judge.
+    // as the name of the requirement alone. The checker reports as not supported the
+    // name of a function of the interface, in a type term as in an expression, and the
+    // name of an associated type that has a `where` clause.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -3752,8 +3890,9 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
     // The checker does not read every statement that a type conforms to an
     // interface. Where it finds no witness and such a statement could give one, it
     // reports the term as not supported, and does not say that the constraint does
-    // not hold. It does so inside a declaration with a `where` clause that has no
-    // witness parameter.
+    // not hold. The checker reports the term in that way inside a declaration with a
+    // `where` clause that has no witness parameter, which is a clause that it does not
+    // read.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4190,7 +4329,7 @@ SLANG_UNIT_TEST(oneWitnessProvesOneProposition, NoRenderApi)
 // - The members that the conforming type of an interface has through the self
 //   witness of the interface
 // - The declarations with the name `This` that take the place of that meaning
-// - The report for the name outside a type declaration
+// - The report for the name outside a type declaration and outside an extension
 //
 SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
 {
@@ -4279,12 +4418,17 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
 
     // A declaration with the name inside that struct, enum, interface or extension
     // takes the place of this meaning: a generic parameter of a function, a variable of
-    // a body, and a member of the type itself.
+    // a body, and a member of the declaration itself.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct S { func m<This>(a: This) -> This { return a; } "
         "func n() -> Int { return m<Int>(1); } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S {} extension S : I { "
+        "func m<This>(a: This) -> This { return a; } func n() -> Int { return m<Int>(1); } }",
         "");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4453,10 +4597,10 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
 //
 SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
 {
-    // The fact of `ExtendedType` about an extension is the nominal type that its
-    // declaration names, a struct or an enum, and the proposition of a conformance of
-    // the extension is about that type. A function of the extension that is called on
-    // an instance takes an instance of the type.
+    // The fact of `ExtendedType` about an extension is the nominal type that the term
+    // before the bases clause of the extension names, a struct or an enum, and the
+    // proposition of a conformance of the extension is about that type. A function of
+    // the extension that is called on an instance takes an instance of the type.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -4607,10 +4751,11 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func m() -> Int { return 1; } func n(a: This) -> Int { return g(a) + g(this); } }",
         "");
 
-    // A generic declaration at its own declared parameters is its self reference,
-    // whatever the first witness of each of its constraints is: a struct and an
-    // extension can state one constraint twice, and a constraint of an extension can
-    // follow from another one.
+    // A reference to a generic declaration at its own declared parameters is the self
+    // reference of the declaration, even when the first witness that the checker finds
+    // for one of its constraints is not the witness parameter of that constraint: when
+    // a struct or an extension states a constraint twice, or when one constraint of an
+    // extension follows from another constraint of it.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4653,10 +4798,12 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func f(a: Box<G<Int>>) { g<Box<G<Int>>>(a); g(a); }",
         "31441");
 
-    // A cycle of extension applications ends where it comes back to its first
-    // application, however long it is: each application of the cycle asks for the next
-    // one more than once, and the checker keeps the answer that it found the first
-    // time.
+    // A cycle of extension applications that is no longer than the chain that the
+    // checker follows ends where it comes back to its first application. Each
+    // application of the cycle asks for the next one more than once, and the checker
+    // keeps the answer that it found the first time. Without the kept answers, the
+    // number of applications doubles with each struct of the cycle, so the cycle of
+    // this check is long enough that the check does not end in a useful time then.
     //
     {
         const Index countOfStructs = 24;
@@ -4672,10 +4819,60 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         SLANG_CHECK(getDiagnosticIDsOfModule(text.getUnownedSlice()) == "38021");
     }
 
+    // One report covers a chain that is too long for the code of every scope: a
+    // statement that declares a variable begins a scope, and so does another function.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface H { associatedtype A; } struct Box<T> {} "
+        "extension<T : H> Box<T> : I where T.A : I {} "
+        "struct G<X> : H { typealias A = Box<G<G<X>>>; } func g<T: I>(a: T) {} "
+        "func f(a: Box<G<Int>>) { g(a); let y = 1; g(a); } func h(a: Box<G<Int>>) { g(a); }",
+        "31441");
+
+    // Several extensions can state one conformance, with constraints that lead from
+    // each of several types to every other one. Where none of the extensions applies,
+    // the checker finds the answer of each extension application once, and keeps it
+    // when the application that it passed over ends without an extension that applies.
+    // Where some of them apply, the answers that the checker found while it passed over
+    // one of them no longer hold, and the checker reports that the first application
+    // needs more applications than it follows. `typeThatConforms` is the index of the
+    // struct whose first associated type conforms to the interface by itself, or -1
+    // when no struct has such an associated type.
+    //
+    for (Index typeThatConforms : {Index(-1), Index(3)})
+    {
+        const Index countOfStructs = 8;
+        StringBuilder text;
+        text << "interface I {} struct Z : I {} struct Box<T> {} interface H { ";
+        for (Index k = 0; k < countOfStructs; k++)
+            text << "associatedtype A" << k << "; ";
+        text << "} ";
+        for (Index k = 0; k < countOfStructs; k++)
+            text << "extension<T : H> Box<T> : I where T.A" << k << " : I {} ";
+        for (Index i = 0; i < countOfStructs; i++)
+        {
+            text << "struct S" << i << " : H { ";
+            for (Index k = 0; k < countOfStructs; k++)
+            {
+                text << "typealias A" << k << " = ";
+                if (i == typeThatConforms && k == 0)
+                    text << "Z; ";
+                else
+                    text << "Box<S" << k << ">; ";
+            }
+            text << "} ";
+        }
+        text << "func g<T: I>(a: T) {} func f(a: Box<S0>) { g<Box<S0>>(a); }";
+        const char* expectedIDs = typeThatConforms == -1 ? "38021" : "31443";
+        SLANG_CHECK(getDiagnosticIDsOfModule(text.getUnownedSlice()) == expectedIDs);
+    }
+
     // A fact that the checker computes inside an extension application, and that needs
     // the answer of that application, depends on itself. The checker computes the facts
     // of a module in the order of its declarations, so the same declarations in another
-    // order can have no such fact.
+    // order can have no such fact. The checker does not give a program one result in
+    // both orders yet, as `checker.md` says, and these two checks record that limit.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4726,11 +4923,15 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "30813");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} extension S : Nope {}", "30015");
 
-    // The checker reports an extended type that is no type, and does not support an
-    // extension of a type that is no nominal type, a generic extension whose extended
-    // type does not determine each of its generic parameters, whose `where` clause
-    // states no conformance, or that has a pack parameter, or a `where` clause of an
-    // extension without generic parameters.
+    // The checker reports an extended type that is no type. It does not support the
+    // following extensions yet:
+    //
+    // - An extension of a type that is no nominal type
+    // - A generic extension whose extended type does not determine each of its generic
+    //   parameters
+    // - A generic extension whose `where` clause states no conformance
+    // - A generic extension that has a pack parameter
+    // - An extension without generic parameters that has a `where` clause
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4764,9 +4965,11 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "extension Box<Int> : I where Int : J {}",
         "a `where` clause of an extension without generic parameters"));
 
-    // A search that meets an extension whose extended type the checker has reported
-    // says nothing more about a constraint that the extension could make hold. An
-    // extension of a generic type parameter is such an extension for every type.
+    // When the checker has reported the extended type of an extension, it does not also
+    // report that a constraint does not hold which that extension could have made hold,
+    // so the module gets the one report on the extension. An extension of a generic
+    // type parameter could apply to any type, so it keeps the checker from such a
+    // report for every type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -5453,8 +5656,7 @@ SLANG_UNIT_TEST(checkerReportsCyclesOnce, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "typealias A = B; typealias B = (A, ());",
-        "(TypeAlias name:A Signature:{(<error>, ())}) (TypeAlias name:B Signature:{(<error>, "
-        "())})");
+        "(TypeAlias name:A Signature:{<error>}) (TypeAlias name:B Signature:{<error>})");
 
     // The diagnostic names the fact, and a note names each step of the cycle.
     //

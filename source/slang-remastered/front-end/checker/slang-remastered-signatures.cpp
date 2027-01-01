@@ -247,13 +247,23 @@ const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const C
     return checkTypeTerm(context, term);
 }
 
+bool doesPathStateGenericArguments(const Value* path)
+{
+    for (const Value* part = path; part; part = getBaseOfPath(part))
+    {
+        if (isValueOfClass(part, ValueClass::SpecializedValue))
+            return true;
+    }
+    return false;
+}
+
 /// Get the type of the generic value parameter of `binding`: the type that the
 /// parameter states after its name, which is the classifier of the parameter.
 ///
-/// Returns the error value for a parameter whose type is neither `Int` nor an enum type
-/// that states no generic arguments. The function reports such a type, unless the type
-/// is the error value itself, which the check of the type term has reported or the
-/// parser has.
+/// Returns the error value for a parameter whose type is neither `Int` nor an enum
+/// type, and for an enum type whose declaration is generic or stands inside a generic
+/// declaration. The function reports such a type, unless the type is the error value
+/// itself, which the check of the type term has reported or the parser has.
 ///
 const Value* Checker::getTypeOfGenericValueParam(
     const CheckContext& context,
@@ -284,19 +294,21 @@ const Value* Checker::getTypeOfGenericValueParam(
         return m_values.getErrorValue();
     }
 
-    // An enum type that states generic arguments can name a generic parameter that the
-    // declaration of the value parameter declares before it, as `E<T>` does in `struct
-    // S<T, let e : E<T>>`. The classifier of the parameter is then that type at the
-    // generic arguments before the argument of the parameter, which the check of a
-    // generic argument does not compute yet.
+    // The type of an enum whose declaration is generic, or stands inside a generic
+    // declaration, is a path that states generic arguments. Those can name a generic
+    // parameter that stands before the value parameter in the declaration of both, as
+    // `E<T>` does in `struct S<T, let e : E<T>>`. The classifier of the parameter is
+    // then that type at the generic arguments before the argument of the parameter,
+    // which the check of a generic argument does not compute yet. We do not tell apart
+    // a type whose generic arguments name no generic parameter, as `E<Int>` does, and
+    // report it as well.
     //
-    for (const Value* path = type; path; path = getBaseOfPath(path))
+    if (doesPathStateGenericArguments(type))
     {
-        if (!isValueOfClass(path, ValueClass::SpecializedValue))
-            continue;
         diagnoseNotSupportedYet(
             context,
-            "a generic value parameter of an enum type that states generic arguments",
+            "a generic value parameter whose type is an enum that is generic or that a "
+            "generic declaration holds",
             getRangeToReport(binding));
         return m_values.getErrorValue();
     }

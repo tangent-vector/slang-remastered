@@ -219,10 +219,11 @@ SLANG_UNIT_TEST(valueTableMakesConstantsUnique, NoRenderApi)
     SLANG_CHECK(stringValue != values.getStringValue(type, UnownedStringSlice("xbc")));
 }
 
-// The test `valueTableComputesCallsOfKnownOperations` checks the value of a call of a
-// function that states a known operation: the constant that the operation computes from
-// constants, and the stuck call for any other arguments, with its parts, its rendering,
-// and the substitution of generic arguments in it.
+// The test `valueTableComputesCallsOfKnownOperations` checks the known operation that
+// `findKnownOperationOfFunction` reads from a function, and the value of a call of a
+// function that states one: the constant that the operation computes from constants for
+// which it gives a value, and the stuck call for any other arguments, with its parts,
+// its rendering, and the substitution of generic arguments in it.
 //
 SLANG_UNIT_TEST(valueTableComputesCallsOfKnownOperations, NoRenderApi)
 {
