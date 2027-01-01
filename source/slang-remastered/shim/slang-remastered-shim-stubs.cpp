@@ -79,9 +79,6 @@ namespace Slang
 // ## Functions to Move into the Common Objects
 //
 
-SLANG_DEFINE_STUB(unwrapModifiedType, (Type*), Type*)
-SLANG_DEFINE_STUB(isInterfaceType, (Type*), bool)
-SLANG_DEFINE_STUB(isEnumType, (Type*), EnumDecl*)
 SLANG_DEFINE_STUB(
     doesTypeHaveAnUnusedBitPatternThatCanBeUsedForOptionalRepresentation,
     (Type*),
@@ -99,16 +96,10 @@ SLANG_DEFINE_STUB(
     OrderedDictionary<Type*, List<Type*>>)
 SLANG_DEFINE_STUB(registerBuiltinDecl, (ASTBuilder*, Decl*), void)
 SLANG_DEFINE_STUB(collectBuiltinDeclsThatNeedRegistration, (ModuleDecl*, List<Decl*>&), void)
-SLANG_DEFINE_STUB(getParamPassingMode, (ParamDecl*), ParamPassingMode)
 SLANG_DEFINE_STUB(addModifier, (ModifiableSyntaxNode*, Modifier*), void)
 SLANG_DEFINE_STUB(refineLookup, (LookupResult const&, LookupMask), LookupResult)
 SLANG_DEFINE_STUB(AddToLookupResult, (LookupResult&, LookupResultItem), void)
-SLANG_DEFINE_STUB(getReflectionName, (VarDeclBase*), Name*)
-SLANG_DEFINE_STUB(getParamInfo, (ASTBuilder*, DeclRef<ParamDecl>), ParamInfo)
-SLANG_DEFINE_STUB(getParamTypeWithModeWrapper, (ASTBuilder*, ParamInfo const&), Type*)
-SLANG_DEFINE_STUB(getParamTypeWithModeWrapper, (ASTBuilder*, Type*, ParamPassingMode), Type*)
 SLANG_DEFINE_STUB(_getTypeNestingDiagnosticPosForDecl, (Decl*), SourceLoc)
-SLANG_DEFINE_STUB(ComponentType::_getOrCreateScopeForLegacyLookup, (ASTBuilder*), Scope*)
 
 //
 // ## Functions to Separate from the Checker

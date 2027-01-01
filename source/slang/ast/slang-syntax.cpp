@@ -1434,4 +1434,160 @@ ModifiedType* getTypeWithModifier(Type* baseType, Val* typeModifier)
     }
 }
 
+/// Get the name a variable will use for reflection purposes
+Name* getReflectionName(VarDeclBase* varDecl)
+{
+    if (auto reflectionNameModifier = varDecl->findModifier<ParameterGroupReflectionName>())
+        return reflectionNameModifier->nameAndLoc.name;
+
+    return varDecl->getName();
+}
+
+Type* getParamValueType(ASTBuilder* astBuilder, DeclRef<ParamDecl> paramDeclRef)
+{
+    auto paramType = getType(astBuilder, paramDeclRef);
+    if (paramDeclRef.getDecl()->findModifier<NoDiffModifier>())
+    {
+        auto modifierVal = static_cast<Val*>(astBuilder->getOrCreate<NoDiffModifierVal>());
+        paramType = astBuilder->getModifiedType(paramType, 1, &modifierVal);
+    }
+    return paramType;
+}
+
+ParamInfo getParamInfo(ASTBuilder* astBuilder, DeclRef<ParamDecl> paramDeclRef)
+{
+    ParamInfo result;
+    result.type = getParamValueType(astBuilder, paramDeclRef);
+    result.mode = getParamPassingMode(paramDeclRef.getDecl());
+    return result;
+}
+
+Type* getParamTypeWithModeWrapper(ASTBuilder* astBuilder, DeclRef<ParamDecl> paramDeclRef)
+{
+    return getParamTypeWithModeWrapper(astBuilder, getParamInfo(astBuilder, paramDeclRef));
+}
+
+Type* getParamTypeWithModeWrapper(ASTBuilder* astBuilder, ParamInfo const& paramInfo)
+{
+    SLANG_RELEASE_ASSERT(paramInfo.type);
+    // The mode is encoded by the wrapper this function adds; accepting a wrapped value type would
+    // give one parameter two independently encoded modes.
+    SLANG_RELEASE_ASSERT(!as<ParamPassingModeType>(paramInfo.type));
+    switch (paramInfo.mode)
+    {
+    case ParamPassingMode::In:
+        return paramInfo.type;
+    case ParamPassingMode::BorrowIn:
+        return astBuilder->getConstRefParamType(paramInfo.type);
+    case ParamPassingMode::Out:
+        return astBuilder->getOutParamType(paramInfo.type);
+    case ParamPassingMode::BorrowInOut:
+        return astBuilder->getBorrowInOutParamType(paramInfo.type);
+    case ParamPassingMode::RefReadWrite:
+        return astBuilder->getRefParamType(paramInfo.type);
+    case ParamPassingMode::RefReadOnly:
+        return astBuilder->getRefReadOnlyParamType(paramInfo.type);
+    case ParamPassingMode::RefWriteOnly:
+        return astBuilder->getRefWriteOnlyParamType(paramInfo.type);
+    default:
+        SLANG_UNEXPECTED("unhandled parameter-passing mode");
+        UNREACHABLE_RETURN(paramInfo.type);
+    }
+}
+
+Type* getParamTypeWithModeWrapper(
+    ASTBuilder* astBuilder,
+    Type* paramValueType,
+    ParamPassingMode paramMode)
+{
+    return getParamTypeWithModeWrapper(astBuilder, ParamInfo{paramValueType, paramMode});
+}
+
+ParamPassingMode getExplicitlyDeclaredParamPassingMode(ParamDecl* paramDecl)
+{
+    if (paramDecl->hasModifier<RefReadOnlyModifier>())
+        return ParamPassingMode::RefReadOnly;
+    if (paramDecl->hasModifier<RefWriteOnlyModifier>())
+        return ParamPassingMode::RefWriteOnly;
+    if (paramDecl->hasModifier<RefModifier>())
+    {
+        // `const` on a `__ref` parameter is the legacy alias of `__ref_readonly`.
+        if (paramDecl->hasModifier<ConstModifier>())
+            return ParamPassingMode::RefReadOnly;
+        return ParamPassingMode::RefReadWrite;
+    }
+    if (paramDecl->hasModifier<BorrowModifier>() || paramDecl->hasModifier<HLSLPayloadModifier>())
+    {
+        // The payload types are a groupshared variable, and we really don't
+        // want to copy that into registers in every invocation on platforms
+        // where this matters, so treat them as by-reference here.
+
+        return ParamPassingMode::BorrowIn;
+    }
+    if (paramDecl->hasModifier<InOutModifier>())
+    {
+        // The AST specified `inout`:
+        return ParamPassingMode::BorrowInOut;
+    }
+    if (paramDecl->hasModifier<OutModifier>())
+    {
+        // We saw an `out` modifier, so now we need
+        // to check if there was a paired `in`.
+        if (paramDecl->hasModifier<InModifier>())
+            return ParamPassingMode::BorrowInOut;
+        else
+            return ParamPassingMode::Out;
+    }
+    if (paramDecl->hasModifier<InModifier>())
+        return ParamPassingMode::In;
+
+    // On a parameter with no passing-mode keyword, `groupshared` names the address space of a
+    // reference, so it implies `__ref`. Semantic checking reports a `groupshared` parameter whose
+    // written keyword gives it any other mode.
+    //
+    if (paramDecl->hasModifier<HLSLGroupSharedModifier>())
+    {
+        // As on a `__ref` parameter, `const` makes the reference read-only.
+        //
+        if (paramDecl->hasModifier<ConstModifier>())
+            return ParamPassingMode::RefReadOnly;
+        return ParamPassingMode::RefReadWrite;
+    }
+    return ParamPassingMode::In;
+}
+
+
+ParamPassingMode getParamPassingMode(ParamDecl* paramDecl)
+{
+    if (auto synthesizedMode = paramDecl->findModifier<SynthesizedParamPassingModeModifier>())
+    {
+        // Witness synthesis has already copied the declaration-derived effective mode. Its new
+        // parameter declaration may contain a specialized value type, so running type-based
+        // defaulting again here could silently change the required ABI.
+        return synthesizedMode->mode;
+    }
+
+    auto declaredMode = getExplicitlyDeclaredParamPassingMode(paramDecl);
+    auto actualMode = adjustParamPassingModeBasedOnParamType(declaredMode, paramDecl->getType());
+    return actualMode;
+}
+
+AddressSpace getReferenceParamAddressSpace(ParamDecl* paramDecl)
+{
+    SLANG_RELEASE_ASSERT(isByReferenceParamPassingMode(getParamPassingMode(paramDecl)));
+    if (paramDecl->hasModifier<HLSLGroupSharedModifier>())
+        return AddressSpace::GroupShared;
+    return AddressSpace::Generic;
+}
+
+bool hasReferenceParameter(CallableDecl* callableDecl)
+{
+    for (auto paramDecl : callableDecl->getParameters())
+    {
+        if (isByReferenceParamPassingMode(getParamPassingMode(paramDecl)))
+            return true;
+    }
+    return false;
+}
+
 } // namespace Slang

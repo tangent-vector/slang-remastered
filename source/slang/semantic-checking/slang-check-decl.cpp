@@ -2211,25 +2211,6 @@ bool isUnsizedArrayType(Type* type)
     return arrayType->isUnsized();
 }
 
-bool isInterfaceType(Type* type)
-{
-    if (auto declRefType = as<DeclRefType>(type))
-    {
-        if (auto interfaceDeclRef = declRefType->getDeclRef().as<InterfaceDecl>())
-            return true;
-    }
-    return false;
-}
-
-EnumDecl* isEnumType(Type* type)
-{
-    if (auto declRefType = as<DeclRefType>(type))
-    {
-        return as<EnumDecl>(declRefType->getDeclRef().getDecl());
-    }
-    return nullptr;
-}
-
 bool doesTypeHaveAnUnusedBitPatternThatCanBeUsedForOptionalRepresentation(Type* type)
 {
     if (as<PtrTypeBase>(type))
@@ -5740,17 +5721,6 @@ Type* unwrapArrayType(Type* type)
     {
         if (auto arrayType = as<ArrayExpressionType>(type))
             type = arrayType->getElementType();
-        else
-            return type;
-    }
-}
-
-Type* unwrapModifiedType(Type* type)
-{
-    for (;;)
-    {
-        if (auto modType = as<ModifiedType>(type))
-            type = modType->getBase();
         else
             return type;
     }

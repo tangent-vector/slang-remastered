@@ -848,6 +848,73 @@ SLANG_NO_THROW SlangResult SLANG_MCALL ComponentType::getTargetMetadata(
     return SLANG_OK;
 }
 
+bool isOwnModuleOrIncludedFileScope(ContainerDecl* containerDecl, ModuleDecl* moduleDecl)
+{
+    // The module's own scope, or one of its own `__include`d files (a `FileDecl`
+    // whose parent is this module). Everything else on the module's sibling chain is
+    // excluded from re-export: a `using`-spliced namespace (lookup-local, not part of
+    // the imported surface), or a *foreign* module's `FileDecl` that a plain,
+    // non-`__exported` transitive `import` put on the chain (its `parentDecl` is that
+    // other module — `import` is non-transitive; only `__exported import` re-exports).
+    // The `parentDecl == moduleDecl` conjunct is load-bearing: any foreign module's
+    // `FileDecl` that lands on this chain has its `parentDecl` pointing at that other
+    // module, so it is dropped regardless of how it arrived. Dropping the conjunct
+    // would re-export those foreign files and make plain `import` transitive.
+    // See shader-slang/slang#11443.
+    if (containerDecl == moduleDecl)
+        return true;
+    return as<FileDecl>(containerDecl) && containerDecl->parentDecl == moduleDecl;
+}
+
+Scope* ComponentType::_getOrCreateScopeForLegacyLookup(ASTBuilder* astBuilder)
+{
+    // The shape of this logic is dictated by the legacy
+    // behavior for name-based lookup/parsing of types
+    // specified via the API or command line.
+    //
+    // We begin with a dummy scope that has as its parent
+    // the scope that provides the "base" language
+    // definitions (that scope is necessary because
+    // it defines keywords like `true` and `false`).
+    //
+    if (m_lookupScope)
+        return m_lookupScope;
+
+    Scope* scope = astBuilder->create<Scope>();
+    scope->parent = getLinkage()->getSessionImpl()->slangLanguageScope;
+    //
+    // Next, the scope needs to include all of the
+    // modules in the program as peers, as if they
+    // were `import`ed into the scope.
+    //
+    for (auto module : getModuleDependencies())
+    {
+        for (auto srcScope = module->getModuleDecl()->ownedScope; srcScope;
+             srcScope = srcScope->nextSibling)
+        {
+            // Re-export only the module's own scope and its own `__include`d files
+            // into the legacy name-based lookup scope (which backs `getTypeFromString`,
+            // string-specified entry points / type-conformance, and
+            // specialization-argument parsing); drop `using`-spliced namespaces and any
+            // foreign module's files a transitive `import` put on the chain, so `using`
+            // can't leak into reflection/API name lookup. Mirrors
+            // `importModuleIntoScope` (see `isOwnModuleOrIncludedFileScope` /
+            // shader-slang/slang#11443).
+            auto containerDecl = srcScope->containerDecl;
+            if (!isOwnModuleOrIncludedFileScope(containerDecl, module->getModuleDecl()))
+                continue; // Skip scopes that are not part of the current module.
+
+            Scope* moduleScope = astBuilder->create<Scope>();
+            moduleScope->containerDecl = containerDecl;
+
+            moduleScope->nextSibling = scope->nextSibling;
+            scope->nextSibling = moduleScope;
+        }
+    }
+    m_lookupScope = scope;
+    return scope;
+}
+
 Expr* ComponentType::parseExprFromString(String exprStr, DiagnosticSink* sink)
 {
     auto linkage = getLinkage();

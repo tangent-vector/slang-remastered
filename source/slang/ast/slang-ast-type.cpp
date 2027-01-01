@@ -2537,4 +2537,34 @@ bool isNonCopyableType(Type* type)
     return false;
 }
 
+bool isInterfaceType(Type* type)
+{
+    if (auto declRefType = as<DeclRefType>(type))
+    {
+        if (auto interfaceDeclRef = declRefType->getDeclRef().as<InterfaceDecl>())
+            return true;
+    }
+    return false;
+}
+
+EnumDecl* isEnumType(Type* type)
+{
+    if (auto declRefType = as<DeclRefType>(type))
+    {
+        return as<EnumDecl>(declRefType->getDeclRef().getDecl());
+    }
+    return nullptr;
+}
+
+Type* unwrapModifiedType(Type* type)
+{
+    for (;;)
+    {
+        if (auto modType = as<ModifiedType>(type))
+            type = modType->getBase();
+        else
+            return type;
+    }
+}
+
 } // namespace Slang
