@@ -1,0 +1,145 @@
+[nameHint("Counter.count")]
+let  %Counterx5Fcount	: _	= key
+[nameHint("Counter")]
+struct %Counter	: Type
+{
+	field(%Counterx5Fcount, Int)
+}
+
+[nameHint("Counter.increment")]
+func %Counterx5Fincrement	: Func(Void, BorrowInOutParam(%Counter))
+{
+block %1(
+		[nameHint("this")]
+		param %this	: BorrowInOutParam(%Counter)):
+	let  %2	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Counterx5Fcount)
+	let  %3	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Counterx5Fcount)
+	let  %4	: Int	= load(%3)
+	let  %5	: Int	= add(%4, 1 : Int)
+	store(%2, %5)
+	return_val(void_constant)
+}
+[nameHint("Counter.add")]
+func %Counterx5Fadd	: Func(Int, BorrowInOutParam(%Counter), Int)
+{
+block %6(
+		[nameHint("this")]
+		param %this1	: BorrowInOutParam(%Counter),
+		[nameHint("amount")]
+		param %amount	: Int):
+	let  %7	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this1, %Counterx5Fcount)
+	let  %8	: Int	= load(%7)
+	let  %9	: Int	= add(%8, %amount)
+	store(%7, %9)
+	call %Counterx5Fincrement(%this1)
+	let  %10	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this1, %Counterx5Fcount)
+	let  %11	: Int	= load(%10)
+	return_val(%11)
+}
+[nameHint("Counter.get")]
+func %Counterx5Fget	: Func(Int, %Counter)
+{
+block %12(
+		[nameHint("this")]
+		param %this2	: %Counter):
+	let  %13	: Int	= get_field(%this2, %Counterx5Fcount)
+	return_val(%13)
+}
+[nameHint("Pair.first")]
+let  %Pairx5Ffirst	: _	= key
+[nameHint("Pair")]
+struct %Pair	: Type
+{
+	field(%Pairx5Ffirst, %Counter)
+}
+
+[nameHint("Pair.bump")]
+func %Pairx5Fbump	: Func(Void, BorrowInOutParam(%Pair))
+{
+block %14(
+		[nameHint("this")]
+		param %this3	: BorrowInOutParam(%Pair)):
+	let  %15	: Ptr(%Counter, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this3, %Pairx5Ffirst)
+	call %Counterx5Fincrement(%15)
+	return_val(void_constant)
+}
+[nameHint("callsOnVariable")]
+func %callsOnVariable	: Func(Int)
+{
+block %16:
+	[nameHint("pair")]
+	let  %pair	: Ptr(%Pair)	= var
+	let  %17	: Ptr(%Counter, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%pair, %Pairx5Ffirst)
+	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%17, %Counterx5Fcount)
+	store(%18, 0 : Int)
+	call %Pairx5Fbump(%pair)
+	let  %19	: Ptr(%Counter, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%pair, %Pairx5Ffirst)
+	let  %20	: Int	= call %Counterx5Fadd(%19, 3 : Int)
+	let  %21	: Ptr(%Counter, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%pair, %Pairx5Ffirst)
+	let  %22	: %Counter	= load(%21)
+	let  %23	: Int	= call %Counterx5Fget(%22)
+	let  %24	: Int	= add(%20, %23)
+	return_val(%24)
+}
+let  %25	: witness_table_t(%IResettable)	= thisTypeWitness
+let  %26	: _	= interface_req_entry(%IResettablex5Freset, Func(Void, BorrowInOutParam(this_type(%IResettable))))
+[nameHint("IResettable")]
+let  %IResettable	: Type	= interface(%26)
+[export("_SR17mutatingFunctions11IResettable5reset")]
+[nameHint("IResettable.reset")]
+let  %IResettablex5Freset	: _	= key
+witness_table %27	: witness_table_t(%IResettable)(%Counter)
+{
+	witness_table_entry(%IResettablex5Freset,%Counterx5Freset)
+
+}
+
+[nameHint("Counter.reset")]
+func %Counterx5Freset	: Func(Void, BorrowInOutParam(%Counter))
+{
+block %28(
+		[nameHint("this")]
+		param %this4	: BorrowInOutParam(%Counter)):
+	let  %29	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this4, %Counterx5Fcount)
+	store(%29, 0 : Int)
+	return_val(void_constant)
+}
+generic %30	: Generic
+{
+block %31(
+		[nameHint("T")]
+		param %T	: type_t,
+		param %32	: witness_table_t(%IResettable)):
+	return_val(Func(Void, BorrowInOutParam(%T)))
+}
+[nameHint("resetTwice")]
+generic %resetTwice	: %30
+{
+block %33(
+		[nameHint("T")]
+		param %T1	: type_t,
+		param %34	: witness_table_t(%IResettable)):
+	let  %35	: Func(Void, BorrowInOutParam(%T1))	= lookupWitness(%34, %IResettablex5Freset)
+	[nameHint("resetTwice")]
+		func %resetTwice1	: Func(Void, BorrowInOutParam(%T1))
+	{
+block %36(
+			[nameHint("value")]
+			param %value	: BorrowInOutParam(%T1)):
+		call %35(%value)
+		call %35(%value)
+		return_val(void_constant)
+}
+	return_val(%resetTwice1)
+}
+[nameHint("callsThroughConstraint")]
+func %callsThroughConstraint	: Func(Int)
+{
+block %37:
+	[nameHint("counter")]
+	let  %counter	: Ptr(%Counter)	= var
+	call specialize(%resetTwice, %Counter, %27)(%counter)
+	let  %38	: %Counter	= load(%counter)
+	let  %39	: Int	= call %Counterx5Fget(%38)
+	return_val(%39)
+}

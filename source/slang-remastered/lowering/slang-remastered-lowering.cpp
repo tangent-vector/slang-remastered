@@ -2331,15 +2331,19 @@ private:
 
         // The parameters of the IR function are the parameters of its first block, in
         // the order of its function type: the instance first, when the function is
-        // called on one, which the body can only read.
+        // called on one. That parameter is the value of the instance for a function
+        // that only reads the instance, and the address of the place of the instance
+        // for a function that changes it.
         //
         if (instanceSource == InstanceSource::Receiver)
         {
             const Value* typeOfInstance = getTypeOfInstanceParamOfFuncType(funcType, binding);
-            IRInst* instance =
-                code.builder.emitParam(lowerType(code.genericEnvironment, typeOfInstance));
+            const PassingMode modeOfInstance = getPassingModeOfInstanceOfFunction(binding);
+            IRInst* instance = code.builder.emitParam(
+                lowerTypeOfParam(code.genericEnvironment, typeOfInstance, modeOfInstance));
             code.builder.addNameHintDecoration(instance, UnownedStringSlice("this"));
             code.instance.inst = instance;
+            code.instance.isAddress = modeOfInstance != PassingMode::In;
         }
 
         // A parameter of the mode `in` is the value of its argument. A parameter of any

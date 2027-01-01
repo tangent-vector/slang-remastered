@@ -419,6 +419,16 @@ OperatorFixity getFixityOfFunction(const DeclBinding* function);
 ///
 bool doesFunctionStateDiscardableResult(const DeclBinding* function);
 
+/// Does the declaration of `function`, a function, state the attribute `[mutating]`?
+///
+/// A function that is called on an instance and states the attribute changes the
+/// instance where it is, as it would change the argument of an `inout` parameter. A
+/// function that is called on an instance and does not state the attribute only reads
+/// the instance. The attribute says nothing about a function that is called on no
+/// instance.
+///
+bool doesFunctionStateMutating(const DeclBinding* function);
+
 /// Get the known operation that the declaration of `function`, a function, states with
 /// an attribute `[KnownSemantics(...)]`, or `KnownOperation::None` when it states none.
 ///

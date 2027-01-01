@@ -38,6 +38,7 @@
 // | 30019 | Expression of another type than the type that is expected      |
 // | 30025 | Array type whose element count is negative                     |
 // | 30027 | Name that no member of a module or of a type has               |
+// | 30050 | Call of a `[mutating]` function on what the code cannot change |
 // | 30060 | Term that must name a type, and names something else           |
 // | 30090 | `try` before something that is no call                         |
 // | 30091 | `try` before a call of a function that throws nothing          |
@@ -1334,7 +1335,8 @@ SLANG_UNIT_TEST(compoundAssignmentsCallFunctions, NoRenderApi)
 }
 
 // The test `callsPassInstances` checks that a call of a function that is called on an
-// instance passes the instance before its arguments.
+// instance passes the instance before its arguments: as a value to a function that
+// reads the instance, and as a place to a function that states `[mutating]`.
 //
 SLANG_UNIT_TEST(callsPassInstances, NoRenderApi)
 {
@@ -1357,6 +1359,76 @@ SLANG_UNIT_TEST(callsPassInstances, NoRenderApi)
         "(Struct name:S members:[(Func name:a Signature:{(S) -> Int} Body:{(BlockStmt (Return "
         "1))}) (Func name:b Signature:{(S) -> Int} Body:{(BlockStmt (Return (Call S.a (Read "
         "(ThisExpr)))))})])");
+
+    // A function that states `[mutating]` takes the place of its instance. Its body can
+    // write a field of the instance, and can call another such function on the
+    // instance.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } "
+        "[mutating] func twice() { bump(); this.bump(); } }",
+        "(Struct name:S members:[(Field name:x Signature:{Int}) "
+        "(Func name:bump Signature:{(inout S) -> ()} Body:{(BlockStmt (Write (Member "
+        "(ThisExpr) x) (Call + (Read (Member (ThisExpr) x)) 1)))}) "
+        "(Func name:twice Signature:{(inout S) -> ()} Body:{(BlockStmt (ExprStmt (Call "
+        "S.bump (ThisExpr))) (ExprStmt (Call S.bump (ThisExpr))))})])");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } } struct P { var s: S; } "
+        "func f(a: inout P) { var l = a.s; l.bump(); a.s.bump(); }",
+        "(BlockStmt (LocalVar l:S (Read (Member a s))) (ExprStmt (Call S.bump l)) "
+        "(ExprStmt (Call S.bump (Member a s))))");
+
+    // The call chooses its callee before it passes the instance, so one name can have a
+    // function that changes its instance and one that reads it.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var x: Int; [mutating] func set(v: Int) { x = v; } "
+        "func set(b: Bool) {} } "
+        "func f(a: inout S, c: S) { a.set(1); c.set(true); }",
+        "(BlockStmt (ExprStmt (Call S.set a 1)) (ExprStmt (Call S.set (Read c) true)))");
+
+    // The instance of a call of a function that states `[mutating]` is a place that the
+    // code can change. The instance of a function that does not state the attribute, a
+    // parameter of the mode `in`, a `let` variable and the result of a call are none.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } func g() { bump(); } }",
+        "30050");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } } "
+        "func f(a: S) { a.bump(); }",
+        "30050");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } } "
+        "func f(a: S) { let b = a; b.bump(); }",
+        "30050");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Int; [mutating] func bump() { x = x + 1; } } "
+        "func g() -> S { var s: S; return s; } func f() { g().bump(); }",
+        "30050");
+
+    // A field that the keyword `let` declares allows reading alone in the body of a
+    // function that states `[mutating]`, as it does in any body but that of a
+    // constructor.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { let x: Int; [mutating] func set() { x = 1; } }",
+        "30011");
+
+    // The attribute says nothing about a function that is called on no instance.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "[mutating] func f() {}",
+        "(Func name:f Signature:{() -> ()} Body:{(BlockStmt)})");
 }
 
 // The test `expressionsChooseAmongOverloads` checks how a call chooses its callee, and
@@ -3706,6 +3778,33 @@ SLANG_UNIT_TEST(conformancesFindMembersForRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { static func m(); } struct S : I { func m() {} }",
         "38105");
+
+    // The function type of a function says whether the function changes its instance,
+    // so a member satisfies a requirement when both state `[mutating]` or neither does.
+    // A call through a constraint passes the place of the instance to a requirement
+    // that states the attribute.
+    //
+    SLANG_CHECK_RENDERING(
+        renderConformancesOfS,
+        "interface I { [mutating] func m(); } "
+        "struct S : I { var x: Int; [mutating] func m() { x = 1; } }",
+        "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.m})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { [mutating] func m(); } struct S : I { func m() {} }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } struct S : I { var x: Int; [mutating] func m() { x = 1; } }",
+        "38105");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { [mutating] func m(); } func f<T : I>(t: inout T) { t.m(); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { [mutating] func m(); } func f<T : I>(t: T) { t.m(); }",
+        "30050");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { func m(); } struct S : I { var m: Int; }",

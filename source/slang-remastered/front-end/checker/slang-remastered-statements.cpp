@@ -331,11 +331,14 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
         break;
 
     // A function that is called on an instance can read the instance, whose type the
-    // function type gives.
+    // function type gives. A function that takes the place of the instance, as one that
+    // states `[mutating]` does, can do anything with the instance.
     //
     case InstanceSource::Receiver:
         body.typeOfThis = getTypeOfInstanceParamOfFuncType(funcType, binding);
         body.accessesOfThis = Access::Read;
+        if (doesPassingModeTakePlace(getPassingModeOfInstanceOfFunction(binding)))
+            body.accessesOfThis = Access::Everything;
         break;
     }
 

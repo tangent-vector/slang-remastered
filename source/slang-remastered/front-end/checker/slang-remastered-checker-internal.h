@@ -348,6 +348,27 @@ inline CandidateOfCall makeCandidateWithoutStatedGenericArguments(const Value* r
     return candidate;
 }
 
+/// The instance that the callee term of a call gives the call: the base of a member
+/// term, or the instance of the body for a name alone.
+///
+/// A function that is called on an instance reads the instance, or changes it where it
+/// is when the function states `[mutating]`, and only the callee that the call chooses
+/// says which. The instance therefore stays what the callee term gives, a place with
+/// its accesses or a value, until `Checker::buildCall` passes it to that callee.
+///
+struct InstanceOfCall
+{
+    /// The expression that denotes the place of the instance, or that computes the
+    /// instance when the callee term gives a value: `expr->isPlace` tells which of the
+    /// two it is. Null when the callee term gives no instance.
+    ///
+    BodyNode* expr = nullptr;
+
+    /// The accesses that the place of the instance allows, when `expr` denotes a place.
+    ///
+    AccessSet accessesOfPlace = 0;
+};
+
 /// A prepared term: what the checker makes of a term before it knows which type, if
 /// any, is expected of the term where it stands. `checker.md` describes the kinds.
 ///
@@ -380,8 +401,8 @@ struct PreparedTerm
         Place,
 
         /// The term names the functions of `candidates`, which have the name `name`,
-        /// and only a call can choose among them. `instance` computes the instance
-        /// that the term gives such a call, when it gives one.
+        /// and only a call can choose among them. `instance` is the instance that the
+        /// term gives such a call, when it gives one.
         ///
         OverloadSet,
 
@@ -403,10 +424,10 @@ struct PreparedTerm
         /// callee yet. Several functions with the name `name` are applicable to the
         /// call, and several of them are left once the checker has dropped each that
         /// another is better than: `calleesOfCandidates` holds the callees of those.
-        /// `instance` computes the instance of the call, when the call has one. The
-        /// type that is expected of the call can choose among them, and without such a
-        /// type the call calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term
-        /// whose operand the call is, when the call is the operand of one.
+        /// `instance` is the instance of the call, when the call has one. The type that
+        /// is expected of the call can choose among them, and without such a type the
+        /// call calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose
+        /// operand the call is, when the call is the operand of one.
         ///
         PendingCall,
     };
@@ -465,12 +486,12 @@ struct PreparedTerm
     ///
     List<PreparedTerm> elements;
 
-    /// For a term of the kind `OverloadSet` or `PendingCall`, the expression that
-    /// computes the instance on which a function of the term is called when the
-    /// function takes one: the base of a member term, or `this` for a name alone in a
-    /// body that has an instance. It is null when the term gives no instance.
+    /// For a term of the kind `OverloadSet` or `PendingCall`, the instance on which a
+    /// function of the term is called when the function takes one: the base of a member
+    /// term, or `this` for a name alone in a body that has an instance. It gives no
+    /// instance when the term gives none.
     ///
-    BodyNode* instance = nullptr;
+    InstanceOfCall instance;
 
     /// For a term of the kind `PendingCall`, the one candidate whose parameters have
     /// the default types of the arguments, or null when no candidate or more than one
@@ -2471,10 +2492,9 @@ private:
     /// Make the prepared term of the kind `OverloadSet` for `term`, which names the
     /// functions of `functions` by the name `name`. `container` is the reference
     /// through which the term reaches the functions, as `getReferenceToMember` takes
-    /// it, and is null when the name of the term found them. `instance` computes the
-    /// instance
-    /// that the term gives a call of one of the functions, and is null when the term
-    /// gives none.
+    /// it, and is null when the name of the term found them. `instance` is the instance
+    /// that the term gives a call of one of the functions, and gives no instance when
+    /// the term gives none.
     ///
     PreparedTerm makeOverloadSetTerm(
         const CheckContext& context,
@@ -2482,7 +2502,7 @@ private:
         UnownedStringSlice name,
         ConstArrayView<const DeclBinding*> functions,
         const Value* container,
-        BodyNode* instance);
+        const InstanceOfCall& instance);
 
     /// Get the reference to the declaration of `binding` through `container`, as
     /// `getReferenceToMember` gives it for that container. `container` is null when a
@@ -2632,14 +2652,15 @@ private:
         const CSTTerm* secondOperand,
         const CSTTryTerm* tryTerm);
     BodyNode* createThisExpr(const CheckContext& context, const CSTTerm* term);
-    BodyNode* createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term);
+    BodyNode* createReadOfPlace(const CSTNode* syntaxNode, BodyNode* place);
+    InstanceOfCall getInstanceOfBodyForCall(const CheckContext& context, const CSTTerm* term);
     PreparedTerm resolveCall(
         const CheckContext& context,
         const CSTTerm* term,
         UnownedStringSlice name,
         const List<CandidateOfCall>& candidates,
         const List<PreparedTerm>& arguments,
-        BodyNode* instance,
+        const InstanceOfCall& instance,
         const CSTTryTerm* tryTerm);
     JudgmentOfCandidate judgeCandidate(
         const CheckContext& context,
@@ -2670,8 +2691,13 @@ private:
         const CSTTerm* term,
         const Value* callee,
         const List<PreparedTerm>& arguments,
-        BodyNode* instance,
+        const InstanceOfCall& instance,
         const CSTTryTerm* tryTerm);
+    BodyNode* passInstanceOfCall(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const DeclBinding* function,
+        const InstanceOfCall& instance);
     PreparedTerm checkTryOfCall(
         const CheckContext& context,
         const CSTTerm* term,

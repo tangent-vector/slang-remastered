@@ -108,6 +108,25 @@ const RateInfo kInfoOfDeclarationsWithoutRate = $(getRateInitializer(schema.with
 static_assert(SLANG_COUNT_OF(kContentClassInfos) == size_t(DeclContentClass::Count));
 static_assert(SLANG_COUNT_OF(kAnalysisNames) == size_t(Analysis::Count));
 
+/// Does the declaration of `function`, a function, state an attribute whose name is the
+/// single part `name`?
+///
+bool doesFunctionStateAttributeWithName(const DeclBinding* function, const char* name)
+{
+    // The node of a function is its declaration, which holds its attributes among its
+    // modifiers.
+    //
+    auto declaration = as<CSTDeclaration>(function->syntaxNode);
+    SLANG_ASSERT(declaration);
+    const CSTList<CSTModifier> modifiers = declaration->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        if (asAttributeWithName(*function->tree, modifiers[i], name))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 const DeclContentClassInfo& getDeclContentClassInfo(DeclContentClass contentClass)
@@ -274,18 +293,12 @@ OperatorFixity getFixityOfFunction(const DeclBinding* function)
 
 bool doesFunctionStateDiscardableResult(const DeclBinding* function)
 {
-    // The node of a function is its declaration, which holds its attributes among its
-    // modifiers.
-    //
-    auto declaration = as<CSTDeclaration>(function->syntaxNode);
-    SLANG_ASSERT(declaration);
-    const CSTList<CSTModifier> modifiers = declaration->modifiers;
-    for (Index i = 0; i < modifiers.getCount(); i++)
-    {
-        if (asAttributeWithName(*function->tree, modifiers[i], "DiscardableResult"))
-            return true;
-    }
-    return false;
+    return doesFunctionStateAttributeWithName(function, "DiscardableResult");
+}
+
+bool doesFunctionStateMutating(const DeclBinding* function)
+{
+    return doesFunctionStateAttributeWithName(function, "mutating");
 }
 
 KnownOperation findKnownOperationOfFunction(const DeclBinding* function)

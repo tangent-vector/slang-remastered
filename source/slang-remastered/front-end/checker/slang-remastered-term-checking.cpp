@@ -1238,9 +1238,9 @@ bool Checker::isTermKnownAtLinkTime(const CheckContext& context, const PreparedT
     // program.
     //
     case PreparedTerm::Kind::OverloadSet:
-        if (!term.instance)
+        if (!term.instance.expr)
             return true;
-        return isExprKnownAtLinkTime(context, term.instance);
+        return isExprKnownAtLinkTime(context, term.instance.expr);
 
     case PreparedTerm::Kind::Value:
     case PreparedTerm::Kind::Place:
@@ -1257,7 +1257,7 @@ bool Checker::isTermKnownAtLinkTime(const CheckContext& context, const PreparedT
     // The result of a call is known when its arguments and its instance are.
     //
     case PreparedTerm::Kind::PendingCall:
-        if (term.instance && !isExprKnownAtLinkTime(context, term.instance))
+        if (term.instance.expr && !isExprKnownAtLinkTime(context, term.instance.expr))
             return false;
         for (const PreparedTerm& argument : term.arguments)
         {

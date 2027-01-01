@@ -373,13 +373,14 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
     const DeclBinding* binding = content->binding;
 
     // A function that is called on an instance takes the instance as its first
-    // parameter, which lets the function read the instance.
+    // parameter. The passing mode of that parameter lets the function read the
+    // instance, or change it where it is when the function states `[mutating]`.
     //
     List<FuncTypeParamDesc> params;
     if (getInstanceSourceOfCallable(binding) == InstanceSource::Receiver)
     {
         FuncTypeParamDesc instanceParam;
-        instanceParam.passingMode = PassingMode::In;
+        instanceParam.passingMode = getPassingModeOfInstanceOfFunction(binding);
         instanceParam.type = getTypeOfInstancesThatMemberWorksOn(context, binding);
         params.add(instanceParam);
     }

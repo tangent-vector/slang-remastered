@@ -270,6 +270,16 @@ ConstArrayView<const Value*> getDeclaredParamsOfFuncType(
 ///
 const Value* getTypeOfInstanceParamOfFuncType(const Value* funcType, const DeclBinding* binding);
 
+/// Get the passing mode with which `function`, a function that is called on an
+/// instance, takes the instance: `InOut` for a function that states the attribute
+/// `[mutating]`, which changes the instance where it is, and `In` for any other
+/// function, which only reads the instance.
+///
+/// The parameter that stands for the instance in the function type of `function` has
+/// this passing mode.
+///
+PassingMode getPassingModeOfInstanceOfFunction(const DeclBinding* function);
+
 /// Get the passing mode of `param`, a `FuncTypeParam`.
 ///
 PassingMode getPassingModeOfFuncTypeParam(const Value* param);

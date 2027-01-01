@@ -71,6 +71,15 @@
 // the callee that the call has chosen, before the arguments, and passes the default
 // value of each parameter whose argument the call leaves out, after them.
 //
+// A function reads the instance on which it is called, unless it states the attribute
+// `[mutating]`: such a function changes the instance where it is, as it would change
+// the argument of an `inout` parameter. The function type of a function says which of
+// the two the function does, in the passing mode of the parameter that stands for the
+// instance. A callee term cannot tell which its call will need, so it gives the
+// instance as an `InstanceOfCall`, which keeps a place as a place, and
+// `passInstanceOfCall` reads the place or passes it on for the callee that the call has
+// chosen.
+//
 // A call of a function that throws can end with a thrown error in place of a result.
 // The language requires a `try` term before such a call, which shows a reader that
 // the code after the call may not run. The `try` term takes no part in the choice of
@@ -437,6 +446,22 @@ bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> function
     return true;
 }
 
+/// Make the instance that `base`, the settled base of a member term, gives a call whose
+/// callee the member term names. `base` must be a value or a place.
+///
+InstanceOfCall makeInstanceOfCallFromBase(const PreparedTerm& base)
+{
+    InstanceOfCall instance;
+    instance.expr = base.expr;
+    if (base.kind == PreparedTerm::Kind::Place)
+    {
+        instance.accessesOfPlace = base.accesses;
+        return instance;
+    }
+    SLANG_ASSERT(base.kind == PreparedTerm::Kind::Value);
+    return instance;
+}
+
 /// Get the access that a place must allow for an argument that is passed to a
 /// parameter with the passing mode `passingMode`, which must be a mode that takes a
 /// place.
@@ -490,19 +515,31 @@ BodyNode* Checker::createThisExpr(const CheckContext& context, const CSTTerm* te
     return instance;
 }
 
-/// Create the expression that reads the instance of the body that the checker is
-/// checking with `context`, for the term `term`. Returns null when `context` has no
-/// body context, or the body context of code without an instance.
+/// Create the expression that reads the value that `place` holds, for the syntax node
+/// `syntaxNode`. `place` must denote a place that allows reading.
 ///
-BodyNode* Checker::createReadOfThisOrNull(const CheckContext& context, const CSTTerm* term)
+BodyNode* Checker::createReadOfPlace(const CSTNode* syntaxNode, BodyNode* place)
 {
-    if (!context.body || !context.body->typeOfThis)
-        return nullptr;
-    BodyNode* instance = createThisExpr(context, term);
-    BodyNode* read = createNode(BodyNodeClass::Read, term);
-    read->type = instance->type;
-    setChild(read, instance);
+    SLANG_ASSERT(place->isPlace);
+    BodyNode* read = createNode(BodyNodeClass::Read, syntaxNode);
+    read->type = place->type;
+    setChild(read, place);
     return read;
+}
+
+/// Get the instance of the body that the checker is checking with `context`, as the
+/// instance of a call whose callee the term `term` names alone. The result gives no
+/// instance when `context` has no body context, or the body context of code without an
+/// instance.
+///
+InstanceOfCall Checker::getInstanceOfBodyForCall(const CheckContext& context, const CSTTerm* term)
+{
+    InstanceOfCall instance;
+    if (!context.body || !context.body->typeOfThis)
+        return instance;
+    instance.expr = createThisExpr(context, term);
+    instance.accessesOfPlace = context.body->accessesOfThis;
+    return instance;
 }
 
 BodyNode* Checker::createErrorExpr(const CSTNode* syntaxNode)
@@ -615,7 +652,7 @@ PreparedTerm Checker::makeOverloadSetTerm(
     UnownedStringSlice name,
     ConstArrayView<const DeclBinding*> functions,
     const Value* container,
-    BodyNode* instance)
+    const InstanceOfCall& instance)
 {
     PreparedTerm prepared;
     prepared.kind = PreparedTerm::Kind::OverloadSet;
@@ -852,7 +889,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
             PreparedTerm prepared =
                 prepareReferenceToBinding(context, term, result.items[0].binding, nullptr);
             if (prepared.kind == PreparedTerm::Kind::OverloadSet)
-                prepared.instance = createReadOfThisOrNull(context, term);
+                prepared.instance = getInstanceOfBodyForCall(context, term);
             return prepared;
         }
 
@@ -867,7 +904,7 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
                 name,
                 makeConstArrayView(functions.getBuffer(), functions.getCount()),
                 nullptr,
-                createReadOfThisOrNull(context, term));
+                getInstanceOfBodyForCall(context, term));
         }
 
     case LookupResultKind::Ambiguous:
@@ -1222,7 +1259,7 @@ PreparedTerm Checker::prepareReferenceToBinding(
             binding->name,
             makeConstArrayView(&binding, 1),
             container,
-            nullptr);
+            InstanceOfCall());
     }
 
     // An enum case is a value of its enum, which a reference to the case denotes. A
@@ -1733,7 +1770,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
 
         // A name that is reached through a module or a type gives a call no instance.
         //
-        return makeOverloadSetTerm(context, term, name, members, container, nullptr);
+        return makeOverloadSetTerm(context, term, name, members, container, InstanceOfCall());
     }
 
     // Of the members of an instance, we handle its fields, and its functions that are
@@ -1770,7 +1807,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
         name,
         members,
         container,
-        settleTermAsValue(context, base));
+        makeInstanceOfCallFromBase(base));
 }
 
 // ## Conditionals
@@ -2281,7 +2318,7 @@ PreparedTerm Checker::prepareCallTerm(
                 typeContent->binding->name,
                 constructors,
                 arguments,
-                nullptr,
+                InstanceOfCall(),
                 tryTerm);
         }
 
@@ -2674,7 +2711,7 @@ PreparedTerm Checker::prepareOperatorTerm(
     // An operator works on its operands alone, so the call gives its function no
     // instance, and an operator token states no generic arguments.
     //
-    return resolveCall(context, term, name, candidates, arguments, nullptr, tryTerm);
+    return resolveCall(context, term, name, candidates, arguments, InstanceOfCall(), tryTerm);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -2961,8 +2998,8 @@ bool Checker::canPass(
 
 /// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
 /// call, which are functions with the name `name`, for the arguments `arguments`.
-/// `instance` computes the instance on which a candidate is called when it takes one,
-/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
+/// `instance` is the instance on which a candidate is called when it takes one, and
+/// gives no instance when the call gives none. `tryTerm` is the `try` term whose
 /// operand the call is, or null.
 ///
 /// Returns one of the following:
@@ -2986,7 +3023,7 @@ PreparedTerm Checker::resolveCall(
     UnownedStringSlice name,
     const List<CandidateOfCall>& candidates,
     const List<PreparedTerm>& arguments,
-    BodyNode* instance,
+    const InstanceOfCall& instance,
     const CSTTryTerm* tryTerm)
 {
     // We collect the applicable candidates, and note the candidates of which we
@@ -3537,8 +3574,8 @@ void Checker::appendCalleesOfBestCandidates(
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`.
-/// `instance` computes the instance on which the callee is called when it takes one,
-/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
+/// `instance` is the instance on which the callee is called when it takes one, and
+/// gives no instance when the call gives none. `tryTerm` is the `try` term whose
 /// operand the call is, or null when the call is the operand of no `try` term.
 ///
 /// The callee must be applicable: each argument can be passed to the parameter that
@@ -3551,6 +3588,8 @@ void Checker::appendCalleesOfBestCandidates(
 ///
 /// - The callee takes an instance, and the call gives no instance of the type that the
 ///   callee takes. `buildCall` reports the call.
+/// - The callee changes its instance, and the instance that the call gives is no place
+///   that allows that. `passInstanceOfCall` reports the call.
 /// - The type of the instance that the callee takes has an error, which a diagnostic
 ///   has reported.
 ///
@@ -3559,7 +3598,7 @@ PreparedTerm Checker::buildCall(
     const CSTTerm* term,
     const Value* callee,
     const List<PreparedTerm>& arguments,
-    BodyNode* instance,
+    const InstanceOfCall& instance,
     const CSTTryTerm* tryTerm)
 {
     // The callee is the reference to the function as the call reaches it, and the type
@@ -3593,14 +3632,17 @@ PreparedTerm Checker::buildCall(
         const Value* typeOfInstance = getTypeOfInstanceParamOfFuncType(funcType, function);
         if (doesTypeHaveError(typeOfInstance))
             return makeErrorTerm(term);
-        if (!instance || instance->type != typeOfInstance)
+        if (!instance.expr || instance.expr->type != typeOfInstance)
         {
             diagnose(
                 context,
                 Diagnostics::NoInstanceInScope{.name = function->name, .location = range});
             return makeErrorTerm(term);
         }
-        children.add(instance);
+        const BodyNode* passedInstance = passInstanceOfCall(context, term, function, instance);
+        if (!passedInstance)
+            return makeErrorTerm(term);
+        children.add(passedInstance);
     }
 
     for (Index i = 0; i < arguments.getCount(); i++)
@@ -3642,6 +3684,51 @@ PreparedTerm Checker::buildCall(
     setChildren(call, children);
 
     return checkTryOfCall(context, term, call, function, tryTerm);
+}
+
+/// Get the expression that passes `instance`, the instance of the call `term`, to
+/// `function`, the callee of the call, which must be a function that is called on an
+/// instance. `instance` must give an instance.
+///
+/// Returns null, after a report, when `function` changes its instance and `instance` is
+/// no place that allows that.
+///
+BodyNode* Checker::passInstanceOfCall(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const DeclBinding* function,
+    const InstanceOfCall& instance)
+{
+    SLANG_ASSERT(instance.expr);
+
+    // A function that only reads its instance takes the value of the instance, which a
+    // place gives when it is read. Every place that the checker makes allows reading.
+    //
+    const PassingMode passingMode = getPassingModeOfInstanceOfFunction(function);
+    if (!doesPassingModeTakePlace(passingMode))
+    {
+        if (!instance.expr->isPlace)
+            return instance.expr;
+        SLANG_ASSERT((instance.accessesOfPlace & Access::Read) != 0);
+        return createReadOfPlace(instance.expr->syntaxNode, instance.expr);
+    }
+
+    // A function that changes its instance takes the place of the instance, which must
+    // allow the change, as the argument of an `inout` parameter must. A value that is
+    // in no place, as the result of a call is, has nowhere to keep the change.
+    //
+    const Access::Enum neededAccess = getAccessThatPassingModeNeeds(passingMode);
+    const bool canFunctionChangeInstance = (instance.accessesOfPlace & neededAccess) != 0;
+    if (!instance.expr->isPlace || !canFunctionChangeInstance)
+    {
+        diagnose(
+            context,
+            Diagnostics::MutatingMethodOnImmutableValue{
+                .methodName = function->name,
+                .location = getRangeOfNode(*context.tree, term)});
+        return nullptr;
+    }
+    return instance.expr;
 }
 
 /// Check that `call`, the `Call` that `buildCall` has built for the term `term`, is
@@ -3921,15 +4008,10 @@ BodyNode* Checker::settleTermAsValue(const CheckContext& context, const Prepared
     // A place that is used as a value is read.
     //
     case PreparedTerm::Kind::Place:
-        {
-            // Every place that the checker makes allows reading.
-            //
-            SLANG_ASSERT((settled.accesses & Access::Read) != 0);
-            BodyNode* read = createNode(BodyNodeClass::Read, prepared.syntax);
-            read->type = settled.type;
-            setChild(read, settled.expr);
-            return read;
-        }
+        // Every place that the checker makes allows reading.
+        //
+        SLANG_ASSERT((settled.accesses & Access::Read) != 0);
+        return createReadOfPlace(prepared.syntax, settled.expr);
 
     // A type, a module or a generic declaration is no value of the program.
     //

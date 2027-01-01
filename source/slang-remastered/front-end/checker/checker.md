@@ -110,10 +110,12 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
-The check reads two attributes by name all the same:
+The check reads three attributes by name all the same:
 
 - `[KnownSemantics(...)]` on a function of the core module names the [known operation](#generic-arguments) that the function performs.
 - `[DiscardableResult]` on a function says that [a statement can drop](#statements) the result of a call of the function.
+- `[mutating]` on a function that is called on an instance says that the function [changes the instance](#the-analyses-initializer-and-body) where it is.
+  The attribute says nothing about a function that is called on no instance.
 
 The front end also reads two attributes of an entry point by name, in a function that is no step of the check, because the rest of the compiler needs what they state in order to emit code for the entry point.
 `readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the thread group size of a compute entry point.
@@ -592,12 +594,17 @@ What `this` denotes in a body depends on the declaration:
 | Declaration                                                          | Instance                                                              |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | A constructor                                                        | The instance that the constructor fills in, which allows every access |
-| A function of a nominal type or of an extension that is not `static` | The instance that the function is called on, which the body can read  |
+| A function of a nominal type or of an extension that is not `static` | The instance that the function is called on                           |
 | A function or an entry point of a module, or a `static` function     | None                                                                  |
+
+The body of a function that is called on an instance can read the instance.
+The body of a function that states the attribute `[mutating]` can also write the instance and modify it, and a call of such a function changes the instance on which the function is called.
+A field that the keyword `let` declares allows reading alone in either body.
 
 A body with an instance can name a field of the type of the instance by its name alone, unless its declaration is a member of an extension: such a body names the field through the instance, as in `this.x`.
 The body of a constructor returns nothing, because the instance is its result.
 The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
+That parameter has the mode `inout` for a function that states `[mutating]`, and the mode `in` for any other function.
 A function that is not `static` and that is a member of an extension works on an instance of the extended type of the extension, and a constructor of an extension creates one.
 When the fact of `ExtendedType` about the extension is the error value, that type is the error value in the function type, and the fact of `Body` about the function or the constructor has no body node.
 `Signature` reports a constructor of an interface as not supported: the result type of its function type is the error value, and the fact of `Body` about the constructor has no body node.
@@ -768,6 +775,7 @@ An available member satisfies a requirement that is a function when the member m
 - Its function type is the required type.
 
 The third condition asks for the same type, and not for a type that converts to the required type, because the checker has no conversion between types yet.
+The function type of a function says whether the function changes its instance, so a member that states `[mutating]` satisfies only a requirement that states it, and a member that does not state it satisfies only a requirement that does not.
 A function with another passing mode on a parameter, another result type or another error type therefore does not satisfy the requirement.
 
 When no available member satisfies a requirement that is a function, what the checker reports depends on the available members and on the requirement, and the first row of the following table that applies decides:
@@ -846,6 +854,9 @@ The declaration of a variable decides which accesses the variable allows, and a 
 | A variable that the keyword `let` or `param` declares | Reading                                                               |
 | A parameter of the mode `in` or `borrow`              | Reading                                                               |
 | A parameter of the mode `out`, `inout` or `ref`       | Every access                                                          |
+| `this` in a constructor                               | Every access                                                          |
+| `this` in a function that states `[mutating]`         | Every access                                                          |
+| `this` in any other function                          | Reading                                                               |
 | A field of `this` in a constructor                    | Every access, because the constructor gives each field its value      |
 | A field that is reached through any other instance    | The accesses that both the instance and the field's own keyword allow |
 | An element of an array                                | The accesses that the array allows                                    |
@@ -964,8 +975,8 @@ The description of how a call chooses its callee uses the following terms:
   The candidate has no callee when the checker infers no generic argument for one of those parameters, or when a constraint of the function does not hold for the generic arguments.
 - A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
-- The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a nominal type declares without `static` is.
-  It is the value of the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
+- The _instance_ of a call is what the callee works on when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a nominal type declares without `static` is.
+  It is the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
   A callee term that names a function through its type, as in `S.f()`, gives no instance.
 
 An argument can be passed to a parameter in the following cases:
@@ -1006,6 +1017,16 @@ The number of applicable candidates decides what the call is:
 The instance of a call is not among its arguments, and does not help to choose the callee.
 The `Call` passes the instance to the first parameter of the function type of a callee that is called on an instance, before the arguments, and the checker reports a call that gives such a callee no instance, or an instance of another type than the callee takes.
 The body of a member of a nested type has an instance of another type than a function of the outer type takes.
+
+How the `Call` passes the instance depends on the callee, as the passing of an argument depends on the mode of its parameter:
+
+| Callee                                   | What the `Call` passes                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A function that states `[mutating]`      | The place of the instance, which must allow modifying, as the argument of an `inout` parameter |
+| Any other function called on an instance | The value of the instance: a `Read` of the place when the instance is a place                  |
+
+The checker reports a call of a function that states `[mutating]` whose instance is no place that allows modifying: a value that is in no place, as the result of a call is, a `let` variable, a parameter of the mode `in`, or `this` in a function that does not state the attribute.
+The callee term gives the instance before the call has chosen its callee, so a term of the kind `OverloadSet` or `PendingCall` holds the instance as an `InstanceOfCall`: the expression of the place or of the value, with the accesses that a place allows.
 
 A call of a function that throws is the operand of a `try` term, and its expression is a `Try` that holds the `Call`.
 [Error handling](#error-handling) says what the checker requires of such a call.

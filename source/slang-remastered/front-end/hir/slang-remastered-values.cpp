@@ -272,6 +272,12 @@ const Value* getTypeOfInstanceParamOfFuncType(const Value* funcType, const DeclB
     return getTypeOfFuncTypeParam(getParamsOfFuncType(funcType)[0]);
 }
 
+PassingMode getPassingModeOfInstanceOfFunction(const DeclBinding* function)
+{
+    SLANG_ASSERT(getInstanceSourceOfCallable(function) == InstanceSource::Receiver);
+    return doesFunctionStateMutating(function) ? PassingMode::InOut : PassingMode::In;
+}
+
 PassingMode getPassingModeOfFuncTypeParam(const Value* param)
 {
     SLANG_ASSERT(param->valueClass == ValueClass::FuncTypeParam);

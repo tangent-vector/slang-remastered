@@ -497,7 +497,8 @@ The function type of a function has one parameter for each parameter of the decl
 A function that states no result type has the tuple type without elements as its result type.
 A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
 A function that is a member of a nominal type, of an interface or of an extension, and that does not carry the modifier `static`, is _called on an instance_.
-Such a function takes the instance as the first parameter of its function type, with the mode `in`.
+Such a function takes the instance as the first parameter of its function type.
+That parameter has the mode `inout` when the declaration of the function states the attribute `[mutating]`, which lets the function change the instance where it is, and the mode `in` otherwise: `getPassingModeOfInstanceOfFunction` gives the mode.
 The type of the instance of a function of a nominal type is the nominal type, the type of the instance of a function of an extension is the extended type of the extension, and the type of the instance of a function of an interface is the conforming type of the interface.
 `getInstanceSourceOfCallable` tells how a callable gets the instance that its body works on, and `getDeclaredParamsOfFuncType` gives the parameters of a function type that stand for the parameters of the declaration.
 

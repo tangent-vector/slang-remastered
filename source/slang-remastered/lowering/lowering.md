@@ -235,7 +235,7 @@ An expression that denotes a place lowers to an address or to a value, and the c
 | A global variable                          | The global variable, as an address                                                                            |
 | A program parameter                        | The global parameter, as a value                                                                              |
 | A compile-time constant                    | The global constant, as a value, or a `specialize` of the outermost generic around it                         |
-| `this` in a function called on an instance | The first parameter, as a value                                                                               |
+| `this` in a function called on an instance | The first parameter: a value, or the address of the place of the instance in a function that changes it       |
 | `this` in a constructor                    | The address of the variable that holds the instance                                                           |
 | A field of a place with an address         | The address of the field                                                                                      |
 | A field of a place that is a value         | The field of the value                                                                                        |

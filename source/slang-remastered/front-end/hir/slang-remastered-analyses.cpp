@@ -498,15 +498,20 @@ private:
             return fail(key, "is not a function type");
 
         // A function that is called on an instance takes the instance as its first
-        // parameter, as a value, and the declaration has no parameter for it.
+        // parameter, and the declaration has no parameter for it. The declaration
+        // states whether the function changes the instance, which decides the passing
+        // mode of that parameter.
         //
         ConstArrayView<const Value*> paramsOfFuncType = getParamsOfFuncType(funcType);
         if (getInstanceSourceOfCallable(key.binding) == InstanceSource::Receiver)
         {
             if (paramsOfFuncType.getCount() == 0)
                 return fail(key, "has no parameter for the instance");
-            if (getPassingModeOfFuncTypeParam(paramsOfFuncType[0]) != PassingMode::In)
-                return fail(key, "takes the instance with another passing mode than `in`");
+            const PassingMode modeOfInstance = getPassingModeOfInstanceOfFunction(key.binding);
+            if (getPassingModeOfFuncTypeParam(paramsOfFuncType[0]) != modeOfInstance)
+                return fail(
+                    key,
+                    "takes the instance with another passing mode than its declaration states");
             paramsOfFuncType = paramsOfFuncType.tail(1);
         }
 
