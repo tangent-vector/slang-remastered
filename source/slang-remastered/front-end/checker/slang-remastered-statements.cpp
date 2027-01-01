@@ -999,6 +999,22 @@ BodyNode* Checker::checkSwitchCase(
     return node;
 }
 
+/// Is the compile-time value `value` a constant of the declaration around it: a
+/// constant of the value table or an enum case, and no value that depends on a generic
+/// value parameter?
+///
+static bool isConstantOfDeclaration(const Value* value)
+{
+    // Of the compile-time values, a path is an enum case or a generic value parameter,
+    // and a stuck call waits for the argument of a generic value parameter.
+    //
+    if (isValueOfClass(value, ValueClass::CallValue))
+        return false;
+    if (!isValueOfClass(value, ValueClass::Path))
+        return true;
+    return getContentOfPath(value)->contentClass == DeclContentClass::EnumCase;
+}
+
 /// Check the value of `label`, a `case` label of a `switch` statement whose subject
 /// has the type `typeOfSubject`. `labelsSoFar` holds the values that the labels before
 /// it have stated, and the function adds the value of this label.
@@ -1038,26 +1054,66 @@ BodyNode* Checker::checkValueOfCaseLabel(
     if (doesTypeHaveError(valueNode->type) || doesTypeHaveError(typeOfSubject))
         return createErrorExpr(label->pattern);
 
-    // The value must be known without running the program. Nothing evaluates an
-    // expression to a constant yet, so we take the expressions that are constants as
-    // they stand: a literal of the type `Int`, and a case of an enum.
+    // The value must be known without running the program, so no part of its
+    // expression may read something that the program computes.
     //
-    // A reference to a generic value parameter is no constant: its value differs from
-    // one use of the generic declaration to the next.
+    if (!isExprKnownAtLinkTime(valueNode))
+    {
+        diagnose(context, Diagnostics::ExpectedIntegerConstantNotConstant{.location = range});
+        return createErrorExpr(label->pattern);
+    }
+
+    // The value of the label is the compile-time value of that expression, which the
+    // evaluator of generic arguments computes.
     //
-    if (!isConstantExpr(valueNode))
+    const EvaluationOfExpr evaluation = evaluateExpr(context, valueNode);
+    switch (evaluation.kind)
+    {
+    case EvaluationOfExpr::Kind::Evaluated:
+        break;
+
+    case EvaluationOfExpr::Kind::DividesByZero:
+        diagnose(context, Diagnostics::DivideByZero{.location = range});
+        return createErrorExpr(label->pattern);
+
+    case EvaluationOfExpr::Kind::NotSupported:
+        diagnoseNotSupportedYet(context, evaluation.unsupportedConstruct, range);
+        return createErrorExpr(label->pattern);
+
+    case EvaluationOfExpr::Kind::BlockedByError:
+        return createErrorExpr(label->pattern);
+    }
+
+    // A compile-time value that mentions a generic value parameter differs from one
+    // use of the generic declaration to the next, so it is no constant of the
+    // declaration, and the check of the labels of the statement against each other
+    // needs constants.
+    //
+    const Value* constant = evaluation.value;
+    if (!isConstantOfDeclaration(constant))
     {
         diagnoseNotSupportedYet(
             context,
-            "a `case` label whose value is neither a literal nor an enum case",
+            "a `case` label whose value depends on a generic value parameter",
             range);
         return createErrorExpr(label->pattern);
+    }
+
+    // The case holds its value as a constant expression. The checked expression is
+    // one already when it is a literal or names an enum case, and any other expression
+    // gives way to an expression that holds the constant.
+    //
+    if (!isConstantExpr(valueNode))
+    {
+        BodyNode* constantNode = createNode(BodyNodeClass::ValueExpr, pattern->expression);
+        constantNode->value = constant;
+        constantNode->type = valueNode->type;
+        valueNode = constantNode;
     }
 
     // The value table holds one object for each value, so two labels state the same
     // constant exactly when their constants are the same object.
     //
-    const Value* constant = valueNode->value;
     if (labelsSoFar.values.contains(constant))
     {
         diagnose(context, Diagnostics::SwitchDuplicateCases{.stmt = range});

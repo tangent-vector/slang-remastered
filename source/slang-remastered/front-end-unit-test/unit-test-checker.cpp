@@ -73,6 +73,7 @@
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
 // | 39999 | Ambiguous name, or call that no one function takes             |
+// | 39999 | `case` label whose value the program computes                  |
 // | 39999 | Generic arguments after a term that names no generic declaration |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
@@ -1290,18 +1291,42 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
         "func f(n: Int) { switch (n) { default: break; default: break; } }",
         "30602");
 
-    // The checker takes a literal or an enum case as the value of a `case` label, and
-    // reports any other expression, and a pattern that is no expression, as not
-    // supported. A reference to a generic value parameter is such an expression,
-    // because it is no constant of the declaration.
+    // The value of a `case` label is the compile-time value of its expression, so a
+    // label can state a call of an arithmetic operator with constant arguments, or a
+    // compile-time constant. Two labels whose expressions have one value state that
+    // value twice.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "@Compile let two = 2; "
+        "func f(n: Int) { switch (n) { case 1 + 2: break; case two * two: break; } }",
+        "(BlockStmt (Switch (Read n) (SwitchCase 3 (BlockStmt (Break))) (SwitchCase 4 (BlockStmt "
+        "(Break)))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case 3: break; case 1 + 2: break; } }",
+        "30605");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: Int) { switch (n) { case 1 / 0: break; } }",
+        "30002");
+
+    // An expression that reads something that the program computes is no compile-time
+    // constant. The checker reports a value that depends on a generic value parameter
+    // as not supported, because it is no constant of the declaration, and a pattern
+    // that is no expression as well.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(n: Int) { switch (n) { case n: break; } }",
-        "31431");
+        "39999");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f<let N: Int>(n: Int) { switch (n) { case N: break; } }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f<let N: Int>(n: Int) { switch (n) { case N + 1: break; } }",
         "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,

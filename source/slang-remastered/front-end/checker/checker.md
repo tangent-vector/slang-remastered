@@ -1066,7 +1066,9 @@ The checker reports a jump whose label no statement around it has, and a jump wh
 
 The statements of a case of a `switch` statement are the statements of a block of their own, so a variable that one of them declares is in scope to the end of the case.
 The value of a `case` label must be known without running the program.
-The check of a `case` label does not evaluate an expression yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
+The checker reports a label whose expression reads something that the program computes, such as a variable, as no compile-time constant.
+The value of any other label is the compile-time value of its expression, which [the evaluator of generic arguments](#generic-arguments) computes, so a label can state `1 + 2` or name a constant that a `@Compile let` declares.
+The checker reports a label whose value depends on a generic value parameter as not supported, because that value is no constant of the declaration, and reports a pattern that is no expression as not supported as well.
 A reference to a generic value parameter is such an expression: its value is known for each use of the generic declaration, and not for the declaration itself.
 
 The _deferred statement_ of a `defer` statement is the statement that it defers.
