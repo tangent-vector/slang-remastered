@@ -25,6 +25,13 @@ class TranslationUnitRequest;
 /// module must be linked against other IR modules that define any symbols
 /// that are imported before code generation can be performed.
 ///
+/// The common objects call this function, and every library defines it for the front end
+/// that it holds. They call it only for a translation unit that `checkTranslationUnit()`
+/// has checked without an error. A definition runs the per-module IR pipeline on the IR
+/// module, with `runModuleIRPipelineForTranslationUnit()`, and reports each error to the
+/// sink of the compile request of `translationUnit`. Nothing links the returned module
+/// when the function has reported an error.
+///
 RefPtr<IRModule> generateIRForTranslationUnit(
     ASTBuilder* astBuilder,
     TranslationUnitRequest* translationUnit);

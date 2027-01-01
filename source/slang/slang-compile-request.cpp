@@ -481,35 +481,15 @@ void FrontEndCompileRequest::parseTranslationUnit(TranslationUnitRequest* transl
         translationUnitSyntax->modifiers.first = astBuilder->create<FromCoreModuleModifier>();
     }
 
-    // Everything below this point preprocesses and parses the source code, with functions
-    // of the front end that this library holds. We reject the translation unit here when
-    // that front end cannot compile source code. The module declaration that we created
-    // above then stays without members, as it does for the `PreprocessorOutput` option
-    // below.
+    // The rest of this function preprocesses and parses the source files, with the
+    // preprocessor and the parser of the legacy front end. A front end that reads the
+    // source files itself does so when we have it check the translation unit, so the rest
+    // of this function does not apply to it. The module declaration that we created above
+    // then stays without members, as it does for the `PreprocessorOutput` option below,
+    // and the front end sets its language version, as `FrontEndDesc` requires.
     //
-    auto& frontEndDesc = getFrontEndDesc();
-    if (!frontEndDesc.canCompileSource)
-    {
-        getSink()->diagnose(
-            Diagnostics::FrontEndCannotCompileSource{.frontEnd = frontEndDesc.name});
+    if (getFrontEndDesc().readsSourceWhenChecking)
         return;
-    }
-
-    // A front end that reads the source files itself does so when we have it check the
-    // translation unit, so the rest of this function, which preprocesses and parses with
-    // the functions of the legacy front end, does not apply to it. We record the source
-    // files as files of the module here, as the code below does for the legacy front end.
-    // The language version of the module declaration is the front end's to set, because a
-    // source file can state it.
-    //
-    if (frontEndDesc.readsSourceWhenChecking)
-    {
-        for (auto sourceFile : sourceFilesToParse)
-        {
-            module->getIncludedSourceFileMap().addIfNotExists(sourceFile, nullptr);
-        }
-        return;
-    }
 
     // We use a custom handler for preprocessor callbacks, to
     // ensure that relevant state that is only visible during
@@ -866,6 +846,19 @@ SlangResult FrontEndCompileRequest::executeActionsInner()
 
     if (optionSet.getBoolOption(CompilerOptionName::PreprocessorOutput))
     {
+        // A front end that reads the source files itself has no result of preprocessing
+        // for `parseTranslationUnit` to write. We fail the request for it, because
+        // returning here would otherwise report success for a request that wrote nothing
+        // and checked nothing.
+        //
+        auto& frontEndDesc = getFrontEndDesc();
+        if (frontEndDesc.readsSourceWhenChecking)
+        {
+            getSink()->diagnose(
+                Diagnostics::FrontEndHasNoPreprocessorOutput{.frontEnd = frontEndDesc.name});
+            return SLANG_FAIL;
+        }
+
         // If doing pre-processor output, then we are done
         return SLANG_OK;
     }

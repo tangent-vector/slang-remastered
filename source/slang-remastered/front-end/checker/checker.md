@@ -97,9 +97,13 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
-Two attributes of an entry point are read by name all the same, because the rest of the compiler cannot emit code for an entry point without them.
-`readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the size of the thread group of a compute entry point.
-It reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
+No step of the check reads an attribute either.
+
+The front end reads two attributes of an entry point by name all the same, in a function that is no step of the check, because the rest of the compiler needs what they state in order to emit code for the entry point.
+`readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the thread group size of a compute entry point.
+A caller of the front end that compiles an entry point calls the function after the check.
+The function reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
+It requires neither attribute: it tells its caller which of the two the entry point has, and the caller decides what an entry point without one of them means.
 
 A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
 Where a name has a declaration that is not overloadable, the validation reports each declaration that takes the name after the first one that has it.

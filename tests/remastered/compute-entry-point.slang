@@ -6,6 +6,11 @@
 //
 // The body of the entry point has no effect that a caller can observe, so the test checks
 // the declaration of the entry point and not the code of its body.
+//
+// Both front ends pass this test. Two CTest tests that
+// `source/slang-remastered/CMakeLists.txt` registers compile this file as well, and name
+// its entry point `computeMain`: `slangc-remastered-compiles-source` and
+// `slangc-remastered-reports-specialization-argument`.
 
 // CHECK: OpEntryPoint GLCompute %computeMain "main"
 // CHECK: OpExecutionMode %computeMain LocalSize 4 1 1

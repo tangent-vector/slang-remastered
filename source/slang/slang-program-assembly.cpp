@@ -11,12 +11,24 @@
 // - Finding the entry points of the translation units of a compile request
 // - Composing the component type of the global scope of a compile request, and the
 //   component type that adds the entry points to it
+// - Reconciling the profile of an entry point with the stage that an attribute of its
+//   function gives
 //
-// Every step reads the declarations of a module as the AST holds them, and none of them
-// parses or checks source code itself. Where a step needs a front end, as for finding the
-// function that an entry point names, it calls a function that each library defines for
-// the front end that it holds.
+// The file also defines the two predicates on a declaration that decide which variables
+// of a module are global shader parameters, `isGlobalDecl()` and
+// `isGlobalShaderParameter()`.
 //
+// Every step reads the declarations of a module as the AST holds them. Two steps also
+// need a front end:
+//
+// - Finding the entry points calls `findAndValidateEntryPoint()`, which each library
+//   defines for the front end that it holds, for the function that an entry point names.
+// - Composing the component type of the global scope calls
+//   `ComponentType::getTypeFromString()` for the two type names of each `TypeConformance`
+//   option, and that function has the front end parse and check each name.
+//
+
+#include "slang-program-assembly.h"
 
 #include "slang-compiler.h"
 #include "slang-rich-diagnostics.h"

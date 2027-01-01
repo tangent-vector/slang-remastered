@@ -1,7 +1,8 @@
 // unit-test-checker.cpp
 //
 // This file tests the check of a module of the remastered front end, through
-// `checkModule`:
+// `checkModule`, and the reading of the stage attributes of an entry point of a checked
+// module, through `readStageAttributes`. The tests of the check cover these parts:
 //
 // - The analysis `Signature`, and the checking of a type term
 // - The analyses `Body` and `Initializer`, with the checking of expressions and
@@ -76,6 +77,7 @@
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
 #include "slang-remastered/front-end/checker/slang-remastered-module.h"
+#include "slang-remastered/front-end/checker/slang-remastered-stage-attributes.h"
 #include "slang-remastered/front-end/cst/slang-remastered-cst-verifier.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-dump.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decl-verifier.h"
@@ -241,6 +243,74 @@ String getDiagnosticIDsOfModule(UnownedStringSlice text)
     if (problem.getLength() != 0)
         return problem;
     return getDiagnosticIDs(checked.sink);
+}
+
+/// Render what `readStageAttributes` reads from the entry point with the name `main` of
+/// the module whose one source unit has the text `text`, and what the function reports.
+///
+/// The rendering has three parts, with a space between two of them:
+///
+/// - `shader:` and the stage name, `shader:?` for an attribute `[shader(...)]` whose
+///   arguments the function could not read, or `shader:-` for an entry point without
+///   the attribute
+/// - `numthreads:` and the three numbers of the thread group size with commas between
+///   them, or `numthreads:-` when the function read no thread group size
+/// - `ids:` and the diagnostic IDs of what the function reported, in the form of
+///   `getDiagnosticIDs`
+///
+/// The rendering is a message in capital letters instead when the check of the module
+/// reports a diagnostic, or when the module has no entry point with the name `main`.
+///
+String renderStageAttributesOfMain(UnownedStringSlice text)
+{
+    CheckedText checked(text);
+    const String problem = checked.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    // The sink must hold nothing before the call, so that the IDs that we render are
+    // those of `readStageAttributes` alone.
+    //
+    const String diagnosticIDsOfCheck = getDiagnosticIDs(checked.sink);
+    if (diagnosticIDsOfCheck.getLength() != 0)
+        return String("CHECK REPORTED: ") + diagnosticIDsOfCheck;
+
+    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
+        *checked.module.binding->content->memberScope,
+        UnownedStringSlice("main"));
+    if (bindings.getCount() != 1)
+        return "NO DECLARATION main";
+    if (getLeafContent(bindings[0])->contentClass != DeclContentClass::EntryPoint)
+        return "main IS NO ENTRY POINT";
+
+    const StageAttributes stageAttributes = readStageAttributes(bindings[0], &checked.sink);
+
+    StringBuilder builder;
+    builder << "shader:";
+    if (!stageAttributes.hasShaderAttribute)
+        builder << "-";
+    else if (stageAttributes.stageName.getLength() == 0)
+        builder << "?";
+    else
+        builder << stageAttributes.stageName;
+
+    builder << " numthreads:";
+    if (!stageAttributes.hasThreadGroupSize)
+    {
+        builder << "-";
+    }
+    else
+    {
+        for (Index axis = 0; axis < kThreadGroupAxisCount; axis++)
+        {
+            if (axis != 0)
+                builder << ",";
+            builder << stageAttributes.threadGroupSize[axis];
+        }
+    }
+
+    builder << " ids:" << getDiagnosticIDs(checked.sink);
+    return builder.produceString();
 }
 
 /// Does the text that the sink has written for the module whose one source unit has the
@@ -4963,4 +5033,119 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     throwStmt.children = makeConstArrayView(&errorOfTry, 1);
     defer.children = makeConstArrayView(throwOfDefer, 1);
     SLANG_CHECK(verifyBodyNode(&defer, problem));
+}
+
+//
+// # The Stage Attributes of an Entry Point
+//
+
+// The test `stageAttributesAreReadFromEntryPoint` checks what `readStageAttributes`
+// reads from the attributes `[shader(...)]` and `[numthreads(...)]` of an entry point.
+// It also checks that the function reports an attribute of either name whose arguments
+// it cannot read, and each further attribute of a name, as not supported yet, with one
+// report for each such attribute.
+//
+SLANG_UNIT_TEST(stageAttributesAreReadFromEntryPoint, NoRenderApi)
+{
+    // An entry point can have either attribute, both, or neither, and the function
+    // judges no other attribute.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "entry_point main() {}",
+        "shader:- numthreads:- ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"fragment\")] entry_point main() {}",
+        "shader:fragment numthreads:- ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 2, 1)] entry_point main() {}",
+        "shader:- numthreads:4,2,1 ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[other(3)] [shader(\"compute\")] [numthreads(4, 2, 1)] entry_point main() {}",
+        "shader:compute numthreads:4,2,1 ids:");
+
+    // The function does not judge whether the language has a stage of the name.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"nostage\")] entry_point main() {}",
+        "shader:nostage numthreads:- ids:");
+
+    // The arguments of `[shader(...)]` are one string literal that is not empty and has
+    // no escape.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader] entry_point main() {}",
+        "shader:? numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(compute)] entry_point main() {}",
+        "shader:? numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"\")] entry_point main() {}",
+        "shader:? numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"compute\", \"fragment\")] entry_point main() {}",
+        "shader:? numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"com\\npute\")] entry_point main() {}",
+        "shader:? numthreads:- ids:31431");
+
+    // The first attribute `[shader(...)]` is the one that counts, and each further one
+    // has a report of its own, whether or not the function could read the first.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(\"compute\")] [shader(\"fragment\")] entry_point main() {}",
+        "shader:compute numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[shader(compute)] [shader(\"fragment\")] entry_point main() {}",
+        "shader:? numthreads:- ids:31431 31431");
+
+    // The arguments of `[numthreads(...)]` are three integer literals without a suffix,
+    // each with a value from 1 to 2147483647.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(0x10, 1, 2147483647)] entry_point main() {}",
+        "shader:- numthreads:16,1,2147483647 ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 2)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 2, 1, 1)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 0, 1)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 2, 1u)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(2147483648, 2, 1)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, \"two\", 1)] entry_point main() {}",
+        "shader:- numthreads:- ids:31431");
+
+    // The first attribute `[numthreads(...)]` is the one that counts as well.
+    //
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4, 2, 1)] [numthreads(8, 8, 8)] entry_point main() {}",
+        "shader:- numthreads:4,2,1 ids:31431");
 }

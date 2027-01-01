@@ -2,8 +2,8 @@
 #pragma once
 
 ///
-/// This file declares the services of the remastered front end, which `front-end.md`
-/// describes.
+/// This file declares the service of the remastered front end that names it. `front-end.md`
+/// describes the front end, and says which headers declare its other services.
 ///
 /// The declarations of the front end are in the namespace `SlangRemastered`, and not in
 /// `Slang`. `front-end.md` gives the reason.

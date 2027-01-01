@@ -28,13 +28,16 @@ The list of stubs is meant to be exactly the functions of the legacy front-end o
   Nothing reports a stub whose last use has gone.
   The comment at the top of `slang-remastered-shim-stubs.cpp` states the rules.
 
+The _program layer_ is the part of the common objects that assembles a program from modules, lays out its parameters, and describes it to a user.
+The program layer reads the declarations of a module from the AST.
+
 ## Dependencies
 
 - The [remastered front end](../front-end/front-end.md) supplies the name by which the library reports its front end, the check of a module, and the reading of the stage attributes of an entry point.
 - [Lowering](../lowering/lowering.md) supplies the IR of a checked module.
 - [The compiler](../../slang/compiler.md) supplies the headers that declare the functions that the shim defines.
   Some of those headers belong to the directories of the legacy front-end objects.
-  The shim includes such a header for the declarations of the functions that it defines and of the functions that have moved into the common objects, and calls no function that only the legacy front-end objects define.
+  The shim includes such a header for the declarations of the functions that it defines and of functions that the common objects define, and calls no function that only the legacy front-end objects define.
 - The compiler also supplies the parts of the common objects that the shim uses to connect a checked module to the rest of the compiler: the builders of the AST and of the IR, the per-module IR pipeline, and the classes that represent a program, such as `Module` and `EntryPoint`.
 
 The shim is compiled with the same options as the common objects, and its definitions are in the `Slang` namespace, because they are definitions of functions that the compiler's headers declare.
@@ -44,14 +47,14 @@ The shim is compiled with the same options as the common objects, and its defini
 `source/slang/slang-front-end.h` declares the two functions that every library defines for the front end that it holds, and states the contract of each.
 The shim's definitions of them provide their service:
 
-- `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, it can compile source code, it reads the source files of a translation unit itself when it checks the translation unit, and it has no builtin modules.
+- `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, it reads the source files of a translation unit itself when it checks the translation unit, and it has no builtin modules.
 - `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and nothing else.
   The common objects find a base type through its declaration when they build a type of the AST, as the shim does for the result type of an entry point.
 
 The common objects read two properties of the description before they call a function that works only for some front ends:
 
 - When `hasBuiltinModules` is false, the code that creates a global session loads no builtin module.
-- When `readsSourceWhenChecking` is true, `FrontEndCompileRequest::parseTranslationUnit()` records the source files of the translation unit, and returns before it calls a function of the preprocessor or of the parser.
+- When `readsSourceWhenChecking` is true, `FrontEndCompileRequest::parseTranslationUnit()` returns before it calls a function of the preprocessor or of the parser, and a compile request that asks for the result of preprocessing fails with a diagnostic.
 
 The two properties do not keep a program that calls the library away from every stub.
 [What the Remastered Library Does](../slang-remastered.md#what-the-remastered-library-does) says which calls end in a stub.
@@ -60,29 +63,52 @@ The two properties do not keep a program that calls the library away from every 
 
 `slang-remastered-shim-compile.cpp` defines the functions through which the common objects have a front end compile a translation unit, find the entry points of its module, and assemble the program of a compile request:
 
-| Function                                                                                         | What the shim's definition does                                                                                                                     |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkTranslationUnit()`                                                                         | Runs `checkModule` of the remastered front end on the source files of the translation unit, and declares the entry points of the module in the AST. |
-| `generateIRForTranslationUnit()`                                                                 | Runs `lowerModule` on the checked module, and then the per-module IR pipeline, which the legacy front end runs on its modules as well.              |
-| `findAndValidateEntryPoint()`, `validateEntryPoint()`                                            | Find an entry point of a module by its name, among the declarations that the check added, and settle the stage of the entry point.                  |
-| `createSpecializedGlobalComponentType()`, `createSpecializedGlobalAndEntryPointsComponentType()` | Return the program of a compile request without a change, and report a specialization argument as not supported.                                    |
-| `TargetProgram::createIRModuleForLayout()`                                                       | Builds the IR module that holds the layout of a program, for a program whose parameters take no storage.                                            |
+| Function                                               | What the shim's definition does                                                                                                                                                                                         |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkTranslationUnit()`                               | Runs `checkModule` of the remastered front end on the source files of the translation unit, and declares the entry points of the module in the AST.                                                                     |
+| `generateIRForTranslationUnit()`                       | Runs `lowerModule` on the checked module, and then the per-module IR pipeline, which the legacy front end runs on its modules as well.                                                                                  |
+| `findAndValidateEntryPoint()`                          | Finds an entry point of a module by its name, among the declarations that `checkTranslationUnit()` added, and reconciles the stage that the request names with the stage that the entry point states.                   |
+| `validateEntryPoint()`                                 | Reports nothing, because `checkTranslationUnit()` declares only an entry point that needs no further validation.                                                                                                        |
+| `createSpecializedGlobalComponentType()`               | Returns the unspecialized program of the global scope, reports a global specialization argument as not supported, and gives a request that names no entry point an entry for each entry point that the front end found. |
+| `createSpecializedGlobalAndEntryPointsComponentType()` | Composes the program of the global scope with the entry points, as they are, and reports a specialization argument for an entry point as not supported.                                                                 |
+| `TargetProgram::createIRModuleForLayout()`             | Builds the IR module that holds the layout of a program that has no shader parameter at the global scope and no parameter of an entry point.                                                                            |
 
-The part of the common objects that assembles a program, lays out its parameters, and describes it to a user reads the declarations of a module from the AST, which the remastered front end does not produce.
-`checkTranslationUnit()` therefore adds to the module declaration a declaration of the AST for each declaration of the module that this part of the compiler has to see.
+The program layer reads the declarations of a module from the AST, which the remastered front end does not produce.
+`checkTranslationUnit()` therefore adds to the module declaration a declaration of the AST for each declaration of the module that the program layer has to see.
 At present those declarations are the entry points.
-Each entry point becomes a function declaration with no parameters and the result type `void`, which carries the stage that the `[shader(...)]` attribute of the entry point names.
-The shim reports three kinds of entry point as not supported yet:
+Each entry point becomes a function declaration with no parameters and the result type `void`.
+The declaration carries the stage that the `[shader(...)]` attribute of the entry point names and, when the entry point has a `[numthreads(...)]` attribute, its thread group size.
+A compute entry point without a `[numthreads(...)]` attribute gets no thread group size from the shim, and the back end then gives it one thread along each axis.
+
+The shim declares no function for an entry point that it cannot describe in that way.
+It reports four kinds of entry point as not supported yet:
 
 - An entry point that has no `[shader(...)]` attribute
+- An entry point of the geometry stage or of the mesh stage
 - An entry point that has parameters
 - An entry point that has generic parameters
 
+Two more kinds of entry point get no declaration, and each has a diagnostic of its own.
+The shim reports a `[shader(...)]` attribute that names no stage with the `unknown-stage-name` diagnostic.
+`readStageAttributes()` of the remastered front end reports a `[shader(...)]` or `[numthreads(...)]` attribute whose arguments it cannot read, and the shim reports nothing more about such an entry point.
+
+`checkTranslationUnit()` also reports a literate source file as not supported yet, because the remastered front end does not extract the code from such a file.
+
 A `Module` keeps what the check produced, which is the compile scope and the checked module, as the state that it holds for its front end.
 `generateIRForTranslationUnit()` and the search for an entry point read that state.
+A module that the library loaded from its serialized form has no such state, and the search for an entry point reports such a module as not supported.
 
-`generateIRForTranslationUnit()` tells lowering how the IR presents each entry point that the compile request names: the name under which the IR exports the function of the entry point, which is the mangled name of the function declaration that stands for it, and the stage, the name, and the size of the thread group that the decorations of the function give.
-IR linking finds the function of an entry point by that exported name.
+`generateIRForTranslationUnit()` gives lowering a record for each entry point of the translation unit.
+Those are the entry points that the compile request names or, for a request that names none, all the entry points that `checkTranslationUnit()` declared.
+The record holds what lowering puts in the decorations of the IR function of the entry point:
+
+- The name under which the IR exports the function, which is the mangled name of the function declaration that stands for the entry point
+- The profile and the name of the entry point
+- The name of the module
+- The thread group size, when the entry point states one
+
+IR linking finds the function of an entry point by the exported name.
+Lowering exports no function for an entry point that has no record, so a request that names one entry point of a module cannot link another.
 
 ## Stubs
 
@@ -115,7 +141,7 @@ Each of them answers a question about a declaration: its definition can have the
 
 A stub of this group is removed by separating the part of the definition that the common objects need from the part that calls the checker, and moving the first part into the common objects.
 
-### Compiling a Module from Source Code
+### Preprocessing and Parsing
 
 These functions are the steps by which the common objects turn the source code of a translation unit into the syntax that the legacy front end checks: preprocessing and parsing.
 The group includes three functions of the preprocessor that `FrontEndPreprocessorHandler`, a class of the common objects, uses.
@@ -139,7 +165,7 @@ The remastered library's definition of that operation rejects a serialized modul
 
 When a user of the API composes a program, the common objects parse and check small pieces of code: the name of a type or of a function that is given as a string, and the arguments that specialize a module, an entry point, or a generic.
 These functions are the parser and checker operations that the common objects call in order to do so.
-The common objects also call `preprocessSource()` for the same purpose, whose stub is in the group for compiling a module.
+The common objects also call `preprocessSource()` for the same purpose, whose stub is in the group for preprocessing and parsing.
 
 The stubs are removed in two steps, which together are the change of this group.
 The code that calls the checker moves out of the common objects and into the legacy front-end objects, behind operations that each library defines.

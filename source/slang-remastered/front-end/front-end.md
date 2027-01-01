@@ -219,7 +219,8 @@ The checker does so as well, and holds the diagnostics of each run of an analysi
 
 ## Decomposition and Ownership
 
-`slang-remastered-front-end.h` declares the front end's services, and `slang-remastered-front-end.cpp` implements them.
+`slang-remastered-front-end.h` declares `getFrontEndName()`, and `slang-remastered-front-end.cpp` defines it.
+The headers of [the checker](checker/checker.md) declare the other two services of the front end.
 The three files whose names end in `-names.h` are the [imported-names headers](#what-the-front-end-may-use).
 `slang-remastered-diagnostics.h` declares the diagnostic structs, `slang-remastered-diagnostics.cpp` defines their member functions, and `slang-remastered-diagnostics.lua` describes the structs to the templates in those two files.
 `lexer/` holds [the lexer](lexer/lexer.md), which turns a source unit into the list of its tokens.

@@ -39,18 +39,6 @@ struct FrontEndDesc
     ///
     const char* name;
 
-    /// Whether the common objects can have the front end compile a module from source code.
-    ///
-    /// When this is false, the compiler rejects each request to compile a module from source
-    /// code with the `front-end-cannot-compile-source` diagnostic.
-    ///
-    /// A library sets this to true only when it provides the service of every function that
-    /// the common objects call in order to compile a module from source code: the functions
-    /// that check a translation unit and that lower it to IR and, unless
-    /// `readsSourceWhenChecking` is true, the functions that preprocess and parse it.
-    ///
-    bool canCompileSource = false;
-
     /// Whether the front end reads the source files of a translation unit itself, when the
     /// common objects have it check the translation unit with `checkTranslationUnit()`.
     ///
@@ -59,10 +47,19 @@ struct FrontEndDesc
     /// checks the declarations that the parser added to the module declaration.
     ///
     /// When this is true, the common objects call neither of those two functions for a
-    /// translation unit, and none of the options that show the result of preprocessing or
-    /// of parsing has an effect. `checkTranslationUnit()` then also sets the language
-    /// version of the module declaration, which the common objects otherwise set from
-    /// the result of preprocessing.
+    /// translation unit, which has three consequences:
+    ///
+    /// - The library's definition of `checkTranslationUnit()` must set the language
+    ///   version of the module declaration, which the common objects otherwise set from
+    ///   the result of preprocessing.
+    ///
+    /// - The options of a compile request that steer preprocessing, such as macro
+    ///   definitions and include paths, and the language version that the options give,
+    ///   have an effect only where `checkTranslationUnit()` reads them itself.
+    ///
+    /// - The common objects fail a compile request that has the `PreprocessorOutput`
+    ///   option, with the `front-end-has-no-preprocessor-output` diagnostic. The
+    ///   `OutputIncludes` and `DumpAst` options have no effect.
     ///
     bool readsSourceWhenChecking = false;
 
@@ -70,10 +67,6 @@ struct FrontEndDesc
     ///
     /// When this is false, the compiler loads no builtin module into a global session that
     /// it creates.
-    ///
-    /// A library sets this to true only when `canCompileSource` is true as well, because
-    /// the compiler compiles a builtin module from its source code when it finds no compiled
-    /// copy of the module.
     ///
     bool hasBuiltinModules = false;
 };
@@ -90,7 +83,14 @@ const FrontEndDesc& getFrontEndDesc();
 ///
 /// The base-language module contains the declarations that a front end makes visible in
 /// every module without an `import`, and that no source code declares. A front end that has
-/// no such declarations gives the module no members.
+/// no such declarations adds none.
+///
+/// The module also makes the base types available to the common objects. The common objects
+/// ask the AST builder of a global session for base types, such as `void` and `int`, and the
+/// AST builder hands out a base type only once a declaration of that base type is registered
+/// with it, by `SharedASTBuilder::registerBuiltinDecl()`. A front end whose builtin modules
+/// register those declarations has nothing to add here. Every other front end gives the
+/// base-language module a declaration of each base type, and registers it.
 ///
 /// `astBuilder` is an AST builder of the global session, and the function can get the
 /// global session from it. `scope` is the scope through which the lookups of that global

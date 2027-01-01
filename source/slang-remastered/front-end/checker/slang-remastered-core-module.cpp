@@ -34,7 +34,7 @@ public struct Float {}
 public struct Array<T, let N : Int> {}
 
 //
-// The names that the legacy language gives to the types above
+// The names that the legacy language gives to the scalar types above
 //
 
 public typealias bool = Bool;

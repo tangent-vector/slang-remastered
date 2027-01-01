@@ -100,6 +100,13 @@ public:
         DiagnosticSink* sink,
         EndToEndCompileRequest* endToEndReq = nullptr);
 
+    /// Get the IR module that holds the layout of this program, and create the layout and
+    /// the module first when the program does not have them yet.
+    ///
+    /// Returns null when the layout of the program has an error. The function that found
+    /// the error reported it to the sink that it was given, which is `sink` for the call
+    /// that creates the layout.
+    ///
     RefPtr<IRModule> getOrCreateIRModuleForLayout(DiagnosticSink* sink);
 
     RefPtr<IRModule> getExistingIRModuleForLayout() { return m_irModuleForLayout; }
@@ -116,6 +123,17 @@ public:
     bool isTargetSPIRV() { return isSPIRV(m_targetReq->getTarget()); }
 
 private:
+    /// Create the IR module that holds the layout of this program.
+    ///
+    /// The common objects call this function, and every library defines it for the front
+    /// end that it holds. `getOrCreateLayout()` calls it once it has computed the layout
+    /// without an error, so `m_layout` is set, and keeps the result in
+    /// `m_irModuleForLayout`.
+    ///
+    /// The module holds the IR form of the layout of the global scope and of each entry
+    /// point of the program, which IR linking joins with the IR of the modules of the
+    /// program.
+    ///
     RefPtr<IRModule> createIRModuleForLayout(DiagnosticSink* sink);
 
     /// Seed this program's options with the session's and then the target's `DownstreamArgs`.

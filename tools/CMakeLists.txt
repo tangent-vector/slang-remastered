@@ -195,22 +195,39 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         FOLDER test
     )
 
+    # The arguments with which the sources in `slang-test` are built into a `slang-test`,
+    # and the libraries that a `slang-test` links beside its compiler library, whichever
+    # compiler library that is. A directory that the top-level `CMakeLists.txt` adds after
+    # this one can build another `slang-test` with them.
+    set(slang_test_build_args
+        USE_FEWER_WARNINGS
+        INCLUDE_DIRECTORIES_PUBLIC
+        ${slang_SOURCE_DIR}/tools
+        INCLUDE_FROM_PRIVATE
+        slang-rhi
+        EXTRA_COMPILE_DEFINITIONS_PRIVATE
+        SLANG_ENABLE_SPVDB=1
+        PRECOMPILE_HEADERS
+        ${SLANG_TOOLS_PCH}
+        DEBUG_DIR
+        ${slang_SOURCE_DIR}
+    )
+    set(slang_test_link_libraries
+        core
+        compiler-core
+        stb
+        spvdb
+        ${CMAKE_DL_LIBS}
+        Threads::Threads
+    )
+    set(slang_test_build_args ${slang_test_build_args} PARENT_SCOPE)
+    set(slang_test_link_libraries ${slang_test_link_libraries} PARENT_SCOPE)
+
     slang_add_target(
         slang-test
         EXECUTABLE
-        USE_FEWER_WARNINGS
-        INCLUDE_DIRECTORIES_PUBLIC .
-        LINK_WITH_PRIVATE
-            core
-            compiler-core
-            slang
-            stb
-            spvdb
-            ${CMAKE_DL_LIBS}
-            Threads::Threads
-        INCLUDE_FROM_PRIVATE slang-rhi
-        EXTRA_COMPILE_DEFINITIONS_PRIVATE SLANG_ENABLE_SPVDB=1
-        PRECOMPILE_HEADERS ${SLANG_TOOLS_PCH}
+        ${slang_test_build_args}
+        LINK_WITH_PRIVATE ${slang_test_link_libraries} slang
         REQUIRES
             # Shared libraries dlopened by slang-test
             slang-reflection-test
@@ -232,7 +249,6 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             # `INTERPRET` test without it.
             slangi
         FOLDER test
-        DEBUG_DIR ${slang_SOURCE_DIR}
     )
     add_dependencies(
         slang-test

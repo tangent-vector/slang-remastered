@@ -16,14 +16,15 @@
 /// mistakes is reported by the same code whichever front end compiled the module.
 ///
 
-#include "slang-compiler-options.h"
 #include "slang.h"
+#include "slang/slang-compiler-options.h"
 
 namespace Slang
 {
 
 struct IRModule;
 class DiagnosticSink;
+class TranslationUnitRequest;
 
 /// The steps of the per-module IR pipeline that only the front end that lowered a module
 /// can carry out.
@@ -33,9 +34,12 @@ class DiagnosticSink;
 ///
 struct ModuleIRPipelineFrontEndSteps
 {
-    /// Run the work that the front end has for `module` once the pipeline has lowered
-    /// every `defer` statement, so that the code that a scope defers stands before each
-    /// `return` that leaves the scope.
+    /// Run the work that the front end has for `module` once every `defer` statement is
+    /// lowered.
+    ///
+    /// The pipeline calls this step when it has lowered the `defer` statements of the
+    /// module. The code that a scope defers then stands before each `return` that leaves
+    /// the scope.
     ///
     virtual void runAfterLoweringOfDefer(IRModule* module) { SLANG_UNUSED(module); }
 
@@ -54,9 +58,16 @@ struct ModuleIRPipelineFrontEndSteps
 /// `languageVersion` is the language version of the source code of the module, which
 /// decides how some of the checks judge the code. The pipeline reports to `sink`.
 ///
-/// Returns false when the pipeline stopped early, because `module` holds a type that
-/// contains itself: the passes that it skipped could fail to end on such a type. The
-/// module is then not in the form that linking expects, and `sink` holds an error.
+/// `module` must hold the whole IR of a module that a front end lowered without an
+/// error. It must also hold a copy of each function of another module that a call in it
+/// must inline early, which `prelinkIR()` makes.
+///
+/// Returns false when the pipeline stopped before its last pass, and the module is then
+/// not in the form that linking expects. The pipeline stops only when the options ask
+/// for the validation that is not essential, and only when `sink` holds an error by the
+/// time the pipeline has looked for a type that contains itself: the passes that follow
+/// cannot handle such a type. The error can be one that an earlier pass of the pipeline
+/// reported, or one that the sink held before the call.
 ///
 bool runModuleIRPipeline(
     IRModule* module,
@@ -64,5 +75,29 @@ bool runModuleIRPipeline(
     SlangLanguageVersion languageVersion,
     ModuleIRPipelineFrontEndSteps& frontEndSteps,
     DiagnosticSink* sink);
+
+/// Run the per-module IR pipeline on `module`, the IR that a front end has generated for
+/// the module of `translationUnit`, and make the module ready for linking.
+///
+/// The function takes the options and the language version from the translation unit,
+/// and reports to the sink of its compile request. The requirements of
+/// `runModuleIRPipeline()` on `module` apply.
+///
+/// When the pipeline runs to its end, the function then does what a compile request
+/// needs of every front end after the pipeline:
+///
+/// - It validates the IR, when the request asks for the validation of IR.
+/// - It dumps the IR under the label `LOWER-TO-IR`, when the request asks for dumps of
+///   the IR.
+/// - It builds the map from mangled names to the global instructions of the module, by
+///   which IR linking finds an instruction.
+///
+/// Returns false, and does none of those things, when the pipeline stopped early. The
+/// sink then holds an error, so the request fails and nothing links the module.
+///
+bool runModuleIRPipelineForTranslationUnit(
+    TranslationUnitRequest* translationUnit,
+    IRModule* module,
+    ModuleIRPipelineFrontEndSteps& frontEndSteps);
 
 } // namespace Slang

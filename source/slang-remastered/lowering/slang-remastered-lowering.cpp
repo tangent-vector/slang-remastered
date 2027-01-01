@@ -305,11 +305,11 @@ class Lowerer
 public:
     Lowerer(
         const CompileScope& compileScope,
-        ConstArrayView<EntryPointLinkage> entryPointLinkages,
+        ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
         IRModule* irModule,
         DiagnosticSink* sink)
         : m_compileScope(compileScope)
-        , m_entryPointLinkages(entryPointLinkages)
+        , m_decorationsOfEntryPoints(decorationsOfEntryPoints)
         , m_irModule(irModule)
         , m_sink(sink)
         , m_builder(irModule)
@@ -1670,8 +1670,8 @@ private:
             getSourceLocOfDeclaration(binding));
         IRFunc* func = generics.builder.createFunc();
         addNameHint(func, binding);
-        if (const EntryPointLinkage* linkage = findEntryPointLinkage(binding))
-            addEntryPointLinkage(func, *linkage);
+        if (const EntryPointDecorations* decorations = findDecorationsOfEntryPoint(binding))
+            addDecorationsOfEntryPoint(func, *decorations);
         IRInst* instOfCallable = recordInstUnlessGenericIsRecorded(binding, generics, func);
 
         // The function type in the HIR has the parameters of the IR function: it takes
@@ -1693,51 +1693,52 @@ private:
         return instOfCallable;
     }
 
-    /// Get the record of how the program refers to the entry point of `binding`, or null
-    /// when `binding` is no entry point or has no such record.
+    /// Get the record of `m_decorationsOfEntryPoints` whose binding is `binding`, or
+    /// null when no record has that binding.
     ///
-    const EntryPointLinkage* findEntryPointLinkage(const DeclBinding* binding) const
+    const EntryPointDecorations* findDecorationsOfEntryPoint(const DeclBinding* binding) const
     {
-        for (const EntryPointLinkage& linkage : m_entryPointLinkages)
+        for (const EntryPointDecorations& decorations : m_decorationsOfEntryPoints)
         {
-            if (linkage.binding == binding)
-                return &linkage;
+            if (decorations.binding == binding)
+                return &decorations;
         }
         return nullptr;
     }
 
-    /// Export `func`, the IR function of an entry point, as `linkage` says, and
-    /// decorate it as the entry point of a stage.
+    /// Give `func`, the IR function of an entry point, the decorations that
+    /// `decorations` describes.
     ///
-    void addEntryPointLinkage(IRFunc* func, const EntryPointLinkage& linkage)
+    void addDecorationsOfEntryPoint(IRFunc* func, const EntryPointDecorations& decorations)
     {
-        // The IR linker finds the function of an entry point by the name that the
-        // module exports it under, and keeps an exported function whatever uses it.
+        // IR linking finds the function of an entry point by the name that the module
+        // exports it under. The export decoration also keeps the function in the
+        // module: the per-module IR pipeline removes a function that nothing in the
+        // module uses, unless the module exports it.
         //
-        SLANG_ASSERT(linkage.exportedName.getLength() != 0);
-        m_builder.addExportDecoration(func, linkage.exportedName.getUnownedSlice());
+        SLANG_ASSERT(decorations.exportedName.getLength() != 0);
+        m_builder.addExportDecoration(func, decorations.exportedName.getUnownedSlice());
 
-        // The back end reads the stage of the entry point, and the name that the
-        // generated code gives it, from this decoration.
+        // The back end reads the stage of the entry point, and the name that it gives
+        // the entry point in the generated code, from this decoration.
         //
         m_builder.addEntryPointDecoration(
             func,
-            linkage.profile,
-            linkage.name.getUnownedSlice(),
-            linkage.moduleName.getUnownedSlice());
+            decorations.profile,
+            decorations.name.getUnownedSlice(),
+            decorations.moduleName.getUnownedSlice());
 
         // The size of a thread group is a decoration of its own, which holds one
         // integer constant for each axis.
         //
-        const StageAttributes& attributes = linkage.stageAttributes;
-        if (attributes.hasThreadGroupSize)
+        if (decorations.hasThreadGroupSize)
         {
             IRType* intType = m_builder.getIntType();
             m_builder.addNumThreadsDecoration(
                 func,
-                m_builder.getIntValue(intType, attributes.threadGroupSize[0]),
-                m_builder.getIntValue(intType, attributes.threadGroupSize[1]),
-                m_builder.getIntValue(intType, attributes.threadGroupSize[2]));
+                m_builder.getIntValue(intType, decorations.threadGroupSize[0]),
+                m_builder.getIntValue(intType, decorations.threadGroupSize[1]),
+                m_builder.getIntValue(intType, decorations.threadGroupSize[2]));
         }
     }
 
@@ -3475,9 +3476,10 @@ private:
 
     const CompileScope& m_compileScope;
 
-    /// How the program refers to the entry points of the module that it names.
+    /// The records that the caller of `lowerModule` passed: one for each entry point
+    /// whose IR function gets the decorations of an entry point.
     ///
-    ConstArrayView<EntryPointLinkage> m_entryPointLinkages;
+    ConstArrayView<EntryPointDecorations> m_decorationsOfEntryPoints;
 
     IRModule* m_irModule;
     DiagnosticSink* m_sink;
@@ -3538,17 +3540,54 @@ private:
     Slang::HashSet<const DeclBinding*> m_reportedDeclarations;
 };
 
+/// Is `binding` the binding of an entry point of module scope of `module` that has no
+/// generic parameter?
+///
+bool isNonGenericEntryPointOfModule(const CheckedModule& module, const DeclBinding* binding)
+{
+    // The content of a declaration without generic parameters is its own leaf content,
+    // so the class of the content says that the declaration is an entry point and that
+    // it is not generic.
+    //
+    if (!binding || binding->content->contentClass != DeclContentClass::EntryPoint)
+        return false;
+    for (const DeclBinding* member : module.binding->content->memberScope->bindings)
+    {
+        if (member == binding)
+            return true;
+    }
+    return false;
+}
+
+/// Assert what `lowerModule` requires of `decorationsOfEntryPoints`, the records that
+/// its caller passes for the entry points of `module`.
+///
+void assertDecorationsOfEntryPointsAreValid(
+    const CheckedModule& module,
+    ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints)
+{
+    for (Index i = 0; i < decorationsOfEntryPoints.getCount(); i++)
+    {
+        const DeclBinding* binding = decorationsOfEntryPoints[i].binding;
+        SLANG_ASSERT(isNonGenericEntryPointOfModule(module, binding));
+        for (Index j = 0; j < i; j++)
+            SLANG_ASSERT(decorationsOfEntryPoints[j].binding != binding);
+    }
+    SLANG_UNUSED(module);
+}
+
 } // namespace
 
 void lowerModule(
     const CompileScope& compileScope,
     const CheckedModule& module,
-    ConstArrayView<EntryPointLinkage> entryPointLinkages,
+    ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
     Slang::IRModule* irModule,
     DiagnosticSink* sink)
 {
     SLANG_ASSERT(irModule);
-    Lowerer lowerer(compileScope, entryPointLinkages, irModule, sink);
+    assertDecorationsOfEntryPointsAreValid(module, decorationsOfEntryPoints);
+    Lowerer lowerer(compileScope, decorationsOfEntryPoints, irModule, sink);
     lowerer.lowerDeclarationsOfScope(module.binding->content->memberScope);
     lowerer.lowerQueuedBodies();
 }

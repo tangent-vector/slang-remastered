@@ -171,6 +171,9 @@ IArtifact* TargetProgram::getOrCreateEntryPointResult(Int entryPointIndex, Diagn
 
 RefPtr<IRModule> TargetProgram::getOrCreateIRModuleForLayout(DiagnosticSink* sink)
 {
+    // `getOrCreateLayout()` creates the IR module together with the layout, and leaves
+    // `m_irModuleForLayout` null when the layout has an error.
+    //
     getOrCreateLayout(sink);
     return m_irModuleForLayout;
 }

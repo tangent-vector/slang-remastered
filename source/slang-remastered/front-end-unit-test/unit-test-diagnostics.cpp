@@ -15,7 +15,7 @@
 // change alters the order of those fields. A check of the third part compares what a
 // struct gives a diagnostic sink, so it fails when a change alters what it compares: the
 // words of a message, which spans and which notes the struct gives, or their order. The
-// checks of `function-redefinition` and of `front-end-cannot-compile-source` also fail
+// checks of `function-redefinition` and of `front-end-has-no-preprocessor-output` also fail
 // when a change alters the diagnostic ID or the severity of the definition. The change
 // then corrects the check and the comment. No check fails for a change to a part that no
 // check compares, such as the types that a definition names, so those parts of a comment
@@ -492,26 +492,27 @@ SLANG_UNIT_TEST(diagnosticSinkReportsADiagnosticStruct, NoRenderApi)
     // The definition of the diagnostic is as follows:
     //
     //     err(
-    //         "front-end-cannot-compile-source",
+    //         "front-end-has-no-preprocessor-output",
     //         137,
-    //         "the '~frontEnd' front end cannot compile source code"
+    //         "the '~frontEnd' front end cannot show the result of preprocessing a source file"
     //     )
     //
     // A default-constructed sink has no writer, so it writes the text of the diagnostic to
     // its `outputBuffer`. The definition has no span, so the text holds no location.
     //
     DiagnosticSink sink;
-    sink.diagnose(Diagnostics::FrontEndCannotCompileSource{.frontEnd = "remastered"});
+    sink.diagnose(Diagnostics::FrontEndHasNoPreprocessorOutput{.frontEnd = "remastered"});
 
     SLANG_CHECK(sink.getErrorCount() == 1);
     SLANG_CHECK(
         sink.outputBuffer ==
-        "error[E00137]: the 'remastered' front end cannot compile source code\n");
+        "error[E00137]: the 'remastered' front end cannot show the result of preprocessing a "
+        "source file\n");
 
     // The struct gives the sink the `DiagnosticInfo` object that
     // `source/slang/slang-diagnostic-infos.h` declares for its diagnostic.
     //
     SLANG_CHECK(
-        Diagnostics::FrontEndCannotCompileSource::getInfo() ==
-        &Slang::Diagnostics::frontEndCannotCompileSourceInfo);
+        Diagnostics::FrontEndHasNoPreprocessorOutput::getInfo() ==
+        &Slang::Diagnostics::frontEndHasNoPreprocessorOutputInfo);
 }

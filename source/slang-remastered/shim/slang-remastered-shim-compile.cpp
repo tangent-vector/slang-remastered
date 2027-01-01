@@ -4,10 +4,19 @@
 // # Compiling a Module with the Remastered Front End
 //
 // This file defines the functions through which the compiler's common objects have the
-// front end of this library compile the source code of a translation unit, and find the
-// entry points of the module that results. `source/slang/slang-front-end.h` and the
-// headers of the legacy front end declare those functions, and `shim.md` says why the
-// shim defines them.
+// front end of this library compile the source code of a translation unit, find the
+// entry points of the module that results, and build a program from them. The headers
+// of the compiler declare those functions, and state at each declaration what every
+// definition of the function does. `shim.md` says why the shim defines them.
+//
+// The file has four parts:
+//
+// - Checking a translation unit, and lowering it to IR
+// - Finding and validating entry points
+// - Assembling the program of a compile request
+// - Lowering the layout of a program
+//
+// ## Checking and Lowering
 //
 // The common objects compile a translation unit in two steps, and the remastered front
 // end has a function for each:
@@ -17,18 +26,19 @@
 // - `generateIRForTranslationUnit()` runs `SlangRemastered::lowerModule()` on the checked
 //   module, and then the per-module IR pipeline, which every front end runs.
 //
-// Between the two steps, and for as long as the module exists, the module keeps what the
-// check produced, as the state that a `Module` holds for its front end.
+// The module keeps what the check produced for as long as the module exists, as the
+// state that a `Module` holds for its front end.
 //
 // ## What the Program Layer Sees of a Module
 //
-// The part of the common objects that assembles a program from modules, lays out its
-// parameters and describes it to a user reads the declarations of a module from the
-// compiler's AST, which the remastered front end does not produce. The shim therefore
-// adds to the module declaration a declaration of the AST for each declaration that the
-// program layer has to see. For now those are the entry points of the module, each of
-// which becomes a function declaration with no parameters and the result type `void`.
-// An entry point that has parameters is reported as not supported.
+// The *program layer* is the part of the common objects that assembles a program from
+// modules, lays out its parameters, and describes it to a user. It reads the
+// declarations of a module from the compiler's AST, which the remastered front end does
+// not produce. The shim therefore adds to the module declaration a declaration of the
+// AST for each declaration that the program layer has to see. For now those are the
+// entry points of the module, each of which becomes a function declaration with no
+// parameters and the result type `void`. The shim cannot describe every entry point in
+// that way, and `checkThatShimCanDescribeEntryPoint()` reports the ones that it cannot.
 //
 
 #include "compiler-core/slang-name.h"
@@ -42,8 +52,11 @@
 #include "slang/lower-to-ir/slang-lower-to-ir.h"
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/slang-compiler.h"
+#include "slang/slang-front-end.h"
 #include "slang/slang-mangle.h"
+#include "slang/slang-markdown.h"
 #include "slang/slang-module-ir-pipeline.h"
+#include "slang/slang-program-assembly.h"
 #include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
@@ -79,27 +92,52 @@ struct CheckedModuleState : RefObject
     ///
     SlangRemastered::CompileScope compileScope;
 
-    /// The checked module. Its binding is null when the check did not run, because the
-    /// translation unit has no source file.
+    /// The checked module.
+    ///
+    /// Its binding is null when the check did not run, because the translation unit has
+    /// no source file. A user of the API can add a translation unit to a compile request
+    /// and give it no source file, and the module of such a translation unit is empty.
     ///
     SlangRemastered::CheckedModule checkedModule;
 
     /// The entry points of the module that have a declaration in the AST.
     ///
     List<CheckedEntryPoint> entryPoints;
+
+    /// Whether `entryPoints` holds every entry point of the module.
+    ///
+    /// The list lacks an entry point in two cases, and an error has been reported in
+    /// each: the check of the module reported an error, after which the shim describes no
+    /// entry point of the module, or the shim cannot describe the entry point.
+    ///
+    bool hasEveryEntryPoint = false;
 };
 
 } // namespace
 
-/// Get what `module` keeps of its check by the remastered front end.
+/// Get what `module` keeps of its check by the remastered front end, or null.
 ///
-/// `module` must be a module that `checkTranslationUnit()` has checked.
+/// The result is null for a module that `checkTranslationUnit()` has not checked, such as
+/// a module that the library loaded from its serialized form.
 ///
-static CheckedModuleState* getCheckedModuleState(Module* module)
+static CheckedModuleState* findCheckedModuleState(Module* module)
 {
-    auto state = static_cast<CheckedModuleState*>(module->getFrontEndState());
-    SLANG_ASSERT(state);
-    return state;
+    return static_cast<CheckedModuleState*>(module->getFrontEndState());
+}
+
+/// Get the record of `state` for the entry point that `funcDecl` stands for, or null when
+/// `state` has no such record.
+///
+static const CheckedEntryPoint* findCheckedEntryPoint(
+    const CheckedModuleState* state,
+    const FuncDecl* funcDecl)
+{
+    for (const CheckedEntryPoint& checkedEntryPoint : state->entryPoints)
+    {
+        if (checkedEntryPoint.funcDecl == funcDecl)
+            return &checkedEntryPoint;
+    }
+    return nullptr;
 }
 
 /// Report that the compiler does not support `construct` yet, at `location`.
@@ -111,40 +149,102 @@ static void diagnoseNotSupportedYet(DiagnosticSink* sink, const char* construct,
     sink->diagnose(Diagnostics::NotSupportedYet{.construct = construct, .location = location});
 }
 
-/// Add to the module declaration of `module` a function declaration for the entry point
-/// of `binding`, and record the pair in `state`.
+/// Report that the front end of this library does not support `construct` yet, for a
+/// construct that has no location in the source code, such as an argument of a compile
+/// request.
 ///
-/// Reports an entry point that the program layer cannot take yet, and adds no
-/// declaration for it.
+/// `construct` completes the sentence "the front end does not support ... yet".
 ///
-static void addDeclOfEntryPoint(
-    Module* module,
-    CheckedModuleState* state,
-    const SlangRemastered::DeclBinding* binding,
-    DiagnosticSink* sink)
+static void diagnoseNotSupportedYetWithoutLocation(DiagnosticSink* sink, const char* construct)
 {
-    auto astBuilder = module->getASTBuilder();
+    sink->diagnose(Diagnostics::FrontEndDoesNotSupport{
+        .frontEnd = getFrontEndDesc().name,
+        .construct = construct});
+}
+
+/// Get the name by which IR linking joins the IR function of an entry point to the
+/// layout of the entry point: the mangled name of `funcDecl`, the function declaration
+/// that stands for the entry point in the AST.
+///
+static String getLinkNameOfEntryPoint(ASTBuilder* astBuilder, FuncDecl* funcDecl)
+{
+    return getMangledName(astBuilder, makeDeclRef(funcDecl));
+}
+
+/// Does the declaration of `binding` have generic parameters of its own?
+///
+static bool hasGenericParameters(const SlangRemastered::DeclBinding* binding)
+{
+    // The content of a generic declaration wraps the content of the declaration that
+    // its parameters apply to, so the two differ for a generic declaration only.
+    //
+    return SlangRemastered::getLeafContent(binding) != binding->content;
+}
+
+/// Decide whether the shim can describe the entry point of `binding` to the program
+/// layer, and report the entry point to `sink` when it cannot.
+///
+/// `stageAttributes` must be the stage attributes of the entry point, as
+/// `readStageAttributes()` read them. Returns true, and sets `outStage` to the stage
+/// that the entry point states, when the shim can describe the entry point. The shim
+/// cannot describe an entry point in these cases:
+///
+/// - The entry point has no attribute `[shader(...)]`.
+/// - `readStageAttributes()` could not read the attribute, which it has reported itself.
+/// - The attribute names no stage of the language.
+/// - The stage is the geometry stage or the mesh stage.
+/// - The entry point has parameters.
+/// - The entry point has generic parameters.
+///
+static bool checkThatShimCanDescribeEntryPoint(
+    const SlangRemastered::DeclBinding* binding,
+    const SlangRemastered::StageAttributes& stageAttributes,
+    DiagnosticSink* sink,
+    Stage& outStage)
+{
     const SourceLoc loc =
         SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
 
-    // The language requires the attribute `[shader(...)]` on every entry point, because
-    // it has no other way to state the stage. We also need the attribute to name a
-    // stage that the compiler knows.
+    // The program layer takes the stage of an entry point from an attribute of the
+    // declaration of the entry point, or from the request that names the entry point.
+    // The shim gives it the stage in the first way only, so it needs the entry point to
+    // state a stage with the attribute `[shader(...)]`.
     //
-    const SlangRemastered::StageAttributes stageAttributes =
-        SlangRemastered::readStageAttributes(binding, sink);
-    if (stageAttributes.stageName.getLength() == 0)
+    if (!stageAttributes.hasShaderAttribute)
     {
         diagnoseNotSupportedYet(sink, "an entry point without a 'shader' attribute", loc);
-        return;
+        return false;
     }
+
+    // The stage name is empty for an attribute whose arguments `readStageAttributes()`
+    // could not read. That function has reported the attribute, so we report nothing
+    // more about it.
+    //
+    if (stageAttributes.stageName.getLength() == 0)
+        return false;
+
     const Stage stage = findStageByName(String(stageAttributes.stageName));
     if (stage == Stage::Unknown)
     {
         sink->diagnose(Diagnostics::UnknownStageName{
             .stageName = stageAttributes.stageName,
-            .location = stageAttributes.rangeOfStageAttribute.begin});
-        return;
+            .location = stageAttributes.rangeOfShaderAttribute.begin});
+        return false;
+    }
+
+    // An entry point of the geometry stage must have an output stream parameter and the
+    // attribute `[maxvertexcount(...)]`, and an entry point of the mesh stage must have
+    // output parameters and the attribute `[outputtopology(...)]`. The shim describes no
+    // parameter and neither attribute, so it can describe no valid entry point of
+    // either stage.
+    //
+    if (stage == Stage::Geometry || stage == Stage::Mesh)
+    {
+        diagnoseNotSupportedYet(
+            sink,
+            "an entry point of the 'geometry' stage or of the 'mesh' stage",
+            stageAttributes.rangeOfShaderAttribute.begin);
+        return false;
     }
 
     // A parameter of an entry point is a varying input or output of its stage, or a
@@ -156,17 +256,42 @@ static void addDeclOfEntryPoint(
     if (leafContent->parameterScope->bindings.getCount() != 0)
     {
         diagnoseNotSupportedYet(sink, "an entry point with parameters", loc);
-        return;
+        return false;
     }
 
-    // An entry point with generic parameters would need arguments for them before a
-    // program could run it, and the program layer has no way to supply them.
+    // A program can run an entry point with generic parameters only once it has
+    // arguments for them. The program layer takes such arguments for the generic
+    // parameters that the AST declares, and the shim cannot describe a generic parameter
+    // of the remastered front end in the AST yet.
     //
-    if (leafContent != binding->content)
+    if (hasGenericParameters(binding))
     {
         diagnoseNotSupportedYet(sink, "an entry point with generic parameters", loc);
-        return;
+        return false;
     }
+
+    outStage = stage;
+    return true;
+}
+
+/// Add to the module declaration of `module` a function declaration that describes the
+/// entry point of `binding` to the program layer, and record the entry point with that
+/// declaration in `state`.
+///
+/// `stageAttributes` must be the stage attributes of the entry point, and `stage` the
+/// stage that they state. The shim must be able to describe the entry point, as
+/// `checkThatShimCanDescribeEntryPoint()` decides.
+///
+static void addDeclOfEntryPoint(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::DeclBinding* binding,
+    const SlangRemastered::StageAttributes& stageAttributes,
+    Stage stage)
+{
+    auto astBuilder = module->getASTBuilder();
+    const SourceLoc loc =
+        SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
 
     auto funcDecl = astBuilder->create<FuncDecl>();
     funcDecl->nameAndLoc = NameLoc(astBuilder->getNamePool()->getName(String(binding->name)), loc);
@@ -177,26 +302,46 @@ static void addDeclOfEntryPoint(
     // of capabilities that holds the capability of the stage.
     //
     auto entryPointAttribute = astBuilder->create<EntryPointAttribute>();
-    entryPointAttribute->loc = stageAttributes.rangeOfStageAttribute.begin;
+    entryPointAttribute->loc = stageAttributes.rangeOfShaderAttribute.begin;
     entryPointAttribute->capabilitySet = Profile(stage).getCapabilityName().freeze(astBuilder);
     funcDecl->modifiers.first = entryPointAttribute;
+
+    // The program layer reads the size of a thread group from this attribute, when it
+    // describes the entry point to a user. It reports a size of one thread for an entry
+    // point without the attribute.
+    //
+    if (stageAttributes.hasThreadGroupSize)
+    {
+        auto numThreadsAttribute = astBuilder->create<NumThreadsAttribute>();
+        numThreadsAttribute->loc = loc;
+        for (Index axis = 0; axis < SlangRemastered::kThreadGroupAxisCount; axis++)
+        {
+            numThreadsAttribute->extents[axis] = astBuilder->getIntVal(
+                astBuilder->getIntType(),
+                stageAttributes.threadGroupSize[axis]);
+        }
+        entryPointAttribute->next = numThreadsAttribute;
+    }
 
     // The remastered front end infers no capability requirements, and the program layer
     // expects a set, so the function requires the empty set.
     //
     funcDecl->inferredCapabilityRequirements = CapabilitySet().freeze(astBuilder);
 
-    // Nothing of the legacy front end checks the declaration: it describes a declaration
-    // that the remastered front end has checked already.
+    // The AST records how far the legacy checker has checked each declaration, and code
+    // that reads a declaration can ask for a state that the declaration has not reached.
+    // The remastered front end has checked the entry point that this declaration
+    // describes, and nothing remains for a checker of the AST to do, so we record the
+    // last state.
     //
     funcDecl->setCheckState(DeclCheckState::CapabilityChecked);
     module->getModuleDecl()->addMember(funcDecl);
 
-    CheckedEntryPoint entryPoint;
-    entryPoint.binding = binding;
-    entryPoint.funcDecl = funcDecl;
-    entryPoint.stageAttributes = stageAttributes;
-    state->entryPoints.add(entryPoint);
+    CheckedEntryPoint checkedEntryPoint;
+    checkedEntryPoint.binding = binding;
+    checkedEntryPoint.funcDecl = funcDecl;
+    checkedEntryPoint.stageAttributes = stageAttributes;
+    state->entryPoints.add(checkedEntryPoint);
 }
 
 void checkTranslationUnit(TranslationUnitRequest* translationUnit, LoadedModuleDictionary&)
@@ -215,46 +360,82 @@ void checkTranslationUnit(TranslationUnitRequest* translationUnit, LoadedModuleD
     RefPtr<CheckedModuleState> state = new CheckedModuleState();
     module->setFrontEndState(state);
 
-    // The remastered language is the version of the language that follows every version
-    // of the legacy language, and the per-module IR pipeline judges the code by the rules
-    // of the newest version that it knows.
+    // The per-module IR pipeline takes the language version of the module, and judges
+    // the code by the rules of that version. The remastered language follows every
+    // version of the legacy language, so we have the pipeline apply its newest rules. The
+    // version that an option of the request states is a version of the legacy language,
+    // and does not apply to a module of this front end.
     //
     module->getModuleDecl()->languageVersion = SLANG_LANGUAGE_VERSION_NEXT;
 
-    // Each source file of the translation unit is a source unit of the module. A
-    // translation unit without a source file has nothing to check, and `checkModule()`
-    // requires at least one source unit.
+    // Each source file of the translation unit is a source unit of the module.
     //
     auto sourceManager = translationUnit->getSourceManager();
     List<SlangRemastered::SourceUnit> sourceUnits;
     for (SourceFile* sourceFile : translationUnit->getSourceFiles())
     {
         SourceView* sourceView = sourceManager->createSourceView(sourceFile, nullptr, SourceLoc());
+
+        // A literate source file is a document with code blocks in it, and the shim
+        // cannot tell the front end where those blocks are yet. We report such a file
+        // here, at its start, because the front end would read the prose of the document
+        // as code.
+        //
+        if (hasLiterateFileExtension(sourceFile->getPathInfo().foundPath))
+        {
+            diagnoseNotSupportedYet(sink, "a literate source file", sourceView->getRange().begin);
+            return;
+        }
         sourceUnits.add(SlangRemastered::makePlainSourceUnit(sourceView));
     }
-    if (sourceUnits.getCount() == 0)
-        return;
 
+    // A translation unit without a source file has nothing to check, and `checkModule()`
+    // requires at least one source unit. The module of such a translation unit has no
+    // entry point.
+    //
+    if (sourceUnits.getCount() == 0)
+    {
+        state->hasEveryEntryPoint = true;
+        return;
+    }
+
+    const Index errorCountBeforeCheck = sink->getErrorCount();
     state->checkedModule = SlangRemastered::checkModule(
         state->compileScope,
         makeConstArrayView(sourceUnits.getBuffer(), sourceUnits.getCount()),
         sink);
 
     // The facts about a module that has an error are incomplete, so we describe to the
-    // program layer only a module that checked without one.
+    // program layer only a module that checked without one. We count the errors of this
+    // check alone, because the sink also holds the errors of the translation units that
+    // the request checked before this one.
     //
-    if (sink->getErrorCount() != 0)
+    if (sink->getErrorCount() != errorCountBeforeCheck)
         return;
 
+    state->hasEveryEntryPoint = true;
     const SlangRemastered::Scope* memberScope = state->checkedModule.binding->content->memberScope;
     for (const SlangRemastered::DeclBinding* binding : memberScope->bindings)
     {
         auto contentClass = SlangRemastered::getLeafContent(binding)->contentClass;
         if (contentClass != SlangRemastered::DeclContentClass::EntryPoint)
             continue;
-        addDeclOfEntryPoint(module, state, binding, sink);
+
+        const SlangRemastered::StageAttributes stageAttributes =
+            SlangRemastered::readStageAttributes(binding, sink);
+        Stage stage = Stage::Unknown;
+        if (!checkThatShimCanDescribeEntryPoint(binding, stageAttributes, sink, stage))
+        {
+            state->hasEveryEntryPoint = false;
+            continue;
+        }
+        addDeclOfEntryPoint(module, state, binding, stageAttributes, stage);
     }
 
+    // Every module collects its shader parameters once, before the program layer uses
+    // the module. The module declaration holds no variable, so the module has no shader
+    // parameter, and the call records that.
+    //
     module->_collectShaderParams(sink);
 }
 
@@ -265,15 +446,21 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     SLANG_AST_BUILDER_RAII(astBuilder);
 
     auto compileRequest = translationUnit->compileRequest;
-    auto linkage = compileRequest->getLinkage();
     auto sink = compileRequest->getSink();
     auto module = translationUnit->getModule();
-    auto state = getCheckedModuleState(module);
+
+    // The common objects generate IR only for a translation unit that they have had
+    // checked, so the module has the state that `checkTranslationUnit()` gave it.
+    //
+    auto state = findCheckedModuleState(module);
+    SLANG_ASSERT(state);
 
     RefPtr<IRModule> irModule = IRModule::create(translationUnit->getSession());
     irModule->setName(translationUnit->getModuleDecl()->getName());
 
-    // A translation unit without a source file has no checked module to lower.
+    // A translation unit without a source file has no checked module to lower, and its
+    // IR module is empty. IR linking looks up the instructions of every module by their
+    // mangled names, so the empty module needs its map from those names as well.
     //
     if (!state->checkedModule.binding)
     {
@@ -281,79 +468,77 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         return irModule;
     }
 
-    // A program finds the IR function of an entry point by the mangled name of the
-    // declaration that stands for the entry point in the AST. We have lowering export
-    // the function under that name, for each entry point that the program layer found.
-    // The back end reports the name of the source file, without its extension, as the
-    // name of the module of an entry point, as it does for the legacy front end.
+    // The back end reports the name of the first source file, without its extension, as
+    // the name of the module of an entry point. A module that was checked has at least
+    // one source file.
     //
-    String moduleName;
-    if (translationUnit->getSourceFiles().getCount() != 0)
-    {
-        SourceFile* firstSourceFile = translationUnit->getSourceFiles()[0];
-        moduleName =
-            Path::getFileNameWithoutExt(firstSourceFile->getPathInfo().getMostUniqueIdentity());
-    }
-    List<SlangRemastered::EntryPointLinkage> entryPointLinkages;
+    SLANG_ASSERT(translationUnit->getSourceFiles().getCount() != 0);
+    SourceFile* firstSourceFile = translationUnit->getSourceFiles()[0];
+    const String moduleName =
+        Path::getFileNameWithoutExt(firstSourceFile->getPathInfo().getMostUniqueIdentity());
+
+    // We have lowering decorate the IR function of each entry point of the translation
+    // unit. Those are the entry points that the compile request names or, for a request
+    // that names none, all the entry points that have a declaration in the AST. Lowering
+    // exports no other entry point of the module, so IR linking finds no other.
+    //
+    List<SlangRemastered::EntryPointDecorations> decorationsOfEntryPoints;
+    List<const CheckedEntryPoint*> decoratedEntryPoints;
     for (EntryPoint* entryPoint : translationUnit->getEntryPoints())
     {
-        for (const CheckedEntryPoint& checkedEntryPoint : state->entryPoints)
-        {
-            if (checkedEntryPoint.funcDecl != entryPoint->getFuncDecl())
-                continue;
-            SlangRemastered::EntryPointLinkage entryPointLinkage;
-            entryPointLinkage.binding = checkedEntryPoint.binding;
-            entryPointLinkage.exportedName = entryPoint->getEntryPointMangledName(0);
-            entryPointLinkage.profile = entryPoint->getProfile();
-            entryPointLinkage.name = entryPoint->getName()->text;
-            entryPointLinkage.moduleName = moduleName;
-            entryPointLinkage.stageAttributes = checkedEntryPoint.stageAttributes;
-            entryPointLinkages.add(entryPointLinkage);
-        }
+        // Every entry point of the translation unit has a declaration that the shim
+        // added, because the search for an entry point looks at no other declaration.
+        //
+        const CheckedEntryPoint* checkedEntryPoint =
+            findCheckedEntryPoint(state, entryPoint->getFuncDecl());
+        SLANG_ASSERT(checkedEntryPoint);
+
+        // A request can name one entry point twice, and lowering takes one record for
+        // each entry point.
+        //
+        if (decoratedEntryPoints.contains(checkedEntryPoint))
+            continue;
+        decoratedEntryPoints.add(checkedEntryPoint);
+
+        const SlangRemastered::StageAttributes& stageAttributes =
+            checkedEntryPoint->stageAttributes;
+        SlangRemastered::EntryPointDecorations decorations;
+        decorations.binding = checkedEntryPoint->binding;
+        decorations.exportedName = getLinkNameOfEntryPoint(astBuilder, checkedEntryPoint->funcDecl);
+        decorations.profile = entryPoint->getProfile();
+        decorations.name = entryPoint->getName()->text;
+        decorations.moduleName = moduleName;
+        decorations.hasThreadGroupSize = stageAttributes.hasThreadGroupSize;
+        for (Index axis = 0; axis < SlangRemastered::kThreadGroupAxisCount; axis++)
+            decorations.threadGroupSize[axis] = stageAttributes.threadGroupSize[axis];
+        decorationsOfEntryPoints.add(decorations);
     }
 
+    const Index errorCountBeforeLowering = sink->getErrorCount();
     SlangRemastered::lowerModule(
         state->compileScope,
         state->checkedModule,
-        makeConstArrayView(entryPointLinkages.getBuffer(), entryPointLinkages.getCount()),
+        makeConstArrayView(
+            decorationsOfEntryPoints.getBuffer(),
+            decorationsOfEntryPoints.getCount()),
         irModule,
         sink);
 
     // The IR of a module that lowering reported an error for is incomplete, and the
-    // passes of the pipeline expect complete IR.
+    // per-module IR pipeline requires complete IR. The request fails with that error,
+    // and nothing links the module that we return.
     //
-    if (sink->getErrorCount() != 0)
+    if (sink->getErrorCount() != errorCountBeforeLowering)
         return irModule;
 
     validateIRModuleIfEnabled(compileRequest, irModule);
 
-    // The remastered lowering has nothing to add to the pipeline: it emits no marker
-    // that waits for the lowering of `defer`, and no debug information yet.
+    // The pipeline leaves two steps to the front end that lowered a module, and the
+    // remastered front end has no work for either yet, so we pass the steps that do
+    // nothing.
     //
     ModuleIRPipelineFrontEndSteps frontEndSteps;
-    const bool didPipelineFinish = runModuleIRPipeline(
-        irModule,
-        linkage->m_optionSet,
-        translationUnit->getModuleDecl()->languageVersion,
-        frontEndSteps,
-        sink);
-    if (!didPipelineFinish)
-        return irModule;
-
-    validateIRModuleIfEnabled(compileRequest, irModule);
-
-    if (compileRequest->optionSet.shouldDumpIR())
-    {
-        DiagnosticSinkWriter writer(sink);
-        dumpIR(
-            irModule,
-            compileRequest->m_irDumpOptions,
-            "LOWER-TO-IR",
-            compileRequest->getSourceManager(),
-            &writer);
-    }
-
-    irModule->buildMangledNameToGlobalInstMap();
+    runModuleIRPipelineForTranslationUnit(translationUnit, irModule, frontEndSteps);
     return irModule;
 }
 
@@ -367,12 +552,26 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
     auto translationUnit = entryPointReq->getTranslationUnit();
     auto linkage = compileRequest->getLinkage();
     auto sink = compileRequest->getSink();
-    auto state = getCheckedModuleState(translationUnit->getModule());
+    Name* name = entryPointReq->getName();
+    const SourceLoc locOfModule = translationUnit->getModuleDecl()->loc;
+
+    // A user of the API can ask for an entry point of any module, and a module that
+    // the library loaded from its serialized form has no state of this front end. The
+    // shim finds an entry point only among the declarations that it added to a module.
+    // Such a module has no source code that a report could point at.
+    //
+    auto state = findCheckedModuleState(translationUnit->getModule());
+    if (!state)
+    {
+        diagnoseNotSupportedYetWithoutLocation(
+            sink,
+            "finding an entry point in a module that was not compiled from source code");
+        return nullptr;
+    }
 
     // An entry point is a declaration of module scope, and the language has no
     // overloaded entry points, so the name finds at most one.
     //
-    Name* name = entryPointReq->getName();
     FuncDecl* funcDecl = nullptr;
     for (const CheckedEntryPoint& checkedEntryPoint : state->entryPoints)
     {
@@ -381,15 +580,26 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
     }
     if (!funcDecl)
     {
-        sink->diagnose(Diagnostics::EntryPointFunctionNotFound{
-            .name = name->text,
-            .location = translationUnit->getModuleDecl()->loc});
+        // When the shim has not described every entry point of the module, an error
+        // that has been reported says why, and the entry point that the request names
+        // may be one of those that are missing. We can say that the module has no entry
+        // point of the name only when we know all of its entry points.
+        //
+        if (state->hasEveryEntryPoint)
+        {
+            sink->diagnose(Diagnostics::EntryPointFunctionNotFound{
+                .name = name->text,
+                .location = locOfModule});
+        }
         return nullptr;
     }
 
-    // The request can name a stage as well, which must then be the stage that the
-    // attribute of the entry point states.
+    // The request can name a stage as well as the entry point. When it names none, the
+    // call below gives the profile the stage that the attribute of the entry point
+    // states. When it names another stage than the attribute does, the call warns, and
+    // the stage of the request stands.
     //
+    const Index errorCountBeforeValidation = sink->getErrorCount();
     Profile profile = entryPointReq->getProfile();
     resolveStageOfProfileWithEntryPoint(
         profile,
@@ -400,7 +610,11 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
 
     RefPtr<EntryPoint> entryPoint = EntryPoint::create(linkage, makeDeclRef(funcDecl), profile);
     validateEntryPoint(entryPoint, sink);
-    if (sink->getErrorCount() != 0)
+
+    // An entry point that is not valid is no entry point of the module. An option can
+    // make an error of the warning above.
+    //
+    if (sink->getErrorCount() != errorCountBeforeValidation)
         return nullptr;
     return entryPoint;
 }
@@ -408,10 +622,11 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
 void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink*)
 {
     //
-    // The declaration of an entry point exists only because `checkTranslationUnit()`
-    // found that the entry point can be part of a program: it names a known stage, and it
-    // has no parameters whose types or system values could be wrong for that stage. So
-    // nothing remains to validate, and nothing to report.
+    // The declaration of an entry point exists only because
+    // `checkThatShimCanDescribeEntryPoint()` found that the entry point can be part of a
+    // program: it names a stage that requires no parameter and no further attribute, and
+    // it has no parameters whose types or system values could be wrong for that stage.
+    // So nothing remains to validate, and nothing to report.
     //
     SLANG_ASSERT(entryPoint->getStage() != Stage::Unknown);
     SLANG_UNUSED(entryPoint);
@@ -430,20 +645,37 @@ RefPtr<ComponentType> createSpecializedGlobalComponentType(EndToEndCompileReques
     //
     if (endToEndReq->m_globalSpecializationArgStrings.getCount() != 0)
     {
-        diagnoseNotSupportedYet(
+        diagnoseNotSupportedYetWithoutLocation(
             endToEndReq->getSink(),
-            "a specialization argument for a global parameter",
-            SourceLoc());
+            "a specialization argument for a global parameter");
         return nullptr;
     }
 
     // A request that names no entry point compiles every entry point that the front end
-    // found, so we give the request one entry for each of them.
+    // found. The request holds what a user says about each entry point in a list with
+    // one element for each, and we give that list a default element for each entry point
+    // that was found.
     //
     if (endToEndReq->m_entryPoints.getCount() == 0)
         endToEndReq->m_entryPoints.setCount(unspecializedProgram->getEntryPointCount());
 
     return unspecializedProgram;
+}
+
+/// Does the request `endToEndReq` state a specialization argument for the entry point at
+/// `entryPointIndex` of its program?
+///
+static bool hasSpecializationArgsForEntryPoint(
+    EndToEndCompileRequest* endToEndReq,
+    Index entryPointIndex)
+{
+    // The request holds what a user said about each entry point that the user named, in
+    // the order of the entry points of the program. The program can have further entry
+    // points, which the front end found and about which the user said nothing.
+    //
+    if (entryPointIndex >= endToEndReq->m_entryPoints.getCount())
+        return false;
+    return endToEndReq->m_entryPoints[entryPointIndex].specializationArgStrings.getCount() != 0;
 }
 
 RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
@@ -457,27 +689,25 @@ RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
     allComponentTypes.add(endToEndReq->getSpecializedGlobalComponentType());
 
     // No entry point of the remastered front end has a specialization parameter, so
-    // each entry point of the program is its own specialization.
+    // each entry point of the program is its own specialization, and no entry point can
+    // take a specialization argument.
     //
+    const Index errorCountBefore = sink->getErrorCount();
     const Index entryPointCount = unspecializedProgram->getEntryPointCount();
     for (Index i = 0; i < entryPointCount; i++)
     {
-        const bool hasSpecializationArgs =
-            i < endToEndReq->m_entryPoints.getCount() &&
-            endToEndReq->m_entryPoints[i].specializationArgStrings.getCount() != 0;
-        if (hasSpecializationArgs)
+        if (hasSpecializationArgsForEntryPoint(endToEndReq, i))
         {
-            diagnoseNotSupportedYet(
+            diagnoseNotSupportedYetWithoutLocation(
                 sink,
-                "a specialization argument for an entry point",
-                SourceLoc());
+                "a specialization argument for an entry point");
             continue;
         }
-        RefPtr<ComponentType> entryPoint = unspecializedProgram->getEntryPoint(i);
-        allComponentTypes.add(entryPoint);
-        outSpecializedEntryPoints.add(entryPoint);
+        RefPtr<ComponentType> entryPointComponentType = unspecializedProgram->getEntryPoint(i);
+        allComponentTypes.add(entryPointComponentType);
+        outSpecializedEntryPoints.add(entryPointComponentType);
     }
-    if (sink->getErrorCount() != 0)
+    if (sink->getErrorCount() != errorCountBefore)
         return nullptr;
 
     return CompositeComponentType::create(endToEndReq->getLinkage(), allComponentTypes);
@@ -501,21 +731,20 @@ RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
 ///
 static IRVarLayout* lowerLayoutOfEmptyStructVar(IRBuilder* builder, VarLayout* varLayout)
 {
+    // A struct with no fields uses no resource of any kind, so its type layout states no
+    // resource usage, and the layout of the variable states no offset.
+    //
     auto structTypeLayout = as<StructTypeLayout>(varLayout->typeLayout);
     SLANG_RELEASE_ASSERT(structTypeLayout && structTypeLayout->fields.getCount() == 0);
+    SLANG_RELEASE_ASSERT(structTypeLayout->resourceInfos.getCount() == 0);
+    SLANG_RELEASE_ASSERT(varLayout->resourceInfos.getCount() == 0);
 
     IRStructTypeLayout::Builder typeLayoutBuilder(builder);
-    for (auto resourceInfo : structTypeLayout->resourceInfos)
-        typeLayoutBuilder.addResourceUsage(resourceInfo.kind, resourceInfo.count);
-    IRTypeLayout* irTypeLayout = typeLayoutBuilder.build();
+    IRVarLayout::Builder varLayoutBuilder(builder, typeLayoutBuilder.build());
 
-    IRVarLayout::Builder varLayoutBuilder(builder, irTypeLayout);
-    for (auto resourceInfo : varLayout->resourceInfos)
-    {
-        auto irResourceInfo = varLayoutBuilder.findOrAddResourceInfo(resourceInfo.kind);
-        irResourceInfo->offset = resourceInfo.index;
-        irResourceInfo->space = resourceInfo.space;
-    }
+    // The layout of the parameters of an entry point states the stage of the entry
+    // point, and the layout of the global scope states no stage.
+    //
     if (varLayout->stage != Stage::Unknown)
         varLayoutBuilder.setStage(varLayout->stage);
     return varLayoutBuilder.build();
@@ -523,11 +752,6 @@ static IRVarLayout* lowerLayoutOfEmptyStructVar(IRBuilder* builder, VarLayout* v
 
 RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink*)
 {
-    if (m_irModuleForLayout)
-        return m_irModuleForLayout;
-
-    // `getOrCreateIRModuleForLayout()` creates the layout before it calls this function.
-    //
     auto programLayout = m_layout;
     SLANG_ASSERT(programLayout);
 
@@ -536,47 +760,53 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink*)
     SLANG_AST_BUILDER_RAII(astBuilder);
 
     RefPtr<IRModule> irModule = IRModule::create(linkage->getSessionImpl());
-    IRBuilder builderStorage(irModule);
-    auto builder = &builderStorage;
-    builder->setInsertInto(irModule);
+    IRBuilder builder(irModule);
+    builder.setInsertInto(irModule);
 
     // The layout of the global scope is a decoration of the module instruction.
     //
-    builder->addLayoutDecoration(
+    builder.addLayoutDecoration(
         irModule->getModuleInst(),
-        lowerLayoutOfEmptyStructVar(builder, programLayout->parametersLayout));
+        lowerLayoutOfEmptyStructVar(&builder, programLayout->parametersLayout));
 
     for (auto entryPointLayout : programLayout->entryPoints)
     {
-        // The linker finds the function of an entry point by its mangled name, and gives
-        // the function the decorations of every declaration with that name. This
-        // declaration has the type of a function without parameters and without a result,
-        // which is the type of every entry point that the shim describes.
+        // The shim builds this module only for a program whose every entry point has a
+        // declaration that the shim added. An entry point of a module that the library
+        // loaded from its serialized form can have no declaration at all, and a program
+        // with such an entry point ends here in an internal error, as a call to a stub
+        // does.
         //
         auto funcDeclRef = entryPointLayout->entryPoint;
-        SLANG_ASSERT(funcDeclRef);
-        IRFunc* irFunc = builder->createFunc();
-        builder->setDataType(irFunc, builder->getFuncType(0, nullptr, builder->getVoidType()));
-        builder->addImportDecoration(
+        SLANG_RELEASE_ASSERT(funcDeclRef);
+
+        // The linker finds the IR function of an entry point by its mangled name, and
+        // gives that function the decorations of every IR function that another module
+        // imports under the same name. We create such an imported function to carry the
+        // layout. Its type is that of a function without parameters and without a
+        // result, which is the type of every entry point that the shim describes.
+        //
+        IRFunc* irFunc = builder.createFunc();
+        builder.setDataType(irFunc, builder.getFuncType(0, nullptr, builder.getVoidType()));
+        builder.addImportDecoration(
             irFunc,
-            getMangledName(astBuilder, funcDeclRef).getUnownedSlice());
+            getLinkNameOfEntryPoint(astBuilder, funcDeclRef.getDecl()).getUnownedSlice());
 
         // An entry point without a result has no layout for its result at the level of
         // the AST, and the back end expects a layout that takes up nothing.
         //
         SLANG_RELEASE_ASSERT(!entryPointLayout->resultLayout);
-        IRTypeLayout::Builder resultTypeLayoutBuilder(builder);
-        IRVarLayout::Builder resultLayoutBuilder(builder, resultTypeLayoutBuilder.build());
+        IRTypeLayout::Builder resultTypeLayoutBuilder(&builder);
+        IRVarLayout::Builder resultLayoutBuilder(&builder, resultTypeLayoutBuilder.build());
 
-        builder->addLayoutDecoration(
+        builder.addLayoutDecoration(
             irFunc,
-            builder->getEntryPointLayout(
-                lowerLayoutOfEmptyStructVar(builder, entryPointLayout->parametersLayout),
+            builder.getEntryPointLayout(
+                lowerLayoutOfEmptyStructVar(&builder, entryPointLayout->parametersLayout),
                 resultLayoutBuilder.build()));
     }
 
     irModule->buildMangledNameToGlobalInstMap();
-    m_irModuleForLayout = irModule;
     return irModule;
 }
 

@@ -401,7 +401,13 @@ err(
     "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
 )
 
-err("front-end-cannot-compile-source", 137, "the '~frontEnd' front end cannot compile source code")
+err(
+    "front-end-has-no-preprocessor-output",
+    137,
+    "the '~frontEnd' front end cannot show the result of preprocessing a source file"
+)
+
+err("front-end-does-not-support", 138, "the '~frontEnd' front end does not support ~construct yet")
 
 err(
     "unknown-source-language",
@@ -3233,16 +3239,17 @@ err(
 )
 
 err(
-    "unknown-interpolation-mode",
-    31011,
-    "unknown interpolation mode",
-    span { loc = "attr:Modifier", message = "'~mode' is not an interpolation mode; the modes are 'nointerpolation', 'noperspective', 'linear', 'centroid' and 'sample'" }
-)
-err(
     "expected-single-float-arg",
     31009,
     "expected single float argument",
     span { loc = "attr:Modifier", message = "attribute '~attrName:Name' expects a single floating point argument" }
+)
+
+err(
+    "unknown-interpolation-mode",
+    31011,
+    "unknown interpolation mode",
+    span { loc = "attr:Modifier", message = "'~mode' is not the name of an interpolation mode" }
 )
 
 --

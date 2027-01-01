@@ -349,6 +349,10 @@ public:
 
     /// Get what the front end that checked this module keeps with it, or null.
     ///
+    /// The result is null for a module that no front end of this library has checked,
+    /// such as a module that the library loaded from its serialized form, and for a
+    /// module whose front end keeps nothing with it.
+    ///
     RefObject* getFrontEndState() { return m_frontEndState; }
 
     /// Set what the front end that checks this module keeps with it.

@@ -199,6 +199,26 @@ const char* getBuildTagString();
 
 //
 
+/// Check the source code of a translation unit.
+///
+/// The common objects call this function, and every library defines it for the front end
+/// that it holds. They call it once for a translation unit, after
+/// `FrontEndCompileRequest::parseTranslationUnit()` has given the module of the
+/// translation unit its module declaration.
+///
+/// A definition reports each mistake that it finds to the sink of the compile request of
+/// `translationUnit`. When it reports no error, it leaves the module ready for program
+/// assembly and for `generateIRForTranslationUnit()`. The module declaration then holds
+/// every declaration that program assembly reads, such as the function of each entry
+/// point.
+///
+/// `loadedModules` holds the modules that the compile request has checked so far, by
+/// name, so that an `import` of one of them finds it.
+///
+/// A front end whose description has `readsSourceWhenChecking` reads the source files of
+/// `translationUnit` in this function, and sets the language version of the module
+/// declaration.
+///
 void checkTranslationUnit(
     TranslationUnitRequest* translationUnit,
     LoadedModuleDictionary& loadedModules);

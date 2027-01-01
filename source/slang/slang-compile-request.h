@@ -142,7 +142,8 @@ public:
     UInt getEntryPointReqCount() { return m_entryPointReqs.getCount(); }
     FrontEndEntryPointRequest* getEntryPointReq(UInt index) { return m_entryPointReqs[index]; }
 
-    /// Preprocess and parse the source code of a translation unit.
+    /// Give a translation unit its module declaration and, unless the front end reads
+    /// source files itself, preprocess and parse the source code of the translation unit.
     ///
     /// The function carries out these steps in order:
     ///
@@ -159,20 +160,15 @@ public:
     /// 4. It parses the declarations of each source file into the module declaration, and
     ///    writes the output that the `OutputIncludes` and `DumpAst` options ask for.
     ///
-    /// The function stops early in four cases:
+    /// The function stops early in three cases:
     ///
     /// - `translationUnit` was constructed from a `Module`, which is already checked. The
     ///   function stops after step 1, and leaves that module as it is.
     ///
-    /// - The front end that this library holds cannot compile source code. The function
-    ///   stops after step 2, and reports the `front-end-cannot-compile-source` diagnostic.
-    ///   The module declaration has no members.
-    ///
     /// - The front end that this library holds reads the source files of a translation
-    ///   unit itself when it checks the translation unit. The function stops after step 2,
-    ///   once it has recorded the source files as files of the module. The module
-    ///   declaration has no members, and the front end sets its language version when it
-    ///   checks the translation unit.
+    ///   unit itself when it checks the translation unit. The function stops after step 2.
+    ///   The module declaration has no members, and the front end sets its language version
+    ///   when it checks the translation unit.
     ///
     /// - The `PreprocessorOutput` option is set. The function stops after step 3, and
     ///   writes the preprocessed tokens to the standard-output writer of this request, when

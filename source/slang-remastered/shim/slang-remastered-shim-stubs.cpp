@@ -121,7 +121,7 @@ SLANG_DEFINE_STUB(
 SLANG_DEFINE_STUB(getTypeForDeclRef, (ASTBuilder*, DeclRef<Decl>, SourceLoc), QualType)
 
 //
-// ## Compiling a Module from Source Code
+// ## Preprocessing and Parsing
 //
 
 // The common objects also call `preprocessSource()` when they parse a string during

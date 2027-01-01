@@ -19,40 +19,50 @@ struct IRModule;
 namespace SlangRemastered
 {
 
-/// How a program refers to an entry point of a module.
+/// What the decorations of the IR function of an entry point state.
 ///
-/// A program finds the IR function of an entry point by a name that the module exports,
-/// and the back end reads the stage of the entry point from a decoration of that
-/// function. Lowering gives the IR function of an entry point both, for each entry point
-/// that has such a record.
+/// The steps that build a program from the IR of its modules read three decorations of
+/// the IR function of an entry point. IR linking finds the function by the name of its
+/// export decoration. The back end reads the stage and the names of the entry point
+/// from its entry-point decoration, and the size of a thread group from a decoration of
+/// its own. Lowering gives the IR function of an entry point those decorations when its
+/// caller passes such a record for the entry point.
 ///
-struct EntryPointLinkage
+struct EntryPointDecorations
 {
     /// The binding of the entry point, whose leaf content is an entry point.
     ///
     const DeclBinding* binding = nullptr;
 
-    /// The name under which the module exports the IR function of the entry point. It
-    /// is not empty.
+    /// The name that the export decoration states, under which the module exports the
+    /// IR function of the entry point. It is not empty.
     ///
     String exportedName;
 
-    /// The profile that the entry point is compiled for, which gives its stage.
+    /// The profile that the entry-point decoration states, whose stage is the stage
+    /// that the entry point is compiled for.
     ///
     Slang::Profile profile;
 
-    /// The name that the entry point has in the code that the back end generates.
+    /// The name of the entry point that the entry-point decoration states. A back end
+    /// gives the entry point this name in the code that it generates, unless the target
+    /// or an option of the compilation decides the name.
     ///
     String name;
 
-    /// The name of the module, as the back end reports it for the entry point.
+    /// The name of the module that the entry-point decoration states, which a back end
+    /// reports as the module of the entry point.
     ///
     String moduleName;
 
-    /// The stage attributes of the entry point, of which lowering uses the size of a
-    /// thread group.
+    /// Whether the IR function gets a decoration for the size of a thread group.
     ///
-    StageAttributes stageAttributes;
+    bool hasThreadGroupSize = false;
+
+    /// The number of threads of a thread group along each of its axes, which that
+    /// decoration states, when `hasThreadGroupSize` is true.
+    ///
+    int32_t threadGroupSize[kThreadGroupAxisCount] = {0, 0, 0};
 };
 
 /// Lower the module `module` to IR.
@@ -63,21 +73,23 @@ struct EntryPointLinkage
 /// It reports each declaration, and each construct of a body, that it cannot lower yet
 /// to `sink`, as an error. The IR of a module with such an error is incomplete.
 ///
-/// The function exports the IR function of each entry point that `entryPointLinkages`
-/// has a record for, under the name of the record, and decorates it as the entry point
-/// of the stage of the record. An entry point without a record is lowered as a function
-/// that the module does not export.
+/// For each record of `decorationsOfEntryPoints`, the function gives the IR function of
+/// the entry point of the record's `binding` the decorations that the record describes:
+/// an export decoration with the record's `exportedName`, an entry-point decoration with
+/// its `profile`, `name` and `moduleName`, and, when its `hasThreadGroupSize` is true, a
+/// decoration with its `threadGroupSize`. An entry point without a record is lowered as
+/// a function that the module does not export.
 ///
 /// `module` must be a module that `checkModule` checked in `compileScope`, and neither
 /// that check nor the check of the core module may have reported an error. `irModule`
-/// must not be null. Each record of `entryPointLinkages` must name an entry point of
-/// `module` that has no generic parameter in scope, and no two records may name the
-/// same one.
+/// must not be null. The `binding` of each record of `decorationsOfEntryPoints` must be
+/// the binding of an entry point of module scope of `module` that has no generic
+/// parameter, and no two records may have the same `binding`.
 ///
 void lowerModule(
     const CompileScope& compileScope,
     const CheckedModule& module,
-    ConstArrayView<EntryPointLinkage> entryPointLinkages,
+    ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
     Slang::IRModule* irModule,
     DiagnosticSink* sink);
 

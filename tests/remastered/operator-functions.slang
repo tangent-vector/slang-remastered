@@ -3,6 +3,9 @@
 // A function that defines an operator is named by the token of the operator, and the
 // modifiers `prefix` and `postfix` say where a unary operator is written. The test runs
 // a program that applies a binary, a prefix, and a postfix operator to a `struct`.
+//
+// This test is for the legacy front end, whose parser reads the form as a form of the
+// legacy language.
 
 struct Meters
 {

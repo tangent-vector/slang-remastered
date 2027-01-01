@@ -9,31 +9,12 @@
 #include "slang.h"
 #include "slang/ast/slang-visitor.h"
 #include "slang/ir-passes/slang-ir-autodiff.h"
-#include "slang/ir-passes/slang-ir-bit-field-accessors.h"
 #include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
-#include "slang/ir-passes/slang-ir-check-differentiability.h"
-#include "slang/ir-passes/slang-ir-check-recursion.h"
-#include "slang/ir-passes/slang-ir-check-specialize-generic-with-existential.h"
-#include "slang/ir-passes/slang-ir-constexpr.h"
-#include "slang/ir-passes/slang-ir-dce.h"
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
-#include "slang/ir-passes/slang-ir-inline.h"
 #include "slang/ir-passes/slang-ir-insert-debug-value-store.h"
 #include "slang/ir-passes/slang-ir-link.h"
-#include "slang/ir-passes/slang-ir-loop-inversion.h"
-#include "slang/ir-passes/slang-ir-lower-defer.h"
-#include "slang/ir-passes/slang-ir-lower-error-handling.h"
-#include "slang/ir-passes/slang-ir-lower-expand-type.h"
-#include "slang/ir-passes/slang-ir-mesh-output-reads.h"
-#include "slang/ir-passes/slang-ir-missing-return.h"
-#include "slang/ir-passes/slang-ir-operator-shift-overflow.h"
-#include "slang/ir-passes/slang-ir-peephole.h"
-#include "slang/ir-passes/slang-ir-sccp.h"
-#include "slang/ir-passes/slang-ir-simplify-cfg.h"
-#include "slang/ir-passes/slang-ir-ssa.h"
 #include "slang/ir-passes/slang-ir-string-hash.h"
 #include "slang/ir-passes/slang-ir-strip.h"
-#include "slang/ir-passes/slang-ir-use-uninitialized-values.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
@@ -16324,31 +16305,21 @@ RefPtr<IRModule> generateIRForTranslationUnit(
 
     validateIRModuleIfEnabled(compileRequest, module);
 
-    // We will perform certain "mandatory" optimization passes now.
-    // These passes serve two purposes:
-    //
-    // 1. To simplify the code that we use in backend compilation,
-    // or when serializing/deserializing modules, so that we can
-    // amortize this effort when we compile multiple entry points
-    // that use the same module(s).
-    //
-    // 2. To ensure certain semantic properties that can't be
-    // validated without dataflow information. For example, we want
-    // to detect when a variable might be used before it is initialized.
-
     // Note: if you need to debug the IR that is created before
     // any mandatory optimizations have been applied, then
     // uncomment this line while debugging.
 
     //      dumpIR(module);
 
-    // Before we can do any validation, we need to prelink [unsafeForceInlineEarly]
-    // functions.
+    // The per-module IR pipeline inlines the calls that must be inlined early, so it
+    // requires the module to hold each function of another module that such a call
+    // names. Prelinking copies those [unsafeForceInlineEarly] functions into the module.
     prelinkIR(translationUnit->module, module, context->shared->externalSymbolsToPrelink);
 
     // The passes from here on are the per-module IR pipeline, which every front end runs on
-    // the IR that it generates. Two of its steps need what this lowering recorded about the
-    // module, so we give the pipeline those steps.
+    // the IR that it generates, and which `slang-module-ir-pipeline.cpp` describes. Two of
+    // its steps need what this lowering recorded about the module, so we give the pipeline
+    // those steps.
     //
     struct FrontEndSteps : ModuleIRPipelineFrontEndSteps
     {
@@ -16377,18 +16348,9 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     };
     FrontEndSteps frontEndSteps;
     frontEndSteps.context = context;
-    if (!runModuleIRPipeline(
-            module,
-            linkage->m_optionSet,
-            translationUnit->getModuleDecl()->languageVersion,
-            frontEndSteps,
-            compileRequest->getSink()))
-    {
-        return module;
-    }
 
     // TODO: consider doing some more aggressive optimizations
-    // (in particular specialization of generics) here, so
+    // (in particular specialization of generics) after the pipeline, so
     // that we can avoid doing them downstream.
     //
     // Note: doing specialization or inlining involving code
@@ -16396,24 +16358,11 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // "fragile" in that we'd now need to recompile when
     // a module we depend on changes.
 
-    validateIRModuleIfEnabled(compileRequest, module);
-
-    // If we are being asked to dump IR during compilation,
-    // then we can dump the initial IR for the module here.
-    if (compileRequest->optionSet.shouldDumpIR())
-    {
-        DiagnosticSinkWriter writer(compileRequest->getSink());
-
-        dumpIR(
-            module,
-            compileRequest->m_irDumpOptions,
-            "LOWER-TO-IR",
-            compileRequest->getSourceManager(),
-            &writer);
-    }
-
-    module->buildMangledNameToGlobalInstMap();
-
+    // The call also validates and dumps the IR as the request asks, and builds the map
+    // by which IR linking finds the instructions of the module. It does none of that
+    // when the pipeline stops early, and the module that we return is then incomplete.
+    //
+    runModuleIRPipelineForTranslationUnit(translationUnit, module, frontEndSteps);
     return module;
 }
 

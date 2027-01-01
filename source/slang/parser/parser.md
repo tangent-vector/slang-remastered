@@ -15,27 +15,48 @@ The parser constructs the [AST](../ast/ast.md), which also represents the progra
 
 The [remastered front end](../../slang-remastered/front-end/front-end.md) accepts a language that writes some declarations differently from the language of this parser.
 The parser accepts the forms below as well, so that one source file, such as a test, can be compiled by either front end.
-It reads each form as the legacy form of the same meaning, so the rest of the legacy front end sees only syntax that it already knows.
+It reads each form as a legacy form, so the rest of the legacy front end sees only syntax that it already knows.
+The legacy form has the meaning of the remastered form, with the two exceptions that follow the table.
 
-| Form                                                                          | Read as                                                                       |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `entry_point main(...)`                                                       | `func main(...)`                                                              |
-| `param scale : float;`                                                        | `uniform var scale : float;`                                                  |
-| A rate before a variable: `@Compile`, `@Link`, `@Strand`, `@Group`, `@Global` | `static const`, `static const`, `static`, `groupshared`, `__global`           |
-| `@Uniform` before a parameter, and `@Specialize` before a `param`             | `uniform`, and the attribute `[SpecializationConstant]`                       |
-| `[SystemValue("Target", 1)]`                                                  | The semantic `SV_Target1`                                                     |
-| `[InterpolationMode("noperspective")]`                                        | The modifier keyword of that name                                             |
-| A passing mode after the colon of a parameter, as in `quotient : out int`     | The mode before the name; `ref` and `borrow` stand for `__ref` and `__borrow` |
-| A parameter of the form `name : Type` whose name is also a modifier keyword   | A parameter of that name                                                      |
-| `init(first : int, second : int)`                                             | `__init(int first, int second)`                                               |
-| `subscript(index : int) -> float`                                             | `__subscript(int index) -> float`                                             |
-| `include "part";`                                                             | `__include "part";`                                                           |
-| `public import helper;`                                                       | `__exported import helper;`                                                   |
-| A `.` between the parts of the name of an attribute, as in `[vk.binding(0)]`  | `::` between the parts, as in `[vk::binding(0)]`                              |
-| `func +(left : T, right : T) -> T`                                            | `T operator+(T left, T right)`                                                |
-| `prefix` and `postfix` before a function that defines a unary operator        | `__prefix` and `__postfix`                                                    |
+| Form                                                                         | Read as                                                                       |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `entry_point main(...)`                                                      | `func main(...)`                                                              |
+| `param scale : float;`                                                       | `uniform var scale : float;`                                                  |
+| The rate `@Compile` before a variable                                        | `static const`                                                                |
+| The rate `@Link` before a variable                                           | `static const`                                                                |
+| The rate `@Strand` before a variable                                         | `static`                                                                      |
+| The rate `@Group` before a variable                                          | `groupshared`                                                                 |
+| The rate `@Global` before a variable                                         | `__global`                                                                    |
+| The rate `@Uniform` before a parameter                                       | `uniform`                                                                     |
+| The rate `@Specialize` before a `param`                                      | The attribute `[SpecializationConstant]`                                      |
+| `[SystemValue("Target", 1)]`                                                 | The semantic `SV_Target1`                                                     |
+| `[InterpolationMode("noperspective")]`                                       | The modifier keyword of that name                                             |
+| A passing mode after the colon of a parameter, as in `quotient : out int`    | The mode before the name; `ref` and `borrow` stand for `__ref` and `__borrow` |
+| A parameter of the form `name : Type` whose name is also a modifier keyword  | A parameter of that name                                                      |
+| `init(first : int, second : int)`                                            | `__init(int first, int second)`                                               |
+| `subscript(index : int) -> float`                                            | `__subscript(int index) -> float`                                             |
+| `include "part";`                                                            | `__include "part";`                                                           |
+| `public import helper;`                                                      | `__exported import helper;`                                                   |
+| A `.` between the parts of the name of an attribute, as in `[vk.binding(0)]` | `::` between the parts, as in `[vk::binding(0)]`                              |
+| `func +(left : T, right : T) -> T`                                           | `T operator+(T left, T right)`                                                |
+| `prefix` and `postfix` before a function that defines a unary operator       | `__prefix` and `__postfix`                                                    |
+
+Two forms do not keep the meaning that they have in the remastered language:
+
+- `entry_point` declares an ordinary function.
+  The function is an entry point only when it has a `[shader(...)]` attribute, or when the compilation names it as an entry point.
+- `@Link` declares a constant whose value is known when its module is compiled, because the legacy language has no rate between `@Compile` and `@Specialize`.
 
 The parser applies none of the rules of the remastered language about where a form may be written.
+
+The forms take the following from a program of the legacy language:
+
+- The keywords `init`, `subscript`, `include`, `param`, `entry_point`, `prefix`, and `postfix` are syntax declarations, which a declaration of the same name that is in scope hides.
+  A program that declares a type, a function, or a variable of one of those names still compiles, with one exception: a type named `prefix` or `postfix` cannot be the type of a parameter that is written as `Type name`, because the parser looks up a modifier before a parameter among the syntax declarations only.
+- `param` was a modifier keyword before it became a declaration keyword.
+  Nothing in the compiler gave the modifier a meaning.
+- The attribute names `SystemValue` and `InterpolationMode` are reserved: the parser recognizes the two by name, so a program cannot declare an attribute of its own with either name.
+- `public import` was an error before it became a form, because the checker allows no visibility modifier on an `import` declaration.
 
 ## Dependencies
 

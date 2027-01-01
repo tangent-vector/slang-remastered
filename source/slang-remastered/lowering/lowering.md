@@ -117,11 +117,11 @@ It also reports the initial value of a field.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
 Lowering gives a declaration a linkage decoration only where its caller asks for one.
-The caller of `lowerModule` passes an `EntryPointLinkage` for each entry point that the rest of the compiler has to find in the IR, and lowering gives the function of that entry point three kinds of decoration:
+The caller of `lowerModule` passes an `EntryPointDecorations` record for each entry point that the rest of the compiler has to find in the IR, and lowering gives the function of that entry point the decorations that the record describes:
 
-- An export decoration, with the name that the linkage gives, by which IR linking finds the function
-- An entry-point decoration, with the profile, the name and the module name that the linkage gives
-- A decoration for the size of the thread group, when the stage attributes of the linkage state one
+- An export decoration with the record's `exportedName`, by which IR linking finds the function
+- An entry-point decoration with the record's `profile`, `name` and `moduleName`
+- A decoration with the record's `threadGroupSize`, when the record's `hasThreadGroupSize` is true
 
 Every other declaration has no linkage decoration, so the IR does not yet say which of its other instructions another module can reach.
 

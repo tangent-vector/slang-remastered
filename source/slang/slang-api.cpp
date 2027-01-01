@@ -188,13 +188,7 @@ static SlangResult loadOrCompileBuiltinModules(
     const SlangGlobalSessionDesc* desc,
     const Slang::GlobalSessionInternalDesc* internalDesc)
 {
-    // We compile a builtin module from its source code below when we find no compiled copy
-    // of the module, so the front end has to be able to compile source code, which
-    // `FrontEndDesc` requires of every front end that has builtin modules.
-    //
-    auto& frontEndDesc = Slang::getFrontEndDesc();
-    SLANG_RELEASE_ASSERT(frontEndDesc.hasBuiltinModules);
-    SLANG_RELEASE_ASSERT(frontEndDesc.canCompileSource);
+    SLANG_RELEASE_ASSERT(Slang::getFrontEndDesc().hasBuiltinModules);
 
     // If we have the embedded core module, load from that, else compile it
     ISlangBlob* coreModuleBlob = slang_getEmbeddedCoreModule();

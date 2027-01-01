@@ -1076,20 +1076,27 @@ void addModifier(ModifiableSyntaxNode* syntax, Modifier* modifier)
 }
 
 //
-// ## Forms of the Remastered Language
+// ## Forms of the Remastered Language: Rates and Attributes
 //
 // The remastered front end, which `source/slang-remastered/` holds, accepts a language
 // that writes some things differently from the language of this parser. This parser
 // accepts those forms as well, so that one source file can be compiled by either front
-// end. It reads each form as the legacy form of the same meaning, so the rest of the
-// legacy front end sees only syntax that it already knows.
+// end. It reads each form as a legacy form, so the rest of the legacy front end sees
+// only syntax that it already knows. `parser.md` lists every such form, with the legacy
+// form that the parser reads it as.
+//
+// The functions from here to `getModifierForAttribute()` read two of those forms: a rate,
+// and an attribute that stands for a legacy modifier. The parser reads each other form
+// where it reads the legacy form of the same kind, as with the keywords `init` and
+// `subscript`, which `parseModernConstructorDecl()` and `parseModernSubscriptDecl()`
+// read.
 //
 
 /// Create a modifier of class `T` that a form of the remastered language stands for, and
 /// add it to the list of modifiers at `ioModifierLink`.
 ///
-/// `spellingToken` is the token of the form under which a diagnostic names the modifier,
-/// such as the name of a rate.
+/// The modifier takes its location from `spellingToken`, and a diagnostic names the
+/// modifier by the spelling of that token. For a rate, the token is the name of the rate.
 ///
 template<typename T>
 static T* addModifierForRemasteredForm(
@@ -1107,8 +1114,8 @@ static T* addModifierForRemasteredForm(
 //
 // A *rate* of the remastered language, such as `@Compile`, says when the value of a
 // variable is computed and which executions of the program share the variable. The legacy
-// language says those things with modifier keywords, and each rate stands for the keywords
-// that give a variable the same meaning:
+// language says those things with modifiers, and the parser reads each rate as the legacy
+// modifiers that come closest to it:
 //
 // | Rate                 | Legacy modifiers           |
 // | -------------------- | -------------------------- |
@@ -1119,22 +1126,47 @@ static T* addModifierForRemasteredForm(
 // | `@Uniform`           | `uniform`                  |
 // | `@Specialize`        | `[SpecializationConstant]` |
 //
+// The legacy language has no rate between `@Compile` and `@Specialize`: a `static const`
+// variable has a value that is known when its module is compiled, so a `@Link` variable
+// is read as a constant of that kind.
+//
 
 /// What the modifiers that `ParseModifiers()` has read so far say about `static`.
 ///
 /// The remastered language writes `static` together with a rate that itself stands for
 /// the legacy `static`, as in `static @Strand var`, and the checker rejects a declaration
-/// with two `static` modifiers. We therefore add at most one `static` modifier for the
-/// keyword and the rates of one declaration together, and still add one for each `static`
-/// keyword that follows another, which remains the error that it was.
+/// with two `static` modifiers. The first `static` keyword of a declaration and its first
+/// rate that stands for `static` therefore add one modifier between them, whichever comes
+/// first. Every further keyword and every further such rate adds a modifier of its own,
+/// so the checker rejects it as it rejects a repeated `static` keyword.
 ///
 struct StaticModifierState
 {
-    /// Whether the `static` keyword has been read.
-    bool hasKeyword = false;
+    /// The number of `static` keywords that have been read.
+    Index keywordCount = 0;
 
-    /// Whether a rate that stands for `static` has been read.
-    bool hasRate = false;
+    /// The number of rates that stand for `static` that have been read.
+    Index rateCount = 0;
+
+    /// Note that a `static` keyword has been read, and decide whether the keyword adds a
+    /// `static` modifier.
+    bool shouldAddModifierForNextKeyword()
+    {
+        keywordCount++;
+        if (keywordCount > 1)
+            return true;
+        return rateCount == 0;
+    }
+
+    /// Note that a rate that stands for `static` has been read, and decide whether the
+    /// rate adds a `static` modifier.
+    bool shouldAddModifierForNextRate()
+    {
+        rateCount++;
+        if (rateCount > 1)
+            return true;
+        return keywordCount == 0;
+    }
 };
 
 /// Parse a rate, and add the legacy modifiers that it stands for to the list of modifiers
@@ -1148,17 +1180,22 @@ static void parseRate(
     StaticModifierState& ioStaticModifierState)
 {
     const Token atToken = parser->ReadToken(TokenType::At);
+
+    // `ReadToken()` reports a token after the `@` that is not an identifier. Such a token
+    // names no rate, and we report nothing more about it.
+    //
     const Token nameToken = parser->ReadToken(TokenType::Identifier);
+    if (nameToken.getTypeTag() != TokenType::Identifier)
+        return;
     const UnownedStringSlice rateName = nameToken.getLogicalSpelling();
 
-    // A rate that stands for `static` adds the modifier unless the declaration has one
-    // already, from the keyword or from an earlier rate.
+    // A rate that stands for `static` adds the modifier unless it is the first such rate
+    // of a declaration that has the `static` keyword, as `StaticModifierState` explains.
     //
     auto addStaticModifierOfRate = [&]()
     {
-        if (!ioStaticModifierState.hasKeyword && !ioStaticModifierState.hasRate)
+        if (ioStaticModifierState.shouldAddModifierForNextRate())
             addModifierForRemasteredForm<HLSLStaticModifier>(parser, ioModifierLink, nameToken);
-        ioStaticModifierState.hasRate = true;
     };
 
     if (rateName == "Compile" || rateName == "Link")
@@ -1320,6 +1357,9 @@ static Modifier* createModifierForInterpolationModeAttribute(
     if (!modeName)
         return nullptr;
 
+    // These names are the keywords of the interpolation modes that the legacy language
+    // has for a parameter of any stage.
+    //
     Modifier* modifier = nullptr;
     if (modeName->value == "nointerpolation")
         modifier = parser->astBuilder->create<HLSLNoInterpolationModifier>();
@@ -1343,19 +1383,30 @@ static Modifier* createModifierForInterpolationModeAttribute(
     return modifier;
 }
 
-/// Get the modifier that the parser adds to a declaration for `attribute`.
+/// Get the modifier that the parser adds to a declaration for `attribute`, creating it
+/// when it is not `attribute` itself.
 ///
 /// Two attributes of the remastered language say what the legacy language says with a
-/// semantic or with a modifier keyword, and the result for one of them is that legacy
-/// modifier: `[SystemValue("Position")]` stands for the semantic `SV_Position`, and
-/// `[InterpolationMode("noperspective")]` for the keyword `noperspective`. The result for
-/// every other attribute is `attribute` itself, which the checker resolves by its name.
+/// semantic or with a modifier keyword: `[SystemValue("Position")]` stands for the
+/// semantic `SV_Position`, and `[InterpolationMode("noperspective")]` for the keyword
+/// `noperspective`. For either of those two attributes, the result is the semantic or the
+/// modifier that the legacy language writes in its place. The parser recognizes the two
+/// by their names alone, so a program cannot declare an attribute of its own with either
+/// name. The result for every other attribute is `attribute` itself, which the checker
+/// resolves by its name.
 ///
-/// Returns null, after reporting an error, for one of the two attributes whose arguments
-/// are not valid.
+/// Returns null, after reporting an error, for either of the two attributes when its
+/// arguments are not valid.
 ///
 static Modifier* getModifierForAttribute(Parser* parser, UncheckedAttribute* attribute)
 {
+    // An attribute has no name when the source code has something other than an
+    // identifier where the name belongs, which `parseAttributeName()` has reported. Such
+    // an attribute is neither of the two that stand for a legacy modifier.
+    //
+    if (!attribute->keywordName)
+        return attribute;
+
     const UnownedStringSlice attributeName = attribute->keywordName->text.getUnownedSlice();
     if (attributeName == "SystemValue")
         return createSemanticForSystemValueAttribute(parser, attribute);
@@ -1720,15 +1771,13 @@ static Modifiers ParseModifiers(
                             maybeUpgradeLanguageVersionFromLegacy(currentModule->languageVersion);
                     }
 
-                    // A `static` keyword after a rate that stands for `static` adds no
-                    // second modifier, as `StaticModifierState` explains.
+                    // The first `static` keyword of a declaration adds no modifier
+                    // when a rate that stands for `static` has added one, as
+                    // `StaticModifierState` explains.
                     //
-                    if (as<HLSLStaticModifier>(parsedModifier))
-                    {
-                        staticModifierState.hasKeyword = true;
-                        if (staticModifierState.hasRate)
-                            continue;
-                    }
+                    const bool isStaticKeyword = as<HLSLStaticModifier>(parsedModifier) != nullptr;
+                    if (isStaticKeyword && !staticModifierState.shouldAddModifierForNextKeyword())
+                        continue;
                     AddModifier(&modifierLink, parsedModifier);
                     continue;
                 }
@@ -5410,16 +5459,17 @@ static NodeBase* parseRequireCapabilityDecl(Parser* parser, void*)
 
 /// The syntax of the parameters of a constructor or of a subscript.
 ///
-/// The legacy keywords `__init` and `__subscript` take a list of C-style parameters, and
-/// the keywords `init` and `subscript` of the remastered language take a list of
-/// parameters of the form `name : Type`.
+/// The legacy keywords `__init` and `__subscript` take a traditional list, and the
+/// keywords `init` and `subscript` of the remastered language take a modern list.
 ///
 enum class ParamListSyntax
 {
-    /// A list that `parseParameterList()` reads.
+    /// A list of C-style parameters, such as `int count`, which `parseParameterList()`
+    /// reads.
     Traditional,
 
-    /// A list that `parseModernParamList()` reads.
+    /// A list of parameters of the form `count : int`, which `parseModernParamList()`
+    /// reads. That function accepts a C-style parameter in such a list as well.
     Modern,
 };
 
@@ -5452,7 +5502,7 @@ static NodeBase* parseConstructorDeclWithParamList(Parser* parser, ParamListSynt
         {
             // Note: we leave the source location of this decl as invalid, to
             // trigger the fallback logic that fills in the location of the
-            // `__init` keyword later.
+            // keyword, `__init` or `init`, later.
 
             parser->PushScope(decl);
 
@@ -5847,9 +5897,11 @@ static NodeBase* parseSemanticDecl(Parser* parser, void* /*userData*/)
 /// Parse the passing mode that a parameter of the remastered language states after its
 /// colon, as in `quotient : out int`, and add the modifier of that mode to `decl`.
 ///
-/// The modes are `in`, `out`, `inout`, `ref` and `borrow`. The last two are keywords of no
-/// other form, so they name a mode only where the name of a type can follow them, which is
-/// where an identifier follows them.
+/// The modes are `in`, `out`, `inout`, `ref` and `borrow`. The legacy language does not
+/// reserve the last two words, so a legacy program can have a type named `ref` or
+/// `borrow`, as in `value : ref`. We therefore read either word as a mode only when an
+/// identifier follows it, which is then the start of the type. A type that does not start
+/// with an identifier cannot follow these two modes.
 ///
 /// Does nothing when no mode follows the colon.
 ///
@@ -5881,15 +5933,23 @@ static void parseOptPassingModeAfterColon(Parser* parser, VarDeclBase* decl)
     addModifier(decl, modifier);
 }
 
+/// Whether a declaration of the form `name : Type = value` can state a passing mode
+/// between its colon and its type, which only a parameter can.
+///
+enum class PassingModeAfterColon
+{
+    NotAllowed,
+    Allowed,
+};
+
 /// Parse a declaration of the form `name : Type = value`, up to the end of its value.
 ///
-/// The type and the value are each optional. When `isParameter` is true, the declaration
-/// is a parameter, and a passing mode can come between the colon and the type.
+/// The type and the value are each optional.
 ///
 static void parseModernVarDeclBaseCommon(
     Parser* parser,
     VarDeclBase* decl,
-    bool isParameter = false)
+    PassingModeAfterColon passingModeAfterColon = PassingModeAfterColon::NotAllowed)
 {
     parser->FillPosition(decl);
     decl->nameAndLoc = NameLoc(parser->ReadToken(TokenType::Identifier));
@@ -5897,7 +5957,7 @@ static void parseModernVarDeclBaseCommon(
 
     if (AdvanceIf(parser, TokenType::Colon))
     {
-        if (isParameter)
+        if (passingModeAfterColon == PassingModeAfterColon::Allowed)
             parseOptPassingModeAfterColon(parser, decl);
         decl->type = parser->ParseTypeExp();
     }
@@ -5939,12 +5999,16 @@ static NodeBase* parseVarDecl(Parser* parser, void* /*userData*/)
 ///
 static NodeBase* parseProgramParamDecl(Parser* parser, void* /*userData*/)
 {
-    const Token keywordToken = parser->tokenReader.peekToken();
     VarDecl* decl = parser->astBuilder->create<VarDecl>();
     parseModernVarDeclCommon(parser, decl);
 
+    // A diagnostic names the modifier by the keyword `param`, which stands for it. The
+    // caller consumed the keyword before it called this function, so we have no token
+    // for its location, and give the modifier the location of the declaration.
+    //
     auto uniformModifier = parser->astBuilder->create<HLSLUniformModifier>();
-    uniformModifier->loc = keywordToken.getLoc();
+    uniformModifier->keywordName = parser->getNamePool()->getName("param");
+    uniformModifier->loc = decl->loc;
     addModifier(decl, uniformModifier);
     return decl;
 }
@@ -5972,9 +6036,14 @@ static ParamDecl* parseModernParamDecl(Parser* parser)
     // not allow arbitrary keyword-based modifiers (only allowing
     // `[attribute]`s), and should require that direction modifiers
     // like `in`, `out`, and `in out`/`inout` be applied to the
-    // type (after the colon).
+    // type (after the colon). We accept a direction after the colon,
+    // and still accept every keyword-based modifier before the name.
     //
-    auto modifiers = ParseModifiers(parser, LookupMask::SyntaxDecl, true);
+    // A modern parameter can have the name of a modifier keyword, as in
+    // `in : int`, so the modifiers end before a name that a colon follows.
+    //
+    const bool stopAtNameBeforeColon = true;
+    auto modifiers = ParseModifiers(parser, LookupMask::SyntaxDecl, stopAtNameBeforeColon);
 
     // We want to allow both "modern"-style and traditional-style
     // parameters to appear in any modern-style parameter list,
@@ -5986,7 +6055,7 @@ static ParamDecl* parseModernParamDecl(Parser* parser)
     {
         ParamDecl* decl = parser->astBuilder->create<ModernParamDecl>();
         decl->modifiers = modifiers;
-        parseModernVarDeclBaseCommon(parser, decl, true);
+        parseModernVarDeclBaseCommon(parser, decl, PassingModeAfterColon::Allowed);
         return decl;
     }
     else

@@ -3,6 +3,8 @@
 // The base types have the names `int`, `float` and `bool` in the legacy language, and the
 // core module of the remastered front end declares those names as well. The test compiles
 // an entry point that calls a function whose signature uses each of the three names.
+//
+// Both front ends pass this test.
 
 // CHECK: OpEntryPoint GLCompute %computeMain
 

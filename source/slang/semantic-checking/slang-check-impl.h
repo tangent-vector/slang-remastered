@@ -8,6 +8,7 @@
 #include "slang-check.h"
 #include "slang/ast/slang-visitor.h"
 #include "slang/slang-compiler.h"
+#include "slang/slang-program-assembly.h"
 
 #include <cstring>
 #include <type_traits>
@@ -50,8 +51,6 @@ enum class IsSubTypeOptions
 /// Should the given `decl` be treated as a static rather than instance declaration?
 bool isEffectivelyStatic(Decl* decl);
 
-bool isGlobalDecl(Decl* decl);
-
 /// Return whether `decl`, or the declaration inside it when it is generic, is the builtin `name`.
 bool isKnownBuiltinDecl(Decl* decl, KnownBuiltinDeclName name);
 
@@ -82,25 +81,6 @@ enum class RedeclarationSeverity
     /// (shader-slang/slang#13956).
     Warning,
 };
-
-/// Create a new component type based on `inComponentType`, but with all its requiremetns filled.
-RefPtr<ComponentType> fillRequirements(ComponentType* inComponentType);
-
-/// Collect the existential specialization parameters of a type.
-///
-/// Adds to `ioSpecializationParams` one specialization parameter for each value of an
-/// interface type that a value of `type` holds, in the order in which a walk of the type
-/// reaches them.
-///
-/// Returns `false`, after reporting an error at `loc`, when the type nests more deeply than
-/// the compiler allows.
-///
-bool collectExistentialSpecializationParamsOfType(
-    ASTBuilder* astBuilder,
-    SpecializationParams& ioSpecializationParams,
-    Type* type,
-    SourceLoc loc,
-    DiagnosticSink* sink);
 
 Type* checkProperType(Linkage* linkage, TypeExp typeExp, DiagnosticSink* sink);
 
@@ -4907,15 +4887,6 @@ void diagnoseCapabilityProvenance(
 
 void _ensureAllDeclsRec(SemanticsDeclVisitorBase* visitor, Decl* decl, DeclCheckState state);
 
-RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPointReq);
-
-bool resolveStageOfProfileWithEntryPoint(
-    Profile& entryPointProfile,
-    CompilerOptionSet& optionSet,
-    const List<RefPtr<TargetRequest>>& targets,
-    FuncDecl* entryPointFuncDecl,
-    DiagnosticSink* sink);
-
 // For an extensions decl, collect a list of decls on which the extension might be applying to.
 // For example, if we see a `extension Foo`, return a `Decl*` that represents `struct Foo`.
 // In the case of free-form generic extensions i.e. `extension<T:IFoo> T : IBar`, return `IFoo`.
@@ -4928,8 +4899,6 @@ bool getExtensionTargetDeclList(
     ExtensionDecl* extDeclRef,
     ShortList<AggTypeDecl*>& targetDecls);
 
-void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink);
-
 // Collect the requirements of a checked declaration reference, including its generic arguments.
 // Append contributing declarations to `outReferencedDecls` for use-site diagnostics without
 // changing the shared declaration's requirements or provenance.
@@ -4938,15 +4907,59 @@ CapabilitySet getDeclRefCapabilityRequirements(
     DeclRef<Decl> declRef,
     List<Decl*>& outReferencedDecls);
 
-RefPtr<ComponentType> createUnspecializedGlobalComponentType(
-    FrontEndCompileRequest* compileRequest);
+//
+// The common objects call the four functions below, and every library defines each of
+// them for the front end that it holds. `source/slang/slang-front-end.h` says what it
+// means for a library to hold a front end.
+//
 
-RefPtr<ComponentType> createUnspecializedGlobalAndEntryPointsComponentType(
-    FrontEndCompileRequest* compileRequest,
-    List<RefPtr<ComponentType>>& outUnspecializedEntryPoints);
+/// Find the function that an entry point request names, and create a validated entry
+/// point for it.
+///
+/// The translation unit of `entryPointReq` gives the module to search. The module can be
+/// any module of the linkage, including one that the library loaded from its serialized
+/// form.
+///
+/// Returns null when the module has no function of that name that can be an entry point,
+/// or when the function is not valid as an entry point of its stage. A definition reports
+/// the reason to the sink of the compile request of `entryPointReq`, unless it reported
+/// the reason when it checked the module.
+///
+RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPointReq);
 
+/// Report to `sink` each way in which the function of `entryPoint` fails to meet the
+/// requirements of the stage and of the profile of `entryPoint`.
+///
+void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink);
+
+/// Create the specialized component type of the global scope of an end-to-end compile
+/// request.
+///
+/// The front-end steps of `endToEndReq` must have succeeded. The result is the
+/// unspecialized component type of the global scope of the request, with its
+/// specialization parameters filled in from the global specialization arguments of the
+/// request. Returns null, after reporting an error to the sink of the request, when the
+/// arguments cannot fill in the parameters.
+///
+/// When the request names no entry point, a definition also gives the list of entry
+/// points of the request, `m_entryPoints`, one default element for each entry point of
+/// the unspecialized component type, so that the request compiles every entry point that
+/// the front end found.
+///
 RefPtr<ComponentType> createSpecializedGlobalComponentType(EndToEndCompileRequest* endToEndReq);
 
+/// Create the specialized component type of an end-to-end compile request, which holds
+/// the global scope and the entry points.
+///
+/// `createSpecializedGlobalComponentType()` must have succeeded for `endToEndReq`. The
+/// result composes the specialized component type of the global scope with each entry
+/// point of the request, specialized by the arguments that the request gives for that
+/// entry point. The function adds the specialized entry points to
+/// `outSpecializedEntryPoints` in the order of the request.
+///
+/// A definition reports an entry point that it cannot specialize to the sink of the
+/// request, and leaves that entry point out of the result.
+///
 RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
     EndToEndCompileRequest* endToEndReq,
     List<RefPtr<ComponentType>>& outSpecializedEntryPoints);

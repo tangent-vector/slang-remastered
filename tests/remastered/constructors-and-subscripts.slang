@@ -3,6 +3,9 @@
 // A type declares a constructor with `init` and a subscript with `subscript`, and each
 // takes parameters of the form `name : Type`. The test runs a program that creates a
 // value with the constructor and reads and writes its elements with the subscript.
+//
+// This test is for the legacy front end, whose parser reads the form as a form of the
+// legacy language.
 
 struct Pair
 {

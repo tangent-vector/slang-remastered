@@ -3,9 +3,8 @@
 #include "slang-check-portable-ray-tracing.h"
 
 // This file encapsulates semantic checking logic primarily
-// related to shaders, including validating entry points,
-// enumerating specialization parameters, and validating
-// attempts to specialize shader code.
+// related to shaders, including validating entry points
+// and validating attempts to specialize shader code.
 
 #include "core/slang-char-util.h"
 #include "core/slang-type-text-util.h"
