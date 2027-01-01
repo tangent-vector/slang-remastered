@@ -135,8 +135,9 @@ const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
     if (name != UnownedStringSlice("This"))
         return nullptr;
 
-    // We walk outward to the member scope of the innermost struct, enum, interface
-    // or extension, which is what gives the name its meaning. A declaration with
+    // We walk outward to the member scope of the innermost nominal type
+    // declaration, interface or extension, which is what gives the name its meaning.
+    // A declaration with
     // the name `This` that stands in a scope on the way, or in that member scope, is
     // nearer to the term than that meaning, so the name means the declaration with
     // the name, and the lookup finds it.
@@ -148,10 +149,10 @@ const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
         const DeclContent* owner = scope->owner;
         if (scope != owner->memberScope)
             continue;
+        if (isSameOrContainedClass(owner->contentClass, DeclContentClass::NominalType))
+            return owner;
         switch (owner->contentClass)
         {
-        case DeclContentClass::Struct:
-        case DeclContentClass::Enum:
         case DeclContentClass::Interface:
         case DeclContentClass::Extension:
             return owner;
@@ -176,15 +177,14 @@ const Value* Checker::findTypeThatNameThisDenotes(
         findDeclarationThatGivesNameThisItsMeaning(context.scope, name);
     if (!declaration)
         return nullptr;
-    switch (declaration->contentClass)
-    {
-    // The code of a struct or of an enum works on instances of the type that the
+
+    // The code of a nominal type declaration works on instances of the type that the
     // declaration declares, which is the self reference of the declaration.
     //
-    case DeclContentClass::Struct:
-    case DeclContentClass::Enum:
+    if (isSameOrContainedClass(declaration->contentClass, DeclContentClass::NominalType))
         return getSelfReference(context, declaration->binding);
-
+    switch (declaration->contentClass)
+    {
     // The declarations of an interface are about the type that conforms to the
     // interface.
     //
@@ -1450,8 +1450,8 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //   gives, which is never the error value. `getRequirementThroughConformance`
     //   builds it for a witness that has a fact of `Satisfaction`, and
     //   `computeSatisfaction` asserts that such a witness has a conformance
-    //   proposition. `getWitnessOfStructFromInside` builds again, in the terms of
-    //   the struct, a reference that came about in one of those two ways.
+    //   proposition. `getWitnessOfNominalTypeFromInside` builds again, in the terms of
+    //   the nominal type, a reference that came about in one of those two ways.
     // - A substitution replaces the witness of a reference by a witness that
     //   `findWitness` found for a proposition, which is then the proposition of that
     //   witness.

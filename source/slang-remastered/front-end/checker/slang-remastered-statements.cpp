@@ -295,7 +295,7 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     // interface uses when it declares no function of its own for the requirement.
     // The body of a function that is called on an instance works on an instance of
     // the conforming type. An expression cannot name a requirement of the interface
-    // by its name alone yet, and a struct cannot use such a body in place of a
+    // by its name alone yet, and a nominal type cannot use such a body in place of a
     // function of its own yet, so we report the body, and give the function no
     // checked body.
     //

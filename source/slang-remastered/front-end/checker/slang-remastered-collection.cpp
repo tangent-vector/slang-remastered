@@ -15,7 +15,8 @@
 // The walk also creates six kinds of binding for a node that is no declaration,
 // because a reference has to be able to name what each stands for:
 //
-// - A conformance, for the term of each base of a struct
+// - A conformance, for the term of each base of a nominal type declaration, which is a
+//   struct or an enum
 // - A conformance requirement, for the term of each base of an interface
 // - A conformance requirement, for the term of each base of an associated type of an
 //   interface
@@ -106,6 +107,7 @@ private:
     void collectConformanceRequirementsOfAssociatedType(
         const CSTAssociatedTypeDeclaration* declaration,
         ScopeBuilder& scope);
+    void collectConformancesOfBases(const CSTBasesClause* bases, ScopeBuilder& scope);
     void collectGenericParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     void collectWitnessParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     void collectWitnessParametersOfWhereClauses(const CSTNode* declaration, ScopeBuilder& scope);
@@ -829,6 +831,33 @@ const Scope* DeclarationCollector::collectMembers(
     return finishScope(scope);
 }
 
+/// Add to `scope`, the member scope of a nominal type declaration, the binding of a
+/// conformance for each base of `bases`, the bases clause of the declaration.
+///
+/// `bases` is null for a declaration without a bases clause, and the function then
+/// adds nothing.
+///
+void DeclarationCollector::collectConformancesOfBases(
+    const CSTBasesClause* bases,
+    ScopeBuilder& scope)
+{
+    // A base of a nominal type declaration states that the type conforms to an
+    // interface. Each base is a declaration of its own, without a name, whose syntax
+    // node is the term of the base, so that the checker can speak of one conformance
+    // apart from the others.
+    //
+    // The bases clause of an enum can also name the tag type of the enum, and the
+    // syntax of a base does not say which of the two it names. The base that names
+    // the tag type therefore gets a binding here as well, and the checker, which
+    // evaluates the term, is what tells it from a conformance.
+    //
+    if (!bases)
+        return;
+    const auto& terms = bases->bases;
+    for (Index i = 0; i < terms.getCount(); i++)
+        addDeclaration(scope, terms[i], kNoToken, DeclContentClass::Conformance);
+}
+
 /// Create the member scope of `owner`, the leaf content of the struct declaration
 /// `declaration`, with the binding of a conformance for each base of the bases clause,
 /// and then the binding of each declaration of the body.
@@ -838,18 +867,7 @@ const Scope* DeclarationCollector::collectMembersOfStruct(
     const CSTStructDeclaration* declaration)
 {
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
-
-    // A base of a struct states that the struct conforms to an interface. Each base
-    // is a declaration of its own, without a name, whose syntax node is the term of
-    // the base, so that the checker can speak of one conformance apart from the
-    // others.
-    //
-    if (declaration->bases)
-    {
-        const auto& bases = declaration->bases->bases;
-        for (Index i = 0; i < bases.getCount(); i++)
-            addDeclaration(scope, bases[i], kNoToken, DeclContentClass::Conformance);
-    }
+    collectConformancesOfBases(declaration->bases, scope);
     collectDeclarationsInto(declaration->body->declarations, scope);
     return finishScope(scope);
 }
@@ -913,13 +931,15 @@ const Scope* DeclarationCollector::collectImplicitParamsOfInterface(
 }
 
 /// Create the member scope of `owner`, the leaf content of the enum declaration
-/// `declaration`, with the binding of each declaration of the body.
+/// `declaration`, with the binding of a conformance for each base of the bases clause,
+/// and then the binding of each declaration of the body.
 ///
 const Scope* DeclarationCollector::collectMembersOfEnum(
     const DeclContent* owner,
     const CSTEnumDeclaration* declaration)
 {
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
+    collectConformancesOfBases(declaration->bases, scope);
 
     // The body of an enum declaration has one of two forms: a list of cases, or a
     // declaration body. A well-formed node holds exactly one of the two, and a node

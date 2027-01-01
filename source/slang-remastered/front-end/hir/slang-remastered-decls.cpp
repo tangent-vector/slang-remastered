@@ -516,7 +516,7 @@ SourceRange getRangeToReport(const DeclBinding* binding)
     // - The witness parameter of a constraint, whose node is the clause that states
     //   the constraint
     // - A module without a `module` declaration, whose node is its first source unit
-    // - A conformance, whose node is the term of a base of a struct
+    // - A conformance, whose node is the term of a base of a nominal type
     // - A conformance requirement, whose node is the term of a base of an interface
     //   or of an associated type
     // - The conforming type of an interface, whose node is the body of the interface

@@ -1768,7 +1768,8 @@ PreparedTerm Checker::prepareCallTerm(
             callee.instance,
             tryTerm);
 
-    // A call of a struct creates a value of the struct, with one of its constructors.
+    // A call of a nominal type creates a value of the type, with one of its
+    // constructors.
     //
     case PreparedTerm::Kind::StaticValue:
         {
@@ -1783,11 +1784,12 @@ PreparedTerm Checker::prepareCallTerm(
             if (isArrayType(callee.value))
                 return prepareCallOfArrayType(context, term, callee.value, arguments, tryTerm);
             const DeclContent* typeContent = getContentOfPath(callee.value);
-            if (typeContent->contentClass != DeclContentClass::Struct)
+            if (!isSameOrContainedClass(typeContent->contentClass, DeclContentClass::NominalType))
                 break;
 
-            // The call reaches each constructor through the struct, so a constructor
-            // of a generic struct is reached at the generic arguments of the struct.
+            // The call reaches each constructor through the type, so a constructor
+            // of a generic declaration is reached at the generic arguments of the
+            // type.
             //
             List<const Value*> constructors;
             for (const DeclBinding* member : typeContent->memberScope->bindings)
@@ -1813,12 +1815,12 @@ PreparedTerm Checker::prepareCallTerm(
     }
 
     // The language has other things that a call can name, such as a value of a
-    // function type, a generic struct without its generic arguments and an enum, and
-    // we handle none of them yet.
+    // function type and a generic nominal type without its generic arguments, and we
+    // handle none of them yet.
     //
     diagnoseNotSupportedYet(
         context,
-        "a call whose callee is neither a function nor a struct type",
+        "a call whose callee is neither a function nor a struct or enum type",
         range);
     return makeErrorTerm(term);
 }
@@ -2584,8 +2586,9 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     //   has a type of its own, so a match of every argument gives every declared
     //   parameter a generic argument, and none is left to a default value.
     // - Whether a constraint of `candidate` holds for those generic arguments can
-    //   stay open: a struct among them can have a base with an error, and a statement
-    //   of conformance that the checker does not read can be about one of them.
+    //   stay open: a nominal type among them can have a base with an error, and a
+    //   statement of conformance that the checker does not read can be about one of
+    //   them.
     //
     return judgeCandidate(context, candidate, argumentsOfParameterTypes);
 }
@@ -2695,10 +2698,10 @@ void Checker::appendCalleesOfBestCandidates(
     // third list. A witness that the first match found is found again at the types of
     // the third list: a witness parameter of the second candidate has a witness
     // there, because the second candidate is applicable to those types, and a
-    // conformance of a struct states the same proposition at any generic arguments,
-    // which the search compares by identity. "Better" is the part of the relation
-    // that does not hold in both directions, which then has no cycle. A comparison
-    // that we cannot make drops no candidate, so it adds no cycle.
+    // conformance of a nominal type states the same proposition at any generic
+    // arguments, which the search compares by identity. "Better" is the part of the
+    // relation that does not hold in both directions, which then has no cycle. A
+    // comparison that we cannot make drops no candidate, so it adds no cycle.
     //
     // The argument rests on a parameter taking only an argument of exactly its own
     // type, and it has to be made again once the checker handles a conversion between

@@ -28,3 +28,69 @@ block %8:
 	let  %10	: Enum(Int)	= load(%5)
 	return_val(%10)
 }
+let  %11	: witness_table_t(%Ranked)	= thisTypeWitness
+let  %12	: _	= interface_req_entry(%Rankedx5Frank, Func(Int, this_type(%Ranked)))
+[nameHint("Ranked")]
+let  %Ranked	: Type	= interface(%12)
+[nameHint("Ranked.rank")]
+let  %Rankedx5Frank	: _	= key
+witness_table %13	: witness_table_t(%Ranked)(Enum(Int))
+{
+	witness_table_entry(%Rankedx5Frank,%Medalx5Frank)
+
+}
+
+[nameHint("Medal.rank")]
+func %Medalx5Frank	: Func(Int, Enum(Int))
+{
+block %14(
+		[nameHint("this")]
+		param %this	: Enum(Int)):
+	return_val(1 : Int)
+}
+[nameHint("Medal.init")]
+func %Medalx5Finit	: Func(Enum(Int))
+{
+block %15:
+	[nameHint("this")]
+	let  %this1	: Ptr(Enum(Int))	= var
+	let  %16	: Enum(Int)	= CastIntToEnum(1 : Int)
+	store(%this1, %16)
+	let  %17	: Enum(Int)	= load(%this1)
+	return_val(%17)
+}
+generic %18	: Generic
+{
+block %19(
+		[nameHint("T")]
+		param %T	: type_t,
+		param %20	: witness_table_t(%Ranked)):
+	return_val(Func(Int, %T))
+}
+[nameHint("rankOf")]
+generic %rankOf	: %18
+{
+block %21(
+		[nameHint("T")]
+		param %T1	: type_t,
+		param %22	: witness_table_t(%Ranked)):
+	let  %23	: Func(Int, %T1)	= lookupWitness(%22, %Rankedx5Frank)
+	[nameHint("rankOf")]
+		func %rankOf1	: Func(Int, %T1)
+	{
+block %24(
+			[nameHint("value")]
+			param %value	: %T1):
+		let  %25	: Int	= call %23(%value)
+		return_val(%25)
+}
+	return_val(%rankOf1)
+}
+[nameHint("rankOfDefault")]
+func %rankOfDefault	: Func(Int)
+{
+block %26:
+	let  %27	: Enum(Int)	= call %Medalx5Finit()
+	let  %28	: Int	= call specialize(%rankOf, Enum(Int), %13)(%27)
+	return_val(%28)
+}

@@ -16,39 +16,40 @@ namespace SlangRemastered
 {
 
 /// The part of the key of a fact of `Satisfaction` that names the conformance of a
-/// struct which the fact is about: a conformance that the struct states, or an
-/// implied conformance.
+/// nominal type which the fact is about: a conformance that the nominal type states, or
+/// an implied conformance.
 ///
 /// The *witness of the key* is the witness of that conformance, in terms of the
-/// generic parameters that the struct can name: `impliedWitness` for an implied
+/// generic parameters that the nominal type can name: `impliedWitness` for an implied
 /// conformance, and otherwise the path to the conformance of `statedConformance` from
-/// inside the struct.
+/// inside the nominal type.
 ///
 struct ConformanceKey
 {
-    /// The binding of a conformance that the struct states: the conformance that the
-    /// key names, or the conformance at the root of `impliedWitness`.
+    /// The binding of a conformance that the nominal type states: the conformance that
+    /// the key names, or the conformance at the root of `impliedWitness`.
     ///
     const DeclBinding* statedConformance = nullptr;
 
     /// The implied witness of an implied conformance, in terms of the generic
-    /// parameters that the struct can name, and null for a conformance that the
-    /// struct states.
+    /// parameters that the nominal type can name, and null for a conformance that the
+    /// nominal type states.
     ///
     const Value* impliedWitness = nullptr;
 };
 
-/// Get the key of the conformance of a struct whose witness is `witness`, in terms of
-/// the generic parameters that the struct can name: a path to a conformance that the
-/// struct states, or an implied witness with such a path as its root.
+/// Get the key of the conformance of a nominal type whose witness is `witness`, in
+/// terms of the generic parameters that the nominal type can name: a path to a
+/// conformance that the nominal type states, or an implied witness with such a path as
+/// its root.
 ///
 ConformanceKey getConformanceKeyOfWitness(const Value* witness);
 
 /// The key of a fact: an analysis, and what the fact is about.
 ///
 /// A fact of most analyses is about one declaration. A fact of `Satisfaction` is about
-/// a conformance of a struct, which the struct states or which is implied, and one
-/// requirement of the interface of that conformance.
+/// a conformance of a nominal type, which the nominal type states or which is implied,
+/// and one requirement of the interface of that conformance.
 ///
 struct AnalysisKey
 {
@@ -67,8 +68,8 @@ struct AnalysisKey
 
     /// The `impliedWitness` of the `ConformanceKey` of the conformance that a fact of
     /// `Satisfaction` is about, whose interface has the requirement of `requirement`.
-    /// Null in the key of a fact about a conformance that a struct states, and in the
-    /// key of a fact of any other analysis.
+    /// Null in the key of a fact about a conformance that a nominal type states, and in
+    /// the key of a fact of any other analysis.
     ///
     const Value* impliedWitness = nullptr;
 
@@ -174,14 +175,14 @@ private:
 /// are. The content class of the declaration must have the analysis.
 ///
 /// Every analysis but `Satisfaction` computes one fact about a declaration.
-/// `Satisfaction` computes one fact about a conformance that a struct states for each
-/// requirement of the interface that the conformance names, and one for each
+/// `Satisfaction` computes one fact about a conformance that a nominal type states for
+/// each requirement of the interface that the conformance names, and one for each
 /// requirement of the interface of each implied conformance whose implied witness one
 /// of these facts introduces. The function appends the keys that
-/// `appendKeysOfFactsAboutConformance` gives for the conformance that the struct
-/// states, and directly after a key whose fact introduces an implied witness, the
-/// keys that it appends in the same way for the implied conformance of that witness.
-/// It therefore appends more keys as `analyses` comes to hold more facts.
+/// `appendKeysOfFactsAboutConformance` gives for the conformance that the nominal type
+/// states, and directly after a key whose fact introduces an implied witness, the keys
+/// that it appends in the same way for the implied conformance of that witness. It
+/// therefore appends more keys as `analyses` comes to hold more facts.
 ///
 void appendKeysOfFacts(
     const AnalysisTables& analyses,
@@ -194,11 +195,11 @@ void appendKeysOfFacts(
 /// requirements. The function appends no key of a fact about another conformance,
 /// such as one that a fact about `conformance` introduces the implied witness of.
 ///
-/// The interface is the one in the fact that states the proposition of the witness
-/// of the key: the fact of `ConformanceTarget` about a conformance that the struct
-/// states, or the fact of `Signature` about the conformance requirement that an
-/// implied witness refers to. The function appends nothing while `analyses` does not
-/// hold that fact, or when that fact is the error value.
+/// The interface is the one in the fact that states the proposition of the witness of
+/// the key: the fact of `ConformanceTarget` about a conformance that the nominal type
+/// states, or the fact of `Signature` about the conformance requirement that an implied
+/// witness refers to. The function appends nothing while `analyses` does not hold that
+/// fact, or when that fact is the error value.
 ///
 void appendKeysOfFactsAboutConformance(
     const AnalysisTables& analyses,
@@ -211,11 +212,11 @@ void appendKeysOfFactsAboutConformance(
 /// of the key, as `ConformanceKey` defines that witness.
 ///
 /// The fact of `Satisfaction` about the conformance requirement of a base of an
-/// interface is the witness that the struct conforms to the base. That witness is
-/// such a reference when the struct states no conformance to the base and no earlier
-/// witness of the struct proves the same proposition, and the struct then has
-/// something to provide for each requirement of the interface of the base, which
-/// the facts about the implied conformance of that witness state.
+/// interface is the witness that the nominal type conforms to the base. That witness is
+/// such a reference when the nominal type states no conformance to the base and no
+/// earlier witness of the nominal type proves the same proposition, and the nominal
+/// type then has something to provide for each requirement of the interface of the
+/// base, which the facts about the implied conformance of that witness state.
 ///
 /// Returns null for any other fact, and while `analyses` does not hold the fact.
 ///

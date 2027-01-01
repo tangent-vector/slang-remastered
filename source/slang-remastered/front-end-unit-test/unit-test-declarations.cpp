@@ -679,6 +679,19 @@ SLANG_UNIT_TEST(validationAcceptsDeclarationsInTheirPlaces, NoRenderApi)
         "  struct N {} static @Group var g: Int; @Link let l: Int;"
         "}",
         "");
+
+    // An enum is a nominal type declaration as a struct is, and holds what a struct
+    // holds, apart from fields.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E<T> : I {"
+        "  case a; func f() {} static func g() {} init() {}"
+        "  property p: Int { get; set; } subscript(i: Int) -> Int { get; ref; }"
+        "  struct N {} enum F { case b; } typealias A = Int;"
+        "  static @Global var v: Int; @Compile let c = 1; static @Link let l: Int;"
+        "}",
+        "");
 }
 
 // The test `validationRejectsMisplacedDeclarations` checks that the validation reports
@@ -700,7 +713,7 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { associatedtype A; }", "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { associatedtype A : J; }", "31400");
 
-    // In an interface, an extension and an enum
+    // In an interface, an extension, an enum and a struct
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { let x: Int; }", "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I { struct S {} }", "31400");
     SLANG_CHECK_RENDERING(
@@ -708,7 +721,8 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
         "interface I { static @Global var g: Int; }",
         "31400");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S : I { let x: Int; }", "31400");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { case a; func f() {} }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { case a; let x: Int; }", "31400");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { case a; }", "31400");
 
     // The validation says nothing about the modifiers of a misplaced declaration, and it
     // goes on to the declarations inside it.
@@ -723,8 +737,8 @@ SLANG_UNIT_TEST(validationRejectsMisplacedDeclarations, NoRenderApi)
         "let x: Int;",
         "field declaration is not allowed inside a module."));
     SLANG_CHECK(doesOutputForSourceContain(
-        "enum E { case a; func f() {} }",
-        "function declaration is not allowed inside an 'enum' declaration."));
+        "enum E { case a; let x: Int; }",
+        "field declaration is not allowed inside an 'enum' declaration."));
 }
 
 // The test `validationRejectsModifiersThatAreNotAllowed` checks that the validation

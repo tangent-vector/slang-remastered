@@ -79,12 +79,18 @@
 --
 -- The classes follow the declarations of the grammar, in `spec/specification/parsing.md`,
 -- and their names follow the nonterminals of the grammar, with the abbreviations `Func`,
--- `Param` and `Var`. Eight groups of classes follow something other than one nonterminal:
+-- `Param` and `Var`. Nine groups of classes follow something other than one nonterminal:
 --
+-- - `NominalType` holds the classes of the *nominal type declarations*: a `struct`
+--   declaration and an `enum` declaration. Each declares a type of its own, which
+--   its name tells from every other type. What the language says about the bases,
+--   the conformances and the members of such a declaration, and about the name
+--   `This` inside it, is the same for a struct and for an enum, and a rule that
+--   names this class covers both.
 -- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
---   of the bases clause of a struct.
+--   of the bases clause of a nominal type declaration.
 -- - `ConformanceRequirement` is the class of the conformance requirement that one
 --   base states inside an interface: a base of the interface, or a base of one of
 --   its associated types. A base of the interface itself requires that the
@@ -117,8 +123,10 @@ local definitions = {
     { class = "Module", description = "module", descriptionAsContainer = "a module", scopes = { "member" }, hasNamedMembers = true },
     { class = "Generic", description = "generic declaration", scopes = { "parameter" } },
 
-    { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
-    { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    { class = "NominalType",
+        { class = "Struct", description = "struct", descriptionAsContainer = "a 'struct' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+        { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
+    },
     { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "parameter", "member" }, hasNamedMembers = true, denotesType = true },
     { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
     { class = "AssociatedType", description = "associated type", denotesType = true },

@@ -44,7 +44,7 @@ Lowering reports each declaration, and each construct of a body, that it cannot 
 The IR of a module with such a report is incomplete.
 It lacks a declaration that lowering cannot lower, and it holds a stand-in where code uses what lowering cannot lower: a poison value for a value or for a place, and `void` for a type.
 A struct whose field has an initial value lacks that value.
-An enum that states a tag type or a conformance, or whose case states its value, has the IR of an enum that states none of them.
+An enum whose case states its value has the IR of an enum whose cases state none.
 
 ## Declarations
 
@@ -60,7 +60,7 @@ The body of a function is lowered after that, from a queue, so that a function c
 | A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                                                                                   |
 | An associated type of an interface        | A struct key, and its requirement entry                                                                                                                                                                                                    |
 | A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                                                                                                                     |
-| A conformance of a struct                 | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces |
+| A conformance of a nominal type           | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces |
 | An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                                                                              |
 | A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                                                                                                                         |
 | A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                                                                                                       |
@@ -91,7 +91,7 @@ A type of the HIR becomes an IR type as follows:
 
 A conformance proposition is no type of a variable: it is the classifier of a witness, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
 
-A struct that states one interface twice has two conformances with the same proposition, which the checker does not report yet.
+A nominal type that states one interface twice has two conformances with the same proposition, which the checker does not report yet.
 Both are the one witness table that the IR holds for that interface type and that conforming type.
 
 Lowering creates the instruction of a struct, of an enum, of an interface, of a callable or of a conformance when the walk or a use first needs it, so a declaration can stand before or after its uses in the source text, although an interface, the types of its requirements and the conformances to it can each mention the others.
@@ -112,7 +112,8 @@ It reports the following about interfaces:
   [The analysis `Satisfaction`](../front-end/checker/checker.md#the-analysis-satisfaction) lists the requirements that the checker judges.
 - The body of a function of an interface is reported, and not lowered.
 
-It also reports an enum that states a tag type or a conformance, and an enum case that states its value, because it reads neither yet.
+It also reports an enum case that states its value, because it does not read that value yet.
+The checker reports an enum that states its tag type, so the tag type of an enum that lowering meets is `Int`.
 It also reports the initial value of a field.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
@@ -131,7 +132,7 @@ A _generic_ of the IR is an instruction that holds a block with parameters and w
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
 A struct, an enum, an interface, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
-A conformance of a struct that is generic, or that lies in a generic declaration, gets such generics around its witness table as well.
+A conformance of a nominal type that is generic, or that lies in a generic declaration, gets such generics around its witness table as well.
 The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
 For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
 Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, a parameter of the type of the value parameter for a value parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint, whether a type parameter states the constraint after its name or a `where` clause states it.

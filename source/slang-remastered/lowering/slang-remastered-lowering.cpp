@@ -22,9 +22,9 @@
 //   that the source text declares later, already has an instruction to call.
 // - A body node that denotes a place has no single form in the IR. A place that
 //   lowering gives storage has an address, which a `load` reads and a `store` writes,
-//   and any other place is just the value that it was given. `lowerPlace` returns
-//   which of the two a place is, and the code that lowers a node that uses a place
-//   handles both.
+//   and any other place is just the value that it was given. `lowerPlace` returns which
+//   of the two a place is, and the code that lowers a node that uses a place handles
+//   both.
 // - A statement of the HIR is a tree, and the IR is a list of blocks, each of which
 //   ends in a terminator: a jump, a branch or a return. Each statement adds
 //   instructions to the block that the builder of the code context points at, and a
@@ -33,25 +33,25 @@
 //   the instructions of one value. Each declaration that is generic, or that lies in a
 //   generic declaration, therefore gets generics of its own: one for each generic
 //   declaration that the declaration is or lies in, with an IR parameter for each
-//   generic parameter of that declaration. One generic parameter then has a separate
-//   IR parameter in each declaration that can name it. The functions that lower a
-//   type therefore take a *generic environment*: the table that says which
-//   instruction stands for each generic parameter that the code at hand can name. A
-//   reference with generic arguments becomes a `specialize` instruction of the
-//   generic at the instructions of the arguments: the IR type of each type argument,
-//   and the witness of each constraint.
+//   generic parameter of that declaration. One generic parameter then has a separate IR
+//   parameter in each declaration that can name it. The functions that lower a type
+//   therefore take a *generic environment*: the table that says which instruction
+//   stands for each generic parameter that the code at hand can name. A reference with
+//   generic arguments becomes a `specialize` instruction of the generic at the
+//   instructions of the arguments: the IR type of each type argument, and the witness
+//   of each constraint.
 // - An interface of the HIR holds its requirements, a conformance is a member of its
-//   struct, and a term reaches a requirement through a witness. In the IR, a
-//   requirement is a key. An interface type gives each key what a conforming type
-//   has to provide for it: the type of a function, an `associated_type` instruction
-//   for an associated type, or a witness table type for a conformance requirement.
-//   A conformance is a witness table that gives each key what the struct provides:
-//   a function, a type or a witness. A use of a requirement through a witness looks
-//   the key up in a witness table. An interface, the types of its requirements and
-//   the conformances to it can each mention the others. We therefore create each of
-//   them when something first needs it, and record the instruction that a use of a
-//   declaration refers to before we lower a type for the declaration, apart from
-//   the witness table of a conformance without generics.
+//   nominal type, and a term reaches a requirement through a witness. In the IR, a
+//   requirement is a key. An interface type gives each key what a conforming type has
+//   to provide for it: the type of a function, an `associated_type` instruction for an
+//   associated type, or a witness table type for a conformance requirement. A
+//   conformance is a witness table that gives each key what the nominal type provides:
+//   a function, a type or a witness. A use of a requirement through a witness looks the
+//   key up in a witness table. An interface, the types of its requirements and the
+//   conformances to it can each mention the others. We therefore create each of them
+//   when something first needs it, and record the instruction that a use of a
+//   declaration refers to before we lower a type for the declaration, apart from the
+//   witness table of a conformance without generics.
 //
 // The functions of the core module have no body, because each stands for an operation
 // that the IR has an instruction for. A call of one applies that instruction to the
@@ -372,16 +372,13 @@ private:
         const DeclContent* content = getLeafContent(binding);
         switch (content->contentClass)
         {
-        case DeclContentClass::Struct:
-            getInstOfTypeDeclaration(binding);
-            lowerDeclarationsOfScope(content->memberScope);
-            return;
-
-        // The cases of an enum have no instructions of their own: a use of a case is
-        // the value that the case stands for.
+        // A nominal type declaration holds its conformances and its members, each
+        // of which has instructions of its own.
         //
+        case DeclContentClass::Struct:
         case DeclContentClass::Enum:
             getInstOfTypeDeclaration(binding);
+            lowerDeclarationsOfScope(content->memberScope);
             return;
 
         // Lowering creates the instructions of the requirements of an interface when
@@ -423,10 +420,12 @@ private:
 
         // Lowering creates the instructions of a field when it creates the struct type
         // that holds the field, and a type alias has none: every use of an alias is
-        // already the type that it names.
+        // already the type that it names. A case of an enum has none either: a use
+        // of a case is the value that the case stands for.
         //
         case DeclContentClass::Field:
         case DeclContentClass::TypeAlias:
+        case DeclContentClass::EnumCase:
             return;
 
         default:
@@ -875,14 +874,14 @@ private:
     /// Get the instruction of the witness that the path `witness` refers to, in code
     /// with the generic environment `genericEnvironment`:
     ///
-    /// - For a conformance of a struct, its witness table, or a `specialize`
+    /// - For a conformance of a nominal type, its witness table, or a `specialize`
     ///   instruction of the IR generic that holds the table.
     /// - For a witness parameter, the instruction that `genericEnvironment` gives it:
     ///   an IR parameter of a generic, the instruction of a generic argument, or the
     ///   `thisTypeWitness` of an interface type.
     /// - For a conformance requirement through a witness, a `lookupWitness`
-    ///   instruction. An implied witness is such a reference, through the witness of
-    ///   a conformance of a struct, whose witness table holds the witness table of
+    ///   instruction. An implied witness is such a reference, through the witness of a
+    ///   conformance of a nominal type, whose witness table holds the witness table of
     ///   the implied conformance for the key of the requirement.
     ///
     IRInst* lowerWitness(const GenericEnvironment& genericEnvironment, const Value* witness)
@@ -913,10 +912,11 @@ private:
         if (binding->content->contentClass == DeclContentClass::WitnessParam)
             return genericEnvironment.getValue(binding);
 
-        // Any other witness is a conformance of a struct, at the generic arguments of
-        // the path. The proposition of the conformance states the type of its witness
-        // table in terms of the generic parameters that the struct can name, so we
-        // lower it with the argument of the path for each of those parameters.
+        // Any other witness is a conformance of a nominal type, at the generic
+        // arguments of the path. The proposition of the conformance states the type of
+        // its witness table in terms of the generic parameters that the nominal type
+        // can name, so we lower it with the argument of the path for each of those
+        // parameters.
         //
         SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
@@ -940,28 +940,18 @@ private:
     {
         // An enum is a type whose values are the values of its tag type that its cases
         // stand for. The tag type is `Int` unless the enum states another in its bases
-        // clause. In an enum whose cases state no values, a case stands for the number
-        // of the cases before it. We read neither the bases clause nor the value that a
-        // case states yet, so we report an enum that has either, and lower it as if it
-        // had neither.
+        // clause, and the checker reports an enum that states one, so the tag type
+        // of an enum that we lower is `Int`. In an enum whose cases state no values,
+        // a case stands for the number of the cases before it. We do not read the
+        // value that a case states yet, so we report a case that states one, and
+        // lower it as if it stated none.
         //
-        // The members of an enum are its cases alone, because the checker reports any
-        // other declaration in an enum, and we lower a module without errors.
-        //
-        auto declaration = as<CSTEnumDeclaration>(binding->syntaxNode);
-        SLANG_ASSERT(declaration);
-        if (declaration->bases)
+        for (const DeclBinding* member : getLeafContent(binding)->memberScope->bindings)
         {
-            reportNotSupported(
-                "an enum that states a tag type or a conformance",
-                getRangeToReport(binding));
-        }
-        for (const DeclBinding* enumCase : getLeafContent(binding)->memberScope->bindings)
-        {
-            if (doesEnumCaseStateValue(enumCase))
-                reportNotSupported(
-                    "an enum case that states its value",
-                    getRangeToReport(enumCase));
+            if (member->content->contentClass != DeclContentClass::EnumCase)
+                continue;
+            if (doesEnumCaseStateValue(member))
+                reportNotSupported("an enum case that states its value", getRangeToReport(member));
         }
 
         GenericsOfDeclaration generics;
@@ -1109,8 +1099,8 @@ private:
         // requirement, and the other witness gives those parameters their arguments.
         //
         // The witness that an implied witness goes through can also be a path to a
-        // conformance that a struct states. Its proposition is stated in terms of the
-        // generic parameters that the struct can name, and the path to the
+        // conformance that a nominal type states. Its proposition is stated in terms of
+        // the generic parameters that the nominal type can name, and the path to the
         // conformance gives those their arguments.
         //
         const Value* witness = getBaseOfPath(reference);
@@ -1427,10 +1417,10 @@ private:
         }
     }
 
-    /// Get what the entry of a witness table pairs with the key of a requirement:
-    /// what the struct of the conformance provides for the requirement, which is the
-    /// fact with the key `keyOfSatisfaction`. `environment` is the generic
-    /// environment of the conformance.
+    /// Get what the entry of a witness table pairs with the key of a requirement: what
+    /// the nominal type of the conformance provides for the requirement, which is the
+    /// fact with the key `keyOfSatisfaction`. `environment` is the generic environment
+    /// of the conformance.
     ///
     IRInst* getValueOfWitnessTableEntry(
         const GenericEnvironment& environment,
@@ -1449,8 +1439,8 @@ private:
         case DeclContentClass::AssociatedType:
             return lowerType(environment, satisfier);
 
-        // What satisfies a function is a function of the struct, which the fact
-        // names from inside the struct.
+        // What satisfies a function is a function of the nominal type, which the fact
+        // names from inside the nominal type.
         //
         default:
             {
@@ -1497,9 +1487,10 @@ private:
             return *found;
 
         // The proposition of the conformance names the interface and the conforming
-        // type, in terms of the generic parameters that the struct can name. A
-        // conformance of a generic struct is a witness table at each choice of generic
-        // arguments, so it lies in the same IR generics as a member of the struct.
+        // type, in terms of the generic parameters that the nominal type can name. A
+        // conformance of a generic nominal type is a witness table at each choice of
+        // generic arguments, so it lies in the same IR generics as a member of the
+        // nominal type.
         //
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
         GenericsOfDeclaration generics;
@@ -1546,13 +1537,13 @@ private:
     }
 
     /// Give `witnessTable` its entries, unless it has them: one for each requirement
-    /// of the interface of a conformance of a struct, which pairs the key of the
-    /// requirement with what the struct provides for it.
+    /// of the interface of a conformance of a nominal type, which pairs the key of the
+    /// requirement with what the nominal type provides for it.
     ///
-    /// `conformance` names the conformance whose table `witnessTable` is: a
-    /// conformance that the struct states, or an implied conformance whose implied
-    /// witness a fact about such a conformance introduces. `generics` holds the IR
-    /// generics of the conformance that the struct states.
+    /// `conformance` names the conformance whose table `witnessTable` is: a conformance
+    /// that the nominal type states, or an implied conformance whose implied witness a
+    /// fact about such a conformance introduces. `generics` holds the IR generics of
+    /// the conformance that the nominal type states.
     ///
     void addEntriesOfWitnessTable(
         const ConformanceKey& conformance,
@@ -1560,26 +1551,26 @@ private:
         Slang::IRWitnessTable* witnessTable)
     {
         // The IR holds one witness table for an interface type and a conforming type.
-        // Two conformances of one struct that state the same proposition therefore
-        // share a table, which the checker does not report yet, and the members that
-        // satisfy the requirements are the same for both. The first of them to arrive
-        // here gives the table its entries.
+        // Two conformances of one nominal type that state the same proposition
+        // therefore share a table, which the checker does not report yet, and the
+        // members that satisfy the requirements are the same for both. The first of
+        // them to arrive here gives the table its entries.
         //
         if (!m_witnessTablesWithEntries.add(witnessTable))
             return;
 
-        // What the struct provides for a requirement is the fact of `Satisfaction`
-        // about it, which states it in terms of the generic parameters that the
-        // struct can name.
+        // What the nominal type provides for a requirement is the fact of
+        // `Satisfaction` about it, which states it in terms of the generic parameters
+        // that the nominal type can name.
         //
         List<AnalysisKey> keysOfSatisfaction;
         appendKeysOfFactsAboutConformance(m_compileScope.analyses, conformance, keysOfSatisfaction);
         for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
         {
             // A fact that introduces an implied witness is about a base that the
-            // struct does not state, and no declaration has the witness table of that
-            // implied conformance. The table of the conformance that implies it holds
-            // that table for the key of the base, so we create it here. Any other
+            // nominal type does not state, and no declaration has the witness table of
+            // that implied conformance. The table of the conformance that implies it
+            // holds that table for the key of the base, so we create it here. Any other
             // fact names something that has an instruction of its own.
             //
             const Value* introducedWitness =
@@ -1609,14 +1600,14 @@ private:
     /// Create the witness table of the implied conformance `impliedConformance`, with
     /// its entries, and return it.
     ///
-    /// `generics` holds the IR generics of the conformance that the struct states at
-    /// the root of the implied witness. `tableOfImplyingConformance` is the witness
-    /// table of the conformance whose fact introduces the implied witness. The
-    /// function places the new table before that table, inside the same generics, so
-    /// that the new table can name the generic parameters of the struct. The caller
-    /// adds the entry of `tableOfImplyingConformance` that refers to the new table,
-    /// and nothing else refers to it: a use of the implied witness looks the table up
-    /// in `tableOfImplyingConformance`, as `lowerWitness` describes.
+    /// `generics` holds the IR generics of the conformance that the nominal type states
+    /// at the root of the implied witness. `tableOfImplyingConformance` is the witness
+    /// table of the conformance whose fact introduces the implied witness. The function
+    /// places the new table before that table, inside the same generics, so that the
+    /// new table can name the generic parameters of the nominal type. The caller adds
+    /// the entry of `tableOfImplyingConformance` that refers to the new table, and
+    /// nothing else refers to it: a use of the implied witness looks the table up in
+    /// `tableOfImplyingConformance`, as `lowerWitness` describes.
     ///
     IRInst* createWitnessTableOfImpliedConformance(
         const ConformanceKey& impliedConformance,
@@ -1629,7 +1620,8 @@ private:
         // The proposition of an implied witness is the proposition of its conformance
         // requirement, which is stated in terms of the parameters of the interface of
         // the requirement. The witness that the implied witness goes through gives
-        // those parameters their arguments, and the struct is the conforming type.
+        // those parameters their arguments, and the nominal type is the conforming
+        // type.
         //
         const Value* propositionOfRequirement =
             getFact(Analysis::Signature, getBindingOfPath(impliedWitness)).value;

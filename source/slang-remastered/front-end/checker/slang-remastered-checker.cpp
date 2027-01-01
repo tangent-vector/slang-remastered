@@ -229,7 +229,7 @@ void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduc
 {
     // A reduction is about a conformance at generic arguments, so the phrase names
     // the conforming type with those arguments, where the phrase for the fact of
-    // `Satisfaction` names the struct that states the conformance.
+    // `Satisfaction` names the nominal type that states the conformance.
     //
     appendDescriptionOfSatisfier(builder, reduction.requirement);
     builder << " for a conformance of '";

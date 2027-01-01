@@ -3307,14 +3307,9 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
     // The checker does not read every statement that a type conforms to an
     // interface. Where it finds no witness and such a statement could give one, it
     // reports the term as not supported, and does not say that the constraint does
-    // not hold: for an enum that states bases, inside a declaration with a `where`
-    // clause that has no witness parameter, and in a module with an extension that
-    // states bases.
+    // not hold: inside a declaration with a `where` clause that has no witness
+    // parameter, and in a module with an extension that states bases.
     //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "interface I {} enum E : I { x } func g<T: I>(a: T) {} func f(e: E) { g<E>(e); g(e); }",
-        "31431 31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} func g<T: I>(a: T) {} "
@@ -3775,15 +3770,15 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
         "(Func name:m Signature:{(B<T>, B<T>) -> B<T>} Body:{(BlockStmt (Return (Read o)))} "
         "parameters:[(Param name:o Signature:{B<T>})])]))");
 
-    // Inside an enum, it denotes the type of the enum. The validation reports a
-    // function inside an enum, and the checker still checks the function, so the
-    // name gets no report of its own, and the parameter has the result type of the
-    // function.
+    // Inside an enum, it denotes the type of the enum, as it denotes the type of a
+    // struct inside the struct.
     //
     SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
+        renderFacts,
         "enum E { case a; static func m(o: This) -> E { return o; } }",
-        "31400");
+        "(Enum name:E members:[(EnumCase name:a Signature:{E}) "
+        "(Func name:m Signature:{(E) -> E} Body:{(BlockStmt (Return (Read o)))} "
+        "parameters:[(Param name:o Signature:{E})])])");
 
     // Inside an interface, it denotes the conforming type, and a struct satisfies a
     // requirement that names it with a function that names the type of the struct
@@ -3892,6 +3887,118 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S { property p: Int { set(v: This); } }",
         "");
+}
+
+// The test `enumsAreNominalTypes` checks that what holds for the bases, the
+// conformances and the members of a struct holds for an enum as well:
+//
+// - The conformance that a base of an enum states, and what the enum provides for
+//   the requirements of its interface
+// - The witness that an enum conforms to an interface, for a constraint
+// - The functions and the constructors of an enum
+// - The reports about a base of an enum that names no interface
+//
+SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
+{
+    // A base of an enum that names an interface states a conformance, and the
+    // proposition holds the type of the enum.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} enum E : I { x } enum G<T> : I { y }",
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{This : I})]) "
+        "(Enum name:E members:[(Conformance ConformanceTarget:{E : I}) "
+        "(EnumCase name:x Signature:{E})]) "
+        "(Generic name:G parameters:[(GenericTypeParam name:T)] "
+        "inner:(Enum members:[(Conformance ConformanceTarget:{G<T> : I}) "
+        "(EnumCase name:y Signature:{G<T>})]))");
+
+    // The members of the enum satisfy the requirements of the interface: a function
+    // that is called on an instance, a function that is called on none, and a type
+    // alias for an associated type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I { func m() -> Int; } enum E : I { case a; func m() -> Int { return 1; } }",
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{This : I})] "
+        "members:[(Func name:m Signature:{(This) -> Int})]) "
+        "(Enum name:E members:[(Conformance ConformanceTarget:{E : I} Satisfaction:{E.m}) "
+        "(EnumCase name:a Signature:{E}) "
+        "(Func name:m Signature:{(E) -> Int} Body:{(BlockStmt (Return 1))})])");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; static func make() -> This; } "
+        "enum E : I { case a; typealias A = Int; func m() -> Int { return 1; } "
+        "static func make() -> E { return E.a; } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m(); } enum E : I { case a; }",
+        "38100");
+
+    // An enum is a generic argument for a type parameter whose constraint it meets,
+    // by a conformance that it states or by an implied conformance, and a call
+    // through the constraint reaches the function of the enum.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} enum E : I { x } func g<T: I>(a: T) {} func f(e: E) { g<E>(e); g(e); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface J : I {} enum E<T> : J { case a; } "
+        "func g<T: I>(a: T) {} func f(e: E<Int>) { g(e); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { func m() -> Int; } enum E : I { case a; func m() -> Int { return 1; } } "
+        "func g<T: I>(a: T) -> Int { return a.m(); } func f() -> Int { return g(E.a); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface I { associatedtype A : J; } enum E : J { x } "
+        "struct S : I { typealias A = E; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} enum E { x } func g<T: I>(a: T) {} func f(e: E) { g(e); }",
+        "39999");
+
+    // A function of an enum that is not `static` works on an instance of the enum,
+    // and a constructor of an enum creates one.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "enum E { case a; func same() -> E { return this; } }",
+        "(Enum name:E members:[(EnumCase name:a Signature:{E}) "
+        "(Func name:same Signature:{(E) -> E} "
+        "Body:{(BlockStmt (Return (Read (ThisExpr))))})])");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { case a; case b; init() { this = E.b; } func same() -> E { return this; } } "
+        "func f() -> E { return E().same(); }",
+        "");
+
+    // A base of an enum that names a type other than an interface names the tag
+    // type of the enum, which the checker does not read yet. The checker reports a
+    // tag type after the first base, a tag type that is neither an integer type nor
+    // `Bool`, and a base that names no type.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Int { a }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Bool { a }", "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} enum E : Int, I { a } func g<T: I>(a: T) {} func f(e: E) { g(e); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} enum E : I, Int { a }",
+        "30821");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} enum E : S { a }", "32000");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Float { a }", "32000");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} enum E : f { a }", "30812");
 }
 
 // The test `whereClausesStateConstraints` checks the witness parameter that stands
@@ -4276,8 +4383,8 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "interface J {} interface I { associatedtype A : J; } enum E : J { x } "
-        "struct S : I { typealias A = E; }",
+        "interface J {} interface I { associatedtype A : J; } struct X {} extension X : J {} "
+        "struct S : I { typealias A = X; }",
         "31431");
 
     // A base can need a witness that another base of the same associated type

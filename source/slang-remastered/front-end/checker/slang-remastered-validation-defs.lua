@@ -60,7 +60,12 @@ local cstSchema = require("source/slang-remastered/front-end/cst/slang-remastere
 -- each item names the owners that the item covers. `in_` takes the names of the owner
 -- classes and returns a function, which takes the modifier classes and returns the
 -- item:
--- `in_("Struct", "Extension") { allowed = { ... }, required = { ... } }`.
+-- `in_("NominalType", "Extension") { allowed = { ... }, required = { ... } }`.
+--
+-- A nominal type declaration, which is a `struct` declaration or an `enum`
+-- declaration, may hold the same declarations whichever of the two it is, so the
+-- rules name the class `NominalType` as their owner. Two rules name one of the two
+-- alone: only a struct holds fields, and only an enum holds cases.
 --
 
 local function in_(...)
@@ -81,20 +86,20 @@ local rate = "RateModifier"
 
 -- A *storage rate* is a rate that says which unit of execution the storage of a
 -- variable belongs to: `Strand`, `Group` or `Global`. A variable that has a storage
--- rate stands at module scope without `static`, and in a struct or an extension only
--- with it.
+-- rate stands at module scope without `static`, and in a nominal type declaration or
+-- an extension only with it.
 --
 local placementsOfVariableWithStorageRate = {
     in_("Module") { allowed = { visibility, rate } },
-    in_("Struct", "Extension") { allowed = { visibility, rate, static }, required = { static } },
+    in_("NominalType", "Extension") { allowed = { visibility, rate, static }, required = { static } },
 }
 
--- Inside a struct, an interface or an extension, a constant may carry `static`, which
--- changes nothing about it.
+-- Inside a nominal type declaration, an interface or an extension, a constant may
+-- carry `static`, which changes nothing about it.
 --
 local placementsOfConstant = {
     in_("Module") { allowed = { visibility, rate } },
-    in_("Struct", "Interface", "Extension") { allowed = { visibility, rate, static } },
+    in_("NominalType", "Interface", "Extension") { allowed = { visibility, rate, static } },
 }
 
 local placements = {
@@ -104,7 +109,7 @@ local placements = {
 
     { class = "Func",
         in_("Module") { allowed = { visibility, fixity } },
-        in_("Struct", "Interface", "Extension") { allowed = { visibility, fixity, static } },
+        in_("NominalType", "Interface", "Extension") { allowed = { visibility, fixity, static } },
     },
     { class = "EntryPoint",
         in_("Module") { allowed = { visibility } },
@@ -114,13 +119,13 @@ local placements = {
     -- visibility modifier.
     --
     { class = "Constructor",
-        in_("Struct", "Interface", "Extension") {},
+        in_("NominalType", "Interface", "Extension") {},
     },
     { class = "Subscript",
-        in_("Struct", "Interface", "Extension") {},
+        in_("NominalType", "Interface", "Extension") {},
     },
     { class = "Property",
-        in_("Struct", "Interface", "Extension") { allowed = { visibility } },
+        in_("NominalType", "Interface", "Extension") { allowed = { visibility } },
     },
     { class = "Accessor",
         in_("Property", "Subscript") {},
@@ -130,14 +135,11 @@ local placements = {
     -- Types
     --
 
-    { class = "Struct",
-        in_("Module", "Struct", "Extension") { allowed = { visibility } },
-    },
-    { class = "Enum",
-        in_("Module", "Struct", "Extension") { allowed = { visibility } },
+    { class = "NominalType",
+        in_("Module", "NominalType", "Extension") { allowed = { visibility } },
     },
     { class = "TypeAlias",
-        in_("Module", "Struct", "Extension") { allowed = { visibility } },
+        in_("Module", "NominalType", "Extension") { allowed = { visibility } },
     },
     { class = "Interface",
         in_("Module") { allowed = { visibility } },
@@ -160,11 +162,11 @@ local placements = {
     --
     -- The collection creates the conforming type and the self witness parameter of
     -- an interface, each conformance requirement of an interface, and each conformance
-    -- of a struct, each under one class of owner only, so no program can break these
-    -- four rules. They
+    -- of a nominal type declaration, each under one class of owner only, so no program
+    -- can break these four rules. They
     -- are here because the validation judges every binding and denies by default:
     -- without a rule, it would report each interface, each base of an interface or of
-    -- an associated type, and each base of a struct.
+    -- an associated type, and each base of a nominal type declaration.
     --
 
     { class = "ConformingTypeParam",
@@ -177,7 +179,7 @@ local placements = {
         in_("Interface") {},
     },
     { class = "Conformance",
-        in_("Struct") {},
+        in_("NominalType") {},
     },
 
     --

@@ -110,12 +110,12 @@ void appendKeysOfFactsAboutConformance(
     const ConformanceKey& conformance,
     List<AnalysisKey>& outKeys)
 {
-    // The facts of `Satisfaction` about a conformance are about the requirements of
-    // the interface of its proposition, and only a fact says which interface that
-    // is: the fact of `ConformanceTarget` about a conformance that the struct states,
-    // and the fact of `Signature` about the conformance requirement of the base for
-    // an implied witness. Both facts name the interface in a conformance proposition.
-    // A base that names no interface has no requirement to satisfy.
+    // The facts of `Satisfaction` about a conformance are about the requirements of the
+    // interface of its proposition, and only a fact says which interface that is: the
+    // fact of `ConformanceTarget` about a conformance that the nominal type states, and
+    // the fact of `Signature` about the conformance requirement of the base for an
+    // implied witness. Both facts name the interface in a conformance proposition. A
+    // base that names no interface has no requirement to satisfy.
     //
     AnalysisKey keyOfProposition;
     keyOfProposition.analysis = Analysis::ConformanceTarget;
@@ -151,21 +151,21 @@ const Value* findImpliedWitnessThatFactIntroduces(
     if (!result)
         return nullptr;
 
-    // Only the fact about the conformance requirement of a base of an interface can
-    // be an implied witness. It can also be another witness that the struct conforms
-    // to the base: a path to a conformance that the struct states, or an implied
+    // Only the fact about the conformance requirement of a base of an interface can be
+    // an implied witness. It can also be another witness that the nominal type conforms
+    // to the base: a path to a conformance that the nominal type states, or an implied
     // witness that the fact with another key introduces.
     //
     const Value* satisfier = result->value;
     if (!isImpliedWitness(satisfier) || getBindingOfPath(satisfier) != key.requirement)
         return nullptr;
 
-    // The witness that the satisfier goes through must be the witness of the key.
-    // For an implied conformance, the key holds that witness. For a conformance that
-    // the struct states, it is the path to the conformance from inside the struct. A
-    // fact is stated in terms of the generic parameters that the struct can name, so
-    // every path to that conformance in a fact is the path from inside the struct,
-    // and its binding tells it.
+    // The witness that the satisfier goes through must be the witness of the key. For
+    // an implied conformance, the key holds that witness. For a conformance that the
+    // nominal type states, it is the path to the conformance from inside the nominal
+    // type. A fact is stated in terms of the generic parameters that the nominal type
+    // can name, so every path to that conformance in a fact is the path from inside the
+    // nominal type, and its binding tells it.
     //
     const Value* witnessOfSatisfier = getBaseOfPath(satisfier);
     if (key.impliedWitness)
@@ -422,7 +422,7 @@ private:
         }
 
         // What satisfies an associated type is a type, which a type alias of the
-        // struct can name, so it need not be a reference to a declaration. A
+        // nominal type can name, so it need not be a reference to a declaration. A
         // proposition has the level of a type, and is no type.
         //
         if (requirementClass == DeclContentClass::AssociatedType)

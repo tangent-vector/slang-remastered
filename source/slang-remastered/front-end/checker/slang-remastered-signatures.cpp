@@ -59,7 +59,7 @@ const Scope* getScopeOfSignature(const DeclBinding* binding)
 
     // The bases clause of an interface stands before the body of the interface, so
     // the names of a base are looked up from the scope around the members, as those
-    // of a base of a struct are. That scope holds the generic parameters of the
+    // of a base of a nominal type are. That scope holds the generic parameters of the
     // interface when it has any.
     //
     const bool isConformanceRequirement =
@@ -418,8 +418,8 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
 ///
 /// - The member is a constructor of an interface, or a member of an extension. The
 ///   function reports the member as not supported.
-/// - The member is a member of a declaration that is neither a struct, nor an
-///   interface, nor an extension, which validation has reported.
+/// - The member is a member of a declaration that is neither a nominal type
+///   declaration, nor an interface, nor an extension, which validation has reported.
 ///
 const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     const CheckContext& context,
@@ -432,11 +432,14 @@ const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     // none.
     //
     const DeclContent* owner = binding->scope->owner;
+
+    // A member of a nominal type declaration works on an instance of the type that
+    // the declaration declares, as the code of the declaration sees that type.
+    //
+    if (isSameOrContainedClass(owner->contentClass, DeclContentClass::NominalType))
+        return getSelfReference(context, owner->binding);
     switch (owner->contentClass)
     {
-    case DeclContentClass::Struct:
-        return getSelfReference(context, owner->binding);
-
     // A function of an interface works on an instance of the conforming type of the
     // interface. We do not support a constructor of an interface yet: it would be a
     // requirement that an instance of a conforming type can be created from arguments

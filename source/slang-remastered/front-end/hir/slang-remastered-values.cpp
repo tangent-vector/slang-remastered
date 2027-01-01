@@ -340,7 +340,7 @@ bool isAbstractWitness(const Value* value)
 
 /// Get the path that the witness `witness` is, or that its references to conformance
 /// requirements lead back to: a path to a witness parameter or to a conformance of a
-/// struct.
+/// nominal type.
 ///
 static const Value* getRootOfWitness(const Value* witness)
 {
@@ -363,7 +363,7 @@ bool isImpliedWitness(const Value* value)
         return false;
 
     // The reference goes through a witness. A witness that is not abstract is a path
-    // to a conformance of a struct, or an implied witness.
+    // to a conformance of a nominal type, or an implied witness.
     //
     return !isAbstractWitness(getBaseOfPath(value));
 }
@@ -381,7 +381,7 @@ bool isWitness(const Value* value)
         return false;
     switch (getContentOfPath(value)->contentClass)
     {
-    // A path to a witness parameter or to a conformance of a struct is a witness,
+    // A path to a witness parameter or to a conformance of a nominal type is a witness,
     // and so is the reference to a conformance requirement, through either kind of
     // witness.
     //
@@ -712,9 +712,9 @@ const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBin
     SLANG_ASSERT(requirement->scope->owner->contentClass == DeclContentClass::Interface);
 
     // A requirement through a witness that is not abstract is replaced by what the
-    // struct provides for it. The one reference that stays is an implied witness,
-    // which is what the struct provides for the conformance requirement of a base of
-    // an interface that it does not state.
+    // nominal type provides for it. The one reference that stays is an implied witness,
+    // which is what the nominal type provides for the conformance requirement of a base
+    // of an interface that it does not state.
     //
     if (!isAbstractWitness(witness))
     {
@@ -866,17 +866,16 @@ const Value* ValueTable::substituteInOperands(
             return getStaticMemberRef(base, getBindingOfPath(value));
         }
 
-    // When the substitution leaves the witness that a `DynamicMemberRef` goes
-    // through abstract, the result is the reference to the requirement through the
-    // new witness. When the new witness is a path to a conformance of a struct or an
-    // implied witness, the result is what the struct provides for the requirement,
-    // which a fact of `Satisfaction` states and the reducer reads. An implied
-    // witness goes through such a witness before the substitution already, and the
-    // reducer then gives a witness of the same proposition at the new generic
-    // arguments. The substitution of the witness can itself ask the reducer, for a
-    // conformance requirement through a conformance, and it gives the error value
-    // when the struct provides nothing for that requirement, which a diagnostic has
-    // reported.
+    // When the substitution leaves the witness that a `DynamicMemberRef` goes through
+    // abstract, the result is the reference to the requirement through the new witness.
+    // When the new witness is a path to a conformance of a nominal type or an implied
+    // witness, the result is what the nominal type provides for the requirement, which
+    // a fact of `Satisfaction` states and the reducer reads. An implied witness goes
+    // through such a witness before the substitution already, and the reducer then
+    // gives a witness of the same proposition at the new generic arguments. The
+    // substitution of the witness can itself ask the reducer, for a conformance
+    // requirement through a conformance, and it gives the error value when the nominal
+    // type provides nothing for that requirement, which a diagnostic has reported.
     //
     case ValueClass::DynamicMemberRef:
         {
@@ -1084,8 +1083,8 @@ static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* w
 {
     const DeclBinding* binding = getBindingOfPath(witness);
 
-    // A conformance of a struct is about the struct, which is the container that the
-    // path to the conformance goes through.
+    // A conformance of a nominal type is about the nominal type, which is the container
+    // that the path to the conformance goes through.
     //
     if (binding->content->contentClass == DeclContentClass::Conformance)
     {

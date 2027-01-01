@@ -389,8 +389,8 @@ struct PreparedTerm
     AccessSet accesses = 0;
 
     /// The name of the functions of an overload set or of a pending call, for a
-    /// message: the name that the source text writes, or the name of the struct whose
-    /// constructors the functions are.
+    /// message: the name that the source text writes, or the name of the nominal type
+    /// whose constructors the functions are.
     ///
     UnownedStringSlice name;
 
@@ -592,7 +592,7 @@ enum class OutcomeOfInference : uint8_t
 
 /// The witnesses that the checker has gathered for one type, which
 /// `slang-remastered-conformances.cpp` defines: the abstract witnesses of a type, or
-/// the conformances that a struct states and its implied witnesses.
+/// the conformances that a nominal type states and its implied witnesses.
 ///
 struct GatheredWitnesses;
 
@@ -643,21 +643,21 @@ struct MembersThroughWitness
     ConstArrayView<const DeclBinding*> members;
 };
 
-/// A conformance of a struct that the facts of `Satisfaction` are about: a
-/// conformance that the struct states, or an implied conformance.
+/// A conformance of a nominal type that the facts of `Satisfaction` are about: a
+/// conformance that the nominal type states, or an implied conformance.
 ///
-struct ConformanceOfStruct
+struct ConformanceOfNominalType
 {
     /// The witness of the conformance, in terms of the generic parameters that the
-    /// struct can name: the reference from inside the struct to a conformance that
-    /// the struct states, or the implied witness of an implied conformance, whose
-    /// root is such a reference. `getConformanceKeyOfWitness` gives the part of the
-    /// key of a fact of `Satisfaction` that names the conformance.
+    /// nominal type can name: the reference from inside the nominal type to a
+    /// conformance that the nominal type states, or the implied witness of an implied
+    /// conformance, whose root is such a reference. `getConformanceKeyOfWitness` gives
+    /// the part of the key of a fact of `Satisfaction` that names the conformance.
     ///
     const Value* witness = nullptr;
 
     /// The proposition of the witness, a conformance proposition: the fact of
-    /// `ConformanceTarget` about a conformance that the struct states, and what
+    /// `ConformanceTarget` about a conformance that the nominal type states, and what
     /// `getPropositionOfWitness` gives for the implied witness of an implied
     /// conformance.
     ///
@@ -880,8 +880,8 @@ private:
 };
 
 /// A *reduction* computes what a requirement of an interface is through a conformance
-/// of a struct, at the generic arguments of a path to a conformance that the struct
-/// states.
+/// of a nominal type, at the generic arguments of a path to a conformance that the
+/// nominal type states.
 ///
 struct Reduction
 {
@@ -1009,6 +1009,10 @@ public:
     /// `ConformanceTarget`.
     ///
     AnalysisResult computeConformanceTarget(AnalysisRun& run);
+    void reportBaseThatNamesNoInterface(
+        const CheckContext& context,
+        const DeclBinding* conformance,
+        const Value* base);
 
     /// Compute the fact of `run`, which must be a run of the analysis `Satisfaction`.
     ///
@@ -1021,66 +1025,66 @@ public:
         const CheckContext& context,
         const DeclBinding* member,
         UnownedStringSlice nameOfRequirement);
-    void reportStructWithoutMemberForRequirement(
+    void reportNominalTypeWithoutMemberForRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         UnownedStringSlice nameOfRequirement);
     const Value* getRequiredPropositionOfConformanceRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     bool doesConformanceLackWitnessForRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     bool doesEarlierConformanceRequirementLackWitness(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfConformanceRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfAssociatedType(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     const Value* computeSatisfactionOfFunctionRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     const Value* getRequiredTypeOfFunctionRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     bool doesMemberSatisfyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     const DeclBinding* findMemberThatSatisfiesFunctionRequirement(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     bool doesEarlierRequirementOfNameLackMember(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
     void appendEarlierConformancesOfSameBase(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
-        List<ConformanceOfStruct>& outConformances);
+        const ConformanceOfNominalType& conformance,
+        List<ConformanceOfNominalType>& outConformances);
     bool doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance);
+        const ConformanceOfNominalType& conformance);
     bool doesMemberSatisfyAnyFunctionRequirement(
         const CheckContext& context,
         const DeclBinding* member,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         ConstArrayView<const DeclBinding*> requirements);
     void reportFunctionRequirementWithoutMember(
         const CheckContext& context,
-        const ConformanceOfStruct& conformance,
+        const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
 
     /// Get the proposition that a witness for the witness parameter of `binding`
@@ -1200,15 +1204,17 @@ public:
         const Value* type,
         const WitnessSearch& search,
         List<const Value*>& outWitnesses);
-    void appendStatedWitnessesOfStruct(const Value* type, List<const Value*>& outWitnesses);
-    Index appendStatedAndImpliedWitnessesOfStruct(
+    void appendStatedWitnessesOfNominalType(const Value* type, List<const Value*>& outWitnesses);
+    Index appendStatedAndImpliedWitnessesOfNominalType(
         const CheckContext& context,
         const Value* type,
         List<const Value*>& outWitnesses);
-    const Value* findFirstWitnessOfStructInPlaceOf(
+    const Value* findFirstWitnessOfNominalTypeInPlaceOf(
         const CheckContext& context,
         const Value* witness);
-    const Value* getWitnessOfStructFromInside(const CheckContext& context, const Value* witness);
+    const Value* getWitnessOfNominalTypeFromInside(
+        const CheckContext& context,
+        const Value* witness);
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
     /// Find the members with the name `name` that the type `type` has through a
@@ -1219,12 +1225,11 @@ public:
     /// states after its name as a witness. An associated type through an abstract
     /// witness has a witness for each conformance requirement that its declaration
     /// states. Each of the two also has the witness parameter of each `where` clause
-    /// about it, among the clauses of the declarations around the scope of
-    /// `context`. The conforming type of an interface has the self witness of the
-    /// interface. Each of the three kinds of type has, through each of its
-    /// witnesses, a witness for each base of the interface of that witness. No
-    /// other type has a witness here: the members of a struct are the declarations
-    /// of its member scope.
+    /// about it, among the clauses of the declarations around the scope of `context`.
+    /// The conforming type of an interface has the self witness of the interface. Each
+    /// of the three kinds of type has, through each of its witnesses, a witness for
+    /// each base of the interface of that witness. No other type has a witness here:
+    /// the members of a nominal type are the declarations of its member scope.
     ///
     MembersThroughWitness findMembersThroughWitnesses(
         const CheckContext& context,
@@ -1270,7 +1275,7 @@ public:
 
     /// Get the proposition that the witness `witness` proves, at the generic arguments
     /// of `witness`. `witness` must be a witness: an abstract witness, a path to a
-    /// conformance of a struct, or an implied witness.
+    /// conformance of a nominal type, or an implied witness.
     ///
     /// Returns the error value when a diagnostic has reported an error in what states
     /// the proposition: the constraint of the witness parameter, the base that states
@@ -1280,8 +1285,8 @@ public:
 
     /// Get `value` at the generic arguments of the path `path`, as
     /// `ValueTable::substituteArgumentsOfPath` gives it. A reference to a requirement
-    /// through a witness parameter that gets a path to a conformance of a struct or
-    /// an implied witness as its argument becomes what
+    /// through a witness parameter that gets a path to a conformance of a nominal type
+    /// or an implied witness as its argument becomes what
     /// `getRequirementThroughConformance` gives for the requirement.
     ///
     /// This function and `substituteArgumentsOfWitness` read the facts of the
@@ -1294,11 +1299,11 @@ public:
         const Value* value,
         const Value* path);
 
-    /// Get what `value`, which is stated in terms of the parameters of an interface,
-    /// is for `witness`, a witness of the conformance proposition `proposition`, as
+    /// Get what `value`, which is stated in terms of the parameters of an interface, is
+    /// for `witness`, a witness of the conformance proposition `proposition`, as
     /// `ValueTable::substituteArgumentsOfWitness` gives it. A reference to a
-    /// requirement through a witness that is a path to a conformance of a struct or
-    /// an implied witness becomes what `getRequirementThroughConformance` gives for
+    /// requirement through a witness that is a path to a conformance of a nominal type
+    /// or an implied witness becomes what `getRequirementThroughConformance` gives for
     /// the requirement.
     ///
     const Value* substituteArgumentsOfWitness(
@@ -1307,19 +1312,19 @@ public:
         const Value* witness,
         const Value* proposition);
 
-    /// Get what the requirement of `requirement` is through `witnessOfConformance`,
-    /// the witness of a conformance of a struct to the interface of the requirement:
+    /// Get what the requirement of `requirement` is through `witnessOfConformance`, the
+    /// witness of a conformance of a nominal type to the interface of the requirement:
     /// the fact of `Satisfaction` about the conformance and the requirement, at the
-    /// generic arguments of the path to a conformance that the struct states.
-    /// `witnessOfConformance` is that path, or an implied witness with that path as
-    /// its root.
+    /// generic arguments of the path to a conformance that the nominal type states.
+    /// `witnessOfConformance` is that path, or an implied witness with that path as its
+    /// root.
     ///
     /// For a conformance requirement, the result is the first witness of its
     /// proposition at those generic arguments, as the comment "One Witness for One
     /// Proposition" in `slang-remastered-conformances.cpp` defines it. For the
-    /// conformance requirement of a base that the struct does not state, that is an
-    /// implied witness: the reference to the requirement through
-    /// `witnessOfConformance`, or an earlier implied witness of the struct that
+    /// conformance requirement of a base that the nominal type does not state, that is
+    /// an implied witness: the reference to the requirement through
+    /// `witnessOfConformance`, or an earlier implied witness of the nominal type that
     /// proves the same proposition.
     ///
     /// Returns the error value when the fact is the error value, which a diagnostic
@@ -1343,7 +1348,7 @@ public:
     /// Find a witness of `proposition`, a conformance proposition whose operands have
     /// no error.
     ///
-    /// A struct has a witness for each interface that a base of its bases clause
+    /// A nominal type has a witness for each interface that a base of its bases clause
     /// names: the reference to the conformance of that base. It also has one for each
     /// base of an interface that it has a witness for, when no conformance that it
     /// states proves the same proposition: an implied witness, which is the
@@ -1371,11 +1376,11 @@ public:
     /// - The function finds no witness, and a statement that could give the
     ///   conforming type the conformance has an error: the constraint of the generic
     ///   type parameter, a `where` clause that could be about the type, a base of
-    ///   the struct or of the associated type, or a base of an interface that the
+    ///   the nominal type or of the associated type, or a base of an interface that the
     ///   type conforms to.
     /// - The proposition of the constraint or of a base is being computed and asks
     ///   for this witness: the function finds no other witness, or it finds an
-    ///   implied witness of a struct that stands after those through that base in
+    ///   implied witness of a nominal type that stands after those through that base in
     ///   the order of the witnesses. The function then reports that the proposition
     ///   which is being computed depends on itself.
     /// - The function finds no witness, and a `where` clause whose subject the
@@ -2271,8 +2276,9 @@ private:
     ///
     List<const Value*> m_witnessesWhosePropositionIsBeingSubstituted;
 
-    /// The witnesses of structs for which `findFirstWitnessOfStructInPlaceOf` is
-    /// looking for the first witness of the same proposition, innermost last.
+    /// The witnesses of nominal types for which
+    /// `findFirstWitnessOfNominalTypeInPlaceOf` is looking for the first witness of the
+    /// same proposition, innermost last.
     ///
     List<const Value*> m_witnessesWhoseFirstWitnessIsBeingFound;
 };

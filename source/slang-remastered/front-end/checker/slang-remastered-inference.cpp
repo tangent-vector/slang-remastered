@@ -212,10 +212,10 @@ bool matchPartOfTypeWithPartOfDeclaredType(
             inference.referenceToFunction,
             inference.reducer);
 
-        // The reference can give the witness a conformance of a struct that does not
-        // satisfy the requirement, which a diagnostic has reported. The part of the
-        // type of the parameter then has an error, and such a part rules no candidate
-        // out.
+        // The reference can give the witness a conformance of a nominal type that
+        // does not satisfy the requirement, which a diagnostic has reported. The part
+        // of the type of the parameter then has an error, and such a part rules no
+        // candidate out.
         //
         if (doesTypeHaveError(partOfParameterType))
             return true;
