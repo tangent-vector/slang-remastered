@@ -592,7 +592,7 @@ enum class OutcomeOfInference : uint8_t
 
 /// The witnesses that the checker has gathered for one type, which
 /// `slang-remastered-conformances.cpp` defines: the abstract witnesses of a type, or
-/// the conformances that a nominal type states and its implied witnesses.
+/// the stated conformances of a nominal type and its implied witnesses.
 ///
 struct GatheredWitnesses;
 
@@ -643,21 +643,22 @@ struct MembersThroughWitness
     ConstArrayView<const DeclBinding*> members;
 };
 
-/// A conformance of a nominal type that the facts of `Satisfaction` are about: a
-/// conformance that the nominal type states, or an implied conformance.
+/// A conformance of a nominal type that the facts of `Satisfaction` are about: a stated
+/// conformance of the nominal type, or an implied conformance.
 ///
 struct ConformanceOfNominalType
 {
     /// The witness of the conformance, in terms of the generic parameters that the
-    /// nominal type can name: the reference from inside the nominal type to a
-    /// conformance that the nominal type states, or the implied witness of an implied
-    /// conformance, whose root is such a reference. `getConformanceKeyOfWitness` gives
-    /// the part of the key of a fact of `Satisfaction` that names the conformance.
+    /// stating declaration can name: the reference from inside the stating declaration
+    /// to a stated conformance of the nominal type, or the implied witness of an
+    /// implied conformance, whose root is such a reference.
+    /// `getConformanceKeyOfWitness` gives the part of the key of a fact of
+    /// `Satisfaction` that names the conformance.
     ///
     const Value* witness = nullptr;
 
     /// The proposition of the witness, a conformance proposition: the fact of
-    /// `ConformanceTarget` about a conformance that the nominal type states, and what
+    /// `ConformanceTarget` about a stated conformance of the nominal type, and what
     /// `getPropositionOfWitness` gives for the implied witness of an implied
     /// conformance.
     ///
@@ -880,8 +881,8 @@ private:
 };
 
 /// A *reduction* computes what a requirement of an interface is through a conformance
-/// of a nominal type, at the generic arguments of a path to a conformance that the
-/// nominal type states.
+/// of a nominal type, at the generic arguments of a path to a stated conformance of the
+/// nominal type.
 ///
 struct Reduction
 {
@@ -899,6 +900,51 @@ struct Reduction
         return witnessOfConformance == other.witnessOfConformance &&
                requirement == other.requirement;
     }
+};
+
+/// An *extension application* is the question whether a generic extension applies to a
+/// type: whether the extension extends the type at some generic arguments for its
+/// declared parameters, and each constraint of the extension holds for those arguments.
+///
+struct ExtensionApplication
+{
+    /// The binding of the generic extension.
+    ///
+    const DeclBinding* extension = nullptr;
+
+    /// The type, which is a nominal type.
+    ///
+    const Value* type = nullptr;
+
+    bool operator==(const ExtensionApplication& other) const
+    {
+        return extension == other.extension && type == other.type;
+    }
+};
+
+/// The answer that the checker has found to an extension application, for code that
+/// looks up its names from one scope.
+///
+struct AnswerOfExtensionApplication
+{
+    ExtensionApplication application;
+
+    /// The scope from which the code that asked looks up its names. The answer can
+    /// depend on it, because a constraint of the extension can hold by a `where` clause
+    /// of a declaration around that code.
+    ///
+    const Scope* scope = nullptr;
+
+    /// The reference to the extension at the generic arguments, and at the witnesses of
+    /// its constraints, at which the extension applies to the type. Null when the
+    /// extension does not apply, and when the checker cannot tell whether it does.
+    ///
+    const Value* reference = nullptr;
+
+    /// Has a diagnostic reported what keeps the checker from telling whether the
+    /// extension applies?
+    ///
+    bool isBlockedByError = false;
 };
 
 /// What varies while the checker checks a piece of syntax.
@@ -1005,6 +1051,14 @@ public:
     // Conformances and witnesses, in `slang-remastered-conformances.cpp`
     //
 
+    /// Compute the fact of `run`, which must be a run of the analysis `ExtendedType`.
+    ///
+    AnalysisResult computeExtendedType(AnalysisRun& run);
+    const DeclBinding* findDeclaredParamThatExtendedTypeDoesNotDetermine(
+        const CheckContext& context,
+        const DeclBinding* extension,
+        const Value* extendedType);
+
     /// Compute the fact of `run`, which must be a run of the analysis
     /// `ConformanceTarget`.
     ///
@@ -1066,6 +1120,18 @@ public:
         const CheckContext& context,
         const ConformanceOfNominalType& conformance,
         const DeclBinding* requirement);
+    const Value* findTypeThatExtensionOfScopeExtends(const CheckContext& context);
+    void appendAvailableMembersWithName(
+        const CheckContext& context,
+        UnownedStringSlice name,
+        List<const DeclBinding*>& outMembers);
+    const DeclBinding* findAvailableNonGenericTypeDeclaration(
+        const CheckContext& context,
+        UnownedStringSlice name);
+    const Value* getReferenceToAvailableMember(
+        const CheckContext& context,
+        const DeclBinding* member);
+    const Value* getTypeOfAvailableMember(const CheckContext& context, const DeclBinding* member);
     bool doesEarlierRequirementOfNameLackMember(
         const CheckContext& context,
         const ConformanceOfNominalType& conformance,
@@ -1203,12 +1269,41 @@ public:
         const CheckContext& context,
         const Value* type,
         const WitnessSearch& search,
-        List<const Value*>& outWitnesses);
-    void appendStatedWitnessesOfNominalType(const Value* type, List<const Value*>& outWitnesses);
+        List<const Value*>& outWitnesses,
+        bool& outIsBlockedByError);
+    void appendStatedWitnessesOfNominalType(
+        const CheckContext& context,
+        const Value* type,
+        List<const Value*>& outWitnesses,
+        bool& outIsBlockedByError);
+    void appendWitnessesThatExtensionStatesForType(
+        const CheckContext& context,
+        const DeclBinding* extension,
+        const Value* type,
+        List<const Value*>& outWitnesses,
+        bool& outIsBlockedByError);
+    const Value* findReferenceToGenericExtensionThatExtendsType(
+        const CheckContext& context,
+        const DeclBinding* extension,
+        const Value* extendedType,
+        const Value* type,
+        bool& outIsBlockedByError);
+    void answerExtensionApplication(
+        const CheckContext& context,
+        const Value* extendedType,
+        ConstArrayView<const Value*> declaredArguments,
+        AnswerOfExtensionApplication& answer);
+
+    /// The largest number of extension applications that can be in progress at one
+    /// time, each of which needs the one after it.
+    ///
+    static const Index kMaxCountOfExtensionApplicationsInProgress = 64;
+
     Index appendStatedAndImpliedWitnessesOfNominalType(
         const CheckContext& context,
         const Value* type,
-        List<const Value*>& outWitnesses);
+        List<const Value*>& outWitnesses,
+        bool& outIsBlockedByError);
     const Value* findFirstWitnessOfNominalTypeInPlaceOf(
         const CheckContext& context,
         const Value* witness);
@@ -1315,17 +1410,17 @@ public:
     /// Get what the requirement of `requirement` is through `witnessOfConformance`, the
     /// witness of a conformance of a nominal type to the interface of the requirement:
     /// the fact of `Satisfaction` about the conformance and the requirement, at the
-    /// generic arguments of the path to a conformance that the nominal type states.
+    /// generic arguments of the path to a stated conformance of the nominal type.
     /// `witnessOfConformance` is that path, or an implied witness with that path as its
     /// root.
     ///
     /// For a conformance requirement, the result is the first witness of its
     /// proposition at those generic arguments, as the comment "One Witness for One
     /// Proposition" in `slang-remastered-conformances.cpp` defines it. For the
-    /// conformance requirement of a base that the nominal type does not state, that is
-    /// an implied witness: the reference to the requirement through
-    /// `witnessOfConformance`, or an earlier implied witness of the nominal type that
-    /// proves the same proposition.
+    /// conformance requirement of a base to which the nominal type has no stated
+    /// conformance, that is an implied witness: the reference to the requirement
+    /// through `witnessOfConformance`, or an earlier implied witness of the nominal
+    /// type that proves the same proposition.
     ///
     /// Returns the error value when the fact is the error value, which a diagnostic
     /// has reported. Returns the error value, after one report for the reduction,
@@ -1452,30 +1547,27 @@ public:
     // Terms, in `slang-remastered-term-checking.cpp`
     //
 
-    /// Find the type that `name` denotes as the name `This`, for a term at `range`
-    /// that looks up its names from the scope of `context`.
+    /// Find the type that `name` denotes as the name `This`, for a term that looks up
+    /// its names from the scope of `context`.
     ///
-    /// The name `This` denotes the type that the innermost struct, enum or interface
-    /// around the term declares, as the code of that declaration sees it: the type of
-    /// the instances of a struct or of an enum, at the generic parameters of a generic
-    /// declaration, and the conforming type of an interface. A declaration lies
-    /// around a term that stands in its body. The terms of its generic parameters
-    /// clause, of its bases clause and of its `where` clauses stand before the body,
-    /// and the declaration gives the name no meaning there. No declaration declares
-    /// that meaning, so a lookup does not find it. A declaration with the name `This`
-    /// that stands inside the struct, enum or interface is what the name means in
-    /// its place, and the lookup finds that declaration.
+    /// The name `This` denotes the type that the code of the innermost struct, enum,
+    /// interface or extension around the term works on, as that code sees it: the type
+    /// of the instances of a struct or of an enum, at the generic parameters of a
+    /// generic declaration, the conforming type of an interface, and the type that an
+    /// extension extends. A declaration lies around a term that stands in its body. The
+    /// terms of its generic parameters clause, of its bases clause and of its `where`
+    /// clauses stand before the body, and the declaration gives the name no meaning
+    /// there. No declaration declares that meaning, so a lookup does not find it. A
+    /// declaration with the name `This` that stands inside the struct, enum, interface
+    /// or extension is what the name means in its place, and the lookup finds that
+    /// declaration.
     ///
     /// Returns null when `name` is not `This`, and when the lookup decides what the
-    /// name means: no struct, enum or interface lies around the term, or a
-    /// declaration inside the innermost one has the name. Returns the error value,
-    /// after a report, for a term inside an extension, because the checker does not
-    /// compute the type that an extension extends yet.
+    /// name means: no struct, enum, interface or extension lies around the term, or a
+    /// declaration inside the innermost one has the name. Returns the error value for a
+    /// term inside an extension whose extended type a diagnostic has reported.
     ///
-    const Value* findTypeThatNameThisDenotes(
-        const CheckContext& context,
-        UnownedStringSlice name,
-        SourceRange range);
+    const Value* findTypeThatNameThisDenotes(const CheckContext& context, UnownedStringSlice name);
 
     /// Find the requirements with the name `name` that the bases of an interface
     /// give a term inside that interface whose names are looked up from the scope of
@@ -1693,8 +1785,7 @@ private:
         const DeclBinding* binding);
     const Value* getTypeOfInstancesThatMemberWorksOn(
         const CheckContext& context,
-        const DeclBinding* binding,
-        const char* memberToReport);
+        const DeclBinding* binding);
     const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
     const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
@@ -2137,6 +2228,29 @@ private:
         const Value* candidate,
         const List<PreparedTerm>& arguments,
         List<const Value*>& outInferredArguments);
+
+    /// Match the type `type` with `extendedType`, the fact of `ExtendedType` about the
+    /// generic extension of `extension`, in which the declared parameters of the
+    /// extension stand for generic arguments that are not known. Neither type may have
+    /// an error.
+    ///
+    /// Returns whether the two agree. When they do, the function adds to
+    /// `outDeclaredArguments` one entry for each declared parameter of the extension,
+    /// in the order of the parameters: what stands in the place of the parameter in
+    /// `type`, or null for a parameter that `extendedType` does not determine. When
+    /// they do not, it leaves the list as it is.
+    ///
+    /// The match says nothing about the witnesses that `extendedType` holds: the
+    /// extension extends `type` at the generic arguments of the list only when its
+    /// constraints hold for them, and when `extendedType` at those arguments and at the
+    /// witnesses of those constraints is `type`. The caller tests both.
+    ///
+    bool matchTypeWithExtendedTypeOfGenericExtension(
+        const CheckContext& context,
+        const DeclBinding* extension,
+        const Value* extendedType,
+        const Value* type,
+        List<const Value*>& outDeclaredArguments);
     const Value* findDefaultTypeThatArgumentsShare(
         const CheckContext& context,
         const List<PreparedTerm>& arguments,
@@ -2249,6 +2363,14 @@ private:
     ///
     const DeclBinding* m_moduleBinding = nullptr;
 
+    //
+    // The members below hold something that a run has computed and that is no fact.
+    // Most of them are there so that a request further down the chain of requests can
+    // tell that a computation is in progress. The section on the runs of the analyses
+    // in `checker.md` names them as the exceptions to its rules about what a run stores
+    // and reads.
+    //
+
     /// The reductions that are in progress, each of which needs the one after it.
     ///
     List<Reduction> m_reductionsInProgress;
@@ -2257,13 +2379,28 @@ private:
     ///
     List<Reduction> m_reductionsWithoutResult;
 
-    //
-    // The two lists below hold something that a run has computed and that is no
-    // fact, so that a request further down the chain of requests can tell that a
-    // computation is in progress. The section on the runs of the analyses in
-    // `checker.md` names them as the exceptions to its rules about what a run stores
-    // and reads.
-    //
+    /// The extension applications that are in progress, each of which needs the one
+    /// after it.
+    ///
+    List<ExtensionApplication> m_extensionApplicationsInProgress;
+
+    /// The extension applications that the checker did not follow because too many were
+    /// in progress, each of which a diagnostic has reported.
+    ///
+    List<ExtensionApplication> m_extensionApplicationsBeyondLimit;
+
+    /// The answers to the extension applications that have ended while an extension
+    /// application is in progress, but for the answers that could differ once a
+    /// computation that is in progress has ended. The list is empty while no extension
+    /// application is in progress.
+    ///
+    List<AnswerOfExtensionApplication> m_answersOfExtensionApplications;
+
+    /// The number of times that a search has passed over an extension because a
+    /// computation about it was in progress: its extension application to the type of
+    /// the search, or the analysis of its fact of `ExtendedType`.
+    ///
+    Index m_countOfExtensionsPassedOver = 0;
 
     /// The conforming type of each `where` clause whose proposition is being
     /// computed and whose subject has been evaluated, in the order in which the

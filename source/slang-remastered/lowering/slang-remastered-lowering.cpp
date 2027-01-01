@@ -388,6 +388,14 @@ private:
             getInstOfTypeDeclaration(binding);
             return;
 
+        // An extension has no instruction of its own. It holds its conformances and its
+        // members, each of which has instructions, as those of a nominal type
+        // declaration have.
+        //
+        case DeclContentClass::Extension:
+            lowerDeclarationsOfScope(content->memberScope);
+            return;
+
         case DeclContentClass::Conformance:
             getInstOfConformance(binding);
             return;
@@ -914,9 +922,9 @@ private:
 
         // Any other witness is a conformance of a nominal type, at the generic
         // arguments of the path. The proposition of the conformance states the type of
-        // its witness table in terms of the generic parameters that the nominal type
-        // can name, so we lower it with the argument of the path for each of those
-        // parameters.
+        // its witness table in terms of the generic parameters that the stating
+        // declaration can name, so we lower it with the argument of the path for each
+        // of those parameters.
         //
         SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
@@ -1099,9 +1107,9 @@ private:
         // requirement, and the other witness gives those parameters their arguments.
         //
         // The witness that an implied witness goes through can also be a path to a
-        // conformance that a nominal type states. Its proposition is stated in terms of
-        // the generic parameters that the nominal type can name, and the path to the
-        // conformance gives those their arguments.
+        // stated conformance of a nominal type. Its proposition is stated in terms of
+        // the generic parameters that the stating declaration can name, and the path to
+        // the conformance gives those their arguments.
         //
         const Value* witness = getBaseOfPath(reference);
         const DeclBinding* bindingOfWitness = getBindingOfPath(witness);
@@ -1440,7 +1448,7 @@ private:
             return lowerType(environment, satisfier);
 
         // What satisfies a function is a function of the nominal type, which the fact
-        // names from inside the nominal type.
+        // names from inside the stating declaration.
         //
         default:
             {
@@ -1487,10 +1495,10 @@ private:
             return *found;
 
         // The proposition of the conformance names the interface and the conforming
-        // type, in terms of the generic parameters that the nominal type can name. A
-        // conformance of a generic nominal type is a witness table at each choice of
-        // generic arguments, so it lies in the same IR generics as a member of the
-        // nominal type.
+        // type, in terms of the generic parameters that the stating declaration can
+        // name. A conformance of a generic nominal type is a witness table at each
+        // choice of generic arguments, so it lies in the same IR generics as a member
+        // of the nominal type.
         //
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
         GenericsOfDeclaration generics;
@@ -1540,10 +1548,10 @@ private:
     /// of the interface of a conformance of a nominal type, which pairs the key of the
     /// requirement with what the nominal type provides for it.
     ///
-    /// `conformance` names the conformance whose table `witnessTable` is: a conformance
-    /// that the nominal type states, or an implied conformance whose implied witness a
-    /// fact about such a conformance introduces. `generics` holds the IR generics of
-    /// the conformance that the nominal type states.
+    /// `conformance` names the conformance whose table `witnessTable` is: a stated
+    /// conformance of the nominal type, or an implied conformance whose implied witness
+    /// a fact about such a conformance introduces. `generics` holds the IR generics of
+    /// the stated conformance of the nominal type.
     ///
     void addEntriesOfWitnessTable(
         const ConformanceKey& conformance,
@@ -1561,17 +1569,17 @@ private:
 
         // What the nominal type provides for a requirement is the fact of
         // `Satisfaction` about it, which states it in terms of the generic parameters
-        // that the nominal type can name.
+        // that the stating declaration can name.
         //
         List<AnalysisKey> keysOfSatisfaction;
         appendKeysOfFactsAboutConformance(m_compileScope.analyses, conformance, keysOfSatisfaction);
         for (const AnalysisKey& keyOfSatisfaction : keysOfSatisfaction)
         {
-            // A fact that introduces an implied witness is about a base that the
-            // nominal type does not state, and no declaration has the witness table of
-            // that implied conformance. The table of the conformance that implies it
-            // holds that table for the key of the base, so we create it here. Any other
-            // fact names something that has an instruction of its own.
+            // A fact that introduces an implied witness is about a base to which the
+            // nominal type has no stated conformance, and no declaration has the
+            // witness table of that implied conformance. The table of the conformance
+            // that implies it holds that table for the key of the base, so we create it
+            // here. Any other fact names something that has an instruction of its own.
             //
             const Value* introducedWitness =
                 findImpliedWitnessThatFactIntroduces(m_compileScope.analyses, keyOfSatisfaction);
@@ -1600,7 +1608,7 @@ private:
     /// Create the witness table of the implied conformance `impliedConformance`, with
     /// its entries, and return it.
     ///
-    /// `generics` holds the IR generics of the conformance that the nominal type states
+    /// `generics` holds the IR generics of the stated conformance of the nominal type
     /// at the root of the implied witness. `tableOfImplyingConformance` is the witness
     /// table of the conformance whose fact introduces the implied witness. The function
     /// places the new table before that table, inside the same generics, so that the
@@ -3418,13 +3426,30 @@ private:
     }
 
     /// Append to `builder` the name of each type that the declaration of `binding` is
-    /// nested in, from the outermost inward, each followed by a `.`.
+    /// nested in, from the outermost inward, each followed by a `.`. A member of an
+    /// extension counts as nested in the nominal type that the extension extends.
     ///
     void appendNamesOfTypesAround(StringBuilder& builder, const DeclBinding* binding)
     {
         const DeclBinding* container = binding->scope->owner->binding;
         if (container->content->contentClass == DeclContentClass::Module)
             return;
+
+        // An extension has no name, and its members are there for the nominal type that
+        // it extends, so that type is what names them. The extended type of an
+        // extension that the checker has reported is the error value, which names
+        // nothing.
+        //
+        if (getLeafContent(container)->contentClass == DeclContentClass::Extension)
+        {
+            const Value* extendedType = getFact(Analysis::ExtendedType, container).value;
+            if (!isNominalType(extendedType))
+                return;
+            const DeclBinding* declarationOfExtendedType = getBindingOfPath(extendedType);
+            appendNamesOfTypesAround(builder, declarationOfExtendedType);
+            builder << declarationOfExtendedType->name << ".";
+            return;
+        }
         appendNamesOfTypesAround(builder, container);
         builder << container->name << ".";
     }

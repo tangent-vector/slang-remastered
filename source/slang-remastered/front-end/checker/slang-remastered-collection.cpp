@@ -16,7 +16,7 @@
 // because a reference has to be able to name what each stands for:
 //
 // - A conformance, for the term of each base of a nominal type declaration, which is a
-//   struct or an enum
+//   struct or an enum, and of each base of an extension
 // - A conformance requirement, for the term of each base of an interface
 // - A conformance requirement, for the term of each base of an associated type of an
 //   interface
@@ -112,7 +112,9 @@ private:
     void collectWitnessParameter(const CSTGenericParameter* parameter, ScopeBuilder& scope);
     void collectWitnessParametersOfWhereClauses(const CSTNode* declaration, ScopeBuilder& scope);
     const Scope* collectParameters(const DeclContent* owner, const CSTParametersClause* clause);
-    const Scope* collectMembers(const DeclContent* owner, const CSTDeclarationBody* body);
+    const Scope* collectMembersOfExtension(
+        const DeclContent* owner,
+        const CSTExtensionDeclaration* declaration);
     const Scope* collectMembersOfStruct(
         const DeclContent* owner,
         const CSTStructDeclaration* declaration);
@@ -646,7 +648,7 @@ void DeclarationCollector::collectDeclarationInto(
                 kNoToken,
                 DeclContentClass::Extension,
                 node->genericParameters);
-            content->memberScope = collectMembers(content, node->body);
+            content->memberScope = collectMembersOfExtension(content, node);
             return;
         }
 
@@ -819,20 +821,23 @@ const Scope* DeclarationCollector::collectParameters(
     return finishScope(scope);
 }
 
-/// Create the member scope of the leaf content `owner`, with the binding of each
-/// declaration of `body`.
+/// Create the member scope of `owner`, the leaf content of the extension declaration
+/// `declaration`, with the binding of a conformance for each base of the bases clause,
+/// and then the binding of each declaration of the body.
 ///
-const Scope* DeclarationCollector::collectMembers(
+const Scope* DeclarationCollector::collectMembersOfExtension(
     const DeclContent* owner,
-    const CSTDeclarationBody* body)
+    const CSTExtensionDeclaration* declaration)
 {
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
-    collectDeclarationsInto(body->declarations, scope);
+    collectConformancesOfBases(declaration->bases, scope);
+    collectDeclarationsInto(declaration->body->declarations, scope);
     return finishScope(scope);
 }
 
-/// Add to `scope`, the member scope of a nominal type declaration, the binding of a
-/// conformance for each base of `bases`, the bases clause of the declaration.
+/// Add to `scope`, the member scope of a nominal type declaration or of an extension,
+/// the binding of a conformance for each base of `bases`, the bases clause of the
+/// declaration.
 ///
 /// `bases` is null for a declaration without a bases clause, and the function then
 /// adds nothing.
@@ -842,7 +847,8 @@ void DeclarationCollector::collectConformancesOfBases(
     ScopeBuilder& scope)
 {
     // A base of a nominal type declaration states that the type conforms to an
-    // interface. Each base is a declaration of its own, without a name, whose syntax
+    // interface, and a base of an extension states that the type which the extension
+    // extends does. Each base is a declaration of its own, without a name, whose syntax
     // node is the term of the base, so that the checker can speak of one conformance
     // apart from the others.
     //

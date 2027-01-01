@@ -356,10 +356,7 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
     {
         FuncTypeParamDesc instanceParam;
         instanceParam.passingMode = PassingMode::In;
-        instanceParam.type = getTypeOfInstancesThatMemberWorksOn(
-            context,
-            binding,
-            "a function that is called on an instance of an extension");
+        instanceParam.type = getTypeOfInstancesThatMemberWorksOn(context, binding);
         params.add(instanceParam);
     }
 
@@ -383,12 +380,7 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
     const CSTFunctionSignature* signature = getSignatureOfDeclaration(binding->syntaxNode);
     const Value* resultType = m_values.getUnitType();
     if (content->contentClass == DeclContentClass::Constructor)
-    {
-        resultType = getTypeOfInstancesThatMemberWorksOn(
-            context,
-            binding,
-            "a constructor of an interface or of an extension");
-    }
+        resultType = getTypeOfInstancesThatMemberWorksOn(context, binding);
     else if (signature->resultType)
     {
         resultType = checkTypeTerm(context, signature->resultType->type);
@@ -408,23 +400,23 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
 
 /// Get the type of the instances that the member of `binding` works on: the type of
 /// the instance that a function is called on, or of the instance that a constructor
-/// returns. `memberToReport` describes the member for the report of one that the
-/// checker does not support yet.
+/// returns.
 ///
 /// `binding` must be the binding of a function that is called on an instance, or of a
 /// constructor.
 ///
-/// Returns the error value in two cases:
+/// Returns the error value in three cases:
 ///
-/// - The member is a constructor of an interface, or a member of an extension. The
-///   function reports the member as not supported.
+/// - The member is a constructor of an interface. The function reports the member as
+///   not supported.
+/// - The member is a member of an extension whose extended type a diagnostic has
+///   reported.
 /// - The member is a member of a declaration that is neither a nominal type
 ///   declaration, nor an interface, nor an extension, which validation has reported.
 ///
 const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     const CheckContext& context,
-    const DeclBinding* binding,
-    const char* memberToReport)
+    const DeclBinding* binding)
 {
     SLANG_ASSERT(getInstanceSourceOfCallable(binding) != InstanceSource::None);
 
@@ -448,17 +440,19 @@ const Value* Checker::getTypeOfInstancesThatMemberWorksOn(
     case DeclContentClass::Interface:
         if (getInstanceSourceOfCallable(binding) == InstanceSource::Result)
         {
-            diagnoseNotSupportedYet(context, memberToReport, getRangeToReport(binding));
+            diagnoseNotSupportedYet(
+                context,
+                "a constructor of an interface",
+                getRangeToReport(binding));
             return m_values.getErrorValue();
         }
         return getReferenceFromInside(context, getConformingTypeParamOfInterface(owner));
 
     // A member of an extension works on an instance of the type that the extension
-    // extends, which we do not compute yet.
+    // extends.
     //
     case DeclContentClass::Extension:
-        diagnoseNotSupportedYet(context, memberToReport, getRangeToReport(binding));
-        return m_values.getErrorValue();
+        return requireFact(context.run, Analysis::ExtendedType, owner->binding).value;
 
     // Validation reports a function that is called on an instance, or a constructor,
     // that stands anywhere else.

@@ -709,12 +709,12 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
-    // Inside a struct, an enum or an interface, the name `This` denotes a type, and
-    // no declaration gives the name that meaning, so the lookup does not find it. A
-    // type is a static value. The result is the error value, after a report, for
-    // the name inside an extension.
+    // Inside a struct, an enum, an interface or an extension, the name `This` denotes a
+    // type, and no declaration gives the name that meaning, so the lookup does not find
+    // it. A type is a static value. The result is the error value for the name inside
+    // an extension whose extended type a diagnostic has reported.
     //
-    if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
+    if (const Value* thisType = findTypeThatNameThisDenotes(context, name))
     {
         if (thisType == m_values.getErrorValue())
             return makeErrorTerm(term);

@@ -5,10 +5,6 @@ module unsupported;
 // body, that it cannot lower. It also reports each of them, which this test does not
 // show, because the test compares the IR alone.
 
-interface Shape
-{
-}
-
 func supported() -> Int
 {
     return 1;
@@ -57,17 +53,6 @@ struct Bounded<T> where T == Int
     {
         return content;
     }
-}
-
-// An extension is reported, whether or not it is generic.
-
-struct Holder<T>
-{
-    var content : T;
-}
-
-extension<T> Holder<T> : Shape
-{
 }
 
 // A requirement that the checker does not judge, such as a generic function, is reported,

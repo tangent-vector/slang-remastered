@@ -90,7 +90,7 @@
 -- - `ConformingTypeParam` is the class of the type that conforms to an interface, as
 --   the declarations of the interface see it. The source text does not declare it.
 -- - `Conformance` is the class of one conformance that a declaration states: one base
---   of the bases clause of a nominal type declaration.
+--   of the bases clause of a nominal type declaration or of an extension.
 -- - `ConformanceRequirement` is the class of the conformance requirement that one
 --   base states inside an interface: a base of the interface, or a base of one of
 --   its associated types. A base of the interface itself requires that the
@@ -128,7 +128,7 @@ local definitions = {
         { class = "Enum", description = "enum", descriptionAsContainer = "an 'enum' declaration", scopes = { "member" }, hasNamedMembers = true, denotesType = true },
     },
     { class = "Interface", description = "interface", descriptionAsContainer = "an 'interface' declaration", scopes = { "parameter", "member" }, hasNamedMembers = true, denotesType = true },
-    { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true },
+    { class = "Extension", description = "extension", descriptionAsContainer = "an 'extension' declaration", scopes = { "member" }, hasNamedMembers = true, analyses = { "ExtendedType" } },
     { class = "AssociatedType", description = "associated type", denotesType = true },
     { class = "ConformanceRequirement", description = "conformance requirement", analyses = { "Signature" } },
     { class = "ConformingTypeParam", description = "conforming type of an interface", denotesType = true },
@@ -196,9 +196,15 @@ local definitions = {
 -- declaration has no such part, and the fact of `Body` is none either when the
 -- checker has reported that it does not check the body.
 --
--- `ConformanceTarget` computes the *target* of a conformance, which is the
--- proposition that the conformance states: that the type of the declaration that
--- states the conformance conforms to the interface that the base names.
+-- `ExtendedType` computes the type that an extension extends: the nominal type that the
+-- extension states conformances about, in terms of the generic parameters of a generic
+-- extension.
+--
+-- `ConformanceTarget` computes the *target* of a conformance, which is the proposition
+-- that the conformance states: that the type of the stating declaration of the
+-- conformance conforms to the interface that the base names. For a conformance that an
+-- extension states, that type is the fact of `ExtendedType`, so `ExtendedType` stands
+-- before `ConformanceTarget` in the list.
 --
 -- `Satisfaction` computes what satisfies one requirement of that interface for the
 -- conforming type: a function of the type for a requirement that is a function, a
@@ -215,6 +221,7 @@ local analyses = {
     { name = "Signature" },
     { name = "Initializer" },
     { name = "Body" },
+    { name = "ExtendedType" },
     { name = "ConformanceTarget" },
     { name = "Satisfaction" },
 }

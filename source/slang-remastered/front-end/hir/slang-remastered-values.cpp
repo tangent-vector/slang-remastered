@@ -317,6 +317,15 @@ const Value* getBaseOfPath(const Value* path)
     return path->operands[0];
 }
 
+bool isNominalType(const Value* value)
+{
+    if (!isValueOfClass(value, ValueClass::Path))
+        return false;
+    return isSameOrContainedClass(
+        getContentOfPath(value)->contentClass,
+        DeclContentClass::NominalType);
+}
+
 bool isAbstractWitness(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
@@ -714,7 +723,7 @@ const Value* ValueTable::getDynamicMemberRef(const Value* witness, const DeclBin
     // A requirement through a witness that is not abstract is replaced by what the
     // nominal type provides for it. The one reference that stays is an implied witness,
     // which is what the nominal type provides for the conformance requirement of a base
-    // of an interface that it does not state.
+    // of an interface to which it has no stated conformance.
     //
     if (!isAbstractWitness(witness))
     {

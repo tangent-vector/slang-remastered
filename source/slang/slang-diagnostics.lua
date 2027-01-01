@@ -4904,6 +4904,16 @@ err(
 )
 
 err(
+    "chain-of-extension-applications-too-long",
+    31441,
+    "chain of extensions too long",
+    span {
+        loc = "decl",
+        message = "whether this extension applies to type '~type' depends on a chain of more than ~limit other questions of whether an extension applies to a type, which is more than the compiler follows",
+    }
+)
+
+err(
     "type-does-not-conform-as-where-clause-requires",
     31440,
     "type doesn't conform to an interface as a 'where' clause requires",

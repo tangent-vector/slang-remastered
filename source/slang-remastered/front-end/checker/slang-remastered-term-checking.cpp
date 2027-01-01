@@ -170,8 +170,7 @@ const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
 
 const Value* Checker::findTypeThatNameThisDenotes(
     const CheckContext& context,
-    UnownedStringSlice name,
-    SourceRange range)
+    UnownedStringSlice name)
 {
     const DeclContent* declaration =
         findDeclarationThatGivesNameThisItsMeaning(context.scope, name);
@@ -192,11 +191,11 @@ const Value* Checker::findTypeThatNameThisDenotes(
         return getReferenceFromInside(context, getConformingTypeParamOfInterface(declaration));
 
     // The code of an extension works on instances of the type that the extension
-    // extends, which we do not compute yet.
+    // extends. The fact is the error value for an extended type that a diagnostic has
+    // reported.
     //
     case DeclContentClass::Extension:
-        diagnoseNotSupportedYet(context, "the name `This` inside an extension", range);
-        return m_values.getErrorValue();
+        return requireFact(context.run, Analysis::ExtendedType, declaration->binding).value;
 
     default:
         SLANG_UNEXPECTED("a declaration that gives the name `This` no meaning");
@@ -570,12 +569,12 @@ const Value* Checker::evaluateNameWithoutGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
-    // Inside a struct, an enum or an interface, the name `This` denotes a type, and
-    // no declaration gives the name that meaning, so the lookup does not find it.
-    // The result is the error value, after a report, for the name inside an
-    // extension.
+    // Inside a struct, an enum, an interface or an extension, the name `This` denotes a
+    // type, and no declaration gives the name that meaning, so the lookup does not find
+    // it. The result is the error value for the name inside an extension whose extended
+    // type a diagnostic has reported.
     //
-    if (const Value* thisType = findTypeThatNameThisDenotes(context, name, range))
+    if (const Value* thisType = findTypeThatNameThisDenotes(context, name))
         return thisType;
 
     // Inside an interface, a name that no declaration up to the body of the

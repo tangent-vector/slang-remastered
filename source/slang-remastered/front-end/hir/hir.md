@@ -9,7 +9,7 @@ At present the HIR has four families of objects:
 - [Body nodes](#bodies): the checked expressions and statements of the bodies of functions and of the initial values of variables.
 - [Facts](#analyses): what the checker has computed about each declaration, such as the type of a variable or the checked body of a function.
 
-The HIR does not yet hold the bases of an enum or of an extension.
+The HIR does not yet hold the tag type that a base of an enum names.
 It holds a `where` clause only as a witness parameter, which a clause has when it states a conformance proposition and its declaration has a generic parameters clause, so it holds nothing for any other `where` clause.
 
 ## Concepts
@@ -40,6 +40,10 @@ The description of the declarations uses the following terms:
 - The _conforming type_ of an interface is the parameter of the interface that stands for a type that conforms to it.
   The declarations of the interface describe that type, and the text of the interface names it `This`.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
+- An _extension_ is a declaration that states conformances of a nominal type which another declaration declares.
+  The type that it _extends_ is [the fact of `ExtendedType`](#analyses) about it.
+- A _stated conformance_ of a nominal type is a conformance that a base states for the type: a base of the nominal type declaration, or a base of an extension of the type.
+  The _stating declaration_ of a stated conformance is the nominal type declaration or the extension that holds that base.
 - A _requirement_ of an interface is something that a type provides in order to conform to the interface.
   Each member that the interface declares is a requirement, and a type _satisfies_ a requirement with what it provides for it.
 - An _associated type_ is a requirement that a conforming type name a type, as `associatedtype Element;` is for an interface of containers.
@@ -60,10 +64,10 @@ The description of the declarations uses the following terms:
 - An _abstract witness_ is a witness whose root is a witness parameter: a path to a witness parameter, or a conformance requirement through an abstract witness.
   The _root_ of an abstract witness is the path to a witness parameter that the witness is, or that such references lead back to.
   What a requirement is through an abstract witness is not known before a use gives the witness parameter of the root a witness that is not abstract.
-- An _implied conformance_ is the conformance of a nominal type to a base of an interface that the nominal type conforms to, when the nominal type states no conformance to that base itself.
-  No declaration states an implied conformance, so its witness, an _implied witness_, is the conformance requirement of the base through the witness that the nominal type conforms to the interface: a path to a conformance of the nominal type, or another implied witness.
-  The _root_ of an implied witness is the path to a conformance of the nominal type that such references lead back to, so an implied witness is no abstract witness.
-  The _root_ of an implied witness is the path to a conformance of a nominal type that such references lead back to.
+- An _implied conformance_ is the conformance of a nominal type to a base of an interface that the nominal type conforms to, when the nominal type has no stated conformance to that base.
+  No declaration states an implied conformance, so its witness, an _implied witness_, is the conformance requirement of the base through the witness that the nominal type conforms to the interface: a path to a stated conformance of the nominal type, or another implied witness.
+  The _root_ of an implied witness is the path to a stated conformance of the nominal type that such references lead back to, so an implied witness is no abstract witness.
+  The stating declaration of an implied conformance is that of the stated conformance at the root of its implied witness.
 - A _generic parameter_ is a parameter of a generic declaration, and is of one of two kinds:
   - A _declared parameter_, which the generic parameters clause declares: a type parameter, a value parameter or a pack parameter
   - The witness parameter of a constraint
@@ -134,12 +138,12 @@ The binding of a conformance requirement has no name, and it names the term of t
 `getAssociatedTypeOfConformanceRequirement` gives the associated type whose base states a conformance requirement, and `getConformanceRequirementsOfAssociatedType` gives the conformance requirements that the bases of an associated type state.
 An associated type outside an interface has no conformance requirement, and a `where` clause of an associated type states none yet.
 
-Each base of the bases clause of a nominal type declaration is a conformance, and has a binding of its own, whose content has the class `Conformance`.
+Each base of the bases clause of a nominal type declaration or of an extension is a conformance, and has a binding of its own, whose content has the class `Conformance`.
 For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the bindings of two conformances, in the order of the bases, and then the binding of `x`.
 The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
 The bases clause of an enum can also name the tag type of the enum, and the syntax of a base does not say which of the two it names, so the base that names the tag type has a binding of the class `Conformance` as well.
 [The analysis `ConformanceTarget`](../checker/checker.md#the-analysis-conformancetarget) tells it from a conformance, and the checker reports it, so such a binding has a proposition in every module that the checker reports no error for.
-A base of an extension has no binding yet.
+The member scope of an extension holds the bindings of its conformances before the bindings of the members that its body declares, as the member scope of a nominal type declaration does.
 
 The witness parameter of a constraint of a generic declaration has a binding of its own as well, whose content has the class `WitnessParam`.
 For `func f<T : I, U>() where U : J`, the parameter scope of the generic content holds the bindings of `T` and of `U`, then the binding of the witness parameter of `T : I`, and then that of the `where` clause.
@@ -237,7 +241,7 @@ A path therefore holds the generic arguments of each generic declaration that it
 The generic arguments of a `SpecializedValue` include an argument for each witness parameter, after the arguments of the declared parameters, and `appendValue` writes the arguments of the declared parameters alone.
 The argument of a type parameter is a type, and the argument of a value parameter is a _compile-time value_: an `IntValue`, or the path to a generic value parameter, as in the type `Fixed<N>` inside `struct Fixed<let N : Int>`.
 The path to a compile-time constant, which a `@Compile let` declares, is no compile-time value yet: the checker reports such a generic argument as not supported.
-The argument of a witness parameter is a witness: the path to a conformance of a nominal type, which is a member of the nominal type, an implied witness, or an abstract witness.
+The argument of a witness parameter is a witness: the path to a stated conformance of a nominal type, which is a member of its stating declaration, an implied witness, or an abstract witness.
 For `struct S : I {}` and `struct V<T : I> {}`, the type `V<S>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `V`, the type `S`, and the `StaticMemberRef` of the conformance of `S`.
 
 The level of a path follows from the content class of the declaration that it reaches: the schema of the content classes marks the classes whose declarations declare a type.
@@ -419,7 +423,7 @@ The description of facts uses the following terms:
 - A _fact_ is the result of one analysis for one declaration, or, for the analysis `Satisfaction`, for one conformance of a nominal type and one requirement of the interface of that conformance.
   Its _key_ is the analysis and the binding of the declaration.
   The key of a fact of `Satisfaction` also holds the binding of the requirement.
-  When the conformance is an implied conformance, the key holds its implied witness as well, and the binding of the key is that of the conformance that the nominal type states at the root of the implied witness.
+  When the conformance is an implied conformance, the key holds its implied witness as well, and the binding of the key is that of the stated conformance of the nominal type at the root of the implied witness.
   A fact is a value or a body node, and the fact of some analyses about some declarations is nothing at all.
   A fact about a generic declaration is stated in terms of the generic parameters of the declaration.
 - An _entry_ is what the analysis tables hold for one fact.
@@ -427,52 +431,53 @@ The description of facts uses the following terms:
   A complete entry never changes.
 
 The schema of the content classes lists the analyses, and says which content classes each analysis is about.
-There are five analyses at present:
+There are six analyses at present:
 
-| Analysis            | Declaration                                                                                            | Fact                                                                                                                                                                                                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Signature`         | A variable of any category, a parameter, a variable without a category, or a property                  | The type that the declaration states, or the type of its initial value when it states no type                                                                                                                                                                                                                                                 |
-|                     | A function, an entry point, or a constructor                                                           | A function type                                                                                                                                                                                                                                                                                                                               |
-|                     | A type alias                                                                                           | The type that the alias names                                                                                                                                                                                                                                                                                                                 |
-|                     | An enum case                                                                                           | The type of the `enum` declaration that holds the case                                                                                                                                                                                                                                                                                        |
-|                     | A subscript                                                                                            | The type of the elements, which the subscript states as its result type                                                                                                                                                                                                                                                                       |
-|                     | A witness parameter                                                                                    | The proposition that a witness for the parameter proves, or the error value when the checker has reported its constraint                                                                                                                                                                                                                      |
-|                     | A generic value parameter                                                                              | The type that the parameter states after its name, or the error value when the checker has reported it                                                                                                                                                                                                                                        |
-|                     | A conformance requirement                                                                              | The proposition that its base states, about the conforming type of its interface or about its associated type, or the error value when the checker has reported the base                                                                                                                                                                      |
-| `Initializer`       | A variable of any category, a parameter, or a variable without a category                              | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                                                     |
-| `Body`              | A callable                                                                                             | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                                                   |
-| `ConformanceTarget` | A conformance                                                                                          | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                                        |
-| `Satisfaction`      | A conformance that a nominal type states or an implied conformance, and a requirement of its interface | What the conforming type provides for the requirement: the path to the function that satisfies a requirement that is a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement. The error value when the type provides nothing for it, or when the checker cannot judge whether it does |
+| Analysis            | Declaration                                                                                          | Fact                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Signature`         | A variable of any category, a parameter, a variable without a category, or a property                | The type that the declaration states, or the type of its initial value when it states no type                                                                                                                                                                                                                                                 |
+|                     | A function, an entry point, or a constructor                                                         | A function type                                                                                                                                                                                                                                                                                                                               |
+|                     | A type alias                                                                                         | The type that the alias names                                                                                                                                                                                                                                                                                                                 |
+|                     | An enum case                                                                                         | The type of the `enum` declaration that holds the case                                                                                                                                                                                                                                                                                        |
+|                     | A subscript                                                                                          | The type of the elements, which the subscript states as its result type                                                                                                                                                                                                                                                                       |
+|                     | A witness parameter                                                                                  | The proposition that a witness for the parameter proves, or the error value when the checker has reported its constraint                                                                                                                                                                                                                      |
+|                     | A generic value parameter                                                                            | The type that the parameter states after its name, or the error value when the checker has reported it                                                                                                                                                                                                                                        |
+|                     | A conformance requirement                                                                            | The proposition that its base states, about the conforming type of its interface or about its associated type, or the error value when the checker has reported the base                                                                                                                                                                      |
+| `Initializer`       | A variable of any category, a parameter, or a variable without a category                            | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                                                     |
+| `Body`              | A callable                                                                                           | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                                                   |
+| `ExtendedType`      | An extension                                                                                         | The nominal type that the extension extends, in terms of the generic parameters of a generic extension, or the error value when the checker has reported the extension                                                                                                                                                                        |
+| `ConformanceTarget` | A conformance                                                                                        | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                                        |
+| `Satisfaction`      | A stated conformance of a nominal type or an implied conformance, and a requirement of its interface | What the conforming type provides for the requirement: the path to the function that satisfies a requirement that is a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement. The error value when the type provides nothing for it, or when the checker cannot judge whether it does |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
 A function that states no result type has the tuple type without elements as its result type.
 A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
 A function that is a member of a nominal type, of an interface or of an extension, and that does not carry the modifier `static`, is _called on an instance_.
 Such a function takes the instance as the first parameter of its function type, with the mode `in`.
-The type of the instance of a function of a nominal type is the nominal type, and the type of the instance of a function of an interface is the conforming type of the interface.
+The type of the instance of a function of a nominal type is the nominal type, the type of the instance of a function of an extension is the type that the extension extends, and the type of the instance of a function of an interface is the conforming type of the interface.
 `getInstanceSourceOfCallable` tells how a callable gets the instance that its body works on, and `getDeclaredParamsOfFuncType` gives the parameters of a function type that stand for the parameters of the declaration.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
 A fact about a declaration with an error is still a value or a body node, in which the error value, an `ErrorExpr` or an `ErrorStmt` stands for each part that the error concerns.
 The analysis `Body` gives nothing for a callable whose body works on an instance that has a type with an error: a function that is called on such an instance, or a constructor that returns one.
-The checker does not compute the type of the instances of an extension yet, so it reports a function that is called on an instance, and a constructor, of an extension as not supported yet, where it computes the function type.
-It reports a constructor of an interface there as well.
+The checker reports a constructor of an interface as not supported yet, where it computes the function type.
 It does not check the body of a function of an interface that is called on an instance yet: the analysis `Body` reports such a body as not supported, and gives nothing for the function.
 
 The proposition that a conformance of a nominal type states holds the nominal type, and the interface that the base of the conformance names, at the generic arguments that the base gives it.
 For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
+For a conformance that an extension states, the nominal type is the type that the extension extends, so the proposition of the conformance of `extension<T> Box<T> : I<T> {}` is `Box<T> : I<T>` as well.
 
 `Satisfaction` is the one analysis with several facts about a declaration.
-It has one fact for each requirement of the interface in the proposition of a conformance that a nominal type states, and none for a conformance whose fact of `ConformanceTarget` is the error value.
+It has one fact for each requirement of the interface in the proposition of a stated conformance of a nominal type, and none for a conformance whose fact of `ConformanceTarget` is the error value.
 It also has one fact for each requirement of the interface of each implied conformance that follows from that conformance.
-The _witness of a key_ of `Satisfaction` is the witness of the conformance that the key names, in terms of the generic parameters that the nominal type can name: the implied witness that the key holds, or, when the key holds none, the path to the conformance of its binding from inside the nominal type.
+The _witness of a key_ of `Satisfaction` is the witness of the conformance that the key names, in terms of the generic parameters that the stating declaration can name: the implied witness that the key holds, or, when the key holds none, the path to the conformance of its binding from inside the stating declaration.
 A fact of `Satisfaction` _introduces_ an implied witness when its value is the reference to the requirement of its key through the witness of its key.
-Only the fact about the conformance requirement of a base that the nominal type does not state can be such a reference.
-The facts about the implied conformance of that implied witness have keys that hold the implied witness, beside the binding of the conformance that the nominal type states and the binding of the requirement.
+Only the fact about the conformance requirement of a base to which the nominal type has no stated conformance can be such a reference.
+The facts about the implied conformance of that implied witness have keys that hold the implied witness, beside the binding of the stated conformance of the nominal type and the binding of the requirement.
 `appendKeysOfFacts` gives the keys of the facts of an analysis about a declaration.
 It reads the keys of `Satisfaction` from three kinds of facts:
 
-- The fact of `ConformanceTarget` about the conformance that the nominal type states
+- The fact of `ConformanceTarget` about the stated conformance of the nominal type
 - The facts of `Satisfaction` that introduce implied witnesses
 - The fact of `Signature` about the conformance requirement of each implied witness, which states the interface of the implied conformance
 

@@ -32,6 +32,7 @@ static bool doesAnalysisComputeValue(Analysis analysis)
     switch (analysis)
     {
     case Analysis::Signature:
+    case Analysis::ExtendedType:
     case Analysis::ConformanceTarget:
     case Analysis::Satisfaction:
         return true;
@@ -112,7 +113,7 @@ void appendKeysOfFactsAboutConformance(
 {
     // The facts of `Satisfaction` about a conformance are about the requirements of the
     // interface of its proposition, and only a fact says which interface that is: the
-    // fact of `ConformanceTarget` about a conformance that the nominal type states, and
+    // fact of `ConformanceTarget` about a stated conformance of the nominal type, and
     // the fact of `Signature` about the conformance requirement of the base for an
     // implied witness. Both facts name the interface in a conformance proposition. A
     // base that names no interface has no requirement to satisfy.
@@ -153,7 +154,7 @@ const Value* findImpliedWitnessThatFactIntroduces(
 
     // Only the fact about the conformance requirement of a base of an interface can be
     // an implied witness. It can also be another witness that the nominal type conforms
-    // to the base: a path to a conformance that the nominal type states, or an implied
+    // to the base: a path to a stated conformance of the nominal type, or an implied
     // witness that the fact with another key introduces.
     //
     const Value* satisfier = result->value;
@@ -161,11 +162,11 @@ const Value* findImpliedWitnessThatFactIntroduces(
         return nullptr;
 
     // The witness that the satisfier goes through must be the witness of the key. For
-    // an implied conformance, the key holds that witness. For a conformance that the
-    // nominal type states, it is the path to the conformance from inside the nominal
-    // type. A fact is stated in terms of the generic parameters that the nominal type
-    // can name, so every path to that conformance in a fact is the path from inside the
-    // nominal type, and its binding tells it.
+    // an implied conformance, the key holds that witness. For a stated conformance of
+    // the nominal type, it is the path to the conformance from inside the stating
+    // declaration. A fact is stated in terms of the generic parameters that the stating
+    // declaration can name, so every path to that conformance in a fact is the path
+    // from inside the stating declaration, and its binding tells it.
     //
     const Value* witnessOfSatisfier = getBaseOfPath(satisfier);
     if (key.impliedWitness)
@@ -329,6 +330,9 @@ private:
         case Analysis::Body:
             return verifyBodyNodeOfClass(key, result.node, BodyNodeClass::BlockStmt);
 
+        case Analysis::ExtendedType:
+            return verifyExtendedType(key, result.value);
+
         case Analysis::ConformanceTarget:
             return verifyConformanceProposition(key, result.value);
 
@@ -376,6 +380,22 @@ private:
                 return fail(key, "is a proposition, and not a type");
             return true;
         }
+    }
+
+    /// Verify `extendedType`, the fact of `ExtendedType` about an extension.
+    ///
+    bool verifyExtendedType(const AnalysisKey& key, const Value* extendedType)
+    {
+        if (!extendedType)
+            return fail(key, "is no value");
+
+        // The error value stands for an extended type that the checker has reported.
+        //
+        if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+            return true;
+        if (!isNominalType(extendedType))
+            return fail(key, "is no nominal type");
+        return true;
     }
 
     /// Verify `proposition`, a fact that is a conformance proposition or the error

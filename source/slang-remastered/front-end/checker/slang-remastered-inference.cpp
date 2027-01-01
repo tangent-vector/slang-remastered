@@ -71,6 +71,15 @@
 // agree with any type. The code that resolves the call tests the argument against the
 // type that the associated type is at the witness that this code finds.
 //
+// A generic extension has declared parameters as well, and the type that it extends is
+// a declared type: it states, in terms of those parameters, which types the extension
+// extends. `matchTypeWithExtendedTypeOfGenericExtension` matches a type with it, and
+// gives each declared parameter of the extension what stands in its place in the type.
+// What this comment says about a declared type of a function holds for the extended
+// type of an extension as well, with the extension in the place of the function, and
+// with the code that looks for the extensions of a type in the place of the code that
+// resolves a call.
+//
 
 namespace SlangRemastered
 {
@@ -78,7 +87,9 @@ namespace SlangRemastered
 namespace
 {
 
-/// The state of the inference of the generic arguments of one generic function.
+/// The state of the inference of the generic arguments of one generic declaration: a
+/// generic function, whose generic arguments the arguments of a call imply, or a
+/// generic extension, whose generic arguments a type that it extends implies.
 ///
 struct Inference
 {
@@ -91,18 +102,18 @@ struct Inference
     ///
     RequirementReducer& reducer;
 
-    /// The reference to the generic function, which states no generic arguments for
-    /// the function itself.
+    /// The reference to the generic declaration, which states no generic arguments for
+    /// the declaration itself.
     ///
-    const Value* referenceToFunction = nullptr;
+    const Value* referenceToDeclaration = nullptr;
 
-    /// The declared parameters of the function.
+    /// The declared parameters of the declaration.
     ///
     ConstArrayView<const DeclBinding*> declaredParameters;
 
-    /// The generic argument that the arguments of the call have given each declared
-    /// parameter so far, or null for a declared parameter without one. The list holds
-    /// one entry for each declared parameter, in the order of `declaredParameters`.
+    /// The generic argument that the inference has given each declared parameter so
+    /// far, or null for a declared parameter without one. The list holds one entry for
+    /// each declared parameter, in the order of `declaredParameters`.
     ///
     List<const Value*> inferredArguments;
 };
@@ -124,24 +135,26 @@ Index findIndexOfDeclaredParameter(const Inference& inference, const Value* part
     return inference.declaredParameters.indexOf(getBindingOfPath(partOfDeclaredType));
 }
 
-/// Is `partOfDeclaredType` a witness parameter of the function of `inference` alone?
+/// Is `partOfDeclaredType` a witness parameter of the declaration of `inference` alone?
 ///
-bool isWitnessParameterOfFunction(const Inference& inference, const Value* partOfDeclaredType)
+bool isWitnessParameterOfDeclaration(const Inference& inference, const Value* partOfDeclaredType)
 {
     if (partOfDeclaredType->valueClass != ValueClass::DirectDeclRef)
         return false;
     const DeclBinding* binding = getBindingOfPath(partOfDeclaredType);
     if (binding->content->contentClass != DeclContentClass::WitnessParam)
         return false;
-    return binding->scope == getContentOfPath(inference.referenceToFunction)->parameterScope;
+    return binding->scope == getContentOfPath(inference.referenceToDeclaration)->parameterScope;
 }
 
-/// Match `partOfType` with `partOfDeclaredType`. The two are the type of an argument
-/// and the declared type of its parameter in the function of `inference`, or the
-/// parts of those two types that stand in the same place. Neither may have an error.
+/// Match `partOfType` with `partOfDeclaredType`. The two are a type and a declared type
+/// of the declaration of `inference`, or the parts of those two types that stand in the
+/// same place. For a function, they are the type of an argument and the declared type
+/// of its parameter, and for an extension, a type and the extended type. Neither may
+/// have an error.
 ///
 /// Returns whether the two agree. When they agree, each declared parameter of the
-/// function that `partOfDeclaredType` mentions has, as its generic argument, what
+/// declaration that `partOfDeclaredType` mentions has, as its generic argument, what
 /// stands in its place in `partOfType`. When they do not, the function has given a
 /// generic argument to some of those declared parameters, to all of them or to none.
 ///
@@ -150,14 +163,14 @@ bool matchPartOfTypeWithPartOfDeclaredType(
     const Value* partOfType,
     const Value* partOfDeclaredType)
 {
-    // A declared parameter of the function gets what stands in its place as its generic
-    // argument, and agrees with whatever stands in its place later when that is the
-    // same value. What stands in the place of a type parameter is a type. What stands
-    // in the place of a value parameter is a compile-time value of its type: a value
-    // parameter is no type, so a declared type without an error holds one only as the
-    // generic argument of a value parameter of some generic declaration, and we reach
-    // that generic argument only once we have found that the type of the argument
-    // holds a reference to the same declaration there.
+    // A declared parameter of the declaration gets what stands in its place as its
+    // generic argument, and agrees with whatever stands in its place later when that is
+    // the same value. What stands in the place of a type parameter is a type. What
+    // stands in the place of a value parameter is a compile-time value of its type: a
+    // value parameter is no type, so a declared type without an error holds one only as
+    // the generic argument of a value parameter of some generic declaration, and we
+    // reach that generic argument only once we have found that the type holds a
+    // reference to the same declaration there.
     //
     const Index indexOfDeclaredParameter =
         findIndexOfDeclaredParameter(inference, partOfDeclaredType);
@@ -169,15 +182,14 @@ bool matchPartOfTypeWithPartOfDeclaredType(
         return inferredArgument == partOfType;
     }
 
-    // A witness parameter of the function stands in a declared type where a type
+    // A witness parameter of the declaration stands in a declared type where a type
     // takes a witness, as `Box<T>` does for a struct `Box` that states a constraint.
-    // What stands in its place in the type of the argument is the witness that this
-    // type states. We let the two agree, because the match gives the function no
-    // witness: the caller of `inferGenericArguments` finds the witnesses for the
-    // generic arguments that the match gives, and then tests each argument against
-    // the type of its parameter at those witnesses.
+    // What stands in its place in the type is the witness that this type states. We let
+    // the two agree, because the match gives the declaration no witness: the code that
+    // uses the match finds the witnesses for the generic arguments that the match
+    // gives, and then tests the type against the declared type at those witnesses.
     //
-    if (isWitnessParameterOfFunction(inference, partOfDeclaredType))
+    if (isWitnessParameterOfDeclaration(inference, partOfDeclaredType))
         return true;
 
     // An implied witness stands in a declared type where a type takes a witness as
@@ -186,55 +198,56 @@ bool matchPartOfTypeWithPartOfDeclaredType(
     // interface with the base `I`. It proves a proposition about the types that stand
     // beside it, which the match compares, so the witness says nothing more about a
     // declared parameter. We let it agree with what stands in its place, as we do
-    // for a witness parameter, and leave the test of the witnesses to the caller.
+    // for a witness parameter, and leave the test of the witnesses to the code that
+    // uses the match.
     //
     if (isImpliedWitness(partOfDeclaredType))
         return true;
 
-    // Any other requirement through a witness goes through an abstract witness. It
-    // is an associated type, or the witness of a conformance requirement where a type
-    // takes a witness. When the witness parameter at the root of its witness is one
-    // of the function, it is whatever satisfies the requirement for the witness that
-    // the caller of `inferGenericArguments` finds, so we let it agree with anything,
-    // as we do for the witness parameter itself. Any other witness parameter belongs
-    // to a declaration around the function. The reference to the function states the
-    // generic arguments of that declaration, which settle what satisfies the
-    // requirement, so we compare what the part of the declared type is at the generic
-    // arguments of that reference.
+    // Any other requirement through a witness goes through an abstract witness. It is
+    // an associated type, or the witness of a conformance requirement where a type
+    // takes a witness. When the witness parameter at the root of its witness is one of
+    // the declaration, it is whatever satisfies the requirement for the witness that
+    // the code which uses the match finds, so we let it agree with anything, as we do
+    // for the witness parameter itself. Any other witness parameter belongs to a
+    // declaration around the declaration of `inference`. The reference to the
+    // declaration of `inference` states the generic arguments of the declaration around
+    // it, which settle what satisfies the requirement, so we compare what the part of
+    // the declared type is at the generic arguments of that reference.
     //
     if (partOfDeclaredType->valueClass == ValueClass::DynamicMemberRef)
     {
         const Value* rootWitness = getRootOfAbstractWitness(getBaseOfPath(partOfDeclaredType));
-        if (isWitnessParameterOfFunction(inference, rootWitness))
+        if (isWitnessParameterOfDeclaration(inference, rootWitness))
             return true;
-        const Value* partOfParameterType = inference.values.substituteArgumentsOfPath(
+        const Value* partAtArgumentsOfReference = inference.values.substituteArgumentsOfPath(
             partOfDeclaredType,
-            inference.referenceToFunction,
+            inference.referenceToDeclaration,
             inference.reducer);
 
         // The reference can give the witness a conformance of a nominal type that
         // does not satisfy the requirement, which a diagnostic has reported. The part
-        // of the type of the parameter then has an error, and such a part rules no
-        // candidate out.
+        // of the declared type then has an error at those arguments, and such a part
+        // rules nothing out.
         //
-        if (doesTypeHaveError(partOfParameterType))
+        if (doesTypeHaveError(partAtArgumentsOfReference))
             return true;
-        return partOfParameterType == partOfType;
+        return partAtArgumentsOfReference == partOfType;
     }
 
     // Any other part of a declared type without operands mentions no generic
-    // parameter of the function. It can be a generic parameter of a declaration
-    // around the function, whose argument the reference to the function states, so we
+    // parameter of the declaration. It can be a generic parameter of a declaration
+    // around that one, whose argument the reference to the declaration states, so we
     // compare what the part is at the generic arguments of that reference.
     //
     const Index operandCount = partOfDeclaredType->operands.getCount();
     if (operandCount == 0)
     {
-        const Value* partOfParameterType = inference.values.substituteArgumentsOfPath(
+        const Value* partAtArgumentsOfReference = inference.values.substituteArgumentsOfPath(
             partOfDeclaredType,
-            inference.referenceToFunction,
+            inference.referenceToDeclaration,
             inference.reducer);
-        return partOfParameterType == partOfType;
+        return partAtArgumentsOfReference == partOfType;
     }
 
     // A part of a declared type with operands agrees with a part of a type that has
@@ -406,6 +419,32 @@ OutcomeOfInference Checker::inferGenericArguments(
         return outcome;
     outInferredArguments.addRange(inference.inferredArguments);
     return OutcomeOfInference::Inferred;
+}
+
+bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
+    const CheckContext& context,
+    const DeclBinding* extension,
+    const Value* extendedType,
+    const Value* type,
+    List<const Value*>& outDeclaredArguments)
+{
+    // The extended type is the one declared type of an extension, and the reference to
+    // the extension from inside it states no generic arguments for the extension
+    // itself.
+    //
+    SLANG_ASSERT(extension->content->contentClass == DeclContentClass::Generic);
+    RequirementReducerOfChecker reducer(*this, context);
+    Inference inference{
+        m_values,
+        reducer,
+        getReferenceFromInside(context, extension),
+        getDeclaredParamsOfGeneric(extension->content)};
+    for (Index i = 0; i < inference.declaredParameters.getCount(); i++)
+        inference.inferredArguments.add(nullptr);
+    if (!matchPartOfTypeWithPartOfDeclaredType(inference, type, extendedType))
+        return false;
+    outDeclaredArguments.addRange(inference.inferredArguments);
+    return true;
 }
 
 /// Get the first default type, among those of the arguments at `indicesOfArguments`,

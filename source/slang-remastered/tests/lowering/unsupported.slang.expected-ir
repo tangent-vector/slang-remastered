@@ -1,61 +1,42 @@
 let  %1	: Ptr(Int)	= Poison
 let  %2	: Int	= Poison
-let  %3	: witness_table_t(%Shape)	= thisTypeWitness
-[nameHint("Shape")]
-let  %Shape	: Type	= interface
 [nameHint("supported")]
 func %supported	: Func(Int)
 {
-block %4:
+block %3:
 	return_val(1 : Int)
 }
 [nameHint("bump")]
 func %bump	: Func(Void)
 {
-block %5:
-	let  %6	: Int	= load(%1)
-	let  %7	: Int	= add(%6, 1 : Int)
-	store(%1, %7)
+block %4:
+	let  %5	: Int	= load(%1)
+	let  %6	: Int	= add(%5, 1 : Int)
+	store(%1, %6)
 	return_val(void_constant)
 }
 [nameHint("highest")]
 func %highest	: Func(Enum(Int))
 {
-block %8:
-	let  %9	: Enum(Int)	= CastIntToEnum(1 : Int)
-	return_val(%9)
+block %7:
+	let  %8	: Enum(Int)	= CastIntToEnum(1 : Int)
+	return_val(%8)
 }
 [nameHint("total")]
 global_var %total	: Ptr(Int)
 {
-block %10:
+block %9:
 	return_val(0 : Int)
 }
 [nameHint("limit")]
 let  %limit	: Int	= globalConstant(%2)
 [nameHint("nothing")]
 globalConstant(void_constant)
-[nameHint("Holder.content")]
-let  %Holderx5Fcontent	: _	= key
-[nameHint("Holder")]
-generic %Holder	: Type
-{
-block %11(
-		[nameHint("T")]
-		param %T	: type_t):
-	[nameHint("Holder")]
-	struct %Holder1	: Type
-	{
-		field(%Holderx5Fcontent, %T)
-	}
-
-	return_val(%Holder1)
-}
-let  %12	: witness_table_t(%Labeled)	= thisTypeWitness
-let  %13	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
-let  %14	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
+let  %10	: witness_table_t(%Labeled)	= thisTypeWitness
+let  %11	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
+let  %12	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
 [nameHint("Labeled")]
-let  %Labeled	: Type	= interface(%13, %14)
+let  %Labeled	: Type	= interface(%11, %12)
 [nameHint("Labeled.label")]
 let  %Labeledx5Flabel	: _	= key
 [StaticRequirementDecoration]
@@ -72,33 +53,33 @@ struct %Tally	: Type
 [nameHint("Tally.init")]
 func %Tallyx5Finit	: Func(%Tally, Bool)
 {
-block %15(
+block %13(
 		[nameHint("early")]
 		param %early	: Bool):
 	[nameHint("this")]
 	let  %this	: Ptr(%Tally)	= var
-	let  %16	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%16, 0 : Int)
-	defer(%17, %18, %19)
+	let  %14	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%14, 0 : Int)
+	defer(%15, %16, %17)
 
-block %17:
-	let  %20	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%20, 1 : Int)
-	unconditionalBranch(%18)
+block %15:
+	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%18, 1 : Int)
+	unconditionalBranch(%16)
 
-block %18:
-	ifElse(%early, %21, %22, %22)
-
-block %21:
-	let  %23	: %Tally	= load(%this)
-	return_val(%23)
-
-block %22:
-	let  %24	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%24, 2 : Int)
-	unconditionalBranch(%19)
+block %16:
+	ifElse(%early, %19, %20, %20)
 
 block %19:
-	let  %25	: %Tally	= load(%this)
-	return_val(%25)
+	let  %21	: %Tally	= load(%this)
+	return_val(%21)
+
+block %20:
+	let  %22	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%22, 2 : Int)
+	unconditionalBranch(%17)
+
+block %17:
+	let  %23	: %Tally	= load(%this)
+	return_val(%23)
 }

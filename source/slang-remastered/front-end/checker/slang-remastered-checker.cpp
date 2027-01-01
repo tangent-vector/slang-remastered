@@ -119,6 +119,9 @@ AnalysisResult Checker::runAnalysis(AnalysisRun& run)
     case Analysis::Body:
         return computeBody(run);
 
+    case Analysis::ExtendedType:
+        return computeExtendedType(run);
+
     case Analysis::ConformanceTarget:
         return computeConformanceTarget(run);
 
@@ -225,15 +228,45 @@ static void appendDescriptionOfSatisfier(StringBuilder& builder, const DeclBindi
     appendDescriptionOfDeclaration(builder, requirement);
 }
 
+/// Append to `builder` a phrase that names the stating declaration of the conformance
+/// of `conformance`: the kind and the name of a nominal type declaration, as in `struct
+/// 'S'`, and `an extension` for an extension, which has no name.
+///
+static void appendDescriptionOfDeclarationThatStatesConformance(
+    StringBuilder& builder,
+    const DeclBinding* conformance)
+{
+    const DeclBinding* declaration = conformance->scope->owner->binding;
+    if (getLeafContent(declaration)->contentClass == DeclContentClass::Extension)
+    {
+        builder << "an extension";
+        return;
+    }
+    appendDescriptionOfDeclaration(builder, declaration);
+}
+
 void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduction)
 {
-    // A reduction is about a conformance at generic arguments, so the phrase names
-    // the conforming type with those arguments, where the phrase for the fact of
-    // `Satisfaction` names the nominal type that states the conformance.
-    //
     appendDescriptionOfSatisfier(builder, reduction.requirement);
+
+    // A reduction is about a conformance at generic arguments. For a stated conformance
+    // of a nominal type, the path to the conformance goes through the nominal type at
+    // those arguments, and the phrase names that type, where the phrase for the fact of
+    // `Satisfaction` names the stating declaration of the conformance. The path to a
+    // conformance that an extension states goes through the extension, which has no
+    // name, and the values hold no facts from which we could name the type that it
+    // extends.
+    //
+    const Value* pathToStatedConformance =
+        getPathToStatedConformance(reduction.witnessOfConformance);
+    const DeclBinding* statedConformance = getBindingOfPath(pathToStatedConformance);
+    if (statedConformance->scope->owner->contentClass == DeclContentClass::Extension)
+    {
+        builder << " for a conformance that an extension states";
+        return;
+    }
     builder << " for a conformance of '";
-    appendValue(builder, getBaseOfPath(getPathToStatedConformance(reduction.witnessOfConformance)));
+    appendValue(builder, getBaseOfPath(pathToStatedConformance));
     builder << "'";
 }
 
@@ -317,14 +350,21 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << "the body of ";
         break;
 
-    // A conformance has no name, so the phrase for a fact about one names the
-    // declaration that states the conformance. The fact of `ConformanceTarget` is the
+    // An extension has no name, and the fact of `ExtendedType` is what a report could
+    // name it by, so the phrase for that fact names no declaration.
+    //
+    case Analysis::ExtendedType:
+        builder << "the type that an extension extends";
+        return;
+
+    // A conformance has no name, so the phrase for a fact about one names the stating
+    // declaration of the conformance. The fact of `ConformanceTarget` is the
     // proposition that a base of that declaration states: "what a base of struct 'S'
-    // states".
+    // states", or "what a base of an extension states".
     //
     case Analysis::ConformanceTarget:
         builder << "what a base of ";
-        appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+        appendDescriptionOfDeclarationThatStatesConformance(builder, key.binding);
         builder << " states";
         return;
 
@@ -340,7 +380,7 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
     case Analysis::Satisfaction:
         appendDescriptionOfSatisfier(builder, key.requirement);
         builder << " for a conformance of ";
-        appendDescriptionOfDeclaration(builder, key.binding->scope->owner->binding);
+        appendDescriptionOfDeclarationThatStatesConformance(builder, key.binding);
         return;
 
     case Analysis::Count:

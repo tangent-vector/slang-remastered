@@ -160,13 +160,13 @@ local placements = {
     --
     -- Bindings That the Source Text Does Not Declare
     --
-    -- The collection creates the conforming type and the self witness parameter of
-    -- an interface, each conformance requirement of an interface, and each conformance
-    -- of a nominal type declaration, each under one class of owner only, so no program
-    -- can break these four rules. They
-    -- are here because the validation judges every binding and denies by default:
-    -- without a rule, it would report each interface, each base of an interface or of
-    -- an associated type, and each base of a nominal type declaration.
+    -- The collection creates the conforming type and the self witness parameter of an
+    -- interface, each conformance requirement of an interface, and each conformance of
+    -- a nominal type declaration or of an extension, each only in a scope of the
+    -- declaration that states it, so no program can break these four rules. They are
+    -- here because the validation judges every binding and denies by default: without a
+    -- rule, it would report each interface, each base of an interface or of an
+    -- associated type, and each base of a nominal type declaration or of an extension.
     --
 
     { class = "ConformingTypeParam",
@@ -179,7 +179,7 @@ local placements = {
         in_("Interface") {},
     },
     { class = "Conformance",
-        in_("NominalType") {},
+        in_("NominalType", "Extension") {},
     },
 
     --

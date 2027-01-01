@@ -1,0 +1,304 @@
+let  %1	: Type	= lookupWitness(%2, %Containerx5FElement)
+let  %3	: witness_table_t(%Shape)	= thisTypeWitness
+let  %4	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape), Int))
+let  %5	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
+[nameHint("Shape")]
+let  %Shape	: Type	= interface(%4, %5)
+[nameHint("Shape.area")]
+let  %Shapex5Farea	: _	= key
+[StaticRequirementDecoration]
+[nameHint("Shape.sides")]
+let  %Shapex5Fsides	: _	= key
+[nameHint("Square.side")]
+let  %Squarex5Fside	: _	= key
+[nameHint("Square")]
+struct %Square	: Type
+{
+	field(%Squarex5Fside, Int)
+}
+
+[nameHint("Square.sides")]
+func %Squarex5Fsides	: Func(Int)
+{
+block %6:
+	return_val(4 : Int)
+}
+witness_table %7	: witness_table_t(%Shape)(%Square)
+{
+	witness_table_entry(%Shapex5Farea,%Squarex5Farea)
+
+	witness_table_entry(%Shapex5Fsides,%Squarex5Fsides)
+
+}
+
+[nameHint("Square.area")]
+func %Squarex5Farea	: Func(Int, %Square, Int)
+{
+block %8(
+		[nameHint("this")]
+		param %this	: %Square,
+		[nameHint("scale")]
+		param %scale	: Int):
+	let  %9	: Int	= get_field(%this, %Squarex5Fside)
+	let  %10	: Int	= get_field(%this, %Squarex5Fside)
+	let  %11	: Int	= mul(%9, %10)
+	let  %12	: Int	= mul(%11, %scale)
+	return_val(%12)
+}
+witness_table %13	: witness_table_t(%Shape)(Enum(Int))
+{
+	witness_table_entry(%Shapex5Farea,%Colorx5Farea)
+
+	witness_table_entry(%Shapex5Fsides,%Colorx5Fsides)
+
+}
+
+[nameHint("Color.area")]
+func %Colorx5Farea	: Func(Int, Enum(Int), Int)
+{
+block %14(
+		[nameHint("this")]
+		param %this1	: Enum(Int),
+		[nameHint("scale")]
+		param %scale1	: Int):
+	return_val(%scale1)
+}
+[nameHint("Color.sides")]
+func %Colorx5Fsides	: Func(Int)
+{
+block %15:
+	return_val(0 : Int)
+}
+let  %2	: witness_table_t(%Container)	= thisTypeWitness
+let  %16	: _	= interface_req_entry(%Containerx5FElement, associated_type)
+let  %17	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Container)))
+[nameHint("Container")]
+let  %Container	: Type	= interface(%16, %17)
+[nameHint("Container.Element")]
+let  %Containerx5FElement	: _	= key
+[nameHint("Container.first")]
+let  %Containerx5Ffirst	: _	= key
+[nameHint("Box.content")]
+let  %Boxx5Fcontent	: _	= key
+[nameHint("Box")]
+generic %Box	: Type
+{
+block %18(
+		[nameHint("T")]
+		param %T	: type_t):
+	[nameHint("Box")]
+	struct %Box1	: Type
+	{
+		field(%Boxx5Fcontent, %T)
+	}
+
+	return_val(%Box1)
+}
+generic %19	: Generic
+{
+block %20(
+		[nameHint("T")]
+		param %T1	: type_t):
+	return_val(witness_table_t(%Container))
+}
+generic %21	: %19
+{
+block %22(
+		[nameHint("T")]
+		param %T2	: type_t):
+	witness_table %23	: witness_table_t(%Container)(specialize(%Box, %T2))
+	{
+		witness_table_entry(%Containerx5FElement,%T2)
+
+		witness_table_entry(%Containerx5Ffirst,specialize(%Boxx5Ffirst, %T2))
+
+	}
+
+	return_val(%23)
+}
+generic %24	: Generic
+{
+block %25(
+		[nameHint("T")]
+		param %T3	: type_t):
+	return_val(Func(%T3, specialize(%Box, %T3)))
+}
+[nameHint("Box.first")]
+generic %Boxx5Ffirst	: %24
+{
+block %26(
+		[nameHint("T")]
+		param %T4	: type_t):
+	[nameHint("Box.first")]
+		func %Boxx5Ffirst1	: Func(%T4, specialize(%Box, %T4))
+	{
+block %27(
+			[nameHint("this")]
+			param %this2	: specialize(%Box, %T4)):
+		let  %28	: %T4	= get_field(%this2, %Boxx5Fcontent)
+		return_val(%28)
+}
+	return_val(%Boxx5Ffirst1)
+}
+generic %29	: Generic
+{
+block %30(
+		[nameHint("T")]
+		param %T5	: type_t,
+		param %31	: witness_table_t(%Shape)):
+	return_val(witness_table_t(%Shape))
+}
+generic %32	: %29
+{
+block %33(
+		[nameHint("T")]
+		param %T6	: type_t,
+		param %34	: witness_table_t(%Shape)):
+	witness_table %35	: witness_table_t(%Shape)(specialize(%Box, %T6))
+	{
+		witness_table_entry(%Shapex5Farea,specialize(%Boxx5Farea, %T6, %34))
+
+		witness_table_entry(%Shapex5Fsides,specialize(%Boxx5Fsides, %T6, %34))
+
+	}
+
+	return_val(%35)
+}
+generic %36	: Generic
+{
+block %37(
+		[nameHint("T")]
+		param %T7	: type_t,
+		param %38	: witness_table_t(%Shape)):
+	return_val(Func(Int, specialize(%Box, %T7), Int))
+}
+[nameHint("Box.area")]
+generic %Boxx5Farea	: %36
+{
+block %39(
+		[nameHint("T")]
+		param %T8	: type_t,
+		param %40	: witness_table_t(%Shape)):
+	let  %41	: Func(Int, %T8, Int)	= lookupWitness(%40, %Shapex5Farea)
+	[nameHint("Box.area")]
+		func %Boxx5Farea1	: Func(Int, specialize(%Box, %T8), Int)
+	{
+block %42(
+			[nameHint("this")]
+			param %this3	: specialize(%Box, %T8),
+			[nameHint("scale")]
+			param %scale2	: Int):
+		let  %43	: %T8	= get_field(%this3, %Boxx5Fcontent)
+		let  %44	: Int	= call %41(%43, %scale2)
+		return_val(%44)
+}
+	return_val(%Boxx5Farea1)
+}
+generic %45	: Generic
+{
+block %46(
+		[nameHint("T")]
+		param %T9	: type_t,
+		param %47	: witness_table_t(%Shape)):
+	return_val(Func(Int))
+}
+[nameHint("Box.sides")]
+generic %Boxx5Fsides	: %45
+{
+block %48(
+		[nameHint("T")]
+		param %T10	: type_t,
+		param %49	: witness_table_t(%Shape)):
+	let  %50	: Func(Int)	= lookupWitness(%49, %Shapex5Fsides)
+	[nameHint("Box.sides")]
+		func %Boxx5Fsides1	: Func(Int)
+	{
+block %51:
+		let  %52	: Int	= call %50()
+		return_val(%52)
+}
+	return_val(%Boxx5Fsides1)
+}
+generic %53	: Generic
+{
+block %54(
+		[nameHint("T")]
+		param %T11	: type_t,
+		param %55	: witness_table_t(%Shape)):
+	return_val(Func(Int, %T11))
+}
+[nameHint("measure")]
+generic %measure	: %53
+{
+block %56(
+		[nameHint("T")]
+		param %T12	: type_t,
+		param %57	: witness_table_t(%Shape)):
+	let  %58	: Func(Int)	= lookupWitness(%57, %Shapex5Fsides)
+	let  %59	: Func(Int, %T12, Int)	= lookupWitness(%57, %Shapex5Farea)
+	[nameHint("measure")]
+		func %measure1	: Func(Int, %T12)
+	{
+block %60(
+			[nameHint("shape")]
+			param %shape	: %T12):
+		let  %61	: Int	= call %59(%shape, 2 : Int)
+		let  %62	: Int	= call %58()
+		let  %63	: Int	= add(%61, %62)
+		return_val(%63)
+}
+	return_val(%measure1)
+}
+generic %64	: Generic
+{
+block %65(
+		[nameHint("C")]
+		param %C	: type_t,
+		param %66	: witness_table_t(%Container)):
+	let  %67	: Type	= lookupWitness(%66, %Containerx5FElement)
+	return_val(Func(%67, %C))
+}
+[nameHint("firstOf")]
+generic %firstOf	: %64
+{
+block %68(
+		[nameHint("C")]
+		param %C1	: type_t,
+		param %69	: witness_table_t(%Container)):
+	let  %70	: Type	= lookupWitness(%69, %Containerx5FElement)
+	let  %71	: Func(%70, %C1)	= lookupWitness(%69, %Containerx5Ffirst)
+	[nameHint("firstOf")]
+		func %firstOf1	: Func(%70, %C1)
+	{
+block %72(
+			[nameHint("container")]
+			param %container	: %C1):
+		let  %73	: %70	= call %71(%container)
+		return_val(%73)
+}
+	return_val(%firstOf1)
+}
+[nameHint("measureAll")]
+func %measureAll	: Func(Int, %Square, Enum(Int), specialize(%Box, %Square), specialize(%Box, specialize(%Box, %Square)))
+{
+block %74(
+		[nameHint("square")]
+		param %square	: %Square,
+		[nameHint("color")]
+		param %color	: Enum(Int),
+		[nameHint("box")]
+		param %box	: specialize(%Box, %Square),
+		[nameHint("nested")]
+		param %nested	: specialize(%Box, specialize(%Box, %Square))):
+	let  %75	: Int	= call specialize(%measure, %Square, %7)(%square)
+	let  %76	: Int	= call specialize(%measure, Enum(Int), %13)(%color)
+	let  %77	: Int	= add(%75, %76)
+	let  %78	: Int	= call specialize(%measure, specialize(%Box, %Square), specialize(%32, %Square, %7))(%box)
+	let  %79	: Int	= add(%77, %78)
+	let  %80	: Int	= call specialize(%measure, specialize(%Box, specialize(%Box, %Square)), specialize(%32, specialize(%Box, %Square), specialize(%32, %Square, %7)))(%nested)
+	let  %81	: Int	= add(%79, %80)
+	let  %82	: %Square	= call specialize(%firstOf, specialize(%Box, %Square), specialize(%21, %Square))(%box)
+	let  %83	: Int	= call specialize(%measure, %Square, %7)(%82)
+	let  %84	: Int	= add(%81, %83)
+	return_val(%84)
+}

@@ -60,7 +60,8 @@ The body of a function is lowered after that, from a queue, so that a function c
 | A function of an interface                | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                                                                                   |
 | An associated type of an interface        | A struct key, and its requirement entry                                                                                                                                                                                                    |
 | A conformance requirement of an interface | A struct key without a name, and its requirement entry                                                                                                                                                                                     |
-| A conformance of a nominal type           | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces |
+| A stated conformance of a nominal type    | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces |
+| An extension                              | None of its own: lowering lowers its conformances and the members that its body declares                                                                                                                                                   |
 | An enum                                   | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                                                                              |
 | A function, or an entry point             | A function, whose parameters are the parameters of the declaration                                                                                                                                                                         |
 | A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                                                                                                       |
@@ -71,6 +72,7 @@ The body of a function is lowered after that, from a queue, so that a function c
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
+An extension has no name, so the name of a member of an extension follows the name of the type that the extension extends.
 
 A type of the HIR becomes an IR type as follows:
 
@@ -91,7 +93,7 @@ A type of the HIR becomes an IR type as follows:
 
 A conformance proposition is no type of a variable: it is the classifier of a witness, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
 
-A nominal type that states one interface twice has two conformances with the same proposition, which the checker does not report yet.
+A nominal type can have two stated conformances with the same proposition, which the checker does not report yet.
 Both are the one witness table that the IR holds for that interface type and that conforming type.
 
 Lowering creates the instruction of a struct, of an enum, of an interface, of a callable or of a conformance when the walk or a use first needs it, so a declaration can stand before or after its uses in the source text, although an interface, the types of its requirements and the conformances to it can each mention the others.
@@ -105,7 +107,7 @@ A conformance without generics is the exception: a witness table names its inter
 It then looks whether lowering them has created the table, and creates nothing more when it has.
 Lowering lowers the type of a global variable or of a compile-time constant before it creates the instruction of the variable, because that type cannot mention the variable.
 
-Lowering reports every other declaration: an extension, a property, a subscript, and a variable of any other category.
+Lowering reports every other declaration: a property, a subscript, and a variable of any other category.
 It reports the following about interfaces:
 
 - A requirement that the checker does not judge is reported, and the interface type has no entry for it.
@@ -132,7 +134,7 @@ A _generic_ of the IR is an instruction that holds a block with parameters and w
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
 A struct, an enum, an interface, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
-A conformance of a nominal type that is generic, or that lies in a generic declaration, gets such generics around its witness table as well.
+A stated conformance whose stating declaration is generic, or lies in a generic declaration, gets such generics around its witness table as well, and so does a member of a generic extension: the generic of a generic extension takes the place that the generic of a generic nominal type declaration has.
 The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
 For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
 Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, a parameter of the type of the value parameter for a value parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint, whether a type parameter states the constraint after its name or a `where` clause states it.

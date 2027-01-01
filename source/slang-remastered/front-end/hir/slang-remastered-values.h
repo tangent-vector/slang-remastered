@@ -309,6 +309,14 @@ const DeclContent* getContentOfPath(const Value* path);
 ///
 const Value* getBaseOfPath(const Value* path);
 
+/// Is `value` a *nominal type*: a path that reaches the content of a nominal type
+/// declaration, which is a struct or an enum?
+///
+/// A path to a generic nominal type declaration without its generic arguments reaches a
+/// generic content, and is no type.
+///
+bool isNominalType(const Value* value);
+
 /// Is `value` an *abstract witness*: a witness whose root is a witness parameter?
 ///
 /// An abstract witness is a path to a witness parameter, or the reference to a
@@ -328,19 +336,19 @@ const Value* getRootOfAbstractWitness(const Value* witness);
 /// Is `value` an *implied witness*: the witness of an implied conformance?
 ///
 /// A nominal type that conforms to an interface conforms to each base of that interface
-/// as well. When the nominal type states no conformance to such a base itself, its
-/// conformance to the base is an *implied conformance*, which no declaration states.
-/// The witness of an implied conformance is the reference to the conformance
-/// requirement of the base through the witness that the nominal type conforms to the
-/// interface, which is a path to a conformance of the nominal type or another implied
-/// witness. The *root* of an implied witness is the path to a conformance of a nominal
-/// type that such references lead back to.
+/// as well. When no base of the nominal type declaration and no base of an extension
+/// states the conformance of the nominal type to such a base, that conformance is an
+/// *implied conformance*. The witness of an implied conformance is the reference to the
+/// conformance requirement of the base through the witness that the nominal type
+/// conforms to the interface, which is a path to a conformance of the nominal type or
+/// another implied witness. The *root* of an implied witness is the path to a
+/// conformance of a nominal type that such references lead back to.
 ///
 bool isImpliedWitness(const Value* value);
 
-/// Get the path to the conformance that a nominal type states behind `witness`, a path
-/// to a conformance of a nominal type or an implied witness: the path itself, or the
-/// root of the implied witness.
+/// Get the path to the stated conformance of a nominal type behind `witness`, a path to
+/// a conformance of a nominal type or an implied witness: the path itself, or the root
+/// of the implied witness.
 ///
 const Value* getPathToStatedConformance(const Value* witness);
 
@@ -430,10 +438,10 @@ public:
     /// when a diagnostic has reported why nothing satisfies the requirement.
     ///
     /// What a conformance requirement is through `witnessOfConformance` is a witness.
-    /// For a base of an interface that the nominal type does not state, it is an
-    /// implied witness: the reference to the requirement through `witnessOfConformance`
-    /// itself, or another implied witness of the nominal type that proves the same
-    /// proposition.
+    /// For a base of an interface to which the nominal type has no stated conformance,
+    /// it is an implied witness: the reference to the requirement through
+    /// `witnessOfConformance` itself, or another implied witness of the nominal type
+    /// that proves the same proposition.
     ///
     virtual const Value* getRequirementThroughConformance(
         const Value* witnessOfConformance,

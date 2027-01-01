@@ -6,11 +6,17 @@
 // # Checking Conformances and Finding Witnesses
 //
 // A *nominal type* is a struct or an enum: a type that a declaration of its own
-// declares. A nominal type states each interface that it conforms to as a base of its
-// bases clause, and collection gives each base a declaration of its own: a
-// *conformance*. This file implements the two analyses about a conformance, and what
-// the rest of the checker needs in order to work with witnesses:
+// declares. A base of the bases clause of that declaration states an interface that the
+// nominal type conforms to, and so does a base of an *extension* of the type: a
+// declaration that states conformances of a type which another declaration declares.
+// Collection gives each such base a declaration of its own: a *conformance*. A
+// conformance that a base states for a nominal type is a *stated conformance* of the
+// type, and the nominal type declaration or the extension whose base states it is the
+// *stating declaration* of the conformance. This file implements the analysis about an
+// extension, the two analyses about a conformance, and what the rest of the checker
+// needs in order to work with witnesses:
 //
+// - `ExtendedType` computes the nominal type that an extension extends.
 // - `ConformanceTarget` computes the proposition that the conformance states: that the
 //   nominal type conforms to the interface that the base names.
 // - `Satisfaction` computes what the nominal type provides for one requirement of that
@@ -70,6 +76,21 @@
 // that interface, and a type that conforms to the interface has the requirements of the
 // base through the conformance requirement.
 //
+// The members of an extension are there to satisfy the requirements of the conformances
+// that the extension states, and a term finds none of them as a member of the type. A
+// requirement with a name is satisfied by a member of the stating declaration of the
+// conformance, and, for a conformance that an extension states, also by a member of the
+// nominal type that the extension extends. The comment "Available Members" describes
+// those members.
+//
+// An extension without generic parameters extends one type. A generic extension extends
+// each type that its extended type is at some generic arguments, as `extension<T>
+// Box<T> : IShape` extends `Box<Int>`, and its constraints say for which generic
+// arguments it states its conformances. An extension *applies* to a type when it
+// extends the type at generic arguments for which each of its constraints holds. The
+// comment "The Conformances That Extensions State" describes how a search finds the
+// extensions that apply to a type.
+//
 // A *witness* is a value that shows that a type conforms to an interface, and `hir.md`
 // describes its forms. The reference to a conformance of a nominal type is one, and an
 // *implied witness* of a nominal type, which a later paragraph of this comment
@@ -99,13 +120,20 @@
 // fact of `Satisfaction`.
 //
 // A nominal type that conforms to an interface conforms to each base of that interface
-// as well. When the nominal type states no conformance to a base itself, its
-// conformance to the base is an *implied conformance*, which `hir.md` describes. No
-// declaration states it, so its witness, an *implied witness*, is the reference to the
-// conformance requirement of the base through the witness of the conformance that
-// implies it. What the nominal type provides for the requirements of the interface of
-// the base are further facts of `Satisfaction` about the conformance that the nominal
-// type states, whose keys hold the implied witness.
+// as well. When no stated conformance of the nominal type is a conformance to such a
+// base, its conformance to the base is an *implied conformance*, which `hir.md`
+// describes. No declaration states it, so its witness, an *implied witness*, is the
+// reference to the conformance requirement of the base through the witness of the
+// conformance that implies it. What the nominal type provides for the requirements of
+// the interface of the base are further facts of `Satisfaction` about the stated
+// conformance at the root of that witness, whose keys hold the implied witness. The
+// stating declaration of that stated conformance counts as the stating declaration of
+// the implied conformance as well.
+//
+// A fact about a conformance is stated in terms of the generic parameters that the
+// stating declaration of the conformance can name: those of a generic nominal type
+// declaration, with those of the generic declarations around it, or those of a generic
+// extension.
 //
 // What a nominal type provides for a requirement can itself name a requirement through
 // a conformance, so one such *reduction* can need another, and nothing in the language
@@ -200,23 +228,9 @@ bool isNonGenericTypeDeclaration(const DeclBinding* binding)
     }
 }
 
-/// Find the first member of `scope`, the member scope of a nominal type, that has the
-/// name `name` and that can satisfy an associated type: a struct, an enum or a type
-/// alias without generic parameters. Returns null when the scope holds no such member.
-///
-const DeclBinding* findNonGenericTypeDeclaration(const Scope& scope, UnownedStringSlice name)
-{
-    for (const DeclBinding* member : findBindingsWithName(scope, name))
-    {
-        if (isNonGenericTypeDeclaration(member))
-            return member;
-    }
-    return nullptr;
-}
-
 /// Get the range at which a report about the conformance `conformance` as a whole
-/// points: the base of the nominal type that states the conformance or, for an implied
-/// conformance, the base that states the conformance at the root of its witness.
+/// points: the base that states the conformance or, for an implied conformance, the
+/// base that states the conformance at the root of its witness.
 ///
 SourceRange getRangeOfConformance(const ConformanceOfNominalType& conformance)
 {
@@ -361,43 +375,133 @@ bool canCodeOfScopeNameType(const Scope* scope, const Value* type)
     return false;
 }
 
-/// Does `scope` hold an extension that states bases?
-///
-bool doesScopeHoldExtensionWithBases(const Scope& scope)
-{
-    for (const DeclBinding* binding : scope.bindings)
-    {
-        auto extension = as<CSTExtensionDeclaration>(binding->syntaxNode);
-        if (!extension)
-            continue;
-        if (extension->bases)
-            return true;
-    }
-    return false;
-}
-
-/// Does the module whose code looks up its names from `scope`, or a module that it
-/// imports, declare an extension that states bases?
-///
-bool doesModuleAroundScopeReachExtensionWithBases(const Scope* scope)
-{
-    // The member scope of a module is the outermost scope around each scope of the
-    // module, and it names the member scopes of the modules that it imports.
-    //
-    const Scope* scopeOfModule = scope;
-    while (scopeOfModule->parent)
-        scopeOfModule = scopeOfModule->parent;
-    if (doesScopeHoldExtensionWithBases(*scopeOfModule))
-        return true;
-    for (const Scope* importedScope : scopeOfModule->importedScopes)
-    {
-        if (doesScopeHoldExtensionWithBases(*importedScope))
-            return true;
-    }
-    return false;
-}
-
 } // namespace
+
+//
+// ## The Analysis `ExtendedType`
+//
+
+AnalysisResult Checker::computeExtendedType(AnalysisRun& run)
+{
+    SLANG_ASSERT(run.key.analysis == Analysis::ExtendedType);
+    const DeclBinding* binding = run.key.binding;
+    const DeclContent* extension = getLeafContent(binding);
+    auto declaration = as<CSTExtensionDeclaration>(binding->syntaxNode);
+    SLANG_ASSERT(declaration);
+
+    // The term of the extended type stands before the body of the extension, so its
+    // names are looked up from the scope around the members, which holds the generic
+    // parameters of the extension when it has any.
+    //
+    CheckContext context;
+    context.run = &run;
+    context.scope = extension->memberScope->parent;
+    context.tree = binding->tree;
+
+    // The error value stands for an extended type that we report, and for one that
+    // holds an error which a diagnostic has already reported.
+    //
+    AnalysisResult result;
+    result.value = m_values.getErrorValue();
+    const Value* extendedType = checkTypeTerm(context, declaration->extendedType);
+    if (doesTypeHaveError(extendedType))
+        return result;
+
+    // A search for the stated conformances of a type looks at the extensions of a
+    // nominal type alone, so we do not support an extension of any other type yet.
+    //
+    if (!isNominalType(extendedType))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "an extension of a type that is neither a struct nor an enum",
+            getRangeOfNode(*binding->tree, declaration->extendedType));
+        return result;
+    }
+
+    // An extension without generic parameters extends that one type.
+    //
+    if (binding->content->contentClass != DeclContentClass::Generic)
+    {
+        result.value = extendedType;
+        return result;
+    }
+
+    // A generic extension extends a type at generic arguments, and a search that finds
+    // those arguments also finds the witness of each constraint of the extension, as
+    // the checker does for a generic declaration that a term gives generic arguments.
+    // The extension therefore has to be a declaration for which the checker takes
+    // generic arguments.
+    //
+    switch (getObstacleToGenericArgumentsFor(binding))
+    {
+    case ObstacleToGenericArguments::HasPackParameter:
+        diagnoseNotSupportedYet(
+            context,
+            "an extension with a pack parameter",
+            getRangeToReport(binding));
+        return result;
+
+    case ObstacleToGenericArguments::HasWhereClauseWithoutWitnessParam:
+        diagnoseNotSupportedYet(
+            context,
+            "an extension that states a `where` clause whose proposition is no conformance",
+            getRangeToReport(binding));
+        return result;
+
+    case ObstacleToGenericArguments::None:
+        break;
+    }
+
+    // The search takes the generic arguments of the extension from the type that it
+    // asks about, so that type has to imply an argument for each declared parameter.
+    //
+    const DeclBinding* undeterminedParam =
+        findDeclaredParamThatExtendedTypeDoesNotDetermine(context, binding, extendedType);
+    if (undeterminedParam)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a generic parameter of an extension that the extended type does not determine",
+            getRangeToReport(undeterminedParam));
+        return result;
+    }
+    result.value = extendedType;
+    return result;
+}
+
+/// Find the first declared parameter of the generic extension of `extension` that
+/// `extendedType`, the nominal type that the extension extends, does not determine: a
+/// parameter for which a type that the extension extends implies no generic argument.
+/// Returns null when the extended type determines each declared parameter.
+///
+const DeclBinding* Checker::findDeclaredParamThatExtendedTypeDoesNotDetermine(
+    const CheckContext& context,
+    const DeclBinding* extension,
+    const Value* extendedType)
+{
+    // The extension extends its extended type at its declared parameters themselves, so
+    // the match of the extended type with itself gives each declared parameter that the
+    // extended type determines the parameter itself as its argument, and leaves every
+    // other one without an argument. A type agrees with itself.
+    //
+    List<const Value*> declaredArguments;
+    const bool doesTypeAgreeWithItself = matchTypeWithExtendedTypeOfGenericExtension(
+        context,
+        extension,
+        extendedType,
+        extendedType,
+        declaredArguments);
+    SLANG_RELEASE_ASSERT(doesTypeAgreeWithItself);
+    const ConstArrayView<const DeclBinding*> declaredParameters =
+        getDeclaredParamsOfGeneric(extension->content);
+    for (Index i = 0; i < declaredParameters.getCount(); i++)
+    {
+        if (!declaredArguments[i])
+            return declaredParameters[i];
+    }
+    return nullptr;
+}
 
 //
 // ## The Analysis `ConformanceTarget`
@@ -408,14 +512,13 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     SLANG_ASSERT(run.key.analysis == Analysis::ConformanceTarget);
     const DeclBinding* binding = run.key.binding;
 
-    // Collection creates a conformance for each base of a nominal type declaration,
-    // in the member scope of the declaration. The bases clause stands before the
-    // body of the declaration, so its names are looked up from the scope around the
-    // members, which holds the generic parameters of the declaration when it has
-    // any.
+    // Collection creates a conformance for each base of a nominal type declaration or
+    // of an extension, in the member scope of the declaration. The bases clause stands
+    // before the body of the declaration, so its names are looked up from the scope
+    // around the members, which holds the generic parameters of the declaration when it
+    // has any.
     //
     const DeclContent* owner = binding->scope->owner;
-    SLANG_ASSERT(isSameOrContainedClass(owner->contentClass, DeclContentClass::NominalType));
     CheckContext context;
     context.run = &run;
     context.scope = binding->scope->parent;
@@ -440,17 +543,32 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
         return result;
     }
 
-    // The conforming type is the nominal type as its own members see it. The
-    // reference to a nominal type is a path: only the reference to a type alias can
-    // be the error value.
+    // The conforming type of a conformance that an extension states is the nominal type
+    // that the extension extends. A diagnostic has reported an extended type that is
+    // the error value.
     //
+    if (owner->contentClass == DeclContentClass::Extension)
+    {
+        const Value* extendedType = requireFact(&run, Analysis::ExtendedType, owner->binding).value;
+        if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+            return result;
+        result.value = m_values.getConformanceProposition(base, extendedType);
+        return result;
+    }
+
+    // The conforming type of a conformance that a nominal type declaration states is
+    // the nominal type as its own members see it. The reference to a nominal type is a
+    // path: only the reference to a type alias can be the error value.
+    //
+    SLANG_ASSERT(isSameOrContainedClass(owner->contentClass, DeclContentClass::NominalType));
     const Value* conformingType = getSelfReference(context, owner->binding);
     SLANG_ASSERT(isValueOfClass(conformingType, ValueClass::Path));
     result.value = m_values.getConformanceProposition(base, conformingType);
     return result;
 }
 
-/// Report the base of a nominal type declaration that names no interface.
+/// Report the base of a nominal type declaration or of an extension that names no
+/// interface.
 ///
 /// `conformance` is the binding that collection created for the base, and `base` is
 /// the value that the term of the base denotes, which has no error and is no
@@ -526,8 +644,20 @@ void Checker::reportBaseThatNamesNoInterface(
         diagnoseNotSupportedYet(context, "an enum that states its tag type", rangeOfBase);
         return;
 
+    // An extension states conformances alone, so each of its bases names an interface.
+    //
+    case DeclContentClass::Extension:
+        diagnose(
+            context,
+            Diagnostics::BaseOfExtensionMustBeInterface{
+                .baseType = textOfBase.produceString(),
+                .inheritanceDecl = rangeOfBase});
+        return;
+
     default:
-        SLANG_UNEXPECTED("a conformance of a declaration that is no nominal type declaration");
+        SLANG_UNEXPECTED(
+            "a conformance of a declaration that is neither a nominal type declaration nor an "
+            "extension");
     }
 }
 
@@ -540,8 +670,9 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     SLANG_ASSERT(run.key.analysis == Analysis::Satisfaction);
     const DeclBinding* requirement = run.key.requirement;
 
-    // Collection puts a conformance in the member scope of its nominal type, which is
-    // the scope of the members that can satisfy a requirement with a name.
+    // Collection puts a conformance in the member scope of the declaration that states
+    // it, a nominal type declaration or an extension. The functions that find the
+    // available members of the conformance start from that scope.
     //
     CheckContext context;
     context.run = &run;
@@ -554,12 +685,12 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     AnalysisResult result;
     result.value = m_values.getErrorValue();
 
-    // The fact is about a conformance that the nominal type states, or about an implied
-    // conformance, whose implied witness the key then holds. The requirement of the
-    // key is one of the requirements of the interface of the proposition of that
+    // The fact is about a stated conformance of the nominal type, or about an implied
+    // conformance, whose implied witness the key then holds. The requirement of the key
+    // is one of the requirements of the interface of the proposition of that
     // conformance, so the proposition is a conformance proposition:
     //
-    // - For a conformance that the nominal type states, it is the fact of
+    // - For a stated conformance of the nominal type, it is the fact of
     //   `ConformanceTarget`, and the conformance has keys of `Satisfaction` only when
     //   that fact names an interface.
     // - For an implied conformance, it is the required proposition for which the
@@ -612,14 +743,14 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
         return result;
     }
 
-    // The parser has reported a requirement that lacks its name, and no member of the
-    // nominal type has the name of such a requirement.
+    // The parser has reported a requirement that lacks its name, and no available
+    // member has the name of such a requirement.
     //
     if (requirement->name.getLength() == 0)
         return result;
 
     // What satisfies an associated type is a type, and what satisfies a requirement
-    // that is a function is a function of the nominal type.
+    // that is a function is a function among the available members.
     //
     if (requirement->content->contentClass == DeclContentClass::AssociatedType)
         result.value = computeSatisfactionOfAssociatedType(context, conformance, requirement);
@@ -631,9 +762,9 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
 /// Get the fact of `Satisfaction` about a conformance of a nominal type and the
 /// requirement of `requirement`, as `requireFact` gives it to the run of `context`.
 /// `witnessOfConformance` is the witness of the conformance in terms of the generic
-/// parameters that the nominal type can name: the reference from inside the nominal
-/// type to a conformance that the nominal type states, or an implied witness with that
-/// reference as its root.
+/// parameters that the stating declaration can name: the reference from inside the
+/// stating declaration to a stated conformance of the nominal type, or an implied
+/// witness with that reference as its root.
 ///
 const Value* Checker::requireSatisfaction(
     const CheckContext& context,
@@ -646,8 +777,8 @@ const Value* Checker::requireSatisfaction(
         .value;
 }
 
-/// Report that the member of `member`, a member of a nominal type that has the name
-/// `nameOfRequirement`, is not what a requirement of that name asks for.
+/// Report that the member of `member`, an available member of a conformance that has
+/// the name `nameOfRequirement`, is not what a requirement of that name asks for.
 ///
 void Checker::reportMemberThatDoesNotMatchRequirement(
     const CheckContext& context,
@@ -661,8 +792,8 @@ void Checker::reportMemberThatDoesNotMatchRequirement(
             .memberText = nameOfRequirement});
 }
 
-/// Report that the nominal type of the conformance `conformance` has no member for a
-/// requirement with the name `nameOfRequirement`.
+/// Report that the conformance `conformance` has no available member for a requirement
+/// with the name `nameOfRequirement`.
 ///
 void Checker::reportNominalTypeWithoutMemberForRequirement(
     const CheckContext& context,
@@ -680,6 +811,120 @@ void Checker::reportNominalTypeWithoutMemberForRequirement(
 }
 
 //
+// ### Available Members
+//
+// The *available members* of a conformance are the members that can satisfy a
+// requirement with a name. They are the members of the stating declaration of the
+// conformance, and, for a conformance that an extension states, then the members of the
+// nominal type that the extension extends. A member of the extension stands before a
+// member of the nominal type, so a requirement that both could satisfy is satisfied by
+// the member of the extension.
+//
+// Each function of this section takes a context whose scope is the member scope of the
+// stating declaration of the conformance, and whose run computes a fact of
+// `Satisfaction` about the conformance.
+//
+
+/// Get the nominal type that the extension whose member scope the scope of `context` is
+/// extends. Returns null when the scope of `context` is the member scope of a nominal
+/// type declaration.
+///
+const Value* Checker::findTypeThatExtensionOfScopeExtends(const CheckContext& context)
+{
+    const DeclContent* owner = context.scope->owner;
+    if (owner->contentClass != DeclContentClass::Extension)
+        return nullptr;
+
+    // A conformance that an extension states has facts of `Satisfaction` only when its
+    // proposition is known, and `computeConformanceTarget` gives no proposition for an
+    // extension whose extended type is the error value.
+    //
+    const Value* extendedType =
+        requireFact(context.run, Analysis::ExtendedType, owner->binding).value;
+    SLANG_ASSERT(isNominalType(extendedType));
+    return extendedType;
+}
+
+/// Append to `outMembers` the available members with the name `name`: those of the
+/// stating declaration of the conformance, and then those of the nominal type that an
+/// extension extends, each in the order of their scope.
+///
+void Checker::appendAvailableMembersWithName(
+    const CheckContext& context,
+    UnownedStringSlice name,
+    List<const DeclBinding*>& outMembers)
+{
+    for (const DeclBinding* member : findBindingsWithName(*context.scope, name))
+        outMembers.add(member);
+    const Value* extendedType = findTypeThatExtensionOfScopeExtends(context);
+    if (!extendedType)
+        return;
+    const Scope* membersOfExtendedType = getContentOfPath(extendedType)->memberScope;
+    for (const DeclBinding* member : findBindingsWithName(*membersOfExtendedType, name))
+        outMembers.add(member);
+}
+
+/// Find the first available member with the name `name` that can satisfy an associated
+/// type: a struct, an enum or a type alias without generic parameters. Returns null
+/// when no available member is such a declaration.
+///
+const DeclBinding* Checker::findAvailableNonGenericTypeDeclaration(
+    const CheckContext& context,
+    UnownedStringSlice name)
+{
+    List<const DeclBinding*> membersWithName;
+    appendAvailableMembersWithName(context, name, membersWithName);
+    for (const DeclBinding* member : membersWithName)
+    {
+        if (isNonGenericTypeDeclaration(member))
+            return member;
+    }
+    return nullptr;
+}
+
+/// Get the reference to the available member `member`, in normal form, as the code of
+/// the stating declaration of the conformance reaches it.
+///
+const Value* Checker::getReferenceToAvailableMember(
+    const CheckContext& context,
+    const DeclBinding* member)
+{
+    // The code of the stating declaration of the conformance reaches a member of that
+    // declaration from inside it.
+    //
+    if (member->scope == context.scope)
+        return getReferenceFromInside(context, member);
+
+    // Any other available member is a member of the nominal type that an extension
+    // extends, and the code of the extension reaches it through that type.
+    //
+    const Value* extendedType = findTypeThatExtensionOfScopeExtends(context);
+    SLANG_ASSERT(extendedType);
+    return getReferenceToMember(context, extendedType, member);
+}
+
+/// Get the type of the available member `member`, which must have a fact of
+/// `Signature`, as the code of the stating declaration of the conformance sees it.
+///
+const Value* Checker::getTypeOfAvailableMember(
+    const CheckContext& context,
+    const DeclBinding* member)
+{
+    // The fact of `Signature` about a member of the stating declaration of the
+    // conformance is stated in terms of the generic parameters that the code of that
+    // declaration can name, so it is the type as that code sees it.
+    //
+    if (member->scope == context.scope)
+        return requireFact(context.run, Analysis::Signature, member).value;
+
+    // The fact about a member of the nominal type that an extension extends is stated
+    // in terms of the generic parameters of the declaration of the nominal type, and
+    // the reference through the extended type gives those parameters their arguments.
+    //
+    return getTypeOfReference(context, getReferenceToAvailableMember(context, member));
+}
+
+//
 // ### Conformance Requirements
 //
 
@@ -689,7 +934,7 @@ void Checker::reportNominalTypeWithoutMemberForRequirement(
 /// conformance conforms to the interface of the base. For a base of an associated type,
 /// it says that the type with which the nominal type satisfies the associated type
 /// conforms to the interface of the base. The scope of `context` must be the member
-/// scope of the nominal type of the conformance.
+/// scope of the stating declaration of the conformance.
 ///
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance.
@@ -787,8 +1032,8 @@ bool Checker::doesEarlierConformanceRequirementLackWitness(
 
 /// Compute the fact of `Satisfaction` about the conformance `conformance` and the
 /// conformance requirement of `requirement`: a witness of the required proposition of
-/// the requirement. The scope of `context` must be the member scope of the nominal type
-/// of the conformance.
+/// the requirement. The scope of `context` must be the member scope of the stating
+/// declaration of the conformance.
 ///
 /// `requirement` must be a conformance requirement of the interface of the
 /// conformance.
@@ -819,11 +1064,11 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
         return witness;
 
     // A nominal type that conforms to an interface conforms to each base of the
-    // interface as well, whether or not it states that base itself. For the conformance
-    // requirement of such a base, the search above always has an answer: a conformance
-    // that the nominal type states for the base, or an implied witness, which is the
-    // reference to this requirement through the witness of this conformance or an
-    // earlier witness of the nominal type that proves the same proposition.
+    // interface as well, whether or not a base states that conformance for it. For the
+    // conformance requirement of such a base, the search above always has an answer: a
+    // stated conformance of the nominal type for the base, or an implied witness, which
+    // is the reference to this requirement through the witness of this conformance or
+    // an earlier witness of the nominal type that proves the same proposition.
     //
     // The search has that answer because it gathers the reference to this
     // requirement through the witness of this conformance, unless an earlier witness
@@ -854,12 +1099,13 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
         return m_values.getErrorValue();
     }
 
-    // The member of the nominal type that satisfies the associated type is what does
-    // not meet the requirement. The nominal type has such a member, because the
-    // required proposition is the error value for a nominal type that has none.
+    // The available member that satisfies the associated type is what does not meet the
+    // requirement. The conformance has such a member, because the required proposition
+    // is the error value for a conformance that has none.
     //
     const DeclBinding* associatedType = getAssociatedTypeOfConformanceRequirement(requirement);
-    const DeclBinding* member = findNonGenericTypeDeclaration(*context.scope, associatedType->name);
+    const DeclBinding* member =
+        findAvailableNonGenericTypeDeclaration(context, associatedType->name);
     SLANG_ASSERT(member);
     reportMemberThatDoesNotMatchRequirement(context, member, associatedType->name);
     return m_values.getErrorValue();
@@ -871,16 +1117,17 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
 
 /// Compute the fact of `Satisfaction` about the conformance `conformance` and the
 /// associated type of `requirement`: the type that the member with the name of the
-/// associated type declares or names, among the members of the nominal type of the
-/// conformance. The scope of `context` must be the member scope of that nominal type.
+/// associated type declares or names, among the available members of the conformance.
+/// The scope of `context` must be the member scope of the stating declaration of the
+/// conformance.
 ///
 /// `requirement` must be an associated type of the interface of the conformance that
 /// has a name and that the checker judges.
 ///
-/// Returns the error value, after a report, when no member of the nominal type is such
-/// a type, unless the report for an earlier requirement of the same name covers the
-/// mistake. Returns the error value without a report when the member is a type alias
-/// whose type a diagnostic has reported.
+/// Returns the error value, after a report, when no available member is such a type,
+/// unless the report for an earlier requirement of the same name covers the mistake.
+/// Returns the error value without a report when the member is a type alias whose type
+/// a diagnostic has reported.
 ///
 const Value* Checker::computeSatisfactionOfAssociatedType(
     const CheckContext& context,
@@ -896,8 +1143,8 @@ const Value* Checker::computeSatisfactionOfAssociatedType(
     // associated type takes none.
     //
     const UnownedStringSlice name = requirement->name;
-    if (const DeclBinding* member = findNonGenericTypeDeclaration(*context.scope, name))
-        return getReferenceFromInside(context, member);
+    if (const DeclBinding* member = findAvailableNonGenericTypeDeclaration(context, name))
+        return getReferenceToAvailableMember(context, member);
 
     // One report stands for all the requirements of a name, as it does for the
     // functions of an interface: the first of them that the nominal type does not
@@ -909,16 +1156,16 @@ const Value* Checker::computeSatisfactionOfAssociatedType(
     // A member with the name that is no such type is not what the associated type
     // asks for, so we point at the first of them.
     //
-    const ConstArrayView<const DeclBinding*> membersWithName =
-        findBindingsWithName(*context.scope, name);
+    List<const DeclBinding*> membersWithName;
+    appendAvailableMembersWithName(context, name, membersWithName);
     if (membersWithName.getCount() != 0)
     {
         reportMemberThatDoesNotMatchRequirement(context, membersWithName[0], name);
         return m_values.getErrorValue();
     }
 
-    // The nominal type has no member with the name, so no member is at fault, and the
-    // report points at the base that states the conformance.
+    // The conformance has no available member with the name, so no member is at fault,
+    // and the report points at the base that states the conformance.
     //
     reportNominalTypeWithoutMemberForRequirement(context, conformance, name);
     return m_values.getErrorValue();
@@ -929,9 +1176,9 @@ const Value* Checker::computeSatisfactionOfAssociatedType(
 //
 
 /// Compute the fact of `Satisfaction` about the conformance `conformance` and the
-/// function of `requirement`: the reference to the function of the nominal type of the
-/// conformance that satisfies the requirement. The scope of `context` must be the
-/// member scope of that nominal type.
+/// function of `requirement`: the reference to the available member of the conformance
+/// that satisfies the requirement. The scope of `context` must be the member scope of
+/// the stating declaration of the conformance.
 ///
 /// `requirement` must be a function of the interface of the conformance that has a
 /// name and that the checker judges.
@@ -963,7 +1210,7 @@ const Value* Checker::computeSatisfactionOfFunctionRequirement(
         reportFunctionRequirementWithoutMember(context, conformance, requirement);
         return m_values.getErrorValue();
     }
-    return getReferenceFromInside(context, member);
+    return getReferenceToAvailableMember(context, member);
 }
 
 /// Get the *required type* of the function of `requirement` for the conformance
@@ -999,9 +1246,9 @@ const Value* Checker::getRequiredTypeOfFunctionRequirement(
 /// Does the member of `member` satisfy the function of `requirement` for the
 /// conformance `conformance`?
 ///
-/// `member` must be a member of the nominal type of the conformance that has the name
-/// of the requirement. `requirement` must be a function of the interface of the
-/// conformance that the checker judges.
+/// `member` must be an available member of the conformance that has the name of the
+/// requirement. `requirement` must be a function of the interface of the conformance
+/// that the checker judges.
 ///
 bool Checker::doesMemberSatisfyFunctionRequirement(
     const CheckContext& context,
@@ -1026,12 +1273,12 @@ bool Checker::doesMemberSatisfyFunctionRequirement(
         getRequiredTypeOfFunctionRequirement(context, conformance, requirement);
     if (doesTypeHaveError(requiredType))
         return false;
-    return requireFact(context.run, Analysis::Signature, member).value == requiredType;
+    return getTypeOfAvailableMember(context, member) == requiredType;
 }
 
 /// Find the member that satisfies the function of `requirement` for the conformance
-/// `conformance`, among the members of the scope of `context`, which must be the
-/// member scope of the nominal type of the conformance.
+/// `conformance`, among the available members of the conformance. The scope of
+/// `context` must be the member scope of the stating declaration of the conformance.
 ///
 /// `requirement` must be a function of the interface of the conformance that the
 /// checker judges. Returns null when no member satisfies it.
@@ -1041,7 +1288,9 @@ const DeclBinding* Checker::findMemberThatSatisfiesFunctionRequirement(
     const ConformanceOfNominalType& conformance,
     const DeclBinding* requirement)
 {
-    for (const DeclBinding* member : findBindingsWithName(*context.scope, requirement->name))
+    List<const DeclBinding*> membersWithName;
+    appendAvailableMembersWithName(context, requirement->name, membersWithName);
+    for (const DeclBinding* member : membersWithName)
     {
         if (doesMemberSatisfyFunctionRequirement(context, member, conformance, requirement))
             return member;
@@ -1049,10 +1298,10 @@ const DeclBinding* Checker::findMemberThatSatisfiesFunctionRequirement(
     return nullptr;
 }
 
-/// Does the nominal type of the conformance `conformance` lack a member for a
-/// requirement that has the name of `requirement` and that stands before `requirement`:
-/// in their interface, or in the interface of an earlier conformance of the same base,
-/// which `appendEarlierConformancesOfSameBase` gives?
+/// Does the conformance `conformance` lack an available member for a requirement that
+/// has the name of `requirement` and that stands before `requirement`: in their
+/// interface, or in the interface of an earlier conformance of the same base, which
+/// `appendEarlierConformancesOfSameBase` gives?
 ///
 bool Checker::doesEarlierRequirementOfNameLackMember(
     const CheckContext& context,
@@ -1101,15 +1350,15 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
 
 /// Append to `outConformances` each conformance of the nominal type of `conformance`
 /// that stands before `conformance` among the conformances of one base of the nominal
-/// type: the conformance that the nominal type states at the root of the witness of
+/// type: the stated conformance of the nominal type at the root of the witness of
 /// `conformance`, and then each implied conformance with that root whose witness the
 /// nominal type gathers before the witness of `conformance`. Appends nothing for a
-/// conformance that the nominal type states. The scope of `context` must be the member
-/// scope of the nominal type.
+/// stated conformance of the nominal type. The scope of `context` must be the member
+/// scope of the stating declaration.
 ///
 /// A report about the nominal type and one of these conformances points at the base
-/// that states the conformance at their root, or at a member of the nominal type,
-/// whichever of them the report is about.
+/// that states the conformance at their root, or at an available member, whichever of
+/// them the report is about.
 ///
 void Checker::appendEarlierConformancesOfSameBase(
     const CheckContext& context,
@@ -1119,7 +1368,7 @@ void Checker::appendEarlierConformancesOfSameBase(
     if (!isImpliedWitness(conformance.witness))
         return;
 
-    // The conformance at the root is one that the nominal type states, and its
+    // The conformance at the root is a stated conformance of the nominal type, and its
     // proposition is known, because the nominal type has an implied witness through it.
     //
     const Value* statedWitness = getPathToStatedConformance(conformance.witness);
@@ -1129,15 +1378,21 @@ void Checker::appendEarlierConformancesOfSameBase(
     SLANG_ASSERT(isValueOfClass(statedConformance.proposition, ValueClass::ConformanceProposition));
     outConformances.add(statedConformance);
 
-    // The implied witnesses of the nominal type stand after the conformances that it
-    // states, in the order in which the first witness of a proposition is chosen. One
-    // that we do not find among them has no earlier conformance that we can name.
+    // The implied witnesses of the nominal type stand after its stated conformances, in
+    // the order in which the first witness of a proposition is chosen. One that we do
+    // not find among them has no earlier conformance that we can name.
+    //
+    // An extension of which we cannot tell whether it applies has a diagnostic of its
+    // own, and the conformances that it would state stand in no order that we could use
+    // here.
     //
     List<const Value*> witnessesOfNominalType;
+    bool isBlockedByError = false;
     const Index countOfStatedWitnesses = appendStatedAndImpliedWitnessesOfNominalType(
         context,
         getConformingTypeOfConformanceProposition(conformance.proposition),
-        witnessesOfNominalType);
+        witnessesOfNominalType,
+        isBlockedByError);
     const Index indexOfConformance = witnessesOfNominalType.indexOf(conformance.witness);
     for (Index i = countOfStatedWitnesses; i < indexOfConformance; i++)
     {
@@ -1185,9 +1440,8 @@ bool Checker::doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(
 /// Does the member of `member` satisfy one of the functions among `requirements` that
 /// the checker judges, for the conformance `conformance`?
 ///
-/// `member` must be a member of the nominal type of the conformance, and `requirements`
-/// must be requirements of the interface of the conformance that have the name of the
-/// member.
+/// `member` must be an available member of the conformance, and `requirements` must be
+/// requirements of the interface of the conformance that have the name of the member.
 ///
 bool Checker::doesMemberSatisfyAnyFunctionRequirement(
     const CheckContext& context,
@@ -1207,7 +1461,7 @@ bool Checker::doesMemberSatisfyAnyFunctionRequirement(
 
 /// Report that no member satisfies the function of `requirement` for the conformance
 /// `conformance`, unless a diagnostic already covers the mistake. The scope of
-/// `context` must be the member scope of the nominal type of the conformance.
+/// `context` must be the member scope of the stating declaration of the conformance.
 ///
 /// `requirement` must be a function of the interface of the conformance that has a
 /// name, that the checker judges, and whose required type has no error.
@@ -1218,9 +1472,9 @@ void Checker::reportFunctionRequirementWithoutMember(
     const DeclBinding* requirement)
 {
     // Several requirements of an interface can have one name, as overloaded functions
-    // do, and a nominal type that lacks a member for one of them usually lacks the
-    // others for the same reason. One report therefore stands for all the requirements
-    // of a name: the first of them that no member satisfies gets it.
+    // do, and a conformance that lacks an available member for one of them usually
+    // lacks the others for the same reason. One report therefore stands for all the
+    // requirements of a name: the first of them that no member satisfies gets it.
     //
     if (doesEarlierRequirementOfNameLackMember(context, conformance, requirement))
         return;
@@ -1231,8 +1485,8 @@ void Checker::reportFunctionRequirementWithoutMember(
     // the required type implies, when it is called in the same way as the requirement,
     // and we do not infer such arguments here yet.
     //
-    const ConstArrayView<const DeclBinding*> membersWithName =
-        findBindingsWithName(*context.scope, requirement->name);
+    List<const DeclBinding*> membersWithName;
+    appendAvailableMembersWithName(context, requirement->name, membersWithName);
     const InstanceSource instanceSource = getInstanceSourceOfCallable(requirement);
     const DeclBinding* firstGenericFunction = nullptr;
     for (const DeclBinding* member : membersWithName)
@@ -1271,10 +1525,10 @@ void Checker::reportFunctionRequirementWithoutMember(
         return;
     }
 
-    // The nominal type has no member with the name of the requirement, or members with
-    // the name of which none is what the requirement asks for. A member that satisfies
-    // another requirement of the name is not at fault, so we point at the first member
-    // that satisfies none.
+    // The conformance has no available member with the name of the requirement, or
+    // members with the name of which none is what the requirement asks for. A member
+    // that satisfies another requirement of the name is not at fault, so we point at
+    // the first member that satisfies none.
     //
     const ConstArrayView<const DeclBinding*> requirementsWithName =
         findBindingsWithName(*requirement->scope, requirement->name);
@@ -1291,9 +1545,9 @@ void Checker::reportFunctionRequirementWithoutMember(
         return;
     }
 
-    // Every member with the name satisfies another requirement, or the nominal type has
-    // no member with the name. No member is then at fault, and the report points at the
-    // base that states the conformance.
+    // Every member with the name satisfies another requirement, or the conformance has
+    // no available member with the name. No member is then at fault, and the report
+    // points at the base that states the conformance.
     //
     reportNominalTypeWithoutMemberForRequirement(context, conformance, requirement->name);
 }
@@ -2031,26 +2285,27 @@ void Checker::appendWitnessParamsOfWhereClausesOfScope(
 // witness, and `findFirstWitnessOfSameProposition` gives the first witness to use in
 // its place.
 //
-// A nominal type can conform to one interface in several ways as well: by a conformance
-// that it states, and by implication. With `interface J : I`, a nominal type that
-// conforms to `J` conforms to `I` by implication, once for each interface like `J` that
-// it conforms to. The first witness of a proposition about a nominal type is the first
-// conformance that the nominal type states for it, in the order of the bases clause.
-// When the nominal type states none, it is the first implied witness that proves it, in
-// the order of a breadth-first walk over bases, which
-// `appendStatedAndImpliedWitnessesOfNominalType` makes. The walk starts with the
-// conformances that the nominal type states, and visits the witnesses in the order in
-// which it gathered them. For each base of the interface of the witness that it visits,
-// in the order of the bases, it gathers the reference to the conformance requirement of
-// that base through that witness.
+// A nominal type can conform to one interface in several ways as well: by a stated
+// conformance, and by implication. With `interface J : I`, a nominal type that conforms
+// to `J` conforms to `I` by implication, once for each interface like `J` that it
+// conforms to. The first witness of a proposition about a nominal type is the first
+// conformance that is stated for it, in the order that the comment "The Conformances
+// That Extensions State" gives: the conformances of the bases clause of the nominal
+// type declaration, and then those of the extensions that apply to the type. When none
+// is stated, it is the first implied witness that proves it, in the order of a
+// breadth-first walk over bases, which `appendStatedAndImpliedWitnessesOfNominalType`
+// makes. The walk starts with the stated conformances of the nominal type, and visits
+// the witnesses in the order in which it gathered them. For each base of the interface
+// of the witness that it visits, in the order of the bases, it gathers the reference to
+// the conformance requirement of that base through that witness.
 //
 // Two bases of a generic nominal type can state two propositions for the code of the
-// nominal type, and one proposition at some generic arguments. With `interface J<T> :
-// I<T>` and `interface K : I<Int>`, the nominal type `struct S<T> : J<T>, K` conforms
-// to `I<T>` and to `I<Int>`, which are one interface for `S<Int>`. The first witness of
-// a proposition is the first one at the generic arguments at which the proposition is
-// stated, so `getRequirementThroughConformance` looks for the first witness again at
-// the generic arguments of its path.
+// stating declaration, and one proposition at some generic arguments. With `interface
+// J<T> : I<T>` and `interface K : I<Int>`, the nominal type `struct S<T> : J<T>, K`
+// conforms to `I<T>` and to `I<Int>`, which are one interface for `S<Int>`. The first
+// witness of a proposition is the first one at the generic arguments at which the
+// proposition is stated, so `getRequirementThroughConformance` looks for the first
+// witness again at the generic arguments of its path.
 //
 // The walk passes over the bases of a witness whose proposition is being computed,
 // so it then lacks the implied witnesses through that witness. An implied witness
@@ -2304,7 +2559,8 @@ const Value* Checker::findWitnessInPlaceOfConformanceRequirement(
 /// but for the implied witnesses of a nominal type: the abstract witnesses of a generic
 /// type parameter, of an associated type and of the conforming type of an interface, as
 /// `appendAbstractWitnessesOfType` gives them for the search `search`, and the
-/// reference to each conformance that a nominal type states.
+/// witnesses of a nominal type that `appendStatedWitnessesOfNominalType` gives, with
+/// what that function says about `outIsBlockedByError`.
 ///
 /// Appends nothing for any other type.
 ///
@@ -2312,65 +2568,460 @@ void Checker::appendWitnessesOfType(
     const CheckContext& context,
     const Value* type,
     const WitnessSearch& search,
-    List<const Value*>& outWitnesses)
+    List<const Value*>& outWitnesses,
+    bool& outIsBlockedByError)
 {
     appendAbstractWitnessesOfType(context, type, search, outWitnesses);
-
-    // A nominal type conforms to the interface of each of its conformances.
-    //
-    appendStatedWitnessesOfNominalType(type, outWitnesses);
+    appendStatedWitnessesOfNominalType(context, type, outWitnesses, outIsBlockedByError);
 }
 
-/// Append to `outWitnesses` the reference to each conformance that the nominal type
-/// which the type `type` refers to states, in the order of its bases clause. Appends
-/// nothing for a type that is no nominal type.
+//
+// ### The Conformances That Extensions State
+//
+// A nominal type conforms to the interface of each conformance that its declaration
+// states, and of each conformance that an extension which applies to the type states.
+// An extension stands in the scope of a module, and code sees the extensions of its own
+// module and of each module that its module imports.
+// `appendStatedWitnessesOfNominalType` gives the witnesses of those conformances in the
+// following order, which is the order in which the first witness of a proposition about
+// a nominal type is chosen:
+//
+// - The conformances that the declaration of the type states, in the order of its bases
+//   clause
+// - The conformances of each extension of the module of the code that applies to the
+//   type, in the order of the extensions in the module, and for each extension in the
+//   order of its bases clause
+// - The conformances of each extension of an imported module that applies to the type,
+//   in the order of the imports
+//
+// The witness of a conformance that an extension states is the path to the conformance
+// through the extension, at the generic arguments at which the extension applies to the
+// type.
+//
+// Whether an extension applies to a type follows from the fact of `ExtendedType` about
+// the extension, and the computation of that fact can itself ask for the witnesses of a
+// type: the extended type `Box<V<S>>` does, for `struct V<T : I>`. A search therefore
+// first asks the term of the extended type alone whether the extension could extend the
+// type, and asks for the fact only then. A search can still meet an extension whose
+// fact is being computed, and it passes over that extension. The computation of the
+// fact needs the answer of the search, so an answer that used the extension would make
+// the extended type depend on a conformance that the extension itself states.
+//
+// A generic extension applies to a type at the generic arguments that the match of the
+// type with the extended type gives, when each constraint of the extension has a
+// witness for those arguments. A constraint can be about a type that the extension
+// itself has to apply to. With
+//
+//     interface I {}
+//     interface IHasA { associatedtype A; }
+//     struct Box<T> {}
+//     extension<T : IHasA> Box<T> : I where T.A : I {}
+//     struct S : IHasA { typealias A = Box<S>; }
+//
+// the extension applies to `Box<S>` when `S.A`, which is `Box<S>`, conforms to `I`. The
+// question whether the extension applies to `Box<S>` then needs its own answer. No
+// finite chain of statements shows that the extension applies, so it does not: a search
+// that asks the question while the question is in progress passes over the extension. A
+// chain of such questions can also go on without one of them coming up again: with
+// `struct S<X> : IHasA { typealias A = Box<S<S<X>>>; }` in place of `S`, each question
+// needs one about a larger type. We cannot tell such a chain from a long one that ends,
+// so we follow a chain up to a fixed length, and report a longer one.
+//
+// One question can come up many times while another is in progress: each search for the
+// witness of a constraint asks about every extension that could apply, and a constraint
+// can need several searches. Without a record of the answers, the number of questions
+// would double with each link of a chain. We therefore keep the answers to the
+// questions that have ended while a question is in progress. An answer that was found
+// while a search passed over an extension holds only while the computation that made
+// the search pass over it is in progress, so we keep no such answer.
+//
+
+/// Could the extension of `extension` extend a nominal type whose declaration has the
+/// name `nameOfType`, as far as the term of its extended type shows without an
+/// evaluation?
+///
+/// Returns false only for a term that is a name, with or without generic arguments,
+/// which differs from `nameOfType` and which a lookup shows to be no name of a type
+/// alias.
+///
+static bool couldExtensionExtendTypeWithName(
+    const DeclBinding* extension,
+    UnownedStringSlice nameOfType)
+{
+    auto declaration = as<CSTExtensionDeclaration>(extension->syntaxNode);
+    SLANG_ASSERT(declaration);
+
+    // A member access names a member of a module or of a type, and a term of any other
+    // form names its type without a name that we could compare. We look no further into
+    // either, and take it that the extension could extend the type.
+    //
+    auto nameTerm = as<CSTNameTerm>(declaration->extendedType);
+    if (!nameTerm)
+        return true;
+    const UnownedStringSlice name = getSpellingOrEmpty(*extension->tree, nameTerm->name);
+    if (name == nameOfType)
+        return true;
+
+    // The parser has reported a name term that lacks its name, and such a term names no
+    // type.
+    //
+    if (name.getLength() == 0)
+        return false;
+
+    // A name that differs from the name of the type still names the type when it is the
+    // name of a type alias for the type. The names of the term are looked up from the
+    // scope around the members of the extension.
+    //
+    const Scope* scopeOfTerm = getLeafContent(extension)->memberScope->parent;
+    const LookupResult result = lookUpName(scopeOfTerm, name);
+    for (const LookupItem& item : result.items)
+    {
+        if (getLeafContent(item.binding)->contentClass == DeclContentClass::TypeAlias)
+            return true;
+    }
+    return false;
+}
+
+/// Append to `outWitnesses` the witness of each stated conformance of the nominal type
+/// `type`, for code that looks up its names from the scope of `context`, in the order
+/// that the comment "The Conformances That Extensions State" gives: the path to each
+/// conformance that the declaration of the type states, and then the path to each
+/// conformance that an extension which applies to the type states. Appends nothing for
+/// a type that is no nominal type.
+///
+/// The function sets `outIsBlockedByError` when a diagnostic has reported an error that
+/// keeps it from telling whether an extension applies to the type, and leaves
+/// `outIsBlockedByError` as it is otherwise. The list then lacks the conformances of
+/// that extension.
 ///
 void Checker::appendStatedWitnessesOfNominalType(
+    const CheckContext& context,
     const Value* type,
-    List<const Value*>& outWitnesses)
+    List<const Value*>& outWitnesses,
+    bool& outIsBlockedByError)
 {
-    // Collection puts the conformances of a nominal type among its members.
+    if (!isNominalType(type))
+        return;
+
+    // Collection puts the conformances that a nominal type declaration states among the
+    // members of the declaration.
     //
-    if (!isValueOfClass(type, ValueClass::Path))
-        return;
-    const DeclContent* contentOfType = getContentOfPath(type);
-    if (!isSameOrContainedClass(contentOfType->contentClass, DeclContentClass::NominalType))
-        return;
-    for (const DeclBinding* member : contentOfType->memberScope->bindings)
+    for (const DeclBinding* member : getContentOfPath(type)->memberScope->bindings)
     {
         if (member->content->contentClass != DeclContentClass::Conformance)
             continue;
         outWitnesses.add(m_values.getStaticMemberRef(type, member));
     }
+
+    // The member scope of a module is the outermost scope around each scope of the
+    // module, and it names the member scopes of the modules that it imports.
+    //
+    const Scope* scopeOfModule = context.scope;
+    while (scopeOfModule->parent)
+        scopeOfModule = scopeOfModule->parent;
+    List<const Scope*> scopesOfModules;
+    scopesOfModules.add(scopeOfModule);
+    for (const Scope* importedScope : scopeOfModule->importedScopes)
+        scopesOfModules.add(importedScope);
+    for (const Scope* scope : scopesOfModules)
+    {
+        for (const DeclBinding* binding : scope->bindings)
+        {
+            if (getLeafContent(binding)->contentClass != DeclContentClass::Extension)
+                continue;
+            appendWitnessesThatExtensionStatesForType(
+                context,
+                binding,
+                type,
+                outWitnesses,
+                outIsBlockedByError);
+        }
+    }
+}
+
+/// Append to `outWitnesses` the path to each conformance that the extension of
+/// `extension` states, at the generic arguments at which the extension applies to the
+/// nominal type `type`, in the order of the bases clause of the extension. Appends
+/// nothing for an extension that does not apply to the type, and for one whose fact of
+/// `ExtendedType` is being computed.
+///
+/// The function sets `outIsBlockedByError` when a diagnostic has reported an error that
+/// keeps it from telling whether the extension applies to the type, and leaves
+/// `outIsBlockedByError` as it is otherwise. It appends nothing then.
+///
+void Checker::appendWitnessesThatExtensionStatesForType(
+    const CheckContext& context,
+    const DeclBinding* extension,
+    const Value* type,
+    List<const Value*>& outWitnesses,
+    bool& outIsBlockedByError)
+{
+    // Collection puts the conformances that an extension states first among its
+    // members, so an extension whose first member is no conformance states none.
+    //
+    const ConstArrayView<const DeclBinding*> members =
+        getLeafContent(extension)->memberScope->bindings;
+    if (members.getCount() == 0)
+        return;
+    if (members[0]->content->contentClass != DeclContentClass::Conformance)
+        return;
+
+    // We ask for the fact of `ExtendedType` only about an extension that could extend
+    // the type, and pass over an extension whose fact is being computed, as the comment
+    // "The Conformances That Extensions State" explains.
+    //
+    if (!couldExtensionExtendTypeWithName(extension, getBindingOfPath(type)->name))
+        return;
+    AnalysisKey key;
+    key.analysis = Analysis::ExtendedType;
+    key.binding = extension;
+    if (m_compileScope.analyses.getStateOfEntry(key) == AnalysisEntryState::Running)
+    {
+        m_countOfExtensionsPassedOver++;
+        return;
+    }
+
+    // An extension whose extended type is the error value could extend the type, and a
+    // diagnostic has reported it.
+    //
+    const Value* extendedType = requireFact(context.run, key).value;
+    if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+    {
+        outIsBlockedByError = true;
+        return;
+    }
+
+    // An extension without generic parameters applies to the one type that it extends,
+    // and its reference states no generic arguments.
+    //
+    const Value* referenceToExtension = nullptr;
+    if (extension->content->contentClass != DeclContentClass::Generic)
+    {
+        if (extendedType != type)
+            return;
+        referenceToExtension = getReferenceFromInside(context, extension);
+    }
+    else
+    {
+        referenceToExtension = findReferenceToGenericExtensionThatExtendsType(
+            context,
+            extension,
+            extendedType,
+            type,
+            outIsBlockedByError);
+        if (!referenceToExtension)
+            return;
+    }
+
+    for (const DeclBinding* member : members)
+    {
+        if (member->content->contentClass != DeclContentClass::Conformance)
+            break;
+        outWitnesses.add(m_values.getStaticMemberRef(referenceToExtension, member));
+    }
+}
+
+/// Find the reference to the generic extension of `extension` at the generic arguments,
+/// and at the witnesses of its constraints, at which the extension applies to the
+/// nominal type `type`. `extendedType` is the fact of `ExtendedType` about the
+/// extension, which must not be the error value.
+///
+/// Returns null when the extension does not apply to the type. Also returns null, and
+/// sets `outIsBlockedByError`, when a diagnostic has reported what keeps the function
+/// from telling whether the extension applies, as `answerExtensionApplication`
+/// describes. The function leaves `outIsBlockedByError` as it is otherwise.
+///
+const Value* Checker::findReferenceToGenericExtensionThatExtendsType(
+    const CheckContext& context,
+    const DeclBinding* extension,
+    const Value* extendedType,
+    const Value* type,
+    bool& outIsBlockedByError)
+{
+    // The match gives the generic arguments at which the extended type could be the
+    // type. The extended type determines each declared parameter, because the fact of
+    // `ExtendedType` is the error value otherwise, so the match gives each of them an
+    // argument.
+    //
+    List<const Value*> declaredArguments;
+    const bool doesTypeAgreeWithExtendedType = matchTypeWithExtendedTypeOfGenericExtension(
+        context,
+        extension,
+        extendedType,
+        type,
+        declaredArguments);
+    if (!doesTypeAgreeWithExtendedType)
+        return nullptr;
+
+    // An extension application that needs its own answer has none that a finite chain
+    // of statements shows, so the extension does not apply, as the comment "The
+    // Conformances That Extensions State" explains.
+    //
+    AnswerOfExtensionApplication answer;
+    answer.application = ExtensionApplication{extension, type};
+    answer.scope = context.scope;
+    if (m_extensionApplicationsInProgress.contains(answer.application))
+    {
+        m_countOfExtensionsPassedOver++;
+        return nullptr;
+    }
+
+    // We have the answer already when the application has ended while one that is still
+    // in progress was.
+    //
+    for (const AnswerOfExtensionApplication& earlierAnswer : m_answersOfExtensionApplications)
+    {
+        if (!(earlierAnswer.application == answer.application))
+            continue;
+        if (earlierAnswer.scope != answer.scope)
+            continue;
+        if (earlierAnswer.isBlockedByError)
+            outIsBlockedByError = true;
+        return earlierAnswer.reference;
+    }
+
+    // We keep the answer for the applications that are in progress, unless a search
+    // passed over an extension while we found it: the answer then holds only as long as
+    // the computation that made the search pass over the extension is in progress. The
+    // answers are of no use once no application is in progress.
+    //
+    const Index countOfExtensionsPassedOverBefore = m_countOfExtensionsPassedOver;
+    answerExtensionApplication(
+        context,
+        extendedType,
+        makeConstArrayView(declaredArguments.getBuffer(), declaredArguments.getCount()),
+        answer);
+    if (m_countOfExtensionsPassedOver == countOfExtensionsPassedOverBefore)
+        m_answersOfExtensionApplications.add(answer);
+    if (m_extensionApplicationsInProgress.getCount() == 0)
+        m_answersOfExtensionApplications.clear();
+    if (answer.isBlockedByError)
+        outIsBlockedByError = true;
+    return answer.reference;
+}
+
+/// Answer the extension application of `answer`, which must not be in progress, for
+/// code that looks up its names from the scope of `context`. `extendedType` is the fact
+/// of `ExtendedType` about the extension, and `declaredArguments` are the generic
+/// arguments that the match of the type with `extendedType` gives the declared
+/// parameters of the extension.
+///
+/// The function sets the reference of `answer` when the extension applies to the type.
+/// It sets `isBlockedByError` of `answer` when a diagnostic has reported what keeps it
+/// from telling whether the extension applies:
+///
+/// - An error in a constraint of the extension, or in what could state that a type
+///   conforms as a constraint asks
+/// - A chain of more than `kMaxCountOfExtensionApplicationsInProgress` extension
+///   applications, which the function reports once
+///
+void Checker::answerExtensionApplication(
+    const CheckContext& context,
+    const Value* extendedType,
+    ConstArrayView<const Value*> declaredArguments,
+    AnswerOfExtensionApplication& answer)
+{
+    // Several searches can ask for one application beyond the limit, and one report
+    // says everything about it.
+    //
+    const ExtensionApplication& application = answer.application;
+    if (m_extensionApplicationsBeyondLimit.contains(application))
+    {
+        answer.isBlockedByError = true;
+        return;
+    }
+    if (m_extensionApplicationsInProgress.getCount() >= kMaxCountOfExtensionApplicationsInProgress)
+    {
+        // The report is about the application that began the chain. The one that we
+        // refuse here is about a type that few people could read.
+        //
+        const ExtensionApplication& firstApplication = m_extensionApplicationsInProgress[0];
+        StringBuilder textOfType;
+        appendValue(textOfType, firstApplication.type);
+        diagnose(
+            context,
+            Diagnostics::ChainOfExtensionApplicationsTooLong{
+                .type = textOfType.produceString(),
+                .limit = String(int64_t(kMaxCountOfExtensionApplicationsInProgress)),
+                .decl = getRangeToReport(firstApplication.extension)});
+        m_extensionApplicationsBeyondLimit.add(application);
+        answer.isBlockedByError = true;
+        return;
+    }
+
+    // The extension applies when each of its constraints has a witness for the generic
+    // arguments. The search for those witnesses can ask whether an extension applies to
+    // another type, so the applications in progress are a chain in which each needs the
+    // next.
+    //
+    m_extensionApplicationsInProgress.add(application);
+    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
+        context,
+        getReferenceFromInside(context, application.extension),
+        declaredArguments);
+    m_extensionApplicationsInProgress.removeLast();
+    switch (specialization.kind)
+    {
+    case SpecializationOfGeneric::Kind::Specialized:
+        break;
+
+    // A constraint that does not hold keeps the extension from applying. So does a
+    // constraint that only a statement which we do not read could make hold: the code
+    // that asks for the witness then finds none, and `findUnreadStatementOfConformance`
+    // tells it that such a statement could state the proposition that it asks about.
+    //
+    case SpecializationOfGeneric::Kind::LacksWitness:
+    case SpecializationOfGeneric::Kind::NotSupported:
+        return;
+
+    case SpecializationOfGeneric::Kind::BlockedByError:
+        answer.isBlockedByError = true;
+        return;
+    }
+
+    // The match lets a witness that the extended type holds agree with any witness, and
+    // an associated type through a witness parameter of the extension with any type.
+    // The extension extends the type only when its extended type, at the generic
+    // arguments and at the witnesses of the reference, is the type itself.
+    //
+    const Value* extendedTypeAtReference =
+        substituteArgumentsOfPath(context, extendedType, specialization.reference);
+    if (extendedTypeAtReference != application.type)
+        return;
+    answer.reference = specialization.reference;
 }
 
 /// Append to `outWitnesses` the witnesses of the nominal type that the type `type`
 /// refers to, in the order that the comment "One Witness for One Proposition" gives:
-/// the reference to each conformance that the nominal type states, and then each
-/// implied witness. The list lacks a witness of a proposition that an earlier witness
-/// of the list proves. Appends nothing for a type that is no nominal type.
+/// the reference to each stated conformance of the nominal type, and then each implied
+/// witness. The list lacks a witness of a proposition that an earlier witness of the
+/// list proves. Appends nothing for a type that is no nominal type.
 ///
-/// Returns the number of the appended witnesses that are conformances which the
-/// nominal type states. The implied witnesses stand after them.
+/// Returns the number of the appended witnesses that are stated conformances of the
+/// nominal type. The implied witnesses stand after them.
 ///
-/// The function asks for the proposition of each conformance that the nominal type
-/// states, unless that proposition is being computed, because the bases of its
-/// interface are what the nominal type conforms to by implication. The list can hold a
-/// witness whose proposition is not known, as the list of
-/// `appendAbstractWitnessesOfType` can, and it then lacks the implied witnesses through
-/// that witness.
+/// The function asks for the proposition of each stated conformance of the nominal
+/// type, unless that proposition is being computed, because the bases of its interface
+/// are what the nominal type conforms to by implication. The list can hold a witness
+/// whose proposition is not known, as the list of `appendAbstractWitnessesOfType` can,
+/// and it then lacks the implied witnesses through that witness.
+///
+/// The function sets `outIsBlockedByError` as `appendStatedWitnessesOfNominalType`
+/// does, and the list then lacks the stated conformances of an extension and the
+/// implied witnesses through them.
 ///
 Index Checker::appendStatedAndImpliedWitnessesOfNominalType(
     const CheckContext& context,
     const Value* type,
-    List<const Value*>& outWitnesses)
+    List<const Value*>& outWitnesses,
+    bool& outIsBlockedByError)
 {
-    // We gather the conformances that the nominal type states first, so that an implied
-    // witness never stands for a proposition that one of them proves, and then walk
-    // the bases of the interface of each gathered witness.
+    // We gather the stated conformances of the nominal type first, so that an implied
+    // witness never stands for a proposition that one of them proves, and then walk the
+    // bases of the interface of each gathered witness.
     //
     List<const Value*> statedWitnesses;
-    appendStatedWitnessesOfNominalType(type, statedWitnesses);
+    appendStatedWitnessesOfNominalType(context, type, statedWitnesses, outIsBlockedByError);
     const Index indexOfFirstWitness = outWitnesses.getCount();
     GatheredWitnesses gathered{outWitnesses, indexOfFirstWitness};
     for (const Value* statedWitness : statedWitnesses)
@@ -2386,8 +3037,8 @@ bool Checker::isPropositionOfWitnessBeingComputed(const Value* witness)
 {
     // The fact of `Signature` states the proposition of a witness parameter and of a
     // conformance requirement, which an abstract witness or an implied witness refers
-    // to, and the fact of `ConformanceTarget` states the proposition of a conformance
-    // that a nominal type states, as `getPropositionOfWitness` reads them.
+    // to, and the fact of `ConformanceTarget` states the proposition of a stated
+    // conformance of a nominal type, as `getPropositionOfWitness` reads them.
     //
     AnalysisKey key;
     key.binding = getBindingOfPath(witness);
@@ -2510,16 +3161,16 @@ const Value* Checker::getPropositionOfWitness(const CheckContext& context, const
     SLANG_ASSERT(binding->content->contentClass == DeclContentClass::Conformance);
     const Value* proposition = requireFact(context.run, Analysis::ConformanceTarget, binding).value;
 
-    // The fact states the proposition for the code of the nominal type, in which each
-    // generic parameter of the nominal type stands for itself. The path to the
-    // conformance from inside the nominal type gives each of those parameters itself as
-    // its generic argument, so the proposition at that path is the fact as it stands.
-    // We do not substitute then, because a substitution asks the requirement reducer
-    // about each implied witness in the proposition, and that request can be for the
-    // very fact whose computation asks for this proposition. It is so for `struct S<T>
-    // : K, J<V<S<T>>>`, when `V` takes a witness that `S<T>` conforms to a base of `K`:
-    // the fact about that base looks at the proposition of the second conformance,
-    // which holds the implied witness that the fact is.
+    // The fact states the proposition for the code of the stating declaration, in which
+    // each generic parameter that the stating declaration can name stands for itself.
+    // The path to the conformance from inside the stating declaration gives each of
+    // those parameters itself as its generic argument, so the proposition at that path
+    // is the fact as it stands. We do not substitute then, because a substitution asks
+    // the requirement reducer about each implied witness in the proposition, and that
+    // request can be for the very fact whose computation asks for this proposition. It
+    // is so for `struct S<T> : K, J<V<S<T>>>`, when `V` takes a witness that `S<T>`
+    // conforms to a base of `K`: the fact about that base looks at the proposition of
+    // the second conformance, which holds the implied witness that the fact is.
     //
     if (witness == getReferenceFromInside(context, binding))
         return proposition;
@@ -2564,8 +3215,8 @@ const Value* Checker::getRequirementThroughConformance(
     const DeclBinding* requirement)
 {
     // The fact of `Satisfaction` states what the nominal type provides in terms of the
-    // generic parameters that the nominal type can name, and the path to the
-    // conformance that the nominal type states gives those parameters their arguments.
+    // generic parameters that the stating declaration can name, and the path to the
+    // stated conformance of the nominal type gives those parameters their arguments.
     // The witness of the conformance in the same terms names the fact.
     //
     const Value* pathToStatedConformance = getPathToStatedConformance(witnessOfConformance);
@@ -2576,13 +3227,13 @@ const Value* Checker::getRequirementThroughConformance(
     const Value* requirementThroughConformance = nullptr;
     if (isImpliedWitnessOfRequirementThroughWitness(satisfier, requirement, witnessFromInside))
     {
-        // The fact about the conformance requirement of a base that the nominal type
-        // does not state can be the implied witness that it introduces: the reference
-        // to the requirement of its key through the witness of its key. An implied
-        // witness is no reference to a declaration that the nominal type provides, so
-        // the fact at the generic arguments of the path is the reference through
-        // `witnessOfConformance`. A substitution into the fact would ask for this very
-        // reduction again.
+        // The fact about the conformance requirement of a base to which the nominal
+        // type has no stated conformance can be the implied witness that it introduces:
+        // the reference to the requirement of its key through the witness of its key.
+        // An implied witness is no reference to a declaration that the nominal type
+        // provides, so the fact at the generic arguments of the path is the reference
+        // through `witnessOfConformance`. A substitution into the fact would ask for
+        // this very reduction again.
         //
         requirementThroughConformance =
             m_values.getDynamicMemberRef(witnessOfConformance, requirement);
@@ -2605,12 +3256,13 @@ const Value* Checker::getRequirementThroughConformance(
 
     // What a conformance requirement is through the conformance is a witness, and the
     // values of the compile hold the first witness of each proposition. The fact holds
-    // the first witness for the code of the nominal type. At other generic arguments,
-    // an earlier witness of a nominal type can prove the same proposition, as the
-    // comment "One Witness for One Proposition" describes, so we look for the first
-    // witness again there. The witness from inside the nominal type is the one of the
-    // path itself when the path states the generic parameters of the nominal type as
-    // their own arguments, and the fact needs no second search then.
+    // the first witness for the code of the stating declaration. At other generic
+    // arguments, an earlier witness of a nominal type can prove the same proposition,
+    // as the comment "One Witness for One Proposition" describes, so we look for the
+    // first witness again there. The witness from inside the stating declaration is the
+    // one of the path itself when the path states the generic parameters that the
+    // stating declaration can name as their own arguments, and the fact needs no second
+    // search then.
     //
     if (requirement->content->contentClass != DeclContentClass::ConformanceRequirement)
         return requirementThroughConformance;
@@ -2635,13 +3287,13 @@ const Value* Checker::findFirstWitnessOfNominalTypeInPlaceOf(
     if (isAbstractWitness(witness))
         return witness;
 
-    // The search asks for the proposition of each conformance that the nominal type
-    // states, and the substitution that states such a proposition can meet this very
+    // The search asks for the proposition of each stated conformance of the nominal
+    // type, and the substitution that states such a proposition can meet this very
     // witness again, as it does for `struct S<T> : K, J<V<S<T>>>` when `V` takes a
     // witness that `S<T>` conforms to a base of `K`. The search for the first witness
     // of that witness is then in progress, and its result does not depend on which
-    // witness the proposition of another conformance holds in that place, so we let
-    // the witness stand.
+    // witness the proposition of another conformance holds in that place, so we let the
+    // witness stand.
     //
     if (m_witnessesWhoseFirstWitnessIsBeingFound.contains(witness))
         return witness;
@@ -2662,9 +3314,9 @@ const Value* Checker::findFirstWitnessOfNominalTypeInPlaceOf(
 }
 
 /// Get `witness`, a path to a conformance of a nominal type or an implied witness, in
-/// terms of the generic parameters that the nominal type can name: the reference to the
-/// conformance from inside the nominal type, or the implied witness with that reference
-/// as its root.
+/// terms of the generic parameters that the stating declaration can name: the reference
+/// to the conformance from inside the stating declaration, or the implied witness with
+/// that reference as its root.
 ///
 const Value* Checker::getWitnessOfNominalTypeFromInside(
     const CheckContext& context,
@@ -2678,8 +3330,7 @@ const Value* Checker::getWitnessOfNominalTypeFromInside(
 }
 
 /// Get the range at which a report about the reduction `reduction` points: the base
-/// of the nominal type that states the conformance at the root of the witness of the
-/// reduction.
+/// that states the conformance at the root of the witness of the reduction.
 ///
 static SourceRange getRangeToReportReduction(const Reduction& reduction)
 {
@@ -2836,7 +3487,8 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     search.interfaceOfProposition =
         getContentOfPath(getInterfaceOfConformanceProposition(proposition));
     List<const Value*> witnesses;
-    appendWitnessesOfType(context, conformingType, search, witnesses);
+    bool isBlockedByErrorOfExtension = false;
+    appendWitnessesOfType(context, conformingType, search, witnesses, isBlockedByErrorOfExtension);
     bool hasWitnessWithError = false;
     const Value* witnessBeingComputed = nullptr;
     for (const Value* witness : witnesses)
@@ -2863,17 +3515,18 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     }
 
     // A nominal type also conforms to each base of an interface that it conforms to, by
-    // an implied witness. We gather its implied witnesses only now, when no conformance
-    // that the nominal type states proves the proposition. Gathering them asks for the
-    // proposition of every conformance that the nominal type states. The loop above has
-    // asked for each of those by now, and a search that ends at an earlier conformance
-    // never has to.
+    // an implied witness. We gather its implied witnesses only now, when no stated
+    // conformance of the nominal type proves the proposition. Gathering them asks for
+    // the proposition of every stated conformance of the nominal type. The loop above
+    // has asked for each of those by now, and a search that ends at an earlier
+    // conformance never has to.
     //
     List<const Value*> witnessesOfNominalType;
     const Index countOfStatedWitnesses = appendStatedAndImpliedWitnessesOfNominalType(
         context,
         conformingType,
-        witnessesOfNominalType);
+        witnessesOfNominalType,
+        isBlockedByErrorOfExtension);
     Index indexOfFirstWitnessBeingComputed = -1;
     for (Index i = 0; i < witnessesOfNominalType.getCount(); i++)
     {
@@ -2891,7 +3544,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
             continue;
         }
 
-        // The loop above has looked at the conformances that the nominal type states. A
+        // The loop above has looked at the stated conformances of the nominal type. A
         // substitution that is stating the proposition of an implied witness is what
         // asks for this search, and that witness cannot be its answer.
         //
@@ -2930,10 +3583,12 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         return witness;
     }
 
-    // A base or a constraint with an error could name the interface of the
-    // proposition, and a diagnostic has reported it.
+    // A base or a constraint with an error could name the interface of the proposition,
+    // and a diagnostic has reported it. An extension of which we cannot tell whether it
+    // applies to the conforming type could state the proposition, and a diagnostic has
+    // reported why we cannot tell.
     //
-    if (hasWitnessWithError)
+    if (hasWitnessWithError || isBlockedByErrorOfExtension)
         return m_values.getErrorValue();
 
     // No other witness is the witness of the proposition, so only the one whose
@@ -2953,11 +3608,11 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
 /// proposition whose operands have no error, for code that looks up its names from
 /// the scope of `context`. Returns null when the code can reach no such statement.
 ///
-/// The checker reads the bases of a nominal type, of an interface and of an associated
-/// type, and the constraints of a generic declaration that have a witness parameter.
-/// When `findWitness` finds no witness among those, the proposition can still hold
-/// by a statement of another form, and the checker then cannot say that the
-/// conforming type does not conform.
+/// The checker reads the bases of a nominal type declaration, of an extension, of an
+/// interface and of an associated type, and the constraints of a generic declaration
+/// that have a witness parameter. When `findWitness` finds no witness among those, the
+/// proposition can still hold by a statement of another form, and the checker then
+/// cannot say that the conforming type does not conform.
 ///
 const char* Checker::findUnreadStatementOfConformance(
     const CheckContext& context,
@@ -2977,13 +3632,6 @@ const char* Checker::findUnreadStatementOfConformance(
         if (canCodeOfScopeNameType(context.scope, conformingType))
             return "a conformance that a `where` clause states";
     }
-
-    // An extension states, among its bases, interfaces that the type that it extends
-    // conforms to. We do not compute which type an extension extends yet, so an
-    // extension with bases that the code can reach could be about any type.
-    //
-    if (doesModuleAroundScopeReachExtensionWithBases(context.scope))
-        return "a conformance that the bases of an extension state";
     return nullptr;
 }
 
