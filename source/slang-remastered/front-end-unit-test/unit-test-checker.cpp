@@ -624,18 +624,19 @@ SLANG_UNIT_TEST(tupleTermsTakeMeaningFromTheirPlace, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: 1 + 2;", "30060");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: (Int, 3);", "30060");
 
-    // A generic argument is a term like any other. The checker reads a type and an
-    // integer literal as a generic argument, and reports any other expression as not
-    // supported. A tuple of values is no tuple type as a generic argument either.
+    // A generic argument is a term like any other, which the checker checks against the
+    // classifier of the parameter that takes it. An expression is no type, so a type
+    // parameter does not accept one. A tuple of values is no tuple type as a generic
+    // argument either.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct Box<T> {} @Global var g: Box<1 + 2>;",
-        "31431");
+        "30060");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct Box<T> {} @Global var g: Box<true>;",
-        "31431");
+        "30060");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct Box<T> {} @Global var g: Box<(1, 2)>;",
@@ -688,7 +689,7 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I {} @Global var g: I[3];", "30060");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[Int];", "31435");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "30019");
 
     // An element count between parentheses is the element count itself, and an
     // element count of zero is allowed. The checker evaluates no other expression to
@@ -2245,18 +2246,36 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "func f(v: V<3>) -> Int { return g<3>(v) + g<Int>(2); }",
         "(BlockStmt (Return (Call + (Call g<3> (Read v)) (Call g<Int> 2))))");
 
-    // The language allows a value parameter of an integer type or of an enum type.
-    // The checker holds compile-time values of the type `Int` alone, so it reports a
-    // value parameter of an enum type as not supported, and a value parameter of any
-    // other type as one that the language does not allow.
+    // The language allows a value parameter of an integer type or of an enum type, and
+    // the type of the parameter is its classifier: an argument is an expression of that
+    // type. An enum type that states generic arguments is not supported as the type of
+    // a value parameter yet.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E { a } struct V<let N: E> {}", "31431");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "enum E { a, b } struct V<let N: E> {} @Global var g: V<E.b>;",
+        "(Enum name:E members:[(EnumCase name:a Signature:{E}) (EnumCase name:b Signature:{E})]) "
+        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{E})] inner:(Struct)) "
+        "(GlobalVar name:g Signature:{V<E.b>})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { a } struct V<let N: E> {} @Global var g: V<1>;",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { a } struct V<let N: Int> {} @Global var g: V<E.a>;",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "enum E { a } struct V<let N: E> { func m() -> V<N> { return this; } }",
+        "");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "enum E<T> { a } struct V<T, let N: E<T>> {}",
+        "a generic value parameter of an enum type that states generic arguments"));
 
-    // An argument between parentheses is the argument itself. The checker reports as
-    // not supported each argument that the language allows and that it does not
-    // evaluate to a compile-time value yet: a literal of another type than `Int`, any
-    // other expression, and a compile-time constant.
+    // An argument between parentheses is the argument itself. An argument of another
+    // type than the parameter is a type mismatch, whatever its form.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -2266,14 +2285,47 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} @Global var g: V<1.5>;",
-        "31431");
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var g: V<true>;",
+        "30019");
+
+    // The value of an argument must be known at link time. A variable of the running
+    // program is known later, and so is an expression that reads one.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} @Global var n: Int; @Global var g: V<n>;",
+        "31442");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<let N: Int>() {} func f(x: Int) { g<x>(); }",
+        "31442");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<let N: Int>() {} func f(x: Int) { g<x + 1>(); }",
+        "31442");
+
+    // The checker reports as not supported each argument that is known at link time and
+    // that it does not evaluate to a compile-time value yet: an expression that
+    // computes a value, a compile-time constant and a link-time constant.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} @Global var g: V<1 + 2>;",
         "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} struct W<let M: Int> { var v: V<M + 1>; }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
         "@Compile let c = 3; struct V<let N: Int> {} @Global var g: V<c>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Link let c = 3; struct V<let N: Int> {} @Global var g: V<c>;",
         "31431");
 
     // A candidate whose value parameter has a type with an error keeps the checker

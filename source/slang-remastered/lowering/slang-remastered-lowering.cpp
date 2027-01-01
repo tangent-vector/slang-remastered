@@ -916,16 +916,28 @@ private:
     }
 
     /// Get the instruction of the compile-time value `value`, in code with the generic
-    /// environment `genericEnvironment`: the IR constant of a constant, or the
-    /// instruction that `genericEnvironment` gives for a generic value parameter.
+    /// environment `genericEnvironment`: the IR constant of a constant, the IR constant
+    /// that stands for an enum case, or the instruction that `genericEnvironment` gives
+    /// for a generic value parameter.
     ///
     IRInst* lowerCompileTimeValue(const GenericEnvironment& genericEnvironment, const Value* value)
     {
         if (!isValueOfClass(value, ValueClass::Path))
             return lowerConstant(value);
         const DeclBinding* binding = getBindingOfPath(value);
-        SLANG_ASSERT(binding->content->contentClass == DeclContentClass::GenericValueParam);
-        return genericEnvironment.getValue(binding);
+        if (binding->content->contentClass == DeclContentClass::GenericValueParam)
+            return genericEnvironment.getValue(binding);
+
+        // An enum case as a generic argument is a constant of the IR, so that two uses
+        // of one case are one instruction, and two references to a generic declaration
+        // at the same case are one type. The constant is the number that
+        // `lowerEnumCase` gives the case, with the type of the enum, whose generic
+        // arguments the path to the case states.
+        //
+        SLANG_ASSERT(getLeafContent(binding)->contentClass == DeclContentClass::EnumCase);
+        return m_builder.getIntValue(
+            lowerType(genericEnvironment, getBaseOfPath(value)),
+            getCountOfEnumCasesBefore(binding));
     }
 
     /// Get the instruction of the witness that the path `witness` refers to, in code

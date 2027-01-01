@@ -510,58 +510,108 @@ bool doesGenericParameterStateDefaultValue(const CSTNode* parameter);
 ///
 const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 
+///
+/// Every declared parameter of a generic declaration has a *classifier*, which says
+/// what a generic argument for the parameter has to be. The classifier of a type
+/// parameter is the kind of proper types, and the classifier of a value parameter is
+/// the type that the parameter states. A generic argument *checks against* a classifier
+/// as follows:
+///
+/// - Against a kind, the argument must denote a type of that kind.
+/// - Against a type, the argument must be an expression of that type whose value is
+///   *known at link time*: no part of it reads something that the program computes
+///   later, such as a variable of a function or a global variable.
+///
+/// The value of an argument that checks against a type is a *compile-time value*, which
+/// is what the checker can state without an evaluation: a constant, a reference to an
+/// enum case, or a reference to a generic value parameter. Nothing evaluates any other
+/// expression yet.
+///
+
+/// What `Checker::judgeGenericArgument` finds for one generic argument and the declared
+/// parameter that takes it.
+///
+struct JudgmentOfGenericArgument
+{
+    enum class Kind : uint8_t
+    {
+        /// The argument checks against the classifier of the parameter, and `value` is
+        /// the value of the argument.
+        ///
+        Accepted,
+
+        /// The classifier is a kind, and the argument denotes no type of that kind.
+        ///
+        DenotesNoType,
+
+        /// The classifier is a type, and the argument is no expression: it denotes a
+        /// type, a module or a generic declaration, or it names functions.
+        ///
+        IsNoValue,
+
+        /// The classifier is a type, and the argument is an expression of another type.
+        ///
+        HasAnotherType,
+
+        /// The classifier is a type, and the value of the argument is not known at link
+        /// time.
+        ///
+        IsKnownTooLate,
+
+        /// The argument checks against the classifier, and the checker cannot state its
+        /// value yet. `unsupportedConstruct` names what it does not handle.
+        ///
+        NotSupported,
+
+        /// The checker cannot tell whether the argument checks against the classifier,
+        /// because the argument or the classifier has an error, which a diagnostic has
+        /// reported.
+        ///
+        BlockedByError,
+    };
+
+    Kind kind = Kind::BlockedByError;
+
+    /// The value of the argument, in a judgment of the kind `Accepted`.
+    ///
+    const Value* value = nullptr;
+
+    /// What the checker does not handle yet, in a judgment of the kind `NotSupported`:
+    /// a phrase for the diagnostic that reports it.
+    ///
+    const char* unsupportedConstruct = nullptr;
+};
+
+/// Does `kind` say that the argument does not check against the classifier of its
+/// parameter? It does not for an argument that is accepted, and for one that the
+/// checker cannot judge or does not support.
+///
+bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind);
+
+/// What `Checker::judgeGenericArguments` finds for the generic arguments of a term and
+/// one generic declaration.
+///
+struct JudgmentOfGenericArguments
+{
+    /// The index of the first argument whose judgment is not of the kind `Accepted`, or
+    /// -1 when each declared parameter accepts its argument.
+    ///
+    Index indexOfFirstNotAccepted = -1;
+
+    /// The judgment of that argument. It is of the kind `Accepted` when
+    /// `indexOfFirstNotAccepted` is -1.
+    ///
+    JudgmentOfGenericArgument judgmentOfFirstNotAccepted;
+
+    /// The value of each argument, in the order of the arguments, when each declared
+    /// parameter accepts its argument. The list is empty otherwise.
+    ///
+    List<const Value*> values;
+};
+
 /// What the checker finds when it infers the generic arguments of a generic function
 /// from the arguments of a call.
 ///
-/// Whether a declared parameter of a generic declaration *accepts* a generic
-/// argument.
-///
-/// A type parameter accepts a proper type. A value parameter accepts a *compile-time
-/// value* of the type of the parameter: a constant of the type `Int`, or a reference
-/// to a generic value parameter. A reference to a compile-time constant, which a
-/// `@Compile let` declares, is no compile-time value in this sense: the language
-/// lets it be the argument of a value parameter, and nothing evaluates its initial
-/// value to a constant yet.
-///
-enum class AcceptanceOfGenericArgument : uint8_t
-{
-    /// The parameter accepts the argument.
-    ///
-    Accepted,
-
-    /// The parameter does not accept the argument.
-    ///
-    NotAccepted,
-
-    /// The language lets the parameter accept the argument, and the checker does
-    /// not handle the argument yet: it is a reference to a compile-time constant for
-    /// a value parameter.
-    ///
-    NotSupported,
-
-    /// The checker cannot tell whether the parameter accepts the argument, because
-    /// the type of the value parameter or the type of the argument has an error,
-    /// which a diagnostic has reported.
-    ///
-    BlockedByError,
-};
-
-/// The result of `Checker::findFirstGenericArgumentNotAccepted`: the first generic
-/// argument that the declared parameter at its position does not plainly accept.
-///
-struct GenericArgumentNotAccepted
-{
-    /// The index of the argument among the generic arguments, or -1 when each
-    /// declared parameter accepts its argument.
-    ///
-    Index index = -1;
-
-    /// What `Checker::getAcceptanceOfGenericArgument` gives for the argument and its
-    /// parameter, which is not `Accepted` unless `index` is -1.
-    ///
-    AcceptanceOfGenericArgument acceptance = AcceptanceOfGenericArgument::Accepted;
-};
-
 enum class OutcomeOfInference : uint8_t
 {
     /// The arguments of the call give each declared parameter of the function a
@@ -1925,88 +1975,85 @@ private:
         const CSTGenericArgumentsClause* clause,
         SourceRange range);
 
-    /// Evaluate each generic argument of `clause`, and add the values to
+    /// Prepare each generic argument of `clause`, and add the prepared terms to
     /// `outArguments`, in their order.
     ///
-    /// The term of a generic argument does not say whether the argument is for a type
-    /// parameter or for a value parameter: a name can denote a type or a generic
-    /// value parameter. Parentheses around an argument change nothing about what it
-    /// denotes. The function prepares each argument as it prepares any other term,
-    /// and the value of the argument is the static value of the prepared term:
+    /// The term of a generic argument does not say what the argument is for: a name can
+    /// denote a type or a value. The function therefore prepares each argument as it
+    /// prepares any other term, and `judgeGenericArgument` checks the prepared term
+    /// against the classifier of the declared parameter that takes it, once for each
+    /// declaration that could take the arguments.
     ///
-    /// - The value of an integer literal is the constant of the literal.
-    /// - A constant of another type, and a term without a static value, such as a
-    ///   call, is reported as not supported yet: nothing evaluates an expression to a
-    ///   constant.
-    /// - A tuple is the tuple type of its elements, each of which must be a type.
-    ///
-    /// `getAcceptanceOfGenericArgument` tests a value against one declared parameter
-    /// of a declaration.
-    ///
-    /// Returns whether every argument has a value without an error. An argument that
-    /// has none has been reported.
-    ///
-    bool evaluateGenericArguments(
+    void prepareGenericArguments(
         const CheckContext& context,
         const CSTGenericArgumentsClause* clause,
-        List<const Value*>& outArguments);
-    const Value* evaluateGenericArgument(const CheckContext& context, const CSTTerm* term);
+        List<PreparedTerm>& outArguments);
 
-    /// Get whether `parameter` accepts `argument`, the value of a generic argument
-    /// that `evaluateGenericArgument` gave and that has no error. `parameter` must be
-    /// a type parameter or a value parameter. The function reports nothing.
+    /// Get the classifier of `parameter`, a type parameter or a value parameter of a
+    /// generic declaration, as the comment on `JudgmentOfGenericArgument` defines it.
     ///
-    AcceptanceOfGenericArgument getAcceptanceOfGenericArgument(
+    /// Returns the error value for a value parameter whose type a diagnostic has
+    /// reported.
+    ///
+    const Value* getClassifierOfDeclaredParam(
+        const CheckContext& context,
+        const DeclBinding* parameter);
+
+    /// Judge whether `argument`, a prepared generic argument, checks against the
+    /// classifier of `parameter`, a type parameter or a value parameter. The function
+    /// reports nothing.
+    ///
+    JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
         const DeclBinding* parameter,
-        const Value* argument);
-    const Value* getTypeOfCompileTimeValue(const CheckContext& context, const Value* value);
+        const PreparedTerm& argument);
+    JudgmentOfGenericArgument judgeGenericArgumentAgainstType(
+        const CheckContext& context,
+        const Value* type,
+        const PreparedTerm& argument);
+
+    /// Is the value of the prepared term `term` known at link time: does no part of it
+    /// read something that the program computes later?
+    ///
+    /// A constant, an enum case, a generic value parameter, and a constant that a `let`
+    /// with the rate `Compile` or `Link` declares are known at link time. Every other
+    /// variable is known later, and so is the instance of a function.
+    ///
+    bool isTermKnownAtLinkTime(const PreparedTerm& term);
+    bool isExprKnownAtLinkTime(const BodyNode* expr);
+
+    /// Report why `parameter` does not accept `argument`, or that the checker does not
+    /// support the argument yet. `judgment` is what `judgeGenericArgument` gives for
+    /// the two, and must not be of the kind `Accepted`.
+    ///
+    /// The function reports nothing for a judgment of the kind `BlockedByError`,
+    /// because a diagnostic has then reported what keeps the checker from telling.
+    ///
     void reportGenericArgumentNotAccepted(
         const CheckContext& context,
         const DeclBinding* parameter,
-        const Value* argument,
-        AcceptanceOfGenericArgument acceptance,
-        SourceRange range);
+        const PreparedTerm& argument,
+        const JudgmentOfGenericArgument& judgment);
 
-    /// Check that `parameter` accepts `argument`, as `getAcceptanceOfGenericArgument`
-    /// says, where the source text states the argument at `range`.
+    /// Judge each of `arguments`, the prepared generic arguments of a term, against the
+    /// declared parameter of `generic` at its position. `generic` must be a generic
+    /// declaration that takes the number of the arguments and that has no pack
+    /// parameter. The function reports nothing.
     ///
-    /// Returns whether the parameter accepts the argument. The function reports an
-    /// argument that the parameter does not accept and one that the checker does not
-    /// support yet. It reports nothing when a diagnostic has reported what keeps it
-    /// from telling.
-    ///
-    bool checkThatParameterAcceptsGenericArgument(
-        const CheckContext& context,
-        const DeclBinding* parameter,
-        const Value* argument,
-        SourceRange range);
-
-    /// Find the first of `arguments` that the declared parameter of `generic` at its
-    /// position does not plainly accept. `arguments` are the values that
-    /// `evaluateGenericArguments` gave for the generic arguments of a term, and
-    /// `generic` must be a generic declaration that takes the number of the
-    /// arguments and that has no pack parameter. The function reports nothing.
-    ///
-    GenericArgumentNotAccepted findFirstGenericArgumentNotAccepted(
+    JudgmentOfGenericArguments judgeGenericArguments(
         const CheckContext& context,
         const DeclBinding* generic,
-        ConstArrayView<const Value*> arguments);
+        const List<PreparedTerm>& arguments);
 
-    /// Report the generic argument `notAccepted`, which
-    /// `findFirstGenericArgumentNotAccepted` found for `generic` and `arguments`, at
-    /// the argument of `clause` that states it. `notAccepted` must name an argument.
+    /// Report the first argument of `arguments` that `judgment` gives as not accepted
+    /// by its parameter. `judgment` is what `judgeGenericArguments` found for `generic`
+    /// and `arguments`, and must name such an argument.
     ///
-    /// The function reports why the parameter does not accept the argument, or that
-    /// the checker does not support the argument yet. It reports nothing when a
-    /// diagnostic has reported what keeps the checker from telling.
-    ///
-    void reportGenericArgumentNotAccepted(
+    void reportFirstGenericArgumentNotAccepted(
         const CheckContext& context,
         const DeclBinding* generic,
-        const CSTGenericArgumentsClause* clause,
-        ConstArrayView<const Value*> arguments,
-        const GenericArgumentNotAccepted& notAccepted);
+        const List<PreparedTerm>& arguments,
+        const JudgmentOfGenericArguments& judgment);
 
     /// Get the array type that the subscript term `term` denotes when its base
     /// denotes the static value `elementType`: the struct `Array` of the core module
@@ -2014,11 +2061,11 @@ private:
     /// states between its brackets.
     ///
     /// Returns the error value when the term denotes no array type that the checker
-    /// handles: `elementType` is no proper type, or the term does not state exactly
-    /// one element count that is a compile-time value of the type `Int`. The function
-    /// has then reported why, unless `elementType` is the error value, which a
-    /// diagnostic has reported. It reports a mistake in the one element count that
-    /// the term states whatever `elementType` is.
+    /// handles: `elementType` is no proper type, or the term does not state exactly one
+    /// element count that the value parameter of `Array` accepts. The function has then
+    /// reported why, unless `elementType` is the error value, which a diagnostic has
+    /// reported. It reports a mistake in the one element count that the term states
+    /// whatever `elementType` is.
     ///
     const Value* getArrayTypeOfSubscriptTerm(
         const CheckContext& context,
@@ -2027,23 +2074,22 @@ private:
 
     /// Get the array type of the subscript term `term` whose element type is
     /// `elementType`, the static value that the base of the term denotes, and whose
-    /// element count is `elementCount`. Neither may have an error.
-    /// `rangeOfElementCount` is where a report about the element count points.
+    /// element count is `elementCount`: a value that the value parameter of `Array`
+    /// accepts, or the error value for an element count that a diagnostic has reported.
+    /// `elementType` may not have an error.
     ///
-    /// Returns the error value, after a report for each of the two that is at fault,
-    /// when `elementType` is no proper type or `elementCount` is no compile-time
-    /// value of the type `Int`.
+    /// Returns the error value, after a report, when `elementType` is no proper type,
+    /// and without a report when `elementCount` is the error value.
     ///
     const Value* getArrayTypeOfSubscriptTermAtElementCount(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
         const Value* elementType,
-        const Value* elementCount,
-        SourceRange rangeOfElementCount);
+        const Value* elementCount);
 
     /// Get the type of the arrays of `elementCount` elements of the type
     /// `elementType`. `elementType` must be a proper type without an error, and
-    /// `elementCount` a compile-time value of the type `Int`.
+    /// `elementCount` a value that the value parameter of `Array` accepts.
     ///
     const Value* getArrayTypeAt(
         const CheckContext& context,

@@ -4923,6 +4923,16 @@ err(
     }
 )
 
+err(
+    "generic-argument-not-known-at-link-time",
+    31442,
+    "generic argument not known at link time",
+    span {
+        loc = "expr",
+        message = "the value of a generic argument must be known at link time, and the value of this expression is known only later",
+    }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

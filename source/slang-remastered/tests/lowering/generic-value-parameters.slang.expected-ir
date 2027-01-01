@@ -319,3 +319,82 @@ block %63(
 	let  %72	: Int	= add(%70, %71)
 	return_val(%72)
 }
+[nameHint("Ruler.length")]
+let  %Rulerx5Flength	: _	= key
+[nameHint("Ruler")]
+generic %Ruler	: Type
+{
+block %73(
+		[nameHint("Along")]
+		param %Along	: Enum(Int)):
+	[nameHint("Ruler")]
+	struct %Ruler1	: Type
+	{
+		field(%Rulerx5Flength, Int)
+	}
+
+	return_val(%Ruler1)
+}
+generic %74	: Generic
+{
+block %75(
+		[nameHint("Along")]
+		param %Along1	: Enum(Int)):
+	return_val(Func(specialize(%Ruler, %Along1), specialize(%Ruler, %Along1), specialize(%Ruler, %Along1)))
+}
+[nameHint("Ruler.otherRuler")]
+generic %Rulerx5FotherRuler	: %74
+{
+block %76(
+		[nameHint("Along")]
+		param %Along2	: Enum(Int)):
+	[nameHint("Ruler.otherRuler")]
+		func %Rulerx5FotherRuler1	: Func(specialize(%Ruler, %Along2), specialize(%Ruler, %Along2), specialize(%Ruler, %Along2))
+	{
+block %77(
+			[nameHint("this")]
+			param %this2	: specialize(%Ruler, %Along2),
+			[nameHint("other")]
+			param %other1	: specialize(%Ruler, %Along2)):
+		return_val(%other1)
+}
+	return_val(%Rulerx5FotherRuler1)
+}
+generic %78	: Generic
+{
+block %79(
+		[nameHint("Along")]
+		param %Along3	: Enum(Int)):
+	return_val(Func(Int, specialize(%Ruler, %Along3)))
+}
+[nameHint("measureAlong")]
+generic %measureAlong	: %78
+{
+block %80(
+		[nameHint("Along")]
+		param %Along4	: Enum(Int)):
+	[nameHint("measureAlong")]
+		func %measureAlong1	: Func(Int, specialize(%Ruler, %Along4))
+	{
+block %81(
+			[nameHint("ruler")]
+			param %ruler	: specialize(%Ruler, %Along4)):
+		let  %82	: Int	= get_field(%ruler, %Rulerx5Flength)
+		return_val(%82)
+}
+	return_val(%measureAlong1)
+}
+[nameHint("useRulers")]
+func %useRulers	: Func(Int, specialize(%Ruler, 1 : Enum(Int)), specialize(%Ruler, 1 : Enum(Int)))
+{
+block %83(
+		[nameHint("a")]
+		param %a2	: specialize(%Ruler, 1 : Enum(Int)),
+		[nameHint("b")]
+		param %b1	: specialize(%Ruler, 1 : Enum(Int))):
+	let  %84	: specialize(%Ruler, 1 : Enum(Int))	= call specialize(%Rulerx5FotherRuler, 1 : Enum(Int))(%a2, %b1)
+	let  %85	: Int	= call specialize(%measureAlong, 1 : Enum(Int))(%84)
+	let  %86	: Int	= call specialize(%measureAlong, 1 : Enum(Int))(%b1)
+	let  %87	: Int	= add(%85, %86)
+	return_val(%87)
+}

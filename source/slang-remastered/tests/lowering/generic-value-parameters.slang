@@ -1,11 +1,11 @@
 // generic-value-parameters.slang
 
 //
-// A generic declaration can have a value parameter, for which a use of the
-// declaration states a compile-time value: an integer literal, or a value parameter
+// A generic declaration can have a value parameter, for which a use of the declaration
+// states a compile-time value: an integer literal, an enum case, or a value parameter
 // that the use can name. This test lowers declarations with value parameters. The IR
-// generic of such a declaration has an IR parameter of the type of the value
-// parameter, and a `specialize` instruction states the value as its argument.
+// generic of such a declaration has an IR parameter of the type of the value parameter,
+// and a `specialize` instruction states the value as its argument.
 //
 
 struct Fixed<let N : Int>
@@ -105,4 +105,37 @@ func inferValueParameters(a: Fixed<3>, slots: Slots<Bool, 4>, padded: Padded<2, 
 {
     let sum = getSize(a) + getCountByInference(slots) + getPadding(padded);
     return sum + describe(a) + describe(true);
+}
+
+//
+// A value parameter can have an enum type, and its argument is then a case of the enum,
+// or a value parameter of that type that the use can name. The argument of the
+// `specialize` instruction is a constant of the type of the enum, whose number is the
+// number of the cases before the case, so that two uses of one case name one type.
+//
+
+enum Axis
+{
+    horizontal,
+    vertical,
+}
+
+struct Ruler<let Along : Axis>
+{
+    var length: Int;
+
+    func otherRuler(other: Ruler<Along>) -> Ruler<Along>
+    {
+        return other;
+    }
+}
+
+func measureAlong<let Along : Axis>(ruler: Ruler<Along>) -> Int
+{
+    return ruler.length;
+}
+
+func useRulers(a: Ruler<Axis.vertical>, b: Ruler<Axis.vertical>) -> Int
+{
+    return measureAlong<Axis.vertical>(a.otherRuler(b)) + measureAlong(b);
 }

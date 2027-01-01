@@ -243,8 +243,8 @@ A path to a generic declaration without a `SpecializedValue` refers to the gener
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
 A path therefore holds the generic arguments of each generic declaration that it goes through.
 The generic arguments of a `SpecializedValue` include an argument for each witness parameter, after the arguments of the declared parameters, and `appendValue` writes the arguments of the declared parameters alone.
-The argument of a type parameter is a type, and the argument of a value parameter is a _compile-time value_: an `IntValue`, or the path to a generic value parameter, as in the type `Fixed<N>` inside `struct Fixed<let N : Int>`.
-The path to a compile-time constant, which a `@Compile let` declares, is no compile-time value yet: the checker reports such a generic argument as not supported.
+The argument of a type parameter is a type, and the argument of a value parameter is a _compile-time value_: an `IntValue`, the path to an enum case, or the path to a generic value parameter, as in the type `Fixed<N>` inside `struct Fixed<let N : Int>`.
+The path to a constant that a `@Compile let` or a `@Link let` declares is no compile-time value yet: the checker reports such a generic argument as not supported.
 The argument of a witness parameter is a witness: the path to a stated conformance of a nominal type, which is a member of its stating declaration, an implied witness, or an abstract witness.
 For `struct S : I {}` and `struct V<T : I> {}`, the type `V<S>` is the `SpecializedValue` whose operands are the `DirectDeclRef` of `V`, the type `S`, and the `StaticMemberRef` of the conformance of `S`.
 

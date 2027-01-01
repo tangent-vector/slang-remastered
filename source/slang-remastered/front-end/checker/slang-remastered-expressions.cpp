@@ -925,7 +925,9 @@ PreparedTerm Checker::applyGenericArguments(
 
 /// Get the overload set that `term` names: the functions of `overloadSet` that take the
 /// number of the generic arguments of `clause`, whose declared parameters accept those
-/// arguments, and whose constraints hold for them, each at those arguments.
+/// arguments, and whose constraints hold for them, each at those arguments. Each
+/// argument is prepared once, and checked against the classifier of the declared
+/// parameter that takes it once for each function.
 ///
 /// Returns an error term, after a report, in the following cases:
 ///
@@ -1007,50 +1009,43 @@ PreparedTerm Checker::specializeOverloadSet(
         return makeErrorTerm(term);
     }
 
-    List<const Value*> arguments;
-    if (!evaluateGenericArguments(context, clause, arguments))
-        return makeErrorTerm(term);
-    const ConstArrayView<const Value*> argumentsOfClause =
-        makeConstArrayView(arguments.getBuffer(), arguments.getCount());
+    List<PreparedTerm> arguments;
+    prepareGenericArguments(context, clause, arguments);
 
     // A function with a declared parameter that does not accept its argument, as a
     // type parameter accepts no value, is no candidate of the term either. A function
     // of which we cannot tell whether its declared parameters accept the arguments
     // could be the one that the language chooses, so we refuse the term: for an
-    // argument that we do not support yet, with that report, and for a parameter
-    // whose type has an error, without a report of our own.
+    // argument that we do not support yet, with that report, and for an argument or a
+    // classifier with an error, without a report of our own.
+    //
+    // The value of an argument belongs to the function whose parameter takes it,
+    // because the classifier of the parameter says what the argument is.
     //
     List<const Value*> candidatesThatAcceptArguments;
+    List<JudgmentOfGenericArguments> judgmentsOfCandidatesThatAccept;
     const DeclBinding* firstGenericThatDoesNotAccept = nullptr;
-    GenericArgumentNotAccepted notAcceptedByFirstGeneric;
+    JudgmentOfGenericArguments judgmentOfFirstGenericThatDoesNotAccept;
     for (const Value* candidate : candidatesThatFit)
     {
         const DeclBinding* generic = getBindingOfPath(candidate);
-        const GenericArgumentNotAccepted notAccepted =
-            findFirstGenericArgumentNotAccepted(context, generic, argumentsOfClause);
-        switch (notAccepted.acceptance)
+        const JudgmentOfGenericArguments judgment =
+            judgeGenericArguments(context, generic, arguments);
+        if (judgment.indexOfFirstNotAccepted == -1)
         {
-        case AcceptanceOfGenericArgument::Accepted:
             candidatesThatAcceptArguments.add(candidate);
-            break;
-
-        case AcceptanceOfGenericArgument::NotAccepted:
-            if (!firstGenericThatDoesNotAccept)
-            {
-                firstGenericThatDoesNotAccept = generic;
-                notAcceptedByFirstGeneric = notAccepted;
-            }
-            break;
-
-        case AcceptanceOfGenericArgument::NotSupported:
-        case AcceptanceOfGenericArgument::BlockedByError:
-            reportGenericArgumentNotAccepted(
-                context,
-                generic,
-                clause,
-                argumentsOfClause,
-                notAccepted);
+            judgmentsOfCandidatesThatAccept.add(judgment);
+            continue;
+        }
+        if (!doesJudgmentRuleOutGenericArgument(judgment.judgmentOfFirstNotAccepted.kind))
+        {
+            reportFirstGenericArgumentNotAccepted(context, generic, arguments, judgment);
             return makeErrorTerm(term);
+        }
+        if (!firstGenericThatDoesNotAccept)
+        {
+            firstGenericThatDoesNotAccept = generic;
+            judgmentOfFirstGenericThatDoesNotAccept = judgment;
         }
     }
 
@@ -1059,12 +1054,11 @@ PreparedTerm Checker::specializeOverloadSet(
     //
     if (candidatesThatAcceptArguments.getCount() == 0)
     {
-        reportGenericArgumentNotAccepted(
+        reportFirstGenericArgumentNotAccepted(
             context,
             firstGenericThatDoesNotAccept,
-            clause,
-            argumentsOfClause,
-            notAcceptedByFirstGeneric);
+            arguments,
+            judgmentOfFirstGenericThatDoesNotAccept);
         return makeErrorTerm(term);
     }
 
@@ -1076,10 +1070,13 @@ PreparedTerm Checker::specializeOverloadSet(
     PreparedTerm specialized = overloadSet;
     specialized.candidates.clear();
     UnmetConstraint firstUnmetConstraint;
-    for (const Value* candidate : candidatesThatAcceptArguments)
+    for (Index i = 0; i < candidatesThatAcceptArguments.getCount(); i++)
     {
-        const SpecializationOfGeneric specialization =
-            specializeGenericAtArguments(context, candidate, argumentsOfClause);
+        const List<const Value*>& values = judgmentsOfCandidatesThatAccept[i].values;
+        const SpecializationOfGeneric specialization = specializeGenericAtArguments(
+            context,
+            candidatesThatAcceptArguments[i],
+            makeConstArrayView(values.getBuffer(), values.getCount()));
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
@@ -2020,12 +2017,8 @@ PreparedTerm Checker::prepareCalleeOfCall(
     // The count is a constant of the type `Int`, so no report is about it.
     //
     const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
-    const Value* arrayType = getArrayTypeOfSubscriptTermAtElementCount(
-        context,
-        subscript,
-        base.value,
-        elementCount,
-        getRangeOfNode(*context.tree, subscript));
+    const Value* arrayType =
+        getArrayTypeOfSubscriptTermAtElementCount(context, subscript, base.value, elementCount);
     if (isValueOfClass(arrayType, ValueClass::ErrorValue))
         return makeErrorTerm(callee);
     return makeStaticValueTerm(callee, arrayType);

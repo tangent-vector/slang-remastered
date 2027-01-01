@@ -322,14 +322,13 @@ Such a term names a generic declaration _at_ those arguments, and its value is t
 A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
 [A call](#calls) whose callee term names a generic function without generic arguments calls the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
 
-The checker handles the generic arguments that are types and those that are compile-time values.
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
 - The arguments are as many as the declared parameters.
 - The declaration has no pack parameter.
 - Each `where` clause of the declaration states a conformance proposition.
 
-A declared parameter _accepts_ a generic argument that it can have: a type parameter accepts a proper type, and a value parameter accepts a compile-time value of its type.
+A declared parameter _accepts_ a generic argument that checks against the classifier of the parameter, which a later paragraph of this section defines.
 The checker reports the arguments that it does not take, an argument that its declared parameter does not accept, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
@@ -341,38 +340,44 @@ When several rows of the following table apply to one term, the checker gives th
 | Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                           | Not supported                                                                                               |
 | Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                  | Not supported                                                                                               |
 | An argument that is no proper type, for a type parameter                                                                                                               | That a type is expected, with what the argument is instead                                                  |
-| An argument that is no compile-time value, for a value parameter                                                                                                       | That a value is expected, with what the argument is instead                                                 |
-| An argument that is a compile-time value of another type than its value parameter has                                                                                  | The type of the parameter and the type of the argument                                                      |
+| An argument that is no expression, for a value parameter                                                                                                               | That a value is expected, with what the argument is instead                                                 |
+| An argument that is an expression of another type than its value parameter has                                                                                         | The type of the parameter and the type of the argument                                                      |
+| An argument for a value parameter whose value is known only later than at link time                                                                                    | That the value of a generic argument must be known at link time                                             |
+| An argument for a value parameter that is known at link time and is no compile-time value                                                                              | Not supported                                                                                               |
 | A type argument for which a constraint that a type parameter states after its name does not hold                                                                       | The type argument, its generic parameter, and the interface of the constraint                               |
 | Generic arguments for which the constraint of a `where` clause does not hold                                                                                           | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
-The term of an argument does not say whether the argument is for a type parameter or for a value parameter, because a name can denote a type or a generic value parameter.
-`evaluateGenericArguments` therefore prepares each argument as it prepares any other term, without the declared parameters, and the value of the argument is the [static value](#type-terms) of the prepared term:
+Every declared parameter has a _classifier_, which says what a generic argument for the parameter has to be: the kind of proper types for a type parameter, and the type that the parameter states for a value parameter.
+That is the one difference between the two for the checker, and `getClassifierOfDeclaredParam` gives the classifier of either.
+The term of an argument does not say what the argument is for, because a name can denote a type or a value.
+`prepareGenericArguments` therefore prepares each argument as it prepares any other term, and `judgeGenericArgument` checks the prepared term against the classifier of the declared parameter that takes it:
 
-- An integer literal is the constant of the literal, and parentheses around an argument change nothing.
-- A constant of another type, and a term without a static value, such as `N + 1`, is reported as not supported.
-  The language allows an expression whose value is known without running the program, and nothing evaluates an expression to a constant yet.
-- A tuple is the tuple type of its elements, of each of which a type is expected.
+- Against a kind, the argument must denote a type of that kind: its [static value](#type-terms) is a proper type, and a tuple is the tuple type of its elements.
+- Against a type, the argument must be an expression of that type, as an argument of a call is for a parameter of the type, and its value must be _known at link time_.
+  Every generic parameter takes its argument at the rate `Link`, so no part of the argument may read something that the program computes later: a variable of a function, a field, a global variable, or `this`.
+  A constant, an enum case, a generic value parameter, and a constant that a `let` with the rate `Compile` or `Link` declares are known at link time, and so is the result of a call whose arguments are.
+  A variable that a statement of a function body declares is not, whatever its initial value is: the checker infers no rate, and it does not read the modifiers of a statement yet, so a `@Compile let` in a function body is as any other `let` there.
 
-`findFirstGenericArgumentNotAccepted` then tests the values against the declared parameters of one declaration.
-A type parameter accepts a proper type, and a value parameter accepts a _compile-time value_ of its type, which is a constant of the type `Int` or a reference to a generic value parameter.
-The test of one argument, `getAcceptanceOfGenericArgument`, has two more outcomes than that the parameter accepts the argument or does not:
+The value of an argument that checks against a type is a _compile-time value_: a constant, a reference to an enum case, or a reference to a generic value parameter.
+Nothing evaluates an expression to a constant yet, so the checker reports every other argument that is known at link time as not supported: an expression that computes its value, such as `N + 1`, and a reference to a constant that a `@Compile let` or a `@Link let` declares.
+Parentheses around an argument change nothing.
 
-- The argument is one that the checker does not support yet: a reference to a compile-time constant, which a `@Compile let` declares, as the argument of a value parameter.
-  The checker reports the argument as not supported.
-- An error that the checker has reported keeps it from telling, as when the type of the value parameter has an error.
-  The term is then an error term without a report of its own.
-
+The table above gives the report about each argument that does not check against its classifier.
+The checker reports nothing about an argument that has an error, nor about an argument for a declared parameter whose classifier is the error value, because a diagnostic has reported that error.
+The term is an error term in each of those cases.
+`judgeGenericArguments` judges the arguments of a term against the declared parameters of one declaration, so the value of an argument belongs to the declaration whose parameter takes it.
 For an overloaded name, a function with a declared parameter that does not accept its argument is no candidate of the term, and the report is about the first such function when none is left.
-A function for which the test has one of the two other outcomes makes the term an error term whatever the other functions are, because the language could choose that function.
+A function for which the checker does not support an argument, or for which an error keeps it from judging one, makes the term an error term whatever the other functions are, because the language could choose that function.
 
 The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
-The language allows an integer type or an enum type there, and the checker holds compile-time values of no other type than `Int` yet.
-It therefore reports a value parameter of an enum type as not supported, and a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have, and the fact is the error value in both cases.
+The language allows an integer type or an enum type there, and `Int` is the one integer type of the core module.
+The checker reports a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have.
+It reports an enum type that states generic arguments as not supported: such a type can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
+The fact is the error value in both cases.
 A reference to a value parameter in an expression is a `ValueExpr` of that type.
-The checker evaluates the arguments only for a declaration for which it takes generic arguments, so that the report about any other declaration is the only one.
+The checker judges the arguments only for a declaration for which it takes generic arguments, so that the report about any other declaration is the only one.
 
 A declaration that states a constraint needs a witness for the constraint at each choice of generic arguments.
 The source text does not write that witness: `specializeGenericAtArguments` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
