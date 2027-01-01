@@ -11,6 +11,25 @@ A _syntax declaration_ associates a name with a parsing callback, allowing the p
 A _deferred body_ is a statement body whose tokens have been retained for parsing during semantic checking.
 The parser constructs the [AST](../ast/ast.md), which also represents the program after checking.
 
+## Forms of the Remastered Language
+
+The [remastered front end](../../slang-remastered/front-end/front-end.md) accepts a language that writes some declarations differently from the language of this parser.
+The parser accepts the forms below as well, so that one source file, such as a test, can be compiled by either front end.
+It reads each form as the legacy form of the same meaning, so the rest of the legacy front end sees only syntax that it already knows.
+
+| Form                                                                          | Read as                                                                       |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `entry_point main(...)`                                                       | `func main(...)`                                                              |
+| `param scale : float;`                                                        | `uniform var scale : float;`                                                  |
+| A rate before a variable: `@Compile`, `@Link`, `@Strand`, `@Group`, `@Global` | `static const`, `static const`, `static`, `groupshared`, `__global`           |
+| `@Uniform` before a parameter, and `@Specialize` before a `param`             | `uniform`, and the attribute `[SpecializationConstant]`                       |
+| `[SystemValue("Target", 1)]`                                                  | The semantic `SV_Target1`                                                     |
+| `[InterpolationMode("noperspective")]`                                        | The modifier keyword of that name                                             |
+| A passing mode after the colon of a parameter, as in `quotient : out int`     | The mode before the name; `ref` and `borrow` stand for `__ref` and `__borrow` |
+| A parameter of the form `name : Type` whose name is also a modifier keyword   | A parameter of that name                                                      |
+
+The parser applies none of the rules of the remastered language about where a form may be written.
+
 ## Dependencies
 
 - `source/compiler-core/` provides token streams, token reading, source locations, and lexing utilities.

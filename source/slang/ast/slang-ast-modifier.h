@@ -121,12 +121,6 @@ class RequireModifier : public Modifier
 };
 
 FIDDLE()
-class ParamModifier : public Modifier
-{
-    FIDDLE(...)
-};
-
-FIDDLE()
 class ExternModifier : public Modifier
 {
     FIDDLE(...)

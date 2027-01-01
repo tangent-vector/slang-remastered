@@ -1076,6 +1076,295 @@ void addModifier(ModifiableSyntaxNode* syntax, Modifier* modifier)
 }
 
 //
+// ## Forms of the Remastered Language
+//
+// The remastered front end, which `source/slang-remastered/` holds, accepts a language
+// that writes some things differently from the language of this parser. This parser
+// accepts those forms as well, so that one source file can be compiled by either front
+// end. It reads each form as the legacy form of the same meaning, so the rest of the
+// legacy front end sees only syntax that it already knows.
+//
+
+/// Create a modifier of class `T` that a form of the remastered language stands for, and
+/// add it to the list of modifiers at `ioModifierLink`.
+///
+/// `spellingToken` is the token of the form under which a diagnostic names the modifier,
+/// such as the name of a rate.
+///
+template<typename T>
+static T* addModifierForRemasteredForm(
+    Parser* parser,
+    Modifier*** ioModifierLink,
+    const Token& spellingToken)
+{
+    T* modifier = parser->astBuilder->create<T>();
+    modifier->keywordName = spellingToken.getName();
+    modifier->loc = spellingToken.getLoc();
+    AddModifier(ioModifierLink, modifier);
+    return modifier;
+}
+
+//
+// A *rate* of the remastered language, such as `@Compile`, says when the value of a
+// variable is computed and which executions of the program share the variable. The legacy
+// language says those things with modifier keywords, and each rate stands for the keywords
+// that give a variable the same meaning:
+//
+// | Rate                 | Legacy modifiers           |
+// | -------------------- | -------------------------- |
+// | `@Compile`, `@Link`  | `static const`             |
+// | `@Strand`            | `static`                   |
+// | `@Group`             | `groupshared`              |
+// | `@Global`            | `__global`                 |
+// | `@Uniform`           | `uniform`                  |
+// | `@Specialize`        | `[SpecializationConstant]` |
+//
+
+/// What the modifiers that `ParseModifiers()` has read so far say about `static`.
+///
+/// The remastered language writes `static` together with a rate that itself stands for
+/// the legacy `static`, as in `static @Strand var`, and the checker rejects a declaration
+/// with two `static` modifiers. We therefore add at most one `static` modifier for the
+/// keyword and the rates of one declaration together, and still add one for each `static`
+/// keyword that follows another, which remains the error that it was.
+///
+struct StaticModifierState
+{
+    /// Whether the `static` keyword has been read.
+    bool hasKeyword = false;
+
+    /// Whether a rate that stands for `static` has been read.
+    bool hasRate = false;
+};
+
+/// Parse a rate, and add the legacy modifiers that it stands for to the list of modifiers
+/// at `ioModifierLink`.
+///
+/// Reports a name after `@` that is not the name of a rate, and adds no modifier for it.
+///
+static void parseRate(
+    Parser* parser,
+    Modifier*** ioModifierLink,
+    StaticModifierState& ioStaticModifierState)
+{
+    const Token atToken = parser->ReadToken(TokenType::At);
+    const Token nameToken = parser->ReadToken(TokenType::Identifier);
+    const UnownedStringSlice rateName = nameToken.getLogicalSpelling();
+
+    // A rate that stands for `static` adds the modifier unless the declaration has one
+    // already, from the keyword or from an earlier rate.
+    //
+    auto addStaticModifierOfRate = [&]()
+    {
+        if (!ioStaticModifierState.hasKeyword && !ioStaticModifierState.hasRate)
+            addModifierForRemasteredForm<HLSLStaticModifier>(parser, ioModifierLink, nameToken);
+        ioStaticModifierState.hasRate = true;
+    };
+
+    if (rateName == "Compile" || rateName == "Link")
+    {
+        // The legacy language has one kind of constant, `static const`, for a value that
+        // is known when a module is compiled and for one that is known when a program is
+        // linked.
+        //
+        addStaticModifierOfRate();
+        addModifierForRemasteredForm<ConstModifier>(parser, ioModifierLink, nameToken);
+    }
+    else if (rateName == "Strand")
+    {
+        addStaticModifierOfRate();
+    }
+    else if (rateName == "Group")
+    {
+        addModifierForRemasteredForm<HLSLGroupSharedModifier>(parser, ioModifierLink, nameToken);
+    }
+    else if (rateName == "Global")
+    {
+        addModifierForRemasteredForm<ActualGlobalModifier>(parser, ioModifierLink, nameToken);
+    }
+    else if (rateName == "Uniform")
+    {
+        addModifierForRemasteredForm<HLSLUniformModifier>(parser, ioModifierLink, nameToken);
+    }
+    else if (rateName == "Specialize")
+    {
+        // A specialization constant is an attribute in the legacy language, which the
+        // checker resolves by its name, so we add the attribute as the parser adds one
+        // that the source code writes.
+        //
+        auto attribute =
+            addModifierForRemasteredForm<UncheckedAttribute>(parser, ioModifierLink, nameToken);
+        attribute->keywordName = parser->getNamePool()->getName("SpecializationConstant");
+        attribute->scope = parser->currentScope;
+        attribute->originalIdentifierToken = nameToken;
+    }
+    else
+    {
+        // The remastered front end reports the same mistake with the same diagnostic,
+        // and names the rate as the source code writes it, with its `@`.
+        //
+        StringBuilder rateText;
+        rateText << "@" << rateName;
+        parser->sink->diagnose(Diagnostics::UnknownRate{
+            .rate = rateText.produceString(),
+            .modifier = atToken.getLoc()});
+    }
+}
+
+/// Get the argument at `argIndex` of `attribute` as a string literal.
+///
+/// Reports an argument that is not a string literal, and returns null for it.
+///
+static StringLiteralExpr* getStringLiteralArgOfAttribute(
+    Parser* parser,
+    UncheckedAttribute* attribute,
+    Index argIndex)
+{
+    auto stringLiteral = as<StringLiteralExpr>(attribute->args[argIndex]);
+    if (!stringLiteral)
+    {
+        parser->sink->diagnose(Diagnostics::AttributeExpectedStringArg{
+            .attrName = attribute->keywordName,
+            .argIndex = (int64_t)argIndex,
+            .attr = attribute});
+    }
+    return stringLiteral;
+}
+
+/// Report that `attribute` does not have the number of arguments that it expects.
+///
+/// `expected` says how many arguments the attribute expects, as in "1 or 2".
+///
+static void diagnoseArgumentCountOfAttribute(
+    Parser* parser,
+    UncheckedAttribute* attribute,
+    const char* expected)
+{
+    parser->sink->diagnose(Diagnostics::AttributeArgumentCountMismatch{
+        .attrName = attribute->keywordName,
+        .expected = expected,
+        .provided = (int64_t)attribute->args.getCount(),
+        .attr = attribute});
+}
+
+/// Create the semantic that a `[SystemValue(...)]` attribute stands for.
+///
+/// `[SystemValue("Target", 1)]` stands for the semantic `SV_Target1`: the name of the
+/// system value follows the prefix `SV_`, and the optional index follows the name.
+///
+/// Reports an attribute whose arguments are not a string literal, optionally followed by
+/// an integer literal, and returns null for it.
+///
+static Modifier* createSemanticForSystemValueAttribute(
+    Parser* parser,
+    UncheckedAttribute* attribute)
+{
+    const Index argCount = attribute->args.getCount();
+    if (argCount != 1 && argCount != 2)
+    {
+        diagnoseArgumentCountOfAttribute(parser, attribute, "1 or 2");
+        return nullptr;
+    }
+
+    auto systemValueName = getStringLiteralArgOfAttribute(parser, attribute, 0);
+    if (!systemValueName)
+        return nullptr;
+
+    StringBuilder semanticName;
+    semanticName << "SV_" << systemValueName->value;
+    if (argCount == 2)
+    {
+        auto index = as<IntegerLiteralExpr>(attribute->args[1]);
+        if (!index)
+        {
+            parser->sink->diagnose(Diagnostics::AttributeExpectedIntArg{
+                .attrName = attribute->keywordName,
+                .argIndex = 1,
+                .attr = attribute});
+            return nullptr;
+        }
+        semanticName << index->value;
+    }
+
+    // A semantic holds its name as a token, which the source code of a legacy semantic
+    // supplies. We make a token for the name that the attribute spells, at the location of
+    // the attribute.
+    //
+    HLSLSimpleSemantic* semantic = parser->astBuilder->create<HLSLSimpleSemantic>();
+    semantic->loc = attribute->loc;
+    semantic->name = parser->astBuilder->getTokenPool()->createToken(
+        TokenType::Identifier,
+        parser->getNamePool()->getName(semanticName.getUnownedSlice()),
+        attribute->loc);
+    return semantic;
+}
+
+/// Create the modifier that an `[InterpolationMode("...")]` attribute stands for.
+///
+/// The argument of the attribute is the legacy keyword of an interpolation mode, such as
+/// `noperspective`, as a string.
+///
+/// Reports an attribute whose argument is not one string literal, or names no
+/// interpolation mode, and returns null for it.
+///
+static Modifier* createModifierForInterpolationModeAttribute(
+    Parser* parser,
+    UncheckedAttribute* attribute)
+{
+    if (attribute->args.getCount() != 1)
+    {
+        diagnoseArgumentCountOfAttribute(parser, attribute, "1");
+        return nullptr;
+    }
+    auto modeName = getStringLiteralArgOfAttribute(parser, attribute, 0);
+    if (!modeName)
+        return nullptr;
+
+    Modifier* modifier = nullptr;
+    if (modeName->value == "nointerpolation")
+        modifier = parser->astBuilder->create<HLSLNoInterpolationModifier>();
+    else if (modeName->value == "noperspective")
+        modifier = parser->astBuilder->create<HLSLNoPerspectiveModifier>();
+    else if (modeName->value == "linear")
+        modifier = parser->astBuilder->create<HLSLLinearModifier>();
+    else if (modeName->value == "centroid")
+        modifier = parser->astBuilder->create<HLSLCentroidModifier>();
+    else if (modeName->value == "sample")
+        modifier = parser->astBuilder->create<HLSLSampleModifier>();
+    if (!modifier)
+    {
+        parser->sink->diagnose(
+            Diagnostics::UnknownInterpolationMode{.mode = modeName->value, .attr = attribute});
+        return nullptr;
+    }
+
+    modifier->keywordName = parser->getNamePool()->getName(modeName->value);
+    modifier->loc = attribute->loc;
+    return modifier;
+}
+
+/// Get the modifier that the parser adds to a declaration for `attribute`.
+///
+/// Two attributes of the remastered language say what the legacy language says with a
+/// semantic or with a modifier keyword, and the result for one of them is that legacy
+/// modifier: `[SystemValue("Position")]` stands for the semantic `SV_Position`, and
+/// `[InterpolationMode("noperspective")]` for the keyword `noperspective`. The result for
+/// every other attribute is `attribute` itself, which the checker resolves by its name.
+///
+/// Returns null, after reporting an error, for one of the two attributes whose arguments
+/// are not valid.
+///
+static Modifier* getModifierForAttribute(Parser* parser, UncheckedAttribute* attribute)
+{
+    const UnownedStringSlice attributeName = attribute->keywordName->text.getUnownedSlice();
+    if (attributeName == "SystemValue")
+        return createSemanticForSystemValueAttribute(parser, attribute);
+    if (attributeName == "InterpolationMode")
+        return createModifierForInterpolationModeAttribute(parser, attribute);
+    return attribute;
+}
+
+//
 // '::'? identifier ('::' identifier)*
 static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
 {
@@ -1169,7 +1458,13 @@ static void ParseSquareBracketAttributes(Parser* parser, Modifier*** ioModifierL
                 parser->ReadToken(TokenType::Comma);
             }
         }
-        AddModifier(ioModifierLink, modifier);
+
+        // An attribute of the remastered language can stand for a legacy modifier, which
+        // we then add in its place. We add nothing for such an attribute when its
+        // arguments are not valid, because the error is already reported.
+        //
+        if (auto modifierForAttribute = getModifierForAttribute(parser, modifier))
+            AddModifier(ioModifierLink, modifierForAttribute);
 
 
         if (AdvanceIfMatch(parser, MatchedTokenType::SquareBrackets))
@@ -1365,10 +1660,23 @@ static void maybeUpgradeLanguageVersionFromLegacy(SlangLanguageVersion& ver)
     }
 }
 
-static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = LookupMask::Default)
+/// Parse a sequence of modifiers.
+///
+/// `modifierLookupMask` says which declarations a lookup of a modifier keyword can find.
+///
+/// When `stopAtNameBeforeColon` is true, an identifier that a colon follows ends the
+/// sequence, whether or not it is a modifier keyword. The modifiers of a parameter of the
+/// form `name : Type` are parsed that way, so that the parameter can have a name that is
+/// also a modifier keyword, such as `payload` or `sample`.
+///
+static Modifiers ParseModifiers(
+    Parser* parser,
+    LookupMask modifierLookupMask = LookupMask::Default,
+    bool stopAtNameBeforeColon = false)
 {
     Modifiers modifiers;
     Modifier** modifierLink = &modifiers.first;
+    StaticModifierState staticModifierState;
     for (;;)
     {
         switch (peekTokenType(parser))
@@ -1382,6 +1690,9 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
             {
                 // We see an identifier ahead, and it might be the name
                 // of a modifier keyword of some kind.
+
+                if (stopAtNameBeforeColon && peekTokenType(parser, 1) == TokenType::Colon)
+                    return modifiers;
 
                 Token nameToken = peekToken(parser);
 
@@ -1397,6 +1708,16 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
                     {
                         if (auto currentModule = parser->getCurrentModuleDecl())
                             maybeUpgradeLanguageVersionFromLegacy(currentModule->languageVersion);
+                    }
+
+                    // A `static` keyword after a rate that stands for `static` adds no
+                    // second modifier, as `StaticModifierState` explains.
+                    //
+                    if (as<HLSLStaticModifier>(parsedModifier))
+                    {
+                        staticModifierState.hasKeyword = true;
+                        if (staticModifierState.hasRate)
+                            continue;
                     }
                     AddModifier(&modifierLink, parsedModifier);
                     continue;
@@ -1430,6 +1751,12 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
         // matches the C++ `[[attributeName]]` style.
         case TokenType::LBracket:
             ParseSquareBracketAttributes(parser, &modifierLink);
+            break;
+
+        // The remastered language writes a rate, such as `@Compile`, among the modifiers
+        // of a variable.
+        case TokenType::At:
+            parseRate(parser, &modifierLink, staticModifierState);
             break;
         }
     }
@@ -5395,7 +5722,52 @@ static NodeBase* parseSemanticDecl(Parser* parser, void* /*userData*/)
     return decl;
 }
 
-static void parseModernVarDeclBaseCommon(Parser* parser, VarDeclBase* decl)
+/// Parse the passing mode that a parameter of the remastered language states after its
+/// colon, as in `quotient : out int`, and add the modifier of that mode to `decl`.
+///
+/// The modes are `in`, `out`, `inout`, `ref` and `borrow`. The last two are keywords of no
+/// other form, so they name a mode only where the name of a type can follow them, which is
+/// where an identifier follows them.
+///
+/// Does nothing when no mode follows the colon.
+///
+static void parseOptPassingModeAfterColon(Parser* parser, VarDeclBase* decl)
+{
+    if (peekTokenType(parser) != TokenType::Identifier)
+        return;
+    const Token modeToken = peekToken(parser);
+    const UnownedStringSlice modeName = modeToken.getLogicalSpelling();
+    const bool identifierFollows = peekTokenType(parser, 1) == TokenType::Identifier;
+
+    Modifier* modifier = nullptr;
+    if (modeName == "in")
+        modifier = parser->astBuilder->create<InModifier>();
+    else if (modeName == "out")
+        modifier = parser->astBuilder->create<OutModifier>();
+    else if (modeName == "inout")
+        modifier = parser->astBuilder->create<InOutModifier>();
+    else if (modeName == "ref" && identifierFollows)
+        modifier = parser->astBuilder->create<RefModifier>();
+    else if (modeName == "borrow" && identifierFollows)
+        modifier = parser->astBuilder->create<BorrowModifier>();
+    if (!modifier)
+        return;
+
+    parser->ReadToken();
+    modifier->keywordName = modeToken.getName();
+    modifier->loc = modeToken.getLoc();
+    addModifier(decl, modifier);
+}
+
+/// Parse a declaration of the form `name : Type = value`, up to the end of its value.
+///
+/// The type and the value are each optional. When `isParameter` is true, the declaration
+/// is a parameter, and a passing mode can come between the colon and the type.
+///
+static void parseModernVarDeclBaseCommon(
+    Parser* parser,
+    VarDeclBase* decl,
+    bool isParameter = false)
 {
     parser->FillPosition(decl);
     decl->nameAndLoc = NameLoc(parser->ReadToken(TokenType::Identifier));
@@ -5403,6 +5775,8 @@ static void parseModernVarDeclBaseCommon(Parser* parser, VarDeclBase* decl)
 
     if (AdvanceIf(parser, TokenType::Colon))
     {
+        if (isParameter)
+            parseOptPassingModeAfterColon(parser, decl);
         decl->type = parser->ParseTypeExp();
     }
 
@@ -5435,6 +5809,24 @@ static NodeBase* parseVarDecl(Parser* parser, void* /*userData*/)
     return decl;
 }
 
+/// Parse a `param` declaration of the remastered language, which declares a parameter of
+/// the program: `param name : Type;`.
+///
+/// The legacy form of the same meaning is a `uniform` variable, so the result is a
+/// variable declaration with the `uniform` modifier.
+///
+static NodeBase* parseProgramParamDecl(Parser* parser, void* /*userData*/)
+{
+    const Token keywordToken = parser->tokenReader.peekToken();
+    VarDecl* decl = parser->astBuilder->create<VarDecl>();
+    parseModernVarDeclCommon(parser, decl);
+
+    auto uniformModifier = parser->astBuilder->create<HLSLUniformModifier>();
+    uniformModifier->loc = keywordToken.getLoc();
+    addModifier(decl, uniformModifier);
+    return decl;
+}
+
 /// Parse the common structured of a traditional-style parameter declaration (excluding the
 /// trailing semicolon)
 static void _parseTraditionalParamDeclCommonBase(
@@ -5460,7 +5852,7 @@ static ParamDecl* parseModernParamDecl(Parser* parser)
     // like `in`, `out`, and `in out`/`inout` be applied to the
     // type (after the colon).
     //
-    auto modifiers = ParseModifiers(parser, LookupMask::SyntaxDecl);
+    auto modifiers = ParseModifiers(parser, LookupMask::SyntaxDecl, true);
 
     // We want to allow both "modern"-style and traditional-style
     // parameters to appear in any modern-style parameter list,
@@ -5472,7 +5864,7 @@ static ParamDecl* parseModernParamDecl(Parser* parser)
     {
         ParamDecl* decl = parser->astBuilder->create<ModernParamDecl>();
         decl->modifiers = modifiers;
-        parseModernVarDeclBaseCommon(parser, decl);
+        parseModernVarDeclBaseCommon(parser, decl, true);
         return decl;
     }
     else
@@ -11899,6 +12291,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("implementing", parseImplementingDecl),
     _makeParseDecl("let", parseLetDecl),
     _makeParseDecl("var", parseVarDecl),
+    _makeParseDecl("param", parseProgramParamDecl),
     _makeParseDecl("func", parseFuncDecl),
 
     // An `entry_point` declaration has the form of a `func` declaration, and we parse it as
@@ -11945,7 +12338,6 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseModifier("internal", getSyntaxClass<InternalModifier>()),
 
     _makeParseModifier("require", getSyntaxClass<RequireModifier>()),
-    _makeParseModifier("param", getSyntaxClass<ParamModifier>()),
     _makeParseModifier("extern", getSyntaxClass<ExternModifier>()),
 
     _makeParseModifier("dyn", getSyntaxClass<DynModifier>()),

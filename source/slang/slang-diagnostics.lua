@@ -3233,6 +3233,12 @@ err(
 )
 
 err(
+    "unknown-interpolation-mode",
+    31011,
+    "unknown interpolation mode",
+    span { loc = "attr:Modifier", message = "'~mode' is not an interpolation mode; the modes are 'nointerpolation', 'noperspective', 'linear', 'centroid' and 'sample'" }
+)
+err(
     "expected-single-float-arg",
     31009,
     "expected single float argument",

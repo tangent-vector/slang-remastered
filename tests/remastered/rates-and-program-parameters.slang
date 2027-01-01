@@ -1,0 +1,57 @@
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
+
+// A variable states its rate with a modifier such as `@Compile`, and a parameter of the
+// program is declared with `param`. The test checks what each kind of variable becomes in
+// the SPIR-V of a compute entry point that uses one of each.
+
+// A specialization constant is an `OpSpecConstant`.
+// CHECK-DAG: %factor = OpSpecConstant %int 2
+
+// A variable that the strands of a group share is a variable of the storage class
+// `Workgroup`.
+// CHECK-DAG: %sharedValues = OpVariable %{{.*}} Workgroup
+
+// A `param` of an ordinary type is a member of the block of uniform parameters, and a
+// `param` of a buffer type is a variable of its own.
+// CHECK-DAG: OpMemberName %GlobalParams_std140 0 "scale"
+// CHECK-DAG: %outputBuffer = OpVariable %{{.*}} StorageBuffer
+
+// A compile-time constant can be the length of an array type.
+// CHECK-DAG: %_arr_int_int_4 = OpTypeArray %int %int_4
+
+param outputBuffer : RWStructuredBuffer<int>;
+param scale : int;
+@Specialize param factor : int = 2;
+@Compile let kCount : int = 4;
+@Link let kDoubleCount : int = kCount * 2;
+@Strand var callCount : int = 0;
+@Group var sharedValues : int[kCount];
+
+struct Accumulator
+{
+    var total : int;
+    static @Compile let kLimit : int = 100;
+
+    [mutating]
+    func add(value : int)
+    {
+        total = min(total + value, kLimit);
+    }
+}
+
+[shader("compute")]
+[numthreads(4, 1, 1)]
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] threadID : uint3,
+    [SystemValue("GroupIndex")] groupIndex : uint)
+{
+    static @Strand var entryCount : int = 0;
+    entryCount += 1;
+    callCount += 1;
+    sharedValues[groupIndex] = int(threadID.x);
+
+    var accumulator : Accumulator;
+    accumulator.total = 0;
+    accumulator.add(sharedValues[groupIndex] * factor + kDoubleCount);
+    outputBuffer[threadID.x] = accumulator.total * scale + callCount + entryCount;
+}
