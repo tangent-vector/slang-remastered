@@ -9,19 +9,26 @@
 //
 // # Checking Expressions
 //
-// This file implements the part of the checker that turns a term of a function body, or
-// of an initial value, into a checked expression of the HIR.
+// This file implements the part of the checker that reads a term. The grammar has one
+// syntax for expressions and for types, and `prepareTerm` is the one function that
+// gives a term of that syntax its meaning, wherever the term stands: in a function
+// body, in an initial value, or where a declaration states a type. The file also turns
+// a term of which a value is expected into a checked expression of the HIR.
+// `slang-remastered-term-checking.cpp` holds the rules for a term of which a type, or
+// another value that the front end knows without running the program, is expected.
 //
 // What a term means can depend on where it stands: the literal `1` is an `Int` where
-// nothing asks for another type and a `Float` where a `Float` is expected, and a call
-// of `+` on two literals has the type that is expected of it. We therefore check a term
-// in two steps, as a bidirectional type checker does:
+// nothing asks for another type and a `Float` where a `Float` is expected, a call of
+// `+` on two literals has the type that is expected of it, and `(A, B)` is a tuple
+// type where a type is expected and a tuple of two values anywhere else. We therefore
+// check a term in two steps, as a bidirectional type checker does:
 //
 // - `prepareTerm` looks at the term alone. The result is a *prepared term*: a checked
-//   term already, as most are, or one of the forms that wait for an expected type: an
-//   overload set, a literal, or a pending call.
+//   term already, as most are, or one of the forms that wait for what is expected of
+//   the term: an overload set, a literal, a tuple, or a pending call.
 // - `checkTerm` finishes a prepared term of which a value of a given type is expected,
-//   and `settleTerm` finishes one of which no type is expected.
+//   and `settleTerm` finishes one of which no type is expected. `checkTypeTerm`, in
+//   `slang-remastered-term-checking.cpp`, finishes one of which a type is expected.
 //
 // A checked term is a value that the front end knows without running the program, an
 // expression that computes a value, or an expression that denotes a place with the
@@ -674,6 +681,32 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     case CSTNodeClass::PostfixOperatorTerm:
         return prepareOperatorApplication(context, term, nullptr);
 
+    // A function type is a type, which is a static value.
+    //
+    case CSTNodeClass::FunctionTypeTerm:
+        {
+            const Value* funcType =
+                evaluateFunctionTypeTerm(context, static_cast<const CSTFunctionTypeTerm*>(term));
+            if (doesTypeHaveError(funcType))
+                return makeErrorTerm(term);
+            return makeStaticValueTerm(term, funcType);
+        }
+
+    // A passing mode belongs to a parameter, and the code that checks the type of a
+    // parameter takes the mode off before it prepares the type. A mode that arrives
+    // here stands somewhere else. We report it, and go on with the term that it stands
+    // before.
+    //
+    case CSTNodeClass::PassingModeTerm:
+        {
+            auto passingModeTerm = static_cast<const CSTPassingModeTerm*>(term);
+            diagnose(
+                context,
+                Diagnostics::PassingModeNotAllowed{
+                    .passingMode = getRangeOfToken(*context.tree, passingModeTerm->passingMode)});
+            return prepareTerm(context, passingModeTerm->type);
+        }
+
     // The parser has reported an erroneous term.
     //
     case CSTNodeClass::ErrorTerm:
@@ -682,10 +715,11 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     default:
         break;
     }
-    diagnoseNotSupportedYet(
-        context,
-        "an expression of this form",
-        getRangeOfNode(*context.tree, term));
+
+    // Every other term is of a form that needs a declaration of the core module that
+    // it does not have yet, such as a pointer type or a pack.
+    //
+    diagnoseNotSupportedYet(context, "a term of this form", getRangeOfNode(*context.tree, term));
     return makeErrorTerm(term);
 }
 
@@ -731,28 +765,58 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
     //
     // Inside an interface, a name that no declaration up to the body of the
     // interface has can be a requirement of a base of the interface, which is
-    // nearer to the term than a declaration around the interface. We do not reach a
-    // requirement from an expression inside an interface yet, as for a requirement
-    // of the interface itself below. When the kind is `BlockedByError`, a diagnostic
-    // has reported the witness that could give the requirement.
+    // nearer to the term than a declaration around the interface. The result is the
+    // error value when a diagnostic has reported why the name denotes no such
+    // requirement.
     //
-    const MembersThroughWitness requirementsOfBases =
-        findRequirementsOfBasesWithName(context, name);
-    if (requirementsOfBases.kind != MembersThroughWitness::Kind::None)
+    if (const Value* requirement = findRequirementOfBaseThatNameDenotes(context, name, range))
     {
-        if (requirementsOfBases.kind != MembersThroughWitness::Kind::BlockedByError)
-            reportRequirementNamedInExpressionInsideInterface(context, range);
-        return makeErrorTerm(term);
+        if (requirement == m_values.getErrorValue())
+            return makeErrorTerm(term);
+        return prepareRequirementNamedInsideInterface(context, term, requirement);
     }
     const LookupResult result = lookUpName(context.scope, name);
 
-    // A name inside an interface can find a requirement of the interface, as the name
-    // of a function of the interface does in the default value of a parameter.
+    // A name inside an interface can find a requirement of the interface, as the
+    // name of an associated type does in the type of a function of the interface.
+    // What the name denotes depends on the type that conforms to the interface, so
+    // the reference goes through the self witness of the interface, which stands for
+    // the witness that the conforming type conforms to the interface. We build that
+    // reference for a name that finds one requirement that the checker judges.
     //
     if (doesLookupResultHoldRequirement(result))
     {
-        reportRequirementNamedInExpressionInsideInterface(context, range);
-        return makeErrorTerm(term);
+        // Only a call, with its arguments, can choose among several requirements
+        // with one name, and we do not check a call of a requirement inside its
+        // interface yet.
+        //
+        const DeclBinding* requirement = result.items[0].binding;
+        if (result.kind != LookupResultKind::OneItem)
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a name inside an interface that several members of the interface have",
+                range);
+            return makeErrorTerm(term);
+        }
+        if (!doesCheckerJudgeRequirement(requirement))
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a use, inside an interface, of a member of the interface that is neither a "
+                "function without generic parameters nor an associated type without a `where` "
+                "clause",
+                range);
+            return makeErrorTerm(term);
+        }
+        const DeclBinding* selfWitnessParam =
+            getSelfWitnessParamOfInterface(requirement->scope->owner);
+        return prepareRequirementNamedInsideInterface(
+            context,
+            term,
+            m_values.getDynamicMemberRef(
+                getReferenceFromInside(context, selfWitnessParam),
+                requirement));
     }
 
     switch (result.kind)
@@ -789,6 +853,32 @@ PreparedTerm Checker::prepareNameWithoutGenericArguments(
         return makeErrorTerm(term);
     }
     SLANG_UNREACHABLE("a lookup result has no kind");
+}
+
+/// Prepare `term`, a name inside an interface that denotes `requirement`: the reference
+/// to a requirement of the interface, or of a base of the interface, through a witness
+/// of the conforming type of the interface.
+///
+/// An associated type is a type, which is a static value. Returns an error term, after
+/// a report, for any other requirement.
+///
+PreparedTerm Checker::prepareRequirementNamedInsideInterface(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const Value* requirement)
+{
+    // A requirement that is a function is one that code calls, on an instance of the
+    // conforming type or without one, and we do not check such a call yet. The
+    // reference to a requirement through a witness is a path, whose content is the
+    // content of the requirement.
+    //
+    SLANG_ASSERT(isValueOfClass(requirement, ValueClass::Path));
+    if (getContentOfPath(requirement)->contentClass != DeclContentClass::AssociatedType)
+    {
+        reportFunctionOfInterfaceNamedInsideInterface(context, getRangeOfNode(*context.tree, term));
+        return makeErrorTerm(term);
+    }
+    return makeStaticValueTerm(term, requirement);
 }
 
 /// Prepare `term`, which states the generic arguments of `clause`. `prepared` is the
@@ -1364,22 +1454,83 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
 ///
 PreparedTerm Checker::prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term)
 {
-    // A tuple settles each of its elements: the checker does not pass the element types
-    // of a tuple type that is expected of the tuple down to the elements yet.
+    // What a tuple denotes depends on what is expected of it: `(A, B)` is a tuple type
+    // where a type is expected, and a value with two elements anywhere else. The
+    // prepared term therefore holds the prepared elements, and the function that
+    // finishes the term finishes each of them.
     //
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Tuple;
+    prepared.syntax = term;
+    for (Index i = 0; i < term->elements.getCount(); i++)
+        prepared.elements.add(prepareTerm(context, term->elements[i]));
+    return prepared;
+}
+
+/// Prepare `term` as an operand: an argument of a call, or an operand of an operator.
+///
+/// The code that chooses the callee of a call does not pass the element types of a
+/// parameter whose type is a tuple type down to an argument that is a tuple, so a
+/// tuple is settled here, as a tuple of which no type is expected.
+///
+PreparedTerm Checker::prepareOperand(const CheckContext& context, const CSTTerm* term)
+{
+    const PreparedTerm prepared = prepareTerm(context, term);
+    if (prepared.kind != PreparedTerm::Kind::Tuple)
+        return prepared;
+    return settleTerm(context, prepared);
+}
+
+/// Settle `tuple`, a term of the kind `Tuple`, as a value: the tuple of the values of
+/// its elements, each of which is settled as a value.
+///
+BodyNode* Checker::settleTupleAsValue(const CheckContext& context, const PreparedTerm& tuple)
+{
+    SLANG_ASSERT(tuple.kind == PreparedTerm::Kind::Tuple);
     List<const BodyNode*> elements;
     List<const Value*> elementTypes;
-    for (Index i = 0; i < term->elements.getCount(); i++)
+    for (const PreparedTerm& preparedElement : tuple.elements)
     {
-        BodyNode* element = settleTermAsValue(context, prepareTerm(context, term->elements[i]));
+        BodyNode* element = settleTermAsValue(context, preparedElement);
         elements.add(element);
         elementTypes.add(element->type);
     }
-    BodyNode* expr = createNode(BodyNodeClass::MakeTuple, term);
+    BodyNode* expr = createNode(BodyNodeClass::MakeTuple, tuple.syntax);
     expr->type = m_values.getTupleType(
         makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
     setChildren(expr, elements);
-    return makeValueTerm(term, expr);
+    return expr;
+}
+
+/// Check `tuple`, a term of the kind `Tuple`, as a term that is expected to give a value
+/// of the tuple type `tupleType`, which has as many elements as the tuple. Each element
+/// of the tuple is checked against the type of its element of the tuple type.
+///
+/// Returns the expression that computes the tuple. An element that does not give a
+/// value of its type is an `ErrorExpr` in it, which a diagnostic has reported, and the
+/// type of the expression then has an error.
+///
+BodyNode* Checker::checkTupleAgainstTupleType(
+    const CheckContext& context,
+    const PreparedTerm& tuple,
+    const Value* tupleType)
+{
+    SLANG_ASSERT(tuple.kind == PreparedTerm::Kind::Tuple);
+    const ConstArrayView<const Value*> expectedElementTypes = getElementsOfTupleType(tupleType);
+    SLANG_ASSERT(expectedElementTypes.getCount() == tuple.elements.getCount());
+    List<const BodyNode*> elements;
+    List<const Value*> elementTypes;
+    for (Index i = 0; i < tuple.elements.getCount(); i++)
+    {
+        BodyNode* element = checkTerm(context, tuple.elements[i], expectedElementTypes[i]);
+        elements.add(element);
+        elementTypes.add(element->type);
+    }
+    BodyNode* expr = createNode(BodyNodeClass::MakeTuple, tuple.syntax);
+    expr->type = m_values.getTupleType(
+        makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+    setChildren(expr, elements);
+    return expr;
 }
 
 /// Prepare the member access `term`.
@@ -1649,10 +1800,24 @@ PreparedTerm Checker::prepareSubscriptTerm(
     const CheckContext& context,
     const CSTSubscriptTerm* term)
 {
-    return prepareSubscriptTermWithBase(
-        context,
-        term,
-        settleTerm(context, prepareTerm(context, term->base)));
+    return prepareSubscriptTermWithBase(context, term, prepareBaseOfSubscript(context, term->base));
+}
+
+/// Prepare and settle `base`, the base of a subscript term.
+///
+/// A subscript term is an array type when its base is a type, so the function has to
+/// tell whether the base is one. A tuple each of whose elements is a type is a tuple
+/// type here, as it is where a type is expected, and any other tuple is a value.
+///
+PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base)
+{
+    const PreparedTerm prepared = prepareTerm(context, base);
+    if (prepared.kind == PreparedTerm::Kind::Tuple)
+    {
+        if (const Value* tupleType = findStaticValueOfTerm(prepared))
+            return makeStaticValueTerm(base, tupleType);
+    }
+    return settleTerm(context, prepared);
 }
 
 /// Prepare the subscript term `term`, as `prepareSubscriptTerm` does, where `base` is
@@ -1749,7 +1914,7 @@ PreparedTerm Checker::prepareCallTerm(
     {
         auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
         SLANG_ASSERT(positional);
-        arguments.add(prepareTerm(context, positional->value));
+        arguments.add(prepareOperand(context, positional->value));
     }
 
     const SourceRange range = getRangeOfNode(*context.tree, term);
@@ -1846,7 +2011,7 @@ PreparedTerm Checker::prepareCalleeOfCall(
         return prepareTerm(context, callee);
     if (subscript->arguments->arguments.getCount() != 0)
         return prepareTerm(context, callee);
-    const PreparedTerm base = settleTerm(context, prepareTerm(context, subscript->base));
+    const PreparedTerm base = prepareBaseOfSubscript(context, subscript->base);
     if (base.kind != PreparedTerm::Kind::StaticValue)
         return prepareSubscriptTermWithBase(context, subscript, base);
 
@@ -2001,9 +2166,9 @@ PreparedTerm Checker::prepareOperatorTerm(
     const CSTTryTerm* tryTerm)
 {
     List<PreparedTerm> arguments;
-    arguments.add(prepareTerm(context, firstOperand));
+    arguments.add(prepareOperand(context, firstOperand));
     if (secondOperand)
-        arguments.add(prepareTerm(context, secondOperand));
+        arguments.add(prepareOperand(context, secondOperand));
 
     const SourceRange operatorRange = getRangeOfToken(*context.tree, operatorToken);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, operatorToken);
@@ -2162,6 +2327,7 @@ const Value* Checker::getDefaultType(const CheckContext& context, const Prepared
 
     case PreparedTerm::Kind::StaticValue:
     case PreparedTerm::Kind::OverloadSet:
+    case PreparedTerm::Kind::Tuple:
         return nullptr;
     }
     SLANG_UNREACHABLE("a prepared term has no kind");
@@ -3055,6 +3221,11 @@ PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm
     case PreparedTerm::Kind::PendingCall:
         return settlePendingCall(context, prepared, nullptr);
 
+    // A tuple of which nothing is expected is a value whose elements are values.
+    //
+    case PreparedTerm::Kind::Tuple:
+        return makeValueTerm(prepared.syntax, settleTupleAsValue(context, prepared));
+
     // Only a call chooses among the functions of a name, and a function as a value
     // needs a kind of expression that we do not have yet.
     //
@@ -3144,6 +3315,22 @@ BodyNode* Checker::checkTerm(
     case PreparedTerm::Kind::PendingCall:
         expr = settleTermAsValue(context, settlePendingCall(context, prepared, expectedType));
         break;
+
+    // A tuple of which a tuple type with as many elements is expected passes the type
+    // of each element down to its element. Any other expected type is one that the
+    // tuple cannot have, and the tuple that we settle shows its own type in the report.
+    //
+    case PreparedTerm::Kind::Tuple:
+        {
+            const bool canPassElementTypesDown =
+                isValueOfClass(expectedType, ValueClass::TupleType) &&
+                getElementsOfTupleType(expectedType).getCount() == prepared.elements.getCount();
+            if (canPassElementTypesDown)
+                expr = checkTupleAgainstTupleType(context, prepared, expectedType);
+            else
+                expr = settleTermAsValue(context, prepared);
+            break;
+        }
 
     default:
         expr = settleTermAsValue(context, prepared);

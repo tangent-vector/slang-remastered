@@ -3818,13 +3818,13 @@ void Checker::reportRequirementThatCheckerDoesNotJudge(
         range);
 }
 
-void Checker::reportRequirementNamedInExpressionInsideInterface(
+void Checker::reportFunctionOfInterfaceNamedInsideInterface(
     const CheckContext& context,
     SourceRange range)
 {
     diagnoseNotSupportedYet(
         context,
-        "a use of a member of an interface by its name in an expression inside the interface",
+        "a use of a function of an interface by its name inside the interface",
         range);
 }
 

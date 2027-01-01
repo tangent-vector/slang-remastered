@@ -528,13 +528,18 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I {} @Global var g: I;", "30060");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V;", "30060");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: 3;", "30060");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct S { var x: S; } @Global var g: S.x;",
-        "30060");
     SLANG_CHECK(doesDiagnosticOutputHold(
         "func f() {} @Global var g: f;",
         "expected a type, got function 'f'"));
+
+    // A term means the same where a type is expected as it does anywhere else, so a
+    // field that a type term names through its type is reported as a field that is
+    // named without an instance.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: S; } @Global var g: S.x;",
+        "31434");
 
     // A name that several functions share names no one declaration.
     //
@@ -552,6 +557,96 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     // argument either.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<T> {} @Global var g: V<V>;", "30060");
+}
+
+// The test `tupleTermsTakeMeaningFromTheirPlace` checks that a tuple term is a tuple
+// type where its place expects a type and a tuple of values anywhere else, and that a
+// term of any other form means the same in both kinds of place.
+//
+SLANG_UNIT_TEST(tupleTermsTakeMeaningFromTheirPlace, NoRenderApi)
+{
+    // A tuple term is a tuple type where a type is expected: as the type of a
+    // variable, as a generic argument, and as the base of a subscript that names an
+    // array type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct Box<T> {} @Global var a: (Int, Float); @Global var b: Box<(Int, Float)>; "
+        "@Global var c: (Int, Float)[2];",
+        "(Generic name:Box parameters:[(GenericTypeParam name:T)] inner:(Struct)) "
+        "(GlobalVar name:a Signature:{(Int, Float)}) "
+        "(GlobalVar name:b Signature:{Box<(Int, Float)>}) "
+        "(GlobalVar name:c Signature:{Array<(Int, Float), 2>})");
+
+    // A tuple term is a tuple of values anywhere else. Where its place expects a
+    // tuple type of as many elements, each element is checked against the element
+    // type at its position. An integer literal therefore takes the type `Float`
+    // where that is the element type, and the checker reports an element that lacks
+    // its element type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() -> ((Int, Float), Float) { return ((1, 2), 3); }",
+        "(BlockStmt (Return (MakeTuple (MakeTuple 1 2) 3)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> ((Int, Float), Float) { return ((1, 2), 3); }",
+        "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> () { return (); }", "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> (Int, Bool) { return (1, 2); }",
+        "30019");
+
+    // An expected type that is no tuple type of as many elements gives the elements
+    // no type, and the tuple then lacks the expected type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> (Int, Int) { return (1, 2, 3); }",
+        "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Int { return (1, 2); }", "30019");
+
+    // An element of a tuple of values is a value, so a tuple of types is no value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = (Int, Float); }",
+        "31435 31435");
+
+    // An expression is no type, whatever its form, and a tuple with an element that
+    // is no type is no tuple type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func h(a: Int) -> Int { return a; } @Global var g: h(1);",
+        "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: 1 + 2;", "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: (Int, 3);", "30060");
+
+    // A generic argument is a term like any other. The checker reads a type and an
+    // integer literal as a generic argument, and reports any other expression as not
+    // supported. A tuple of values is no tuple type as a generic argument either.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> {} @Global var g: Box<1 + 2>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> {} @Global var g: Box<true>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct Box<T> {} @Global var g: Box<(1, 2)>;",
+        "30060 30060");
+
+    // A function type is a type wherever its term stands, so it is no value.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = (Int) -> Float; }",
+        "31435");
 }
 
 // The test `subscriptsAfterTypesNameArrayTypes` checks the array types that a
@@ -3046,11 +3141,11 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface I { static func a() -> Int; static func b() -> Int { return a(); } }",
         "31431");
 
-    // A type term inside the interface names a requirement of the interface through
-    // the self witness of the interface, and the dump writes such a reference as the
-    // name of the requirement alone. A function that a type term names in that way is
-    // no type, and the checker reports the name of a requirement that it does not
-    // judge.
+    // A type term inside the interface names an associated type of the interface
+    // through the self witness of the interface, and the dump writes such a reference
+    // as the name of the requirement alone. The checker reports the name of a function
+    // of the interface as not supported, in a type term as in an expression, and it
+    // reports the name of a requirement that it does not judge.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -3062,7 +3157,7 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { func a(); func b() -> a; }",
-        "30060");
+        "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J {} interface I { associatedtype A where A : J; func m() -> A; }",

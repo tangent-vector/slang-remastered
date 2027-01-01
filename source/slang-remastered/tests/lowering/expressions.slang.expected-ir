@@ -59,28 +59,36 @@ block %19(
 	let  %20	: tuple_type(Int, Bool)	= makeTuple(%a4, %b2)
 	return_val(%20)
 }
+[nameHint("pairedLiterals")]
+func %pairedLiterals	: Func(tuple_type(Int, tuple_type(Float, Bool)))
+{
+block %21:
+	let  %22	: tuple_type(Float, Bool)	= makeTuple(2 : Float, true)
+	let  %23	: tuple_type(Int, tuple_type(Float, Bool))	= makeTuple(1 : Int, %22)
+	return_val(%23)
+}
 [nameHint("nothing")]
 func %nothing	: Func(Void)
 {
-block %21:
+block %24:
 	return_val(void_constant)
 }
 [nameHint("accumulated")]
 func %accumulated	: Func(Int, Int)
 {
-block %22(
+block %25(
 		[nameHint("a")]
 		param %a5	: Int):
 	[nameHint("sum")]
 	let  %sum	: Ptr(Int)	= var
 	store(%sum, %a5)
-	let  %23	: Int	= load(%sum)
-	let  %24	: Int	= add(%23, 2 : Int)
-	store(%sum, %24)
-	let  %25	: Int	= load(%sum)
 	let  %26	: Int	= load(%sum)
-	let  %27	: Int	= mul(%26, %25)
+	let  %27	: Int	= add(%26, 2 : Int)
 	store(%sum, %27)
 	let  %28	: Int	= load(%sum)
-	return_val(%28)
+	let  %29	: Int	= load(%sum)
+	let  %30	: Int	= mul(%29, %28)
+	store(%sum, %30)
+	let  %31	: Int	= load(%sum)
+	return_val(%31)
 }

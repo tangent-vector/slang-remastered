@@ -251,25 +251,35 @@ A walk over the bases of an interface therefore ends, because it does not go on 
 
 ### Type terms
 
-The grammar has one syntax for expressions and for types, so a term that must name a type can be a term of any form.
-The checker does not check such a term as it checks an expression: it evaluates the term to a static value, by rules of its own, and then tests that the value is a type.
-It has the two walks because a type term needs no expected type, no overload sets and no places, which are most of what the check of an expression is about.
-The two walks share the lookup of a name and the choice of the scope that holds the members of a container, so a change that adds a form of term, or a rule about members, has to consider `evaluateStaticTerm` and `prepareTerm` both.
+The grammar has one syntax for expressions and for types, so a term of which a type is expected can be a term of any form.
+One function gives a term its meaning wherever it stands: `prepareTerm`, which [Expressions](#expressions) describes, and a type term is a prepared term of which a proper type is expected.
+`checkTypeTerm` finishes such a term: a tuple is the tuple type of its elements, of each of which a type is expected, and any other term must have a proper type as its _static value_.
+The static value of a prepared term is the value that the term denotes and that the front end knows without running the program:
 
-A term of either walk can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
+- A type, a module or a generic declaration
+- The constant that a literal, `true` or `false` states
+- The reference to the declaration that the name of a variable, of an enum case or of a generic value parameter finds, and not the value that a variable holds when the program runs
+- The reference to the function, for a term that names one function
+- The tuple type, for a tuple each of whose elements has a proper type as its static value
 
-The checker evaluates the following terms:
+A term without a static value, such as a call, computes its value when the program runs, and nothing evaluates an expression to a constant yet.
+The checker reports such a term where a type is expected, as in "expected a type, got an expression".
+`evaluateStaticTerm` gives the static value of a term of which an interface is expected, as the base of a declaration is, and reports a term that has none, or whose static value is a constant.
 
-| Term                                                            | Value                                                                  |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| A name                                                          | The reference to the declaration that the lookup of the name finds     |
-| The name `This`, inside a struct, an enum or an interface       | The type that the name denotes there, as the paragraphs below describe |
-| A member of a module or of a type                               | The reference to the member with that name                             |
-| A name or a member with [generic arguments](#generic-arguments) | The reference to what the generic declaration is at those arguments    |
-| A tuple of types                                                | A tuple type                                                           |
-| A function type                                                 | A function type                                                        |
-| A subscript term whose base is a type                           | An array type, as the paragraphs below describe                        |
-| A term between parentheses                                      | The value of the term                                                  |
+A term can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
+
+The following terms denote a type, or another static value that is no value of the program:
+
+| Term                                                                            | Value                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A name                                                                          | The reference to the declaration that the lookup of the name finds     |
+| The name `This`, inside a struct, an enum, an interface or an extension         | The type that the name denotes there, as the paragraphs below describe |
+| A member of a module or of a type                                               | The reference to the member with that name                             |
+| A name or a member with [generic arguments](#generic-arguments)                 | The reference to what the generic declaration is at those arguments    |
+| A tuple of types, where a type is expected, and as the base of a subscript term | A tuple type                                                           |
+| A function type                                                                 | A function type                                                        |
+| A subscript term whose base is a type                                           | An array type, as the paragraphs below describe                        |
+| A term between parentheses                                                      | The value of the term                                                  |
 
 The checker builds one [value](../hir/hir.md#values) for one declaration, however a term reaches it.
 A declaration directly in the scope of a module, a parameter of any kind, and a local variable have a direct reference.
@@ -297,7 +307,7 @@ The checker accepts every constant of the type `Int` that an integer literal can
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
 
-The checker reports each form that it does not handle yet as not supported: the forms of type that need a generic that the core module does not declare yet, such as an optional type, and the array type `T[]`, which states no element count, anywhere but as [the callee of a call](#calls).
+The checker reports each form that it does not handle yet as not supported: the forms of term that need a declaration that the core module does not have yet, such as a pointer type, and the array type `T[]`, which states no element count, anywhere but as [the callee of a call](#calls).
 
 Each mistake in the source text gives one diagnostic: a term with an error has the error value as its value, and the checker reports nothing about a term whose part is the error value.
 
@@ -335,12 +345,12 @@ When several rows of the following table apply to one term, the checker gives th
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
 The term of an argument does not say whether the argument is for a type parameter or for a value parameter, because a name can denote a type or a generic value parameter.
-`evaluateGenericArguments` therefore evaluates each argument on its own, without the declared parameters:
+`evaluateGenericArguments` therefore prepares each argument as it prepares any other term, without the declared parameters, and the value of the argument is the [static value](#type-terms) of the prepared term:
 
 - An integer literal is the constant of the literal, and parentheses around an argument change nothing.
-- A literal of another type, and any other expression, such as `N + 1`, is reported as not supported.
+- A constant of another type, and a term without a static value, such as `N + 1`, is reported as not supported.
   The language allows an expression whose value is known without running the program, and nothing evaluates an expression to a constant yet.
-- Any other term is evaluated as a [type term](#type-terms) is, to the static value that it denotes.
+- A tuple is the tuple type of its elements, of each of which a type is expected.
 
 `findFirstGenericArgumentNotAccepted` then tests the values against the declared parameters of one declaration.
 A type parameter accepts a proper type, and a value parameter accepts a _compile-time value_ of its type, which is a constant of the type `Int` or a reference to a generic value parameter.
@@ -499,15 +509,15 @@ A `where` clause of a declaration without a generic parameters clause has no wit
 
 What a term that names a requirement denotes depends on the conforming type, so such a term needs a witness.
 Inside the interface, the witness is the self witness of the interface.
-A name in a type term that finds one requirement that the checker judges names the `DynamicMemberRef` to that requirement through the self witness, as the name of an associated type does in the type of a function of the interface.
+A name that finds one associated type that the checker judges names the `DynamicMemberRef` to that requirement through the self witness, as the name of an associated type does in the type of a function of the interface.
 The lookup of a name finds the requirements that the interface declares, and the interface has the requirements of its bases as well.
 A requirement of a base is nearer to a term inside the interface than a declaration around the interface, so the checker looks for a name that no declaration up to the body of the interface has among the members that the conforming type has through its witnesses, before the lookup goes on to the scopes around the interface.
 Inside `interface J : I`, the name `A` therefore names the associated type `A` of `I` through the conformance requirement of the base through the self witness, as the term `This.A` does, even when a declaration around `J` has the name `A`.
 The checker reports, as not supported, each other term that names a requirement without a witness:
 
 - A member of an interface that the term reaches through the interface, as in `I.make()`
-- A name in an expression that finds a requirement from inside the interface
-- A name in a type term that finds, from inside the interface, several requirements or a requirement that the checker does not judge
+- A name that finds, from inside the interface, a function that the interface or one of its bases requires
+- A name that finds, from inside the interface, several requirements or a requirement that the checker does not judge
 
 ### The analyses `Initializer` and `Body`
 
@@ -717,20 +727,21 @@ The checker therefore checks a term in two steps, and the description of the ste
   The result is a _prepared term_.
 - To _check_ a prepared term against a type is to finish it as a term of which that type is expected.
 - To _settle_ a prepared term is to finish it as a term of which no type is expected.
-- A _static value_ is a value that the front end knows without running the program: a type, a module, or a reference to a declaration.
+- A _static value_ is a value that the front end knows without running the program: a type, a module, a reference to a declaration, or a constant.
   The name has nothing to do with the modifier `static`.
 
 A prepared term has one of the following kinds:
 
-| Kind         | What the term is                                                            | What finishing it does                                                     |
-| ------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Value        | An expression that computes a value                                         | Nothing                                                                    |
-| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise        |
-| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                        |
-| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value      |
-| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type |
-| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes            |
-| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                    |
+| Kind         | What the term is                                                            | What finishing it does                                                                                                                                                                                                                       |
+| ------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Value        | An expression that computes a value                                         | Nothing                                                                                                                                                                                                                                      |
+| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                          |
+| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                                                                                                                                                                                          |
+| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value                                                                                                                                                                        |
+| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                   |
+| Tuple        | A tuple of prepared terms                                                   | Makes the tuple of the values of its elements: each element is checked against its element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                              |
+| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                      |
 
 An integer literal can have the type `Int` or the type `Float`, and `Int` is its default type.
 The checker tests the value of an integer literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
@@ -757,9 +768,10 @@ The checker handles the following terms as expressions:
 | A name                                                                                                                                                         | What the lookup of the name finds: a variable, an enum case, a generic value parameter, the functions with the name, a type               |
 | `true`, `false`, a numeric literal                                                                                                                             | A constant                                                                                                                                |
 | `this`                                                                                                                                                         | The instance of the body                                                                                                                  |
-| The name `This`, inside a struct, an enum or an interface                                                                                                      | The type that the name denotes there, as [Type terms](#type-terms) describes                                                              |
+| The name `This`, inside a struct, an enum, an interface or an extension                                                                                        | The type that the name denotes there, as [Type terms](#type-terms) describes                                                              |
 | A term between parentheses                                                                                                                                     | The term                                                                                                                                  |
-| A tuple                                                                                                                                                        | A `MakeTuple` of the values of its elements                                                                                               |
+| A tuple                                                                                                                                                        | A `MakeTuple` of the values of its elements, where a value is expected                                                                    |
+| A function type                                                                                                                                                | The function type, which is a static value                                                                                                |
 | A member of a module or of a type                                                                                                                              | What the member with that name is                                                                                                         |
 | A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance       |
 | A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
@@ -818,7 +830,7 @@ The checker does not report six mistakes in declarations yet:
 ### Conditionals
 
 The condition of a conditional is a `Bool`, and its two values have one type, which is the type of the conditional.
-A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Value or Place has one, and a literal, an overload set and a pending call have none.
+A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Value or Place has one, and a literal, an overload set, a tuple and a pending call have none.
 The first value decides the type of the conditional, and the second value is checked against that type, unless only the second value has a fixed type: the second value then decides, and the first is checked against its type.
 A value without a fixed type that decides, as the first of two literals does, decides with its default type.
 The type that is expected of a conditional does not help to decide yet, so `let x: Float = c ? 1 : 2` is reported as a mismatch of types.
@@ -1093,9 +1105,9 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
-- `slang-remastered-conformances.cpp` holds the analyses `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration, and builds the reference to the declaration at its generic arguments.
-- `slang-remastered-term-checking.cpp` checks type terms, and decides which generic arguments the checker takes.
-- `slang-remastered-expressions.cpp` checks expressions and calls.
+- `slang-remastered-conformances.cpp` holds the analyses `ExtendedType`, `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration, and builds the reference to the declaration at its generic arguments.
+- `slang-remastered-term-checking.cpp` finishes a term of which a type or another static value is expected, builds the reference to a declaration, and decides which generic arguments the checker takes.
+- `slang-remastered-expressions.cpp` prepares every term, and checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.
 - `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point.

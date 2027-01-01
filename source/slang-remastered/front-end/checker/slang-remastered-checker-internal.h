@@ -350,6 +350,13 @@ struct PreparedTerm
         ///
         Literal,
 
+        /// The term is a tuple of the terms of `elements`, each of which is prepared
+        /// and not finished. What the tuple denotes depends on what is expected of
+        /// it: a value whose elements are values, or, where a type is expected, the
+        /// tuple type whose element types the elements denote.
+        ///
+        Tuple,
+
         /// The term is a call with the arguments `arguments` that has not chosen its
         /// callee yet. Several functions with the name `name` are applicable to the
         /// call, and several of them are left once the checker has dropped each that
@@ -410,6 +417,10 @@ struct PreparedTerm
     /// The arguments of a term of the kind `PendingCall`.
     ///
     List<PreparedTerm> arguments;
+
+    /// The elements of a term of the kind `Tuple`, in their order.
+    ///
+    List<PreparedTerm> elements;
 
     /// For a term of the kind `OverloadSet` or `PendingCall`, the expression that
     /// computes the instance on which a function of `candidates` is called when the
@@ -1534,12 +1545,13 @@ public:
     ///
     void reportRequirementThatCheckerDoesNotJudge(const CheckContext& context, SourceRange range);
 
-    /// Report, at `range`, a name in an expression inside an interface that finds a
-    /// requirement of the interface. What the name denotes depends on the type that
-    /// conforms to the interface, and the checker reaches a requirement through the
-    /// self witness of the interface only for a name in a static term.
+    /// Report, at `range`, a name inside an interface that finds a function that the
+    /// interface, or a base of the interface, requires. What the name denotes depends
+    /// on the type that conforms to the interface, and the checker reaches a
+    /// requirement through a witness of the conforming type only for the name of an
+    /// associated type.
     ///
-    void reportRequirementNamedInExpressionInsideInterface(
+    void reportFunctionOfInterfaceNamedInsideInterface(
         const CheckContext& context,
         SourceRange range);
 
@@ -1600,12 +1612,56 @@ public:
         UnownedStringSlice name,
         SourceRange range);
 
-    /// Check `term` as a term that must name a proper type.
+    /// Check `term` as a term of which a proper type is expected.
     ///
     /// Returns the type, or the error value when the term names none, in which case the
     /// function has reported why, unless the parser already reported the term.
     ///
     const Value* checkTypeTerm(const CheckContext& context, const CSTTerm* term);
+
+    /// Get the static value that `term` denotes, where a type, an interface or
+    /// another declaration is expected: the static value of the prepared term, as
+    /// `findStaticValueOfTerm` defines it, or the tuple type that a tuple of types
+    /// denotes.
+    ///
+    /// Returns the error value when `term` denotes no static value, or a constant, and
+    /// has then reported why, unless a diagnostic has already reported the term.
+    ///
+    const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
+
+    /// Get the *static value* of `prepared`: the value that the term denotes and that
+    /// the front end knows without running the program. Returns null for a term
+    /// without one, such as a call, and the error value for a term with an error.
+    ///
+    /// The terms with a static value are the following:
+    ///
+    /// - A term of the kind `StaticValue`, which denotes a type, a module or a generic
+    ///   declaration
+    /// - A literal, whose static value is the constant of its default type
+    /// - A value or a place that a reference to a declaration or a constant denotes by
+    ///   itself, as the name of a variable, of an enum case or of a generic value
+    ///   parameter does, and as `true` does
+    /// - A term that names one function, whose static value is the reference to the
+    ///   function
+    /// - A tuple each of whose elements has a proper type as its static value, whose
+    ///   static value is the tuple type of those types
+    ///
+    /// The static value of a term that names a variable is the reference to the
+    /// variable, and not the value that the variable holds when the program runs.
+    ///
+    const Value* findStaticValueOfTerm(const PreparedTerm& prepared);
+
+    /// Check `prepared` as a term of which a proper type is expected, as
+    /// `checkTypeTerm` does for the term that it prepares.
+    ///
+    const Value* getProperTypeThatTermDenotes(
+        const CheckContext& context,
+        const PreparedTerm& prepared);
+
+    /// Report `prepared`, a term without an error that has no static value, where a
+    /// static value is expected.
+    ///
+    void reportTermWithoutStaticValue(const CheckContext& context, const PreparedTerm& prepared);
 
     /// Get the reference to the declaration of `binding` that a name denotes when the
     /// name finds the declaration by lookup, from the scopes around the name.
@@ -1788,15 +1844,6 @@ private:
         const DeclBinding* binding);
     const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
-    const Value* evaluateStaticTerm(const CheckContext& context, const CSTTerm* term);
-    const Value* evaluateNameTerm(const CheckContext& context, const CSTNameTerm* term);
-    const Value* evaluateNameWithoutGenericArguments(
-        const CheckContext& context,
-        const CSTNameTerm* term);
-    const Value* evaluateMemberTerm(const CheckContext& context, const CSTMemberTerm* term);
-    const Value* evaluateMemberWithoutGenericArguments(
-        const CheckContext& context,
-        const CSTMemberTerm* term);
 
     /// Get the static value that `value` denotes with the generic arguments of
     /// `clause`: the reference to what the generic declaration of `value` wraps, at
@@ -1833,12 +1880,14 @@ private:
     /// The term of a generic argument does not say whether the argument is for a type
     /// parameter or for a value parameter: a name can denote a type or a generic
     /// value parameter. Parentheses around an argument change nothing about what it
-    /// denotes. The function evaluates each argument by the form of its term:
+    /// denotes. The function prepares each argument as it prepares any other term,
+    /// and the value of the argument is the static value of the prepared term:
     ///
     /// - The value of an integer literal is the constant of the literal.
-    /// - A literal of another type, and any other expression, is reported as not
-    ///   supported yet: nothing evaluates an expression to a constant.
-    /// - The value of any other term is the static value that the term denotes.
+    /// - A constant of another type, and a term without a static value, such as a
+    ///   call, is reported as not supported yet: nothing evaluates an expression to a
+    ///   constant.
+    /// - A tuple is the tuple type of its elements, each of which must be a type.
     ///
     /// `getAcceptanceOfGenericArgument` tests a value against one declared parameter
     /// of a declaration.
@@ -2068,6 +2117,17 @@ private:
     PreparedTerm prepareKeywordTerm(const CheckContext& context, const CSTKeywordTerm* term);
     PreparedTerm prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term);
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
+    PreparedTerm prepareOperand(const CheckContext& context, const CSTTerm* term);
+    PreparedTerm prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base);
+    PreparedTerm prepareRequirementNamedInsideInterface(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const Value* requirement);
+    BodyNode* settleTupleAsValue(const CheckContext& context, const PreparedTerm& tuple);
+    BodyNode* checkTupleAgainstTupleType(
+        const CheckContext& context,
+        const PreparedTerm& tuple,
+        const Value* tupleType);
     PreparedTerm prepareMemberTerm(const CheckContext& context, const CSTMemberTerm* term);
     PreparedTerm prepareMemberWithoutGenericArguments(
         const CheckContext& context,

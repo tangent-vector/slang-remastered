@@ -5,28 +5,34 @@
 //
 // # Checking Terms
 //
-// This file implements the part of the checker that finds the type that a term names.
-// The grammar has one syntax for expressions and for types, so a term that must name a
-// type can be a term of any form. The checker does not check such a term as it checks
-// an expression, with `prepareTerm`. It evaluates the term, by the rules of this file.
+// This file implements the rules for a term of which a *static value* is expected: a
+// value that the front end knows without running the program, such as a type, a
+// module, a reference to a declaration, or a constant. The name has nothing to do with
+// the modifier `static`. The grammar has one syntax for expressions and for types, and
+// one function gives a term its meaning wherever it stands: `prepareTerm`, in
+// `slang-remastered-expressions.cpp`. The functions of this file finish a prepared
+// term where the language expects something other than a value of the program:
 //
-// A *static value* is a value that the front end knows without running the program: a
-// type, a module, or a reference to a declaration. The name has nothing to do with the
-// modifier `static`. The checker finds the static value of a name, of a member of a
-// module or of a type, of a tuple, of a function type, and of a subscript term
-// whose base is a type, which is an array type. The work has three parts:
+// - `checkTypeTerm` checks a term of which a proper type is expected, as the type of a
+//   variable is. A tuple is a tuple type there, and any other term must have a proper
+//   type as its static value.
+// - `evaluateStaticTerm` gives the static value of a term of which another static
+//   value is expected, as an interface is of a base.
+// - `evaluateGenericArguments` gives the values of the generic arguments of a term.
+// - `findStaticValueOfTerm` says which static value a prepared term has, and the
+//   three functions above share it. Nothing evaluates an expression to a constant
+//   yet, so a term such as a call has no static value.
 //
-// - `evaluateStaticTerm` finds the static value that a term denotes. It looks up each
-//   name, and builds the reference to the declaration that the name finds. Two kinds
-//   of name get their meaning before the lookup, because no declaration around the
-//   term gives it: `findTypeThatNameThisDenotes` gives the name `This` the type of
-//   the declaration around the term, and `findRequirementOfBaseThatNameDenotes`
-//   gives a name inside an interface the requirement of a base of the interface.
+// The file also holds what `prepareTerm` needs in order to give a name its meaning:
+//
+// - Two kinds of name get their meaning before the lookup, because no declaration
+//   around the term gives it: `findTypeThatNameThisDenotes` gives the name `This` the
+//   type of the declaration around the term, and
+//   `findRequirementOfBaseThatNameDenotes` gives a name inside an interface the
+//   requirement of a base of the interface.
 // - `getReferenceFromInside`, `getReferenceToMember` and `normalizeReference` build
-//   that reference in its one normal form, so that two terms that name one declaration
-//   give one value.
-// - `checkTypeTerm` tests that the value is a proper type, and reports what the term
-//   denotes when it is not.
+//   the reference to a declaration in its one normal form, so that two terms that name
+//   one declaration give one value.
 //
 // Each of these functions returns the error value for a term that has an error, after
 // it has reported the error, and reports nothing about a term whose part is the error
@@ -61,42 +67,12 @@
 // reference to a requirement through such a witness, and `getTypeOfReference` gives
 // its type at the arguments that the proposition of the witness states. A name
 // inside an interface that finds a requirement of the interface reaches it through
-// the self witness of the interface, and `evaluateNameWithoutGenericArguments`
-// builds that reference.
+// the self witness of the interface, and `prepareNameWithoutGenericArguments` builds
+// that reference for the name of an associated type.
 //
 
 namespace SlangRemastered
 {
-
-namespace
-{
-
-/// Is `term` of a class with which no type is written, whatever the parts of the term
-/// are?
-///
-/// A subscript term and a postfix operator term are of no such class: an array type
-/// and an optional type are written with them.
-///
-bool isExpressionTerm(const CSTTerm* term)
-{
-    switch (term->nodeClass)
-    {
-    case CSTNodeClass::LiteralTerm:
-    case CSTNodeClass::KeywordTerm:
-    case CSTNodeClass::CallTerm:
-    case CSTNodeClass::TryTerm:
-    case CSTNodeClass::ThrowTerm:
-    case CSTNodeClass::PrefixOperatorTerm:
-    case CSTNodeClass::InfixTerm:
-    case CSTNodeClass::ConditionalTerm:
-    case CSTNodeClass::LambdaTerm:
-        return true;
-    default:
-        return false;
-    }
-}
-
-} // namespace
 
 /// Find the interface whose bases could require a member with the name `name`, for a
 /// term whose names are looked up from `scope`: the content of the innermost
@@ -404,19 +380,64 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
 
 const Value* Checker::checkTypeTerm(const CheckContext& context, const CSTTerm* term)
 {
-    const Value* value = evaluateStaticTerm(context, term);
+    return getProperTypeThatTermDenotes(context, prepareTerm(context, term));
+}
+
+/// Append to `builder` what a term with the static value `value` denotes, for a report
+/// that the term was expected to denote something else.
+///
+static void appendDescriptionOfStaticValueOfTerm(StringBuilder& builder, const Value* value)
+{
+    // A constant is what a term of the program states, as a literal does, so the
+    // report calls such a term an expression, as it does a term without a static
+    // value.
+    //
+    if (value->level == 0 && !isValueOfClass(value, ValueClass::Path))
+    {
+        builder << "an expression";
+        return;
+    }
+    appendDescriptionOfValue(builder, value);
+}
+
+const Value* Checker::getProperTypeThatTermDenotes(
+    const CheckContext& context,
+    const PreparedTerm& prepared)
+{
+    // A tuple of which a type is expected is a tuple type, and a type is expected of
+    // each of its elements.
+    //
+    if (prepared.kind == PreparedTerm::Kind::Tuple)
+    {
+        List<const Value*> elementTypes;
+        for (const PreparedTerm& element : prepared.elements)
+            elementTypes.add(getProperTypeThatTermDenotes(context, element));
+        return m_values.getTupleType(
+            makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+    }
+
+    // Any other term denotes a type when its static value is one. The error value
+    // stands in for a proper type, so a term with an error gets no second report.
+    //
+    const Value* value = findStaticValueOfTerm(prepared);
+    if (!value)
+    {
+        reportTermWithoutStaticValue(context, prepared);
+        return m_values.getErrorValue();
+    }
     if (isProperType(value))
         return value;
 
     StringBuilder whatWeGot;
-    appendDescriptionOfValue(whatWeGot, value);
+    appendDescriptionOfStaticValueOfTerm(whatWeGot, value);
     diagnose(
         context,
         Diagnostics::ExpectedAType{
             .whatWeGot = whatWeGot.produceString(),
-            .expr = getRangeOfNode(*context.tree, term)});
+            .expr = getRangeOfNode(*context.tree, prepared.syntax)});
     return m_values.getErrorValue();
 }
+
 
 /// Does `value` denote a proper type: a type that a variable can have?
 ///
@@ -457,267 +478,107 @@ bool Checker::isProperType(const Value* value) const
     return getStoredClassifier(value) == m_values.getKindOfProperTypes();
 }
 
-/// Get the static value that `term` denotes.
-///
-/// Returns the error value when `term` denotes no static value that the checker can
-/// find, and has then reported why, unless the parser already reported the term.
-///
-const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTTerm* term)
+const Value* Checker::findStaticValueOfTerm(const PreparedTerm& prepared)
 {
-    // A term that the source text lacks is an `ErrorTerm`: the class `Term` is
-    // abstract, so the tree holds no missing node in the place of a term.
-    //
-    SLANG_ASSERT(!term->hasFlag(CSTNodeFlag::IsMissing));
-
-    switch (term->nodeClass)
+    switch (prepared.kind)
     {
-    case CSTNodeClass::NameTerm:
-        return evaluateNameTerm(context, static_cast<const CSTNameTerm*>(term));
+    case PreparedTerm::Kind::Error:
+        return m_values.getErrorValue();
 
-    case CSTNodeClass::MemberTerm:
-        return evaluateMemberTerm(context, static_cast<const CSTMemberTerm*>(term));
+    case PreparedTerm::Kind::StaticValue:
+    case PreparedTerm::Kind::Literal:
+        return prepared.value;
 
-    case CSTNodeClass::ParenthesizedTerm:
-        return evaluateStaticTerm(context, static_cast<const CSTParenthesizedTerm*>(term)->term);
-
-    // A tuple of types is a tuple type, and `checkTypeTerm` reports an element that is
-    // no proper type.
+    // A `ValueExpr` is the expression of a value or of a place that a reference to a
+    // declaration, or a constant, denotes by itself. Any other expression computes
+    // its value when the program runs.
     //
-    case CSTNodeClass::TupleTerm:
+    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Place:
+        if (prepared.expr->nodeClass != BodyNodeClass::ValueExpr)
+            return nullptr;
+        return prepared.expr->value;
+
+    // Only a call, with its arguments, can choose among several functions with one
+    // name.
+    //
+    case PreparedTerm::Kind::OverloadSet:
+        if (prepared.candidates.getCount() != 1)
+            return nullptr;
+        return prepared.candidates[0];
+
+    // A tuple of types is a tuple type. A tuple of values of the program has no static
+    // value, because no value stands for a tuple of constants yet.
+    //
+    case PreparedTerm::Kind::Tuple:
         {
-            auto tuple = static_cast<const CSTTupleTerm*>(term);
             List<const Value*> elementTypes;
-            for (Index i = 0; i < tuple->elements.getCount(); i++)
-                elementTypes.add(checkTypeTerm(context, tuple->elements[i]));
+            for (const PreparedTerm& element : prepared.elements)
+            {
+                const Value* elementType = findStaticValueOfTerm(element);
+                if (!elementType)
+                    return nullptr;
+                if (!isProperType(elementType))
+                    return nullptr;
+                elementTypes.add(elementType);
+            }
             return m_values.getTupleType(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
         }
 
-    case CSTNodeClass::FunctionTypeTerm:
-        return evaluateFunctionTypeTerm(context, static_cast<const CSTFunctionTypeTerm*>(term));
-
-    // A subscript term that stands where a static value is expected is an array
-    // type, whose base is the type of the elements.
+    // The result of a call is computed when the program runs.
     //
-    case CSTNodeClass::SubscriptTerm:
-        {
-            auto subscript = static_cast<const CSTSubscriptTerm*>(term);
-            return getArrayTypeOfSubscriptTerm(
-                context,
-                subscript,
-                evaluateStaticTerm(context, subscript->base));
-        }
-
-    // A passing mode belongs to a parameter, and the code that checks the type of a
-    // parameter takes the mode off before it checks the type. A mode that arrives here
-    // stands somewhere else. We report it, and go on with the type that it stands
-    // before.
-    //
-    case CSTNodeClass::PassingModeTerm:
-        {
-            auto passingModeTerm = static_cast<const CSTPassingModeTerm*>(term);
-            diagnose(
-                context,
-                Diagnostics::PassingModeNotAllowed{
-                    .passingMode = getRangeOfToken(*context.tree, passingModeTerm->passingMode)});
-            return evaluateStaticTerm(context, passingModeTerm->type);
-        }
-
-    // The parser has reported an erroneous term.
-    //
-    case CSTNodeClass::ErrorTerm:
-        return m_values.getErrorValue();
-
-    default:
-        break;
+    case PreparedTerm::Kind::PendingCall:
+        return nullptr;
     }
+    SLANG_UNREACHABLE("a prepared term has no kind");
+}
 
-    // Every other term is an expression, or a form of type that needs a generic of the
-    // core module that it does not declare yet: an optional, a pointer, a pack.
+void Checker::reportTermWithoutStaticValue(
+    const CheckContext& context,
+    const PreparedTerm& prepared)
+{
+    // Several functions have the name. Only a call, with its arguments, can choose
+    // among overloaded declarations, and a term of which a static value is expected is
+    // not the callee of a call.
     //
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (isExpressionTerm(term))
+    const SourceRange range = getRangeOfNode(*context.tree, prepared.syntax);
+    if (prepared.kind == PreparedTerm::Kind::OverloadSet)
     {
-        diagnose(context, Diagnostics::ExpectedAType{.whatWeGot = "an expression", .expr = range});
-        return m_values.getErrorValue();
+        diagnose(
+            context,
+            Diagnostics::AmbiguousReference{.name = prepared.name, .location = range});
+        return;
     }
-    diagnoseNotSupportedYet(context, "a type of this form", range);
+
+    // Any other term without a static value computes a value when the program runs.
+    //
+    diagnose(context, Diagnostics::ExpectedAType{.whatWeGot = "an expression", .expr = range});
+}
+
+const Value* Checker::evaluateStaticTerm(const CheckContext& context, const CSTTerm* term)
+{
+    // A tuple of which a static value is expected is a tuple type, as it is where a
+    // type is expected, so that each element that is no type gets a report of its own.
+    //
+    const PreparedTerm prepared = prepareTerm(context, term);
+    if (prepared.kind == PreparedTerm::Kind::Tuple)
+        return getProperTypeThatTermDenotes(context, prepared);
+
+    // A term without a static value computes a value when the program runs, and a
+    // constant is a value of the program as well. Neither is what a caller of this
+    // function expects, and one report says so for both.
+    //
+    const Value* value = findStaticValueOfTerm(prepared);
+    const bool isConstant = value && value->level == 0 && !isValueOfClass(value, ValueClass::Path);
+    if (value && !isConstant)
+        return value;
+    if (value == m_values.getErrorValue())
+        return value;
+    reportTermWithoutStaticValue(context, prepared);
     return m_values.getErrorValue();
 }
 
-/// Get the static value that the name `term` denotes.
-///
-const Value* Checker::evaluateNameTerm(const CheckContext& context, const CSTNameTerm* term)
-{
-    const Value* value = evaluateNameWithoutGenericArguments(context, term);
-    if (!term->genericArguments)
-        return value;
-    return specializeStaticValue(
-        context,
-        value,
-        term->genericArguments,
-        getRangeOfNode(*context.tree, term));
-}
-
-/// Get the static value that the name of `term` denotes, without the generic arguments
-/// that the term states after the name.
-///
-const Value* Checker::evaluateNameWithoutGenericArguments(
-    const CheckContext& context,
-    const CSTNameTerm* term)
-{
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-
-    // Inside a struct, an enum, an interface or an extension, the name `This` denotes a
-    // type, and no declaration gives the name that meaning, so the lookup does not find
-    // it. The result is the error value for the name inside an extension whose extended
-    // type a diagnostic has reported.
-    //
-    if (const Value* thisType = findTypeThatNameThisDenotes(context, name))
-        return thisType;
-
-    // Inside an interface, a name that no declaration up to the body of the
-    // interface has can be a requirement of a base of the interface, which is
-    // nearer to the term than a declaration around the interface.
-    //
-    if (const Value* requirement = findRequirementOfBaseThatNameDenotes(context, name, range))
-        return requirement;
-    const LookupResult result = lookUpName(context.scope, name);
-
-    // A name inside an interface can find a requirement of the interface, as the
-    // name of an associated type does in the type of a function of the interface.
-    // What the name denotes depends on the type that conforms to the interface, so
-    // the reference goes through the self witness of the interface, which stands for
-    // the witness that the conforming type conforms to the interface. We build that
-    // reference for a name that finds one requirement that the checker judges.
-    //
-    if (doesLookupResultHoldRequirement(result))
-    {
-        // Only a call, with its arguments, can choose among several requirements
-        // with one name, and we do not check a call of a requirement inside its
-        // interface yet.
-        //
-        const DeclBinding* requirement = result.items[0].binding;
-        if (result.kind != LookupResultKind::OneItem)
-        {
-            diagnoseNotSupportedYet(
-                context,
-                "a name inside an interface that several members of the interface have",
-                range);
-            return m_values.getErrorValue();
-        }
-        if (!doesCheckerJudgeRequirement(requirement))
-        {
-            diagnoseNotSupportedYet(
-                context,
-                "a use, inside an interface, of a member of the interface that is neither a "
-                "function without generic parameters nor an associated type without a `where` "
-                "clause",
-                range);
-            return m_values.getErrorValue();
-        }
-        const DeclBinding* selfWitnessParam =
-            getSelfWitnessParamOfInterface(requirement->scope->owner);
-        return m_values.getDynamicMemberRef(
-            getReferenceFromInside(context, selfWitnessParam),
-            requirement);
-    }
-
-    switch (result.kind)
-    {
-    case LookupResultKind::NotFound:
-        diagnose(context, Diagnostics::UndefinedIdentifier{.name = name, .location = range});
-        return m_values.getErrorValue();
-
-    case LookupResultKind::OneItem:
-        return getReferenceFromInside(context, result.items[0].binding);
-
-    // Several declarations have the name. Only a call, with its arguments, can choose
-    // among overloaded declarations, and a term that is evaluated here is not the
-    // callee of a call.
-    //
-    case LookupResultKind::OverloadSet:
-    case LookupResultKind::Ambiguous:
-        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
-        return m_values.getErrorValue();
-    }
-    SLANG_UNREACHABLE("a lookup result has no kind");
-}
-
-/// Get the static value that the member access `term` denotes.
-///
-const Value* Checker::evaluateMemberTerm(const CheckContext& context, const CSTMemberTerm* term)
-{
-    const Value* value = evaluateMemberWithoutGenericArguments(context, term);
-    if (!term->genericArguments)
-        return value;
-    return specializeStaticValue(
-        context,
-        value,
-        term->genericArguments,
-        getRangeOfNode(*context.tree, term));
-}
-
-/// Get the static value that the member access `term` denotes, without the generic
-/// arguments that the term states after the name of the member.
-///
-const Value* Checker::evaluateMemberWithoutGenericArguments(
-    const CheckContext& context,
-    const CSTMemberTerm* term)
-{
-    const Value* base = evaluateStaticTerm(context, term->base);
-    if (base == m_values.getErrorValue())
-        return base;
-
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-
-    // A member of a value of the program is a value of the program, and not a static
-    // term.
-    //
-    if (base->level == 0)
-    {
-        diagnose(context, Diagnostics::ExpectedAType{.whatWeGot = "an expression", .expr = range});
-        return m_values.getErrorValue();
-    }
-
-    // A diagnostic has reported a name that finds no member.
-    //
-    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    const MembersWithName membersWithName = findMembersWithName(context, base, name, range);
-    const ConstArrayView<const DeclBinding*> members = membersWithName.members;
-    if (members.getCount() == 0)
-        return m_values.getErrorValue();
-
-    // Only a call, with its arguments, can choose among several members with one
-    // name, and a term that is evaluated here is not the callee of a call.
-    //
-    if (members.getCount() > 1)
-    {
-        diagnose(context, Diagnostics::AmbiguousReference{.name = name, .location = range});
-        return m_values.getErrorValue();
-    }
-
-    // A member of an interface is a requirement, which a term cannot name through
-    // the interface.
-    //
-    if (isReferenceToInterface(base))
-    {
-        reportMemberOfInterfaceWithoutWitness(context, range);
-        return m_values.getErrorValue();
-    }
-
-    // Of the requirements that a term reaches through a witness, we handle those
-    // that the checker judges.
-    //
-    if (membersWithName.witness && !doesCheckerJudgeRequirement(members[0]))
-    {
-        reportRequirementThatCheckerDoesNotJudge(context, range);
-        return m_values.getErrorValue();
-    }
-
-    return getReferenceToMember(context, membersWithName.container, members[0]);
-}
 
 MembersWithName Checker::findMembersWithName(
     const CheckContext& context,
@@ -883,37 +744,29 @@ bool Checker::evaluateGenericArguments(
 ///
 const Value* Checker::evaluateGenericArgument(const CheckContext& context, const CSTTerm* term)
 {
-    // Parentheses around an argument change nothing about what the argument denotes.
+    // A tuple is an argument for a type parameter: the tuple type of its elements,
+    // each of which must be a type.
     //
-    while (auto parenthesized = as<CSTParenthesizedTerm>(term))
-        term = parenthesized->term;
+    const PreparedTerm prepared = prepareTerm(context, term);
+    if (prepared.kind == PreparedTerm::Kind::Tuple)
+        return getProperTypeThatTermDenotes(context, prepared);
 
-    // A literal denotes no static value: it is an expression, whose value is a
-    // constant. The only constant that a generic parameter accepts yet is an `Int`.
+    // The language lets an expression be the argument of a value parameter when its
+    // value is known without running the program, as the value of `N + 1` is. Nothing
+    // evaluates an expression to a constant yet, so the value of an argument is the
+    // static value that its term has as it stands. We report a term without one
+    // here: `reportTermWithoutStaticValue` would report that a type was expected,
+    // which is not what a value parameter expects.
     //
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (auto literal = as<CSTLiteralTerm>(term))
+    const SourceRange range = getRangeOfNode(*context.tree, prepared.syntax);
+    const Value* value = findStaticValueOfTerm(prepared);
+    if (!value)
     {
-        const PreparedTerm prepared = prepareLiteralTerm(context, literal);
-        if (prepared.kind == PreparedTerm::Kind::Error)
+        if (prepared.kind == PreparedTerm::Kind::OverloadSet)
+        {
+            reportTermWithoutStaticValue(context, prepared);
             return m_values.getErrorValue();
-        if (isValueOfClass(prepared.value, ValueClass::IntValue))
-            return prepared.value;
-        diagnoseNotSupportedYet(
-            context,
-            "a generic argument that is a literal of another type than 'Int'",
-            range);
-        return m_values.getErrorValue();
-    }
-
-    // The language lets any other expression be the argument of a value parameter
-    // when its value is known without running the program, as the value of `N + 1`
-    // is. Nothing evaluates an expression to a constant yet. We report such a term
-    // here: `evaluateStaticTerm` would report that it expected a type, which is not
-    // what a value parameter expects.
-    //
-    if (isExpressionTerm(term))
-    {
+        }
         diagnoseNotSupportedYet(
             context,
             "a generic argument that is an expression other than an integer literal",
@@ -921,10 +774,20 @@ const Value* Checker::evaluateGenericArgument(const CheckContext& context, const
         return m_values.getErrorValue();
     }
 
-    // Any other term that we take denotes a static value: a type, or a declaration
-    // such as a generic value parameter.
+    // The only constant that a generic parameter accepts yet is an `Int`.
     //
-    return evaluateStaticTerm(context, term);
+    const bool isConstantOfAnotherTypeThanInt = isValueOfClass(value, ValueClass::FloatValue) ||
+                                                isValueOfClass(value, ValueClass::BoolValue) ||
+                                                isValueOfClass(value, ValueClass::StringValue);
+    if (isConstantOfAnotherTypeThanInt)
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a generic argument that is a literal of another type than 'Int'",
+            range);
+        return m_values.getErrorValue();
+    }
+    return value;
 }
 
 /// Is `value` a *compile-time value*, as the documentation of
