@@ -19,7 +19,7 @@ The [compiler overview](../../../docs/design/overview.md#parameter-binding-and-t
 
 - [AST](../ast/ast.md) provides checked types, declarations, and modifiers inspected when computing layouts and assigning bindings.
 - [Semantic checking](../semantic-checking/semantic-checking.md) provides type and declaration queries used by layout computation and lookup used during binding.
-- [IR](../ir/ir.md) provides the representation used when layout information is recorded in IR.
+- [IR](../ir/ir.md) provides the representation used when layout information is recorded in IR, and the builder with which the lowering of a program layout creates it.
 - [IR passes](../ir-passes/ir-passes.md) collect hashed string literals used when constructing program layout information.
 - Compiler targets, profiles, options, and component types supply layout rules and the program whose parameters receive bindings.
 - Compiler diagnostics and `source/compiler-core/` provide error reporting and target/artifact classification.
@@ -28,6 +28,7 @@ The [compiler overview](../../../docs/design/overview.md#parameter-binding-and-t
 
 `slang-type-layout.*` defines layout objects and computes layouts for types and program interfaces.
 `slang-parameter-binding.*` assigns parameter bindings and builds program layout information.
+`slang-layout-lowering.*` lowers a program layout to the IR that the back end reads it from, and asks the front end that compiled the program for the IR instructions that stand for the declarations that the layout names.
 Reflection API implementation remains in the compiler directory and exposes information computed by these services.
 
 Natural-layout helpers specific to AST types remain in [AST](../ast/ast.md), and natural-layout helpers specific to IR types remain in [IR](../ir/ir.md).

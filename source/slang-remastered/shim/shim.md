@@ -71,7 +71,7 @@ The two properties do not keep a program that calls the library away from every 
 | `validateEntryPoint()`                                 | Reports nothing, because `checkTranslationUnit()` declares only an entry point that needs no further validation.                                                                                                        |
 | `createSpecializedGlobalComponentType()`               | Returns the unspecialized program of the global scope, reports a global specialization argument as not supported, and gives a request that names no entry point an entry for each entry point that the front end found. |
 | `createSpecializedGlobalAndEntryPointsComponentType()` | Composes the program of the global scope with the entry points, as they are, and reports a specialization argument for an entry point as not supported.                                                                 |
-| `TargetProgram::createIRModuleForLayout()`             | Builds the IR module that holds the layout of a program that has no shader parameter at the global scope and no parameter of an entry point.                                                                            |
+| `TargetProgram::createIRModuleForLayout()`             | Builds the IR module that holds the layout of a program, with `lowerProgramLayoutToIR()` of the common objects, and gives that function an import of the mangled name of each declaration that the layout names.        |
 
 The program layer reads the declarations of a module from the AST, which the remastered front end does not produce.
 `checkTranslationUnit()` therefore adds to the module declaration a declaration of the AST for each declaration of the module that the program layer has to see.

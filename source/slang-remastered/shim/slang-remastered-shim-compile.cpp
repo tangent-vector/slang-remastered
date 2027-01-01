@@ -48,6 +48,7 @@
 #include "slang-remastered/lowering/slang-remastered-lowering.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-validate.h"
+#include "slang/layout-and-binding/slang-layout-lowering.h"
 #include "slang/layout-and-binding/slang-type-layout.h"
 #include "slang/lower-to-ir/slang-lower-to-ir.h"
 #include "slang/semantic-checking/slang-check-impl.h"
@@ -719,38 +720,107 @@ RefPtr<ComponentType> createSpecializedGlobalAndEntryPointsComponentType(
 // The back end reads the layout of a program from IR: the linker merges into the program
 // a module in which the module instruction carries the layout of the global scope, and
 // in which a declaration of each entry point, imported by its mangled name, carries the
-// layout of the entry point.
-//
-// A program of the remastered front end has no shader parameter at the global scope and
-// no parameter of an entry point, so each of those layouts is the layout of an empty
-// struct, and we build the IR for them without reading the types of any declaration.
+// layout of the entry point. `lowerProgramLayoutToIR()` of the common objects builds
+// that IR, and asks the front end for the instructions that stand for the declarations
+// that the layout names.
 //
 
-/// Build the IR layout of a variable whose type is the struct with no fields, from
-/// `varLayout`, the layout that the program layer computed for the variable.
-///
-static IRVarLayout* lowerLayoutOfEmptyStructVar(IRBuilder* builder, VarLayout* varLayout)
+namespace
 {
-    // A struct with no fields uses no resource of any kind, so its type layout states no
-    // resource usage, and the layout of the variable states no offset.
-    //
-    auto structTypeLayout = as<StructTypeLayout>(varLayout->typeLayout);
-    SLANG_RELEASE_ASSERT(structTypeLayout && structTypeLayout->fields.getCount() == 0);
-    SLANG_RELEASE_ASSERT(structTypeLayout->resourceInfos.getCount() == 0);
-    SLANG_RELEASE_ASSERT(varLayout->resourceInfos.getCount() == 0);
 
-    IRStructTypeLayout::Builder typeLayoutBuilder(builder);
-    IRVarLayout::Builder varLayoutBuilder(builder, typeLayoutBuilder.build());
+/// The remastered front end's part in lowering the layout of a program to IR.
+///
+/// The layout names the declarations that the shim added to the AST. The instruction
+/// that stands for such a declaration imports the mangled name of the declaration,
+/// which is the name under which lowering exports the instruction of what the
+/// declaration describes. The linker keeps the exported instruction, and gives it the
+/// decorations of the one that imports its name, so the instruction that this class
+/// gives needs nothing but that name.
+///
+class ShimLayoutLoweringFrontEnd final : public LayoutLoweringFrontEnd
+{
+public:
+    ShimLayoutLoweringFrontEnd(IRBuilder* builder, ASTBuilder* astBuilder)
+        : m_builder(builder), m_astBuilder(astBuilder)
+    {
+    }
 
-    // The layout of the parameters of an entry point states the stage of the entry
-    // point, and the layout of the global scope states no stage.
-    //
-    if (varLayout->stage != Stage::Unknown)
-        varLayoutBuilder.setStage(varLayout->stage);
-    return varLayoutBuilder.build();
-}
+    IRInst* getInstOfGlobalShaderParam(Decl* varDecl) override
+    {
+        if (IRInst** found = m_instsOfDecls.tryGetValue(varDecl))
+            return *found;
 
-RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink*)
+        // The linker takes the type of a global parameter from the instruction that it
+        // keeps, so the type of this one says nothing, and we give it `void`.
+        //
+        IRInst* globalParam = m_builder->createGlobalParam(m_builder->getVoidType());
+        addImportOfMangledName(globalParam, varDecl);
+        return globalParam;
+    }
+
+    IRInst* getKeyOfField(Decl* fieldDecl) override
+    {
+        if (IRInst** found = m_instsOfDecls.tryGetValue(fieldDecl))
+            return *found;
+        IRInst* key = m_builder->createStructKey();
+        addImportOfMangledName(key, fieldDecl);
+        return key;
+    }
+
+    IRInst* getKeyOfFieldWithoutDecl(Type*, Index) override
+    {
+        // The shim describes a field of a type only by a declaration of the AST, so a
+        // layout of a program of this front end names every field by its declaration.
+        //
+        SLANG_UNEXPECTED("a layout of the remastered front end with a field without a declaration");
+    }
+
+    IRInst* getFuncOfEntryPoint(DeclRef<FuncDecl> funcDeclRef) override
+    {
+        // The shim builds the layout module only for a program whose every entry point
+        // has a declaration that the shim added. The linker takes the type of the
+        // function from the instruction that it keeps, so we give this one the type of
+        // a function without parameters and without a result.
+        //
+        IRFunc* irFunc = m_builder->createFunc();
+        m_builder->setDataType(
+            irFunc,
+            m_builder->getFuncType(0, nullptr, m_builder->getVoidType()));
+        m_builder->addImportDecoration(
+            irFunc,
+            getLinkNameOfEntryPoint(m_astBuilder, funcDeclRef.getDecl()).getUnownedSlice());
+        return irFunc;
+    }
+
+private:
+    /// Make `inst` a declaration that imports the mangled name of `decl`, and record it
+    /// as the instruction that stands for `decl`.
+    ///
+    void addImportOfMangledName(IRInst* inst, Decl* decl)
+    {
+        m_builder->addImportDecoration(
+            inst,
+            getMangledName(m_astBuilder, makeDeclRef(decl)).getUnownedSlice());
+        m_instsOfDecls.add(decl, inst);
+    }
+
+    /// The builder of the IR module of the layout.
+    ///
+    IRBuilder* m_builder;
+
+    /// The AST builder of the linkage of the program.
+    ///
+    ASTBuilder* m_astBuilder;
+
+    /// The instruction that stands for each global shader parameter and for each field
+    /// that the lowering has asked for.
+    ///
+    Dictionary<Decl*, IRInst*> m_instsOfDecls;
+};
+
+} // namespace
+
+RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
 {
     auto programLayout = m_layout;
     SLANG_ASSERT(programLayout);
@@ -763,48 +833,8 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink*)
     IRBuilder builder(irModule);
     builder.setInsertInto(irModule);
 
-    // The layout of the global scope is a decoration of the module instruction.
-    //
-    builder.addLayoutDecoration(
-        irModule->getModuleInst(),
-        lowerLayoutOfEmptyStructVar(&builder, programLayout->parametersLayout));
-
-    for (auto entryPointLayout : programLayout->entryPoints)
-    {
-        // The shim builds this module only for a program whose every entry point has a
-        // declaration that the shim added. An entry point of a module that the library
-        // loaded from its serialized form can have no declaration at all, and a program
-        // with such an entry point ends here in an internal error, as a call to a stub
-        // does.
-        //
-        auto funcDeclRef = entryPointLayout->entryPoint;
-        SLANG_RELEASE_ASSERT(funcDeclRef);
-
-        // The linker finds the IR function of an entry point by its mangled name, and
-        // gives that function the decorations of every IR function that another module
-        // imports under the same name. We create such an imported function to carry the
-        // layout. Its type is that of a function without parameters and without a
-        // result, which is the type of every entry point that the shim describes.
-        //
-        IRFunc* irFunc = builder.createFunc();
-        builder.setDataType(irFunc, builder.getFuncType(0, nullptr, builder.getVoidType()));
-        builder.addImportDecoration(
-            irFunc,
-            getLinkNameOfEntryPoint(astBuilder, funcDeclRef.getDecl()).getUnownedSlice());
-
-        // An entry point without a result has no layout for its result at the level of
-        // the AST, and the back end expects a layout that takes up nothing.
-        //
-        SLANG_RELEASE_ASSERT(!entryPointLayout->resultLayout);
-        IRTypeLayout::Builder resultTypeLayoutBuilder(&builder);
-        IRVarLayout::Builder resultLayoutBuilder(&builder, resultTypeLayoutBuilder.build());
-
-        builder.addLayoutDecoration(
-            irFunc,
-            builder.getEntryPointLayout(
-                lowerLayoutOfEmptyStructVar(&builder, entryPointLayout->parametersLayout),
-                resultLayoutBuilder.build()));
-    }
+    ShimLayoutLoweringFrontEnd frontEnd(&builder, astBuilder);
+    lowerProgramLayoutToIR(programLayout, &builder, frontEnd, sink);
 
     irModule->buildMangledNameToGlobalInstMap();
     return irModule;
