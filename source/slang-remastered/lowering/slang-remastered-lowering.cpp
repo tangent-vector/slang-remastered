@@ -303,8 +303,16 @@ const CoreOperation kCoreOperations[] = {
 class Lowerer
 {
 public:
-    Lowerer(const CompileScope& compileScope, IRModule* irModule, DiagnosticSink* sink)
-        : m_compileScope(compileScope), m_irModule(irModule), m_sink(sink), m_builder(irModule)
+    Lowerer(
+        const CompileScope& compileScope,
+        ConstArrayView<EntryPointLinkage> entryPointLinkages,
+        IRModule* irModule,
+        DiagnosticSink* sink)
+        : m_compileScope(compileScope)
+        , m_entryPointLinkages(entryPointLinkages)
+        , m_irModule(irModule)
+        , m_sink(sink)
+        , m_builder(irModule)
     {
         m_builder.setInsertInto(irModule);
         checkCoreModule();
@@ -1662,6 +1670,8 @@ private:
             getSourceLocOfDeclaration(binding));
         IRFunc* func = generics.builder.createFunc();
         addNameHint(func, binding);
+        if (const EntryPointLinkage* linkage = findEntryPointLinkage(binding))
+            addEntryPointLinkage(func, *linkage);
         IRInst* instOfCallable = recordInstUnlessGenericIsRecorded(binding, generics, func);
 
         // The function type in the HIR has the parameters of the IR function: it takes
@@ -1681,6 +1691,54 @@ private:
             m_queuedCallables.add(callable);
         }
         return instOfCallable;
+    }
+
+    /// Get the record of how the program refers to the entry point of `binding`, or null
+    /// when `binding` is no entry point or has no such record.
+    ///
+    const EntryPointLinkage* findEntryPointLinkage(const DeclBinding* binding) const
+    {
+        for (const EntryPointLinkage& linkage : m_entryPointLinkages)
+        {
+            if (linkage.binding == binding)
+                return &linkage;
+        }
+        return nullptr;
+    }
+
+    /// Export `func`, the IR function of an entry point, as `linkage` says, and
+    /// decorate it as the entry point of a stage.
+    ///
+    void addEntryPointLinkage(IRFunc* func, const EntryPointLinkage& linkage)
+    {
+        // The IR linker finds the function of an entry point by the name that the
+        // module exports it under, and keeps an exported function whatever uses it.
+        //
+        SLANG_ASSERT(linkage.exportedName.getLength() != 0);
+        m_builder.addExportDecoration(func, linkage.exportedName.getUnownedSlice());
+
+        // The back end reads the stage of the entry point, and the name that the
+        // generated code gives it, from this decoration.
+        //
+        m_builder.addEntryPointDecoration(
+            func,
+            linkage.profile,
+            linkage.name.getUnownedSlice(),
+            linkage.moduleName.getUnownedSlice());
+
+        // The size of a thread group is a decoration of its own, which holds one
+        // integer constant for each axis.
+        //
+        const StageAttributes& attributes = linkage.stageAttributes;
+        if (attributes.hasThreadGroupSize)
+        {
+            IRType* intType = m_builder.getIntType();
+            m_builder.addNumThreadsDecoration(
+                func,
+                m_builder.getIntValue(intType, attributes.threadGroupSize[0]),
+                m_builder.getIntValue(intType, attributes.threadGroupSize[1]),
+                m_builder.getIntValue(intType, attributes.threadGroupSize[2]));
+        }
     }
 
     /// Get the IR global variable of the global variable of `binding`.
@@ -3416,6 +3474,11 @@ private:
     }
 
     const CompileScope& m_compileScope;
+
+    /// How the program refers to the entry points of the module that it names.
+    ///
+    ConstArrayView<EntryPointLinkage> m_entryPointLinkages;
+
     IRModule* m_irModule;
     DiagnosticSink* m_sink;
 
@@ -3480,11 +3543,12 @@ private:
 void lowerModule(
     const CompileScope& compileScope,
     const CheckedModule& module,
+    ConstArrayView<EntryPointLinkage> entryPointLinkages,
     Slang::IRModule* irModule,
     DiagnosticSink* sink)
 {
     SLANG_ASSERT(irModule);
-    Lowerer lowerer(compileScope, irModule, sink);
+    Lowerer lowerer(compileScope, entryPointLinkages, irModule, sink);
     lowerer.lowerDeclarationsOfScope(module.binding->content->memberScope);
     lowerer.lowerQueuedBodies();
 }

@@ -4,8 +4,13 @@ The remastered front end is the front end that the contributors to Slang Remaste
 Its task is to turn the source code of a module into IR.
 This directory holds the part of that task that ends at a checked module in [the HIR](hir/hir.md), and _the front end_ means that part in this document and in the other documents of this directory.
 [Lowering](../lowering/lowering.md), which builds IR from the HIR, completes the task. It is a build target of its own, because it uses the IR, which the target of the front end may not use.
-The front end cannot compile source code yet.
-The one service that it provides to the rest of the compiler at present is its name: `getFrontEndName()` in `slang-remastered-front-end.h` returns `remastered`.
+The front end does not check the whole language yet.
+It provides three services to the rest of the compiler:
+
+- `getFrontEndName()`, in `slang-remastered-front-end.h`, returns its name, `remastered`.
+- `checkModule`, in `checker/slang-remastered-module.h`, checks the source units of a module.
+- `readStageAttributes`, in `checker/slang-remastered-stage-attributes.h`, reads the attributes of an entry point that say how a pipeline stage runs it.
+
 Of the parts that the front end needs for its task, it holds three:
 
 - [Its lexer](lexer/lexer.md) turns a source unit into the list of its tokens.
@@ -13,7 +18,8 @@ Of the parts that the front end needs for its task, it holds three:
 - [Its checker](checker/checker.md) turns the syntax trees of a module into [the HIR](hir/hir.md). At present it collects the declarations of the module, validates where each stands and which modifiers it carries, and computes the type that each declaration states. It also checks the bodies of functions and the initial values of variables, as long as they use no generic declaration.
 
 The front end also declares the structs through which it reports diagnostics, as [Diagnostics](#diagnostics) describes.
-No service of the front end uses the lexer, the parser or the checker yet: its unit tests and the two dump tools, `slang-remastered-dump` and `slang-remastered-ir-dump`, call them, and lowering reads what the checker leaves.
+[The shim](../shim/shim.md#compiling-a-module) calls `checkModule` for each translation unit that the remastered library compiles, and lowering reads what the checker leaves.
+The unit tests of the front end and the two dump tools, `slang-remastered-dump` and `slang-remastered-ir-dump`, call the lexer, the parser and the checker as well.
 
 ## The Boundary Around the Front End
 

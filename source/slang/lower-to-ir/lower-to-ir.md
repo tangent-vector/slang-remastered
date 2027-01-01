@@ -25,3 +25,4 @@ The [compiler overview](../../../docs/design/overview.md#lowering-and-mandatory-
 
 The directory separates the AST-to-IR translation from transformations whose input and output are already IR.
 Some of those transformations are invoked by the lowering implementation; they remain in the IR-pass directory rather than being moved according to their caller.
+The lowering implementation runs most of them through the _per-module IR pipeline_, which `../slang-module-ir-pipeline.h` declares: the sequence of passes that every front end runs on the IR of a module that it has lowered, so that the modules of different front ends reach linking in the same form and with the same validation.

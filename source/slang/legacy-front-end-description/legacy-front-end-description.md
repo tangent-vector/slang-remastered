@@ -6,7 +6,7 @@ The legacy front end itself is in the directories of its four concerns: the [pre
 ## Concepts
 
 A _front-end description_ is a `FrontEndDesc`, which `../slang-front-end.h` declares and documents.
-The description of the legacy front end gives it the name `legacy`, and says that it can compile source code and has builtin modules.
+The description of the legacy front end gives it the name `legacy`, and says that it can compile source code, that the common objects preprocess and parse the source files of a translation unit before it checks them, and that it has builtin modules.
 
 ## Dependencies
 

@@ -99,8 +99,11 @@ struct LoweredFile : LoadedSourceFile
         if (sink.getErrorCount() != 0)
             return SLANG_OK;
 
+        // The tool shows the IR of a module by itself, which no program refers to, so
+        // it gives lowering no record of how a program refers to an entry point.
+        //
         irModule = Slang::IRModule::create(session);
-        lowerModule(compileScope, module, irModule, &sink);
+        lowerModule(compileScope, module, ConstArrayView<EntryPointLinkage>(), irModule, &sink);
         hasLoweringError = sink.getErrorCount() != 0;
         return SLANG_OK;
     }

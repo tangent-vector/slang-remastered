@@ -1644,65 +1644,9 @@ bool isEffectivelyStatic(Decl* decl)
     return isEffectivelyStatic(decl, parentDecl);
 }
 
-bool isGlobalDecl(Decl* decl)
-{
-    if (!decl)
-        return false;
-    auto parentDecl = decl->parentDecl;
-    while (auto genericDecl = as<GenericDecl>(parentDecl))
-        parentDecl = genericDecl->parentDecl;
-    return as<NamespaceDeclBase>(parentDecl) != nullptr || as<FileDecl>(parentDecl) != nullptr;
-}
-
 bool isUnsafeForceInlineFunc(FunctionDeclBase* funcDecl)
 {
     return funcDecl->hasModifier<UnsafeForceInlineEarlyAttribute>();
-}
-
-/// Is `decl` a global shader parameter declaration?
-bool isGlobalShaderParameter(VarDeclBase* decl)
-{
-    // We exclude uniform shadows because they are implementation variables, not shader inputs.
-    if (as<UniformParameterShadowVarDecl>(decl))
-        return false;
-
-    // If it's an *actual* global it is not a global shader parameter
-    if (decl->hasModifier<ActualGlobalModifier>())
-    {
-        return false;
-    }
-
-    // A global shader parameter must be declared at global or namespace
-    // scope, so that it has a single definition across the module.
-    //
-    if (!isGlobalDecl(decl))
-        return false;
-
-    for (auto modifier : decl->modifiers)
-    {
-        // A global variable marked `static` indicates a traditional
-        // global variable (albeit one that is implicitly local to
-        // the translation unit)
-        //
-        if (as<HLSLStaticModifier>(modifier))
-            return false;
-
-        // While not normally allowed, out variables are not constant
-        // parameters, this can happen for example in GLSL mode
-        if (as<OutModifier>(modifier))
-            return false;
-        if (as<InModifier>(modifier))
-            return false;
-
-        // The `groupshared` modifier indicates that a variable cannot
-        // be a shader parameters, but is instead transient storage
-        // allocated for the duration of a thread-group's execution.
-        //
-        if (as<HLSLGroupSharedModifier>(modifier))
-            return false;
-    }
-
-    return true;
 }
 
 [[maybe_unused]] static bool _isUncheckedLocalVar(const Decl* decl)

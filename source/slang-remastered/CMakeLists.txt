@@ -254,7 +254,7 @@ slang_add_target(
     TARGET_NAME slang-remastered-shim
     ${slang_build_args}
     ${slang_link_args}
-    LINK_WITH_PRIVATE slang-remastered-front-end
+    LINK_WITH_PRIVATE slang-remastered-front-end slang-remastered-lowering
     EXCLUDE_FROM_ALL
     FOLDER remastered
 )
@@ -279,6 +279,7 @@ slang_add_target(
     LINK_WITH_PRIVATE
         slang-common-objects
         slang-remastered-shim
+        slang-remastered-lowering
         slang-remastered-front-end
         slang-no-embedded-core-module
         slang-no-embedded-core-module-source
@@ -313,6 +314,126 @@ if(SLANG_ENABLE_SLANGC)
         FOLDER remastered
     )
 endif()
+
+#
+# The `slang-test` that links the remastered library
+#
+# `slang-test` compiles most tests inside its own process, with the compiler library that
+# it links, so the `slang-test` of the legacy library cannot test the remastered front end.
+# The `slang-test-remastered` target builds the sources of `tools/slang-test` as the
+# `slang-test` target does, and links the remastered library where that target links the
+# legacy library.
+#
+# The target requires none of the programs and libraries that `slang-test` starts or loads
+# for the kinds of test that do not compile inside its process, such as `test-server` and
+# `slang-unit-test`. A test of such a kind fails to run with this `slang-test`.
+#
+if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
+    slang_add_target(
+        ${slang_SOURCE_DIR}/tools/slang-test
+        EXECUTABLE
+        TARGET_NAME slang-test-remastered
+        OUTPUT_NAME slang-test
+        OUTPUT_DIR remastered
+        USE_FEWER_WARNINGS
+        INCLUDE_DIRECTORIES_PUBLIC ${slang_SOURCE_DIR}/tools
+        LINK_WITH_PRIVATE
+            core
+            compiler-core
+            slang-remastered
+            stb
+            spvdb
+            ${CMAKE_DL_LIBS}
+            Threads::Threads
+        INCLUDE_FROM_PRIVATE slang-rhi
+        EXTRA_COMPILE_DEFINITIONS_PRIVATE SLANG_ENABLE_SPVDB=1
+        FOLDER remastered
+        DEBUG_DIR ${slang_SOURCE_DIR}
+    )
+endif()
+
+#
+# The downstream libraries of the remastered library
+#
+# A compiler library loads two libraries of the build by name when it first needs them:
+# `slang-glslang`, which validates and disassembles SPIR-V, and `slang-llvm`, which holds
+# the LLVM back end and FileCheck. The legacy library finds them in its own directory. A
+# program in the `remastered` directory would instead load whichever library of that name
+# the system finds elsewhere, such as one that an installed SDK put on the search path, or
+# none at all.
+#
+# The `slang-remastered-downstream-libraries` target therefore copies the two libraries of
+# the build into the `remastered` directory, and each program of that directory depends on
+# it. The target copies a library only when the build has it.
+#
+set(slang_remastered_downstream_library_files)
+foreach(downstream_library slang-glslang slang-llvm)
+    if(NOT TARGET ${downstream_library})
+        continue()
+    endif()
+
+    # A `slang-llvm` that the build fetched is an imported target, whose location holds the
+    # `$<CONFIG>` generator expression. `$<TARGET_FILE:...>` is not defined to evaluate
+    # such a location, so we read the location itself.
+    get_target_property(
+        downstream_library_is_imported
+        ${downstream_library}
+        IMPORTED
+    )
+    if(downstream_library_is_imported)
+        get_target_property(
+            downstream_library_file
+            ${downstream_library}
+            IMPORTED_LOCATION
+        )
+    else()
+        set(downstream_library_file $<TARGET_FILE:${downstream_library}>)
+    endif()
+    list(
+        APPEND
+        slang_remastered_downstream_library_files
+        ${downstream_library_file}
+    )
+endforeach()
+
+set(slang_remastered_module_dir
+    ${slang_BINARY_DIR}/remastered/$<CONFIG>/${module_subdir}
+)
+add_custom_target(
+    slang-remastered-downstream-libraries
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${slang_remastered_module_dir}
+    VERBATIM
+)
+set_target_properties(
+    slang-remastered-downstream-libraries
+    PROPERTIES FOLDER remastered
+)
+foreach(downstream_library_file ${slang_remastered_downstream_library_files})
+    add_custom_command(
+        TARGET slang-remastered-downstream-libraries
+        POST_BUILD
+        COMMAND
+            ${CMAKE_COMMAND} -E copy_if_different ${downstream_library_file}
+            ${slang_remastered_module_dir}
+        VERBATIM
+    )
+endforeach()
+foreach(downstream_library slang-glslang slang-llvm)
+    if(TARGET ${downstream_library})
+        add_dependencies(
+            slang-remastered-downstream-libraries
+            ${downstream_library}
+        )
+    endif()
+endforeach()
+foreach(remastered_program slangc-remastered slang-test-remastered)
+    if(TARGET ${remastered_program})
+        add_dependencies(
+            ${remastered_program}
+            slang-remastered-downstream-libraries
+        )
+    endif()
+endforeach()
 
 #
 # The unit tests of the remastered front end
@@ -794,19 +915,18 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
             $<TARGET_FILE:slangc-remastered> -print-front-end
     )
 
-    # The test `slangc-remastered-rejects-source` checks that the same `slangc` rejects a
-    # source file with the `front-end-cannot-compile-source` diagnostic, error 137, as its
-    # whole output. It also checks for exit code 2, with which `slangc` reports a compilation
-    # that failed with diagnostics. Exit code 3 would report an internal error, which is how
-    # a call to one of the shim's stubs ends. The test holds for as long as the remastered
-    # front end cannot compile source code.
+    # The test `slangc-remastered-compiles-source` checks that the same `slangc` compiles a
+    # source file to SPIR-V: it exits with code 0, and the disassembly that it prints
+    # declares the compute entry point of the file. Exit code 3 would report an internal
+    # error, which is how a call to one of the shim's stubs ends.
     add_test(
-        NAME slangc-remastered-rejects-source
+        NAME slangc-remastered-compiles-source
         COMMAND
-            ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=^error\\[E00137\\]: the 'remastered' front end cannot compile source code$"
-            -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+            ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0
+            "-DEXPECTED_OUTPUT_REGEX=OpEntryPoint GLCompute %computeMain" -P
+            ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/rejected-source.slang
+            ${slang_SOURCE_DIR}/tests/remastered/compute-entry-point.slang
+            -target spirv-asm -entry computeMain -stage compute
     )
 endif()

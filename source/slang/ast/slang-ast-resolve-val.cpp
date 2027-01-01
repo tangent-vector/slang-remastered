@@ -1,13 +1,13 @@
-// slang-check-resolve-val.cpp
+// slang-ast-resolve-val.cpp
 
 // Logic for resolving/simplifying Types and DeclRefs.
 
-#include "slang-check-impl.h"
-#include "slang-lookup.h"
 #include "slang/ast/slang-ast-dispatch.h"
 #include "slang/ast/slang-ast-forward-declarations.h"
 #include "slang/ast/slang-ast-synthesis.h"
 #include "slang/ast/slang-syntax.h"
+#include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/semantic-checking/slang-lookup.h"
 
 namespace Slang
 {

@@ -5,7 +5,7 @@ While they write the replacement, the build produces two compiler libraries that
 This directory contains the following:
 
 - The code that the remastered library links and the legacy library does not
-- Lowering, which turns a checked module of the remastered front end into IR, and which no library links yet
+- Lowering, which turns a checked module of the remastered front end into IR
 - The unit tests of the remastered front end
 - The description of how to build the remastered library, its `slangc`, and the unit tests
 
@@ -31,6 +31,7 @@ This directory contains the following:
 | Builtin modules                     | The core module and the GLSL module | None                         |
 | Name of the front end               | `legacy`                            | `remastered`                 |
 | `slangc` target                     | `slangc`                            | `slangc-remastered`          |
+| `slang-test` target                 | `slang-test`                        | `slang-test-remastered`      |
 
 When the core module is embedded in the legacy library, the build also links `slang-without-embedded-core-module`, a variant of the legacy library with which it compiles the core module.
 
@@ -57,21 +58,25 @@ The remastered front end is written as a component with [a boundary of its own](
 
 ## What the Remastered Library Does
 
-The remastered front end [cannot compile source code yet](front-end/front-end.md), and the remastered library is limited accordingly:
+The remastered library compiles the source code of a module with the remastered front end, as [the shim's description](shim/shim.md#compiling-a-module) says, and the common objects turn the IR of the module into code for a target as they do in the legacy library.
+`slangc` of the remastered library therefore compiles a source file to SPIR-V.
+The remastered front end [does not check the whole language yet](front-end/front-end.md), and the library has further limits of its own:
 
-- It creates a global session, and sessions from it.
-  The global session has no builtin modules.
+- Its global session has no builtin modules.
   The remastered front end checks a core module of its own from text, in each compile scope, as [the checker's description](front-end/checker/checker.md#checking-a-module) says, and no global session holds that module.
-- It rejects source code with the diagnostic `front-end-cannot-compile-source`, error 137.
-  It reports the diagnostic for each translation unit of a compile request, and for each module that a function of the API loads into a session from source code.
-- It ends an attempt to compile a builtin module, such as `slangc -compile-core-module`, with error 137 followed by an internal error, because a global session treats a builtin module that does not compile as a defect of the compiler.
-- It ends every other use that needs the legacy front-end objects in a stub, which raises an internal error.
-  A compile request that names no source code is such a use, because a compile request assembles its program with functions of the legacy front end even when it has compiled nothing.
+  A request to compile a builtin module, such as `slangc -compile-core-module`, gives the global session a module with no declarations, because the library holds no source code of a builtin module.
+- An entry point of a module has neither parameters nor generic parameters, and names its stage with a `[shader(...)]` attribute.
+  The library reports any other entry point as not supported yet.
+- A program has no parameters: lowering reports a `param` declaration as not supported yet.
+- A module imports no other module: the checker reports an `import` declaration as not supported yet.
+- A use that needs a function that only the legacy front-end objects define ends in a stub, which raises an internal error.
+  Specializing a program, and looking up a type or a function of a module by a name that is given as a string, are such uses.
 
 ## Dependencies
 
 - [The compiler](../slang/compiler.md) supplies the common objects, and the headers that declare the functions that the shim defines.
   It also supplies the headers of the IR, which lowering includes, and the validation of IR, the printing of IR and the global session, which `slang-remastered-ir-dump` uses.
+- `tools/slang-test/` supplies the source code of `slang-test`, which `CMakeLists.txt` in this directory builds a second time, against the remastered library.
 - The compiler also supplies `source/slang/slang-diagnostic-infos.h` and `source/slang/slang-diagnostic-infos.cpp`, which declare and define the `DiagnosticInfo` object of each diagnostic: the front end may include the header, and `CMakeLists.txt` in this directory compiles the source file again, into the executable of the unit tests and into the dump tool.
   The compiler supplies `slang-fiddle-output` as well: a target that links it gets the include directory of the code that `slang-fiddle` generates from the `.h` and `.cpp` files of `source/slang/`, and the build generates that code before it compiles the target.
 - The compiler supplies its Lua catalog of diagnostics as well, which is `source/slang/slang-diagnostics.lua`, and two Lua files beside it: `slang-diagnostics-helpers.lua`, which processes the definitions of the catalog, and `slang-rich-diagnostics.h.lua`, which returns the processed definitions to a text template.
@@ -87,7 +92,7 @@ The remastered front end [cannot compile source code yet](front-end/front-end.md
 
 | Directory                           | Target                                 | Services                                                              |
 | ----------------------------------- | -------------------------------------- | --------------------------------------------------------------------- |
-| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end. Intended: compile a module from source code.      |
+| [Front end](front-end/front-end.md) | `slang-remastered-front-end`           | Name the front end, and check the source code of a module.            |
 | [Shim](shim/shim.md)                | `slang-remastered-shim`                | Define the functions that the common objects expect from a front end. |
 | `front-end-unit-test/`              | `slang-remastered-front-end-unit-test` | Run the unit tests of the front end.                                  |
 | `front-end-dump/`                   | `slang-remastered-dump`                | Show what the front end makes of a source file.                       |
@@ -117,12 +122,25 @@ Five tests run the script `extras/check-remastered-front-end-uses.py` or the tes
 The other two are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
-- `slangc-remastered-rejects-source` checks that `slangc` rejects a source file with error 137 as its whole output, and that it exits with the code for a compilation that failed with diagnostics.
+- `slangc-remastered-compiles-source` checks that `slangc` compiles `tests/remastered/compute-entry-point.slang` to SPIR-V: it exits with the code for success, and the disassembly that it prints declares the compute entry point of the file.
   A call to a stub ends in an internal error, for which `slangc` exits with a different code.
-  The test holds for as long as the remastered front end cannot compile source code.
 
 The matching test for the legacy library is `slangc-reports-legacy-front-end`, which `source/slangc/CMakeLists.txt` registers.
 The two tests of the reported name guard against a `slangc` that loads the library of the other directory, which nothing else about the `slangc` would show.
+
+### Tests That Both Front Ends Pass
+
+A test of the inherited suite under `tests/` that is written in the part of the language that both front ends accept can run against either library.
+The `slang-test` of each library compiles such a test with the compiler library in its own directory, so the choice of the program chooses the front end:
+
+```bash
+build/<config>/bin/slang-test tests/remastered/compute-entry-point.slang
+build/remastered/<config>/bin/slang-test tests/remastered/compute-entry-point.slang
+```
+
+The `slang-test` of the remastered library compiles a test inside its own process, which is the default of `slang-test`.
+Its directory holds none of the other programs and libraries that `slang-test` starts or loads, so it runs no test of a kind that needs one, and the option `-use-test-server` does not work with it.
+The build copies `slang-glslang` and `slang-llvm` into the `remastered` directory, so that a test of the remastered library validates SPIR-V and runs FileCheck with the same libraries as a test of the legacy library.
 
 Nothing runs the tests of either `CMakeLists.txt` automatically.
 The top-level `CMakeLists.txt` does not enable testing for the whole build, so each of the two directories enables it for its own tests, and `ctest` finds them only in the build directory of each.

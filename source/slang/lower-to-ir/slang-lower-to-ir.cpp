@@ -43,6 +43,7 @@
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/semantic-checking/slang-check.h"
 #include "slang/slang-mangle.h"
+#include "slang/slang-module-ir-pipeline.h"
 #include "slang/slang-rich-diagnostics.h"
 
 // Natural layout
@@ -16345,219 +16346,46 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // functions.
     prelinkIR(translationUnit->module, module, context->shared->externalSymbolsToPrelink);
 
-    // First, lower error handling logic into normal control flow.
-    // This includes lowering throwing functions into functions that
-    // returns a `Result<T,E>` value, translating `tryCall` into
-    // normal `call` + `ifElse`, etc.
-    lowerErrorHandling(module, compileRequest->getSink());
-
-    // Lower `defer` so that later passes need not be aware of it.
-    lowerDefer(module, compileRequest->getSink());
-
-    // The deferred code of every scope is now in front of the returns that leave it, so the
-    // markers of the parameters, whose scope is the whole function, go behind that code.
-    keepAssignedParamVarsAliveUntilReturn(
-        module,
-        context->shared->paramVarsThatCanHoldClassReference);
-
-    // Synthesize some code we want to make sure is inlined and simplified
-    synthesizeBitFieldAccessors(module);
-
-    // Lower `IRExpandType` types to use `IRExpand`, where the pattern type
-    // is nested inside the `IRExpand` as its children, instead of being same
-    // level entities as the ExpandType itself.
-    // This will unify the specialization logic for both type and value level
-    // expansion.
-    lowerExpandType(module);
-
-    // Generate DebugValue insts to store values into debug variables,
-    // if debug symbols are enabled at Standard level or higher.
-    // This allows debugging of local variable values.
-    if (context->debugInfoLevel >= DebugInfoLevel::Standard)
-    {
-        insertDebugValueStore(context->shared->debugValueContext, module);
-    }
-
-    // A class reference is never null. That is a rule of the language rather than a lint, so we
-    // check that constructors and `out` parameters assign class references even when
-    // non-essential validation is disabled. The check reads the storage of a struct constructor
-    // as lowering emits it, a `var` with stores to its fields, so it runs before SSA construction
-    // promotes that `var` to values.
-    checkClassReferenceInitialization(module, compileRequest->getSink());
-
-    // Next, attempt to promote local variables to SSA temporaries and do basic
-    // simplifications. Diagnose folding that failed due to target-defined
-    // behavior. (E.g., oversized shifts, INT_MIN / -1)
+    // The passes from here on are the per-module IR pipeline, which every front end runs on
+    // the IR that it generates. Two of its steps need what this lowering recorded about the
+    // module, so we give the pipeline those steps.
     //
-    constructSSA(module);
-    applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
-
-    bool minimumOptimizations = linkage->m_optionSet.shouldPerformMinimumOptimizations();
-    if (!minimumOptimizations)
+    struct FrontEndSteps : ModuleIRPipelineFrontEndSteps
     {
-        simplifyCFG(module, CFGSimplificationOptions::getDefault());
-        auto peepholeOptions = PeepholeOptimizationOptions::getPrelinking();
-        peepholeOptimize(nullptr, module, peepholeOptions);
-    }
+        IRGenContext* context = nullptr;
 
-    IRDeadCodeEliminationOptions dceOptions = IRDeadCodeEliminationOptions();
-    dceOptions.keepExportsAlive = true;
-    dceOptions.keepLayoutsAlive = true;
-    dceOptions.useFastAnalysis = true;
-
-    for (auto inst : module->getGlobalInsts())
-    {
-        if (auto func = as<IRGlobalValueWithCode>(inst))
-            eliminateDeadCode(func, dceOptions);
-    }
-
-    // Where possible, move loop condition checks to the end of loops, and wrap
-    // the loop in an 'if(condition)'.
-    // This makes it so that if sccp can see that the loop will always loop
-    // at least once it can record this information by removing the outer
-    // conditional.
-    // This has advantages:
-    // - Uninitialized variable usage detection doesn't have to
-    //   worry about a loop never being executed.
-    // - The loop condition is evaluated one fewer times.
-    // - Allegedly better performance on pipelined processors:
-    //   https://en.wikipedia.org/wiki/Loop_inversion
-    //
-    // And disadvantages
-    // - If sccp is unable to eliminate the outer 'if' then we end up with
-    //   duplicated code the the conditional value. Users don't tend to put
-    //   huge gobs of code in the conditional expression in loops however.
-    if (compileRequest->getLinkage()->m_optionSet.getBoolOption(CompilerOptionName::LoopInversion))
-    {
-        invertLoops(module);
-    }
-
-    // Next, inline calls to any functions that have been
-    // marked for mandatory "early" inlining.
-    //
-    // Note: We performed certain critical simplifications
-    // above, before this step, so that the body of functions
-    // subject to mandatory inlining can be simplified ahead
-    // of time. By simplifying the body before inlining it,
-    // we can make sure that things like superfluous temporaries
-    // are eliminated from the callee, and not copied into
-    // call sites.
-    //
-    InstHashSet modifiedFuncs(module);
-    for (;;)
-    {
-        bool changed = false;
-        modifiedFuncs.clear();
-        changed = performMandatoryEarlyInlining(module, &modifiedFuncs.getHashSet());
-        if (changed)
+        void runAfterLoweringOfDefer(IRModule* module) override
         {
-            changed = peepholeOptimizeGlobalScope(nullptr, module);
-            if (!minimumOptimizations)
+            // The deferred code of every scope is now in front of the returns that leave
+            // it, so the markers of the parameters, whose scope is the whole function, go
+            // behind that code.
+            keepAssignedParamVarsAliveUntilReturn(
+                module,
+                context->shared->paramVarsThatCanHoldClassReference);
+        }
+
+        void insertDebugValueStores(IRModule* module) override
+        {
+            // Generate DebugValue insts to store values into debug variables,
+            // if debug symbols are enabled at Standard level or higher.
+            // This allows debugging of local variable values.
+            if (context->debugInfoLevel >= DebugInfoLevel::Standard)
             {
-                for (auto func : modifiedFuncs.getHashSet())
-                {
-                    auto codeInst = as<IRGlobalValueWithCode>(func);
-                    changed |= constructSSA(func);
-                    changed |= applySparseConditionalConstantPropagation(
-                        func,
-                        nullptr,
-                        compileRequest->getSink());
-                    changed |= peepholeOptimize(nullptr, func);
-                    changed |= simplifyCFG(codeInst, CFGSimplificationOptions::getFast());
-                    eliminateDeadCode(func, dceOptions);
-                }
+                insertDebugValueStore(context->shared->debugValueContext, module);
             }
         }
-        if (!changed)
-            break;
-    }
-
-    if (compileRequest->getLinkage()->m_optionSet.shouldRunNonEssentialValidation())
-    {
-        // We don't allow recursive types.
-        checkForRecursiveTypes(module, compileRequest->getSink());
-
-        if (compileRequest->getSink()->getErrorCount() != 0)
-            return module;
-
-        // Propagate `constexpr`-ness through the dataflow graph (and the
-        // call graph) based on constraints imposed by different instructions.
-        propagateConstExpr(module, compileRequest->getSink());
-
-        // Check for using uninitialized values
-        checkForUsingUninitializedValues(module, compileRequest->getSink());
-
-        // TODO: give error messages if any `undefined` or
-        // instructions remain.
-
-        checkForMissingReturns(
+    };
+    FrontEndSteps frontEndSteps;
+    frontEndSteps.context = context;
+    if (!runModuleIRPipeline(
             module,
-            compileRequest->getSink(),
+            linkage->m_optionSet,
             translationUnit->getModuleDecl()->languageVersion,
-            CodeGenTarget::None,
-            true);
-
-        // Check for invalid differentiable function body.
-        checkAutoDiffUsages(module, compileRequest->getSink());
-
-        checkForOperatorShiftOverflow(module, compileRequest->getSink());
-
-        if (translationUnit->getModuleDecl()->languageVersion >=
-            SlangLanguageVersion::SLANG_LANGUAGE_VERSION_2025)
-        {
-            // We do not allow specializing a generic function with an existential type.
-            addDecorationsForGenericsSpecializedWithExistentials(module, compileRequest->getSink());
-        }
-
-        // Reading from mesh shader outputs is not allowed.
-        checkForMeshOutputReads(module, compileRequest->getSink());
-    }
-    else
+            frontEndSteps,
+            compileRequest->getSink()))
     {
-        // Missing returns are an unconditional error in Slang 202c, so we'll
-        // check them even if non-essential validation has been turned off.
-        if (translationUnit->getModuleDecl()->languageVersion >=
-            SlangLanguageVersion::SLANG_LANGUAGE_VERSION_202C)
-        {
-            checkForMissingReturns(
-                module,
-                compileRequest->getSink(),
-                translationUnit->getModuleDecl()->languageVersion,
-                CodeGenTarget::None,
-                true);
-        }
+        return module;
     }
-
-    // The "mandatory" optimization passes may make use of the
-    // `IRHighLevelDeclDecoration` type to relate IR instructions
-    // back to AST-level code in order to improve the quality
-    // of diagnostics that are emitted.
-    //
-    // While it is important for these passes to have access
-    // to AST-level information, allowing that information to
-    // flow into later steps (e.g., code generation) could lead
-    // to unclean layering of the parts of the compiler.
-    // In principle, back-end steps should not need to know where
-    // IR code came from.
-    //
-    // In order to avoid problems, we run a pass here to strip
-    // out any decorations that should not be relied upon by
-    // later passes.
-    //
-    {
-        stripFrontEndOnlyInstructions(module);
-
-        stripImportedWitnessTable(module);
-
-        // Stripping out decorations could leave some dead code behind
-        // in the module. To clean up after ourselves we also run a
-        // dead-code elimination pass here, but make sure to set our
-        // options so that we don't eliminate anything that has been
-        // marked for export.
-        //
-        eliminateDeadCode(module, dceOptions);
-    }
-
 
     // TODO: consider doing some more aggressive optimizations
     // (in particular specialization of generics) here, so
@@ -16792,12 +16620,6 @@ RefPtr<IRModule> generateIRForTypeConformance(
 
     TypeConformanceIRGenContext context;
     return context.process(typeConformance, conformanceIdOverride, sink);
-}
-
-RefPtr<IRModule> TargetProgram::getOrCreateIRModuleForLayout(DiagnosticSink* sink)
-{
-    getOrCreateLayout(sink);
-    return m_irModuleForLayout;
 }
 
 /// Specialized IR generation context for when generating IR for layouts.

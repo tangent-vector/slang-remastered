@@ -11900,6 +11900,12 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("let", parseLetDecl),
     _makeParseDecl("var", parseVarDecl),
     _makeParseDecl("func", parseFuncDecl),
+
+    // An `entry_point` declaration has the form of a `func` declaration, and we parse it as
+    // one. The keyword alone does not make the function an entry point of its module: the
+    // `[shader(...)]` attribute of the declaration, or an option of the compilation, does.
+    //
+    _makeParseDecl("entry_point", parseFuncDecl),
     _makeParseDecl("typealias", parseTypeAliasDecl),
     _makeParseDecl("__generic_value_param", parseGlobalGenericValueParamDecl),
     _makeParseDecl("namespace", parseNamespaceDecl),

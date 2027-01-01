@@ -347,6 +347,17 @@ public:
     void setName(Name* name) { m_name = name; }
     Name* getNameObj() { return m_name; }
 
+    /// Get what the front end that checked this module keeps with it, or null.
+    ///
+    RefObject* getFrontEndState() { return m_frontEndState; }
+
+    /// Set what the front end that checks this module keeps with it.
+    ///
+    /// The object belongs to that front end: its functions set the object and read it,
+    /// and no other code looks inside it. The module keeps the object alive.
+    ///
+    void setFrontEndState(RefObject* state) { m_frontEndState = state; }
+
     void setPathInfo(PathInfo pathInfo) { m_pathInfo = pathInfo; }
 
     /// Set the IR for this module.
@@ -475,6 +486,9 @@ private:
 
     // The AST for the module
     ModuleDecl* m_moduleDecl = nullptr;
+
+    // What the front end that checked the module keeps with it
+    RefPtr<RefObject> m_frontEndState;
 
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;

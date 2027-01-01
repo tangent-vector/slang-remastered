@@ -46,9 +46,25 @@ struct FrontEndDesc
     ///
     /// A library sets this to true only when it provides the service of every function that
     /// the common objects call in order to compile a module from source code: the functions
-    /// that preprocess, parse, and check a translation unit, and that lower it to IR.
+    /// that check a translation unit and that lower it to IR and, unless
+    /// `readsSourceWhenChecking` is true, the functions that preprocess and parse it.
     ///
     bool canCompileSource = false;
+
+    /// Whether the front end reads the source files of a translation unit itself, when the
+    /// common objects have it check the translation unit with `checkTranslationUnit()`.
+    ///
+    /// When this is false, the common objects preprocess and parse the source files first,
+    /// with `preprocessSource()` and `parseSourceFile()`, and `checkTranslationUnit()`
+    /// checks the declarations that the parser added to the module declaration.
+    ///
+    /// When this is true, the common objects call neither of those two functions for a
+    /// translation unit, and none of the options that show the result of preprocessing or
+    /// of parsing has an effect. `checkTranslationUnit()` then also sets the language
+    /// version of the module declaration, which the common objects otherwise set from
+    /// the result of preprocessing.
+    ///
+    bool readsSourceWhenChecking = false;
 
     /// Whether the front end has builtin modules, such as the core module.
     ///

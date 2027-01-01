@@ -19,6 +19,7 @@ const FrontEndDesc& getFrontEndDesc()
     static const FrontEndDesc kLegacyFrontEndDesc = {
         .name = "legacy",
         .canCompileSource = true,
+        .readsSourceWhenChecking = false,
         .hasBuiltinModules = true,
     };
     return kLegacyFrontEndDesc;

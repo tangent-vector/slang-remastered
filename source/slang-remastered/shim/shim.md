@@ -30,10 +30,12 @@ The list of stubs is meant to be exactly the functions of the legacy front-end o
 
 ## Dependencies
 
-- The [remastered front end](../front-end/front-end.md) supplies the name by which the library reports its front end.
+- The [remastered front end](../front-end/front-end.md) supplies the name by which the library reports its front end, the check of a module, and the reading of the stage attributes of an entry point.
+- [Lowering](../lowering/lowering.md) supplies the IR of a checked module.
 - [The compiler](../../slang/compiler.md) supplies the headers that declare the functions that the shim defines.
   Some of those headers belong to the directories of the legacy front-end objects.
-  The shim includes such a header only for the declarations of the functions that it defines, and calls nothing that the header declares.
+  The shim includes such a header for the declarations of the functions that it defines and of the functions that have moved into the common objects, and calls no function that only the legacy front-end objects define.
+- The compiler also supplies the parts of the common objects that the shim uses to connect a checked module to the rest of the compiler: the builders of the AST and of the IR, the per-module IR pipeline, and the classes that represent a program, such as `Module` and `EntryPoint`.
 
 The shim is compiled with the same options as the common objects, and its definitions are in the `Slang` namespace, because they are definitions of functions that the compiler's headers declare.
 
@@ -42,22 +44,50 @@ The shim is compiled with the same options as the common objects, and its defini
 `source/slang/slang-front-end.h` declares the two functions that every library defines for the front end that it holds, and states the contract of each.
 The shim's definitions of them provide their service:
 
-- `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, and its two properties, `canCompileSource` and `hasBuiltinModules`, are false.
-- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module with no members.
+- `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, it can compile source code, it reads the source files of a translation unit itself when it checks the translation unit, and it has no builtin modules.
+- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and nothing else.
+  The common objects find a base type through its declaration when they build a type of the AST, as the shim does for the result type of an entry point.
 
-The common objects check each of the two properties before they call a function that works only when the property is true:
+The common objects read two properties of the description before they call a function that works only for some front ends:
 
 - When `hasBuiltinModules` is false, the code that creates a global session loads no builtin module.
-- When `canCompileSource` is false, `FrontEndCompileRequest::parseTranslationUnit()` reports the diagnostic `front-end-cannot-compile-source` and returns before it calls a function for compiling source code.
+- When `readsSourceWhenChecking` is true, `FrontEndCompileRequest::parseTranslationUnit()` records the source files of the translation unit, and returns before it calls a function of the preprocessor or of the parser.
 
-The two checks do not keep a program that calls the library away from every stub.
+The two properties do not keep a program that calls the library away from every stub.
 [What the Remastered Library Does](../slang-remastered.md#what-the-remastered-library-does) says which calls end in a stub.
+
+### Compiling a Module
+
+`slang-remastered-shim-compile.cpp` defines the functions through which the common objects have a front end compile a translation unit, find the entry points of its module, and assemble the program of a compile request:
+
+| Function                                                                                         | What the shim's definition does                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkTranslationUnit()`                                                                         | Runs `checkModule` of the remastered front end on the source files of the translation unit, and declares the entry points of the module in the AST. |
+| `generateIRForTranslationUnit()`                                                                 | Runs `lowerModule` on the checked module, and then the per-module IR pipeline, which the legacy front end runs on its modules as well.              |
+| `findAndValidateEntryPoint()`, `validateEntryPoint()`                                            | Find an entry point of a module by its name, among the declarations that the check added, and settle the stage of the entry point.                  |
+| `createSpecializedGlobalComponentType()`, `createSpecializedGlobalAndEntryPointsComponentType()` | Return the program of a compile request without a change, and report a specialization argument as not supported.                                    |
+| `TargetProgram::createIRModuleForLayout()`                                                       | Builds the IR module that holds the layout of a program, for a program whose parameters take no storage.                                            |
+
+The part of the common objects that assembles a program, lays out its parameters, and describes it to a user reads the declarations of a module from the AST, which the remastered front end does not produce.
+`checkTranslationUnit()` therefore adds to the module declaration a declaration of the AST for each declaration of the module that this part of the compiler has to see.
+At present those declarations are the entry points.
+Each entry point becomes a function declaration with no parameters and the result type `void`, which carries the stage that the `[shader(...)]` attribute of the entry point names.
+The shim reports three kinds of entry point as not supported yet:
+
+- An entry point that has no `[shader(...)]` attribute
+- An entry point that has parameters
+- An entry point that has generic parameters
+
+A `Module` keeps what the check produced, which is the compile scope and the checked module, as the state that it holds for its front end.
+`generateIRForTranslationUnit()` and the search for an entry point read that state.
+
+`generateIRForTranslationUnit()` tells lowering how the IR presents each entry point that the compile request names: the name under which the IR exports the function of the entry point, which is the mangled name of the function declaration that stands for it, and the stage, the name, and the size of the thread group that the decorations of the function give.
+IR linking finds the function of an entry point by that exported name.
 
 ## Stubs
 
 `slang-remastered-shim-stubs.cpp` contains every stub, in the groups below.
 Each group contains the stubs that one change to the compiler would make unnecessary, and the last paragraph of each group describes that change.
-None of those changes has been made.
 
 A stub is in a group by a judgment of which change removes it, and no rule about the function alone decides it.
 A new stub goes into the group whose change would remove it, or into a new group when no described change would.
@@ -71,7 +101,7 @@ The functions include the following kinds:
 
 - Functions that inspect or build parts of the AST, such as declarations, types, witnesses, modifiers, scopes, and lookup results
 - Functions that register builtin declarations
-- Functions that describe or compose a checked program, such as the parts of `Module`, `EntryPoint`, and `ComponentType` that collect shader parameters and requirements
+- Functions that describe a checked program to a user, such as `getReflectionName()`
 
 A stub of this group is removed by moving the definition of its function into the common objects.
 When a helper of the definition calls the checker, the remastered library does not link once the definition has moved, because the helper has no definition.
@@ -87,22 +117,15 @@ A stub of this group is removed by separating the part of the definition that th
 
 ### Compiling a Module from Source Code
 
-These functions are the steps by which the legacy front end turns the source code of a translation unit into a checked module and its IR: preprocessing, parsing, checking, and lowering to IR.
+These functions are the steps by which the common objects turn the source code of a translation unit into the syntax that the legacy front end checks: preprocessing and parsing.
 The group includes three functions of the preprocessor that `FrontEndPreprocessorHandler`, a class of the common objects, uses.
 The class derives from `PreprocessorHandler`, and so uses the two virtual functions of that class, `handleEndOfTranslationUnit()` and `handleFileDependency()`.
 Its own `handleEndOfTranslationUnit()` calls `findMacroValue()` to read the values of macros when preprocessing ends.
-`FrontEndCompileRequest::parseTranslationUnit()` rejects source code before the common objects call any function of this group.
+`FrontEndCompileRequest::parseTranslationUnit()` returns before the common objects call any function of this group for a translation unit, because the description of the remastered front end says that it reads the source files itself.
 
 The stubs are removed by replacing the uses of the separate steps with a call to one operation, which compiles a module from source code and which each library defines for its own front end.
 The stub for `preprocessSource()` needs a second change as well, because the common objects also call that function when they parse a string for a user who composes a program.
 That stub remains until the stubs for [checking during composition](#checking-during-composition) are removed.
-
-### Assembling the Program of a Compile Request
-
-These functions check the entry points of a compile request, and assemble a program from the modules and entry points that the request compiled.
-A compile request calls them even when it has no translation unit, so the check in `parseTranslationUnit()` does not keep a compile request away from them.
-
-The stubs are removed by a change to the compile-request API of the remastered library: either the library stops offering that API, or it gets its own definitions of these functions.
 
 ### Reading a Serialized AST
 
@@ -111,12 +134,6 @@ The remastered library has no builtin modules, so it reads a serialized AST only
 
 The stub is removed by moving the reader of a serialized AST behind an operation that each library defines.
 The remastered library's definition of that operation rejects a serialized module that a different front end compiled, so the remastered library no longer links the reader.
-
-### Finding and Validating Entry Points
-
-These functions look up a function of a checked module by name, and check that it can serve as an entry point for a pipeline stage.
-
-The stubs are removed by giving the remastered library its own way to find and validate the entry points of a module that the remastered front end compiled.
 
 ### Checking During Composition
 
@@ -130,6 +147,6 @@ The remastered library then gets its own definitions of the operations that it s
 
 ### Lowering During Composition
 
-These functions lower to IR what a composed program has beyond its compiled modules: the arguments of a specialized component type, a type conformance, and the layout that a target gives the program's parameters.
+These functions lower to IR what a composed program has beyond its compiled modules: the arguments of a specialized component type, and a type conformance.
 
 The stubs are removed in the same two steps as the stubs for checking during composition.

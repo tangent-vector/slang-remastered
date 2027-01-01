@@ -169,4 +169,10 @@ IArtifact* TargetProgram::getOrCreateEntryPointResult(Int entryPointIndex, Diagn
 #endif
 }
 
+RefPtr<IRModule> TargetProgram::getOrCreateIRModuleForLayout(DiagnosticSink* sink)
+{
+    getOrCreateLayout(sink);
+    return m_irModuleForLayout;
+}
+
 } // namespace Slang

@@ -86,6 +86,22 @@ enum class RedeclarationSeverity
 /// Create a new component type based on `inComponentType`, but with all its requiremetns filled.
 RefPtr<ComponentType> fillRequirements(ComponentType* inComponentType);
 
+/// Collect the existential specialization parameters of a type.
+///
+/// Adds to `ioSpecializationParams` one specialization parameter for each value of an
+/// interface type that a value of `type` holds, in the order in which a walk of the type
+/// reaches them.
+///
+/// Returns `false`, after reporting an error at `loc`, when the type nests more deeply than
+/// the compiler allows.
+///
+bool collectExistentialSpecializationParamsOfType(
+    ASTBuilder* astBuilder,
+    SpecializationParams& ioSpecializationParams,
+    Type* type,
+    SourceLoc loc,
+    DiagnosticSink* sink);
+
 Type* checkProperType(Linkage* linkage, TypeExp typeExp, DiagnosticSink* sink);
 
 /// Get the element type if `type` is Ptr or PtrLike type, otherwise returns null.

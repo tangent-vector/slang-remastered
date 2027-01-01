@@ -2,7 +2,7 @@
 
 Lowering turns a module that the [remastered front end](../front-end/front-end.md) has checked, a _checked module_, into IR, the form of a program on which [the rest of the compiler](../../slang/compiler.md) works.
 `lowerModule`, which `slang-remastered-lowering.h` declares, takes a checked module and adds its instructions to an IR module that the caller created.
-Nothing but the IR dump tool calls it yet: [the remastered library](../slang-remastered.md) does not compile source code.
+[The shim](../shim/shim.md#compiling-a-module) calls it for each module that the remastered library compiles, and the IR dump tool calls it to show the IR of a source file.
 
 Lowering reads [the HIR](../front-end/hir/hir.md) of the module: its declarations, the facts about them, and the body nodes of its function bodies and initial values.
 [The description of the IR](../../slang/ir/ir.md) defines _instruction_, _decoration_ and _IR builder_, and the description of the HIR defines the terms for the HIR, such as _binding_, _fact_, _body node_ and _place_.
@@ -116,7 +116,14 @@ It also reports an enum that states a tag type or a conformance, and an enum cas
 It also reports the initial value of a field.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
-Lowering gives no declaration a linkage decoration, and an entry point no decoration that says what it is, so the IR does not yet say which of its instructions another module, or a target, can reach.
+Lowering gives a declaration a linkage decoration only where its caller asks for one.
+The caller of `lowerModule` passes an `EntryPointLinkage` for each entry point that the rest of the compiler has to find in the IR, and lowering gives the function of that entry point three kinds of decoration:
+
+- An export decoration, with the name that the linkage gives, by which IR linking finds the function
+- An entry-point decoration, with the profile, the name and the module name that the linkage gives
+- A decoration for the size of the thread group, when the stage attributes of the linkage state one
+
+Every other declaration has no linkage decoration, so the IR does not yet say which of its other instructions another module can reach.
 
 ## Generics
 

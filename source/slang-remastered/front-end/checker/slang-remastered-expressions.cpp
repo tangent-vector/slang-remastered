@@ -95,13 +95,10 @@
 namespace SlangRemastered
 {
 
-namespace
-{
-
 /// Get the value of `character` as a digit of a number with the radix `radix`, or
 /// `radix` itself, which is the value of no digit, when the character is no such digit.
 ///
-uint64_t getValueOfDigit(char character, uint64_t radix)
+static uint64_t getValueOfDigit(char character, uint64_t radix)
 {
     uint64_t digit = radix;
     if (character >= '0' && character <= '9')
@@ -113,11 +110,6 @@ uint64_t getValueOfDigit(char character, uint64_t radix)
     return digit < radix ? digit : radix;
 }
 
-/// Parse the spelling `spelling` of an integer literal that is not malformed.
-///
-/// Returns `false` when the literal has a suffix, or when its value does not fit an
-/// unsigned integer of 64 bits.
-///
 bool parseIntegerLiteral(UnownedStringSlice spelling, uint64_t& outValue)
 {
     // A literal that begins with `0x` or `0b` is hexadecimal or binary, and any other
@@ -160,6 +152,9 @@ bool parseIntegerLiteral(UnownedStringSlice spelling, uint64_t& outValue)
     outValue = value;
     return true;
 }
+
+namespace
+{
 
 /// Parse the spelling `spelling` of a decimal floating-point literal that is not
 /// malformed.

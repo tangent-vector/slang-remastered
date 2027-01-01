@@ -16,6 +16,15 @@ typedef int int32_t;
 /// @category scalar_types
 typedef uint uint32_t;
 
+// Names for the scalar types that a program can write for either front end of the
+// compiler: the core module of the remastered front end declares types of these names.
+/// @category scalar_types
+typedef bool Bool;
+/// @category scalar_types
+typedef int Int;
+/// @category scalar_types
+typedef float Float;
+
 /// @category scalar_types
 typedef uintptr_t size_t;
 /// @category scalar_types

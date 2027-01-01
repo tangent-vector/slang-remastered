@@ -96,6 +96,9 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
+Two attributes of an entry point are read by name all the same, because the rest of the compiler cannot emit code for an entry point without them.
+`readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the size of the thread group of a compute entry point.
+It reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
 
 A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
 Where a name has a declaration that is not overloadable, the validation reports each declaration that takes the name after the first one that has it.
@@ -1003,3 +1006,4 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-expressions.cpp` checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.
+- `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point.

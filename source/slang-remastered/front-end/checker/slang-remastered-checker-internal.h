@@ -19,6 +19,13 @@
 namespace SlangRemastered
 {
 
+/// Parse the spelling `spelling` of an integer literal that is not malformed.
+///
+/// Returns `false` when the literal has a suffix, or when its value does not fit an
+/// unsigned integer of 64 bits.
+///
+bool parseIntegerLiteral(UnownedStringSlice spelling, uint64_t& outValue);
+
 /// A list of diagnostics that have been reported and not yet passed to a sink.
 ///
 /// Each run of an analysis has a buffer, which holds the diagnostics of the run until

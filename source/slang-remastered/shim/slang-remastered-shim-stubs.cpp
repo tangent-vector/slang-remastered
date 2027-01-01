@@ -15,7 +15,7 @@
 //
 // The stubs are in groups. Each group contains the stubs that one change to the compiler
 // would make unnecessary, and `shim.md` describes that change under the heading that the
-// group has in this file. None of those changes has been made.
+// group has in this file.
 //
 // The build guarantees that no stub is missing, because the linker cannot link the
 // remastered library and its `slangc` when the common objects use a function that has no
@@ -103,24 +103,11 @@ SLANG_DEFINE_STUB(getParamPassingMode, (ParamDecl*), ParamPassingMode)
 SLANG_DEFINE_STUB(addModifier, (ModifiableSyntaxNode*, Modifier*), void)
 SLANG_DEFINE_STUB(refineLookup, (LookupResult const&, LookupMask), LookupResult)
 SLANG_DEFINE_STUB(AddToLookupResult, (LookupResult&, LookupResultItem), void)
-SLANG_DEFINE_STUB(Type::_resolveImplOverride, (), Val*)
-SLANG_DEFINE_STUB(SubtypeWitness::_resolveImplOverride, (), Val*)
-SLANG_DEFINE_STUB(SubtypeWitness::getOverloadResolutionCost, (), ConversionCost)
 SLANG_DEFINE_STUB(getReflectionName, (VarDeclBase*), Name*)
 SLANG_DEFINE_STUB(getParamInfo, (ASTBuilder*, DeclRef<ParamDecl>), ParamInfo)
 SLANG_DEFINE_STUB(getParamTypeWithModeWrapper, (ASTBuilder*, ParamInfo const&), Type*)
 SLANG_DEFINE_STUB(getParamTypeWithModeWrapper, (ASTBuilder*, Type*, ParamPassingMode), Type*)
 SLANG_DEFINE_STUB(_getTypeNestingDiagnosticPosForDecl, (Decl*), SourceLoc)
-SLANG_DEFINE_STUB(Module::_collectShaderParams, (DiagnosticSink*), void)
-SLANG_DEFINE_STUB(Module::getRequirementCount, (), Index)
-SLANG_DEFINE_STUB(Module::getRequirement, (Index), RefPtr<ComponentType>)
-SLANG_DEFINE_STUB(Module::acceptVisitor, (ComponentTypeVisitor*, SpecializationInfo*), void)
-SLANG_DEFINE_STUB(EntryPoint::_collectShaderParams, (), void)
-SLANG_DEFINE_STUB(fillRequirements, (ComponentType*), RefPtr<ComponentType>)
-SLANG_DEFINE_STUB(
-    resolveStageOfProfileWithEntryPoint,
-    (Profile&, CompilerOptionSet&, const List<RefPtr<TargetRequest>>&, FuncDecl*, DiagnosticSink*),
-    bool)
 SLANG_DEFINE_STUB(ComponentType::_getOrCreateScopeForLegacyLookup, (ASTBuilder*), Scope*)
 
 //
@@ -165,46 +152,12 @@ SLANG_DEFINE_STUB(
      Scope*,
      ContainerDecl*),
     void)
-SLANG_DEFINE_STUB(checkTranslationUnit, (TranslationUnitRequest*, LoadedModuleDictionary&), void)
-SLANG_DEFINE_STUB(
-    generateIRForTranslationUnit,
-    (ASTBuilder*, TranslationUnitRequest*),
-    RefPtr<IRModule>)
-
-//
-// ## Assembling the Program of a Compile Request
-//
-
-SLANG_DEFINE_STUB(FrontEndCompileRequest::checkEntryPoints, (), void)
-SLANG_DEFINE_STUB(
-    createUnspecializedGlobalComponentType,
-    (FrontEndCompileRequest*),
-    RefPtr<ComponentType>)
-SLANG_DEFINE_STUB(
-    createUnspecializedGlobalAndEntryPointsComponentType,
-    (FrontEndCompileRequest*, List<RefPtr<ComponentType>>&),
-    RefPtr<ComponentType>)
-SLANG_DEFINE_STUB(
-    createSpecializedGlobalComponentType,
-    (EndToEndCompileRequest*),
-    RefPtr<ComponentType>)
-SLANG_DEFINE_STUB(
-    createSpecializedGlobalAndEntryPointsComponentType,
-    (EndToEndCompileRequest*, List<RefPtr<ComponentType>>&),
-    RefPtr<ComponentType>)
 
 //
 // ## Reading a Serialized AST
 //
 
 SLANG_DEFINE_STUB(parseSimpleSyntax, (Parser*, void*), NodeBase*)
-
-//
-// ## Finding and Validating Entry Points
-//
-
-SLANG_DEFINE_STUB(findAndValidateEntryPoint, (FrontEndEntryPointRequest*), RefPtr<EntryPoint>)
-SLANG_DEFINE_STUB(validateEntryPoint, (EntryPoint*, DiagnosticSink*), void)
 
 //
 // ## Checking During Composition
@@ -247,8 +200,6 @@ SLANG_DEFINE_STUB(
     generateIRForTypeConformance,
     (TypeConformance*, Int, DiagnosticSink*),
     RefPtr<IRModule>)
-SLANG_DEFINE_STUB(TargetProgram::getOrCreateIRModuleForLayout, (DiagnosticSink*), RefPtr<IRModule>)
-SLANG_DEFINE_STUB(TargetProgram::createIRModuleForLayout, (DiagnosticSink*), RefPtr<IRModule>)
 
 #undef SLANG_DEFINE_STUB
 

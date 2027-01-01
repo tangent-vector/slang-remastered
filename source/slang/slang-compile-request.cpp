@@ -495,6 +495,22 @@ void FrontEndCompileRequest::parseTranslationUnit(TranslationUnitRequest* transl
         return;
     }
 
+    // A front end that reads the source files itself does so when we have it check the
+    // translation unit, so the rest of this function, which preprocesses and parses with
+    // the functions of the legacy front end, does not apply to it. We record the source
+    // files as files of the module here, as the code below does for the legacy front end.
+    // The language version of the module declaration is the front end's to set, because a
+    // source file can state it.
+    //
+    if (frontEndDesc.readsSourceWhenChecking)
+    {
+        for (auto sourceFile : sourceFilesToParse)
+        {
+            module->getIncludedSourceFileMap().addIfNotExists(sourceFile, nullptr);
+        }
+        return;
+    }
+
     // We use a custom handler for preprocessor callbacks, to
     // ensure that relevant state that is only visible during
     // preprocessoing can be communicated to later phases of
