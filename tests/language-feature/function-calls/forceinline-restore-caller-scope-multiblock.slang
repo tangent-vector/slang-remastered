@@ -1,20 +1,20 @@
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target spirv -O0 -g3
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // A multi-block callee contains an inlined leaf. Returning from the leaf must
 // restore the callee with its outer inline chain; returning from the callee
 // must restore computeMain without an inline chain.
 
 [ForceInline]
-int leafInline(int a, int b)
+func leafInline(a : int, b : int) -> int
 {
     return a * 2 + b;
 }
 
 [ForceInline]
-int multiBlockInline(int a, int b)
+func multiBlockInline(a : int, b : int) -> int
 {
-    int r = leafInline(a, b);
+    var r : int = leafInline(a, b);
     if (b > 0)
         r = r + b;
     else
@@ -22,11 +22,12 @@ int multiBlockInline(int a, int b)
     return r * 2;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
-    int result = multiBlockInline(16, 10);
+    var i : int = dispatchThreadID.x;
+    var result : int = multiBlockInline(16, 10);
     outputBuffer[i] = result;
 }
 

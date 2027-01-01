@@ -20,44 +20,44 @@
 //TEST:SIMPLE(filecheck=TEXLT): -target spirv-asm -capability spvBindlessTextureNV -stage compute -entry texLt
 //TEST:SIMPLE(filecheck=TEXLE): -target spirv-asm -capability spvBindlessTextureNV -stage compute -entry texLe
 
-[[vk::binding(0)]] RWStructuredBuffer<uint> outputBuffer;
+[vk.binding(0)] param outputBuffer : RWStructuredBuffer<uint>;
 
-uniform SubpassInput<float4>.Handle subA;
-uniform SubpassInput<float4>.Handle subB;
-uniform TextureBuffer<float4>.Handle tbufA;
-uniform TextureBuffer<float4>.Handle tbufB;
-uniform Texture2D<float>.Handle texA;
-uniform Texture2D<float>.Handle texB;
+param subA : SubpassInput<float4>.Handle;
+param subB : SubpassInput<float4>.Handle;
+param tbufA : TextureBuffer<float4>.Handle;
+param tbufB : TextureBuffer<float4>.Handle;
+param texA : Texture2D<float>.Handle;
+param texB : Texture2D<float>.Handle;
 
 // Non-encodable (uint2, component-wise): must extract 32-bit components, must not use a 64-bit integer.
 //SUBLT-DAG: OpCompositeExtract %uint
 //SUBLT-NOT: %ulong
 [shader("compute")][numthreads(1, 1, 1)]
-void subLt() { outputBuffer[0] = (subA < subB) ? 1u : 0u; }
+entry_point subLt() { outputBuffer[0] = (subA < subB) ? 1u : 0u; }
 
 //SUBLE-DAG: OpCompositeExtract %uint
 //SUBLE-NOT: %ulong
 [shader("compute")][numthreads(1, 1, 1)]
-void subLe() { outputBuffer[0] = (subA <= subB) ? 1u : 0u; }
+entry_point subLe() { outputBuffer[0] = (subA <= subB) ? 1u : 0u; }
 
 // TextureBuffer shares `DescriptorKind.UniformTexelBuffer` but is not encodable, so it too is uint2.
 //TBUFLT-DAG: OpCompositeExtract %uint
 //TBUFLT-NOT: %ulong
 [shader("compute")][numthreads(1, 1, 1)]
-void texBufLt() { outputBuffer[0] = (tbufA < tbufB) ? 1u : 0u; }
+entry_point texBufLt() { outputBuffer[0] = (tbufA < tbufB) ? 1u : 0u; }
 
 //TBUFLE-DAG: OpCompositeExtract %uint
 //TBUFLE-NOT: %ulong
 [shader("compute")][numthreads(1, 1, 1)]
-void texBufLe() { outputBuffer[0] = (tbufA <= tbufB) ? 1u : 0u; }
+entry_point texBufLe() { outputBuffer[0] = (tbufA <= tbufB) ? 1u : 0u; }
 
 // Encodable (uint64): must load a 64-bit value, must not extract 32-bit components.
 //TEXLT-DAG: OpLoad %ulong
 //TEXLT-NOT: OpCompositeExtract %uint
 [shader("compute")][numthreads(1, 1, 1)]
-void texLt() { outputBuffer[0] = (texA < texB) ? 1u : 0u; }
+entry_point texLt() { outputBuffer[0] = (texA < texB) ? 1u : 0u; }
 
 //TEXLE-DAG: OpLoad %ulong
 //TEXLE-NOT: OpCompositeExtract %uint
 [shader("compute")][numthreads(1, 1, 1)]
-void texLe() { outputBuffer[0] = (texA <= texB) ? 1u : 0u; }
+entry_point texLe() { outputBuffer[0] = (texA <= texB) ? 1u : 0u; }

@@ -13,39 +13,40 @@
 
 interface ISelfOp
 {
-    This clone();
-    bool matches(This other);
-    float getValue();
+    func clone() -> This;
+    func matches(other : This) -> bool;
+    func getValue() -> float;
 }
 
 struct ImplA : ISelfOp
 {
-    float v;
-    This clone() { return ImplA(v); }
-    bool matches(ImplA other) { return v == other.v; }
-    float getValue() { return v; }
+    var v : float;
+    func clone() -> This { return ImplA(v); }
+    func matches(other : ImplA) -> bool { return v == other.v; }
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : ISelfOp
 {
-    float v;
-    This clone() { return ImplB(v); }
-    bool matches(ImplB other) { return v == other.v; }
-    float getValue() { return v; }
+    var v : float;
+    func clone() -> This { return ImplB(v); }
+    func matches(other : ImplB) -> bool { return v == other.v; }
+    func getValue() -> float { return v; }
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    ISelfOp obj;
+    var obj : ISelfOp;
     if (outputBuffer[0] == 0.0)
         obj = ImplA(5.0);
     else
         obj = ImplB(5.0);
 
-    ISelfOp copy = obj.clone();
+    var copy : ISelfOp = obj.clone();
     outputBuffer[0] = obj.matches(copy) ? 1.0 : 0.0;
 //CHECK: type mismatch in expression
 //CHECK: the concrete 'This' type identity is lost after type erasure

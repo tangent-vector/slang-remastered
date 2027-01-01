@@ -1,34 +1,35 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-DifferentialPair<float> mySqr_fwd(DifferentialPair<float> x)
+func mySqr_fwd(x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return DifferentialPair<float>(x.p * x.p, 3.0 * x.p * x.d);
 }
 
 [ForwardDerivative(mySqr_fwd)]
-float mySqr(float x)
+func mySqr(x : float) -> float
 {
     return x * x;
 }
 
 [ForwardDifferentiable]
-float f(float x)
+func f(x : float) -> float
 {
     return mySqr(x * x);
 }
 
 [ForwardDifferentiable]
-float df(float x)
+func df(x : float) -> float
 {
     return fwd_diff(f)(DifferentialPair<float>(x, 1.0)).d;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Given f(x) = (x^2) * (x^2), and
     // f'(x) = (3x * x^2) + (x^2 * 3x)

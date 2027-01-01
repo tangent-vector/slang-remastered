@@ -8,10 +8,11 @@
 // because the default debug level (no `-g`) also resolves to None, passing the flag alone is the
 // same conflict. All three invocations must error with 57007.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = 1.0f;
 }

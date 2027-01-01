@@ -3,37 +3,37 @@
 
 interface IValue
 {
-    int get();
+    func get() -> int;
 }
 
 struct First : IValue
 {
-    int value;
-    int get() { return value + 1; }
+    var value : int;
+    func get() -> int { return value + 1; }
 }
 
 struct Second : IValue
 {
-    int value;
-    int get() { return value + 2; }
+    var value : int;
+    func get() -> int { return value + 2; }
 }
 
 [noinline]
-int evaluate(IValue value)
+func evaluate(value : IValue) -> int
 {
     {
-        int scopedValue = value.get();
+        var scopedValue : int = value.get();
         return scopedValue + 3;
     }
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    First first = { int(tid.x) };
-    Second second = { int(tid.y) };
+    var first : First = First(int(tid.x));
+    var second : Second = Second(int(tid.y));
     outputBuffer[0] = evaluate(first);
     outputBuffer[1] = evaluate(second);
 }

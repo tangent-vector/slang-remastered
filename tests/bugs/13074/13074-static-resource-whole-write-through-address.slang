@@ -11,21 +11,22 @@
 // CHECK-NEXT: {{^}}1.000000{{$}}
 
 //TEST_INPUT: Texture2D(size=4, content = one):name=inputTexture
-Texture2D<float4> inputTexture;
+param inputTexture : Texture2D<float4>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=16):out,name=output
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
-static Texture2D<float4> cachedTexture;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void initializeCachedTexture()
+func initializeCachedTexture()
 {
     *__getAddress(cachedTexture) = inputTexture;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     initializeCachedTexture();
     output[0] = cachedTexture.Load(int3(0, 0, 0));

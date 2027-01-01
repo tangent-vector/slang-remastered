@@ -10,20 +10,21 @@
 // Zero and signed -1 return uint(-1). Keep 64-bit scalar/vector cases as neighboring coverage.
 // Runtime loads prevent the compiler from constant-folding the operation under test.
 //TEST_INPUT:ubuffer(data=[0 0 0 4294967295 4294967295 4294967295 4294967295 1 1 0 0 0 0 0 2 2 0 1 1 1 1 3 3 0 1 1 1 1 4 4 0 2 2 2 2 7 7 0 2 2 2 2 8 8 0 3 3 3 3 15 15 0 3 3 3 3 16 16 0 4 4 4 4 31 31 0 4 4 4 4 32 32 0 5 5 5 5 63 63 0 5 5 5 5 64 64 0 6 6 6 6 255 4294967295 0 7 7 31 31 256 0 1 8 8 32 32 65535 1 1 15 15 32 32 65536 4294967295 1073741823 16 16 61 61 1073741823 0 1073741824 29 29 62 62 1073741824 1 1073741824 30 30 62 62 1073741825 1431655765 1431655765 30 30 62 62 1431655765 4294967294 2147483647 30 30 62 62 2147483646 4294967295 2147483647 30 30 62 62 2147483647 0 2147483648 30 30 63 62 2147483648 1 2147483648 31 30 63 62 2147483649 1 2147483649 31 30 63 62 2147549183 2863311530 2863311530 31 30 63 62 2863311530 0 3221225472 31 30 63 61 3221225472 4294967292 4294967295 31 29 63 1 4294967292 4294967293 4294967295 31 1 63 1 4294967293 4294967294 4294967295 31 1 63 0 4294967294 4294967295 4294967295 31 0 63 4294967295 4294967295 0 32768 31 4294967295 47 47], stride=4):name=inputWords
-StructuredBuffer<uint> inputWords;
+param inputWords : StructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint lane = tid.x;
-    uint2 u;
-    uint64_t2 w;
-    uint2 expectedU, expectedI, expectedW, expectedS;
-    for (uint component = 0; component < 2; ++component)
+    var lane : uint = tid.x;
+    var u : uint2;
+    var w : uint64_t2;
+    var expectedU : uint2; var expectedI : uint2; var expectedW : uint2; var expectedS : uint2;
+    for (var component : uint = 0; component < 2; ++component)
     {
-        uint base = 7 * (lane ^ component);
+        var base : uint = 7 * (lane ^ component);
         u[component] = inputWords[base];
         w[component] = uint64_t(inputWords[base + 1]) | (uint64_t(inputWords[base + 2]) << 32);
         expectedU[component] = inputWords[base + 3];
@@ -31,7 +32,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
         expectedW[component] = inputWords[base + 5];
         expectedS[component] = inputWords[base + 6];
     }
-    bool ok = firstbithigh(u.x) == expectedU.x;
+    var ok : bool = firstbithigh(u.x) == expectedU.x;
     ok &= firstbithigh(int(u.x)) == expectedI.x;
     ok &= firstbithigh(w.x) == expectedW.x;
     ok &= firstbithigh(int64_t(w.x)) == expectedS.x;

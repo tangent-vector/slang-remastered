@@ -17,18 +17,19 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
+    var idx : int = int(tid.x);
 
     // Per-wave thread count from the wave-active reduction.
-    uint waveCountFromSum = WaveActiveSum(1u);
+    var waveCountFromSum : uint = WaveActiveSum(1u);
 
     // Reference value reported by the wave intrinsic.
-    uint laneCount = WaveGetLaneCount();
+    var laneCount : uint = WaveGetLaneCount();
 
     // Wave operations must operate per-wave, not per-thread-group.
     // The reduction count must equal the wave's lane count, not 64.

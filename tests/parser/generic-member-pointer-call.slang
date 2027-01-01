@@ -3,21 +3,21 @@
 
 struct Foo
 {
-    int Bar<int N>()
+    func Bar<let N : int>() -> int
     {
         return N;
     }
 
-    int Bar<int N>(int x) 
+    func Bar<let N : int>(x : int) -> int 
     { 
         return N + x; 
     }
-};
+}
 
-void main()
+func main()
 {
-    Foo f;
-    Foo* foo = &f;
+    var f : Foo;
+    var foo : Foo* = &f;
 
     // A generic member call through a pointer must compile (no error 30101)
     // AND return the correct value.

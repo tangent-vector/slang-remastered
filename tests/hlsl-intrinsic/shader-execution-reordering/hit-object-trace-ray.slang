@@ -6,34 +6,34 @@
 
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0, 0, 0, 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 struct SomeValues
 {
-    int a;
-    float b;
-};
+    var a : int;
+    var b : float;
+}
 
-uint calcValue(HitObject hit)
+func calcValue(hit : HitObject) -> uint
 {
-    uint r = 0;
+    var r : uint = 0;
 
     if (hit.IsHit())
     {
-        uint instanceIndex = hit.GetInstanceIndex();
-        uint instanceID = hit.GetInstanceID();
-        uint geometryIndex = hit.GetGeometryIndex();
-        uint primitiveIndex = hit.GetPrimitiveIndex();
-        int clusterID = hit.GetClusterID();
-        float4 posRadius = hit.GetSpherePositionAndRadius();
-        float2x4 positionsRadii = hit.GetLssPositionsAndRadii();
-        uint isSphereHit = uint(hit.IsSphereHit());
-        uint isLssHit = uint(hit.IsLssHit());
+        var instanceIndex : uint = hit.GetInstanceIndex();
+        var instanceID : uint = hit.GetInstanceID();
+        var geometryIndex : uint = hit.GetGeometryIndex();
+        var primitiveIndex : uint = hit.GetPrimitiveIndex();
+        var clusterID : int = hit.GetClusterID();
+        var posRadius : float4 = hit.GetSpherePositionAndRadius();
+        var positionsRadii : float2x4 = hit.GetLssPositionsAndRadii();
+        var isSphereHit : uint = uint(hit.IsSphereHit());
+        var isLssHit : uint = uint(hit.IsLssHit());
 
-        SomeValues objSomeValues = hit.GetAttributes<SomeValues>();
+        var objSomeValues : SomeValues = hit.GetAttributes<SomeValues>();
 
         r += instanceIndex;
         r += instanceID;
@@ -59,29 +59,30 @@ uint calcValue(HitObject hit)
     return r;
 }
 
-void rayGenerationMain()
+[shader("raygeneration")]
+entry_point rayGenerationMain()
 {
-    int2 launchID = int2(DispatchRaysIndex().xy);
-    int2 launchSize = int2(DispatchRaysDimensions().xy);
+    var launchID : int2 = int2(DispatchRaysIndex().xy);
+    var launchSize : int2 = int2(DispatchRaysDimensions().xy);
 
-    int idx = launchID.x;
+    var idx : int = launchID.x;
 
-    SomeValues someValues = { idx, idx * 2.0f };
+    var someValues : SomeValues = SomeValues(idx, idx * 2.0f);
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    RAY_FLAG rayFlags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
-    uint instanceInclusionMask = 0xff;
-    uint rayContributionToHitGroupIndex = 0;
-    uint multiplierForGeometryContributionToHitGroupIndex = 4;
-    uint missShaderIndex = 0;
+    var rayFlags : RAY_FLAG = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+    var instanceInclusionMask : uint = 0xff;
+    var rayContributionToHitGroupIndex : uint = 0;
+    var multiplierForGeometryContributionToHitGroupIndex : uint = 4;
+    var missShaderIndex : uint = 0;
     // SPIRV: OpHitObjectTraceRayNV
     // CHECK: optixTraverse
-    HitObject hit = HitObject::TraceRay(scene,
+    var hit : HitObject = HitObject.TraceRay(scene,
         rayFlags,
         instanceInclusionMask,
         rayContributionToHitGroupIndex,

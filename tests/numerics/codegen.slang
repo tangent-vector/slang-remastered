@@ -67,45 +67,45 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<float4> outputBuffer;
-StructuredBuffer<float4> floatingInput;
-StructuredBuffer<int4> integerInput;
-StructuredBuffer<uint4> unsignedInput;
+param outputBuffer : RWStructuredBuffer<float4>;
+param floatingInput : StructuredBuffer<float4>;
+param integerInput : StructuredBuffer<int4>;
+param unsignedInput : StructuredBuffer<uint4>;
 
-T floatingCurve<T : IFloatingPoint & IReal>(T x, T y)
+func floatingCurve<T : IFloatingPoint & IReal>(x : T, y : T) -> T
 {
-    T elementary = sin(x) + exp(x) + sqrt(x) + powr(x, y);
+    var elementary : T = sin(x) + exp(x) + sqrt(x) + powr(x, y);
     return min(elementary, max(divide(x, y), rcp(y)));
 }
 
-T integerCurve<T : IIntegerType>(T x, T y)
+func integerCurve<T : IIntegerType>(x : T, y : T) -> T
 {
     return (x / y + x % y) ^ (x | y);
 }
 
-T.Mask orderedMask<T : IComponentwiseOrdered>(T x, T y)
+func orderedMask<T : IComponentwiseOrdered>(x : T, y : T) -> T.Mask
 {
     return x < y;
 }
 
-T reciprocal<T : IFractional>(T value)
+func reciprocal<T : IFractional>(value : T) -> T
 {
     return rcp(value);
 }
 
-T.Scalar dotProduct<T : IDotProduct>(T left, T right)
+func dotProduct<T : IDotProduct>(left : T, right : T) -> T.Scalar
 {
     return dot(left, right);
 }
 
 [ForceInline]
-T interfaceMinimum<T : INumericExtrema>(T left, T right)
+func interfaceMinimum<T : INumericExtrema>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
 [ForceInline]
-T interfaceMaximum<T : INumericExtrema>(T left, T right)
+func interfaceMaximum<T : INumericExtrema>(left : T, right : T) -> T
 {
     return max(left, right);
 }
@@ -114,31 +114,31 @@ typealias RowMajorUInt2x2 = matrix<uint, 2, 2, MatrixLayoutMode.RowMajor>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float4 floatingResult = floatingCurve(floatingInput[0], floatingInput[1]);
-    float2x2 matrixReciprocal = reciprocal(float2x2(2.0));
-    int4 integerResult = integerCurve(integerInput[0], integerInput[1]);
-    bool ordered = orderedMask(floatingInput[0], floatingInput[1]).all();
-    float dotted = dotProduct(floatingInput[0], floatingInput[1]);
+    var floatingResult : float4 = floatingCurve(floatingInput[0], floatingInput[1]);
+    var matrixReciprocal : float2x2 = reciprocal(float2x2(2.0));
+    var integerResult : int4 = integerCurve(integerInput[0], integerInput[1]);
+    var ordered : bool = orderedMask(floatingInput[0], floatingInput[1]).all();
+    var dotted : float = dotProduct(floatingInput[0], floatingInput[1]);
     outputBuffer[0] =
         floatingResult + float4(integerResult) + float(ordered) + matrixReciprocal[0][0] + dotted;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void extremaMain()
+entry_point extremaMain()
 {
-    float scalarMinimum = interfaceMinimum(floatingInput[0].x, floatingInput[1].x);
-    float scalarMaximum = interfaceMaximum(floatingInput[0].y, floatingInput[1].y);
+    var scalarMinimum : float = interfaceMinimum(floatingInput[0].x, floatingInput[1].x);
+    var scalarMaximum : float = interfaceMaximum(floatingInput[0].y, floatingInput[1].y);
 
-    int3 vectorMinimum = interfaceMinimum(integerInput[0].xyz, integerInput[1].xyz);
-    int3 vectorMaximum = interfaceMaximum(integerInput[0].yzw, integerInput[1].yzw);
+    var vectorMinimum : int3 = interfaceMinimum(integerInput[0].xyz, integerInput[1].xyz);
+    var vectorMaximum : int3 = interfaceMaximum(integerInput[0].yzw, integerInput[1].yzw);
 
-    RowMajorUInt2x2 matrixLeft = RowMajorUInt2x2(unsignedInput[0]);
-    RowMajorUInt2x2 matrixRight = RowMajorUInt2x2(unsignedInput[1]);
-    RowMajorUInt2x2 matrixMinimum = interfaceMinimum(matrixLeft, matrixRight);
-    RowMajorUInt2x2 matrixMaximum = interfaceMaximum(matrixLeft, matrixRight);
+    var matrixLeft : RowMajorUInt2x2 = RowMajorUInt2x2(unsignedInput[0]);
+    var matrixRight : RowMajorUInt2x2 = RowMajorUInt2x2(unsignedInput[1]);
+    var matrixMinimum : RowMajorUInt2x2 = interfaceMinimum(matrixLeft, matrixRight);
+    var matrixMaximum : RowMajorUInt2x2 = interfaceMaximum(matrixLeft, matrixRight);
 
     outputBuffer[0] = float4(scalarMinimum, scalarMaximum, vectorMinimum.xy);
     outputBuffer[1] = float4(vectorMinimum.z, vectorMaximum);

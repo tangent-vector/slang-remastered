@@ -8,13 +8,13 @@
 //TEST:SIMPLE(filecheck=IR): -target spirv-asm -entry computeMain -stage compute -dump-ir-after eliminateMultiLevelBreak
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
-uniform RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outBuf
 
 [ForceInline]
-float chooseScalarNonVar(int seed)
+func chooseScalarNonVar(seed : int) -> float
 {
-    for (int i = 0; i < 2; ++i)
+    for (var i : int = 0; i < 2; ++i)
     {
         if (i == 0)
             continue;
@@ -28,7 +28,7 @@ float chooseScalarNonVar(int seed)
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
     if (tid != 0)
         return;

@@ -3,25 +3,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: Texture2D(size=8, content=gradient, mipMaps=1):name t2D
-Texture2D<float4> t2D;
+param t2D : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=8, content=gradient, mipMaps=1, arrayLength=2):name t2DArray
-Texture2DArray<float4> t2DArray;
+param t2DArray : Texture2DArray<float4>;
 //TEST_INPUT: Texture3D(size=8, content=gradient, mipMaps=1):name t3D
-Texture3D<float4> t3D;
+param t3D : Texture3D<float4>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int2 p = int2(3, 4);
-    bool same2D = all(t2D.Load(int3(p, 0), int2(2, -1)) == t2D.Load(int3(p + int2(2, -1), 0)));
-    bool differs2D = any(t2D.Load(int3(p, 0), int2(2, -1)) != t2D.Load(int3(p, 0)));
-    bool sameArray =
-        all(t2DArray.Load(int4(p, 1, 0), int2(-1, 1)) == t2DArray.Load(int4(p + int2(-1, 1), 1, 0)));
-    bool same3D =
-        all(t3D.Load(int4(p, 2, 0), int3(1, 0, -1)) == t3D.Load(int4(p + int2(1, 0), 1, 0)));
+    var p : int2 = int2(3, 4);
+    var same2D : bool = all(t2D.Load(int3(p, 0), int2(2, -1)) == t2D.Load(int3(p + int2(2, -1), 0)));
+    var differs2D : bool = any(t2D.Load(int3(p, 0), int2(2, -1)) != t2D.Load(int3(p, 0)));
+    var sameArray : bool = all(t2DArray.Load(int4(p, 1, 0), int2(-1, 1)) == t2DArray.Load(int4(p + int2(-1, 1), 1, 0)));
+    var same3D : bool = all(t3D.Load(int4(p, 2, 0), int3(1, 0, -1)) == t3D.Load(int4(p + int2(1, 0), 1, 0)));
 
     // CHECK: 1
     // CHECK-NEXT: 1

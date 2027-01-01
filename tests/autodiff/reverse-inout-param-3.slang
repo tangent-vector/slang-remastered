@@ -1,22 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-void assign(inout float rs, float v)
+func assign(rs : inout float, v : float)
 {
     rs = v;
 }
 
 [BackwardDifferentiable]
-void f(inout float p, float x)
+func f(p : inout float, x : float)
 {
     assign(p, x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var x = diffPair(5.0, 0.0);
     var pp = diffPair(1.0, 3.0);

@@ -24,14 +24,14 @@
 // but contextually needs to be treated
 // as an expression.
 
-int instanceTest()
+func instanceTest() -> int
 {
 	return instance;
 //CHECK:^^^^^^^^ undefined identifier
 //CHECK:^^^^^^^^ undefined identifier 'instance'.
 }
 
-int triangleTest()
+func triangleTest() -> int
 {
 	return triangle;
 //CHECK:^^^^^^^^ undefined identifier

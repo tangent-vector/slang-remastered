@@ -1,14 +1,14 @@
 struct GeometryOutput
 {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float4 color : COLOR;
-};
+    [SystemValue("Position")] var position : float4;
+    [vk.location(0)] var color : float4;
+}
 
 
 [shader("geometry")]
 [maxvertexcount(3)]
-void main(
-    inout PointStream<GeometryOutput> outputStream
+entry_point main(
+    outputStream : inout PointStream<GeometryOutput>
     )
 {
 }

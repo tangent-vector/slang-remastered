@@ -3,13 +3,13 @@
 // This test checks definite initialization across both branches of a helper. The C++ target can
 // represent the resulting local resource storage, so target restrictions do not mask that check.
 
-Texture2D<float4> textures[2];
-RWStructuredBuffer<float4> output;
-uniform bool chooseTexture;
-static Texture2D<float4> cachedTexture;
+param textures : Texture2D<float4>[2];
+param output : RWStructuredBuffer<float4>;
+param chooseTexture : bool;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void initialize()
+func initialize()
 {
     if (chooseTexture)
         cachedTexture = textures[0];
@@ -19,7 +19,7 @@ void initialize()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     initialize();
     output[0] = cachedTexture.Load(int3(0, 0, 0));

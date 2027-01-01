@@ -9,12 +9,12 @@
 // But we do have special case code to handle uint/int of the same type and scalar/vector/matrix forms.
 // So for this to fail we need to use floats or something else
 
-void a(out float x)
+func a(x : out float)
 {
 	x = 0;
 }
 
-void b(double y)
+func b(y : double)
 {
 	a(y);
 /*diag:

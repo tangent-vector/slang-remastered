@@ -8,11 +8,12 @@
 
 //CHECK: option '-trace-coverage-reserved-space' expects a value in range 0..2147483647, but got '2147483648'
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
     {
-        int x = 1 + 2;
+        var x : int = 1 + 2;
     }
 }

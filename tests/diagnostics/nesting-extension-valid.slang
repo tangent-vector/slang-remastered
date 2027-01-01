@@ -2,18 +2,18 @@
 
 // All declaration kinds allowed inside an extension.
 
-struct Base { int x; }
+struct Base { var x : int; }
 
 extension Base
 {
-    struct Inner { int y; }
+    struct Inner { var y : int; }
     enum E { A, B }
-    void method() {}
-    static void staticMethod() {}
-    __init() {}
-    __subscript(int i) -> int { get { return 0; } }
-    property int p { get { return 0; } }
-    static int sVar;
+    func method() {}
+    static func staticMethod() {}
+    init() {}
+    subscript(i : int) -> int { get { return 0; } }
+    property p : int { get { return 0; } }
+    static @Strand var sVar : int;
     typealias MyInt = int;
-    ;
+    
 }

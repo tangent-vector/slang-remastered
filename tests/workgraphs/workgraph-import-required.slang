@@ -4,8 +4,8 @@
 
 struct Record
 {
-    int value;
-};
+    var value : int;
+}
 
 [shader("node")]
 [NodeLaunch("broadcasting")]
@@ -19,29 +19,29 @@ struct Record
 [NodeIsProgramEntry]
 //CHECK: unknown attribute 'NodeIsProgramEntry'
 [numthreads(1, 1, 1)]
-void main(
-    DispatchNodeInputRecord<Record> dispatchInput,
+entry_point main(
+    dispatchInput : DispatchNodeInputRecord<Record>,
     //CHECK: undefined identifier 'DispatchNodeInputRecord'
-    ThreadNodeInputRecord<Record> threadInput,
+    threadInput : ThreadNodeInputRecord<Record>,
     //CHECK: undefined identifier 'ThreadNodeInputRecord'
-    GroupNodeInputRecords<Record> groupInput,
+    groupInput : GroupNodeInputRecords<Record>,
     //CHECK: undefined identifier 'GroupNodeInputRecords'
-    EmptyNodeInput emptyInput,
+    emptyInput : EmptyNodeInput,
     //CHECK: undefined identifier 'EmptyNodeInput'
-    [MaxRecords(1)] NodeOutput<Record> output,
+    [MaxRecords(1)] output : NodeOutput<Record>,
 //CHECK: unknown attribute 'MaxRecords'
 //CHECK: undefined identifier 'NodeOutput'
-    ThreadNodeOutputRecords<Record> threadOutput,
+    threadOutput : ThreadNodeOutputRecords<Record>,
     //CHECK: undefined identifier 'ThreadNodeOutputRecords'
-    GroupNodeOutputRecords<Record> groupOutput,
+    groupOutput : GroupNodeOutputRecords<Record>,
     //CHECK: undefined identifier 'GroupNodeOutputRecords'
-    [NodeArraySize(2)] [AllowSparseNodes] NodeOutputArray<Record> outputArray,
+    [NodeArraySize(2)] [AllowSparseNodes] outputArray : NodeOutputArray<Record>,
     //CHECK: unknown attribute 'NodeArraySize'
     //CHECK: unknown attribute 'AllowSparseNodes'
     //CHECK: undefined identifier 'NodeOutputArray'
-    EmptyNodeOutput emptyOutput,
+    emptyOutput : EmptyNodeOutput,
     //CHECK: undefined identifier 'EmptyNodeOutput'
-    EmptyNodeOutputArray emptyOutputArray)
+    emptyOutputArray : EmptyNodeOutputArray)
 //CHECK: undefined identifier 'EmptyNodeOutputArray'
 {
     Barrier(BarrierMemoryTypeFlags.UAV_MEMORY, BarrierSemanticFlags.GROUP_SYNC);

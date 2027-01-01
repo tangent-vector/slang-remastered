@@ -1,53 +1,54 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo : IDifferentiable
 {
     [Differentiable]
-    __init<T : IFoo>(T d);
+    init<T : IFoo>(d : T);
 
     [Differentiable]
-    static This create(Differential d);
+    static func create(d : Differential) -> This;
 
     [Differentiable]
-    float getVal();
+    func getVal() -> float;
 }
 
 struct Impl : IFoo
 {
-    float x;
+    var x : float;
     [Differentiable]
-    __init<T : IFoo>(T d)
+    init<T : IFoo>(d : T)
     {
-        this = (Impl)d;
+        this = Impl(d);
     }
 
     [Differentiable]
-    static This create(Differential d)
+    static func create(d : Differential) -> This
     {
-        This v;
+        var v : This;
         v.x = d.x * d.x;
         return v;
     }
 
     [Differentiable]
-    float getVal() { return x; }
+    func getVal() -> float { return x; }
 }
 
 [Differentiable]
-float test<T:IFoo>(T.Differential d)
+func test<T:IFoo>(d : T.Differential) -> float
 {
     return T.create(d).getVal();
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint)
 {
-    Impl.Differential d;
+    var d : Impl.Differential;
     d.x = 3.0;
-    Impl.Differential dd;
+    var dd : Impl.Differential;
     dd.x = 1.0;
     outputBuffer[0] = fwd_diff(test<Impl>)(diffPair(d, dd)).d;
     // CHECK: 6.0

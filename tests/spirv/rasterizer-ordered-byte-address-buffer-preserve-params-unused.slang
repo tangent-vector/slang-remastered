@@ -4,10 +4,11 @@
 // runs byte-address buffer legalization, so that `-preserve-params` hands the SPIR-V emitter a
 // structured buffer it can declare (issue 14039).
 
-RasterizerOrderedByteAddressBuffer unusedBuffer;
+param unusedBuffer : RasterizerOrderedByteAddressBuffer;
 
 // CHECK: OpDecorate %unusedBuffer Binding 0
 // CHECK: %unusedBuffer = OpVariable
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain() {}
+entry_point computeMain() {}

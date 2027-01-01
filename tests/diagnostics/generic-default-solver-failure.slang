@@ -43,15 +43,15 @@ interface IStrongData
 {
 }
 
-void defaultNeedsUnsatisfiedWitness<T : IElement = NotElement, U : IData = T.DataType>()
+func defaultNeedsUnsatisfiedWitness<T : IElement = NotElement, U : IData = T.DataType>()
 {
 }
 
-void defaultChainFailsAtSecondWitness<T : IElement = GoodElement, U : IData = T.DataType, V : IStrongData = U>()
+func defaultChainFailsAtSecondWitness<T : IElement = GoodElement, U : IData = T.DataType, V : IStrongData = U>()
 {
 }
 
-void useDefaultNeedsUnsatisfiedWitness()
+func useDefaultNeedsUnsatisfiedWitness()
 {
     defaultNeedsUnsatisfiedWitness();
 

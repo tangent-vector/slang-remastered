@@ -7,9 +7,10 @@
 // SPIRV: FSign
 // DXIL: define void @main
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    float4 s = sign(float4(1.5, 1.0, -1.5, -1.0));
-    return s;
+    var s : float4 = sign(float4(1.5, 1.0, -1.5, -1.0));
+    { result = s; return; }
 }
 

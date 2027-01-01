@@ -5,37 +5,37 @@
 interface IInterface
 {
     [mutating]
-    void SetVal(int inVal);
-    int Compute();
-};
+    func SetVal(inVal : int);
+    func Compute() -> int;
+}
 
-T CreateT_Inner<T:IInterface>(int inVal)
+func CreateT_Inner<T:IInterface>(inVal : int) -> T
 {
-    T obj;
+    var obj : T;
     obj.SetVal(inVal);
     return obj;
 }
 
-T CreateT<T:IInterface>(int inVal)
+func CreateT<T:IInterface>(inVal : int) -> T
 {
     return CreateT_Inner<T>(inVal);
 }
 
 struct Impl : IInterface
 {
-    int base;
+    var base : int;
     [mutating]
-    void SetVal(int inVal)
+    func SetVal(inVal : int)
     {
         base = inVal;
     }
-    int Compute()
+    func Compute() -> int
     {
         return base;
     }
-};
+}
 
-int test()
+func test() -> int
 {
     var obj = CreateT<Impl>(3);
     var obj2 = CreateT_Inner<Impl>(1);
@@ -43,12 +43,13 @@ int test()
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int outVal = test();
+    var tid : uint = dispatchThreadID.x;
+    var outVal : int = test();
     outputBuffer[tid] = outVal;
 }

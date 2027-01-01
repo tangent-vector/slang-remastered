@@ -20,23 +20,23 @@
 [require(spvShader64BitIndexingEXT)]
 struct NeedsIndexing
 {
-    uint value;
+    var value : uint;
 }
 
 // Use the version atom because the public spirv_1_6 alias also allows earlier versions.
 [require(_spirv_1_6)]
 struct NeedsSpirv16
 {
-    uint value;
+    var value : uint;
 }
 
 struct Plain
 {
-    uint value;
+    var value : uint;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void genericMain<T>()
+entry_point genericMain<T>()
 {
 }

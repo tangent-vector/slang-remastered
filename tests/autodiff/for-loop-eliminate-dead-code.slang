@@ -1,40 +1,41 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-static const uint kMaxSurfaceBounces = 2;
+@Compile let kMaxSurfaceBounces : uint = 2;
 
 [BackwardDifferentiable]
-void updatePathContrib(inout float3 result, float3 val)
+func updatePathContrib(result : inout float3, val : float3)
 {
     result = result + val;
 }
 
 [BackwardDifferentiable]
-float3 evalPath(uint2 pixel)
+func evalPath(pixel : uint2) -> float3
 {
-    float3 result = float3(0.f);
-    float3 thp = float3(1.f);
+    var result : float3 = float3(0.0f);
+    var thp : float3 = float3(1.0f);
 
     [MaxIters(kMaxSurfaceBounces)]
-    for (int i = 0; i < kMaxSurfaceBounces; i++)
+    for (var i : int = 0; i < kMaxSurfaceBounces; i++)
     {
-        float3 neeContrib = float3(1.f);
+        var neeContrib : float3 = float3(1.0f);
         updatePathContrib(result, thp * neeContrib);
         thp = thp * float3(0.9f);
     }
     return result;
 }
 
-void execute(const uint2 pixel)
+func execute(pixel : uint2)
 {
-    float3 dColor = float3(1.f);
+    var dColor : float3 = float3(1.0f);
     __bwd_diff(evalPath)(pixel, dColor);
 }
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     execute(dispatchThreadID.xy);
 }

@@ -8,7 +8,7 @@
 import "ray-location-separate-compilation-module";
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
     // Pull the serialized GLSL call and its location-decorated payload into the final link.
     traceWithSeparatelyCompiledPayload();

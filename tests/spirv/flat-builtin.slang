@@ -1,12 +1,12 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 struct PerPrimitive {
-    int primitive_id : SV_PrimitiveID;
-    int layer : SV_RenderTargetArrayIndex;
-};
+    [SystemValue("PrimitiveID")] var primitive_id : int;
+    [SystemValue("RenderTargetArrayIndex")] var layer : int;
+}
 
 // CHECK: OpDecorate %gl_PrimitiveID Flat
 // CHECK: OpDecorate %gl_Layer Flat
 [shader("fragment")]
-uint main(PerPrimitive data) : SV_Target {
-    return data.primitive_id + data.layer;
+entry_point main(data : PerPrimitive, [SystemValue("Target")] result : out uint) {
+    { result = data.primitive_id + data.layer; return; }
 }

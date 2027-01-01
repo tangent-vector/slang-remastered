@@ -7,49 +7,50 @@
 interface IBoneWeightSet
 {
     associatedtype PackedType;
-};
+}
 
 struct StandardBoneWeightSet : IBoneWeightSet
 {
     struct PackedType
     {
-        uint boneIds;
-        uint boneWeights;
-    };
-    PackedType field;
-};
+        var boneIds : uint;
+        var boneWeights : uint;
+    }
+    var field : PackedType;
+}
 
 interface IVertexFormat
 {
     associatedtype BoneWeightSet : IBoneWeightSet;
-};
+}
 
 struct VertexFormat<TBoneWeightSet : IBoneWeightSet> : IVertexFormat
 {
-    typedef TBoneWeightSet BoneWeightSet;
-    TBoneWeightSet.PackedType weightSet;
-};
+    typealias BoneWeightSet = TBoneWeightSet;
+    var weightSet : TBoneWeightSet.PackedType;
+}
 
 struct OutputType
 {
-    VertexFormat<StandardBoneWeightSet>.BoneWeightSet.PackedType field;
-};
+    var field : VertexFormat<StandardBoneWeightSet>.BoneWeightSet.PackedType;
+}
 
-int test(int val)
+func test(val : int) -> int
 {
-    OutputType rs;
+    var rs : OutputType;
     rs.field.boneIds = 256;
     return int(rs.field.boneIds);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int inputVal = int(tid);
-    int outputVal = test(inputVal);
+    var tid : uint = dispatchThreadID.x;
+    var inputVal : int = int(tid);
+    var outputVal : int = test(inputVal);
     gOutputBuffer[tid] = outputVal;
 }

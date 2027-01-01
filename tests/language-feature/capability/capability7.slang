@@ -10,41 +10,42 @@
 
 
 [require(glsl_hlsl_metal_spirv)]
-void processDataGood()
+func processDataGood()
 {
 }
 
 [require(hlsl, sm_6_0)]
-void processDataBadNested()
+func processDataBadNested()
 {
     AllMemoryBarrier();
 }
 
 [require(hlsl)]
-void processDataBad()
+func processDataBad()
 {
     processDataBadNested();
 }
 
-void myNestedNestedSafeCall()
+func myNestedNestedSafeCall()
 {
     processDataGood();
 }
 
-void myNestedNestedBadCall()
+func myNestedNestedBadCall()
 {
     processDataGood();
     processDataBad();
 }
 
-void myNestedCall()
+func myNestedCall()
 {
     myNestedNestedSafeCall();
     myNestedNestedBadCall();
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     myNestedCall();
 }

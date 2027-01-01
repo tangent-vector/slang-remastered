@@ -8,17 +8,17 @@
 
 struct Test
 {
-    static const int kArraySize = 4;
+    static @Compile let kArraySize : int = 4;
 
     // First case: test that a `static const` can
     // be used as a constant inside the scope of
     // methods on the type.
     //
-    int method(int val)
+    func method(val : int) -> int
     {
-        int a[kArraySize] = {};
+        var a : int[kArraySize] = int[kArraySize]();
 
-        for(int i = 0; i < kArraySize; ++i)
+        for(var i : int = 0; i < kArraySize; ++i)
             a[i] = i;
 
         return val * 16 + a[val];
@@ -29,31 +29,32 @@ struct Test
 // reference and use a constant scoped within
 // a structure type.
 //
-int globalFunc(int val)
+func globalFunc(val : int) -> int
 {
-    int a[Test.kArraySize] = {};
+    var a : int[Test.kArraySize] = int[Test.kArraySize]();
 
-    for(int i = 0; i < Test::kArraySize; ++i)
+    for(var i : int = 0; i < Test.kArraySize; ++i)
         a[i] = i;
 
     return val * 16 + a[val];
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    Test t;
+    var t : Test;
     return t.method(val) * 256 + globalFunc(val);
 }
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

@@ -2,18 +2,19 @@
 
 struct TestType
 {
-    float memberA;
-    float3 memberB;
-    RWStructuredBuffer<float> memberC;
-    float getValue()
+    var memberA : float;
+    var memberB : float3;
+    var memberC : RWStructuredBuffer<float>;
+    func getValue() -> float
     {
         return memberA;
     }
 }
-RWStructuredBuffer<float> result;
-void main()
+param result : RWStructuredBuffer<float>;
+[shader("compute")]
+entry_point main()
 {
-    TestType t;
+    var t : TestType;
     t.memberA = 1.0;
     t.memberB = float3(1, 2, 3);
     t.memberC = result;

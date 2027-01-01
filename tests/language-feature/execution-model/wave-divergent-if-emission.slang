@@ -10,16 +10,17 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveMin'
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 // CHECK_HLSL: [numthreads(64, 1, 1)]
 // CHECK_GLSL: layout(local_size_x = 64
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
-    int result = 0;
+    var idx : int = int(tid.x);
+    var result : int = 0;
 
     // Divergent branch based on thread index
     // CHECK_HLSL: WaveActiveMin
@@ -43,7 +44,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // CHECK_HLSL: WaveActiveSum
     // CHECK_GLSL: subgroupAdd
     // CHECK_SPIRV: OpGroupNonUniformIAdd
-    int total = WaveActiveSum(result);
+    var total : int = WaveActiveSum(result);
 
     output[idx] = total;
 }

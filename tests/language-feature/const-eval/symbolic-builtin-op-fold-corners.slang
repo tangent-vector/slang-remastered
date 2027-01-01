@@ -6,18 +6,18 @@
 // below avoid that case.
 //TEST:INTERPRET(filecheck=CHECK):
 
-int divNeg1<int N>()
+func divNeg1<let N : int>() -> int
 {
-    int a[N / -1]; // N / -1 == -N, unless N == INT_MIN
+    var a : int[N / -1]; // N / -1 == -N, unless N == INT_MIN
     return a.getCount();
 }
-int modNeg1<int N>()
+func modNeg1<let N : int>() -> int
 {
-    int a[(N % -1) + 5]; // N % -1 == 0 unless N == INT_MIN  ->  size 5
+    var a : int[(N % -1) + 5]; // N % -1 == 0 unless N == INT_MIN  ->  size 5
     return a.getCount();
 }
 
-void main()
+func main()
 {
     printf("%d\n", divNeg1<-12>()); // -(-12) = 12
     //CHECK: 12

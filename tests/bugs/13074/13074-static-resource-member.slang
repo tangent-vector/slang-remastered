@@ -11,14 +11,15 @@
 
 struct ResourceCache
 {
-    static Texture2D<float4> cachedTexture;
+    static @Strand var cachedTexture : Texture2D<float4>;
 }
 
-Texture2D<float4> sourceTexture;
-RWStructuredBuffer<float4> output;
+param sourceTexture : Texture2D<float4>;
+param output : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     ResourceCache.cachedTexture = sourceTexture;
     output[0] = ResourceCache.cachedTexture.Load(int3(0, 0, 0));

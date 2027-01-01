@@ -1,23 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
 [PreferCheckpoint]
-float g(float x)
+func g(x : float) -> float
 {
     return log(x);
 }
 
 //CHK: note: checkpointing context of 8 bytes associated with: 'f'
 [BackwardDifferentiable]
-float f(int p, float x)
+func f(p : int, x : float) -> float
 {
-    float y = 1.0;
+    var y : float = 1.0;
     // Test that phi parameter can be restored.
     if (p == 0)
         //CHK: 4 bytes ({{[a-zA-Z0-9_]+}})
@@ -33,10 +33,11 @@ float f(int p, float x)
 // CHECK: return
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    dpfloat dpa = dpfloat(2.0, 0.0);
+    var dpa : dpfloat = dpfloat(2.0, 0.0);
 
     __bwd_diff(f)(0, dpa, 1.0f);
     outputBuffer[0] = dpa.d; // Expect: 1

@@ -4,13 +4,13 @@
 // resource storage, so the expected analysis diagnostic is not replaced by a target-legality
 // error.
 
-Texture2D<float4> textures[1];
-RWStructuredBuffer<float4> output;
-uniform bool chooseTexture;
-static Texture2D<float4> cachedTexture;
+param textures : Texture2D<float4>[1];
+param output : RWStructuredBuffer<float4>;
+param chooseTexture : bool;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void maybeInitialize()
+func maybeInitialize()
 {
     if (chooseTexture)
         cachedTexture = textures[0];
@@ -18,7 +18,7 @@ void maybeInitialize()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     maybeInitialize();
     output[0] = cachedTexture.Load(int3(0, 0, 0));

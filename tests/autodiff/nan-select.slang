@@ -1,23 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
-float f(float x)
+func f(x : float) -> float
 {
-    float k = x > 1e-8 ? atan2(x, x) : 0.0;
+    var k : float = x > 1e-8 ? atan2(x, x) : 0.0;
     return k;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = diffPair(2.0);
+        var dpa : dpfloat = diffPair(2.0);
 
         __bwd_diff(f)(dpa, 1.0);
 
@@ -25,7 +26,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     }
 
     {
-        dpfloat dpa = diffPair(0.0,);
+        var dpa : dpfloat = diffPair(0.0,);
 
         __bwd_diff(f)(dpa, 1.0);
 

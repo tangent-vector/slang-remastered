@@ -4,7 +4,7 @@
 // TODO: github issue #8454
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 // for some reason, metal textures dont have an overload for less-than-four component
 // writes, they need to be converted to 4-components in a legalize step, as the other components
@@ -18,18 +18,19 @@ RWStructuredBuffer<float4> outputBuffer;
 //TEST_INPUT: RWTexture2D(format=RGBA32Float, size=4, content=zero, arrayLength=2):name pWrites.tex4Array
 struct TextureWrite
 {
-    RWTexture2D<float> tex1;
-    RWTexture2D<float2> tex2;
-    RWTexture2D<float4> tex4;
+    var tex1 : RWTexture2D<float>;
+    var tex2 : RWTexture2D<float2>;
+    var tex4 : RWTexture2D<float4>;
 
-    RWTexture2DArray<float> tex1Array;
-    RWTexture2DArray<float2> tex2Array;
-    RWTexture2DArray<float4> tex4Array;
+    var tex1Array : RWTexture2DArray<float>;
+    var tex2Array : RWTexture2DArray<float2>;
+    var tex4Array : RWTexture2DArray<float4>;
 }
-ParameterBlock<TextureWrite> pWrites;
+param pWrites : ParameterBlock<TextureWrite>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // TODO: check for the type of first parameter to be a 4-component vector
     // METALLIB: call {{.*}}.write_texture_2d.v4f32(

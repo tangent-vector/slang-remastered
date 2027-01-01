@@ -4,7 +4,7 @@
 // differentiable function.
 
 [Differentiable]
-float f(float x)
+func f(x : float) -> float
 {
     if (x > 1.0e6f)
         abort("input too large: %f", x);
@@ -13,10 +13,11 @@ float f(float x)
     return x * x;
 }
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var p = diffPair(2.0f, 0.0f);
     bwd_diff(f)(p, 1.0f);

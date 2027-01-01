@@ -15,7 +15,7 @@
 interface IRandomNumberGenerator
 {
     [mutating]
-    int randomInt();
+    func randomInt() -> int;
 }
 
 // We want each shader thread to have its own generator,
@@ -27,7 +27,7 @@ interface IRandomNumberGenerationStrategy
 {
     associatedtype Generator : IRandomNumberGenerator;
 
-    Generator makeGenerator(int seed);
+    func makeGenerator(seed : int) -> Generator;
 }
 
 // Finally, just to give us another interface type to pass
@@ -37,16 +37,16 @@ interface IRandomNumberGenerationStrategy
 //
 interface IModifier
 {
-    int modify(int val);
+    func modify(val : int) -> int;
 }
 
 // Let's define a subroutine that will use these interfaces
 // to do something mildly interesting.
 //
-int test(
-    int                             seed,
-    IRandomNumberGenerationStrategy inStrategy,
-    IModifier                       modifier)
+func test(
+    seed : int,
+    inStrategy : IRandomNumberGenerationStrategy,
+    modifier : IModifier) -> int
 {
     // HACK: The compiler currently has a problem with
     // looking up the conformance witness for `inStrategy`
@@ -75,25 +75,26 @@ int test(
 // We'll start with the buffer for writing the test output.
 
 //TEST_INPUT:set gOutputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
 // Now we'll define a global shader parameter for the
 // random number generation strategy.
 //
 //TEST_INPUT: globalSpecializationArg MyStrategy
 //TEST_INPUT:set gStrategy = new MyStrategy{}
-uniform IRandomNumberGenerationStrategy gStrategy;
+param gStrategy : IRandomNumberGenerationStrategy;
 
 // The other parameter (for the modifier) will be attached
 // the entry point instead, so that we are testing both
 // cases.
 //
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
+entry_point computeMain(
 //TEST_INPUT: entryPointSpecializationArg MyModifier
 //TEST_INPUT:set modifier = new MyModifier{}
-    uniform IModifier   modifier,
-            int3       dispatchThreadID : SV_DispatchThreadID)
+    @Uniform modifier : IModifier,
+            [SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     let tid = dispatchThreadID.x;
 
@@ -112,25 +113,25 @@ struct MyStrategy : IRandomNumberGenerationStrategy
 {
     struct Generator : IRandomNumberGenerator
     {
-        int state;
+        var state : int;
 
         [mutating]
-        int randomInt()
+        func randomInt() -> int
         {
             return state++;
         }
     }
 
-    Generator makeGenerator(int seed)
+    func makeGenerator(seed : int) -> Generator
     {
-        Generator generator = { seed };
+        var generator : Generator = Generator(seed);
         return generator;
     }
 }
 
 struct MyModifier : IModifier
 {
-    int modify(int val)
+    func modify(val : int) -> int
     {
         return val * 16;
     }

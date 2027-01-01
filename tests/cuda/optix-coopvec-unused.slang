@@ -11,11 +11,11 @@
 // CHECK: computeMain
 // CHECK-NOT: {{[Oo][Pp][Tt][Ii][Xx]}}
 
-RWStructuredBuffer<float> result;
+param result : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     result[0] = 1.0;
 }

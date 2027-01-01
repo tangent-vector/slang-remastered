@@ -1,5 +1,5 @@
 // INCLUDED_HELPER_MARKER
-float debugSourceIncludeHelper(float x)
+func debugSourceIncludeHelper(x : float) -> float
 {
     return x * 2.0f;
 }

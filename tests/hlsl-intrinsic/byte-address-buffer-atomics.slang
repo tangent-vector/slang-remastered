@@ -3,15 +3,16 @@
 // METALLIB: computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:set bbuffer = ubuffer(data=[0 0 0 0])
-RWByteAddressBuffer bbuffer;
+param bbuffer : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint originalValue;
+    var originalValue : uint;
     bbuffer.InterlockedAdd(0, 1);
 
     bbuffer.InterlockedAdd(0, 1, originalValue);

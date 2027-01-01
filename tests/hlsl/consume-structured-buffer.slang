@@ -1,17 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // To check that our counter-initialization works correctly, set the initial
 // counter to 6 instead of 8, so we'll start reading from 6.0 downwards
 //TEST_INPUT:set consumeBuffer = ubuffer(data=[1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0], stride=4, counter=6)
-ConsumeStructuredBuffer<float> consumeBuffer;
+param consumeBuffer : ConsumeStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    uint size, stride;
+    var size : uint; var stride : uint;
     consumeBuffer.GetDimensions(size, stride);
 
     if(i == 0)

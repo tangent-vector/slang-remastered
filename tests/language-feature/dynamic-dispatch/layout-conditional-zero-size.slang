@@ -5,25 +5,25 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IRecord
 {
-    float getX();
-    float getY();
-    float getExtra();
+    func getX() -> float;
+    func getY() -> float;
+    func getExtra() -> float;
 }
 
 struct FullRecord : IRecord
 {
-    float x;
-    Conditional<float3, true> extra;
-    float y;
+    var x : float;
+    var extra : Conditional<float3, true>;
+    var y : float;
 
-    float getX() { return x; }
-    float getY() { return y; }
+    func getX() -> float { return x; }
+    func getY() -> float { return y; }
 
-    float getExtra()
+    func getExtra() -> float
     {
         if (let e = extra.get())
             return e.x + e.y + e.z;
@@ -33,14 +33,14 @@ struct FullRecord : IRecord
 
 struct SlimRecord : IRecord
 {
-    float x;
-    Conditional<float3, false> noExtra;
-    float y;
+    var x : float;
+    var noExtra : Conditional<float3, false>;
+    var y : float;
 
-    float getX() { return x; }
-    float getY() { return y; }
+    func getX() -> float { return x; }
+    func getY() -> float { return y; }
 
-    float getExtra()
+    func getExtra() -> float
     {
         if (let e = noExtra.get())
             return e.x + e.y + e.z;
@@ -48,11 +48,11 @@ struct SlimRecord : IRecord
     }
 }
 
-IRecord makeRecord(int id)
+func makeRecord(id : int) -> IRecord
 {
     if (id == 0)
     {
-        FullRecord r;
+        var r : FullRecord;
         r.x = 10.0;
         r.extra = float3(1.0, 2.0, 3.0);
         r.y = 20.0;
@@ -60,15 +60,16 @@ IRecord makeRecord(int id)
     }
     else
     {
-        SlimRecord r;
+        var r : SlimRecord;
         r.x = 100.0;
         r.y = 200.0;
         return r;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // FullRecord: x=10, extra=(1,2,3), y=20
     var a = makeRecord(id);

@@ -15,26 +15,26 @@
 
 struct Generated
 {
-    int value;
-};
+    var value : int;
+}
 
 struct Authored
 {
-    int value;
+    var value : int;
 
-    __init(int input)
+    init(input : int)
     {
         value = input;
     }
-};
+}
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Generated generated = {int(tid.x)};
-    Authored authored = Authored(generated.value + 1);
+    var generated : Generated = Generated(int(tid.x));
+    var authored : Authored = Authored(generated.value + 1);
     outputBuffer[tid.x] = authored.value;
 }

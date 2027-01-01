@@ -5,21 +5,22 @@
 
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct Impl : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
-StructuredBuffer<IFoo> inputBuffer;
-RWStructuredBuffer<IFoo> rwInputBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param inputBuffer : StructuredBuffer<IFoo>;
+param rwInputBuffer : RWStructuredBuffer<IFoo>;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = inputBuffer[0].getValue();
 //CHECK:                         ^ no type conformances found

@@ -10,13 +10,13 @@
 [anyValueSize(32)]
 interface IValue
 {
-    float get();
+    func get() -> float;
 }
 
 struct GoodImpl : IValue
 {
-    float data;
-    float get() { return data; }
+    var data : float;
+    func get() -> float { return data; }
 }
 
 // CHECK: error[E41003]
@@ -25,30 +25,31 @@ struct GoodImpl : IValue
 // CHECK: IValue
 struct BadImpl : IValue
 {
-    IValue child;
-    float get() { return 0; }
+    var child : IValue;
+    func get() -> float { return 0; }
 }
 
-IValue createGood()
+func createGood() -> IValue
 {
-    GoodImpl g;
+    var g : GoodImpl;
     g.data = 42.0;
     return g;
 }
 
-IValue createBad()
+func createBad() -> IValue
 {
-    BadImpl b;
+    var b : BadImpl;
     return b;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IValue v = createGood();
-    IValue w = createBad();
+    var v : IValue = createGood();
+    var w : IValue = createBad();
     // NEG-NOT: GoodImpl{{.*}}circular
     outputBuffer[0] = v.get() + w.get();
 }

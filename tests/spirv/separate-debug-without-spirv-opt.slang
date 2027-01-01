@@ -39,11 +39,11 @@
 // BAD_PASS: spirv-opt{{.*}}error{{.*}}separate-debug-without-spirv-opt-bogus-pass
 // BAD_PASS-NOT: E00113
 
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[tid.x] = tid.x + 1;
 }

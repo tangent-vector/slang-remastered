@@ -4,12 +4,12 @@
 
 struct FragmentInput
 {
-    int2 fragmentSize : SV_FragSize;
-    int invocationsPerPixel : SV_FragInvocationCount;
+    [SystemValue("FragSize")] var fragmentSize : int2;
+    [SystemValue("FragInvocationCount")] var invocationsPerPixel : int;
 }
 
 [shader("fragment")]
-float4 main(FragmentInput input) : SV_Target
+entry_point main(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
     // CHECK-SPIRV: OpCapability FragmentDensityEXT
     // CHECK-SPIRV: OpExtension "SPV_EXT_fragment_invocation_density"
@@ -20,5 +20,5 @@ float4 main(FragmentInput input) : SV_Target
     // CHECK-GLSL-DAG: gl_FragSizeEXT
     // CHECK-GLSL-DAG: gl_FragInvocationCountEXT
 
-    return float4(input.fragmentSize.x, input.fragmentSize.y, input.invocationsPerPixel, 1.0);
+    { result = float4(input.fragmentSize.x, input.fragmentSize.y, input.invocationsPerPixel, 1.0); return; }
 }

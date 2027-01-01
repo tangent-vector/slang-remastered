@@ -2,8 +2,9 @@
 // Regression test that verifies E45111 fires for explicit manifest paths with container output.
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -stage compute -entry main -trace-coverage -coverage-manifest-output coverage-manifest-output-container.json -o coverage-manifest-output-container.slang-module
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

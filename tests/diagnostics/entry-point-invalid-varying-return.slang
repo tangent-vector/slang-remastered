@@ -17,40 +17,40 @@ import linalg;
 
 // Atomic<T> as a return type
 [shader("vertex")]
-Atomic<int> atomicReturn()
+entry_point atomicReturn(result : out Atomic<int>)
 //CHECK: Atomic is not a valid varying type
 {
-    return {};
+    { result = Atomic<int>(); return; }
 }
 
 // DifferentialPair<T> as a return type
 [shader("vertex")]
-DifferentialPair<float> diffPairReturn()
+entry_point diffPairReturn(result : out DifferentialPair<float>)
 //DIFFPAIR: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return {};
+    { result = DifferentialPair<float>(); return; }
 }
 
 // CoopVec<T, N> as a return type
 [shader("vertex")]
-CoopVec<float, 4> coopVecReturn()
+entry_point coopVecReturn(result : out CoopVec<float, 4>)
 //COOPVEC: CoopVec is not a valid varying type for this stage
 {
-    return {};
+    { result = CoopVec<float, 4>(); return; }
 }
 
 // CoopMat<...> as a return type
 [shader("vertex")]
-linalg::CoopMat<float, MemoryScope::CrossDevice, 1, 1, linalg::CoopMatMatrixUse::MatrixA> coopMatReturn()
+entry_point coopMatReturn(result : out linalg.CoopMat<float, MemoryScope.CrossDevice, 1, 1, linalg.CoopMatMatrixUse.MatrixA>)
 //COOPMAT: CoopMat is not a valid varying type for this stage
 {
-    return {};
+    { result = linalg.CoopMat<float, MemoryScope.CrossDevice, 1, 1, linalg.CoopMatMatrixUse.MatrixA>(); return; }
 }
 
 // vector<bool> as a SPIR-V return type
 [shader("vertex")]
-vector<bool, 4> vecBoolReturn()
+entry_point vecBoolReturn(result : out vector<bool, 4>)
 //VECBOOL: vector<bool> is not a valid SPIR-V varying type for this stage
 {
-    return {};
+    { result = vector<bool, 4>(); return; }
 }

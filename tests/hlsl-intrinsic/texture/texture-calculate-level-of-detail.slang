@@ -1,13 +1,14 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3013: 'CalculateLevelOfDetail': no matching 2 parameter intrinsic method
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -stage fragment -entry fragmentMain -target spirv
 
-Texture2D t;
-SamplerState s;
-SamplerComparisonState sc;
+param t : Texture2D;
+param s : SamplerState;
+param sc : SamplerComparisonState;
 
-float fragmentMain()
+[shader("fragment")]
+entry_point fragmentMain(entryPointResult : out float)
 {
-    float result = 0.0;
+    var result : float = 0.0;
 
     // CHECK_SPIRV: OpCapability ImageQuery
 
@@ -23,5 +24,5 @@ float fragmentMain()
     // CHECK_SPIRV: OpImageQueryLod
     result += t.CalculateLevelOfDetail(sc, float2(0,0)) + t.CalculateLevelOfDetailUnclamped(sc, float2(0,0));
 
-    return result;
+    { entryPointResult = result; return; }
 }

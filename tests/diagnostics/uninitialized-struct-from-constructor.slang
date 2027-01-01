@@ -2,19 +2,19 @@
 
 struct TangentSpace
 {
-    static const float3 localNormal = {0, 1, 0};
+    static @Compile let localNormal : float3 = float3(0, 1, 0);
 
-    float4x4 tangentTransform;
-    float3 geometryNormal;
+    var tangentTransform : float4x4;
+    var geometryNormal : float3;
 	
-    __init(in float3 normal, in float3 inRay)
+    init(normal : float3, inRay : float3)
     {
         // Should not warn here
         tangentTransform = getMatrix(normal, inRay);
         geometryNormal = localNormal;
     }
 
-    float4x4 getMatrix(in float3 normal, in float3 inRay)
+    func getMatrix(normal : float3, inRay : float3) -> float4x4
     {
         return float4x4(0.0f);
     }
@@ -25,7 +25,7 @@ struct TangentSpace
 
 [Shader("compute")]
 [NumThreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+func computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
 }
 

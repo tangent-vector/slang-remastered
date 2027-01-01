@@ -5,9 +5,9 @@
 
 struct Vertex
 {
-    float3 position : SV_Position;
-    float3 color : COLOR;
-};
+    [SystemValue("Position")] var position : float3;
+    var color : float3;
+}
 
 // CHECK: OpEntryPoint MeshEXT
 // CHECK: [[X:%[A-Za-z0-9_]+]] = OpAccessChain %_ptr_Output_float {{%[A-Za-z0-9_]+}} %{{u?int}}_0
@@ -35,10 +35,10 @@ struct Vertex
 [shader("mesh")]
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
-void meshMain(
-    uint vertexIndex : SV_GroupThreadID,
-    out OutputVertices<Vertex, 3> vertices,
-    out OutputIndices<uint3, 1> triangles)
+entry_point meshMain(
+    [SystemValue("GroupThreadID")] vertexIndex : uint,
+    vertices : out OutputVertices<Vertex, 3>,
+    triangles : out OutputIndices<uint3, 1>)
 {
     SetMeshOutputCounts(3, 1);
     vertices[vertexIndex].position = float3(float(vertexIndex), 0, 0);

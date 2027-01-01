@@ -2,43 +2,43 @@
 
 interface IFoo
 {
-    void test();
-};
+    func test();
+}
 
 struct Foo<let GenericValue : uint> : IFoo
 {
-    void test()
+    func test()
     {
         printf("GenericValue=%d, value=%d\n", GenericValue, value);
     }
 
-    uint value;
-};
+    var value : uint;
+}
 
-void testInterfaceAsParameter(IFoo foo)
+func testInterfaceAsParameter(foo : IFoo)
 {
     foo.test();
 }
 
-void testInterfaceAsGeneric<T:IFoo>(T foo)
+func testInterfaceAsGeneric<T:IFoo>(foo : T)
 {
     foo.test();
 }
 
-void main()
+func main()
 {
     // CHECK-COUNT-2:GenericValue=0, value=0
-    Foo<0> foo0 = {0};
+    var foo0 : Foo<0> = Foo<0>(0);
     testInterfaceAsParameter(foo0);
     testInterfaceAsGeneric(foo0);
 
     // CHECK-COUNT-2:GenericValue=1, value=1
-    Foo<1> foo1 = {1};
+    var foo1 : Foo<1> = Foo<1>(1);
     testInterfaceAsParameter(foo1);
     testInterfaceAsGeneric(foo1);
 
     // CHECK-COUNT-2:GenericValue=2, value=2
-    Foo<2> foo2 = {2};
+    var foo2 : Foo<2> = Foo<2>(2);
     testInterfaceAsParameter(foo2);
     testInterfaceAsGeneric(foo2);
 }

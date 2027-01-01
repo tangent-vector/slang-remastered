@@ -10,26 +10,27 @@
 // SPIRV: OpImageWrite
 // GLSL: imageStore
 //TEST_INPUT: RWTexture2D(format=R32Uint, size=4, content=zero):name textureA
-RWTexture2D<uint> textureA;
+param textureA : RWTexture2D<uint>;
 //TEST_INPUT: RWTexture2D(format=R32Uint, size=4, content=zero):name textureB
-RWTexture2D<uint> textureB;
+param textureB : RWTexture2D<uint>;
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 threadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    bool chooseA = (threadID.x & 1) == 0;
-    uint2 coordinate = uint2(threadID.x, 0);
-    uint value = threadID.x + 1;
-    RWTexture2D<uint> selected = select(chooseA, textureA, textureB);
+    var chooseA : bool = (threadID.x & 1) == 0;
+    var coordinate : uint2 = uint2(threadID.x, 0);
+    var value : uint = threadID.x + 1;
+    var selected : RWTexture2D<uint> = select(chooseA, textureA, textureB);
     selected[coordinate] = value;
     AllMemoryBarrier();
 
-    uint expectedA = chooseA ? value : 0;
-    uint expectedB = chooseA ? 0 : value;
-    bool correctA = textureA[coordinate] == expectedA;
-    bool correctB = textureB[coordinate] == expectedB;
+    var expectedA : uint = chooseA ? value : 0;
+    var expectedB : uint = chooseA ? 0 : value;
+    var correctA : bool = textureA[coordinate] == expectedA;
+    var correctB : bool = textureB[coordinate] == expectedB;
     outputBuffer[threadID.x] = correctA && correctB ? 1 : 0;
 }
 

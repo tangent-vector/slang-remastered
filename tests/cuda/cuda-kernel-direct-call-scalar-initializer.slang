@@ -6,18 +6,18 @@
 
 // A non-inlined initializer keeps the mutable scalar global live at `-O0`.
 [noinline]
-uint getInitialCounter()
+func getInitialCounter() -> uint
 {
     return 3;
 }
 
-static uint counter = getInitialCounter();
+@Strand var counter : uint = getInitialCounter();
 
 // We increment the same counter in an ordinary helper and in direct calls to the kernel.
 // We initialize the counter separately for each launched thread; direct calls use the caller's
 // existing counter.
 [noinline]
-uint getNextCounter()
+func getNextCounter() -> uint
 {
     return counter++;
 }
@@ -28,18 +28,18 @@ uint getNextCounter()
 // CUDA-DAG: static __device__ __noinline__ void [[DEVICE_KERNEL:writeNextCounter_[0-9]+]](RWStructuredBuffer<uint> {{[A-Za-z0-9_]+}}, uint {{[A-Za-z0-9_]+}}, KernelContext{{[A-Za-z0-9_]*}} * {{[A-Za-z0-9_]+}})
 [CUDAKernel]
 [noinline]
-void writeNextCounter(RWStructuredBuffer<uint> output, uint index)
+func writeNextCounter(output : RWStructuredBuffer<uint>, index : uint)
 {
     output[index] = getNextCounter();
 }
 
 //TEST_INPUT:ubuffer(data=[99 99 99], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // The helper reads 3 before the calls; the two device calls must continue with 4 and 5.
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = getNextCounter();
     writeNextCounter(outputBuffer, 1);

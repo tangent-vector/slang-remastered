@@ -17,7 +17,7 @@
 
 interface I0
 {
-    int get();
+    func get() -> int;
 }
 interface I1 : I0
 {}
@@ -62,43 +62,44 @@ interface I20 : I19
 
 struct S : I20
 {
-    int value;
-    int get() { return value; }
+    var value : int;
+    func get() -> int { return value; }
 }
 
 struct S2 : I20
 {
-    int value;
-    int get() { return value + 100; }
+    var value : int;
+    func get() -> int { return value + 100; }
 }
 
 // Constrained on the root of the chain, so satisfying `T : I0` walks the full 20-level
 // inheritance chain and specializes each level's witness against whichever type `T` is.
-int use<T : I0>(T t)
+func use<T : I0>(t : T) -> int
 {
     return t.get() * 2 + 1;
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: 1
 // CHECK: 3
 // CHECK: 201
 // CHECK: 203
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
     if (tid.x < 2)
     {
-        S s;
+        var s : S;
         s.value = tid.x;
         outputBuffer[tid.x] = use(s);
     }
     else
     {
-        S2 s2;
+        var s2 : S2;
         s2.value = tid.x - 2;
         outputBuffer[tid.x] = use(s2);
     }

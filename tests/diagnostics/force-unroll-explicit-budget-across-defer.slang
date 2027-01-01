@@ -11,14 +11,15 @@
 // (Contrast `loop-unroll-nested-convergent-runtime-state.slang`, the same loop with an unbounded
 // `[ForceUnroll]`, which is allowed the two iterations it needs and compiles.)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform bool seed0, uniform bool seed1)
+entry_point computeMain(@Uniform seed0 : bool, @Uniform seed1 : bool)
 {
-    int sum = 0;
-    bool current = seed0;
-    bool next = seed1;
+    var sum : int = 0;
+    var current : bool = seed0;
+    var next : bool = seed1;
     [ForceUnroll(1)]
     while (current)
 /*CHECK:

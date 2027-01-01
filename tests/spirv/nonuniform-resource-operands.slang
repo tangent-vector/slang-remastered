@@ -41,24 +41,21 @@
 // CHECK-DAG: %[[RWLOAD:[A-Za-z0-9_]+]] = OpLoad %{{[A-Za-z0-9_]+}} %[[RWAC]]
 // CHECK-DAG: OpDecorate %[[RWLOAD]] NonUniform
 
-RWTexture1D<float> render_target;
-SamplerState sampler;
-__DynamicResource<__DynamicResourceKind.General> bindless_storage_buffers[];
+param render_target : RWTexture1D<float>;
+param sampler : SamplerState;
+param bindless_storage_buffers : __DynamicResource<__DynamicResourceKind.General>[];
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint index: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] index : uint)
 {
-    const StructuredBuffer<float> buffer =
-        bindless_storage_buffers[NonUniformResourceIndex(index)]
+    let buffer : StructuredBuffer<float> = bindless_storage_buffers[NonUniformResourceIndex(index)]
             .asOpaqueDescriptor<StructuredBuffer<float>>();
 
-    const Texture1D<float> tex1d =
-        bindless_storage_buffers[NonUniformResourceIndex(index)]
+    let tex1d : Texture1D<float> = bindless_storage_buffers[NonUniformResourceIndex(index)]
             .asOpaqueDescriptor<Texture1D<float>>();
 
-    const RWTexture1D<float> rwtex1d =
-        bindless_storage_buffers[NonUniformResourceIndex(index)]
+    let rwtex1d : RWTexture1D<float> = bindless_storage_buffers[NonUniformResourceIndex(index)]
             .asOpaqueDescriptor<RWTexture1D<float>>();
 
     render_target[0] = buffer[0];

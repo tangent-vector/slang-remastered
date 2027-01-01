@@ -9,11 +9,11 @@ struct A {}
 struct B {}
 struct C {}
 
-T pick<T>(T left, T right) where T == int { return left; }
-A pick(A left, A right) { return left; }
-B pick(B left, B right) { return left; }
+func pick<T>(left : T, right : T) -> T where T == int { return left; }
+func pick(left : A, right : A) -> A { return left; }
+func pick(left : B, right : B) -> B { return left; }
 
-void useit(C c)
+func useit(c : C)
 {
     // `C` matches neither concrete overload, and the generic infers `T == C`, which violates
     // `where T == int`.

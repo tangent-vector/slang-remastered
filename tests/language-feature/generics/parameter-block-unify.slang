@@ -2,25 +2,26 @@
 
 struct TestStruct<Format:__BuiltinIntegerType, let count : int>
 {
-    Format f;
-};
+    var f : Format;
+}
 
-Format testFunction<Format : __BuiltinIntegerType, let count : int>(TestStruct<Format, count> data)
+func testFunction<Format : __BuiltinIntegerType, let count : int>(data : TestStruct<Format, count>) -> Format
 {
     return data.f + __int_cast<Format>(count);
 }
 
 //TEST_INPUT: set testBlock = new TestStruct<int, 12>{1}
-ParameterBlock<TestStruct<int, 12>> testBlock;
+param testBlock : ParameterBlock<TestStruct<int, 12>>;
 
 //TEST_INPUT: set testBlock2 = new TestStruct<int, 12>{2}
-ConstantBuffer<TestStruct<int, 2>> testBlock2;
+param testBlock2 : ConstantBuffer<TestStruct<int, 2>>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: 13
     outputBuffer[0] = testFunction(testBlock);

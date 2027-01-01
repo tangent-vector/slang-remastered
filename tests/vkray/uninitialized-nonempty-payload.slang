@@ -7,25 +7,25 @@
 
 struct Payload
 {
-    uint value;
+    var value : uint;
 }
 
-RaytracingAccelerationStructure scene;
-RWStructuredBuffer<uint> result;
+param scene : RaytracingAccelerationStructure;
+param result : RWStructuredBuffer<uint>;
 
 [shader("raygeneration")]
-void callMain()
+entry_point callMain()
 {
-    Payload payload;
+    var payload : Payload;
     CallShader(0, payload);
     result[0] = payload.value;
 }
 
 [shader("raygeneration")]
-void traceMain()
+entry_point traceMain()
 {
-    Payload payload;
-    RayDesc ray;
+    var payload : Payload;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;

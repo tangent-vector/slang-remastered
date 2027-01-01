@@ -8,22 +8,22 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
 
 //TEST_INPUT: set dataBuffer = ubuffer(stride=4, count=4096)
-uniform RWStructuredBuffer<float>.Handle dataBuffer;
+param dataBuffer : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: set biasBuffer = ubuffer(stride=4, count=64)
-uniform RWStructuredBuffer<float>.Handle biasBuffer;
+param biasBuffer : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(stride=4, count=5):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void fillBuffer(uint tid, float value)
+func fillBuffer(tid : uint, value : float)
 {
     dataBuffer[64] = value;
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
     outputBuffer[0] = 1;
     outputBuffer[1] = 1;

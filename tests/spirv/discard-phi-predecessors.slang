@@ -8,12 +8,12 @@
 // be followed immediately by that branch, without any intervening store.
 // A demoting discard continues execution and must keep the incoming value.
 
-uniform uint mode;
+param mode : uint;
 
 [shader("fragment")]
-float fragmentMain() : SV_Target
+entry_point fragmentMain([SystemValue("Target")] entryPointResult : out float)
 {
-    float result;
+    var result : float;
     switch (mode & 3)
     {
     case 0:
@@ -27,7 +27,7 @@ float fragmentMain() : SV_Target
         result = 3.0;
         break;
     }
-    return result;
+    { entryPointResult = result; return; }
 }
 
 // KILL: OpSwitch {{.*}} [[DEFAULT:%[a-zA-Z0-9_]+]] 0 [[CASE0:%[a-zA-Z0-9_]+]] 1 [[DISCARD:%[a-zA-Z0-9_]+]]

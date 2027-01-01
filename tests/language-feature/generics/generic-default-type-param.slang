@@ -5,37 +5,38 @@
 
 struct Holder<T = int>
 {
-    T value;
+    var value : T;
 
-    T getValue() { return value; }
+    func getValue() -> T { return value; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Use default type (int) by omitting type argument
-    Holder<> defaultHolder;
+    var defaultHolder : Holder<>;
     defaultHolder.value = 42;
     outputBuffer[0] = defaultHolder.getValue();
     // CHECK: 42
 
     // Explicit type argument overrides the default
-    Holder<int> explicitHolder;
+    var explicitHolder : Holder<int>;
     explicitHolder.value = 99;
     outputBuffer[1] = explicitHolder.getValue();
     // CHECK: 99
 
     // Default type used in arithmetic to exercise type-specific behavior
-    Holder<> arithHolder;
+    var arithHolder : Holder<>;
     arithHolder.value = 7;
     outputBuffer[2] = arithHolder.getValue() * 3;
     // CHECK: 21
 
     // Non-int explicit type (float) to verify default isn't hardcoded
-    Holder<float> floatHolder;
+    var floatHolder : Holder<float>;
     floatHolder.value = 3.14;
     outputBuffer[3] = int(floatHolder.getValue() * 10);
     // CHECK: 31

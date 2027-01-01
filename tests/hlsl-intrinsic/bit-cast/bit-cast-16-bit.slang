@@ -3,16 +3,16 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature int16,half
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16], stride=4):name inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
-int16_t readI(inout int index) { return int16_t(inputBuffer[(index++) & 0xF]); }
-uint16_t readU(inout int index) { return int16_t(inputBuffer[(index++) & 0xF]); }
-float16_t readF(inout int index) { return float16_t(float(inputBuffer[(index++) & 0xF])); }
+func readI(index : inout int) -> int16_t { return int16_t(inputBuffer[(index++) & 0xF]); }
+func readU(index : inout int) -> uint16_t { return int16_t(inputBuffer[(index++) & 0xF]); }
+func readF(index : inout int) -> float16_t { return float16_t(float(inputBuffer[(index++) & 0xF])); }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void write(int initial, inout int index, uint value)
+func write(initial : int, index : inout int, value : uint)
 {
     let tmp = index++;
     if((tmp & 3) == initial)
@@ -21,26 +21,26 @@ void write(int initial, inout int index, uint value)
     }
 }
 
-void write(int initial, inout int index, uint16_t value)
+func write(initial : int, index : inout int, value : uint16_t)
 {
     write(initial, index, uint(value));
 }
 
-void write(int initial, inout int index, int16_t value)
+func write(initial : int, index : inout int, value : int16_t)
 {
     write(initial, index, uint(int(value)));
 }
 
-void write(int initial, inout int index, float16_t value)
+func write(initial : int, index : inout int, value : float16_t)
 {
     write(initial, index, asuint(float(value)));
 }
 
 
-void test(int initial)
+func test(initial : int)
 {
-    int input = initial;
-    int output = 0;
+    var input : int = initial;
+    var output : int = 0;
 
     // Scalar
     {
@@ -95,8 +95,9 @@ void test(int initial)
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     test(dispatchThreadID.x);
 }

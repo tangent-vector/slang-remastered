@@ -5,18 +5,19 @@
 
 struct Data
 {
-    int bigArray[8];
-    int fetch(int i)
+    var bigArray : int[8];
+    func fetch(i : int) -> int
     {
         return bigArray[i];
     }
 }
 
-ParameterBlock<Data> pData;
-uniform int* result;
+param pData : ParameterBlock<Data>;
+param result : int*;
 
+[shader("compute")]
 [numthreads(16,1,1)]
-void main(int id : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] id : int)
 {
     *result = pData.fetch(id);
 }

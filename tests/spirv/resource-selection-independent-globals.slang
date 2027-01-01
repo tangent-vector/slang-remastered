@@ -123,18 +123,19 @@
 // GLSL-NOT: textureLod
 // GLSL-NOT: texelFetch
 // GLSL: }
-Texture2D<float4> textureA;
-Texture2D<float4> textureB;
-SamplerState samplerA;
-SamplerState samplerB;
-Buffer<float4> bufferA;
-Buffer<float4> bufferB;
+param textureA : Texture2D<float4>;
+param textureB : Texture2D<float4>;
+param samplerA : SamplerState;
+param samplerB : SamplerState;
+param bufferA : Buffer<float4>;
+param bufferB : Buffer<float4>;
 
-float4 main(float4 position : SV_Position) : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Position")] position : float4, [SystemValue("Target")] result : out float4)
 {
-    bool chooseA = position.x > 10;
-    Texture2D<float4> texture = chooseA ? textureA : textureB;
-    SamplerState sampler = chooseA ? samplerA : samplerB;
-    Buffer<float4> buffer = chooseA ? bufferA : bufferB;
-    return texture.SampleLevel(sampler, position.xy, 0) + buffer.Load(0);
+    var chooseA : bool = position.x > 10;
+    var texture : Texture2D<float4> = chooseA ? textureA : textureB;
+    var sampler : SamplerState = chooseA ? samplerA : samplerB;
+    var buffer : Buffer<float4> = chooseA ? bufferA : bufferB;
+    { result = texture.SampleLevel(sampler, position.xy, 0) + buffer.Load(0); return; }
 }

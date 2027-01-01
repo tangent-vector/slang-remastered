@@ -13,33 +13,33 @@
 interface IProcessor
 {
     associatedtype Data;
-    Data make();
-    float process(Data d);
+    func make() -> Data;
+    func process(d : Data) -> float;
 }
 
 struct FloatProcessor : IProcessor
 {
     typealias Data = float;
-    float val;
+    var val : float;
 
-    __init(float v) { val = v; }
+    init(v : float) { val = v; }
 
-    float make() { return val; }
-    float process(float d) { return d * 2.0; }
+    func make() -> float { return val; }
+    func process(d : float) -> float { return d * 2.0; }
 }
 
 struct IntProcessor : IProcessor
 {
     typealias Data = int;
-    int val;
+    var val : int;
 
-    __init(int v) { val = v; }
+    init(v : int) { val = v; }
 
-    int make() { return val; }
-    float process(int d) { return float(d) + 0.5; }
+    func make() -> int { return val; }
+    func process(d : int) -> float { return float(d) + 0.5; }
 }
 
-IProcessor makeProcessor(int id)
+func makeProcessor(id : int) -> IProcessor
 {
     if (id == 0)
         return FloatProcessor(3.5);
@@ -47,16 +47,16 @@ IProcessor makeProcessor(int id)
         return IntProcessor(42);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     let obj1 = makeProcessor(0);
     let obj2 = makeProcessor(0);  // Same concrete type as obj1
 
-    obj1.Data d = obj1.make();
+    var d : obj1.Data = obj1.make();
 
     // Cannot pass obj1.Data to obj2.process(), even though both are the same type
     // CHECK: error[E30019]

@@ -6,7 +6,7 @@
 
 interface INonmutatingProperty
 {
-    property int value
+    property value : int
     {
         get;
         [nonmutating] set;
@@ -15,7 +15,7 @@ interface INonmutatingProperty
 
 struct ValidProperty : INonmutatingProperty
 {
-    property uint value
+    property value : uint
     {
         get { return 0; }
         [nonmutating] set {}
@@ -24,7 +24,7 @@ struct ValidProperty : INonmutatingProperty
 
 interface INonmutatingSubscript
 {
-    __subscript(int index) -> int
+    subscript(index : int) -> int
     {
         get;
         [nonmutating] set;
@@ -33,9 +33,9 @@ interface INonmutatingSubscript
 
 struct ValidSubscript : INonmutatingSubscript
 {
-    RWStructuredBuffer<int> data;
+    var data : RWStructuredBuffer<int>;
 
-    __subscript(uint index) -> uint
+    subscript(index : uint) -> uint
     {
         get { return data[index]; }
         [nonmutating] set { data[index] = newValue; }

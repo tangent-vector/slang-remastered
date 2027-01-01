@@ -8,20 +8,20 @@
 // call sites, each generating its own dispatch function (similar to generic methods).
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ILookup
 {
-    __subscript<T>(T index) -> float { get; }
+    subscript<T>(index : T) -> float { get; }
 }
 
 // ImplA: returns _val + _bonus regardless of index
 struct ImplA : ILookup
 {
-    float _val;
-    float _bonus;
+    var _val : float;
+    var _bonus : float;
 
-    __subscript<T>(T index) -> float
+    subscript<T>(index : T) -> float
     {
         get { return _val + _bonus; }
     }
@@ -30,10 +30,10 @@ struct ImplA : ILookup
 // ImplB: returns _val * _scale regardless of index
 struct ImplB : ILookup
 {
-    float _val;
-    float _scale;
+    var _val : float;
+    var _scale : float;
 
-    __subscript<T>(T index) -> float
+    subscript<T>(index : T) -> float
     {
         get { return _val * _scale; }
     }
@@ -41,38 +41,39 @@ struct ImplB : ILookup
 
 // ImplA(5.0, 2.0) -> subscript returns 5.0 + 2.0 = 7.0
 // ImplB(3.0, 4.0) -> subscript returns 3.0 * 4.0 = 12.0
-ILookup makeObj(int id)
+func makeObj(id : int) -> ILookup
 {
-    if (id == 0) { ImplA a; a._val = 5.0; a._bonus = 2.0; return a; }
-    else { ImplB b; b._val = 3.0; b._scale = 4.0; return b; }
+    if (id == 0) { var a : ImplA; a._val = 5.0; a._bonus = 2.0; return a; }
+    else { var b : ImplB; b._val = 3.0; b._scale = 4.0; return b; }
 }
 
-float testInt(int id)
+func testInt(id : int) -> float
 {
-    ILookup obj = makeObj(id);
+    var obj : ILookup = makeObj(id);
     return obj[int(0)];   // T=int
     // REPORT-DAG: :[[# @LINE-1]]:{{.*}}
     // REPORT-DAG: note{{.*}}: generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
-float testFloat(int id)
+func testFloat(id : int) -> float
 {
-    ILookup obj = makeObj(id);
+    var obj : ILookup = makeObj(id);
     return obj[float(0.5)]; // T=float — separate dispatch function from T=int
     // REPORT-DAG: :[[# @LINE-1]]:{{.*}}
     // REPORT-DAG: note{{.*}}: generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
-float testUint(int id)
+func testUint(id : int) -> float
 {
-    ILookup obj = makeObj(id);
+    var obj : ILookup = makeObj(id);
     return obj[uint(2)];  // T=uint — another separate dispatch function
     // REPORT-DAG: :[[# @LINE-1]]:{{.*}}
     // REPORT-DAG: note{{.*}}: generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // ImplA (id=0): all subscript calls return 7.0
     outputBuffer[0] = testInt(id);    // CHECK: 7.0

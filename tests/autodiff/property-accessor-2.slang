@@ -1,12 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct ValueHolder<T : IDifferentiable & IFloat, let Scale : int> : IDifferentiable
     where T.Differential == T
 {
-    T value;
+    var value : T;
 
     property Value : T
     {
@@ -19,17 +19,18 @@ struct ValueHolder<T : IDifferentiable & IFloat, let Scale : int> : IDifferentia
 }
 
 [Differentiable]
-T square<T : IDifferentiable & IFloat, let Scale : int>(ValueHolder<T, Scale> valueHolder)
+func square<T : IDifferentiable & IFloat, let Scale : int>(valueHolder : ValueHolder<T, Scale>) -> T
     where T.Differential == T
 {
     return valueHolder.Value * valueHolder.Value;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    ValueHolder<float, 2> valueHolder = {3.0};
-    ValueHolder<float, 2>.Differential valueHolderDifferential = {1.0};
+    var valueHolder : ValueHolder<float, 2> = ValueHolder<float, 2>(3.0);
+    var valueHolderDifferential : ValueHolder<float, 2>.Differential = ValueHolder<float, 2>.Differential(1.0);
     let result = fwd_diff(square<float, 2>)(
         DifferentialPair<ValueHolder<float, 2>>(valueHolder, valueHolderDifferential));
 

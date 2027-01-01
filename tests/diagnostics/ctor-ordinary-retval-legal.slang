@@ -11,13 +11,13 @@
 
 struct S
 {
-    float v;
-    __init() { v = 0; }
+    var v : float;
+    init() { v = 0; }
 }
 
 struct S1a : S
 {
-    __init()
+    init()
     {
         this.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
@@ -27,7 +27,7 @@ struct S1a : S
 
 struct S1b : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
@@ -42,9 +42,9 @@ struct S1b : S
 
 struct S2a : S
 {
-    __init()
+    init()
     {
-        S2a t;
+        var t : S2a;
         t.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
         return;
@@ -53,11 +53,11 @@ struct S2a : S
 
 struct S2b : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
-            S2b t;
+            var t : S2b;
             t.v = u;
             // CHECK-NOT: ([[# @LINE+1]]): error
             return;
@@ -69,9 +69,9 @@ struct S2b : S
 
 struct S3a : S
 {
-    __init()
+    init()
     {
-        S3a t;
+        var t : S3a;
         t.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
         return t;
@@ -80,11 +80,11 @@ struct S3a : S
 
 struct S3b : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
-            S3b t;
+            var t : S3b;
             t.v = u;
             // CHECK-NOT: ([[# @LINE+1]]): error
             return t;
@@ -94,12 +94,12 @@ struct S3b : S
     }
 }
 
-void main()
+func main()
 {
-    S1a S1a;
-    S2a S2a;
-    S3a S3a;
-    S1b S1b = S1b(0);
-    S2b S2b = S2b(0);
-    S3b S3b = S3b(0);
+    var S1a : S1a;
+    var S2a : S2a;
+    var S3a : S3a;
+    var S1b : S1b = S1b(0);
+    var S2b : S2b = S2b(0);
+    var S3b : S3b = S3b(0);
 }

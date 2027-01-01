@@ -22,19 +22,19 @@ interface I10 {}
 
 struct W {}
 
-T f<T : I0>(T x) { return x; }
-T f<T : I1>(T x) { return x; }
-T f<T : I2>(T x) { return x; }
-T f<T : I3>(T x) { return x; }
-T f<T : I4>(T x) { return x; }
-T f<T : I5>(T x) { return x; }
-T f<T : I6>(T x) { return x; }
-T f<T : I7>(T x) { return x; }
-T f<T : I8>(T x) { return x; }
-T f<T : I9>(T x) { return x; }
-T f<T : I10>(T x) { return x; }
+func f<T : I0>(x : T) -> T { return x; }
+func f<T : I1>(x : T) -> T { return x; }
+func f<T : I2>(x : T) -> T { return x; }
+func f<T : I3>(x : T) -> T { return x; }
+func f<T : I4>(x : T) -> T { return x; }
+func f<T : I5>(x : T) -> T { return x; }
+func f<T : I6>(x : T) -> T { return x; }
+func f<T : I7>(x : T) -> T { return x; }
+func f<T : I8>(x : T) -> T { return x; }
+func f<T : I9>(x : T) -> T { return x; }
+func f<T : I10>(x : T) -> T { return x; }
 
-void use(W w)
+func use(w : W)
 {
     f(w);
 }

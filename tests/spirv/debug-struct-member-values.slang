@@ -7,18 +7,18 @@
 
 struct MyStruct
 {
-    float a;
-    float3 b;
-    int c;
-};
+    var a : float;
+    var b : float3;
+    var c : int;
+}
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    MyStruct s;
+    var s : MyStruct;
     s.a = 1.0;
     s.b = float3(2.0, 3.0, 4.0);
     s.c = int(tid);

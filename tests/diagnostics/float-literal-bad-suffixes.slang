@@ -1,6 +1,6 @@
 //TEST:SIMPLE(diag=CHECK):
-void main() {
-    float x;
+func main() {
+    var x : float;
     x = 1.0ff;
 //CHECK:^^^^^ invalid suffix on floating-point literal
 //CHECK:^^^^^ invalid suffix 'ff' on floating-point literal

@@ -8,39 +8,39 @@
 
 struct CB
 {
-    uint4 value;
+    var value : uint4;
 }
 
 struct MaterialSystem
 {
-    CB cb;
-    RWStructuredBuffer<uint4> data;
-    uint4 readData() { return data[0]; }
+    var cb : CB;
+    var data : RWStructuredBuffer<uint4>;
+    func readData() -> uint4 { return data[0]; }
 }
 
 struct Scene
 {
-    CB sceneCb;
-    RWStructuredBuffer<uint4> data;
-    ParameterBlock<MaterialSystem> material;
-    uint4 readMaterialData() { return material.readData(); }
+    var sceneCb : CB;
+    var data : RWStructuredBuffer<uint4>;
+    var material : ParameterBlock<MaterialSystem>;
+    func readMaterialData() -> uint4 { return material.readData(); }
 }
 
 //TEST_INPUT: set scene = new Scene { { {1,2,3,4} }, ubuffer(data=[1 2 3 4], stride=4), new MaterialSystem {{ {1,2,3,4} }, ubuffer(data=[1 2 3 4], stride=4)} }
-ParameterBlock<Scene> scene;
+param scene : ParameterBlock<Scene>;
 
 struct MyBuffer
 {
-    RWStructuredBuffer<uint> resultBuffer;
+    var resultBuffer : RWStructuredBuffer<uint>;
 }
 //TEST_INPUT: set pb2 = new MyBuffer { out ubuffer(data=[0 0 0 0], stride=4) }
-ParameterBlock<MyBuffer> pb2;
+param pb2 : ParameterBlock<MyBuffer>;
 
 // Main entry-point. Applies the transformation encoded by `transformer`
 // to all elements in `buffer`.
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 sv_dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] sv_dispatchThreadID : uint3)
 {
     // CHECK: type: uint32_t
     // CHECK-NEXT: 4

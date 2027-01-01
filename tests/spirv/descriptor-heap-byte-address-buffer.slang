@@ -38,25 +38,26 @@
 // DXIL: result code = 0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 //TEST_INPUT: set readOnlyBuffer = ubuffer(data=[4 5 6 7], stride=4)
-uniform ByteAddressBuffer.Handle readOnlyBuffer;
+param readOnlyBuffer : ByteAddressBuffer.Handle;
 
 //TEST_INPUT: set readWriteBuffer = ubuffer(data=[0 0 0 0], stride=4)
-uniform RWByteAddressBuffer.Handle readWriteBuffer;
+param readWriteBuffer : RWByteAddressBuffer.Handle;
 
 //TEST_INPUT: set rasterOrderedBuffer = ubuffer(data=[0 0 0], stride=4)
-uniform RasterizerOrderedByteAddressBuffer.Handle rasterOrderedBuffer;
+param rasterOrderedBuffer : RasterizerOrderedByteAddressBuffer.Handle;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let vectorValue = readOnlyBuffer.Load<uint4>(0);
     let value0 = vectorValue.x;
     readWriteBuffer.Store<uint>(4, value0 * 2);
 
-    uint original = 0;
+    var original : uint = 0;
     readWriteBuffer.InterlockedAdd(0, vectorValue.y, original);
 
     output[0] = value0;
@@ -65,8 +66,9 @@ void computeMain()
     output[3] = readWriteBuffer.Load<uint>(0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void hlslMain()
+entry_point hlslMain()
 {
     // Public HLSL ByteAddressBuffer APIs emit native methods, so this entry
     // directly exercises equivalent-structured-buffer descriptor-heap lowering.
@@ -77,14 +79,14 @@ void hlslMain()
     output[1] = readWriteStructured[0];
     readWriteStructured[1] = 7;
 
-    uint original = 0;
+    var original : uint = 0;
     InterlockedAdd(readWriteStructured[2], 5, original);
     output[2] = original;
 }
 
 [shader("fragment")]
-float4 fragmentMain() : SV_Target
+entry_point fragmentMain([SystemValue("Target")] result : out float4)
 {
     rasterOrderedBuffer.Store<uint>(8, 1);
-    return float4(rasterOrderedBuffer.Load<uint>(8), 0, 0, 1);
+    { result = float4(rasterOrderedBuffer.Load<uint>(8), 0, 0, 1); return; }
 }

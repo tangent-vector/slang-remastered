@@ -6,24 +6,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 [noinline]
-int triple(int x)
+func triple(x : int) -> int
 {
     return x * 3;
 }
 
 [ForceInline]
-int tripleThenDiv(int a, int b)
+func tripleThenDiv(a : int, b : int) -> int
 {
     return triple(a) / b;
 }
 
 struct Holder
 {
-    static const int value = tripleThenDiv(4, 2);
+    static @Compile let value : int = tripleThenDiv(4, 2);
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CUDA-NOT: tripleThenDiv
 // CUDA: void computeMain(
@@ -37,7 +37,7 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = Holder.value;
     // BUF: 6

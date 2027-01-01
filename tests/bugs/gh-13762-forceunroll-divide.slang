@@ -30,37 +30,39 @@
 // HLSL-NOT: % 0U
 
 //TEST_INPUT:ubuffer(data=[100 10 23 7], stride=4):name=inputBuffer
-RWStructuredBuffer<uint> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // The repro from the issue.
-uint divideDown(uint rest)
+func divideDown(rest : uint) -> uint
 {
+    var rest : uint = rest;
     [ForceUnroll]
-    for (uint i = 0u; i < 4u; ++i)
+    for (var i : uint = 0u; i < 4u; ++i)
         rest /= 4u - i;
     return rest;
 }
 
 // The `%=` variant.
-uint remainderDown(uint rest)
+func remainderDown(rest : uint) -> uint
 {
+    var rest : uint = rest;
     [ForceUnroll]
-    for (uint i = 0u; i < 4u; ++i)
+    for (var i : uint = 0u; i < 4u; ++i)
         rest %= 4u - i;
     return rest;
 }
 
 // Digit d (0-3) under the k-th (0-23, factorial-base) permutation of four values.
-uint permute4(uint d, uint k)
+func permute4(d : uint, k : uint) -> uint
 {
-    uint avail = 0xe4u; // 0, 1, 2, 3 in 2-bit fields
-    uint rest = k;
-    uint result = 0u;
+    var avail : uint = 0xe4u; // 0, 1, 2, 3 in 2-bit fields
+    var rest : uint = k;
+    var result : uint = 0u;
     [ForceUnroll]
-    for (uint i = 0u; i < 4u; ++i)
+    for (var i : uint = 0u; i < 4u; ++i)
     {
         let radix = 4u - i;
         let c = rest % radix;
@@ -72,18 +74,19 @@ uint permute4(uint d, uint k)
     return result;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // 100 / 4 / 3 / 2 / 1 = 4
     outputBuffer[0] = divideDown(inputBuffer[0]);
     // 10 % 4 % 3 % 2 % 1 = 0
     outputBuffer[1] = remainderDown(inputBuffer[1]);
     // Permutation 23 of (0, 1, 2, 3) is (3, 2, 1, 0).
-    for (uint d = 0u; d < 4u; ++d)
+    for (var d : uint = 0u; d < 4u; ++d)
         outputBuffer[2 + d] = permute4(d, inputBuffer[2]);
     // Permutation 7 of (0, 1, 2, 3) is (3, 1, 0, 2).
-    for (uint d = 0u; d < 4u; ++d)
+    for (var d : uint = 0u; d < 4u; ++d)
         outputBuffer[6 + d] = permute4(d, inputBuffer[3]);
 }
 

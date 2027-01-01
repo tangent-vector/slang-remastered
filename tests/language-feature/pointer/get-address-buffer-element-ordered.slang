@@ -7,15 +7,16 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[100 200 300], stride=4):name=rovBuffer
-RasterizerOrderedStructuredBuffer<int> rovBuffer;
+param rovBuffer : RasterizerOrderedStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int* pr = __getAddress(rovBuffer[1]);
+    var pr : int* = __getAddress(rovBuffer[1]);
     // CHECK: 200
     outputBuffer[0] = *pr;
 

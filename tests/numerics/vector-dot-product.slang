@@ -70,26 +70,26 @@
 
 import slang.numerics;
 
-T.Scalar invokeDotProduct<T : IDotProduct>(T left, T right)
+func invokeDotProduct<T : IDotProduct>(left : T, right : T) -> T.Scalar
 {
     return left.dotProductWith(right);
 }
 
-T vectorDotProduct<T : IBuiltinScalarNumeric, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func vectorDotProduct<T : IBuiltinScalarNumeric, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> T
 {
     return invokeDotProduct(left, right);
 }
 
-StructuredBuffer<float4> floatInput;
-StructuredBuffer<int4> integerInput;
-StructuredBuffer<uint4> unsignedInput;
-RWStructuredBuffer<int> output;
+param floatInput : StructuredBuffer<float4>;
+param integerInput : StructuredBuffer<int4>;
+param unsignedInput : StructuredBuffer<uint4>;
+param output : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = int(vectorDotProduct(floatInput[0], floatInput[1]));
     output[1] = vectorDotProduct(integerInput[0], integerInput[1]);

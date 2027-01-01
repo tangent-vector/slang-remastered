@@ -5,12 +5,12 @@
 
 interface IFoo
 {
-    int get();
+    func get() -> int;
 }
 
 struct Foo : IFoo
 {
-    int get()
+    func get() -> int
     {
         return 1;
     }
@@ -18,30 +18,31 @@ struct Foo : IFoo
 
 interface IBar<T : IFoo>
 {
-    int getVal(T t);
+    func getVal(t : T) -> int;
 }
 
 struct Bar<T : IFoo> : IBar<T>
 {
-    int getVal(T t)
+    func getVal(t : T) -> int
     {
         return t.get();
     }
 }
 
-int test<T:IFoo, B : IBar<T>>(B b, T t)
+func test<T:IFoo, B : IBar<T>>(b : B, t : T) -> int
 {
     return b.getVal(t);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    Foo obj1;
-    Bar<Foo> obj2;
+    var obj1 : Foo;
+    var obj2 : Bar<Foo>;
     let result = test(obj2, obj1);
 
     // CHECK: 1

@@ -13,18 +13,18 @@
 
 struct Uniforms
 {
-    uint x;
+    var x : uint;
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main(
-    uniform DescriptorHandle<ConstantBuffer<Uniforms>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<uint>> output)
+entry_point main(
+    @Uniform input : DescriptorHandle<ConstantBuffer<Uniforms>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<uint>>)
 {
     // Implicit conversions, with no explicit `getDescriptorFromHandle()` call:
-    ConstantBuffer<Uniforms> cb = input;
-    RWStructuredBuffer<uint> outBuf = output;
+    var cb : ConstantBuffer<Uniforms> = input;
+    var outBuf : RWStructuredBuffer<uint> = output;
     outBuf[0] = cb.x;
 }
 

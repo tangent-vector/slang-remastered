@@ -5,13 +5,13 @@ import "glsl";
 //CHECK: OpExecutionMode %computeMain LocalSize 1 2 3
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1u, 2u, 3)]
-void computeMain()
+entry_point computeMain()
 {
-    const int x = gl_WorkGroupSize.x;
+    let x : int = gl_WorkGroupSize.x;
     outputBuffer[0] = x;
     // OUTPUT: 1
 }

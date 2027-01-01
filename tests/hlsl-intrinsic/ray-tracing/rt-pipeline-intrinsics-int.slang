@@ -51,12 +51,12 @@
 
 // DXIL: call i1 @dx.op.reportHit.struct.MyAttributes_0
 
-float CheckRayDispatchValues() // all
+func CheckRayDispatchValues() -> float // all
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
-    uint3 ri = DispatchRaysIndex();
-    uint3 rd = DispatchRaysDimensions();
+    var ri : uint3 = DispatchRaysIndex();
+    var rd : uint3 = DispatchRaysDimensions();
 
     val += ri.x; val += ri.y; val += ri.z;
     val += rd.x; val += rd.y; val += rd.z;
@@ -64,23 +64,23 @@ float CheckRayDispatchValues() // all
     return val;
 }
 
-float CheckRaySystemValues() // chit/anyhit/intersection
+func CheckRaySystemValues() -> float // chit/anyhit/intersection
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
-    float3 wro = WorldRayOrigin();
+    var wro : float3 = WorldRayOrigin();
     val += wro.x; val += wro.y; val += wro.z;
 
-    float3 wrd = WorldRayDirection();
+    var wrd : float3 = WorldRayDirection();
     val += wrd.x; val += wrd.y; val += wrd.z;
 
-    float rayTMin = RayTMin();
+    var rayTMin : float = RayTMin();
     val += rayTMin;
 
-    float rayTCurrent = RayTCurrent();
+    var rayTCurrent : float = RayTCurrent();
     val += rayTCurrent;
 
-    uint rayFlags = RayFlags();
+    var rayFlags : uint = RayFlags();
     switch (rayFlags)
     {
         case RAY_FLAG_NONE:
@@ -104,27 +104,27 @@ float CheckRaySystemValues() // chit/anyhit/intersection
     return val;
 }
 
-float CheckObjectSpaceSystemValues()
+func CheckObjectSpaceSystemValues() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += InstanceIndex();
     val += InstanceID();
     val += GeometryIndex();
     val += PrimitiveIndex();
 
-    float3 oro = ObjectRayOrigin();
+    var oro : float3 = ObjectRayOrigin();
     val += oro.x; val += oro.y; val += oro.z;
 
-    float3 ord = ObjectRayDirection();
+    var ord : float3 = ObjectRayDirection();
     val += ord.x; val += ord.y; val += ord.z;
 
-    float3x4 f3x4 = ObjectToWorld3x4();
+    var f3x4 : float3x4 = ObjectToWorld3x4();
     val += f3x4._11; val += f3x4._12; val += f3x4._13; val += f3x4._14;
     val += f3x4._21; val += f3x4._22; val += f3x4._23; val += f3x4._24;
     val += f3x4._31; val += f3x4._32; val += f3x4._33; val += f3x4._34;
 
-    float4x3 f4x3 = ObjectToWorld4x3();
+    var f4x3 : float4x3 = ObjectToWorld4x3();
     val += f4x3._11; val += f4x3._12; val += f4x3._13;
     val += f4x3._21; val += f4x3._22; val += f4x3._23;
     val += f4x3._31; val += f4x3._32; val += f4x3._33;
@@ -144,9 +144,9 @@ float CheckObjectSpaceSystemValues()
     return val;
 }
 
-float CheckSysValueIntrinsics()
+func CheckSysValueIntrinsics() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += CheckRayDispatchValues();
     val += CheckRaySystemValues();
@@ -157,23 +157,23 @@ float CheckSysValueIntrinsics()
 
 struct MyAttributes
 {
-    float attr;
-};
+    var attr : float;
+}
 
 [shader("intersection")]
-void main()
+entry_point main()
 {
-    float val = 0.0f;
-    MyAttributes IDs;
+    var val : float = 0.0f;
+    var IDs : MyAttributes;
 
-    float3 center = float3( 0.0f, 0.0f, 1.0f );
-    float radius = 5.0f;
+    var center : float3 = float3( 0.0f, 0.0f, 1.0f );
+    var radius : float = 5.0f;
 
-    float3 oc = WorldRayOrigin() - center;
-    float a = dot(WorldRayDirection(), WorldRayDirection());
-    float b = dot(oc, WorldRayDirection());
-    float c = dot(oc, oc) - radius * radius;
-    float discriminant = b * b - a * c;
+    var oc : float3 = WorldRayOrigin() - center;
+    var a : float = dot(WorldRayDirection(), WorldRayDirection());
+    var b : float = dot(oc, WorldRayDirection());
+    var c : float = dot(oc, oc) - radius * radius;
+    var discriminant : float = b * b - a * c;
 
     val += CheckSysValueIntrinsics();
 
@@ -181,11 +181,11 @@ void main()
     {
         val += discriminant;
 
-        float t1 = (-b - sqrt(discriminant)) / a;
-        float t2 = (-b + sqrt(discriminant)) / a;
+        var t1 : float = (-b - sqrt(discriminant)) / a;
+        var t2 : float = (-b + sqrt(discriminant)) / a;
 
-        float rayTMin = RayTMin();
-        float rayTMax = RayTCurrent();
+        var rayTMin : float = RayTMin();
+        var rayTMax : float = RayTCurrent();
         if ((rayTMin <= t1 && t1 < rayTMax) || (rayTMin <= t2 && t2 < rayTMax))
         {
             IDs.attr = val;

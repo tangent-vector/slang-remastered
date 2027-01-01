@@ -10,23 +10,24 @@
 // CHECK: type: float
 
 //TEST_INPUT: Texture2D(size=4, content = one):name=tex
-uniform Texture2D.Handle tex;
+param tex : Texture2D.Handle;
 
 //TEST_INPUT: Sampler:name=samp
-uniform SamplerState.Handle samp;
+param samp : SamplerState.Handle;
 
 //TEST_INPUT: RWTexture2D(format=R32Float, size=4, content = one, mipMaps = 1):name=rwTex
-uniform RWTexture2D<float>.Handle rwTex;
+param rwTex : RWTexture2D<float>.Handle;
 
 // A directly bound texture gives the reference value for the handle reads.
 //TEST_INPUT: Texture2D(size=4, content = one):name=boundTex
-Texture2D boundTex;
+param boundTex : Texture2D;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK-NEXT: 1.0
     outputBuffer[0] = boundTex.Load(int3(0)).x;

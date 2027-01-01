@@ -5,8 +5,9 @@
 //TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target spirv -profile sm_5_0
 //TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target spirv -profile sm_5_0 -ignore-capabilities
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     if (false)
     {

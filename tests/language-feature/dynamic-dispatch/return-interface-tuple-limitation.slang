@@ -6,7 +6,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance FactoryA:IFactory = 0
 //TEST_INPUT: type_conformance FactoryB:IFactory = 1
@@ -15,62 +15,63 @@ RWStructuredBuffer<float> outputBuffer;
 
 interface IFoo
 {
-    float eval();
+    func eval() -> float;
 }
 
 interface IFactory
 {
-    Tuple<IFoo, int> createWithMeta();
+    func createWithMeta() -> Tuple<IFoo, int>;
 }
 
 struct FooA : IFoo
 {
-    float val;
-    float eval() { return val; }
+    var val : float;
+    func eval() -> float { return val; }
 }
 
 struct FooB : IFoo
 {
-    float val;
-    float eval() { return val * 2.0; }
+    var val : float;
+    func eval() -> float { return val * 2.0; }
 }
 
 struct FactoryA : IFactory
 {
-    float dummy;
+    var dummy : float;
 
-    Tuple<IFoo, int> createWithMeta()
+    func createWithMeta() -> Tuple<IFoo, int>
     {
-        Tuple<IFoo, int> result = { FooB(5.0), 42 };
+        var result : Tuple<IFoo, int> = Tuple<IFoo, int>(FooB(5.0), 42);
         return result;
     }
 }
 
 struct FactoryB : IFactory
 {
-    float dummy;
+    var dummy : float;
 
-    Tuple<IFoo, int> createWithMeta()
+    func createWithMeta() -> Tuple<IFoo, int>
     {
-        Tuple<IFoo, int> result = { FooA(6.0), 99 };
+        var result : Tuple<IFoo, int> = Tuple<IFoo, int>(FooA(6.0), 99);
         return result;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // FactoryA.createWithMeta() -> (FooB(5.0), 42)
     // FooB(5.0).eval() = 5.0 * 2.0 = 10.0, plus 42 = 52.0
-    IFactory factoryA = createDynamicObject<IFactory>(uint(0), 0.0);
-    Tuple<IFoo, int> pairA = factoryA.createWithMeta();
+    var factoryA : IFactory = createDynamicObject<IFactory>(uint(0), 0.0);
+    var pairA : Tuple<IFoo, int> = factoryA.createWithMeta();
     outputBuffer[0] = pairA._0.eval() + float(pairA._1);
     // CHECK: 52.0
 
     // FactoryB.createWithMeta() -> (FooA(6.0), 99)
     // FooA(6.0).eval() = 6.0, plus 99 = 105.0
-    IFactory factoryB = createDynamicObject<IFactory>(uint(1), 0.0);
-    Tuple<IFoo, int> pairB = factoryB.createWithMeta();
+    var factoryB : IFactory = createDynamicObject<IFactory>(uint(1), 0.0);
+    var pairB : Tuple<IFoo, int> = factoryB.createWithMeta();
     outputBuffer[1] = pairB._0.eval() + float(pairB._1);
     // CHECK: 105.0
 

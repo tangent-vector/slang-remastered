@@ -6,26 +6,27 @@
 //CHK:1
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint r1 = countbits(0b1ULL << 32);
-    uint2 r2 = countbits(uint64_t2(0b0ULL << 32, 0b1ULL << 32));
-    uint3 r3 = countbits(uint64_t3(0b0ULL << 32, 0b1ULL << 32, 0b11ULL << 32));
-    uint4 r4 = countbits(uint64_t4(0b0ULL << 32, 0b1ULL << 32, 0b11ULL << 32, 0b111ULL << 32));
+    var r1 : uint = countbits(0b1ULL << 32);
+    var r2 : uint2 = countbits(uint64_t2(0b0ULL << 32, 0b1ULL << 32));
+    var r3 : uint3 = countbits(uint64_t3(0b0ULL << 32, 0b1ULL << 32, 0b11ULL << 32));
+    var r4 : uint4 = countbits(uint64_t4(0b0ULL << 32, 0b1ULL << 32, 0b11ULL << 32, 0b111ULL << 32));
 
-    uint r5 = countbits(0b1LL << 32);
-    uint2 r6 = countbits(int64_t2(0b0LL << 32, 0b1LL << 32));
-    uint3 r7 = countbits(int64_t3(0b0LL << 32, 0b1LL << 32, 0b11LL << 32));
-    uint4 r8 = countbits(int64_t4(0b0LL << 32, 0b1LL << 32, 0b11LL << 32, 0b111LL << 32));
+    var r5 : uint = countbits(0b1LL << 32);
+    var r6 : uint2 = countbits(int64_t2(0b0LL << 32, 0b1LL << 32));
+    var r7 : uint3 = countbits(int64_t3(0b0LL << 32, 0b1LL << 32, 0b11LL << 32));
+    var r8 : uint4 = countbits(int64_t4(0b0LL << 32, 0b1LL << 32, 0b11LL << 32, 0b111LL << 32));
 
-    uint bigShiftU32 = 0b1110U << 31;
-    int bigShiftI32 = 0b11110 << 31;
+    var bigShiftU32 : uint = 0b1110U << 31;
+    var bigShiftI32 : int = 0b11110 << 31;
 
-    uint bitCountBigShiftU32 = countbits(bigShiftU32);
-    uint bitCountBigShiftI32 = countbits(bigShiftI32);
+    var bitCountBigShiftU32 : uint = countbits(bigShiftU32);
+    var bitCountBigShiftI32 : uint = countbits(bigShiftI32);
 
     outputBuffer[0] = true
         && (r1 == 1)

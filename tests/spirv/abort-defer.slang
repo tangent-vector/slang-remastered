@@ -3,10 +3,11 @@
 // `abort` ends the execution of the program instead of leaving a scope, so the code of a
 // pending `defer` runs at the end of the scope and not in front of `abort`.
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     if (dispatchThreadID.x > 0)
     {

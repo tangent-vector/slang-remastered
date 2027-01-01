@@ -14,29 +14,29 @@
 //TEST:SIMPLE(filecheck=CHOSEN_COMBINED):-target spirv -entry chosenCombined -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=CHOSEN_COMBINED):-target spirv -entry chosenCombined -stage compute -validate-ir -O0
 
-Texture2D<float4> textureA;
-Texture2D<float4> textureB;
-SamplerState samplerState;
-RWStructuredBuffer<float4> outputBuffer;
+param textureA : Texture2D<float4>;
+param textureB : Texture2D<float4>;
+param samplerState : SamplerState;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 // Only one of the texture fields is written, and `kind` says which.
 struct AnyTexture
 {
-    Texture2D<float4> texture4;
-    Texture2D<float> texture1;
-    Texture2D<float2> texture2;
-    int kind;
-};
+    var texture4 : Texture2D<float4>;
+    var texture1 : Texture2D<float>;
+    var texture2 : Texture2D<float2>;
+    var kind : int;
+}
 
-AnyTexture makeAnyTexture(Texture2D<float4> texture)
+func makeAnyTexture(texture : Texture2D<float4>) -> AnyTexture
 {
-    AnyTexture result;
+    var result : AnyTexture;
     result.texture4 = texture;
     result.kind = 4;
     return result;
 }
 
-float4 sampleAnyTexture(AnyTexture t, float2 uv)
+func sampleAnyTexture(t : AnyTexture, uv : float2) -> float4
 {
     if (t.kind == 1)
         return t.texture1.SampleLevel(samplerState, uv, 0).xxxx;
@@ -46,7 +46,7 @@ float4 sampleAnyTexture(AnyTexture t, float2 uv)
 }
 
 [noinline]
-float4 sampleBoth(AnyTexture first, AnyTexture second, float2 uv)
+func sampleBoth(first : AnyTexture, second : AnyTexture, uv : float2) -> float4
 {
     return sampleAnyTexture(first, uv) + sampleAnyTexture(second, uv);
 }
@@ -57,11 +57,12 @@ float4 sampleBoth(AnyTexture first, AnyTexture second, float2 uv)
 // SAME-COUNT-1: OpFunctionCall
 // SAME-NOT: OpFunctionCall
 // SAME: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void sameTexture(uint3 id: SV_DispatchThreadID)
+entry_point sameTexture([SystemValue("DispatchThreadID")] id : uint3)
 {
-    AnyTexture first;
-    AnyTexture second;
+    var first : AnyTexture;
+    var second : AnyTexture;
     if (id.x != 0)
     {
         first = makeAnyTexture(textureA);
@@ -85,11 +86,12 @@ void sameTexture(uint3 id: SV_DispatchThreadID)
 // CHOSEN: OpFunctionCall
 // CHOSEN-NOT: OpFunctionCall
 // CHOSEN: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void chosenTexture(uint3 id: SV_DispatchThreadID)
+entry_point chosenTexture([SystemValue("DispatchThreadID")] id : uint3)
 {
-    AnyTexture first;
-    AnyTexture second;
+    var first : AnyTexture;
+    var second : AnyTexture;
     if (id.x != 0)
     {
         first = makeAnyTexture(textureA);
@@ -105,26 +107,26 @@ void chosenTexture(uint3 id: SV_DispatchThreadID)
 
 // The same choices with combined texture-samplers. An unwritten combined field holds an unwritten
 // texture and an unwritten sampler, and neither may become a choice to dispatch on.
-Sampler2D<float4> combinedA;
-Sampler2D<float4> combinedB;
+param combinedA : Sampler2D<float4>;
+param combinedB : Sampler2D<float4>;
 
 struct AnyCombined
 {
-    Sampler2D<float4> combined4;
-    Sampler2D<float> combined1;
-    Sampler2D<float2> combined2;
-    int kind;
-};
+    var combined4 : Sampler2D<float4>;
+    var combined1 : Sampler2D<float>;
+    var combined2 : Sampler2D<float2>;
+    var kind : int;
+}
 
-AnyCombined makeAnyCombined(Sampler2D<float4> combined)
+func makeAnyCombined(combined : Sampler2D<float4>) -> AnyCombined
 {
-    AnyCombined result;
+    var result : AnyCombined;
     result.combined4 = combined;
     result.kind = 4;
     return result;
 }
 
-float4 sampleAnyCombined(AnyCombined t, float2 uv)
+func sampleAnyCombined(t : AnyCombined, uv : float2) -> float4
 {
     if (t.kind == 1)
         return t.combined1.SampleLevel(uv, 0).xxxx;
@@ -134,7 +136,7 @@ float4 sampleAnyCombined(AnyCombined t, float2 uv)
 }
 
 [noinline]
-float4 sampleBothCombined(AnyCombined first, AnyCombined second, float2 uv)
+func sampleBothCombined(first : AnyCombined, second : AnyCombined, uv : float2) -> float4
 {
     return sampleAnyCombined(first, uv) + sampleAnyCombined(second, uv);
 }
@@ -143,11 +145,12 @@ float4 sampleBothCombined(AnyCombined first, AnyCombined second, float2 uv)
 // SAME_COMBINED-COUNT-1: OpFunctionCall
 // SAME_COMBINED-NOT: OpFunctionCall
 // SAME_COMBINED: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void sameCombined(uint3 id: SV_DispatchThreadID)
+entry_point sameCombined([SystemValue("DispatchThreadID")] id : uint3)
 {
-    AnyCombined first;
-    AnyCombined second;
+    var first : AnyCombined;
+    var second : AnyCombined;
     if (id.x != 0)
     {
         first = makeAnyCombined(combinedA);
@@ -167,11 +170,12 @@ void sameCombined(uint3 id: SV_DispatchThreadID)
 // CHOSEN_COMBINED: OpFunctionCall
 // CHOSEN_COMBINED-NOT: OpFunctionCall
 // CHOSEN_COMBINED: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void chosenCombined(uint3 id: SV_DispatchThreadID)
+entry_point chosenCombined([SystemValue("DispatchThreadID")] id : uint3)
 {
-    AnyCombined first;
-    AnyCombined second;
+    var first : AnyCombined;
+    var second : AnyCombined;
     if (id.x != 0)
     {
         first = makeAnyCombined(combinedA);

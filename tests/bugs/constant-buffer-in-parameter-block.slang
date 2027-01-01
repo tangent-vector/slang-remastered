@@ -9,17 +9,17 @@
 // check for the existing struct-exclusion path.
 
 struct MyData {
-    float4 value;
-    uint count;
+    var value : float4;
+    var count : uint;
 }
 
 struct Resources {
-    ConstantBuffer<uint> constantBuf;
-    ConstantBuffer<MyData> structBuf;
-    RWStructuredBuffer<uint> writeBuf;
+    var constantBuf : ConstantBuffer<uint>;
+    var structBuf : ConstantBuffer<MyData>;
+    var writeBuf : RWStructuredBuffer<uint>;
 }
 
-ParameterBlock<Resources> resources;
+param resources : ParameterBlock<Resources>;
 
 // SPIRV-DAG: OpDecorate %resources_constantBuf{{.*}} Binding 0
 // SPIRV-DAG: OpDecorate %resources_constantBuf{{.*}} DescriptorSet 0
@@ -38,6 +38,6 @@ ParameterBlock<Resources> resources;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main() {
+entry_point main() {
     resources.writeBuf[0] = resources.constantBuf + resources.structBuf.count;
 }

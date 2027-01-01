@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
 
-uniform uint64_t accelStructAddr;
-RWStructuredBuffer<int> output;
+param accelStructAddr : uint64_t;
+param output : RWStructuredBuffer<int>;
 
 // This shader reaches the acceleration structure only through RayQuery (inline ray
 // tracing), never a ray-tracing pipeline. The emitted SPIR-V must therefore declare
@@ -21,12 +21,13 @@ RWStructuredBuffer<int> output;
 // CHECK: %[[REG:[A-Za-z0-9_]+]] = OpConvertUToAccelerationStructureKHR
 // CHECK: OpRayQueryInitializeKHR %rayQuery{{.*}} %[[REG]]
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     let accelStruct = RaytracingAccelerationStructure(accelStructAddr);
-    RayQuery rayQuery;
-    RayDesc ray;
+    var rayQuery : RayQuery;
+    var ray : RayDesc;
     ray.Direction = float3(0, 0, 1);
     ray.Origin = float3(0, 0, 0);
     ray.TMax = 1000;

@@ -1,34 +1,34 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IInterface
 {
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct A : IInterface
 {
-    float factor;
-    float calc(float x) { return x * x * factor; }
-};
+    var factor : float;
+    func calc(x : float) -> float { return x * x * factor; }
+}
 
 struct B : IInterface
 {
-    float factor;
-    float offset;
-    float calc(float x) { return x * x * factor + offset; }
-};
+    var factor : float;
+    var offset : float;
+    func calc(x : float) -> float { return x * x * factor + offset; }
+}
 
 struct C : IInterface
 {
-    float calc(float x) { return x; }
-};
+    func calc(x : float) -> float { return x; }
+}
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
-    IInterface obj;
+    var obj : IInterface;
 
     if (id == 0)
         obj = A(x);
@@ -40,8 +40,9 @@ float f(uint id, float x)
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 3); // CHECK: 27
     outputBuffer[1] = f(1, 3); // CHECK: 30

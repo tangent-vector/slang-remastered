@@ -6,23 +6,23 @@
 
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 struct Foo : IFoo
 {
-    int val;
-    int getVal() { return val * 10; }
+    var val : int;
+    func getVal() -> int { return val * 10; }
 }
 
 struct Bar : IFoo
 {
-    int val;
-    int getVal() { return val + 5; }
+    var val : int;
+    func getVal() -> int { return val + 5; }
 }
 
 // Dispatch through a pointer parameter.
-int callThrough(IFoo* p)
+func callThrough(p : IFoo*) -> int
 {
     return p->getVal();
 }
@@ -32,13 +32,14 @@ int callThrough(IFoo* p)
 //TEST_INPUT: set pFoo = ubuffer(data=[0 0 1 0 7 0 0 0], stride=4);
 //TEST_INPUT: type_conformance Foo:IFoo = 1;
 //TEST_INPUT: type_conformance Bar:IFoo = 2;
-uniform IFoo* pFoo;
+param pFoo : IFoo*;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Pass the uniform pointer to a function and dispatch through it.
     // CHECK: 70

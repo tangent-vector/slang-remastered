@@ -20,15 +20,15 @@
 // In the `zeroEveryIteration` functions, the divisor is 0 on every iteration, so SCCP proves it
 // constant and reports the division.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Each loop is in its own function, because the order in which SCCP visits edges depends on the
 // surrounding code.
 
-void divSkippedFirstIteration(uint3 tid)
+func divSkippedFirstIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = tid.x; i < tid.y; i++)
+    var divisor : int = 0;
+    for (var i : uint = tid.x; i < tid.y; i++)
     {
         if (i != tid.x)
             outputBuffer[i] = 1 / divisor;
@@ -36,10 +36,10 @@ void divSkippedFirstIteration(uint3 tid)
     }
 }
 
-void remSkippedFirstIteration(uint3 tid)
+func remSkippedFirstIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = tid.x; i < tid.y; i++)
+    var divisor : int = 0;
+    for (var i : uint = tid.x; i < tid.y; i++)
     {
         if (i != tid.x)
             outputBuffer[i] = 1 % divisor;
@@ -47,50 +47,50 @@ void remSkippedFirstIteration(uint3 tid)
     }
 }
 
-void divZeroFirstIteration(uint3 tid)
+func divZeroFirstIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 0;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 / divisor;
         divisor = 1;
     }
 }
 
-void remZeroFirstIteration(uint3 tid)
+func remZeroFirstIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 0;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 % divisor;
         divisor = 1;
     }
 }
 
-void divZeroLaterIterations(uint3 tid)
+func divZeroLaterIterations(tid : uint3)
 {
-    int divisor = 1;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 1;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 / divisor;
         divisor = 0;
     }
 }
 
-void remZeroLaterIterations(uint3 tid)
+func remZeroLaterIterations(tid : uint3)
 {
-    int divisor = 1;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 1;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 % divisor;
         divisor = 0;
     }
 }
 
-void divZeroEveryIteration(uint3 tid)
+func divZeroEveryIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 0;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 / divisor;
 //CHECK:                    ^ divide by zero
@@ -98,10 +98,10 @@ void divZeroEveryIteration(uint3 tid)
     }
 }
 
-void remZeroEveryIteration(uint3 tid)
+func remZeroEveryIteration(tid : uint3)
 {
-    int divisor = 0;
-    for (uint i = 0; i < tid.x; i++)
+    var divisor : int = 0;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 % divisor;
 //CHECK:                    ^ divide by zero
@@ -109,8 +109,9 @@ void remZeroEveryIteration(uint3 tid)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     divSkippedFirstIteration(tid);
     remSkippedFirstIteration(tid);

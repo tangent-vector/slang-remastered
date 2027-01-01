@@ -1,12 +1,13 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -experimental-feature
 
-float foo(float x)
+func foo(x : float) -> float
 {
     return x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     let f = __apply(foo);
 //CHECK:    ^^^^^^^ __apply must be invoked directly

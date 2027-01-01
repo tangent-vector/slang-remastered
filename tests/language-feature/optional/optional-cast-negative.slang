@@ -11,7 +11,7 @@ struct MyFoo : IFoo
 {
 }
 
-Optional<IBar> bad(Optional<MyFoo> v)
+func bad(v : Optional<MyFoo>) -> Optional<IBar>
 {
     return v; // should error: MyFoo does not implement IBar
 //CHECK:   ^ type mismatch in expression

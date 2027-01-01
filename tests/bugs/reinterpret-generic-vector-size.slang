@@ -6,31 +6,32 @@
 
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -entry computeMain -stage compute -conformance "Impl:IReinterpreter=1"
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IReinterpreter
 {
-    float run<let N : int>(vector<float, N> value);
+    func run<let N : int>(value : vector<float, N>) -> float;
 }
 
 struct Impl : IReinterpreter
 {
-    float scale;
+    var scale : float;
 
-    float run<let N : int>(vector<float, N> value)
+    func run<let N : int>(value : vector<float, N>) -> float
     {
         return reinterpret<vector<float, N>>(value)[0] * scale;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Impl impl;
+    var impl : Impl;
     impl.scale = 1.0;
 
-    IReinterpreter obj = createDynamicObject<IReinterpreter, Impl>(1, impl);
+    var obj : IReinterpreter = createDynamicObject<IReinterpreter, Impl>(1, impl);
     outputBuffer[0] = obj.run(float2(1.0, 2.0));
 }
 

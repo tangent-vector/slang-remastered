@@ -4,21 +4,22 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -trace-function-coverage -trace-branch-coverage
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint accum = tid.x;
+    var accum : uint = tid.x;
     if ((tid.x & 1u) != 0u)
         accum += 1u;
     else
         accum += 2u;
-    for (uint i = 0; i < 2; ++i)
+    for (var i : uint = 0; i < 2; ++i)
     {
         accum += i;
     }
-    uint doIndex = 0;
+    var doIndex : uint = 0;
     do
     {
         accum += doIndex;

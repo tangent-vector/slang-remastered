@@ -6,7 +6,7 @@
 
 //TEST:SIMPLE(diag=CHECK):-entry main
 
-void main()
+func main()
 /*CHECK:
      ^^^^ no stage specified for entry point
      ^^^^ no stage specified for entry point 'main'; use either a '[shader("name")]' function attribute or the '-stage <name>' command-line option to specify a stage

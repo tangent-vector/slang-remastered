@@ -1,16 +1,16 @@
 // Tests inlined function call-stack reconstruction via DebugInlinedAt; -O1 performs the inlining.
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute -O1
 
-uint add_values(uint x, uint y) { return x + y; }
+func add_values(x : uint, y : uint) -> uint { return x + y; }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> inputA,
-          uniform RWStructuredBuffer<uint> inputB,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform inputA : RWStructuredBuffer<uint>,
+          @Uniform inputB : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint a = inputA[0];
-    uint b = inputB[0];
+    var a : uint = inputA[0];
+    var b : uint = inputB[0];
     output[0] = add_values(a, b);
 }
 

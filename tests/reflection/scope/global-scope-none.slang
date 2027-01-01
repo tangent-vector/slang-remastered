@@ -6,12 +6,12 @@
 
 //TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_0 -no-codegen
 
-Texture2D    gTex;
-SamplerState gSamp;
+param gTex : Texture2D;
+param gSamp : SamplerState;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

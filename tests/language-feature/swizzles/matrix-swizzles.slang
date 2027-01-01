@@ -6,11 +6,11 @@
 // Matrix swizzles can either be one or zero indexed
 // Reference: https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-per-component-math
 
-int test(int val)
+func test(val : int) -> int
 {
-    float2x2 worldMatrix = float2x2(val + 0, val + 1, val + 2, val + 3);
-    float2 tempVector1;
-    float2 tempVector2;
+    var worldMatrix : float2x2 = float2x2(val + 0, val + 1, val + 2, val + 3);
+    var tempVector1 : float2;
+    var tempVector2 : float2;
 
     // TODO: make left-hand side matrix swizzles work
     tempVector1 = worldMatrix._m00_m11;
@@ -22,13 +22,14 @@ int test(int val)
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

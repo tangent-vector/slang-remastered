@@ -9,18 +9,18 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(
+entry_point computeMain(
     //TEST_INPUT:ubuffer(data=[2.0], stride=4):name=a
-    uniform StructuredBuffer<float> a,
+    @Uniform a : StructuredBuffer<float>,
 	//TEST_INPUT:ubuffer(data=[3.0], stride=4):name=b
-    uniform StructuredBuffer<float> b,
+    @Uniform b : StructuredBuffer<float>,
     /// TEST_INPUT:ubuffer(data=[4.0], stride=4):name=c
     // //TEST_INPUT:ubuffer(data=[9.0], stride=4):name=decoy
-    uniform StructuredBuffer<float> c)
+    @Uniform c : StructuredBuffer<float>)
 {
     outputBuffer[0] = a[0];
     outputBuffer[1] = b[0];

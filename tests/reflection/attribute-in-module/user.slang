@@ -5,10 +5,11 @@
 import attrib;
 
 [Root]
-uniform RWStructuredBuffer<int> buffer;
+param buffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     buffer[0] = 42;
 }

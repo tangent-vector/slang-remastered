@@ -13,13 +13,14 @@
 
 import diff_library_module;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // d/dx (x*x) at x = 5 is 10.
     outputBuffer[0] = __fwd_diff(libSquare)(dpfloat(5.0, 1.0)).d;

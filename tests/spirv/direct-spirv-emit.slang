@@ -9,6 +9,7 @@
 // CHECK: OpEntryPoint GLCompute %computeMain "main"
 // CHECK: OpExecutionMode %computeMain LocalSize 4 1 1
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain()
+entry_point computeMain()
 {}

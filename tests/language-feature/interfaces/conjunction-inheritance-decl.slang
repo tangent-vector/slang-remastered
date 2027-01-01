@@ -7,41 +7,42 @@
 
 interface IFoo
 {
-    int getFoo();
+    func getFoo() -> int;
 }
 
 interface IBar
 {
-    int getBar();
+    func getBar() -> int;
 }
 
 // Use `&` directly in the inheritance clause instead of separate conformances.
 struct MyStruct : IFoo & IBar
 {
-    int x;
-    int y;
+    var x : int;
+    var y : int;
 
-    int getFoo() { return x; }
-    int getBar() { return y; }
+    func getFoo() -> int { return x; }
+    func getBar() -> int { return y; }
 }
 
-int combine<T : IFoo & IBar>(T val)
+func combine<T : IFoo & IBar>(val : T) -> int
 {
     return val.getFoo() * 10 + val.getBar();
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: 12
 // CHECK: 34
 // CHECK: 56
 // CHECK: 78
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    MyStruct s;
+    var s : MyStruct;
     s.x = tid.x * 2 + 1;
     s.y = tid.x * 2 + 2;
     outputBuffer[tid.x] = combine(s);

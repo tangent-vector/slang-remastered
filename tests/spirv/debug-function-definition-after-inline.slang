@@ -14,34 +14,35 @@
 // keeps the entry point's OpFunction named %computeMain so the computeMain CHECK below matches by
 // name instead of silently failing on the default %main.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [ForceInline]
-int addOne(int x)
+func addOne(x : int) -> int
 {
     return x + 1;
 }
 
-int helperCaller(int x)
+func helperCaller(x : int) -> int
 {
-    int first = addOne(x);
-    int second = first + 5;
+    var first : int = addOne(x);
+    var second : int = first + 5;
     return second * 2;
 }
 
-int plainLeaf(int x)
+func plainLeaf(x : int) -> int
 {
-    int only = x * 3;
+    var only : int = x * 3;
     return only;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int a = addOne(int(tid.x));
-    int b = a + 7;
-    int c = helperCaller(b);
-    int d = plainLeaf(c);
+    var a : int = addOne(int(tid.x));
+    var b : int = a + 7;
+    var c : int = helperCaller(b);
+    var d : int = plainLeaf(c);
     outputBuffer[tid.x] = d;
 }
 

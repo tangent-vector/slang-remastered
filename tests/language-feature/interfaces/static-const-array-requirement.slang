@@ -2,32 +2,32 @@
 
 interface IStaticSizedArrayMethod
 {
-    static const uint kInputWidth;
-    static const uint kOutputWidth;
+    static @Compile let kInputWidth : uint;
+    static @Compile let kOutputWidth : uint;
 
-    void eval(const int input[kInputWidth], out int output[kOutputWidth]);
+    func eval(input : int[kInputWidth], output : out int[kOutputWidth]);
 }
 
 struct StaticSizedArrayImpl<let TInputWidth : uint, let TOutputWidth : uint>
     : IStaticSizedArrayMethod
 {
-    static const uint kInputWidth = TInputWidth;
-    static const uint kOutputWidth = TOutputWidth;
+    static @Compile let kInputWidth : uint = TInputWidth;
+    static @Compile let kOutputWidth : uint = TOutputWidth;
 
-    void eval(const int input[kInputWidth], out int output[kOutputWidth])
+    func eval(input : int[kInputWidth], output : out int[kOutputWidth])
     {
-        for (uint i = 0; i < kOutputWidth; ++i)
+        for (var i : uint = 0; i < kOutputWidth; ++i)
         {
             output[i] = input[0] + int(i);
         }
     }
 }
 
-void main()
+func main()
 {
-    StaticSizedArrayImpl<2, 3> value = {};
-    int input[2] = {10, 20};
-    int output[3] = {};
+    var value : StaticSizedArrayImpl<2, 3> = StaticSizedArrayImpl<2, 3>();
+    var input : int[2] = int[2](10, 20);
+    var output : int[3] = int[3]();
     value.eval(input, output);
     printf("%d %d %d\n", output[0], output[1], output[2]);
     // CHECK: 10 11 12

@@ -10,12 +10,12 @@ struct Thingy<T: IBar>
 interface IFoo
 {
     [mutating]
-    Thingy<T> foo<T: IBar>();
+    func foo<T: IBar>() -> Thingy<T>;
 }
 
 struct Foo: IFoo
 {
-    Thingy<T> foo<T: IBar>()
+    func foo<T: IBar>() -> Thingy<T>
     {
         return Thingy<T>();
     }

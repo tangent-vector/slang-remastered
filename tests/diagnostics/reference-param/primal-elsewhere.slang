@@ -10,15 +10,15 @@
 // `__func_extension` declares.
 
 import "cross-module-primal";
-__exported import "cross-module-exported-primal";
+public import "cross-module-exported-primal";
 
-groupshared float sharedFloat;
+@Group var sharedFloat : float;
 
 [ForwardDerivativeOf(referenceForwardPrimal)]
 /*CHECK:
                      ^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-DifferentialPair<float> referenceForwardDerivative(float a, DifferentialPair<float> x)
+func referenceForwardDerivative(a : float, x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(a * x.p * x.p, 2.0 * a * x.p * x.d);
 }
@@ -27,7 +27,7 @@ DifferentialPair<float> referenceForwardDerivative(float a, DifferentialPair<flo
 /*CHECK:
                       ^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-void referenceBackwardDerivative(float a, inout DifferentialPair<float> x, float dOut)
+func referenceBackwardDerivative(a : float, x : inout DifferentialPair<float>, dOut : float)
 {
     x = diffPair(x.p, dOut * 2.0 * a * x.p);
 }
@@ -36,7 +36,7 @@ void referenceBackwardDerivative(float a, inout DifferentialPair<float> x, float
 /*CHECK:
                      ^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-DifferentialPair<float> groupSharedForwardDerivative(float a, DifferentialPair<float> x)
+func groupSharedForwardDerivative(a : float, x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(a * x.p * x.p, 2.0 * a * x.p * x.d);
 }
@@ -45,7 +45,7 @@ DifferentialPair<float> groupSharedForwardDerivative(float a, DifferentialPair<f
 /*CHECK:
                       ^^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-void groupSharedBackwardDerivative(float a, inout DifferentialPair<float> x, float dOut)
+func groupSharedBackwardDerivative(a : float, x : inout DifferentialPair<float>, dOut : float)
 {
     x = diffPair(x.p, dOut * 2.0 * a * x.p);
 }
@@ -54,7 +54,7 @@ void groupSharedBackwardDerivative(float a, inout DifferentialPair<float> x, flo
 /*CHECK:
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-DifferentialPair<float> exportedReferenceForwardDerivative(float a, DifferentialPair<float> x)
+func exportedReferenceForwardDerivative(a : float, x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(a * x.p * x.p, 2.0 * a * x.p * x.d);
 }
@@ -63,7 +63,7 @@ DifferentialPair<float> exportedReferenceForwardDerivative(float a, Differential
 /*CHECK:
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-void exportedReferenceBackwardDerivative(float a, inout DifferentialPair<float> x, float dOut)
+func exportedReferenceBackwardDerivative(a : float, x : inout DifferentialPair<float>, dOut : float)
 {
     x = diffPair(x.p, dOut * 2.0 * a * x.p);
 }
@@ -72,7 +72,7 @@ void exportedReferenceBackwardDerivative(float a, inout DifferentialPair<float> 
 /*CHECK:
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-DifferentialPair<float> exportedGroupSharedForwardDerivative(float a, DifferentialPair<float> x)
+func exportedGroupSharedForwardDerivative(a : float, x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(a * x.p * x.p, 2.0 * a * x.p * x.d);
 }
@@ -81,30 +81,31 @@ DifferentialPair<float> exportedGroupSharedForwardDerivative(float a, Differenti
 /*CHECK:
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a user-defined derivative is declared for it here
 */
-void exportedGroupSharedBackwardDerivative(float a, inout DifferentialPair<float> x, float dOut)
+func exportedGroupSharedBackwardDerivative(a : float, x : inout DifferentialPair<float>, dOut : float)
 {
     x = diffPair(x.p, dOut * 2.0 * a * x.p);
 }
 
 [Differentiable]
-float callReferenceBackwardPrimal(float x)
+func callReferenceBackwardPrimal(x : float) -> float
 {
-    float a = 3.0;
+    var a : float = 3.0;
     return referenceBackwardPrimal(a, x);
 }
 
 [Differentiable]
-float callExportedGroupSharedForwardPrimal(float x)
+func callExportedGroupSharedForwardPrimal(x : float) -> float
 {
     return exportedGroupSharedForwardPrimal(sharedFloat, x);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float a = 3.0;
+    var a : float = 3.0;
     sharedFloat = 3.0;
     var dp = diffPair(2.0, 0.0);
 

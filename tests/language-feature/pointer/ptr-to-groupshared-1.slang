@@ -16,20 +16,21 @@
 // CHECK-NEXT: 8
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-uniform int* outputBuffer;
-groupshared uint4 shared[2];
+param outputBuffer : int*;
+@Group var shared : uint4[2];
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=inputBuffer
-uniform int* inputBuffer;
+param inputBuffer : int*;
 
-void foo(Ptr<uint4, Access::ReadWrite, AddressSpace::GroupShared> ptr)
+func foo(ptr : Ptr<uint4, Access.ReadWrite, AddressSpace.GroupShared>)
 {
     ptr[0] = uint4(1, 2, 3, 4);
     ptr[1] = uint4(5, 6, 7, 8);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 group_thread_id: SV_GroupThreadID)
+entry_point computeMain([SystemValue("GroupThreadID")] group_thread_id : uint3)
 {
     shared[0] = uint4(0, 0, 0, 0);
     shared[1] = uint4(0, 0, 0, 0);

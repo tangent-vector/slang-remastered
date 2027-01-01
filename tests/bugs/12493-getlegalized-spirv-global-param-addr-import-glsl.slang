@@ -9,13 +9,13 @@
 
 import glsl;
 
-RWStructuredBuffer<float> gOut;
+param gOut : RWStructuredBuffer<float>;
 
-uniform float gVal;
+param gVal : float;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     let p = __getLegalizedSPIRVGlobalParamAddr(gVal);
 //CHECK:    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ error E30600

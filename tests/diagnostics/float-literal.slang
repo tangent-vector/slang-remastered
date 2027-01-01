@@ -1,8 +1,9 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive):
 
 
-float doSomething(float a)
+func doSomething(a : float) -> float
 {
+    var a : float = a;
     // Too large with become +inf
     a += 5e+40;
 //CHECK: ^^^^^ float literal '5e+40' unrepresentable
@@ -10,7 +11,7 @@ float doSomething(float a)
     a += 9e-50;
 //CHECK: ^^^^^ smaller than the smallest representable value
 
-    double b = 0.0f;
+    var b : double = 0.0f;
 
     // These shouldn't produce warning as they can fit
     b += 5e+40l;

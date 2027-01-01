@@ -11,11 +11,11 @@
 struct A {}
 struct B {}
 
-T k<T>(T a, T b) { return a; }
-int k(int a, int b) { return a; }
-float k(float a, float b) { return a; }
+func k<T>(a : T, b : T) -> T { return a; }
+func k(a : int, b : int) -> int { return a; }
+func k(a : float, b : float) -> float { return a; }
 
-void use(A a, B b)
+func use(a : A, b : B)
 {
     k(a, b);
 }

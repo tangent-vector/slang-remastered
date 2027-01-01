@@ -2,7 +2,7 @@
 
 interface IModel
 {
-    void consume(This value)
+    func consume(value : This)
     {}
 }
 
@@ -30,12 +30,12 @@ typealias T14 = Pair<Leaf, T13>;
 typealias T15 = Pair<Leaf, T14>;
 typealias T16 = Pair<Leaf, T15>;
 
-void consumePair<T : IModel>(Pair<T, T> value)
+func consumePair<T : IModel>(value : Pair<T, T>)
 {}
 
-T16 value;
+param value : T16;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {}

@@ -5,12 +5,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
+    var idx : int = int(tid.x);
 
     // Thread 0 returns early with a marker value
     if (idx == 0)
@@ -20,7 +21,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     }
 
     // Threads {1,2,3} are active: WaveActiveMin should be 1
-    int minVal = WaveActiveMin(idx);
+    var minVal : int = WaveActiveMin(idx);
     outputBuffer[idx] = minVal;
 }
 

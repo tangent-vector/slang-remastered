@@ -10,15 +10,16 @@
 
 struct Material
 {
-    float4 color;
-    Texture2D tex;
-    SamplerState samp;
-};
+    var color : float4;
+    var tex : Texture2D;
+    var samp : SamplerState;
+}
 
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID, uniform Material m)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3, @Uniform m : Material)
 {
     outputBuffer[tid.x] = m.color + m.tex.SampleLevel(m.samp, float2(0, 0), 0);
 }

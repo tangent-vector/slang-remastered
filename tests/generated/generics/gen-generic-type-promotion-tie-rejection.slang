@@ -12,17 +12,17 @@
 // is better and inference fails instead of picking a side (issue #10164).
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
-void joinArgs<T>(T a, T b)
+func joinArgs<T>(a : T, b : T)
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     {
-        uint8_t a = uint8_t(3);
-        intptr_t b = intptr_t(7);
+        var a : uint8_t = uint8_t(3);
+        var b : intptr_t = intptr_t(7);
         joinArgs(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'uint8_t' and 'intptr_t'
 */
@@ -32,8 +32,8 @@ void main()
     }
 
     {
-        uint16_t a = uint16_t(3);
-        intptr_t b = intptr_t(7);
+        var a : uint16_t = uint16_t(3);
+        var b : intptr_t = intptr_t(7);
         joinArgs(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'uint16_t' and 'intptr_t'
 */
@@ -43,8 +43,8 @@ void main()
     }
 
     {
-        uint32_t a = 3u;
-        intptr_t b = intptr_t(7);
+        var a : uint32_t = 3u;
+        var b : intptr_t = intptr_t(7);
         joinArgs(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'uint32_t' and 'intptr_t'
 */
@@ -54,8 +54,8 @@ void main()
     }
 
     {
-        int64_t a = int64_t(3);
-        uintptr_t b = uintptr_t(7);
+        var a : int64_t = int64_t(3);
+        var b : uintptr_t = uintptr_t(7);
         joinArgs(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'int64_t' and 'uintptr_t'
 */

@@ -13,43 +13,44 @@
 
 interface IRayQueryProvider
 {
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> traceRay(RayDesc ray);
+    func traceRay(ray : RayDesc) -> RayQuery<RAY_FLAG_FORCE_NON_OPAQUE>;
 }
 
 struct TestAccelerationStructure : IRayQueryProvider
 {
-    RaytracingAccelerationStructure accelerationStructure;
+    var accelerationStructure : RaytracingAccelerationStructure;
 
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> traceRay(RayDesc ray)
+    func traceRay(ray : RayDesc) -> RayQuery<RAY_FLAG_FORCE_NON_OPAQUE>
     {
-        RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> rq;
+        var rq : RayQuery<RAY_FLAG_FORCE_NON_OPAQUE>;
         rq.TraceRayInline(accelerationStructure, RAY_FLAG_FORCE_NON_OPAQUE, 0xFF, ray);
         return rq;
     }
 }
 
-uint trace<T : IRayQueryProvider>(T accelerationStructure)
+func trace<T : IRayQueryProvider>(accelerationStructure : T) -> uint
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0, 0.0, 0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1e30;
 
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> rq = accelerationStructure.traceRay(ray);
+    var rq : RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> = accelerationStructure.traceRay(ray);
     while (rq.Proceed())
     {
     }
     return uint(rq.CommittedStatus());
 }
 
-RaytracingAccelerationStructure scene;
-RWStructuredBuffer<uint> outputBuffer;
+param scene : RaytracingAccelerationStructure;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    TestAccelerationStructure accelerationStructure;
+    var accelerationStructure : TestAccelerationStructure;
     accelerationStructure.accelerationStructure = scene;
     outputBuffer[dispatchThreadID.x] = trace(accelerationStructure);
 }

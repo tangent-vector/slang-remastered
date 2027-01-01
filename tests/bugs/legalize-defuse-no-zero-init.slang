@@ -30,23 +30,23 @@
 //TEST:SIMPLE(filecheck=SPV):   -target spirv-asm -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
-static const int N = 8;
+@Compile let N : int = 8;
 
 struct OutVec
 {
-    float data[N];
-};
+    var data : float[N];
+}
 
-uniform RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
 
 [ForceInline]
-OutVec makeBag()
+func makeBag() -> OutVec
 {
-    OutVec output;
+    var output : OutVec;
 
     [ForceUnroll]
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
         output.data[i] = float(i);
 
     return output;
@@ -54,13 +54,13 @@ OutVec makeBag()
 
 [numthreads(32, 1, 1)]
 [shader("compute")]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
     if (tid != 0)
         return;
 
     let result = makeBag();
-    for (int i = 0; i < N; i++)
+    for (var i : int = 0; i < N; i++)
         outBuf[tid * uint(N) + uint(i)] = result.data[i];
 
     // BUF: 0.0

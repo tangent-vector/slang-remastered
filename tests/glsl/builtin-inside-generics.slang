@@ -5,14 +5,14 @@
 
 import glsl;
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-T getGlobalInvocationID<T: IInteger>(T value)
+func getGlobalInvocationID<T: IInteger>(value : T) -> T
 {
     return T(gl_GlobalInvocationID.x) + value;
 }
 
-T getWaveLaneIndex<T: IInteger>(T value)
+func getWaveLaneIndex<T: IInteger>(value : T) -> T
 {
     return T(WaveGetLaneIndex()) + value;
 }
@@ -33,7 +33,7 @@ T getWaveLaneIndex<T: IInteger>(T value)
 // CHECK_WGSL-DAG: subgroup_invocation_id
 
 [shader("compute")]
-void main()
+entry_point main()
 {
     outputBuffer[0U] = getGlobalInvocationID(0U);
     outputBuffer[1U] = getWaveLaneIndex(0U);

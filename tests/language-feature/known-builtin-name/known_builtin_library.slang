@@ -5,19 +5,19 @@ enum BuiltinRole
 }
 
 [KnownBuiltin("GeometryStreamAppend")]
-public uint fromName(uint value)
+public func fromName(value : uint) -> uint
 {
     return value + 1;
 }
 
 [KnownBuiltin(0)]
-public uint fromInteger(uint value)
+public func fromInteger(value : uint) -> uint
 {
     return value + 2;
 }
 
 [KnownBuiltin(BuiltinRole.Append)]
-public uint fromEnum(uint value)
+public func fromEnum(value : uint) -> uint
 {
     return value + 3;
 }

@@ -2,13 +2,13 @@
 
 // `MoveGlobalVarInitializationToEntryPointsPass` must expose array-valued initialization to
 // `legalizeArrayReturnType` before HLSL emission. This also applies to ordinary `static` arrays.
-uniform uint input[2];
-static uint copy[2] = input;
-RWStructuredBuffer<uint> output;
+param input : uint[2];
+@Strand var copy : uint[2] = input;
+param output : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     copy[1] += tid.x;
     output[tid.x] = copy[1];

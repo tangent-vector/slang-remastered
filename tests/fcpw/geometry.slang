@@ -1,48 +1,48 @@
 implementing fcpw;
-__include ray;
-__include math_constants;
-__include interaction;
-__include bounding_volumes;
+include ray;
+include math_constants;
+include interaction;
+include bounding_volumes;
 
 public interface IPrimitive
 {
     // returns the bounding box of the primitive
-    BoundingBox getBoundingBox();
+    func getBoundingBox() -> BoundingBox;
 
     // returns the centroid of the primitive
-    float3 getCentroid();
+    func getCentroid() -> float3;
 
     // returns the normal of the primitive
-    float3 getNormal();
+    func getNormal() -> float3;
 
     // returns the surface area of the primitive
-    float getSurfaceArea();
+    func getSurfaceArea() -> float;
 
     // intersects primitive with ray
-    bool intersect(Ray r, bool checkForOcclusion, inout Interaction i);
+    func intersect(r : Ray, checkForOcclusion : bool, i : inout Interaction) -> bool;
 
     // intersects primitive with sphere
-    bool intersect(BoundingSphere s, inout Interaction i);
+    func intersect(s : BoundingSphere, i : inout Interaction) -> bool;
 
     // finds closest point on primitive from sphere center
-    bool findClosestPoint(BoundingSphere s, inout Interaction i);
+    func findClosestPoint(s : BoundingSphere, i : inout Interaction) -> bool;
 
     // samples point on primitive and returns sampling pdf
-    float samplePoint(float2 randNums, out float2 uv, out float3 p, out float3 n);
+    func samplePoint(randNums : float2, uv : out float2, p : out float3, n : out float3) -> float;
 
     // returns the index of the primitive
-    uint getIndex();
-};
+    func getIndex() -> uint;
+}
 
-public bool intersectLineSegment(float3 pa, float3 pb,
-                                 float3 ro, float3 rd, float rtMax, bool checkForOcclusion,
-                                 inout float3 p, inout float3 n, inout float2 uv, inout float d)
+public func intersectLineSegment(pa : float3, pb : float3,
+                                 ro : float3, rd : float3, rtMax : float, checkForOcclusion : bool,
+                                 p : inout float3, n : inout float3, uv : inout float2, d : inout float) -> bool
 {
-    float3 u = pa - ro;
-    float3 v = pb - pa;
+    var u : float3 = pa - ro;
+    var v : float3 = pb - pa;
 
     // return if line segment and ray are parallel
-    float dv = cross(rd, v)[2];
+    var dv : float = cross(rd, v)[2];
     if (abs(dv) <= FLT_EPSILON)
     {
         return false;
@@ -50,13 +50,13 @@ public bool intersectLineSegment(float3 pa, float3 pb,
 
     // solve ro + t*rd = pa + s*(pb - pa) for t >= 0 && 0 <= s <= 1
     // s = (u x rd)/(rd x v)
-    float ud = cross(u, rd)[2];
-    float s = ud / dv;
+    var ud : float = cross(u, rd)[2];
+    var s : float = ud / dv;
 
     if (s >= 0.0 && s <= 1.0)
     {
         // t = (u x v)/(rd x v)
-        float t = cross(u, v)[2] / dv;
+        var t : float = cross(u, v)[2] / dv;
 
         if (t >= 0.0 && t <= rtMax)
         {
@@ -76,12 +76,12 @@ public bool intersectLineSegment(float3 pa, float3 pb,
     return false;
 }
 
-public float findClosestPointLineSegment(float3 pa, float3 pb, float3 x, out float3 p, out float t)
+public func findClosestPointLineSegment(pa : float3, pb : float3, x : float3, p : out float3, t : out float) -> float
 {
-    float3 u = pb - pa;
-    float3 v = x - pa;
+    var u : float3 = pb - pa;
+    var v : float3 = x - pa;
 
-    float c1 = dot(u, v);
+    var c1 : float = dot(u, v);
     if (c1 <= 0.0)
     {
         t = 0.0;
@@ -89,7 +89,7 @@ public float findClosestPointLineSegment(float3 pa, float3 pb, float3 x, out flo
         return length(x - p);
     }
 
-    float c2 = dot(u, u);
+    var c2 : float = dot(u, u);
     if (c2 <= c1)
     {
         t = 1.0;
@@ -104,43 +104,43 @@ public float findClosestPointLineSegment(float3 pa, float3 pb, float3 x, out flo
 
 public struct LineSegment : IPrimitive
 {
-    public float3 pa;
-    public float3 pb;
-    public uint index;
+    public var pa : float3;
+    public var pb : float3;
+    public var index : uint;
 
     // returns the bounding box of the primitive
-    public BoundingBox getBoundingBox()
+    public func getBoundingBox() -> BoundingBox
     {
-        float3 epsilon = float3(FLT_EPSILON, FLT_EPSILON, 0.0);
+        var epsilon : float3 = float3(FLT_EPSILON, FLT_EPSILON, 0.0);
         return BoundingBox(min(pa, pb) - epsilon, max(pa, pb) + epsilon);
     }
 
     // returns the centroid of the primitive
-    public float3 getCentroid()
+    public func getCentroid() -> float3
     {
         return 0.5 * (pa + pb);
     }
 
     // returns the normal of the primitive
-    public float3 getNormal()
+    public func getNormal() -> float3
     {
-        float3 s = pb - pa;
-        float3 n = float3(s.y, -s.x, 0.0);
+        var s : float3 = pb - pa;
+        var n : float3 = float3(s.y, -s.x, 0.0);
 
         return normalize(n);
     }
 
     // returns the surface area of the primitive
-    public float getSurfaceArea()
+    public func getSurfaceArea() -> float
     {
         return length(pb - pa);
     }
 
     // intersects primitive with ray
     // NOTE: specialized to 2D (z coordinate == 0)
-    public bool intersect(Ray r, bool checkForOcclusion, inout Interaction i)
+    public func intersect(r : Ray, checkForOcclusion : bool, i : inout Interaction) -> bool
     {
-        bool didIntersect = intersectLineSegment(pa, pb, r.o, r.d, r.tMax, checkForOcclusion, i.p, i.n, i.uv, i.d);
+        var didIntersect : bool = intersectLineSegment(pa, pb, r.o, r.d, r.tMax, checkForOcclusion, i.p, i.n, i.uv, i.d);
         if (didIntersect)
         {
             i.index = index;
@@ -151,9 +151,9 @@ public struct LineSegment : IPrimitive
     }
 
     // intersects primitive with sphere
-    public bool intersect(BoundingSphere s, inout Interaction i)
+    public func intersect(s : BoundingSphere, i : inout Interaction) -> bool
     {
-        float d = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
+        var d : float = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
         if (d * d <= s.r2)
         {
             i.d = getSurfaceArea();
@@ -165,9 +165,9 @@ public struct LineSegment : IPrimitive
     }
 
     // finds closest point on primitive from sphere center
-    public bool findClosestPoint(BoundingSphere s, inout Interaction i)
+    public func findClosestPoint(s : BoundingSphere, i : inout Interaction) -> bool
     {
-        float d = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
+        var d : float = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
         if (d * d <= s.r2)
         {
             i.uv[1] = 0.0;
@@ -180,11 +180,11 @@ public struct LineSegment : IPrimitive
     }
 
     // samples point on primitive and returns sampling pdf
-    public float samplePoint(float2 randNums, out float2 uv, out float3 p, out float3 n)
+    public func samplePoint(randNums : float2, uv : out float2, p : out float3, n : out float3) -> float
     {
-        float3 s = pb - pa;
-        float area = length(s);
-        float u = randNums[0];
+        var s : float3 = pb - pa;
+        var area : float = length(s);
+        var u : float = randNums[0];
         uv = float2(u, 0.0);
         p = pa + u * s;
         n = float3(s[1], -s[0], 0.0) / area;
@@ -193,44 +193,44 @@ public struct LineSegment : IPrimitive
     }
 
     // returns the index of the primitive
-    public uint getIndex()
+    public func getIndex() -> uint
     {
         return index;
     }
-};
+}
 
-public bool intersectTriangle(float3 pa, float3 pb, float3 pc,
-                              float3 ro, float3 rd, float rtMax, bool checkForOcclusion,
-                              inout float3 p, inout float3 n, inout float2 uv, inout float d)
+public func intersectTriangle(pa : float3, pb : float3, pc : float3,
+                              ro : float3, rd : float3, rtMax : float, checkForOcclusion : bool,
+                              p : inout float3, n : inout float3, uv : inout float2, d : inout float) -> bool
 {
     // Möller–Trumbore intersection algorithm
-    float3 v1 = pb - pa;
-    float3 v2 = pc - pa;
-    float3 q = cross(rd, v2);
-    float det = dot(v1, q);
+    var v1 : float3 = pb - pa;
+    var v2 : float3 = pc - pa;
+    var q : float3 = cross(rd, v2);
+    var det : float = dot(v1, q);
 
     // ray and triangle are parallel if det is close to 0
     if (abs(det) <= FLT_EPSILON)
     {
         return false;
     }
-    float invDet = 1.0 / det;
+    var invDet : float = 1.0 / det;
 
-    float3 r = ro - pa;
-    float v = dot(r, q) * invDet;
+    var r : float3 = ro - pa;
+    var v : float = dot(r, q) * invDet;
     if (v < 0.0 || v > 1.0)
     {
         return false;
     }
 
-    float3 s = cross(r, v1);
-    float w = dot(rd, s) * invDet;
+    var s : float3 = cross(r, v1);
+    var w : float = dot(rd, s) * invDet;
     if (w < 0.0 || v + w > 1.0)
     {
         return false;
     }
 
-    float t = dot(v2, s) * invDet;
+    var t : float = dot(v2, s) * invDet;
     if (t >= 0.0 && t <= rtMax)
     {
         if (checkForOcclusion)
@@ -248,15 +248,15 @@ public bool intersectTriangle(float3 pa, float3 pb, float3 pc,
     return false;
 }
 
-public float findClosestPointTriangle(float3 pa, float3 pb, float3 pc, float3 x, out float3 p, out float2 t)
+public func findClosestPointTriangle(pa : float3, pb : float3, pc : float3, x : float3, p : out float3, t : out float2) -> float
 {
     // source: real time collision detection
     // check if x in vertex region outside pa
-    float3 ab = pb - pa;
-    float3 ac = pc - pa;
-    float3 ax = x - pa;
-    float d1 = dot(ab, ax);
-    float d2 = dot(ac, ax);
+    var ab : float3 = pb - pa;
+    var ac : float3 = pc - pa;
+    var ax : float3 = x - pa;
+    var d1 : float = dot(ab, ax);
+    var d2 : float = dot(ac, ax);
     if (d1 <= 0.0 && d2 <= 0.0)
     {
         // barycentric coordinates (1, 0, 0)
@@ -266,9 +266,9 @@ public float findClosestPointTriangle(float3 pa, float3 pb, float3 pc, float3 x,
     }
 
     // check if x in vertex region outside pb
-    float3 bx = x - pb;
-    float d3 = dot(ab, bx);
-    float d4 = dot(ac, bx);
+    var bx : float3 = x - pb;
+    var d3 : float = dot(ab, bx);
+    var d4 : float = dot(ac, bx);
     if (d3 >= 0.0 && d4 <= d3)
     {
         // barycentric coordinates (0, 1, 0)
@@ -278,9 +278,9 @@ public float findClosestPointTriangle(float3 pa, float3 pb, float3 pc, float3 x,
     }
 
     // check if x in vertex region outside pc
-    float3 cx = x - pc;
-    float d5 = dot(ab, cx);
-    float d6 = dot(ac, cx);
+    var cx : float3 = x - pc;
+    var d5 : float = dot(ab, cx);
+    var d6 : float = dot(ac, cx);
     if (d6 >= 0.0 && d5 <= d6)
     {
         // barycentric coordinates (0, 0, 1)
@@ -290,42 +290,42 @@ public float findClosestPointTriangle(float3 pa, float3 pb, float3 pc, float3 x,
     }
 
     // check if x in edge region of ab, if so return projection of x onto ab
-    float vc = d1 * d4 - d3 * d2;
+    var vc : float = d1 * d4 - d3 * d2;
     if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0)
     {
         // barycentric coordinates (1 - v, v, 0)
-        float v = d1 / (d1 - d3);
+        var v : float = d1 / (d1 - d3);
         t = float2(1.0 - v, v);
         p = pa + ab * v;
         return length(x - p);
     }
 
     // check if x in edge region of ac, if so return projection of x onto ac
-    float vb = d5 * d2 - d1 * d6;
+    var vb : float = d5 * d2 - d1 * d6;
     if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0)
     {
         // barycentric coordinates (1 - w, 0, w)
-        float w = d2 / (d2 - d6);
+        var w : float = d2 / (d2 - d6);
         t = float2(1.0 - w, 0.0);
         p = pa + ac * w;
         return length(x - p);
     }
 
     // check if x in edge region of bc, if so return projection of x onto bc
-    float va = d3 * d6 - d5 * d4;
+    var va : float = d3 * d6 - d5 * d4;
     if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0)
     {
         // barycentric coordinates (0, 1 - w, w)
-        float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        var w : float = (d4 - d3) / ((d4 - d3) + (d5 - d6));
         t = float2(0.0, 1.0 - w);
         p = pb + (pc - pb) * w;
         return length(x - p);
     }
 
     // x inside face region. Compute p through its barycentric coordinates (u, v, w)
-    float denom = 1.0 / (va + vb + vc);
-    float v = vb * denom;
-    float w = vc * denom;
+    var denom : float = 1.0 / (va + vb + vc);
+    var v : float = vb * denom;
+    var w : float = vc * denom;
     t = float2(1.0 - v - w, v);
     p = pa + ab * v + ac * w; //= u*a + v*b + w*c, u = va*denom = 1.0f - v - w
     return length(x - p);
@@ -333,42 +333,42 @@ public float findClosestPointTriangle(float3 pa, float3 pb, float3 pc, float3 x,
 
 public struct Triangle : IPrimitive
 {
-    public float3 pa;
-    public float3 pb;
-    public float3 pc;
-    public uint index;
+    public var pa : float3;
+    public var pb : float3;
+    public var pc : float3;
+    public var index : uint;
 
     // returns the bounding box of the primitive
-    public BoundingBox getBoundingBox()
+    public func getBoundingBox() -> BoundingBox
     {
-        float3 epsilon = float3(FLT_EPSILON, FLT_EPSILON, FLT_EPSILON);
+        var epsilon : float3 = float3(FLT_EPSILON, FLT_EPSILON, FLT_EPSILON);
         return BoundingBox(min(min(pa, pb), pc) - epsilon, max(max(pa, pb), pc) + epsilon);
     }
 
     // returns the centroid of the primitive
-    public float3 getCentroid()
+    public func getCentroid() -> float3
     {
         return (pa + pb + pc) / 3.0;
     }
 
     // returns the surface area of the primitive
-    public float getSurfaceArea()
+    public func getSurfaceArea() -> float
     {
         return 0.5 * length(cross(pb - pa, pc - pa));
     }
 
     // returns the normal of the primitive
-    public float3 getNormal()
+    public func getNormal() -> float3
     {
-        float3 n = cross(pb - pa, pc - pa);
+        var n : float3 = cross(pb - pa, pc - pa);
 
         return normalize(n);
     }
 
     // intersects primitive with ray
-    public bool intersect(Ray r, bool checkForOcclusion, inout Interaction i)
+    public func intersect(r : Ray, checkForOcclusion : bool, i : inout Interaction) -> bool
     {
-        bool didIntersect = intersectTriangle(pa, pb, pc, r.o, r.d, r.tMax, checkForOcclusion, i.p, i.n, i.uv, i.d);
+        var didIntersect : bool = intersectTriangle(pa, pb, pc, r.o, r.d, r.tMax, checkForOcclusion, i.p, i.n, i.uv, i.d);
         if (didIntersect)
         {
             i.index = index;
@@ -379,9 +379,9 @@ public struct Triangle : IPrimitive
     }
 
     // intersects primitive with sphere
-    public bool intersect(BoundingSphere s, inout Interaction i)
+    public func intersect(s : BoundingSphere, i : inout Interaction) -> bool
     {
-        float d = findClosestPointTriangle(pa, pb, pc, s.c, i.p, i.uv);
+        var d : float = findClosestPointTriangle(pa, pb, pc, s.c, i.p, i.uv);
         if (d * d <= s.r2)
         {
             i.d = getSurfaceArea();
@@ -393,9 +393,9 @@ public struct Triangle : IPrimitive
     }
 
     // finds closest point on primitive from sphere center
-    public bool findClosestPoint(BoundingSphere s, inout Interaction i)
+    public func findClosestPoint(s : BoundingSphere, i : inout Interaction) -> bool
     {
-        float d = findClosestPointTriangle(pa, pb, pc, s.c, i.p, i.uv);
+        var d : float = findClosestPointTriangle(pa, pb, pc, s.c, i.p, i.uv);
         if (d * d <= s.r2)
         {
             i.d = d;
@@ -407,15 +407,15 @@ public struct Triangle : IPrimitive
     }
 
     // samples point on primitive and returns sampling pdf
-    public float samplePoint(float2 randNums, out float2 uv, out float3 p, out float3 n)
+    public func samplePoint(randNums : float2, uv : out float2, p : out float3, n : out float3) -> float
     {
         n = cross(pb - pa, pc - pa);
-        float area = length(n);
-        float u1 = sqrt(randNums[0]);
-        float u2 = randNums[1];
-        float u = 1.0 - u1;
-        float v = u2 * u1;
-        float w = 1.0 - u - v;
+        var area : float = length(n);
+        var u1 : float = sqrt(randNums[0]);
+        var u2 : float = randNums[1];
+        var u : float = 1.0 - u1;
+        var v : float = u2 * u1;
+        var w : float = 1.0 - u - v;
         uv = float2(u, v);
         p = pa * u + pb * v + pc * w;
         n /= area;
@@ -424,93 +424,93 @@ public struct Triangle : IPrimitive
     }
 
     // returns the index of the primitive
-    public uint getIndex()
+    public func getIndex() -> uint
     {
         return index;
     }
-};
+}
 
 public interface ISilhouette
 {
     // returns the centroid of the silhouette
-    float3 getCentroid();
+    func getCentroid() -> float3;
 
     // returns whether silhouette has two adjacent faces
-    bool hasTwoAdjacentFaces();
+    func hasTwoAdjacentFaces() -> bool;
 
     // returns normal of adjacent face
-    float3 getNormal(uint fIndex);
+    func getNormal(fIndex : uint) -> float3;
 
     // finds closest silhouette point on primitive from sphere center
-    bool findClosestSilhouettePoint(BoundingSphere s, bool flipNormalOrientation,
-                                    float squaredMinRadius, float precision,
-                                    inout Interaction i);
+    func findClosestSilhouettePoint(s : BoundingSphere, flipNormalOrientation : bool,
+                                    squaredMinRadius : float, precision : float,
+                                    i : inout Interaction) -> bool;
 
     // returns the index of the silhouette
-    uint getIndex();
-};
+    func getIndex() -> uint;
+}
 
 public struct NoSilhouette : ISilhouette
 {
-    public uint index;
+    public var index : uint;
 
     // returns the centroid of the silhouette
-    public float3 getCentroid()
+    public func getCentroid() -> float3
     {
         return float3(0.0, 0.0, 0.0);
     }
 
     // returns whether silhouette has two adjacent faces
-    public bool hasTwoAdjacentFaces()
+    public func hasTwoAdjacentFaces() -> bool
     {
         return false;
     }
 
     // returns normal of adjacent face
-    public float3 getNormal(uint fIndex)
+    public func getNormal(fIndex : uint) -> float3
     {
         return float3(0.0, 0.0, 0.0);
     }
 
     // finds closest silhouette point on primitive from sphere center
-    public bool findClosestSilhouettePoint(BoundingSphere s, bool flipNormalOrientation,
-                                           float squaredMinRadius, float precision,
-                                           inout Interaction i)
+    public func findClosestSilhouettePoint(s : BoundingSphere, flipNormalOrientation : bool,
+                                           squaredMinRadius : float, precision : float,
+                                           i : inout Interaction) -> bool
     {
         return false;
     }
 
     // returns the index of the silhouette
-    public uint getIndex()
+    public func getIndex() -> uint
     {
         return UINT_MAX;
     }
-};
+}
 
-public bool isSilhouetteVertex(float3 n0, float3 n1, float3 viewDir, float d, bool flipNormalOrientation, float precision)
+public func isSilhouetteVertex(n0 : float3, n1 : float3, viewDir : float3, d : float, flipNormalOrientation : bool, precision : float) -> bool
 {
-    float sign = flipNormalOrientation ? 1.0 : -1.0;
+    var sign : float = flipNormalOrientation ? 1.0 : -1.0;
 
     // vertex is a silhouette point if it is concave and the query point lies on the vertex
     if (d <= precision)
     {
-        float det = n0.x * n1.y - n1.x * n0.y;
+        var det : float = n0.x * n1.y - n1.x * n0.y;
         return sign * det > precision;
     }
 
     // vertex is a silhouette point if the query point lies on the halfplane
     // defined by an adjacent line segment and the other segment is backfacing
-    float3 viewDirUnit = viewDir / d;
-    float dot0 = dot(viewDirUnit, n0);
-    float dot1 = dot(viewDirUnit, n1);
+    var viewDirUnit : float3 = viewDir / d;
+    var dot0 : float = dot(viewDirUnit, n0);
+    var dot1 : float = dot(viewDirUnit, n1);
 
-    bool isZeroDot0 = abs(dot0) <= precision;
+    var isZeroDot0 : bool = abs(dot0) <= precision;
     if (isZeroDot0)
     {
         return sign * dot1 > precision;
     }
 
-    bool isZeroDot1 = abs(dot1) <= precision;
+    var isZeroDot1 : bool = abs(dot1) <= precision;
     if (isZeroDot1)
     {
         return sign * dot0 > precision;
@@ -523,26 +523,26 @@ public bool isSilhouetteVertex(float3 n0, float3 n1, float3 viewDir, float d, bo
 
 public struct Vertex : ISilhouette
 {
-    public float3 p;
-    public float3 n0;
-    public float3 n1;
-    public uint index;
-    public uint hasOneAdjacentFace;
+    public var p : float3;
+    public var n0 : float3;
+    public var n1 : float3;
+    public var index : uint;
+    public var hasOneAdjacentFace : uint;
 
     // returns the centroid of the silhouette
-    public float3 getCentroid()
+    public func getCentroid() -> float3
     {
         return p;
     }
 
     // returns whether silhouette has two adjacent faces
-    public bool hasTwoAdjacentFaces()
+    public func hasTwoAdjacentFaces() -> bool
     {
         return hasOneAdjacentFace == 0;
     }
 
     // returns normal of adjacent face
-    public float3 getNormal(uint fIndex)
+    public func getNormal(fIndex : uint) -> float3
     {
         if (fIndex == 0)
         {
@@ -553,9 +553,9 @@ public struct Vertex : ISilhouette
     }
 
     // finds closest silhouette point on primitive from sphere center
-    public bool findClosestSilhouettePoint(BoundingSphere s, bool flipNormalOrientation,
-                                           float squaredMinRadius, float precision,
-                                           inout Interaction i)
+    public func findClosestSilhouettePoint(s : BoundingSphere, flipNormalOrientation : bool,
+                                           squaredMinRadius : float, precision : float,
+                                           i : inout Interaction) -> bool
     {
         if (squaredMinRadius >= s.r2)
         {
@@ -563,15 +563,15 @@ public struct Vertex : ISilhouette
         }
 
         // compute view direction
-        float3 viewDir = s.c - p;
-        float d = length(viewDir);
+        var viewDir : float3 = s.c - p;
+        var d : float = length(viewDir);
         if (d * d > s.r2)
         {
             return false;
         }
 
         // check if vertex is a silhouette point from view direction
-        bool process = hasOneAdjacentFace == 1 ? true : false;
+        var process : bool = hasOneAdjacentFace == 1 ? true : false;
         if (!process)
         {
             process = isSilhouetteVertex(n0, n1, viewDir, d, flipNormalOrientation, precision);
@@ -590,38 +590,38 @@ public struct Vertex : ISilhouette
     }
 
     // returns the index of the silhouette
-    public uint getIndex()
+    public func getIndex() -> uint
     {
         return index;
     }
-};
+}
 
-public bool isSilhouetteEdge(float3 pa, float3 pb, float3 n0, float3 n1, float3 viewDir,
-                             float d, bool flipNormalOrientation, float precision)
+public func isSilhouetteEdge(pa : float3, pb : float3, n0 : float3, n1 : float3, viewDir : float3,
+                             d : float, flipNormalOrientation : bool, precision : float) -> bool
 {
-    float sign = flipNormalOrientation ? 1.0 : -1.0;
+    var sign : float = flipNormalOrientation ? 1.0 : -1.0;
 
     // edge is a silhouette if it is concave and the query point lies on the edge
     if (d <= precision)
     {
-        float3 edgeDir = normalize(pb - pa);
-        float signedDihedralAngle = atan2(dot(edgeDir, cross(n0, n1)), dot(n0, n1));
+        var edgeDir : float3 = normalize(pb - pa);
+        var signedDihedralAngle : float = atan2(dot(edgeDir, cross(n0, n1)), dot(n0, n1));
         return sign * signedDihedralAngle > precision;
     }
 
     // edge is a silhouette if the query point lies on the halfplane defined
     // by an adjacent triangle and the other triangle is backfacing
-    float3 viewDirUnit = viewDir / d;
-    float dot0 = dot(viewDirUnit, n0);
-    float dot1 = dot(viewDirUnit, n1);
+    var viewDirUnit : float3 = viewDir / d;
+    var dot0 : float = dot(viewDirUnit, n0);
+    var dot1 : float = dot(viewDirUnit, n1);
 
-    bool isZeroDot0 = abs(dot0) <= precision;
+    var isZeroDot0 : bool = abs(dot0) <= precision;
     if (isZeroDot0)
     {
         return sign * dot1 > precision;
     }
 
-    bool isZeroDot1 = abs(dot1) <= precision;
+    var isZeroDot1 : bool = abs(dot1) <= precision;
     if (isZeroDot1)
     {
         return sign * dot0 > precision;
@@ -634,27 +634,27 @@ public bool isSilhouetteEdge(float3 pa, float3 pb, float3 n0, float3 n1, float3 
 
 public struct Edge : ISilhouette
 {
-    public float3 pa;
-    public float3 pb;
-    public float3 n0;
-    public float3 n1;
-    public uint index;
-    public uint hasOneAdjacentFace;
+    public var pa : float3;
+    public var pb : float3;
+    public var n0 : float3;
+    public var n1 : float3;
+    public var index : uint;
+    public var hasOneAdjacentFace : uint;
 
     // returns the centroid of the silhouette
-    public float3 getCentroid()
+    public func getCentroid() -> float3
     {
         return 0.5 * (pa + pb);
     }
 
     // returns whether silhouette has two adjacent faces
-    public bool hasTwoAdjacentFaces()
+    public func hasTwoAdjacentFaces() -> bool
     {
         return hasOneAdjacentFace == 0;
     }
 
     // returns normal of adjacent face
-    public float3 getNormal(uint fIndex)
+    public func getNormal(fIndex : uint) -> float3
     {
         if (fIndex == 0)
         {
@@ -665,9 +665,9 @@ public struct Edge : ISilhouette
     }
 
     // finds closest silhouette point on primitive from sphere center
-    public bool findClosestSilhouettePoint(BoundingSphere s, bool flipNormalOrientation,
-                                           float squaredMinRadius, float precision,
-                                           inout Interaction i)
+    public func findClosestSilhouettePoint(s : BoundingSphere, flipNormalOrientation : bool,
+                                           squaredMinRadius : float, precision : float,
+                                           i : inout Interaction) -> bool
     {
         if (squaredMinRadius >= s.r2)
         {
@@ -675,17 +675,17 @@ public struct Edge : ISilhouette
         }
 
         // compute view direction
-        float d = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
+        var d : float = findClosestPointLineSegment(pa, pb, s.c, i.p, i.uv[0]);
         if (d * d > s.r2)
         {
             return false;
         }
 
         // check if edge is a silhouette from view direction
-        bool process = hasOneAdjacentFace == 1 ? true : false;
+        var process : bool = hasOneAdjacentFace == 1 ? true : false;
         if (!process)
         {
-            float3 viewDir = s.c - i.p;
+            var viewDir : float3 = s.c - i.p;
             process = isSilhouetteEdge(pa, pb, n0, n1, viewDir, d, flipNormalOrientation, precision);
         }
 
@@ -701,8 +701,8 @@ public struct Edge : ISilhouette
     }
 
     // returns the index of the silhouette
-    public uint getIndex()
+    public func getIndex() -> uint
     {
         return index;
     }
-};
+}

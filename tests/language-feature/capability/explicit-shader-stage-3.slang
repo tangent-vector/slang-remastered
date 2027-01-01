@@ -3,7 +3,7 @@
 
 //CHECK: warning[E38006]
 [shader("fragment")]
-float4 main()
+entry_point main(result : out float4)
 {
-    return float4(1.0f);
+    { result = float4(1.0f); return; }
 }

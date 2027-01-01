@@ -9,14 +9,14 @@
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(1, 0)]]
-    Texture2D tex,
-    [[vk::binding(2, 0)]]
-    SamplerState samp,
-    [[vk::binding(3, 0)]]
-    ByteAddressBuffer rawBuf,
-    RWStructuredBuffer<float> outBuf)
+entry_point main(
+    [vk.binding(1, 0)]
+    tex : Texture2D,
+    [vk.binding(2, 0)]
+    samp : SamplerState,
+    [vk.binding(3, 0)]
+    rawBuf : ByteAddressBuffer,
+    outBuf : RWStructuredBuffer<float>)
 {
     outBuf[0] = tex.SampleLevel(samp, float2(0, 0), 0).x + rawBuf.Load(0);
 }

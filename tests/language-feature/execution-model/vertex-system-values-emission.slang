@@ -6,17 +6,17 @@
 
 struct VOut
 {
-    float4 position : SV_Position;
-    uint vid : VID;
-};
+    [SystemValue("Position")] var position : float4;
+    var vid : uint;
+}
 
 [shader("vertex")]
-VOut vertexMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
+entry_point vertexMain([SystemValue("VertexID")] vertexId : uint, [SystemValue("InstanceID")] instanceId : uint, result : out VOut)
 {
-    VOut o;
+    var o : VOut;
     o.position = float4(float(vertexId), float(instanceId), 0.0, 1.0);
     o.vid = vertexId;
-    return o;
+    { result = o; return; }
 }
 
 // HLSL keeps the literal semantics.

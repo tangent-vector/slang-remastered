@@ -3,15 +3,16 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void store(inout Tuple<int, float, uint> t)
+func store(t : inout Tuple<int, float, uint>)
 {
     t._1_2 = Tuple<float, uint>(3.0, 4);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var t = Tuple<int, float, uint>(1, 2.0, 3u);
     store(t);

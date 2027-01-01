@@ -1,11 +1,11 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv
 [Differentiable]
-float square(float x, float y)
+func square(x : float, y : float) -> float
 {
     return x * x + y * y;
 }
 
-void main()
+func main()
 {
     // Forward mode differentiation
     let x = diffPair(3.0, 1.0); // x = 3, 𝜕x/𝜕𝛉 = 1

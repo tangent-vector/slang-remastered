@@ -17,15 +17,15 @@
 
 struct CameraData
 {
-    float scalar;
-    float vals[4];
-    float4 vecs[4];
-    float4x4 mats[4];
+    var scalar : float;
+    var vals : float[4];
+    var vecs : float4[4];
+    var mats : float4x4[4];
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform DescriptorHandle<RWStructuredBuffer<float>> output, uniform uint idx)
+entry_point main(@Uniform output : DescriptorHandle<RWStructuredBuffer<float>>, @Uniform idx : uint)
 {
     let cb = getDescriptorFromHandle(ConstantBuffer<CameraData>.Handle(uint2(idx, 0)));
     getDescriptorFromHandle(output)[0] =

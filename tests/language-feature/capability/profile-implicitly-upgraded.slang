@@ -7,8 +7,9 @@
 // CHECK_SPIRV: 'spvImageGatherExtended'
 // CHECK_GLSL: warning[E41012]
 // CHECK_GLSL: 'GLSL_150 + GL_ARB_texture_gather'
-float4 fragmentMain(float2 pos : SV_Position, Sampler2D<float> foo) : SV_Target
+[shader("fragment")]
+entry_point fragmentMain([SystemValue("Position")] pos : float2, foo : Sampler2D<float>, [SystemValue("Target")] result : out float4)
 {
-    return foo.Gather(uint2(pos));
+    { result = foo.Gather(uint2(pos)); return; }
 }
 

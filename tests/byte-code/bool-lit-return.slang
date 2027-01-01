@@ -8,10 +8,10 @@
 // test covers the trailing return-path crash; the argument-path silent-wrong-value
 // case is covered in tests/bugs/gh-11402.slang.
 
-bool returnTrue() { return true; }
-bool returnFalse() { return false; }
+func returnTrue() -> bool { return true; }
+func returnFalse() -> bool { return false; }
 
-void main()
+func main()
 {
     //CHECK: T1
     if (returnTrue()) { printf("T1\n"); } else { printf("F1\n"); }

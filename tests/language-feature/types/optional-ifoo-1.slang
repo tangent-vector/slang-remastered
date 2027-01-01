@@ -2,25 +2,25 @@
 
 interface IFoo
 {
-    int get_result();
+    func get_result() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int get_result() { return data; }
-    int data;
+    func get_result() -> int { return data; }
+    var data : int;
 }
 
-Optional<IFoo> generate_foo(int i)
+func generate_foo(i : int) -> Optional<IFoo>
 {
-    FooImpl result = {};
+    var result : FooImpl = FooImpl();
     result.data = i;
-    return { result };
+    return Optional<IFoo>(result);
 }
 
-void main()
+func main()
 {
     // CHECK: hasValue: 1
     let result_foo = generate_foo(100);
-    printf("hasValue: %d\n", (int)result_foo.hasValue);
+    printf("hasValue: %d\n", int(result_foo.hasValue));
 }

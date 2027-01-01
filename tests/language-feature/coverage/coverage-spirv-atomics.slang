@@ -6,13 +6,14 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -trace-coverage
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint accum = 0;
-    for (uint i = 0; i < 4; ++i)
+    var accum : uint = 0;
+    for (var i : uint = 0; i < 4; ++i)
     {
         if ((i & 1u) == 0u)
             accum += i;

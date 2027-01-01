@@ -1,20 +1,20 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo : IDifferentiable
 {
     [Differentiable]
-    __init(Differential v);
+    init(v : Differential);
 }
 
 struct Impl : IFoo
 {
-    float x;
+    var x : float;
 
     [Differentiable]
-    __init(Differential v)
+    init(v : Differential)
     {
         x = v.x;
     }
@@ -24,22 +24,23 @@ struct Impl : IFoo
     // because when there is a explicit constructor defined, we will not fall back
     // to legacy constructor. So this construction will fail.
     [Differentiable]
-    __init(float v)
+    init(v : float)
     {
         x = v;
     }
 }
 
 [Differentiable]
-float test(float x)
+func test(x : float) -> float
 {
-    Impl.Differential v0 = { x };
+    var v0 : Impl.Differential = Impl.Differential(x);
     var v1 = Impl(v0);
     return v1.x * v1.x;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
     var p = diffPair(3.0, 0.0);
     bwd_diff(test)(p, 1.0);

@@ -2,13 +2,14 @@
 
 // Test that __getAddress correctly reports capabilities.
 
-uniform int* outputBuffer;
-uniform int* buffer;
+param outputBuffer : int*;
+param buffer : int*;
 
 // CHECK_PASS: OpEntryPoint
 // CHECK_PASS-NOT: error
 
-void computeMain()
+[shader("compute")]
+entry_point computeMain()
 /*CHECK_FAIL:
      ^^^^^^^^^^^ unavailable features in entry point
      ^^^^^^^^^^^ entrypoint 'computeMain' uses features that are not available in 'compute' stage for 'glsl' compilation target.

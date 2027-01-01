@@ -1,20 +1,20 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
 // Conversion cannot reconstruct a missing count or grant write access to a read-only resource.
-void invalidConversions(
-    __UnsizedStructuredBuffer<uint> values,
-    __UnsizedRWStructuredBuffer<uint> writableValues,
-    __UnsizedByteAddressBuffer bytes,
-    __UnsizedRWByteAddressBuffer writableBytes,
-    StructuredBuffer<uint> sizedValues,
-    ByteAddressBuffer sizedBytes)
+func invalidConversions(
+    values : __UnsizedStructuredBuffer<uint>,
+    writableValues : __UnsizedRWStructuredBuffer<uint>,
+    bytes : __UnsizedByteAddressBuffer,
+    writableBytes : __UnsizedRWByteAddressBuffer,
+    sizedValues : StructuredBuffer<uint>,
+    sizedBytes : ByteAddressBuffer)
 {
-    StructuredBuffer<uint> sizedValuesAgain = values;
-    RWStructuredBuffer<uint> sizedWritableValues = writableValues;
-    ByteAddressBuffer sizedBytesAgain = bytes;
-    RWByteAddressBuffer sizedWritableBytes = writableBytes;
-    __UnsizedRWStructuredBuffer<uint> writableFromReadOnly = sizedValues;
-    __UnsizedRWByteAddressBuffer writableBytesFromReadOnly = sizedBytes;
+    var sizedValuesAgain : StructuredBuffer<uint> = values;
+    var sizedWritableValues : RWStructuredBuffer<uint> = writableValues;
+    var sizedBytesAgain : ByteAddressBuffer = bytes;
+    var sizedWritableBytes : RWByteAddressBuffer = writableBytes;
+    var writableFromReadOnly : __UnsizedRWStructuredBuffer<uint> = sizedValues;
+    var writableBytesFromReadOnly : __UnsizedRWByteAddressBuffer = sizedBytes;
 }
 
 // CHECK: type mismatch

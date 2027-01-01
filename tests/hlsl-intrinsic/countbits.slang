@@ -3,15 +3,16 @@
 //CHK:1
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint r1 = countbits(0b1);
-    uint2 r2 = countbits(uint2(0b0, 0b1));
-    uint3 r3 = countbits(uint3(0b0, 0b1, 0b11));
-    uint4 r4 = countbits(uint4(0b0, 0b1, 0b11, 0b111));
+    var r1 : uint = countbits(0b1);
+    var r2 : uint2 = countbits(uint2(0b0, 0b1));
+    var r3 : uint3 = countbits(uint3(0b0, 0b1, 0b11));
+    var r4 : uint4 = countbits(uint4(0b0, 0b1, 0b11, 0b111));
 
     outputBuffer[0] = true
         && (r1 == 1)

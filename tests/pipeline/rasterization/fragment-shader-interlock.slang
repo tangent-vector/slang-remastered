@@ -16,10 +16,10 @@
 // CHECK-DAG: OpExecutionMode %main PixelInterlockOrderedEXT
 
 [shader("fragment")]
-void main(
-    float4 coords : COORDS,
-    uniform RasterizerOrderedTexture2D<float4> texture,
-    out float4 result : SV_Target)
+entry_point main(
+    coords : float4,
+    @Uniform texture : RasterizerOrderedTexture2D<float4>,
+    [SystemValue("Target")] result : out float4)
 {
     beginInvocationInterlock();
 

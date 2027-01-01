@@ -9,7 +9,7 @@
 // triggers the recursion check independently.
 
 [BackwardDifferentiable]
-float recursiveSum(float x, int n)
+func recursiveSum(x : float, n : int) -> float
 {
     if (n <= 0)
         return 0.0;
@@ -18,13 +18,13 @@ float recursiveSum(float x, int n)
 //CHECK:                   ^ recursion detected in call to 'recursiveSum'
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    DifferentialPair<float> dp = diffPair(2.0, 0.0);
+    var dp : DifferentialPair<float> = diffPair(2.0, 0.0);
     __bwd_diff(recursiveSum)(dp, 3, 1.0);
     outputBuffer[0] = dp.d;
 }

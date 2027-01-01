@@ -4,6 +4,6 @@ module mymodule;
 // This tests the issue described here: https://github.com/shader-slang/slang/issues/5995
 
 //CHECK: implementing directive contains file extension in module name 'mymodule.slang'
-__include "implementing-with-ext";
+include "implementing-with-ext";
 
-int moduleFunction() { return 0; }
+func moduleFunction() -> int { return 0; }

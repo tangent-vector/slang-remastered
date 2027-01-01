@@ -8,11 +8,11 @@
 // CHECK-DAG: OpCapability StorageImageReadWithoutFormat
 // CHECK-DAG: OpCapability StorageImageWriteWithoutFormat
 
-RWTexture2D<float4> rwTexture;
+param rwTexture : RWTexture2D<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     rwTexture[int2(0, 0)] = rwTexture[int2(1, 1)];
 }

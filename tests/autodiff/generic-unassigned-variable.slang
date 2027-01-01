@@ -6,19 +6,20 @@
 // front of the read, and forward- and reverse-mode differentiation pass it through.
 
 [Differentiable]
-T blend<T : IDifferentiable>(bool flag, T a)
+func blend<T : IDifferentiable>(flag : bool, a : T) -> T
 {
-    T result;
+    var result : T;
     if (flag)
         result = a;
     return result;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 2.0
     outputBuffer[0] = blend<float>(true, 2.0);

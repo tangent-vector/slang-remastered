@@ -6,14 +6,14 @@
 
 
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [noinline]
-uint3 f() { return WorkgroupSize(); }
+func f() -> uint3 { return WorkgroupSize(); }
 
 [shader("compute")]
 [numthreads(1u, 2u, 3)]
-void compute1()
+entry_point compute1()
 {
     // CHECK_EXPERIMENTAL-DAG: %[[VAR:[A-Za-z0-9_]+]] = OpTypePointer Function %v3int
     // CHECK_EXPERIMENTAL: Op{{.*}}AccessChain %[[VAR]]
@@ -33,15 +33,15 @@ void compute1()
     // CHECK-DAG: %[[PTR:[A-Za-z0-9_]+]] = Op{{.*}}AccessChain %_ptr_StorageBuffer_int %outputBuffer %int_0 %int_1
     // CHECK: OpStore %[[PTR]] %int_2
 
-    const int x = f().x;
+    let x : int = f().x;
     outputBuffer[0] = x;
     outputBuffer[1] = WorkgroupSize().y;
 }
 
 [shader("compute")]
 [numthreads(4, 5, 6)]
-void compute2()
+entry_point compute2()
 {
-    const int x = f().x;
+    let x : int = f().x;
     outputBuffer[0] = x;
 }

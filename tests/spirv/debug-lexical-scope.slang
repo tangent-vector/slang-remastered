@@ -82,58 +82,58 @@
 
 // CHECK_G1-NOT: DebugLexicalBlock
 
-RWStructuredBuffer<int> result;
+param result : RWStructuredBuffer<int>;
 
 [ForceInline]
-int nestedInline(int value)
+func nestedInline(value : int) -> int
 {
     {
-        int nestedValue = value + 5;
+        var nestedValue : int = value + 5;
         return nestedValue;
     }
 }
 
 [ForceInline]
-int inlineHelper(int value)
+func inlineHelper(value : int) -> int
 {
     {
-        int inlinedValue = nestedInline(value) + 3;
+        var inlinedValue : int = nestedInline(value) + 3;
         if (inlinedValue > 0)
         {
-            int inlinedBranchValue = inlinedValue + 1;
+            var inlinedBranchValue : int = inlinedValue + 1;
             inlinedValue = inlinedBranchValue;
         }
         return inlinedValue;
     }
 }
 
-T genericBlock<T>(T value)
+func genericBlock<T>(value : T) -> T
 {
     {
-        T genericValue = value;
+        var genericValue : T = value;
         return genericValue;
     }
 }
 
 [ForceInline]
-T genericInline<T>(T value)
+func genericInline<T>(value : T) -> T
 {
     {
-        T genericInlineValue = value;
+        var genericInlineValue : T = value;
         return genericInlineValue;
     }
 }
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int value = int(tid.x);
+    var value : int = int(tid.x);
 
     {
-        int shadow = value + 1;
+        var shadow : int = value + 1;
         {
-            int shadow = value + 2;
-            int innerValue = shadow + value;
+            var shadow : int = value + 2;
+            var innerValue : int = shadow + value;
             value += innerValue;
         }
         value += inlineHelper(shadow);
@@ -141,19 +141,19 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 
     if (value > 0)
     {
-        int branchValue = value + 4;
+        var branchValue : int = value + 4;
         value += branchValue;
     }
 
-    for (int i = 0; i < 1; ++i)
+    for (var i : int = 0; i < 1; ++i)
     {
-        int loopValue = value + i;
+        var loopValue : int = value + i;
         value += loopValue;
     }
 
     while (value < 1000)
     {
-        int whileValue = value + 7;
+        var whileValue : int = value + 7;
         value += whileValue;
     }
 
@@ -168,10 +168,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 }
 
 [ForceInline]
-int genericInlineSameSignature<T>(int value)
+func genericInlineSameSignature<T>(value : int) -> int
 {
     {
-        T genericSameValue;
+        var genericSameValue : T;
         return value + 1;
     }
 }

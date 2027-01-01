@@ -10,10 +10,10 @@ interface IB {}
 
 struct W {}
 
-T h<T : IA>(T x) { return x; }
-T h<T : IB>(T x) { return x; }
+func h<T : IA>(x : T) -> T { return x; }
+func h<T : IB>(x : T) -> T { return x; }
 
-void useit(W w)
+func useit(w : W)
 {
     // `W` conforms to neither `IA` nor `IB`.
     h(w);

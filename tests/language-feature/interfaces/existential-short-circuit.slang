@@ -7,22 +7,22 @@
 
 interface IPred
 {
-    bool test();
-    bool testN<let N : int>();
+    func test() -> bool;
+    func testN<let N : int>() -> bool;
 }
 
 struct Pred : IPred
 {
-    int v;
-    bool test() { return v != 0; }
-    bool testN<let N : int>() { return v == N; }
+    var v : int;
+    func test() -> bool { return v != 0; }
+    func testN<let N : int>() -> bool { return v == N; }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Create a receiver and count how often the one for `slot` is evaluated.
-IPred make(int slot)
+func make(slot : int) -> IPred
 {
     outputBuffer[slot] += 1;
     return Pred(1);
@@ -44,27 +44,28 @@ IPred make(int slot)
 // CHECK-NEXT: 1
 // CHECK-NEXT: 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    bool f = tid.x != 0;
-    bool t = tid.x == 0;
+    var f : bool = tid.x != 0;
+    var t : bool = tid.x == 0;
 
     // Skipped operands.
-    bool r0 = f && make(0).test();
-    bool r1 = f && make(1).testN<1>();
-    bool r2 = t || make(2).test();
-    bool r3 = t || make(3).testN<1>();
+    var r0 : bool = f && make(0).test();
+    var r1 : bool = f && make(1).testN<1>();
+    var r2 : bool = t || make(2).test();
+    var r3 : bool = t || make(3).testN<1>();
 
     // Evaluated operands.
-    bool r4 = t && make(8).test();
-    bool r5 = t && make(9).testN<1>();
-    bool r6 = f || make(10).test();
-    bool r7 = f || make(11).testN<1>();
+    var r4 : bool = t && make(8).test();
+    var r5 : bool = t && make(9).testN<1>();
+    var r6 : bool = f || make(10).test();
+    var r7 : bool = f || make(11).testN<1>();
 
     // One arm of each `?:` is skipped and the other is evaluated.
-    bool r8 = t ? make(6).test() : make(4).test();
-    bool r9 = f ? make(5).testN<1>() : make(7).testN<1>();
+    var r8 : bool = t ? make(6).test() : make(4).test();
+    var r9 : bool = f ? make(5).testN<1>() : make(7).testN<1>();
 
     outputBuffer[12] = (!r0 && !r1 && r2 && r3 && r4 && r5 && r6 && r7 && r8 && r9) ? 1 : 0;
 }

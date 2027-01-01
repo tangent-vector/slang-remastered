@@ -2,27 +2,28 @@
 
 struct Buggy<let N : int>
 {
-    float m(float x) { return N * x; }
+    func m(x : float) -> float { return N * x; }
 
     [BackwardDerivativeOf(m)]
-    void mDiff(inout DifferentialPair<float> x, float dResult)
+    func mDiff(x : inout DifferentialPair<float>, dResult : float)
     {
         updateDiff(x, N * dResult);
     }
 }
 
 [Differentiable]
-float test(float x)
+func test(x : float) -> float
 {
-    Buggy<2> b;
+    var b : Buggy<2>;
     return b.m(x);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var a = diffPair(3.0);
     __bwd_diff(test)(a, 1.0);

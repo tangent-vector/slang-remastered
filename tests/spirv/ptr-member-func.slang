@@ -2,22 +2,23 @@
 
 struct Obj
 {
-    int val;
+    var val : int;
 
     [mutating]
-    void addOne() { val++; }
+    func addOne() { val++; }
 
-    int getValPlusOne() { return val + 1; }
+    func getValPlusOne() -> int { return val + 1; }
 }
 
 //TEST_INPUT: set pObj = ubuffer(data=[2 0 0 0], stride=4);
-uniform Obj* pObj;
+param pObj : Obj*;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0],stride=4);
-uniform RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     pObj->addOne();
     // CHECK: 4

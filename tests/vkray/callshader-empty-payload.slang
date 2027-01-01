@@ -16,9 +16,9 @@ struct EmptyData
 }
 
 [shader("raygeneration")]
-void rgen()
+entry_point rgen()
 {
-    EmptyData d;
+    var d : EmptyData;
     CallShader(0, d);
 }
 

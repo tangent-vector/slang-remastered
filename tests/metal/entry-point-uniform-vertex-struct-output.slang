@@ -16,20 +16,20 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage vertex -entry vsMain -fvk-use-entrypoint-name
 
-struct GridCfg { uint dim; };
-struct VOut { float4 pos : SV_Position; float4 color : COLOR; };
+struct GridCfg { var dim : uint; }
+struct VOut { [SystemValue("Position")] var pos : float4; var color : float4; }
 
 // Struct-return vertex: uniform must be a buffer argument and be threaded into the context.
 //METAL: {{\[\[}}vertex{{\]\]}}
 //METAL-SAME: buffer(
 //METAL: kernelContext{{.*}}= entryPointParams
 [shader("vertex")]
-VOut vsMain(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform GridCfg* cfg)
+entry_point vsMain([SystemValue("VertexID")] vid : uint, [SystemValue("InstanceID")] iid : uint, @Uniform cfg : GridCfg*, result : out VOut)
 {
-    VOut o;
+    var o : VOut;
     o.pos = float4(float(cfg.dim) * 0.001 + float(iid) * 0.0 + float(vid) * 0.0, 0, 0, 1);
     o.color = float4(1, 0, 0, 1);
-    return o;
+    { result = o; return; }
 }
 
 // `out`-parameter vertex: same lowerOutParameters wrapper swap, so the same regression applies.
@@ -37,8 +37,8 @@ VOut vsMain(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform GridCfg* c
 //METALOUT-SAME: buffer(
 //METALOUT: kernelContext{{.*}}= entryPointParams
 [shader("vertex")]
-void vsOut(uint vid : SV_VertexID, uniform GridCfg* cfg, out float4 pos : SV_Position,
-           out float4 col : COLOR)
+entry_point vsOut([SystemValue("VertexID")] vid : uint, @Uniform cfg : GridCfg*, [SystemValue("Position")] pos : out float4,
+           col : out float4)
 {
     pos = float4(float(cfg.dim) * 0.001 + float(vid) * 0.0, 0, 0, 1);
     col = float4(1, 0, 0, 1);
@@ -49,7 +49,7 @@ void vsOut(uint vid : SV_VertexID, uniform GridCfg* cfg, out float4 pos : SV_Pos
 //METALCOMP-SAME: buffer(
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void csMain(uint3 tid : SV_DispatchThreadID, uniform GridCfg* cfg)
+entry_point csMain([SystemValue("DispatchThreadID")] tid : uint3, @Uniform cfg : GridCfg*)
 {
     if (tid.x < cfg.dim)
         return;

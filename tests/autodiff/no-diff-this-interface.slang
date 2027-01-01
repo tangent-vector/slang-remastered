@@ -1,9 +1,9 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 interface IFoo
 {
@@ -11,45 +11,46 @@ interface IFoo
     // The `this` parameter should be considered as `no_diff` when `getVal`
     // is called through this interface.
     [ForwardDifferentiable]
-    float getVal(float y);
+    func getVal(y : float) -> float;
 }
 
 struct A : IDifferentiable, IFoo
 {
-    float x;
+    var x : float;
 
     // This `getVal` implementation will have `this` parameter treated as
     // differentiable. In order for this method to satisfy the `IFoo.getVal`
     // requirement, we need to synthesize a method with `[NoDiffThis]` attribute
     // that calls this.
     [ForwardDifferentiable]
-    float getVal(float y){ return x * x + y * y; }
+    func getVal(y : float) -> float{ return x * x + y * y; }
 }
 
 [ForwardDifferentiable]
-static float f<T:IFoo>(T obj, float y)
+static func f<T:IFoo>(obj : T, y : float) -> float
 {
     return obj.getVal(y);
 }
 
 [ForwardDifferentiable]
-static float f2(IFoo obj, float y)
+static func f2(obj : IFoo, y : float) -> float
 {
     return obj.getVal(y);
 }
 
 [ForwardDifferentiable]
-float f3(A obj, float y)
+func f3(obj : A, y : float) -> float
 {
     return obj.getVal(y);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    A a;
+    var a : A;
     a.x = 2.0;
-    A.Differential ad;
+    var ad : A.Differential;
     ad.x = 1.0;
 
     let rs = __fwd_diff(f)(a, dpfloat(3.0, 1.0));

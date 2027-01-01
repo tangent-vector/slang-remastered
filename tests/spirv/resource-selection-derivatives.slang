@@ -69,39 +69,43 @@
 // SAME-GLSL: texture(sampler2D([[IMAGE]],[[SAMPLERS]][nonuniformEXT(([[UV]].x) > 0.5 ? 0 : 1)]),
 // SAME-GLSL-NOT: {{warning\[E5602[01]\]|if\(|switch\(}}
 
-Texture2D<float4> textureA;
-Texture2D<float4> textureB;
-SamplerState samplerA;
-SamplerState samplerB;
-SamplerState samplerArray[2];
+param textureA : Texture2D<float4>;
+param textureB : Texture2D<float4>;
+param samplerA : SamplerState;
+param samplerB : SamplerState;
+param samplerArray : SamplerState[2];
 
-float4 implicitSample(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point implicitSample(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> texture = select(uv.x > 0.5, textureA, textureB);
-    SamplerState sampler = select(uv.y > 0.5, samplerA, samplerB);
-    return texture.Sample(sampler, uv);
+    var texture : Texture2D<float4> = select(uv.x > 0.5, textureA, textureB);
+    var sampler : SamplerState = select(uv.y > 0.5, samplerA, samplerB);
+    { result = texture.Sample(sampler, uv); return; }
 }
 
-float4 implicitLod(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point implicitLod(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> texture = select(uv.x > 0.5, textureA, textureB);
-    return texture.CalculateLevelOfDetail(samplerA, uv);
+    var texture : Texture2D<float4> = select(uv.x > 0.5, textureA, textureB);
+    { result = texture.CalculateLevelOfDetail(samplerA, uv); return; }
 }
 
 // We calculate gradients before sampling so each cloned `SampleGrad` operation can use the
 // same already-computed gradients without introducing a conditional derivative calculation.
-float4 explicitSample(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point explicitSample(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> texture = select(uv.x > 0.5, textureA, textureB);
-    float2 gradientX = ddx(uv);
-    float2 gradientY = ddy(uv);
-    return texture.SampleLevel(samplerA, uv, 0)
+    var texture : Texture2D<float4> = select(uv.x > 0.5, textureA, textureB);
+    var gradientX : float2 = ddx(uv);
+    var gradientY : float2 = ddy(uv);
+    { result = texture.SampleLevel(samplerA, uv, 0)
         + texture.SampleGrad(samplerA, uv, gradientX, gradientY)
-        + texture.Load(int3(0));
+        + texture.Load(int3(0)); return; }
 }
 
-float4 sameArray(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point sameArray(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    SamplerState sampler = select(uv.x > 0.5, samplerArray[0], samplerArray[1]);
-    return textureA.Sample(sampler, uv);
+    var sampler : SamplerState = select(uv.x > 0.5, samplerArray[0], samplerArray[1]);
+    { result = textureA.Sample(sampler, uv); return; }
 }

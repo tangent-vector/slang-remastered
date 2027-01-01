@@ -10,16 +10,17 @@
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 
-RWStructuredBuffer<int> inBuf;
-AppendStructuredBuffer<int> appendBuf;
-ConsumeStructuredBuffer<int> consumeBuf;
-RWStructuredBuffer<int> outBuf;
+param inBuf : RWStructuredBuffer<int>;
+param appendBuf : AppendStructuredBuffer<int>;
+param consumeBuf : ConsumeStructuredBuffer<int>;
+param outBuf : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     appendBuf.Append(inBuf[i]);
-    uint n, s;
+    var n : uint; var s : uint;
     appendBuf.GetDimensions(n, s);
     outBuf[i] = consumeBuf.Consume() + int(n);
 }

@@ -7,12 +7,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int getVal();
-    int compute()
+    func getVal() -> int;
+    func compute() -> int
     {
         let f = () => this.getVal() * 2;
         return f();
@@ -21,18 +21,19 @@ interface IFoo
 
 struct Impl : IFoo
 {
-    int getVal() { return 21; }
+    func getVal() -> int { return 21; }
 }
 
-int test<T : IFoo>(T v)
+func test<T : IFoo>(v : T) -> int
 {
     return v.compute();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Impl impl = {};
+    var impl : Impl = Impl();
     outputBuffer[0] = test(impl);
     // CHECK: 42
 }

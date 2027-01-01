@@ -8,51 +8,52 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 struct SingleFieldParams
 {
-    IFoo foo;
-    float scale;
+    var foo : IFoo;
+    var scale : float;
 }
 
 struct ArrayFieldParams
 {
-    IFoo values[2];
+    var values : IFoo[2];
 }
 
-ConstantBuffer<SingleFieldParams> gCbSingle;
-ParameterBlock<ArrayFieldParams> gPbArray;
+param gCbSingle : ConstantBuffer<SingleFieldParams>;
+param gPbArray : ParameterBlock<ArrayFieldParams>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE+1]]:
-    float a = gCbSingle.foo.getValue();
+    var a : float = gCbSingle.foo.getValue();
 
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE+1]]:
-    float b = gPbArray.values[0].getValue();
+    var b : float = gPbArray.values[0].getValue();
 
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE+1]]:
-    float c = gPbArray.values[1].getValue();
+    var c : float = gPbArray.values[1].getValue();
 
     outputBuffer[0] = a * gCbSingle.scale + b + c;
 }

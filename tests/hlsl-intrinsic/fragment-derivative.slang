@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -stage fragment -entry main
 
-bool testFragmentProcessingDerivativeFunctionsScalar()
+func testFragmentProcessingDerivativeFunctionsScalar() -> bool
 {
 // CHECK_HLSL: ddx
 // CHECK_SPV: OpDPdx
@@ -41,8 +41,7 @@ bool testFragmentProcessingDerivativeFunctionsScalar()
         && fwidth_coarse(1.0f) != -1.0f
         ;
 }
-__generic<let N:int>
-bool testFragmentProcessingDerivativeFunctionsVector()
+func testFragmentProcessingDerivativeFunctionsVector<let N:int>() -> bool
 {
 // CHECK_HLSL: ddx
 // CHECK_SPV: OpDPdx
@@ -84,7 +83,7 @@ bool testFragmentProcessingDerivativeFunctionsVector()
         ;
 }
 
-bool testFragmentProcessingFunctions()
+func testFragmentProcessingFunctions() -> bool
 {
     return true
         && testFragmentProcessingDerivativeFunctionsScalar()
@@ -92,12 +91,12 @@ bool testFragmentProcessingFunctions()
         && testFragmentProcessingDerivativeFunctionsVector<3>()
         && testFragmentProcessingDerivativeFunctionsVector<4>()
         ;
-    ;
+    
 }
 
 [shader("pixel")]
-int4 main() : SV_Target {
-    return int4(true
+entry_point main([SystemValue("Target")] result : out int4) {
+    { result = int4(true
         && testFragmentProcessingFunctions()
-        );
+        ); return; }
 }

@@ -8,24 +8,24 @@
 //
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFullFeatured
 {
-    property float value { get; set; }
-    __subscript(int i) -> float { get; set; }
+    property value : float { get; set; }
+    subscript(i : int) -> float { get; set; }
 }
 
 struct ImplA : IFullFeatured
 {
-    int _val;
-    float _storage;
-    property float value
+    var _val : int;
+    var _storage : float;
+    property value : float
     {
         get { return float(_val); }
         set { _val = int(newValue); }
     }
-    __subscript(int i) -> float
+    subscript(i : int) -> float
     {
         get { return _storage; }
         set { _storage = newValue; }
@@ -34,32 +34,33 @@ struct ImplA : IFullFeatured
 
 struct ImplB : IFullFeatured
 {
-    int _val;
-    float _storage;
-    float _scale;
-    property float value
+    var _val : int;
+    var _storage : float;
+    var _scale : float;
+    property value : float
     {
         get { return float(_val) * _scale; }
         set { _val = int(newValue / _scale); }
     }
-    __subscript(int i) -> float
+    subscript(i : int) -> float
     {
         get { return _storage * _scale; }
         set { _storage = newValue / _scale; }
     }
 }
 
-IFullFeatured makeObj(int id)
+func makeObj(id : int) -> IFullFeatured
 {
-    if (id == 0) { ImplA a; a._val = 10; a._storage = 0.0; return a; }
-    else { ImplB b; b._val = 20; b._storage = 0.0; b._scale = 2.0; return b; }
+    if (id == 0) { var a : ImplA; a._val = 10; a._storage = 0.0; return a; }
+    else { var b : ImplB; b._val = 20; b._storage = 0.0; b._scale = 2.0; return b; }
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
-    IFullFeatured obj = makeObj(id);
+    var obj : IFullFeatured = makeObj(id);
 
     // Property setter through dynamic dispatch
     obj.value = 5.0;

@@ -21,19 +21,19 @@
 
 struct CameraData
 {
-    float4x4 view;
-    float4x4 proj;
-    float4x4 viewProj;
-    float4x4 invView;
-    float4x4 invProj;
-    float4x4 invViewProj;
-    float4x4 shadowTransforms[4];
-    float4 cascadeSplits;
+    var view : float4x4;
+    var proj : float4x4;
+    var viewProj : float4x4;
+    var invView : float4x4;
+    var invProj : float4x4;
+    var invViewProj : float4x4;
+    var shadowTransforms : float4x4[4];
+    var cascadeSplits : float4;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform DescriptorHandle<RWStructuredBuffer<float>> output, uniform uint idx)
+entry_point main(@Uniform output : DescriptorHandle<RWStructuredBuffer<float>>, @Uniform idx : uint)
 {
     let cb = getDescriptorFromHandle(ConstantBuffer<CameraData>.Handle(uint2(idx, 0)));
     getDescriptorFromHandle(output)[0] =

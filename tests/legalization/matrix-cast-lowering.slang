@@ -7,16 +7,17 @@
 // that casts from lowered matrices to non-lowered matrices are properly handled.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: type: float
 
     // uint4x4 (lowered) to float4x4 (not lowered) cast
-    float4x4 mat1 = uint4x4(1);
-    float4 result1 = mul(mat1, float4(1, 0, 0, 0));
+    var mat1 : float4x4 = uint4x4(1);
+    var result1 : float4 = mul(mat1, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
@@ -28,8 +29,8 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[3] = result1.w;
 
     // int4x4 (lowered) to float4x4 (not lowered) cast
-    float4x4 mat2 = int4x4(2);
-    float4 result2 = mul(mat2, float4(1, 0, 0, 0));
+    var mat2 : float4x4 = int4x4(2);
+    var result2 : float4 = mul(mat2, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 2.000000
     // CHECK-NEXT: 2.000000
@@ -41,16 +42,16 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[7] = result2.w;
 
     // Test different matrix sizes
-    float2x2 mat3 = uint2x2(1);
-    float2 result3 = mul(mat3, float2(1, 0));
+    var mat3 : float2x2 = uint2x2(1);
+    var result3 : float2 = mul(mat3, float2(1, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
     outputBuffer[8] = result3.x;
     outputBuffer[9] = result3.y;
 
-    float3x3 mat4 = uint3x3(1);
-    float3 result4 = mul(mat4, float3(1, 0, 0));
+    var mat4 : float3x3 = uint3x3(1);
+    var result4 : float3 = mul(mat4, float3(1, 0, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
@@ -60,8 +61,8 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[12] = result4.z;
 
     // Test explicit cast syntax
-    float4x4 mat5 = (float4x4)uint4x4(1);
-    float4 result5 = mul(mat5, float4(1, 0, 0, 0));
+    var mat5 : float4x4 = float4x4(uint4x4(1));
+    var result5 : float4 = mul(mat5, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
@@ -74,9 +75,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[16] = result5.w;
 
     // Test with variables
-    uint4x4 uintMat = uint4x4(1);
-    float4x4 floatMat = float4x4(uintMat);
-    float4 result6 = mul(floatMat, float4(1, 0, 0, 0));
+    var uintMat : uint4x4 = uint4x4(1);
+    var floatMat : float4x4 = float4x4(uintMat);
+    var result6 : float4 = mul(floatMat, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
@@ -88,9 +89,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[20] = result6.w;
 
     // Test casts between two lowered matrix types and a non-lowered matrix type
-    int4x4 intMat = uint4x4(1);
-    float4x4 floatMat2 = float4x4(intMat);
-    float4 result7 = mul(floatMat2, float4(1, 0, 0, 0));
+    var intMat : int4x4 = uint4x4(1);
+    var floatMat2 : float4x4 = float4x4(intMat);
+    var result7 : float4 = mul(floatMat2, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 1.000000
     // CHECK-NEXT: 1.000000
@@ -101,9 +102,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     outputBuffer[23] = result7.z;
     outputBuffer[24] = result7.w;
 
-    uint4x4 uintMat2 = int4x4(2);
-    float4x4 floatMat3 = float4x4(uintMat2);
-    float4 result8 = mul(floatMat3, float4(1, 0, 0, 0));
+    var uintMat2 : uint4x4 = int4x4(2);
+    var floatMat3 : float4x4 = float4x4(uintMat2);
+    var result8 : float4 = mul(floatMat3, float4(1, 0, 0, 0));
 
     // CHECK-NEXT: 2.000000
     // CHECK-NEXT: 2.000000

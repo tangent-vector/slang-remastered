@@ -6,17 +6,14 @@
 // ============================================================================
 
 // Position verification indices (same for forward and backward)
-public static const uint NUM_VERIFY_POSITIONS = 16;
-public static const uint VERIFY_POSITIONS[NUM_VERIFY_POSITIONS] = {
-    0, 5, 17, 42, 63, 100, 128, 150,
-    180, 199, 210, 230, 240, 250, 253, 255
-};
+public @Compile let NUM_VERIFY_POSITIONS : uint = 16;
+public @Compile let VERIFY_POSITIONS : uint[NUM_VERIFY_POSITIONS] = uint[NUM_VERIFY_POSITIONS](0, 5, 17, 42, 63, 100, 128, 150,
+    180, 199, 210, 230, 240, 250, 253, 255);
 
 // Expected forward pass output values: [NUM_VERIFY_POSITIONS * N_FEATURES] = [128]
 // Layout: [pos0_level0_f0, pos0_level0_f1, ..., pos0_level3_f1, pos1_level0_f0, ...]
-public static const uint N_FEATURES_FOR_VERIFY = 8;  // N_LEVELS * FEATURE_DIM_PER_ENTRY
-public static const float EXPECTED_FORWARD_VALUES[NUM_VERIFY_POSITIONS * N_FEATURES_FOR_VERIFY] = {
-    // pos=0
+public @Compile let N_FEATURES_FOR_VERIFY : uint = 8;  // N_LEVELS * FEATURE_DIM_PER_ENTRY
+public @Compile let EXPECTED_FORWARD_VALUES : float[NUM_VERIFY_POSITIONS * N_FEATURES_FOR_VERIFY] = float[NUM_VERIFY_POSITIONS * N_FEATURES_FOR_VERIFY](// pos=0
     273.577118f, 274.577148f, 614.023804f, 615.023804f, 1117.943237f, 1118.943237f, 1754.296875f, 1755.296875f,
     // pos=5
     171.046661f, 172.046661f, 750.690491f, 751.690430f, 1504.494873f, 1505.494873f, 1715.986938f, 1716.986816f,
@@ -47,8 +44,7 @@ public static const float EXPECTED_FORWARD_VALUES[NUM_VERIFY_POSITIONS * N_FEATU
     // pos=253
     266.280457f, 267.280426f, 654.529358f, 655.529358f, 1424.589844f, 1425.589966f, 1683.534424f, 1684.534424f,
     // pos=255
-    285.608032f, 286.608032f, 658.203247f, 659.203247f, 1156.350098f, 1157.349976f, 1779.534546f, 1780.534546f
-};
+    285.608032f, 286.608032f, 658.203247f, 659.203247f, 1156.350098f, 1157.349976f, 1779.534546f, 1780.534546f);
 
 // ============================================================================
 // Backward pass verification data
@@ -56,9 +52,8 @@ public static const float EXPECTED_FORWARD_VALUES[NUM_VERIFY_POSITIONS * N_FEATU
 
 // Expected dL/dpos values: [NUM_VERIFY_POSITIONS * N_POS_DIMS] = [32]
 // These are the position gradients when dL_dy = all ones
-public static const uint N_POS_DIMS_FOR_VERIFY = 2;
-public static const float EXPECTED_DL_DPOS[NUM_VERIFY_POSITIONS * N_POS_DIMS_FOR_VERIFY] = {
-    // pos=0
+public @Compile let N_POS_DIMS_FOR_VERIFY : uint = 2;
+public @Compile let EXPECTED_DL_DPOS : float[NUM_VERIFY_POSITIONS * N_POS_DIMS_FOR_VERIFY] = float[NUM_VERIFY_POSITIONS * N_POS_DIMS_FOR_VERIFY](// pos=0
     -12155.595703f, -22404.500000f,
     // pos=5
     9689.738281f, 15432.727539f,
@@ -89,25 +84,20 @@ public static const float EXPECTED_DL_DPOS[NUM_VERIFY_POSITIONS * N_POS_DIMS_FOR
     // pos=253
     -13920.826172f, -25461.970703f,
     // pos=255
-    -18913.652344f, -34109.796875f
-};
+    -18913.652344f, -34109.796875f);
 
 // Feature table gradient verification
-public static const uint NUM_VERIFY_PARAMS = 64;
-public static const uint VERIFY_PARAM_INDICES[NUM_VERIFY_PARAMS] = {
-    14, 15, 20, 21, 26, 27, 32, 33, 166, 167, 172, 173, 178, 179, 184, 185,
+public @Compile let NUM_VERIFY_PARAMS : uint = 64;
+public @Compile let VERIFY_PARAM_INDICES : uint[NUM_VERIFY_PARAMS] = uint[NUM_VERIFY_PARAMS](14, 15, 20, 21, 26, 27, 32, 33, 166, 167, 172, 173, 178, 179, 184, 185,
     324, 325, 330, 331, 336, 337, 374, 375, 380, 381, 516, 517, 522, 523, 528, 529,
     548, 549, 554, 555, 612, 613, 618, 619, 624, 625, 644, 645, 650, 651, 656, 657,
-    662, 663, 668, 669, 674, 675, 680, 681, 700, 701, 706, 707, 712, 713, 718, 719
-};
+    662, 663, 668, 669, 674, 675, 680, 681, 700, 701, 706, 707, 712, 713, 718, 719);
 
-public static const float EXPECTED_DL_DPARAMS[NUM_VERIFY_PARAMS] = {
-    16.967556f, 16.967556f, 70.231255f, 70.231255f, 27.992424f, 27.992424f, 0.013881f, 0.013881f,
+public @Compile let EXPECTED_DL_DPARAMS : float[NUM_VERIFY_PARAMS] = float[NUM_VERIFY_PARAMS](16.967556f, 16.967556f, 70.231255f, 70.231255f, 27.992424f, 27.992424f, 0.013881f, 0.013881f,
     2.832253f, 2.832253f, 51.313324f, 51.313324f, 57.329113f, 57.329113f, 2.362840f, 2.362840f,
     0.210447f, 0.210447f, 11.309252f, 11.309256f, 1.614394f, 1.614394f, 8.073534f, 8.073533f,
     5.749718f, 5.749718f, 10.441026f, 10.441026f, 10.125997f, 10.125997f, 2.896510f, 2.896510f,
     0.460675f, 0.460675f, 1.392687f, 1.392687f, 0.709921f, 0.709921f, 5.098586f, 5.098586f,
     4.271206f, 4.271206f, 0.750983f, 0.750983f, 8.397438f, 8.397438f, 10.428171f, 10.428171f,
     10.441025f, 10.441025f, 10.343852f, 10.343852f, 10.359573f, 10.359573f, 4.673015f, 4.673015f,
-    0.796428f, 0.796428f, 8.192450f, 8.192450f, 6.516029f, 6.516029f, 1.643831f, 1.643831f
-};
+    0.796428f, 0.796428f, 8.192450f, 8.192450f, 6.516029f, 6.516029f, 1.643831f, 1.643831f);

@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 extension<
     T0 : __BuiltinArithmeticType,
@@ -9,16 +9,17 @@ extension<
     each Ts1 : __BuiltinArithmeticType
 > Tuple<T0, T0, expand each Ts0, expand each Ts1>
 {
-    static int getSize_Ts0() { return countof(Ts0); }
-    static int getSize_Ts1() { return countof(Ts1); }
+    static func getSize_Ts0() -> int { return countof(Ts0); }
+    static func getSize_Ts1() -> int { return countof(Ts1); }
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    int i = 2;
-    float f0 = 3, f1 = 5;
-    uint ui0 = 4, ui1 = 6;
+    var i : int = 2;
+    var f0 : float = 3; var f1 : float = 5;
+    var ui0 : uint = 4; var ui1 : uint = 6;
 
     let s0 = makeTuple(i, i); // T, T
     let s1 = makeTuple(i, i, f0, ui0); // T, T, Ts0, Ts1

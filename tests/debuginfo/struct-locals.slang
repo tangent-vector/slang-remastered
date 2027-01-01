@@ -7,17 +7,17 @@
 
 struct Point
 {
-    float x;
-    float y;
-};
+    var x : float;
+    var y : float;
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<float> inputX,
-          uniform RWStructuredBuffer<float> inputY,
-          uniform RWStructuredBuffer<float> output)
+entry_point main(@Uniform inputX : RWStructuredBuffer<float>,
+          @Uniform inputY : RWStructuredBuffer<float>,
+          @Uniform output : RWStructuredBuffer<float>)
 {
-    Point p;
+    var p : Point;
     p.x = inputX[0];
     p.y = inputY[0];
     output[0] = p.x + p.y;   // line 23

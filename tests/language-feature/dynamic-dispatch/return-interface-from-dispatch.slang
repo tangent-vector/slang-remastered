@@ -10,7 +10,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance FactoryA:IFactory = 0
 //TEST_INPUT: type_conformance FactoryB:IFactory = 1
@@ -19,75 +19,76 @@ RWStructuredBuffer<float> outputBuffer;
 
 interface IFoo
 {
-    float eval();
+    func eval() -> float;
 }
 
 interface IFactory
 {
-    IFoo create();
-    void createOut(out IFoo result);
-    void modify(inout IFoo item);
+    func create() -> IFoo;
+    func createOut(result : out IFoo);
+    func modify(item : inout IFoo);
 }
 
 struct FooA : IFoo
 {
-    float val;
-    float eval() { return val; }
+    var val : float;
+    func eval() -> float { return val; }
 }
 
 struct FooB : IFoo
 {
-    float val;
-    float eval() { return val * 2.0; }
+    var val : float;
+    func eval() -> float { return val * 2.0; }
 }
 
 struct FactoryA : IFactory
 {
-    float dummy;
-    IFoo create() { return FooA(3.0); }
-    void createOut(out IFoo result) { result = FooA(7.0); }
-    void modify(inout IFoo item) { item = FooB(11.0); }
+    var dummy : float;
+    func create() -> IFoo { return FooA(3.0); }
+    func createOut(result : out IFoo) { result = FooA(7.0); }
+    func modify(item : inout IFoo) { item = FooB(11.0); }
 }
 
 struct FactoryB : IFactory
 {
-    float dummy;
-    IFoo create() { return FooB(4.0); }
-    void createOut(out IFoo result) { result = FooB(8.0); }
-    void modify(inout IFoo item) { item = FooA(13.0); }
+    var dummy : float;
+    func create() -> IFoo { return FooB(4.0); }
+    func createOut(result : out IFoo) { result = FooB(8.0); }
+    func modify(item : inout IFoo) { item = FooA(13.0); }
 }
 
-IFactory createFactory(uint id)
+func createFactory(id : uint) -> IFactory
 {
     return createDynamicObject<IFactory>(id, 0.0);
 }
 
-float testCreate(int id)
+func testCreate(id : int) -> float
 {
-    IFactory factory = createFactory(uint(id));
-    IFoo foo = factory.create();
+    var factory : IFactory = createFactory(uint(id));
+    var foo : IFoo = factory.create();
     return foo.eval();
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
 }
 
-float testCreateOut(int id)
+func testCreateOut(id : int) -> float
 {
-    IFactory factory = createFactory(uint(id));
-    IFoo result;
+    var factory : IFactory = createFactory(uint(id));
+    var result : IFoo;
     factory.createOut(result);
     return result.eval();
 }
 
-float testModify(int id)
+func testModify(id : int) -> float
 {
-    IFactory factory = createFactory(uint(id));
-    IFoo item = FooA(100.0);
+    var factory : IFactory = createFactory(uint(id));
+    var item : IFoo = FooA(100.0);
     factory.modify(item);
     return item.eval();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // Pattern 1: Direct interface return
     // FactoryA.create() -> FooA(3.0).eval() = 3.0

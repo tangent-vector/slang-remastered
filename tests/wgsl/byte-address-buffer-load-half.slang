@@ -37,23 +37,24 @@
 
 struct Record
 {
-    half a;
-    half b;
-    float c;
-    half2 d;
-};
+    var a : half;
+    var b : half;
+    var c : float;
+    var d : half2;
+}
 
-ByteAddressBuffer pool;
-RWStructuredBuffer<float4> outputBuffer;
+param pool : ByteAddressBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint i = dispatchThreadID.x;
-    half h = pool.Load<half>(i * 2);
-    half2 h2 = pool.Load<half2>(i * 4 + 64);
-    half4 h4 = pool.Load<half4>(128);
-    Record r = pool.Load<Record>(i * 12 + 256);
+    var i : uint = dispatchThreadID.x;
+    var h : half = pool.Load<half>(i * 2);
+    var h2 : half2 = pool.Load<half2>(i * 4 + 64);
+    var h4 : half4 = pool.Load<half4>(128);
+    var r : Record = pool.Load<Record>(i * 12 + 256);
 
     outputBuffer[i] = float4(
         float(h) + float(h2.y),
@@ -64,11 +65,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void constantOffsetMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point constantOffsetMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const half low = pool.Load<half>(0);
-    const half high = pool.Load<half>(2);
-    const Record r = pool.Load<Record>(256);
+    let low : half = pool.Load<half>(0);
+    let high : half = pool.Load<half>(2);
+    let r : Record = pool.Load<Record>(256);
     outputBuffer[dispatchThreadID.x] = float4(
         float(low),
         float(high),

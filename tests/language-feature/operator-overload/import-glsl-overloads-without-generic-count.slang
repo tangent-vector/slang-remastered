@@ -9,43 +9,43 @@
 // warnings so that this file can also cover the legacy 2026 import behavior.
 import glsl;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // These formerly overlapping operations only need to type-check unambiguously in both language
 // modes; code generation is covered separately by `computeMain`.
-void typeCheckRemovedOverloads(
-    half2x2 halfMatrix,
-    double2x2 doubleMatrix,
-    matrix<float, 2, 3> rectangularLeft,
-    matrix<float, 4, 2> rectangularRight,
-    int4 intVector,
-    bool4 boolVector)
+func typeCheckRemovedOverloads(
+    halfMatrix : half2x2,
+    doubleMatrix : double2x2,
+    rectangularLeft : matrix<float, 2, 3>,
+    rectangularRight : matrix<float, 4, 2>,
+    intVector : int4,
+    boolVector : bool4)
 {
-    half2x2 halfProduct = halfMatrix * halfMatrix;
-    double2x2 doubleProduct = doubleMatrix * doubleMatrix;
-    matrix<float, 4, 3> rectangularProduct = rectangularLeft * rectangularRight;
-    bool intsEqual = intVector == intVector;
-    bool boolsNotEqual = boolVector != boolVector;
+    var halfProduct : half2x2 = halfMatrix * halfMatrix;
+    var doubleProduct : double2x2 = doubleMatrix * doubleMatrix;
+    var rectangularProduct : matrix<float, 4, 3> = rectangularLeft * rectangularRight;
+    var intsEqual : bool = intVector == intVector;
+    var boolsNotEqual : bool = boolVector != boolVector;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2x2 left = float2x2(1.0, 2.0, 3.0, 4.0);
-    float2x2 identity = float2x2(1.0, 0.0, 0.0, 1.0);
-    float2x2 product = left * identity;
+    var left : float2x2 = float2x2(1.0, 2.0, 3.0, 4.0);
+    var identity : float2x2 = float2x2(1.0, 0.0, 0.0, 1.0);
+    var product : float2x2 = left * identity;
 
-    half2x2 halfLeft = half2x2(1.0h, 2.0h, 3.0h, 4.0h);
-    half2x2 halfIdentity = half2x2(1.0h, 0.0h, 0.0h, 1.0h);
-    half2x2 halfProduct = halfLeft * halfIdentity;
+    var halfLeft : half2x2 = half2x2(1.0h, 2.0h, 3.0h, 4.0h);
+    var halfIdentity : half2x2 = half2x2(1.0h, 0.0h, 0.0h, 1.0h);
+    var halfProduct : half2x2 = halfLeft * halfIdentity;
 
-    double2x2 doubleLeft = double2x2(1.0, 2.0, 3.0, 4.0);
-    double2x2 doubleRight = double2x2(5.0, 6.0, 7.0, 8.0);
-    double2x2 doubleProduct = doubleLeft * doubleRight;
+    var doubleLeft : double2x2 = double2x2(1.0, 2.0, 3.0, 4.0);
+    var doubleRight : double2x2 = double2x2(5.0, 6.0, 7.0, 8.0);
+    var doubleProduct : double2x2 = doubleLeft * doubleRight;
 
-    float4 vectorValue = float4(1.0, 2.0, 3.0, 4.0);
-    bool vectorsEqual = vectorValue == vectorValue;
+    var vectorValue : float4 = float4(1.0, 2.0, 3.0, 4.0);
+    var vectorsEqual : bool = vectorValue == vectorValue;
     outputBuffer[0] = vectorsEqual ? product[0][1] : 0.0;
     outputBuffer[1] = halfProduct[0][1];
     outputBuffer[2] = float(doubleProduct[0][1]);

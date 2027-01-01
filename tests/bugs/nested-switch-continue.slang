@@ -4,9 +4,9 @@
 // "error X3708: 'continue' cannot be used in a switch"
 //TEST:COMPARE_COMPUTE(targets=all):
 
-int testWhile(int r) {
-    int result = 0;
-    int i = 0;
+func testWhile(r : int) -> int {
+    var result : int = 0;
+    var i : int = 0;
     while (i < 3) {
         i += 1;
         switch (r) {
@@ -24,10 +24,11 @@ int testWhile(int r) {
 }
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     outputBuffer[0] = testWhile(0);
     outputBuffer[1] = testWhile(1);

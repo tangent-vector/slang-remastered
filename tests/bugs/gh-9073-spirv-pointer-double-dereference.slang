@@ -4,10 +4,10 @@
 
 struct Payload
 {
-    uint volumeStackIndex;
-    int volumeStack[2];
+    var volumeStackIndex : uint;
+    var volumeStack : int[2];
 
-    int GetVolume()
+    func GetVolume() -> int
     {
         // This function exercises the following transformation in
         // transformParamsToConstRef():
@@ -29,7 +29,7 @@ struct Payload
         return volumeStack[volumeStackIndex];
     }
 
-    int GetVolume2()
+    func GetVolume2() -> int
     {
         // This function exercises the following transformation in
         // transformParamsToConstRef():
@@ -52,10 +52,10 @@ struct Payload
     }
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("closesthit")]
-void main(inout Payload payload)
+entry_point main(payload : inout Payload)
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-NOT: {{(error|warning).*}}:

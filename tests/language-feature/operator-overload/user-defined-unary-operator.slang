@@ -10,48 +10,49 @@
 
 struct A
 {
-    int x;
+    var x : int;
 }
 
-A operator-(A a)
+prefix func -(a : A) -> A
 {
-    A r = {-a.x};
+    var r : A = A(-a.x);
     return r;
 }
 
-A operator~(A a)
+prefix func ~(a : A) -> A
 {
-    A r = {~a.x};
+    var r : A = A(~a.x);
     return r;
 }
 
-A operator!(A a)
+prefix func !(a : A) -> A
 {
-    A r = {a.x == 0 ? 1 : 0};
+    var r : A = A(a.x == 0 ? 1 : 0);
     return r;
 }
 
-A operator+(A a)
+prefix func +(a : A) -> A
 {
-    A r = {a.x};
+    var r : A = A(a.x);
     return r;
 }
 
 // Binary subtraction must keep working next to the unary `operator-(A)`.
-A operator-(A a, A b)
+func -(a : A, b : A) -> A
 {
-    A r = {a.x - b.x};
+    var r : A = A(a.x - b.x);
     return r;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    A a = {5};
-    A b = {2};
+    var a : A = A(5);
+    var b : A = A(2);
     outputBuffer[0] = (-a).x;    // -5
     outputBuffer[1] = (~a).x;    // ~5 == -6
     outputBuffer[2] = (!a).x;    // 0

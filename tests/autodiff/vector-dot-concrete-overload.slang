@@ -12,22 +12,22 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=results
 
-bool approximatelyEqual(float actual, float expected)
+func approximatelyEqual(actual : float, expected : float) -> bool
 {
     return abs(actual - expected) < 0.001;
 }
 
 [Differentiable]
-float concreteVectorDot(float3 left, float3 right)
+func concreteVectorDot(left : float3, right : float3) -> float
 {
     return dot(left, right);
 }
 
-RWStructuredBuffer<int> results;
+param results : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let forward = fwd_diff(concreteVectorDot)(
         diffPair(float3(1.0, 2.0, 3.0), float3(1.0, 0.0, 0.0)),

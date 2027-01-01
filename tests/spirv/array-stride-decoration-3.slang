@@ -9,23 +9,23 @@
 // CHECK-NOT: OpDecorate %_arr_int_int_2_0 ArrayStride
 struct S
 {
-    int[2] a;
+    var a : int[2];
 }
 
-ParameterBlock<S> input;
+param input : ParameterBlock<S>;
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
-void myfunc(int[2] a)
+func myfunc(a : int[2])
 {
-    for (int i = 0; i < 2; i++)
+    for (var i : int = 0; i < 2; i++)
     {
         output[i] = a[i];
     }
 }
 
 [shader("compute")]
-void computeMain(uint3 id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
     myfunc(input.a);
 }

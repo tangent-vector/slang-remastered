@@ -9,15 +9,16 @@
 // CHECK-NEXT: 8.000000
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-void doubleCoopVec(inout CoopVec<float, 4> vec)
+func doubleCoopVec(vec : inout CoopVec<float, 4>)
 {
     vec = vec * 2.0;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     var vec = CoopVec<float, 4>(1.0, 2.0, 3.0, 4.0);
     doubleCoopVec(vec);

@@ -6,9 +6,9 @@
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
 //TEST:SIMPLE(filecheck=SPV): -target spirv -stage compute -entry computeMain
 
-RWStructuredBuffer<Atomic<uint>> locks;
-RWStructuredBuffer<uint> outputBuffer;
-groupshared Atomic<int> groupLock;
+param locks : RWStructuredBuffer<Atomic<uint>>;
+param outputBuffer : RWStructuredBuffer<uint>;
+@Group var groupLock : Atomic<int>;
 
 // SPV: OpEntryPoint
 // WGSL: let [[CAS:[A-Za-z0-9_]+_cas]]_ptr = &(locks_{{[0-9]+}}[{{.*}}]);
@@ -32,11 +32,12 @@ groupshared Atomic<int> groupLock;
 // WGSL: let [[CAS3:[A-Za-z0-9_]+_cas]]_ptr = &(groupLock_{{[0-9]+}});
 // WGSL-NEXT: let [[CAS3]]_cmp = i32(0);
 // WGSL-NEXT: let [[CAS3]]_val = i32(-1);
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint old = locks[tid.x % 4].compareExchange(0, 1);
-    uint old2 = locks[(tid.x + 1) % 4].compareExchange(outputBuffer[0], outputBuffer[1]);
-    int g = groupLock.compareExchange(0, -1);
+    var old : uint = locks[tid.x % 4].compareExchange(0, 1);
+    var old2 : uint = locks[(tid.x + 1) % 4].compareExchange(outputBuffer[0], outputBuffer[1]);
+    var g : int = groupLock.compareExchange(0, -1);
     outputBuffer[tid.x] = old + old2 + uint(g);
 }

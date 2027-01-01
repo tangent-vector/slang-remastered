@@ -2,17 +2,17 @@
 
 struct CLike
 {
-  int x;
-  int y;
+  var x : int;
+  var y : int;
   // compiler synthesizes:
   // __init(int x, int y);
 }
 
 struct ExplicitCtor
 {
-   int x;
-   int y;
-   __init(int x)
+   var x : int;
+   var y : int;
+   init(x : int)
    {
       this.x = x;
       this.y = 0;
@@ -21,69 +21,69 @@ struct ExplicitCtor
 }
 
 struct DefaultMember {
-  int x = 0;
-  int y = 1;
+  var x : int = 0;
+  var y : int = 1;
   // compiler synthesizes:
   // __init(int x = 0, int y = 1);
 }
 
 struct PartialInit1 {
-  int x;
-  int y = 1;
+  var x : int;
+  var y : int = 1;
   // compiler synthesizes:
   // __init(int x, int y = 1);
 }
 
 struct PartialInit2 {
-  int x = 1;
-  int y; // warning: not all members are initialized.
+  var x : int = 1;
+  var y : int; // warning: not all members are initialized.
   // compiler synthesizes:
   // __init(int x, int y);
 }
 
-void func1(CLike c)
+func func1(c : CLike)
 {
 }
 
-void func2(ExplicitCtor e)
+func func2(e : ExplicitCtor)
 {
 }
 
-void func3(DefaultMember d)
+func func3(d : DefaultMember)
 {
 }
 
-void func4(PartialInit1 p)
+func func4(p : PartialInit1)
 {
 }
 
-void func5(PartialInit2 p)
+func func5(p : PartialInit2)
 {
 }
 
-void test()
+func test()
 {
-    CLike c; // `c` is uninitialized.
+    var c : CLike; // `c` is uninitialized.
     func1(c);
 //CHECK: ^ use of uninitialized variable
 //CHECK: ^ use of uninitialized variable 'c'
 
-    ExplicitCtor e; // `e` is uninitialized.
+    var e : ExplicitCtor; // `e` is uninitialized.
     func2(e);
 //CHECK: ^ use of uninitialized variable
 //CHECK: ^ use of uninitialized variable 'e'
 
-    DefaultMember d; // `d` is uninitialized.
+    var d : DefaultMember; // `d` is uninitialized.
     func3(d);
 //CHECK: ^ use of uninitialized variable
 //CHECK: ^ use of uninitialized variable 'd'
 
-    PartialInit1 p1; // `p` is uninitialized.
+    var p1 : PartialInit1; // `p` is uninitialized.
     func4(p1);
 //CHECK: ^ use of uninitialized variable
 //CHECK: ^ use of uninitialized variable 'p1'
 
-    PartialInit2 p2; // `p` is uninitialized.
+    var p2 : PartialInit2; // `p` is uninitialized.
     func5(p2);
 //CHECK: ^ use of uninitialized variable
 //CHECK: ^ use of uninitialized variable 'p2'

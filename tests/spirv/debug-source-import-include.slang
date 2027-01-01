@@ -17,9 +17,9 @@
 import debug_source_import_include_module;
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return getIncludedValue();
+    { result = getIncludedValue(); return; }
 }
 
 // CHECK-COUNT-3: OpExtInst %void %{{[0-9]+}} DebugSource

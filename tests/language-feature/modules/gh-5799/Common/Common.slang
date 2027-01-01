@@ -1,3 +1,3 @@
 module Common;
 
-__include Common.Test;
+include Common.Test;

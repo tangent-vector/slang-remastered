@@ -17,43 +17,43 @@
 // EXT-DAG: OpCapability ShaderInvocationReorderEXT
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-struct MyAttributes { float2 barycentrics; };
-struct MyPayload { float4 color; };
+struct MyAttributes { var barycentrics : float2; }
+struct MyPayload { var color : float4; }
 
 [shader("raygeneration")]
-void rayGenerationMain()
+entry_point rayGenerationMain()
 {
-    int idx = DispatchRaysIndex().x;
+    var idx : int = DispatchRaysIndex().x;
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    MyPayload payload = { float4(0) };
-    uint r = 0;
+    var payload : MyPayload = MyPayload(float4(0));
+    var r : uint = 0;
 
     // NV: OpHitObjectTraceRayNV
     // EXT: OpHitObjectTraceRayEXT
-    HitObject hitFromTrace = HitObject::TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
+    var hitFromTrace : HitObject = HitObject.TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
 
     // NV: OpHitObjectRecordMissNV
     // EXT: OpHitObjectRecordMissEXT
-    HitObject hitFromMiss = HitObject::MakeMiss(0, ray);
+    var hitFromMiss : HitObject = HitObject.MakeMiss(0, ray);
 
     // NV: OpHitObjectRecordEmptyNV
     // EXT: OpHitObjectRecordEmptyEXT
-    HitObject hitFromNop = HitObject::MakeNop();
+    var hitFromNop : HitObject = HitObject.MakeNop();
 
     // NV: OpHitObjectExecuteShaderNV
     // EXT: OpHitObjectExecuteShaderEXT
-    HitObject::Invoke(scene, hitFromTrace, payload);
+    HitObject.Invoke(scene, hitFromTrace, payload);
 
     // NV: OpHitObjectIsHitNV
     // EXT: OpHitObjectIsHitEXT
@@ -76,27 +76,27 @@ void rayGenerationMain()
     // EXT: OpHitObjectGetRayTMinEXT
     // EXT: OpHitObjectGetWorldRayDirectionEXT
     // EXT: OpHitObjectGetRayTMaxEXT
-    RayDesc retrievedRay = hitFromTrace.GetRayDesc();
+    var retrievedRay : RayDesc = hitFromTrace.GetRayDesc();
     r += uint(retrievedRay.TMin);
 
     // NV: OpHitObjectGetObjectRayOriginNV
     // EXT: OpHitObjectGetObjectRayOriginEXT
-    float3 objOrigin = hitFromTrace.GetObjectRayOrigin();
+    var objOrigin : float3 = hitFromTrace.GetObjectRayOrigin();
     r += uint(objOrigin.x);
 
     // NV: OpHitObjectGetObjectRayDirectionNV
     // EXT: OpHitObjectGetObjectRayDirectionEXT
-    float3 objDir = hitFromTrace.GetObjectRayDirection();
+    var objDir : float3 = hitFromTrace.GetObjectRayDirection();
     r += uint(objDir.y);
 
     // NV: OpHitObjectGetWorldToObjectNV
     // EXT: OpHitObjectGetWorldToObjectEXT
-    float4x3 w2o = hitFromTrace.GetWorldToObject();
+    var w2o : float4x3 = hitFromTrace.GetWorldToObject();
     r += uint(w2o[0][0]);
 
     // NV: OpHitObjectGetObjectToWorldNV
     // EXT: OpHitObjectGetObjectToWorldEXT
-    float4x3 o2w = hitFromTrace.GetObjectToWorld();
+    var o2w : float4x3 = hitFromTrace.GetObjectToWorld();
     r += uint(o2w[0][0]);
 
     // NV: OpHitObjectGetInstanceIdNV
@@ -125,12 +125,12 @@ void rayGenerationMain()
 
     // NV: OpHitObjectGetAttributesNV
     // EXT: OpHitObjectGetAttributesEXT
-    MyAttributes retrievedAttr = hitFromTrace.GetAttributes<MyAttributes>();
+    var retrievedAttr : MyAttributes = hitFromTrace.GetAttributes<MyAttributes>();
     r += uint(retrievedAttr.barycentrics.x);
 
     // NV: OpHitObjectGetCurrentTimeNV
     // EXT: OpHitObjectGetCurrentTimeEXT
-    float currentTime = hitFromTrace.GetCurrentTime();
+    var currentTime : float = hitFromTrace.GetCurrentTime();
     r += uint(currentTime);
 
     // NV: OpReorderThreadWithHintNV
@@ -148,17 +148,17 @@ void rayGenerationMain()
     // Individual accessors (these have both NV and EXT opcodes)
     // NV: OpHitObjectGetRayTMinNV
     // EXT: OpHitObjectGetRayTMinEXT
-    float tmin = hitFromTrace.GetRayTMin();
+    var tmin : float = hitFromTrace.GetRayTMin();
     r += uint(tmin);
 
     // NV: OpHitObjectGetWorldRayOriginNV
     // EXT: OpHitObjectGetWorldRayOriginEXT
-    float3 worldOrigin = hitFromTrace.GetWorldRayOrigin();
+    var worldOrigin : float3 = hitFromTrace.GetWorldRayOrigin();
     r += uint(worldOrigin.x);
 
     // NV: OpHitObjectGetWorldRayDirectionNV
     // EXT: OpHitObjectGetWorldRayDirectionEXT
-    float3 worldDir = hitFromTrace.GetWorldRayDirection();
+    var worldDir : float3 = hitFromTrace.GetWorldRayDirection();
     r += uint(worldDir.x);
 
     // Note: GetRayFlags() and SetShaderTableIndex() are EXT-only —

@@ -2,17 +2,17 @@
 
 import type_traits_module;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [numthreads(32, 1, 1)]
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
-    int arr[TypeTrait<half,5, 4, 3>.Uint4AlignedK] = {};
+    var arr : int[TypeTrait<half,5, 4, 3>.Uint4AlignedK] = int[TypeTrait<half,5, 4, 3>.Uint4AlignedK]();
 
     // CHECK: 8
     outputBuffer[0] = arr.getCount();
-    for (int i = 0; i < arr.getCount(); i++)
+    for (var i : int = 0; i < arr.getCount(); i++)
     {
         outputBuffer[i + 1] = arr[i];
     }

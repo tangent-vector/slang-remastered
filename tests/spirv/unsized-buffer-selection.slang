@@ -8,62 +8,63 @@
 // WGSL cannot represent these conditional storage-buffer values even for sized buffers;
 // resource-selection legalization currently runs only on Khronos targets.
 //TEST_INPUT:ubuffer(data=[10], stride=4):name=valuesA
-StructuredBuffer<uint> valuesA;
+param valuesA : StructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[20], stride=4):name=valuesB
-StructuredBuffer<uint> valuesB;
+param valuesB : StructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[30], stride=4):name=bytesA
-ByteAddressBuffer bytesA;
+param bytesA : ByteAddressBuffer;
 //TEST_INPUT:ubuffer(data=[40], stride=4):name=bytesB
-ByteAddressBuffer bytesB;
+param bytesB : ByteAddressBuffer;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):name=writtenValuesA
-RWStructuredBuffer<uint> writtenValuesA;
+param writtenValuesA : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):name=writtenValuesB
-RWStructuredBuffer<uint> writtenValuesB;
+param writtenValuesB : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):name=writtenBytesA
-RWByteAddressBuffer writtenBytesA;
+param writtenBytesA : RWByteAddressBuffer;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):name=writtenBytesB
-RWByteAddressBuffer writtenBytesB;
+param writtenBytesB : RWByteAddressBuffer;
 //TEST_INPUT:ubuffer(data=[0], count=6, stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 [noinline]
-__UnsizedStructuredBuffer<uint> chooseValues(bool first)
+func chooseValues(first : bool) -> __UnsizedStructuredBuffer<uint>
 {
     return first ? __UnsizedStructuredBuffer<uint>(valuesA)
                  : __UnsizedStructuredBuffer<uint>(valuesB);
 }
 
 [noinline]
-__UnsizedRWStructuredBuffer<uint> chooseWrittenValues(bool first)
+func chooseWrittenValues(first : bool) -> __UnsizedRWStructuredBuffer<uint>
 {
     return first ? __UnsizedRWStructuredBuffer<uint>(writtenValuesA)
                  : __UnsizedRWStructuredBuffer<uint>(writtenValuesB);
 }
 
 [noinline]
-__UnsizedByteAddressBuffer chooseBytes(bool first)
+func chooseBytes(first : bool) -> __UnsizedByteAddressBuffer
 {
     return first ? __UnsizedByteAddressBuffer(bytesA) : __UnsizedByteAddressBuffer(bytesB);
 }
 
 [noinline]
-__UnsizedRWByteAddressBuffer chooseWrittenBytes(bool first)
+func chooseWrittenBytes(first : bool) -> __UnsizedRWByteAddressBuffer
 {
     return first ? __UnsizedRWByteAddressBuffer(writtenBytesA)
                  : __UnsizedRWByteAddressBuffer(writtenBytesB);
 }
 
-void recordResult(uint index, uint phase)
+func recordResult(index : uint, phase : uint)
 {
     output[index * 3 + phase] = writtenValuesA[index] + 10 * writtenValuesB[index]
         + writtenBytesA.Load(index * 4) + 10 * writtenBytesB.Load(index * 4);
 }
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint index = tid.x;
-    bool first = index == 0;
+    var index : uint = tid.x;
+    var first : bool = index == 0;
 
     // Select the sized resource first, then convert the result.
     let read0 = __UnsizedStructuredBuffer<uint>(first ? valuesA : valuesB);

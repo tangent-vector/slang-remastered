@@ -5,12 +5,12 @@
 
 interface I
 {
-    static const int f;
+    static @Compile let f : int;
 }
 
 struct S<T, let f : int>
 {
-    static int get()
+    static func get() -> int
     {
         return f;
     }
@@ -20,13 +20,13 @@ typealias X<T : I, let f : int = T.f> = S<T, f>;
 
 struct A : I
 {
-    static const int f = 1;
+    static @Compile let f : int = 1;
 }
 
-X<A> x;
+param x : X<A>;
 
-void main()
+func main()
 {
-    printf("%d\n", X<A>::get());
+    printf("%d\n", X<A>.get());
     // CHECK: 1
 }

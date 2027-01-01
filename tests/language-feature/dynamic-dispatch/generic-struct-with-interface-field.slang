@@ -6,54 +6,55 @@
 
 interface IFoo
 {
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct FooA : IFoo
 {
-    float calc(float x) { return x * 2.0; }
+    func calc(x : float) -> float { return x * 2.0; }
 }
 
 struct FooB : IFoo
 {
-    float calc(float x) { return x + 10.0; }
+    func calc(x : float) -> float { return x + 10.0; }
 }
 
 struct Wrapper<T>
 {
-    T item;
-    T getItem() { return item; }
+    var item : T;
+    func getItem() -> T { return item; }
 }
 
-IFoo makeObj(int id)
+func makeObj(id : int) -> IFoo
 {
     if (id == 0) return FooA();
     else return FooB();
 }
 
-float testWrapperStore(int id, float x)
+func testWrapperStore(id : int, x : float) -> float
 {
-    IFoo obj = makeObj(id);
-    Wrapper<IFoo> w;
+    var obj : IFoo = makeObj(id);
+    var w : Wrapper<IFoo>;
     w.item = obj;
-    IFoo retrieved = w.getItem();
+    var retrieved : IFoo = w.getItem();
     return retrieved.calc(x);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
-float testWrapperDirect(int id, float x)
+func testWrapperDirect(id : int, x : float) -> float
 {
-    Wrapper<IFoo> w;
+    var w : Wrapper<IFoo>;
     w.item = makeObj(id);
     return w.item.calc(x);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // FooA.calc(5.0) = 5.0 * 2.0 = 10.0
     outputBuffer[0] = testWrapperStore(id, 5.0);

@@ -7,15 +7,15 @@
 // CHECK: Texture2DMS<uint, 4 > tExplicit_0 : register(t1);
 // DXIL: main
 
-Texture2DMS<uint> t;
-Texture2DMS<uint, 4> tExplicit;
+param t : Texture2DMS<uint>;
+param tExplicit : Texture2DMS<uint, 4>;
 
-SamplerState s;
-RWBuffer<uint4> b;
+param s : SamplerState;
+param b : RWBuffer<uint4>;
 
 [shader("compute")]
 [numthreads(32, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     let v = t.Load(int2(0, 0), 1) + tExplicit.Load(int2(1,1),2);
     b[tid.x] = v;

@@ -9,17 +9,17 @@
 
 // [noinline] keeps the kernel->helper boundary so the array is forwarded, not inlined.
 [noinline]
-float gather(float tensors[4], uint i)
+func gather(tensors : float[4], i : uint) -> float
 {
     return tensors[i] + tensors[(i + 1) % 4];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform float tensors[4],
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform tensors : float[4],
+    @Uniform output : RWStructuredBuffer<float>)
 {
     // tensors = [10,20,30,40]; out[i] = t[i] + t[(i+1)%4] = [30,50,70,50].
     // CHECK_RT: 30.0

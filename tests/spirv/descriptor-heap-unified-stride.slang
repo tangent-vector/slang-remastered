@@ -61,28 +61,28 @@
 
 struct MyStruct
 {
-    uint placeholder;
-    uint value;
-};
+    var placeholder : uint;
+    var value : uint;
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(
-    DescriptorHandle<Texture2D<float4>> tex,
-    DescriptorHandle<ConstantBuffer<MyStruct>> cbuffer,
-    RWStructuredBuffer<uint> output)
+entry_point computeMain(
+    tex : DescriptorHandle<Texture2D<float4>>,
+    cbuffer : DescriptorHandle<ConstantBuffer<MyStruct>>,
+    output : RWStructuredBuffer<uint>)
 {
-    float4 texel = tex.Load(int3(0, 0, 0));
-    output[0] = (uint)texel.x + (*cbuffer).value;
+    var texel : float4 = tex.Load(int3(0, 0, 0));
+    output[0] = uint(texel.x) + (*cbuffer).value;
 }
 
 // Single resource category for the SINGLE variant: only a buffer descriptor is read from the heap,
 // yet the unified-stride path still emits the full image+buffer max (no image type otherwise).
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeSingle(
-    DescriptorHandle<ConstantBuffer<MyStruct>> cbuffer,
-    RWStructuredBuffer<uint> output)
+entry_point computeSingle(
+    cbuffer : DescriptorHandle<ConstantBuffer<MyStruct>>,
+    output : RWStructuredBuffer<uint>)
 {
     output[0] = (*cbuffer).value;
 }

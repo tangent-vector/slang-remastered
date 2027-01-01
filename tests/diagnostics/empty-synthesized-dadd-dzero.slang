@@ -8,14 +8,14 @@
 struct MyDiff : IDifferentiable
 {
     typealias Differential = MyDiff;
-    int flag; // non-differentiable field inside the Differential type itself
+    var flag : int; // non-differentiable field inside the Differential type itself
 
     [Differentiable]
-    static MyDiff dzero() { return { 0 }; }
+    static func dzero() -> MyDiff { return MyDiff(0); }
 
     [Differentiable]
-    static MyDiff dadd(MyDiff a, MyDiff b) { return { 0 }; }
-};
+    static func dadd(a : MyDiff, b : MyDiff) -> MyDiff { return MyDiff(0); }
+}
 
 struct MyType : IDifferentiable
 /*CHECK:
@@ -26,5 +26,5 @@ struct MyType : IDifferentiable
 */
 {
     typealias Differential = MyDiff;
-    int id;
-};
+    var id : int;
+}

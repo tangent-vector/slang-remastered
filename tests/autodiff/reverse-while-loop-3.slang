@@ -1,43 +1,44 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[1], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // This test isn't actually testing the output, but rather that the compiler doesn't crash upon
 // encountering a specific loop pattern. ('Data' is non-differentiable here, so the expected output is 0)
 //
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 struct P
 {
-    bool terminated;
-    bool isTerminated() { return terminated; }
-    bool isHit() { return !terminated; }
-};
+    var terminated : bool;
+    func isTerminated() -> bool { return terminated; }
+    func isHit() -> bool { return !terminated; }
+}
 
 struct Data
 {
-    __init(float dataIn)
+    init(dataIn : float)
     {
         this.t = dataIn;
     }
-    float t;
-};
+    var t : float;
+}
 
-void updateData(Data data)
+func updateData(data : Data)
 {
+    var data : Data = data;
     data.t = data.t * data.t;
 }
 
 [BackwardDifferentiable]
-float test_simple_while(float y, uint n)
+func test_simple_while(y : float, n : uint) -> float
 {
-    Data d = Data(y);
-    P p;
+    var d : Data = Data(y);
+    var p : P;
     p.terminated = false;
-    int i = n;
+    var i : int = n;
 
     if (p.isTerminated())
         return d.t;
@@ -56,11 +57,12 @@ float test_simple_while(float y, uint n)
     return d.t;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_simple_while)(dpa, 2, 1.0f);
         outputBuffer[0] = dpa.d;

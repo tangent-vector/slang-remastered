@@ -9,16 +9,17 @@
 // The diagnosing pass peels up to the iteration limit before giving up, so this is bounded, not a
 // hang — but it is not instantaneous, which is expected for a genuinely non-constant bound.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int sum = 0;
-    for (int i = 0; i < 4; ++i)
+    var sum : int = 0;
+    for (var i : int = 0; i < 4; ++i)
     {
         [ForceUnroll]
-        for (int j = 0; j < i; ++j)
+        for (var j : int = 0; j < i; ++j)
 /*CHECK:
         ^^^ E40020
         ^^^ loop does not terminate within the limited number of iterations, unrolling is aborted.

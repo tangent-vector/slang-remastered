@@ -7,9 +7,9 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: set q = ubuffer(data=[3 7 11 13], stride=4);
-uniform int* q;
+param q : int*;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // SPIRV-NOT: OpConvertPtrToU %long
 // SPIRV: [[U:%[0-9a-zA-Z_]+]] = OpConvertPtrToU %ulong
@@ -26,16 +26,16 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int64_t s = (int64_t)q;
-    uint64_t u = (uint64_t)q;
+    var s : int64_t = int64_t(q);
+    var u : uint64_t = uint64_t(q);
     // The signed and unsigned casts carry the same address bits.
     outputBuffer[0] = uint64_t(s) == u ? 1 : 0;
     // A signed address converts back to a pointer, also after signed arithmetic on it.
     outputBuffer[1] = Ptr<int>(int64_t(q))[1];
     outputBuffer[2] = Ptr<int>(s + 8)[0];
     // `q + 3` is 3 * sizeof(int) = 12 bytes past `q`.
-    outputBuffer[3] = int((int64_t)(q + 3) - s);
+    outputBuffer[3] = int(int64_t((q + 3)) - s);
     outputBuffer[4] = Ptr<int>(u)[3];
 }

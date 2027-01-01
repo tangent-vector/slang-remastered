@@ -2,15 +2,15 @@
 //TEST:SIMPLE(diag=CHECK_IGNORE_CAPS,exit-code=0): -target spirv -entry main2 -stage compute -ignore-capabilities
 
 [require(spvShaderClockKHR)]
-void leafFunc1() {}
+func leafFunc1() {}
 
 [require(spvShaderNonUniform)]
-void leafFunc2() {}
+func leafFunc2() {}
 /*CHECK:
      ^^^^^^^^^ see definition of 'leafFunc2'
 */
 
-void caller()
+func caller()
 {
     leafFunc1();
     leafFunc2();
@@ -20,7 +20,7 @@ void caller()
 }
 
 [require(spirv, shaderclock)]
-void main1()
+func main1()
 /*CHECK:
      ^^^^^ undeclared capability used
      ^^^^^ 'main1' uses undeclared capability 'spvShaderNonUniform'
@@ -33,8 +33,9 @@ void main1()
 }
 
 
+[shader("compute")]
 [require(spirv, shaderclock)]
-void main2()
+entry_point main2()
 {
     leafFunc1(); // OK, shaderclock implies spvShaderClockKHR.
 }

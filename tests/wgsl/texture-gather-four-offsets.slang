@@ -4,11 +4,11 @@
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
 //TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv
 
-Texture2D<float4> colorTex;
-DepthTexture2D depthTex;
-SamplerState samp;
-SamplerComparisonState cmpSamp;
-RWStructuredBuffer<float4> outputBuffer;
+param colorTex : Texture2D<float4>;
+param depthTex : DepthTexture2D;
+param samp : SamplerState;
+param cmpSamp : SamplerComparisonState;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 // SPV: OpEntryPoint
 // Component w of each single-offset gather (3 per call taken into temporaries, the 4th inline).
@@ -25,10 +25,11 @@ RWStructuredBuffer<float4> outputBuffer;
 // The component argument goes inside the call.
 // GLSL: textureGatherOffsets(sampler2D(colorTex_{{[0-9]+}},samp_{{[0-9]+}}), (uv_{{[0-9]+}}), ivec2[]({{.*}}), (1)));
 // GLSL: textureGatherOffsets(sampler2DShadow(depthTex_{{[0-9]+}},cmpSamp_{{[0-9]+}}), (uv_{{[0-9]+}}), (0.5), ivec2[]({{.*}})));
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 uv = float2(0.25, 0.75);
+    var uv : float2 = float2(0.25, 0.75);
     outputBuffer[0] = colorTex.GatherGreen(samp, uv, int2(0, 0), int2(1, 0), int2(0, 1), int2(1, 1));
     outputBuffer[1] = depthTex.GatherCmp(cmpSamp, uv, 0.5, int2(-1, 0), int2(0, -1), int2(1, 0), int2(0, 1));
 }

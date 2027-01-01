@@ -12,64 +12,64 @@
 //    that write `gl_Position` via a global)
 
 [shader("vertex")]
-float4 directReturn(uint vid : SV_VertexID) : SV_Position
+entry_point directReturn([SystemValue("VertexID")] vid : uint, [SystemValue("Position")] result : out float4)
 {
-    return float4(0, 0, 0, 1);
+    { result = float4(0, 0, 0, 1); return; }
 }
 
 struct VSOutput
 {
-    float4 pos : SV_Position;
-};
-
-[shader("vertex")]
-VSOutput structReturn(uint vid : SV_VertexID)
-{
-    VSOutput o;
-    o.pos = float4(0, 0, 0, 1);
-    return o;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("vertex")]
-void outParam(uint vid : SV_VertexID, out float4 pos : SV_Position)
+entry_point structReturn([SystemValue("VertexID")] vid : uint, result : out VSOutput)
+{
+    var o : VSOutput;
+    o.pos = float4(0, 0, 0, 1);
+    { result = o; return; }
+}
+
+[shader("vertex")]
+entry_point outParam([SystemValue("VertexID")] vid : uint, [SystemValue("Position")] pos : out float4)
 {
     pos = float4(0, 0, 0, 1);
 }
 
 struct VSOutputIndexed
 {
-    float4 pos : SV_Position0;
-};
+    [SystemValue("Position", 0)] var pos : float4;
+}
 
 [shader("vertex")]
-VSOutputIndexed indexedSemantic(uint vid : SV_VertexID)
+entry_point indexedSemantic([SystemValue("VertexID")] vid : uint, result : out VSOutputIndexed)
 {
-    VSOutputIndexed o;
+    var o : VSOutputIndexed;
     o.pos = float4(0, 0, 0, 1);
-    return o;
+    { result = o; return; }
 }
 
 struct InnerOut
 {
-    float4 pos : SV_Position;
-};
+    [SystemValue("Position")] var pos : float4;
+}
 
 struct OuterOut
 {
-    float3 color;
-    InnerOut inner;
-};
-
-[shader("vertex")]
-OuterOut nestedStruct(uint vid : SV_VertexID)
-{
-    OuterOut o;
-    o.color = float3(0, 0, 0);
-    o.inner.pos = float4(0, 0, 0, 1);
-    return o;
+    var color : float3;
+    var inner : InnerOut;
 }
 
 [shader("vertex")]
-void noOutputs(uint vid : SV_VertexID)
+entry_point nestedStruct([SystemValue("VertexID")] vid : uint, result : out OuterOut)
+{
+    var o : OuterOut;
+    o.color = float3(0, 0, 0);
+    o.inner.pos = float4(0, 0, 0, 1);
+    { result = o; return; }
+}
+
+[shader("vertex")]
+entry_point noOutputs([SystemValue("VertexID")] vid : uint)
 {
 }

@@ -10,41 +10,41 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IInterface : IDifferentiable
 {
     [Differentiable]
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct A : IInterface
 {
-    int data1;
+    var data1 : int;
 
-    __init(int data1) { this.data1 = data1; }
+    init(data1 : int) { this.data1 = data1; }
 
     [Differentiable]
-    float calc(float x) { return x * x * x * data1; }
-};
+    func calc(x : float) -> float { return x * x * x * data1; }
+}
 
 struct B : IInterface
 {
-    int data1;
-    int data2;
+    var data1 : int;
+    var data2 : int;
 
-    __init(int data1, int data2) { this.data1 = data1; this.data2 = data2; }
+    init(data1 : int, data2 : int) { this.data1 = data1; this.data2 = data2; }
 
     [Differentiable]
-    float calc(float x) { return x * x * data1 * data2; }
-};
+    func calc(x : float) -> float { return x * x * data1 * data2; }
+}
 
 // A differentiable function that takes an interface-typed parameter.
 // The compiler could specialize this when the concrete type is known at the call site,
 // but must preserve differentiability when doing so.
 [Differentiable]
-float doThing(IInterface obj, float x)
+func doThing(obj : IInterface, x : float) -> float
 {
     return obj.calc(x);
 }
@@ -53,7 +53,7 @@ float doThing(IInterface obj, float x)
 // The type flowing into the interface parameter is statically known,
 // making this a candidate for specialization/devirtualization.
 [Differentiable]
-float callWithA(float x)
+func callWithA(x : float) -> float
 {
     let obj = A(2);
     return doThing(obj, x);
@@ -61,7 +61,7 @@ float callWithA(float x)
 
 // Calls doThing with a concrete B instance.
 [Differentiable]
-float callWithB(float x)
+func callWithB(x : float) -> float
 {
     let obj = B(2, 3);
     return doThing(obj, x);
@@ -70,8 +70,9 @@ float callWithB(float x)
 //TEST_INPUT: type_conformance A:IInterface = 0
 //TEST_INPUT: type_conformance B:IInterface = 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // A.calc(x) = 2*x^3, derivative = 6*x^2
     // fwd_diff at x=1.0, dx=2.0: 6*1*2 = 12

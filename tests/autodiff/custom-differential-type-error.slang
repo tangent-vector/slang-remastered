@@ -3,12 +3,12 @@
 
 interface IFoo : IDifferentiable
 {
-    float myFunc();
+    func myFunc() -> float;
 }
 
 struct Bar: IDifferentiable
 {
-    float y;
+    var y : float;
 }
 
 struct Foo :  IFoo
@@ -21,11 +21,11 @@ struct Foo :  IFoo
                                    ^ expected an expression of type 'float', got 'error'
      ^^^^^^^^^^^^^^^^ [DerivativeMember] must reference to a member in the associated differential type 'Bar'.
 */
-    float x;
+    var x : float;
 
     [BackwardDifferentiable]
-    float myFunc()
+    func myFunc() -> float
     {
         return x * x;
-    };
+    }
 }

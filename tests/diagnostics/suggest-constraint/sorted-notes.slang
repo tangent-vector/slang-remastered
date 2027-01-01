@@ -6,15 +6,15 @@
 
 interface IZeta
 {
-    int ord();
+    func ord() -> int;
 }
 
 interface IAlpha
 {
-    int ord();
+    func ord() -> int;
 }
 
-int f<T>(T t)
+func f<T>(t : T) -> int
 {
     return t.ord();
 }

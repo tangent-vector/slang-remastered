@@ -1,11 +1,11 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-int test1(uint p)
+func test1(p : uint) -> int
 {
-    int a, b;
+    var a : int; var b : int;
     if (p > 1)
     {
         a = 1;
@@ -20,9 +20,9 @@ int test1(uint p)
     return a;
 }
 
-int test2(uint p)
+func test2(p : uint) -> int
 {
-    int a, b;
+    var a : int; var b : int;
     if (p > 1)
     {
         a = 1;
@@ -37,17 +37,17 @@ int test2(uint p)
     return b;
 }
 
-int test3(uint p)
+func test3(p : uint) -> int
 {
-    int a = 1;
-    int b = 5;
+    var a : int = 1;
+    var b : int = 5;
 
     if (p > 0) a = 2;
     if (p > 0) b = 3;
 
     // a and b are now register allocated.
     // The first block of the loop will have IRParams in the form of (a, b)
-    for (int i = 0; i <= p + 2; i++)
+    for (var i : int = 0; i <= p + 2; i++)
     {
         let tmp = a;
         a = b;
@@ -58,8 +58,9 @@ int test3(uint p)
     return a - b; // should be 4 when p == 0.
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let rs1 = test1(dispatchThreadID.x) + test2(dispatchThreadID.x);
     outputBuffer[0] = rs1;

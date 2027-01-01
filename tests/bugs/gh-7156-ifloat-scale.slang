@@ -3,16 +3,16 @@
 // CHECK: 1210.0
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Use of IFloat.scale used to cause an internal compiler error
-func double_it<T: IFloat>(value: T) -> T {
+func double_it<T: IFloat>(value : T) -> T {
     return value.scale(2.0);
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let mat = matrix<float,4,4>(1,0,0,1, 0,1,1,0, 0,0,1,0, 0,0,0,1);
     let vi = vector<float,4>(100,100,100,100);

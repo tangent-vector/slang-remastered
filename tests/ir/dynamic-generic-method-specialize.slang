@@ -4,32 +4,32 @@
 
 interface IValue
 {
-    float getVal();
+    func getVal() -> float;
 }
 
 struct SimpleVal : IValue
 {
-    float val;
-    float getVal() { return val; }
+    var val : float;
+    func getVal() -> float { return val; }
 }
 
 [anyValueSize(16)]
 interface IInterface
 {
     associatedtype V : IValue;
-    V run<let N : int>(float arr[N]);
+    func run<let N : int>(arr : float[N]) -> V;
 }
 
 struct Add : IInterface
 {
-    float base;
+    var base : float;
     typealias V = SimpleVal;
-    V run<let N : int>(float arr[N])
+    func run<let N : int>(arr : float[N]) -> V
     {
-        float sum = base;
-        for (int i = 0; i < N; i++)
+        var sum : float = base;
+        for (var i : int = 0; i < N; i++)
             sum += arr[i];
-        V rs;
+        var rs : V;
         rs.val = sum;
         return rs;
     }
@@ -37,29 +37,30 @@ struct Add : IInterface
 
 struct Mul : IInterface
 {
-    float base;
+    var base : float;
     typealias V = SimpleVal;
-    V run<let N : int>(float arr[N])
+    func run<let N : int>(arr : float[N]) -> V
     {
-        float sum = base;
-        for (int i = 0; i < N; i++)
+        var sum : float = base;
+        for (var i : int = 0; i < N; i++)
             sum *= arr[i];
-         V rs;
+         var rs : V;
         rs.val = sum;
         return rs;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:type_conformance Add:IInterface=1
 //TEST_INPUT:type_conformance Mul:IInterface=2
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var obj = createDynamicObject<IInterface>(1, 1.0); // Add.
-    float arr[3] = { 2, 3, 4 };
+    var arr : float[3] = float[3](2, 3, 4);
     gOutputBuffer[0] = obj.run(arr).getVal();
 }

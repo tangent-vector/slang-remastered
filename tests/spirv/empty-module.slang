@@ -1,7 +1,7 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv
 
 // missing entrypoint attribute
-void vertMain()
+func vertMain()
 {}
 
 //CHECK: SPIR-V output contains no exported symbols

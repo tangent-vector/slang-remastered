@@ -8,15 +8,16 @@
 
 struct Pos
 {
-    float x;
-    float y;
-    uint id;
+    var x : float;
+    var y : float;
+    var id : uint;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Pos p = { 1.0f, 2.0f, tid.y };
+    var p : Pos = Pos(1.0f, 2.0f, tid.y);
     if (tid.y > 100)
     {
         abort("p.id=%u", p);

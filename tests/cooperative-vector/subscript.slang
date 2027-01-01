@@ -9,17 +9,18 @@
 // CHECK-NEXT: 8
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int32_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<int32_t, 4> vec;
+    var vec : CoopVec<int32_t, 4>;
     vec[0] = 2;
     vec[1] = vec[0]+2;
     vec[2] = vec[1]+2;
     vec[3] = vec[2]+2;
 
-    for(int i = 0; i < vec.getCount(); ++i)
+    for(var i : int = 0; i < vec.getCount(); ++i)
         outputBuffer[i] = vec[i];
 }

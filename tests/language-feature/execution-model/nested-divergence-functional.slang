@@ -11,13 +11,14 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
-    int result = 0;
+    var idx : int = int(tid.x);
+    var result : int = 0;
 
     if ((idx & 1) == 0)
     {
@@ -25,23 +26,23 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
         if (idx < 2)
         {
             // Only thread 0: WaveActiveSum of just {0}
-            int innerSum = WaveActiveSum(idx);
+            var innerSum : int = WaveActiveSum(idx);
             result = innerSum;  // thread 0 → 0
         }
         else
         {
             // Only thread 2: WaveActiveSum of just {2}
-            int innerSum = WaveActiveSum(idx);
+            var innerSum : int = WaveActiveSum(idx);
             result = innerSum;  // thread 2 → 2
         }
         // Reconverge even threads: {0, 2}
-        int outerSum = WaveActiveSum(idx);
+        var outerSum : int = WaveActiveSum(idx);
         result += outerSum * 100;  // 2 * 100 = 200
     }
     else
     {
         // Odd threads: {1, 3}
-        int oddSum = WaveActiveSum(idx);
+        var oddSum : int = WaveActiveSum(idx);
         result = oddSum + oddSum * 100;  // 4 + 400 = 404
     }
 

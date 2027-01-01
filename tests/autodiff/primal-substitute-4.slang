@@ -1,42 +1,42 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -g0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBufferPrimal
-RWStructuredBuffer<float> outputBufferPrimal;
+param outputBufferPrimal : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):name=gradBuffer
-RWStructuredBuffer<float> gradBuffer;
+param gradBuffer : RWStructuredBuffer<float>;
 
 struct BufferWithGrad
 {
-    RWStructuredBuffer<float> primal;
-    RWStructuredBuffer<float> grad;
+    var primal : RWStructuredBuffer<float>;
+    var grad : RWStructuredBuffer<float>;
 
     [Differentiable]
-    void add(float value) { primal[0] = primal[0] + detach(value); }
+    func add(value : float) { primal[0] = primal[0] + detach(value); }
 
-    [PrimalSubstituteOf(add), Differentiable]
-    void add_subst(float value)
+    [PrimalSubstituteOf(add)] [Differentiable]
+    func add_subst(value : float)
     {
     }
 
     [BackwardDerivativeOf(add_subst)]
-    void add_bwd(inout DifferentialPair<float> d)
+    func add_bwd(d : inout DifferentialPair<float>)
     {
         d = diffPair(d.p, grad[0]);
     }
 }
 
 [Differentiable]
-void diffCall(BufferWithGrad result)
+func diffCall(result : BufferWithGrad)
 {
     result.add(1.0f);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    BufferWithGrad bg = {outputBufferPrimal, gradBuffer};
+    var bg : BufferWithGrad = BufferWithGrad(outputBufferPrimal, gradBuffer);
     diffCall(bg);
     bwd_diff(diffCall)(bg);
 

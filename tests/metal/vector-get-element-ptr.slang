@@ -2,17 +2,18 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void modify(inout int v)
+func modify(v : inout int)
 {
     v = 2;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(int3 v : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] v : int3)
 {
-    int3 u = v;
+    var u : int3 = v;
     // METAL: int [[TEMP:[a-zA-Z0-9_]+]] = [[OUT:[a-zA-Z0-9_]+]].x;
     // METAL: modify{{.*}}(&[[TEMP]])
     // METAL: [[OUT]].x = [[TEMP]];

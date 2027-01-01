@@ -6,10 +6,11 @@
 // CHECK-NEXT:  40
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = f();
     outputBuffer[1] = g();
@@ -28,7 +29,7 @@ func f() -> int
 func g() -> int
 {
     // Can we shadow this keyword
-    int out;
+    var out : int;
     out = 99;
     return out;
 }
@@ -39,15 +40,15 @@ func h() -> int
     // This should still parse as an identifier (it's a keyword, being shadowed
     // by something in a parent scope)
     input = 10;
-    int input = input;
+    var input : int = input;
     input += 101;
     return input;
 }
 
-int k(int a, int b)
+func k(a : int, b : int) -> int
 {
-    int umax = max(a, b);
+    var umax : int = max(a, b);
 
-    int max = umax;
+    var max : int = umax;
     return max;
 }

@@ -3,18 +3,18 @@
 // Verify that structured loops use WGSL's native `loop` statement while preserving conditional
 // exits, explicit breaks, and continues.
 
-[[vk::binding(0, 0)]]
-StructuredBuffer<uint> limits;
+[vk.binding(0, 0)]
+param limits : StructuredBuffer<uint>;
 
-[[vk::binding(1, 0)]]
-RWStructuredBuffer<uint> results;
+[vk.binding(1, 0)]
+param results : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint i = 0;
-    uint sum = 0;
+    var i : uint = 0;
+    var sum : uint = 0;
     for (;; i++)
     {
         if (i >= limits[tid.x])

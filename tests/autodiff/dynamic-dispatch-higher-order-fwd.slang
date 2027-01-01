@@ -4,23 +4,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IFoo : IDifferentiable
 {
     [Differentiable]
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct A : IFoo
 {
-    float a;
+    var a : float;
 
-    __init(float a) { this.a = a; }
+    init(a : float) { this.a = a; }
 
     [Differentiable]
-    float calc(float x)
+    func calc(x : float) -> float
     {
         // f(x) = a*x^3, f'(x) = 3*a*x^2
         return a * x * x * x;
@@ -29,12 +29,12 @@ struct A : IFoo
 
 struct B : IFoo
 {
-    float b;
+    var b : float;
 
-    __init(float b) { this.b = b; }
+    init(b : float) { this.b = b; }
 
     [Differentiable]
-    float calc(float x)
+    func calc(x : float) -> float
     {
         // f(x) = b*x^4, f'(x) = 4*b*x^3
         return b * x * x * x * x;
@@ -42,15 +42,15 @@ struct B : IFoo
 }
 
 [Differentiable]
-float run(IFoo obj, float x)
+func run(obj : IFoo, x : float) -> float
 {
     return obj.calc(x);
 }
 
 [Differentiable]
-float dispatch(uint id, float x)
+func dispatch(id : uint, x : float) -> float
 {
-    IFoo obj;
+    var obj : IFoo;
     if (id == 0)
         obj = no_diff(A(2.0));
     else
@@ -61,8 +61,9 @@ float dispatch(uint id, float x)
 //TEST_INPUT: type_conformance A:IFoo = 0
 //TEST_INPUT: type_conformance B:IFoo = 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // A: f(x) = 2*x^3, f'(x) = 6*x^2
     // At x=2: f'(2) = 24

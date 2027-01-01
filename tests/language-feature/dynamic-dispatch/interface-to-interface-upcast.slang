@@ -5,91 +5,92 @@
 
 interface IBase
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 interface IDerived : IBase
 {
-    float transform(float input);
+    func transform(input : float) -> float;
 }
 
 interface IGrandchild : IDerived
 {
-    float extra();
+    func extra() -> float;
 }
 
 struct Impl : IDerived
 {
-    float v;
-    float getValue() { return v; }
-    float transform(float input) { return input + v; }
+    var v : float;
+    func getValue() -> float { return v; }
+    func transform(input : float) -> float { return input + v; }
 }
 
 struct GrandchildImpl : IGrandchild
 {
-    float v;
-    float getValue() { return v; }
-    float transform(float input) { return input + v; }
-    float extra() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v; }
+    func transform(input : float) -> float { return input + v; }
+    func extra() -> float { return v * 2.0; }
 }
 
 // Generic interface hierarchy.
 interface IGenBase<T : IArithmetic>
 {
-    T getValue();
+    func getValue() -> T;
 }
 
 interface IGenDerived<T : IArithmetic> : IGenBase<T>
 {
-    T transform(T input);
+    func transform(input : T) -> T;
 }
 
 struct GenImpl : IGenDerived<float>
 {
-    float v;
-    float getValue() { return v; }
-    float transform(float input) { return input + v; }
+    var v : float;
+    func getValue() -> float { return v; }
+    func transform(input : float) -> float { return input + v; }
 }
 
-float useBase(IBase base)
+func useBase(base : IBase) -> float
 {
     return base.getValue();
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Impl impl;
+    var impl : Impl;
     impl.v = 10.0;
-    IDerived derived = impl;
+    var derived : IDerived = impl;
 
     // Interface-to-interface upcast: IDerived -> IBase
-    IBase base = derived;
+    var base : IBase = derived;
     outputBuffer[0] = base.getValue();
 
     // Also test through a function call taking IBase
     outputBuffer[1] = useBase(derived);
 
     // Multi-level transitive upcast: IGrandchild -> IBase (skipping IDerived)
-    GrandchildImpl gcImpl;
+    var gcImpl : GrandchildImpl;
     gcImpl.v = 20.0;
-    IGrandchild gc = gcImpl;
-    IBase transBase = gc;
+    var gc : IGrandchild = gcImpl;
+    var transBase : IBase = gc;
     outputBuffer[2] = transBase.getValue();
 
     // Sequential upcast: IGrandchild -> IDerived -> IBase
-    IDerived mid = gc;
-    IBase seqBase = mid;
+    var mid : IDerived = gc;
+    var seqBase : IBase = mid;
     outputBuffer[3] = seqBase.getValue();
 
     // Generic interface upcast: IGenDerived<float> -> IGenBase<float>
-    GenImpl gImpl;
+    var gImpl : GenImpl;
     gImpl.v = 30.0;
-    IGenDerived<float> gDerived = gImpl;
-    IGenBase<float> gBase = gDerived;
+    var gDerived : IGenDerived<float> = gImpl;
+    var gBase : IGenBase<float> = gDerived;
     outputBuffer[4] = gBase.getValue();
 }
 

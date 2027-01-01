@@ -15,8 +15,8 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    int x = 5;
-    (void)x;
+    var x : int = 5;
+    void(x);
 }

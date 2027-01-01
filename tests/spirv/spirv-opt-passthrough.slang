@@ -78,15 +78,16 @@
 // compile succeeds.
 // XGLSLANG: {{^}}OpName %
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float helper(uint i)
+func helper(i : uint) -> float
 {
     return float(i) * 2.0f + 1.0f;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = helper(tid.x);
 }

@@ -9,7 +9,7 @@ import import_with_error_extra;
        ^^^^^^^^^^^^^^^^^^^^^^^ import of module 'import_with_error_extra' failed because of a compilation error
 */
 
-void main()
+func main()
 {
 	broken();
 }

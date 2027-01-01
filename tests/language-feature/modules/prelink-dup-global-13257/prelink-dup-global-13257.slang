@@ -17,14 +17,15 @@ import shading;
 typealias BRDF = Lambert;
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    BRDF brdf = {};
-    float3 n = normalize(float3(3.0f, 0.0f, 4.0f)); // (0.6, 0, 0.8)
-    float3 r = brdf.shade(n);                       // dot(n,n) == 1, so r == n == (0.6, 0, 0.8)
+    var brdf : BRDF = BRDF();
+    var n : float3 = normalize(float3(3.0f, 0.0f, 4.0f)); // (0.6, 0, 0.8)
+    var r : float3 = brdf.shade(n);                       // dot(n,n) == 1, so r == n == (0.6, 0, 0.8)
     // Scale by 10 and round to nearest (`* 10 + 0.5` then truncating `uint(...)`) so the float
     // components map to the small integers the CHECK lines match: 6, 0, 8.
     outputBuffer[0] = uint(r.x * 10.0f + 0.5f);

@@ -7,19 +7,19 @@
 
 struct S
 {
-    float a, b;
+    var a : float; var b : float;
     [ForceInline]
-    __init(float x, float y)
+    init(x : float, y : float)
     {
         a = x;
         b = y;
     }
 }
 
-static const S kValue = S(1.5f, 2.5f);
+@Compile let kValue : S = S(1.5f, 2.5f);
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // The constructor body must be inlined inside the function, not at file scope.
 // CUDA-NOT: a_0 = 1.5
@@ -32,10 +32,11 @@ RWStructuredBuffer<float> outputBuffer;
 // HLSL: void computeMain(
 // HLSL: a_0 = 1.5
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    S s = kValue;
+    var s : S = kValue;
     outputBuffer[0] = s.a;
     outputBuffer[1] = s.b;
     outputBuffer[2] = kValue.a + kValue.b;

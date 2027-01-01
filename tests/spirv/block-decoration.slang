@@ -6,13 +6,13 @@
 // CHECK-NOT: OpDecorate %RWStructuredBuffer Block
 
 struct Particle {
-    float4 _m0;
-};
+    var _m0 : float4;
+}
 
-[[vk::binding(0)]]
-RWStructuredBuffer<Particle> particleOut;
+[vk.binding(0)]
+param particleOut : RWStructuredBuffer<Particle>;
 
 [shader("fragment")]
-float4 main() : SV_TARGET {
-    return particleOut[0]._m0;
+entry_point main([SystemValue("TARGET")] result : out float4) {
+    { result = particleOut[0]._m0; return; }
 }

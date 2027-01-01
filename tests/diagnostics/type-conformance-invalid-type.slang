@@ -1,11 +1,12 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv -conformance "NonExistent:IFoo=0"
 
-interface IFoo { int get(); }
-struct Impl : IFoo { int get() { return 1; } }
+interface IFoo { func get() -> int; }
+struct Impl : IFoo { func get() -> int { return 1; } }
 
-RWStructuredBuffer<int> out;
+param out : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain() { out[0] = 0; }
+entry_point computeMain() { out[0] = 0; }
 
 //CHECK: invalid conformance option 'NonExistent:IFoo=0', type 'NonExistent' is not found.

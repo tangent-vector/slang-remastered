@@ -4,12 +4,12 @@
 // Uses barriers, so not yet supported on LLVM.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Thing
 {
-    int value;
-    int bigArray[128];
+    var value : int;
+    var bigArray : int[128];
 
     // Check that we are not inserting local variables that are copies of `this` parameter.
 
@@ -17,16 +17,16 @@ struct Thing
     // CHECK-NOT: Thing{{[a-zA-Z0-9_]*}} {{[a-zA-Z0-9_]+}}
     // CHECK: }
     [constref]
-    int getSum()
+    func getSum() -> int
     {
-        int result = 0;
-        for (int i = 0; i < 128; i++)
+        var result : int = 0;
+        for (var i : int = 0; i < 128; i++)
         {
             result += bigArray[i];
         }
         return result;
     }
-};
+}
 
 // Check that we are not inserting local variables that are copies of `thing` parameter.
 
@@ -34,25 +34,26 @@ struct Thing
 // CHECK-NOT: Thing{{[a-zA-Z0-9_]*}} {{[a-zA-Z0-9_]+}}
 // CHECK: }
 
-int test(__constref Thing thing)
+func test(thing : borrow Thing) -> int
 {
-    int sum0 = thing.getSum();
+    var sum0 : int = thing.getSum();
     AllMemoryBarrier();
-    int sum1 = thing.getSum();
+    var sum1 : int = thing.getSum();
     return sum0 + sum1;
 }
 
-int caller(Thing thing)
+func caller(thing : Thing) -> int
 {
     return test(thing);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
 
-    Thing thing = {};
+    var thing : Thing = Thing();
 
     thing.bigArray[0] = 100;
     thing.bigArray[99] = 1;

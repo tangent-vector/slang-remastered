@@ -4,33 +4,32 @@
 
 interface IStack<let D : int>
 {
-    __generic<let N : int>
-    IStack<D - N> popN();
+    func popN<let N : int>() -> IStack<D - N>;
 
-    int get();
+    func get() -> int;
 }
 struct StackImpl<let D : int> : IStack<D>
 {
     // We should be able to specialize the callsites of this function to use
     // the concrete type instead of resorting to dynamic dispatch.
-    __generic<let N : int>
-    IStack<D - N> popN() { return StackImpl<D-N>(); }
+    func popN<let N : int>() -> IStack<D - N> { return StackImpl<D-N>(); }
 
-    int get() { return D; }
+    func get() -> int { return D; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test<int D, S : IStack<D>>(S stack)
+func test<let D : int, S : IStack<D>>(stack : S) -> int
 {
     return stack.popN<2>().get();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    StackImpl<5> stack;
+    var stack : StackImpl<5>;
 
     // CHECK: 2
     outputBuffer[0] = test(stack);

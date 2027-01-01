@@ -7,27 +7,28 @@
 
 interface ITest<T:__BuiltinIntegerType>
 {
-    static const T kUserDefinedValue;
+    static @Compile let kUserDefinedValue : T;
 }
 
 struct Impl : ITest<int>
 {
-    static const int kUserDefinedValue = 4;
+    static @Compile let kUserDefinedValue : int = 4;
 }
 
 struct EnsureCompileTimeEval<T : __BuiltinIntegerType>
 {
-    static T getValue<U : ITest<T>>() { return U.kUserDefinedValue; }
+    static func getValue<U : ITest<T>>() -> T { return U.kUserDefinedValue; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    static const int result = EnsureCompileTimeEval<int>.getValue<Impl>();
-    int outVal = result;
+    static @Compile let result : int = EnsureCompileTimeEval<int>.getValue<Impl>();
+    var outVal : int = result;
     // CHECK: 4
     outputBuffer[0] = outVal;
 }

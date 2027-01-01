@@ -5,9 +5,9 @@
 interface IFoo
 {
     associatedtype T;
-    void method();
-    __subscript(int i) -> int { get; }
-    property int p { get; }
-    static const int sVar = 0;
-    ;
+    func method();
+    subscript(i : int) -> int { get; }
+    property p : int { get; }
+    static @Compile let sVar : int = 0;
+    
 }

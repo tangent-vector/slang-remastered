@@ -4,16 +4,16 @@
 
 struct PS_Out
 {
-    float4 col : SV_Target;
-};
+    [SystemValue("Target")] var col : float4;
+}
 
 [shader("fragment")]
-PS_Out main(float2 uv : TEXCOORD0)
+entry_point main(uv : float2, result : out PS_Out)
 {
-    float lum = uv.x + uv.y;   // line 13
-    PS_Out o;
+    var lum : float = uv.x + uv.y;   // line 13
+    var o : PS_Out;
     o.col = float4(lum, lum, lum, 1.0);
-    return o;
+    { result = o; return; }
 }
 
 // SPVDB-CMD: inputloc 0 [0.25, 0.75]

@@ -10,32 +10,33 @@
 
 struct Data
 {
-	int4 val[4];
+	var val : int4[4];
 }
 
 //TEST_INPUT:cbuffer(data=[0 1 2 3  16 17 18 19  32 33 34 35  48 49 50 51]):name=a
-ConstantBuffer<Data> a;
+param a : ConstantBuffer<Data>;
 
 //TEST_INPUT:cbuffer(data=[16 17 18 19  32 33 34 35  48 49 50 51  64 65 66 67]):name=b
-ConstantBuffer<Data> b;
+param b : ConstantBuffer<Data>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int helper(ConstantBuffer<Data>  buffer, int index)
+func helper(buffer : ConstantBuffer<Data>, index : int) -> int
 {
 	return buffer.val[index].x;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
 	return val + helper(a, val) + helper(b, val);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int inVal = (int) dispatchThreadID.x;
-    int outVal = test(inVal);
+    var inVal : int = int(dispatchThreadID.x);
+    var outVal : int = test(inVal);
     outputBuffer[dispatchThreadID.x] = outVal;
 }

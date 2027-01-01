@@ -1,25 +1,25 @@
 //TEST:SIMPLE(diag=CHECK):-target spirv
 struct Data {
-    StructuredBuffer<float> input[2];
-    RWStructuredBuffer<float> output;
-    uint input_tensor_count;
-    StructuredBuffer<uint> index_buffer;
-    uint index_count;
+    var input : StructuredBuffer<float>[2];
+    var output : RWStructuredBuffer<float>;
+    var input_tensor_count : uint;
+    var index_buffer : StructuredBuffer<uint>;
+    var index_count : uint;
 
     [mutating]
-    float fetch(int buffer, int index)
+    func fetch(buffer : int, index : int) -> float
     {
         return input[buffer][index];
     }
-};
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID, ParameterBlock<Data> data)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3, data : ParameterBlock<Data>)
 {
-    float result = 0.0;
-    for (int i = 0; i < data.index_count; ++i) {
-        uint buffer = data.index_buffer[i];
+    var result : float = 0.0;
+    for (var i : int = 0; i < data.index_count; ++i) {
+        var buffer : uint = data.index_buffer[i];
         result += data.fetch(buffer, tid.x * 1024 + tid.y);
 //CHECK:                    ^ mutating method cannot be called on immutable value
 //CHECK:                    ^ mutating method 'fetch' cannot be called on an immutable value

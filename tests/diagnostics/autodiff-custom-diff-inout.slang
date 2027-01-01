@@ -7,17 +7,17 @@
  ^^^^^^^^^^^^^^^^^^ custom derivative parameter type mismatch
  ^^^^^^^^^^^^^^^^^^ invalid custom derivative. parameter type mismatch at position 0. expected 'inout DifferentialPair<float>', got 'float'
 */
-float f(float x)
+func f(x : float) -> float
 {
     return x * x;
 }
 
-void __d_f(float x, float.Differential dout)
+func __d_f(x : float, dout : float.Differential)
 {
 }
 
-float main(float x)
+func main(x : float) -> float
 {
-    DifferentialPair<float> dpx = diffPair(x, 1.f);
-    bwd_diff(f)(dpx, 1.f);
+    var dpx : DifferentialPair<float> = diffPair(x, 1.0f);
+    bwd_diff(f)(dpx, 1.0f);
 }

@@ -6,10 +6,9 @@
 import linalg;
 
 [shader("vertex")]
-float4 main(
-    linalg::CoopMat<float, MemoryScope::CrossDevice, 1, 1, linalg::CoopMatMatrixUse::MatrixA> m : A)
-    : SV_Position
+entry_point main(
+    m : linalg.CoopMat<float, MemoryScope.CrossDevice, 1, 1, linalg.CoopMatMatrixUse.MatrixA>, [SystemValue("Position")] result : out float4)
 //CHECK: CoopMat is not a valid varying type for this stage
 {
-    return float4(0);
+    { result = float4(0); return; }
 }

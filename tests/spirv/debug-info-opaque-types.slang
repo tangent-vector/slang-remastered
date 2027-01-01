@@ -1,36 +1,36 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment -g2
 //TEST:SIMPLE(filecheck=SEPARATE):-target spirv -entry main -stage fragment -g2 -separate-debug-info -separate-debug-info-output debug-info-opaque-types.dbg.spv
 
-Texture2D texture;
-SamplerState sampler;
+param texture : Texture2D;
+param sampler : SamplerState;
 
 // Bindless descriptor handles, so the `DescriptorHandle<T>` wrapper types appear in the emitted
 // debug information; each wraps a distinct opaque resource kind.
 struct Bindless
 {
-    DescriptorHandle<Texture2D> textureHandle;
-    DescriptorHandle<SamplerState> samplerHandle;
+    var textureHandle : DescriptorHandle<Texture2D>;
+    var samplerHandle : DescriptorHandle<SamplerState>;
 }
 
-StructuredBuffer<Bindless> bindless;
+param bindless : StructuredBuffer<Bindless>;
 
 struct Empty
 {}
 
 // Keep the empty struct in the emitted debug information so it can serve as a non-opaque control.
 [noinline]
-float4 preserveEmptyType(Empty value, float4 result)
+func preserveEmptyType(value : Empty, result : float4) -> float4
 {
     return result;
 }
 
 [shader("fragment")]
-float4 main(float2 uv : TEXCOORD0) : SV_Target
+entry_point main(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Empty ordinary;
-    Bindless handles = bindless[0];
-    float4 bindlessSample = handles.textureHandle.Sample(handles.samplerHandle, uv);
-    return preserveEmptyType(ordinary, texture.Sample(sampler, uv) + bindlessSample);
+    var ordinary : Empty;
+    var handles : Bindless = bindless[0];
+    var bindlessSample : float4 = handles.textureHandle.Sample(handles.samplerHandle, uv);
+    { result = preserveEmptyType(ordinary, texture.Sample(sampler, uv) + bindlessSample); return; }
 }
 
 // CHECK-DAG: %[[DEBUG_INFO_NONE:[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugInfoNone

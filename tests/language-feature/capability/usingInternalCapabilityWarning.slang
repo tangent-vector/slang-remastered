@@ -6,8 +6,9 @@
 // A compute entry point cannot use this ray tracing capability, so the first line also fails with
 // a capability error. Both diagnostics disappear with -ignore-capabilities.
 // CHECK: error[E36107]
+[shader("compute")]
 [require(_GL_NV_ray_tracing_motion_blur)]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
 }

@@ -6,27 +6,27 @@
 // CHECK: OpDot
 
 [ForceInline]
-float test(bool x, float3 a, float3 b) {
-    float result = 0;
+func test(x : bool, a : float3, b : float3) -> float {
+    var result : float = 0;
     if(x) {
         result = dot(a, b);
     }
     return result;
 }
 
-float caller(uniform bool x, uniform float3 a, uniform float3 b) {
+func caller(@Uniform x : bool, @Uniform a : float3, @Uniform b : float3) -> float {
     return test(x, a, b);
 }
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
-uniform bool branchCheck;
-uniform float3 uniformA;
-uniform float3 uniformB;
+param branchCheck : bool;
+param uniformA : float3;
+param uniformB : float3;
 
 [numthreads(1,1,1)]
 [shader("compute")]
-void main()
+entry_point main()
 {
     output[0] = caller(branchCheck, uniformA, uniformB);
 }

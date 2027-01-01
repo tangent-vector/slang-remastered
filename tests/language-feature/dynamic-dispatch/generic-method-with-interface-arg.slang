@@ -7,49 +7,50 @@
 
 interface IFoo
 {
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct FooA : IFoo
 {
-    float calc(float x) { return x * 2.0; }
+    func calc(x : float) -> float { return x * 2.0; }
 }
 
 struct FooB : IFoo
 {
-    float calc(float x) { return x + 10.0; }
+    func calc(x : float) -> float { return x + 10.0; }
 }
 
 struct Processor
 {
-    float scale;
+    var scale : float;
 
-    float apply<T : IFoo>(T obj, float x)
+    func apply<T : IFoo>(obj : T, x : float) -> float
     {
         return obj.calc(x) * scale;
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     }
 }
 
-IFoo makeObj(int id)
+func makeObj(id : int) -> IFoo
 {
     if (id == 0) return FooA();
     else return FooB();
 }
 
-float testGenericMethod(int id, float x, float scale)
+func testGenericMethod(id : int, x : float, scale : float) -> float
 {
-    IFoo obj = makeObj(id);
-    Processor p;
+    var obj : IFoo = makeObj(id);
+    var p : Processor;
     p.scale = scale;
     return p.apply(obj, x);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // FooA: calc(5.0) * 2.0 = 10.0 * 2.0 = 20.0
     outputBuffer[0] = testGenericMethod(id, 5.0, 2.0);

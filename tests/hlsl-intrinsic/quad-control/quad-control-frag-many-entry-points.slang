@@ -5,19 +5,19 @@
 // set on entry points that contain quad control functions and/or quad control decorations.
 //
 
-Texture2D colorTexture1;
-SamplerState samplerState;
+param colorTexture1 : Texture2D;
+param samplerState : SamplerState;
 
 struct FragmentInput {
-    float2 uv : TEXCOORD0;
-};
+    var uv : float2;
+}
 
-float4 getFragColor(float2 uv) {
-    float4 fragColor = float4(1.0, 1.0, 1.0, 1.0);
-    bool nonUniformCondition = uv.x > 0.5;
+func getFragColor(uv : float2) -> float4 {
+    var fragColor : float4 = float4(1.0, 1.0, 1.0, 1.0);
+    var nonUniformCondition : bool = uv.x > 0.5;
 
     if (QuadAny(nonUniformCondition)) {
-        float4 color = colorTexture1.Sample(samplerState, uv);
+        var color : float4 = colorTexture1.Sample(samplerState, uv);
         if (nonUniformCondition) {
             fragColor = color;
         }
@@ -32,20 +32,20 @@ float4 getFragColor(float2 uv) {
 // CHECK_GLSL: layout(quad_derivatives) in
 // CHECK_GLSL: [maximally_reconverges]
 [shader("fragment")]
-float4 fragmentMain1(FragmentInput input) : SV_Target
+entry_point fragmentMain1(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    bool nonUniformCondition = input.uv.x > 0.5;
+    var nonUniformCondition : bool = input.uv.x > 0.5;
 
-    float4 fragColor = float4(1.0, 1.0, 1.0, 1.0);
+    var fragColor : float4 = float4(1.0, 1.0, 1.0, 1.0);
 
     if (QuadAny(nonUniformCondition)) {
-        float4 color = colorTexture1.Sample(samplerState, input.uv);
+        var color : float4 = colorTexture1.Sample(samplerState, input.uv);
         if (nonUniformCondition) {
             fragColor = color;
         }
     }
 
-    return fragColor;
+    { result = fragColor; return; }
 }
 
 // CHECK_SPIRV-NOT: OpExecutionMode %fragmentMain2 QuadDerivativesKHR
@@ -54,9 +54,9 @@ float4 fragmentMain1(FragmentInput input) : SV_Target
 // CHECK_GLSL: [maximally_reconverges]
 [MaximallyReconverges]
 [shader("fragment")]
-float4 fragmentMain2(FragmentInput input) : SV_Target
+entry_point fragmentMain2(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return float4(1.0, 1.0, 1.0, 1.0);
+    { result = float4(1.0, 1.0, 1.0, 1.0); return; }
 }
 
 
@@ -68,9 +68,9 @@ float4 fragmentMain2(FragmentInput input) : SV_Target
 // CHECK_GLSL-NOT: [maximally_reconverges]
 [RequireFullQuads]
 [shader("fragment")]
-float4 fragmentMain3(FragmentInput input) : SV_Target
+entry_point fragmentMain3(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return float4(1.0, 1.0, 1.0, 1.0);
+    { result = float4(1.0, 1.0, 1.0, 1.0); return; }
 }
 
 // CHECK_SPIRV: OpExecutionMode %fragmentMain4 MaximallyReconvergesKHR
@@ -78,9 +78,9 @@ float4 fragmentMain3(FragmentInput input) : SV_Target
 // CHECK_GLSL: layout(quad_derivatives) in
 // CHECK_GLSL: [maximally_reconverges]
 [shader("fragment")]
-float4 fragmentMain4(FragmentInput input) : SV_Target
+entry_point fragmentMain4(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return getFragColor(input.uv);
+    { result = getFragColor(input.uv); return; }
 }
 
 // CHECK_SPIRV-NOT: OpExecutionMode %fragmentMain5 MaximallyReconvergesKHR
@@ -90,7 +90,7 @@ float4 fragmentMain4(FragmentInput input) : SV_Target
 // CHECK_GLSL-NOT: layout(full_quads) in
 // CHECK_GLSL-NOT: [maximally_reconverges]
 [shader("fragment")]
-float4 fragmentMain5(FragmentInput input) : SV_Target
+entry_point fragmentMain5(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return float4(1.0, 1.0, 1.0, 1.0);
+    { result = float4(1.0, 1.0, 1.0, 1.0); return; }
 }

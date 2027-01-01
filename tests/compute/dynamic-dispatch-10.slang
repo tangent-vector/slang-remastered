@@ -6,15 +6,15 @@
 [anyValueSize(16)]
 interface IInterface
 {
-	int Compute(int inVal);
-};
+	func Compute(inVal : int) -> int;
+}
 
-int GenericCompute0(IInterface obj, int inVal)
+func GenericCompute0(obj : IInterface, inVal : int) -> int
 {
     return GenericCompute1(obj, obj, inVal);
 }
 
-int GenericCompute1<T:IInterface>(T obj, IInterface obj2, int inVal)
+func GenericCompute1<T:IInterface>(obj : T, obj2 : IInterface, inVal : int) -> int
 {
     return obj.Compute(inVal) + obj2.Compute(inVal);
 }
@@ -22,25 +22,26 @@ int GenericCompute1<T:IInterface>(T obj, IInterface obj2, int inVal)
 
 struct Impl : IInterface
 {
-    int base;
-	int Compute(int inVal) { return base + inVal * inVal; }
-};
+    var base : int;
+	func Compute(inVal : int) -> int { return base + inVal * inVal; }
+}
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-    Impl obj;
+    var obj : Impl;
     obj.base = 1;
 	return GenericCompute0(obj, inVal);
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

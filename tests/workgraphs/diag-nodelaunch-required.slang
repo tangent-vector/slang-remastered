@@ -7,7 +7,7 @@ import experimental.workgraph;
 //CHECK: E31127
 //CHECK: must specify a '[NodeLaunch]' attribute
 [numthreads(1, 1, 1)]
-void main(RWBuffer<int> output)
+entry_point main(output : RWBuffer<int>)
 {
     output[0] = 0;
 }

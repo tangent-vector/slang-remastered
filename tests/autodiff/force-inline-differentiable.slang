@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // A general test for differentiable, force-inlined functions.
 //
@@ -10,28 +10,28 @@ RWStructuredBuffer<float> outputBuffer;
 // a validation bug.
 //
 
-__generic<T : __BuiltinFloatingPointType, let R : int, let C : int>
-[ForceInline, PreferRecompute, Differentiable]
-vector<T, R> column(matrix<T, R, C> m, int i) {
-    vector<T, R> result;
+[ForceInline] [PreferRecompute] [Differentiable]
+func column<T : __BuiltinFloatingPointType, let R : int, let C : int>(m : matrix<T, R, C>, i : int) -> vector<T, R> {
+    var result : vector<T, R>;
     [ForceUnroll]
-    for (int j = 0; j < R; j++) {
+    for (var j : int = 0; j < R; j++) {
         result[j] = m[j][i];
     }
     return result;
 }
 
 struct Data {
-    float4x4 m;
-    float foo() {
+    var m : float4x4;
+    func foo() -> float {
         return length(column(m, 0).xyz);
     }
-};
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
-    Data data;
+    var data : Data;
     // Initialize matrix with some values
     data.m = float4x4(
         3.0, 0.0, 0.0, 0.0,

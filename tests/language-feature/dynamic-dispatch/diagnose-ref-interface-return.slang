@@ -15,29 +15,29 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
-    [mutating] void setValue(float v);
+    func getValue() -> float;
+    [mutating] func setValue(v : float);
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
-    [mutating] void setValue(float nv) { v = nv; }
+    var v : float;
+    func getValue() -> float { return v; }
+    [mutating] func setValue(nv : float) { v = nv; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2; }
-    [mutating] void setValue(float nv) { v = nv; }
+    var v : float;
+    func getValue() -> float { return v * 2; }
+    [mutating] func setValue(nv : float) { v = nv; }
 }
 
 // Scenario 1: Property ref accessor with direct interface type.
 struct ContainerPropRef
 {
-    IFoo stored;
-    property IFoo val
+    var stored : IFoo;
+    property val : IFoo
     {
         get { return stored; }
         ref { return stored; }
@@ -49,8 +49,8 @@ struct ContainerPropRef
 // Scenario 2: Subscript ref accessor with direct interface type.
 struct CollectionSubRef
 {
-    IFoo items[2];
-    __subscript(int i) -> IFoo
+    var items : IFoo[2];
+    subscript(i : int) -> IFoo
     {
         get { return items[i]; }
         ref { return items[i]; }
@@ -62,13 +62,13 @@ struct CollectionSubRef
 // Scenario 3: Property ref accessor with struct containing interface.
 struct Wrapper
 {
-    IFoo item;
+    var item : IFoo;
 }
 
 struct ContainerStructRef
 {
-    Wrapper w;
-    property Wrapper val
+    var w : Wrapper;
+    property val : Wrapper
     {
         get { return w; }
         ref { return w; }
@@ -82,8 +82,8 @@ typealias TupleWithInterface = Tuple<IFoo, float>;
 
 struct ContainerTupleRef
 {
-    TupleWithInterface t;
-    property TupleWithInterface val
+    var t : TupleWithInterface;
+    property val : TupleWithInterface
     {
         get { return t; }
         ref { return t; }
@@ -95,8 +95,8 @@ struct ContainerTupleRef
 // Scenario 5: Property ref accessor with Optional containing interface.
 struct ContainerOptionalRef
 {
-    Optional<IFoo> opt;
-    property Optional<IFoo> val
+    var opt : Optional<IFoo>;
+    property val : Optional<IFoo>
     {
         get { return opt; }
         ref { return opt; }
@@ -109,13 +109,13 @@ struct ContainerOptionalRef
 // The check must apply generic substitutions to see through Box<IFoo>.
 struct Box<T>
 {
-    T item;
+    var item : T;
 }
 
 struct ContainerGenericRef
 {
-    Box<IFoo> b;
-    property Box<IFoo> val
+    var b : Box<IFoo>;
+    property val : Box<IFoo>
     {
         get { return b; }
         ref { return b; }
@@ -127,8 +127,8 @@ struct ContainerGenericRef
 // Scenario 7: Array of interface type.
 struct ContainerArrayRef
 {
-    IFoo arr[4];
-    property IFoo[4] val
+    var arr : IFoo[4];
+    property val : IFoo[4]
     {
         get { return arr; }
         ref { return arr; }
@@ -140,18 +140,18 @@ struct ContainerArrayRef
 // Scenario 8: Nested depth > 1 (struct containing struct containing interface).
 struct Inner
 {
-    IFoo item;
+    var item : IFoo;
 }
 
 struct Outer
 {
-    Inner inner;
+    var inner : Inner;
 }
 
 struct ContainerNestedRef
 {
-    Outer o;
-    property Outer val
+    var o : Outer;
+    property val : Outer
     {
         get { return o; }
         ref { return o; }
@@ -165,8 +165,8 @@ struct ContainerNestedRef
 // Positive 1: ref accessor on a concrete (non-interface) type is fine.
 struct ContainerConcreteRef
 {
-    float stored;
-    property float val
+    var stored : float;
+    property val : float
     {
         get { return stored; }
         ref { return stored; }
@@ -176,8 +176,8 @@ struct ContainerConcreteRef
 // Positive 2: get-only accessor on interface type is fine (no ref).
 struct ContainerGetOnly
 {
-    IFoo stored;
-    property IFoo val
+    var stored : IFoo;
+    property val : IFoo
     {
         get { return stored; }
     }
@@ -186,8 +186,8 @@ struct ContainerGetOnly
 // Positive 3: get/set accessor on interface type is fine (no ref).
 struct ContainerSetOnly
 {
-    IFoo stored;
-    property IFoo val
+    var stored : IFoo;
+    property val : IFoo
     {
         get { return stored; }
         set { stored = newValue; }
@@ -198,13 +198,13 @@ struct ContainerSetOnly
 [COM("BE18F5D2-4522-4AB0-A6EE-1D157FA2B084")]
 interface ICom
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ContainerComRef
 {
-    ICom stored;
-    property ICom val
+    var stored : ICom;
+    property val : ICom
     {
         get { return stored; }
         ref { return stored; }
@@ -213,27 +213,28 @@ struct ContainerComRef
 
 // CHECK-NOT: E52012
 
-IFoo factory(uint id)
+func factory(id : uint) -> IFoo
 {
     if (id == 0) return ImplA(1.0);
     return ImplB(2.0);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    ContainerPropRef c1;
+    var c1 : ContainerPropRef;
     c1.stored = factory(dispatchThreadID.x);
     outputBuffer[0] = c1.val.getValue();
 
-    CollectionSubRef c2;
+    var c2 : CollectionSubRef;
     c2.items[0] = factory(0);
     c2.items[1] = factory(1);
     outputBuffer[1] = c2[0].getValue();
 
-    ContainerStructRef c3;
+    var c3 : ContainerStructRef;
     c3.w.item = factory(dispatchThreadID.x);
     outputBuffer[2] = c3.val.item.getValue();
 }

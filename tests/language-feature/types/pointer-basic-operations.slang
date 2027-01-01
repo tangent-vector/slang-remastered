@@ -4,23 +4,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Pair
 {
-    int x;
-    int y;
+    var x : int;
+    var y : int;
 }
 
 //TEST_INPUT:ubuffer(data=[10 20 0 0], stride=8):name=dataBuffer
-RWStructuredBuffer<Pair> dataBuffer;
+param dataBuffer : RWStructuredBuffer<Pair>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Pair* ptr = __getAddress(dataBuffer[0]);
+    var ptr : Pair* = __getAddress(dataBuffer[0]);
 
-    Pair val = *ptr;
+    var val : Pair = *ptr;
     // CHECK: 10
     outputBuffer[0] = val.x;
 

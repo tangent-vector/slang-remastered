@@ -17,17 +17,17 @@
 // The operands are read from buffers so the comparisons are not constant-folded
 // away; that keeps the per-row vector comparison ops live in the emitted SPIR-V.
 
-RWStructuredBuffer<float4x4> inA;
-RWStructuredBuffer<float4x4> inB;
-RWStructuredBuffer<bool4x4> res4;
+param inA : RWStructuredBuffer<float4x4>;
+param inB : RWStructuredBuffer<float4x4>;
+param res4 : RWStructuredBuffer<bool4x4>;
 
-RWStructuredBuffer<float2x2> inC;
-RWStructuredBuffer<float2x2> inD;
-RWStructuredBuffer<bool2x2> res2;
+param inC : RWStructuredBuffer<float2x2>;
+param inD : RWStructuredBuffer<float2x2>;
+param res2 : RWStructuredBuffer<bool2x2>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // The original repro: `float4x4 == float4x4`, producing a bool4x4 result.
     // CHECK: OpFOrdEqual

@@ -9,19 +9,20 @@
 // SPIRV-DAG: OpDecorate %samplerState Binding 1
 // SPIRV-DAG: OpDecorate %samplerState DescriptorSet 0
 
-Texture2DArray  t2D;
-SamplerState samplerState;
+param t2D : Texture2DArray;
+param samplerState : SamplerState;
 
 struct ShadowRay
 {
-    float hitDistance;
-};
+    var hitDistance : float;
+}
 
-void main(in out ShadowRay ray)
+[shader("miss")]
+entry_point main(ray : inout ShadowRay)
 {
-    float3 uv = float3(ray.hitDistance * 0.2, ray.hitDistance * 0.3f, 0.2f);
+    var uv : float3 = float3(ray.hitDistance * 0.2, ray.hitDistance * 0.3f, 0.2f);
     
-    float4 val = t2D.SampleGrad(samplerState, uv, float2(0,0), float2(0,0), 0, 0.5f);   
+    var val : float4 = t2D.SampleGrad(samplerState, uv, float2(0,0), float2(0,0), 0, 0.5f);   
     
     ray.hitDistance = dot(val, val);
 }

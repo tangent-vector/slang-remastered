@@ -2,13 +2,13 @@
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0], stride=4)
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
-int calcOffset(uint rank)
+func calcOffset(rank : uint) -> int
 {
-    uint offset = 1;
+    var offset : uint = 1;
     [ForceUnroll]
-    for (int i = 0; i < 3; i++)
+    for (var i : int = 0; i < 3; i++)
     {
         if (i >= rank)
             break;
@@ -17,8 +17,9 @@ int calcOffset(uint rank)
     return offset;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 2
     output[0] = calcOffset(2);

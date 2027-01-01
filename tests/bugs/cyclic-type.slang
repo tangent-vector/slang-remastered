@@ -2,7 +2,7 @@
 
 struct TA
 {
-    TB tb;
+    var tb : TB;
 }
 
 struct TB
@@ -11,12 +11,13 @@ struct TB
        ^^ type 'array<TA,2>' contains cyclic reference to itself.
 */
 {
-    TA ta[2];
+    var ta : TA[2];
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
-    TA ta;
+    var ta : TA;
     ta.tb.ta[0] = ta;
 }

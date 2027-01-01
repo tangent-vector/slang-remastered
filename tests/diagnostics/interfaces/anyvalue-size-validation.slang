@@ -5,39 +5,40 @@
 [anyValueSize(8)]
 interface IInterface
 {
-    int doSomething();
-};
+    func doSomething() -> int;
+}
 
 //CHECK: error[E41019]: type does not fit in size required by interface
 //CHECK: type 'A' does not fit in the size required by its conforming interface.
 struct A : IInterface
 {
-    uint a;
-    uint b;
-    uint c;
-    int doSomething() { return 5; }
-};
+    var a : uint;
+    var b : uint;
+    var c : uint;
+    func doSomething() -> int { return 5; }
+}
 
 //CHECK: note: sizeof(A) is 12, limit is 8
 
 struct B : IInterface
 {
-    int doSomething() { return 6; }
-};
+    func doSomething() -> int { return 6; }
+}
 
 //TEST_INPUT: type_conformance B:IInterface = 1
 
-RWStructuredBuffer<IInterface> data;
-RWStructuredBuffer<int> output;
+param data : RWStructuredBuffer<IInterface>;
+param output : RWStructuredBuffer<int>;
 
 struct Data
 {
-    float x;
-    float y;
-};
+    var x : float;
+    var y : float;
+}
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     output[1] = data[0].doSomething();
 }

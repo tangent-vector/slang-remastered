@@ -9,18 +9,19 @@
 
 struct S
 {
-	float4 v;
+	var v : float4;
 }
 
-[[vk::push_constant]]
-ConstantBuffer<S> x;
+[vk.push_constant]
+param x : ConstantBuffer<S>;
 
 // CHECK: OpDecorate %y Binding 0
 // CHECK: OpDecorate %y DescriptorSet 0
 
-ParameterBlock<S> y;
+param y : ParameterBlock<S>;
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return x.v + y.v;
+    { result = x.v + y.v; return; }
 }

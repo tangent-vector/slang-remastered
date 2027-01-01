@@ -3,13 +3,13 @@
 //CHECK: OpAtomicIIncrement
 
 struct Test {
-    Atomic<int> test;
+    var test : Atomic<int>;
 }
 
-RWStructuredBuffer<Test> data;
+param data : RWStructuredBuffer<Test>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-public void main() {
+public entry_point main() {
     data[0].test.increment();
 }

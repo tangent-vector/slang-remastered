@@ -7,19 +7,19 @@
 // yet (see #13861). tests/wgsl/wave-get-num-waves.slang checks the emitted WGSL.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 [numthreads(4, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint idx = dispatchThreadID.x;
+    var idx : uint = dispatchThreadID.x;
 
     // Get the number of waves in the workgroup
-    uint numWaves = WaveGetNumWaves();
+    var numWaves : uint = WaveGetNumWaves();
 
     // Get the wave size for reference
-    uint waveSize = WaveGetLaneCount();
+    var waveSize : uint = WaveGetLaneCount();
 
     // With 4 threads in the workgroup:
     // - If wave size >= 4: numWaves should be 1
@@ -29,11 +29,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // We can't predict the exact value since it depends on hardware,
     // but we can verify that numWaves > 0 and is consistent with the wave size
-    bool validNumWaves = (numWaves > 0);
+    var validNumWaves : bool = (numWaves > 0);
 
     // Verify consistency: numWaves * waveSize >= 4 (total threads)
     // and (numWaves - 1) * waveSize < 4
-    bool consistent = (numWaves * waveSize >= 4u);
+    var consistent : bool = (numWaves * waveSize >= 4u);
     if (numWaves > 1)
     {
         consistent = consistent && ((numWaves - 1u) * waveSize < 4u);
@@ -43,7 +43,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // - Bits 0-7: numWaves (for debugging)
     // - Bit 8: validNumWaves
     // - Bit 9: consistent
-    uint result = (numWaves & 0xFFu) | (validNumWaves ? 0x100u : 0u) | (consistent ? 0x200u : 0u);
+    var result : uint = (numWaves & 0xFFu) | (validNumWaves ? 0x100u : 0u) | (consistent ? 0x200u : 0u);
     outputBuffer[idx] = result;
 
     // All lanes should have bits 8 and 9 set (0x300 = 768 minimum, plus numWaves in lower bits)

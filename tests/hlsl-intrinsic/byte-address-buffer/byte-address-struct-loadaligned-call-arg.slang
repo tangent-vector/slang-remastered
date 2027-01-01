@@ -9,22 +9,22 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:set input = ubuffer(data=[1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0 23.0 24.0], stride=4)
-ByteAddressBuffer input;
+param input : ByteAddressBuffer;
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 // 32 bytes, with an array.
 struct S
 {
-    float4 values[2];
-    float get() { return values[0].x * 100.0 + values[1].w; }
+    var values : float4[2];
+    func get() -> float { return values[0].x * 100.0 + values[1].w; }
 }
 
-static const uint kAlignment = 8;
+@Compile let kAlignment : uint = 8;
 
 // Returns `get()` of the `S` loaded at `offset`, which is a multiple of `A`.
-float loadWithAlignment<let A : uint>(uint offset)
+func loadWithAlignment<let A : uint>(offset : uint) -> float
 {
     return input.LoadAligned<S>(offset, A).get();
 }
@@ -33,23 +33,24 @@ float loadWithAlignment<let A : uint>(uint offset)
 interface IValue
 {
     // Returns a value computed from the fields of `v`.
-    static float getValue(This v);
+    static func getValue(v : This) -> float;
 }
 
 extension S : IValue
 {
-    static float getValue(S v) { return v.get(); }
+    static func getValue(v : S) -> float { return v.get(); }
 }
 
 // Returns `getValue` of the `T` loaded at `offset`, which is a multiple of the natural alignment
 // of `T`.
-float loadWithNaturalAlignment<T : IValue>(uint offset)
+func loadWithNaturalAlignment<T : IValue>(offset : uint) -> float
 {
     return T.getValue(input.LoadAligned<T>(offset));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = input.Load<S>(0).get();
     output[1] = input.LoadAligned<S>(16, 16).get();

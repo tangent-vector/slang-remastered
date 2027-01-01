@@ -6,9 +6,9 @@
 import "module-a.slang";
 import "module-b.slang";
 
-void main()
+func main()
 {
-    float b = 0.0f;
+    var b : float = 0.0f;
     foo(5.0f, b);
 }
 

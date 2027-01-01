@@ -5,13 +5,14 @@ import lib;
 
 //TEST_INPUT: set myVar = 444
 [MyAttr(2)]
-uniform int myVar;
+param myVar : int;
 
 //TEST_INPUT: set output = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 444
     output[0] = myVar;

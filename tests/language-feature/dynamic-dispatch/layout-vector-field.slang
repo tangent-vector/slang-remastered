@@ -8,62 +8,62 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IVecField
 {
-    float readX();
-    float readY();
-    float readZ();
-    float readW();
-    float dotProduct();
-    float vecLength();
-    float normalizeCheck();
+    func readX() -> float;
+    func readY() -> float;
+    func readZ() -> float;
+    func readW() -> float;
+    func dotProduct() -> float;
+    func vecLength() -> float;
+    func normalizeCheck() -> float;
 }
 
 // 6 floats = 24 bytes payload
 struct TwoVec3 : IVecField
 {
-    float3 position;
-    float3 velocity;
+    var position : float3;
+    var velocity : float3;
 
-    float readX() { return position.x; }
-    float readY() { return position.y; }
-    float readZ() { return position.z; }
-    float readW() { return velocity.y; }
-    float dotProduct() { return dot(position, velocity); }
-    float vecLength() { return length(position); }
-    float normalizeCheck() { return length(normalize(position)); }
+    func readX() -> float { return position.x; }
+    func readY() -> float { return position.y; }
+    func readZ() -> float { return position.z; }
+    func readW() -> float { return velocity.y; }
+    func dotProduct() -> float { return dot(position, velocity); }
+    func vecLength() -> float { return length(position); }
+    func normalizeCheck() -> float { return length(normalize(position)); }
 }
 
 // 7 floats = 28 bytes payload (different size from TwoVec3)
 struct ColorData : IVecField
 {
-    float4 color;
-    float2 uv;
-    float intensity;
+    var color : float4;
+    var uv : float2;
+    var intensity : float;
 
-    float readX() { return color.x; }
-    float readY() { return color.y; }
-    float readZ() { return color.z; }
-    float readW() { return color.w; }
-    float dotProduct() { return dot(uv, float2(color.x, color.y)) * intensity; }
-    float vecLength() { return length(uv); }
-    float normalizeCheck() { return length(normalize(uv)); }
+    func readX() -> float { return color.x; }
+    func readY() -> float { return color.y; }
+    func readZ() -> float { return color.z; }
+    func readW() -> float { return color.w; }
+    func dotProduct() -> float { return dot(uv, float2(color.x, color.y)) * intensity; }
+    func vecLength() -> float { return length(uv); }
+    func normalizeCheck() -> float { return length(normalize(uv)); }
 }
 
-IVecField makeVecData(int id)
+func makeVecData(id : int) -> IVecField
 {
     if (id == 0)
     {
-        TwoVec3 v;
+        var v : TwoVec3;
         v.position = float3(3.0, 0.0, 4.0);
         v.velocity = float3(1.0, 2.0, 0.0);
         return v;
     }
     else
     {
-        ColorData v;
+        var v : ColorData;
         v.color = float4(1.0, 2.0, 0.0, 0.5);
         v.uv = float2(3.0, 4.0);
         v.intensity = 2.0;
@@ -71,8 +71,9 @@ IVecField makeVecData(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // TwoVec3: position=(3,0,4), velocity=(1,2,0)
     var a = makeVecData(id);

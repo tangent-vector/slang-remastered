@@ -5,5 +5,6 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=1):-target spirv -entry computeMain -stage compute -Xnvrtc --fmad=true --fmad=false -X
 // CHECK: error 100004: downstream tool name not defined
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain() {}
+entry_point computeMain() {}

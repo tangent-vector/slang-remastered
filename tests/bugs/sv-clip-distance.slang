@@ -12,25 +12,26 @@
 
 struct VertexInput 
 {
-    float3 position : POSITION; 
-};
+    var position : float3; 
+}
 
 struct VertexOutput
 { 
-    float4 position : SV_Position; 
+    [SystemValue("Position")] var position : float4; 
     
-    float clip0 : SV_ClipDistance0;
-    float clip1 : SV_ClipDistance1; 
-}; 
+    [SystemValue("ClipDistance", 0)] var clip0 : float;
+    [SystemValue("ClipDistance", 1)] var clip1 : float; 
+} 
 
-VertexOutput mainVertex(VertexInput vi) 
+[shader("vertex")]
+entry_point mainVertex(vi : VertexInput, result : out VertexOutput) 
 { 
-    VertexOutput vo;
+    var vo : VertexOutput;
 
     vo.position = float4(vi.position, 1);
     vo.clip0 = vi.position.x / 10;
     vo.clip1 = vi.position.z * 2;
     
-    return vo; 
+    { result = vo; return; } 
 } 
 

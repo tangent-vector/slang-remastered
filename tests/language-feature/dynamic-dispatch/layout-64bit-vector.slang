@@ -5,63 +5,64 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature double,int64
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 1], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 interface IVec
 {
-    float getX();
-    float getY();
+    func getX() -> float;
+    func getY() -> float;
 }
 
 struct Double2Impl : IVec
 {
-    double2 val;
+    var val : double2;
 
-    float getX() { return float(val.x); }
-    float getY() { return float(val.y); }
+    func getX() -> float { return float(val.x); }
+    func getY() -> float { return float(val.y); }
 }
 
 struct Int64_2Impl : IVec
 {
-    vector<int64_t, 2> val;
+    var val : vector<int64_t, 2>;
 
-    float getX() { return float(val.x); }
-    float getY() { return float(val.y); }
+    func getX() -> float { return float(val.x); }
+    func getY() -> float { return float(val.y); }
 }
 
-IVec makeVec(int kind)
+func makeVec(kind : int) -> IVec
 {
     if (kind == 0)
     {
-        Double2Impl d;
+        var d : Double2Impl;
         d.val = double2(1.5, 2.75);
         return d;
     }
-    Int64_2Impl i;
+    var i : Int64_2Impl;
     i.val = vector<int64_t, 2>(-10, 20);
     return i;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IVec dblVec = makeVec(kindBuffer[0]);
+    var dblVec : IVec = makeVec(kindBuffer[0]);
     // CHECK: 1.5
     outputBuffer[0] = dblVec.getX();
     // CHECK: 2.75
     outputBuffer[1] = dblVec.getY();
 
-    IVec i64Vec = makeVec(kindBuffer[1]);
+    var i64Vec : IVec = makeVec(kindBuffer[1]);
     // CHECK: -10.0
     outputBuffer[2] = i64Vec.getX();
     // CHECK: 20.0
     outputBuffer[3] = i64Vec.getY();
 
     // Cross-check: re-read double impl to verify no stale data
-    IVec dbl2 = makeVec(kindBuffer[0]);
+    var dbl2 : IVec = makeVec(kindBuffer[0]);
     // CHECK: 1.5
     outputBuffer[4] = dbl2.getX();
     // CHECK: 2.75

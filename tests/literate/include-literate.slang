@@ -2,9 +2,9 @@
 
 module include_literate;
 
-__include "include-literate-impl";
+include "include-literate-impl";
 
-int main()
+func main() -> int
 {
     // CHECK: 142
     printf("%d\n", literateIncludedFunc(42));

@@ -11,59 +11,59 @@
 
 interface IVal
 {
-    int get();
+    func get() -> int;
 }
 interface ICnt
 {
-    int count();
+    func count() -> int;
 }
 interface IBC
 {
     associatedtype B : IVal;
     associatedtype C : IVal;
-    B getB();
-    C getC();
+    func getB() -> B;
+    func getC() -> C;
 }
 interface IFoo
 {
     associatedtype A : IBC;
-    A getA();
+    func getA() -> A;
 }
 
 struct VB : IVal, ICnt
 {
-    int n;
-    int get() { return n; }
-    int count() { return 100; }
+    var n : int;
+    func get() -> int { return n; }
+    func count() -> int { return 100; }
 }
 struct VC : IVal, ICnt
 {
-    int n;
-    int get() { return n; }
-    int count() { return 200; }
+    var n : int;
+    func get() -> int { return n; }
+    func count() -> int { return 200; }
 }
 struct BC : IBC
 {
     typealias B = VB;
     typealias C = VC;
-    VB getB() { VB v; v.n = 3; return v; }
-    VC getC() { VC v; v.n = 7; return v; }
+    func getB() -> VB { var v : VB; v.n = 3; return v; }
+    func getC() -> VC { var v : VC; v.n = 7; return v; }
 }
 struct FooS : IFoo
 {
     typealias A = BC;
-    BC getA() { BC b; return b; }
+    func getA() -> BC { var b : BC; return b; }
 }
 
 // Uses both `T.A.B : ICnt` and `T.A.C : ICnt` to call `count()`.
-int sum<T : IFoo>(T t) where T.A.B : ICnt where T.A.C : ICnt
+func sum<T : IFoo>(t : T) -> int where T.A.B : ICnt where T.A.C : ICnt
 {
     return t.getA().getB().count() + t.getA().getC().count();
 }
 
-void main()
+func main()
 {
-    FooS f;
+    var f : FooS;
     // 100 + 200 = 300.
     // CHECK: 300
     printf("%d\n", sum(f));

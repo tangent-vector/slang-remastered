@@ -6,59 +6,60 @@
 
 struct Foo
 {
-    uint a;
-    float b;
-    float2 fvec;
+    var a : uint;
+    var b : float;
+    var fvec : float2;
 }
 
 struct Inner
 {
-    int v;
-    uint s;
+    var v : int;
+    var s : uint;
 }
 
 struct Bar
 {
-    int u;
-    Inner i;
-    uint t;
+    var u : int;
+    var i : Inner;
+    var t : uint;
 }
 
-int test0(int val)
+func test0(val : int) -> int
 {
-    Bar b;
+    var b : Bar;
     b.u = val;
     b.i.v = asint(2.0f);
     b.i.s = asuint(1.25);
     b.t = asuint(0.25);
-    Foo f = bit_cast<Foo, Bar>(b);
-    return int(f.a) + (int)f.b + int(float(f.fvec.x / f.fvec.y)); // val + 2 + 5
+    var f : Foo = bit_cast<Foo, Bar>(b);
+    return int(f.a) + int(f.b) + int(float(f.fvec.x / f.fvec.y)); // val + 2 + 5
 }
 
 struct Smaller
 {
-    int s;
+    var s : int;
 }
 
 struct Larger
 {
-    int x, y;
+    var x : int; var y : int;
 }
 
-int test1()
+func test1() -> int
 {
     return 1;
 }
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test0(inVal) + test1();
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test0(inVal) + test1();
     outputBuffer[tid] = outVal;
 }

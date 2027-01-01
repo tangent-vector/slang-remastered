@@ -112,8 +112,9 @@ enum TestEnumU64 : uint64_t
     Bit1_Wraparound,
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     // TestEnumS8 verification
     static_assert(TestEnumS8.Bit7 == 0x80, "Flag before wraparound");

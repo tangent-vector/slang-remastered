@@ -10,34 +10,35 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ITransform
 {
-    float apply(float x);
+    func apply(x : float) -> float;
 }
 
 struct Identity : ITransform
 {
-    float apply(float x) { return x; }
+    func apply(x : float) -> float { return x; }
 }
 
 struct Doubler : ITransform
 {
-    float scale;
-    float apply(float x) { return x * scale; }
+    var scale : float;
+    func apply(x : float) -> float { return x * scale; }
 }
 
 struct SharedState
 {
-    ITransform transform;
-    float baseValue;
+    var transform : ITransform;
+    var baseValue : float;
 }
 
-groupshared SharedState state;
+@Group var state : SharedState;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     state.baseValue = 10.0;
     state.transform = Identity();

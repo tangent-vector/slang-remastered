@@ -6,46 +6,46 @@
 
 interface ICounter
 {
-	[mutating] void add(int value);
+	[mutating] func add(value : int);
 }
 
 struct MyCounter : ICounter
 {
-	int _state = 0;
+	var _state : int = 0;
 
-	[mutating] void add(int value) { _state += value; }
+	[mutating] func add(value : int) { _state += value; }
 }
 
-__generic<T : ICounter>
-extension T
+extension<T : ICounter> T
 {
-	[mutating] void increment()
+	[mutating] func increment()
 	{
 	    this.add(1);
 	}
 }
 
-void helper<T : ICounter>(in out T counter)
+func helper<T : ICounter>(counter : inout T)
 {
 	counter.increment();
 }
 
-int test(int value)
+func test(value : int) -> int
 {
-	MyCounter counter = { value };
+	var counter : MyCounter = MyCounter(value);
 	counter.increment();
 	helper(counter);
 	return counter._state;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

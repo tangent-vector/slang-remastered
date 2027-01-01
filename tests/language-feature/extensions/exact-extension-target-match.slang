@@ -14,10 +14,10 @@ extension<T : __BuiltinIntegerType> VectorizeTo<T, 1>
     typealias Result = T;
 }
 
-void main()
+func main()
 {
-    VectorizeTo<uint, 1>.Result scalarValue = 7u;
-    VectorizeTo<vector<uint, 4>, 4>.Result vectorValue = uint4(1, 2, 3, 4);
+    var scalarValue : VectorizeTo<uint, 1>.Result = 7u;
+    var vectorValue : VectorizeTo<vector<uint, 4>, 4>.Result = uint4(1, 2, 3, 4);
 
     // CHECK: 7
     printf("%u\n", scalarValue);

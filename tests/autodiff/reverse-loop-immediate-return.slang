@@ -2,32 +2,33 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type -Xslang -O3
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 
 [BackwardDerivative(set_bwd)]
-void set(uint idx, float x)
+func set(idx : uint, x : float)
 {
     outputBuffer[idx] = x;
 }
 
-void set_bwd(uint idx, inout DifferentialPair<float> x)
+func set_bwd(idx : uint, x : inout DifferentialPair<float>)
 {
     // For debugging, we'll set the derivative to 1.0
     x = DifferentialPair<float>(x.p, 1.0f);
 }
 
 [Differentiable]
-void run(
-    uint idx,
-    float x)
+func run(
+    idx : uint,
+    x : float)
 {
+    var x : float = x;
     if (idx >= 1) return;
 
     if (idx == 0)
     { }
 
-    for (int i = 0; i < 1; i++)
+    for (var i : int = 0; i < 1; i++)
     {
         if (idx > 0)
         {
@@ -46,11 +47,12 @@ void run(
     set(idx, x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // bwd_diff
-    DifferentialPair<float> dpa = DifferentialPair<float>(1.0, 0.0);
+    var dpa : DifferentialPair<float> = DifferentialPair<float>(1.0, 0.0);
     bwd_diff(run)(dispatchThreadID.x, dpa);
     outputBuffer[dispatchThreadID.x] = dpa.d;
 

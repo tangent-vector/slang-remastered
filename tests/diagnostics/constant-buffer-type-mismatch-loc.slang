@@ -8,27 +8,27 @@
 // the full 'ConstantBuffer<B>', because the buffer is implicitly dereferenced
 // before the failing coercion.
 
-struct A { float field; };
-struct B { int field; };
+struct A { var field : float; }
+struct B { var field : int; }
 
-void directConsumer(A a) {}
-void directCaller(B b)
+func directConsumer(a : A) {}
+func directCaller(b : B)
 {
     directConsumer(b);
 //CHECK:           ^ type mismatch in expression
 //CHECK:           ^ expected an expression of type 'A', got 'B'
 }
 
-void constantConsumer(ConstantBuffer<A> abuf) {}
-void constantCaller(ConstantBuffer<B> bbuf)
+func constantConsumer(abuf : ConstantBuffer<A>) {}
+func constantCaller(bbuf : ConstantBuffer<B>)
 {
     constantConsumer(bbuf);
 //CHECK:             ^^^^ type mismatch in expression
 //CHECK:             ^^^^ expected an expression of type 'ConstantBuffer<A, DefaultDataLayout>', got 'B'
 }
 
-void structuredConsumer(StructuredBuffer<A> abuf) {}
-void structuredCaller(StructuredBuffer<B> bbuf)
+func structuredConsumer(abuf : StructuredBuffer<A>) {}
+func structuredCaller(bbuf : StructuredBuffer<B>)
 {
     structuredConsumer(bbuf);
 //CHECK:               ^^^^ type mismatch in expression

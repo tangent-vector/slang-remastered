@@ -9,12 +9,12 @@
 // The repro from the issue.
 struct S3
 {
-    float a, b, c;
+    var a : float; var b : float; var c : float;
 }
-S3 operator-(S3 x, S3 y) { return { x.a - y.a, x.b - y.b, x.c - y.c }; }
-S3 operator*(S3 x, float s) { return { x.a * s, x.b * s, x.c * s }; }
+func -(x : S3, y : S3) -> S3 { return S3(x.a - y.a, x.b - y.b, x.c - y.c); }
+func *(x : S3, s : float) -> S3 { return S3(x.a * s, x.b * s, x.c * s); }
 
-void subtractS3(inout S3 x, S3 y)
+func subtractS3(x : inout S3, y : S3)
 {
     x -= y;
 }
@@ -24,7 +24,7 @@ void subtractS3(inout S3 x, S3 y)
 // The right operand has a different type from the left one. Here the builtin scalar `*=` is the
 // one closest candidate, so the error is its type mismatch rather than E39999; the note is the
 // same.
-void scale(inout S3 x, float s)
+func scale(x : inout S3, s : float)
 {
     x *= s;
 }
@@ -34,12 +34,12 @@ void scale(inout S3 x, float s)
 // Bitwise and shift compound operators.
 struct Flags
 {
-    uint bits;
+    var bits : uint;
 }
-Flags operator|(Flags x, Flags y) { return { x.bits | y.bits }; }
-Flags operator<<(Flags x, int n) { return { x.bits << n }; }
+func |(x : Flags, y : Flags) -> Flags { return Flags(x.bits | y.bits); }
+func <<(x : Flags, n : int) -> Flags { return Flags(x.bits << n); }
 
-void setFlags(inout Flags f, Flags g)
+func setFlags(f : inout Flags, g : Flags)
 {
     f |= g;
     f <<= 2;
@@ -50,7 +50,7 @@ void setFlags(inout Flags f, Flags g)
 // CHECK: note[E40026]: '<<' applies to these arguments, but '<<=' is not derived from it: declare 'operator<<=' with an 'inout' first parameter, or write 'x = x << y'
 
 // No note when the binary operator does not apply: `S3` has no `operator+` and no `operator/`.
-void addAndDivide(inout S3 x, S3 y)
+func addAndDivide(x : inout S3, y : S3)
 {
     x += y;
     x /= y;
@@ -64,11 +64,11 @@ void addAndDivide(inout S3 x, S3 y)
 // `x = x ^ y` would not compile either.
 struct Mask
 {
-    uint bits;
+    var bits : uint;
 }
-S3 operator^(Mask x, Mask y) { return { 0, 0, 0 }; }
+func ^(x : Mask, y : Mask) -> S3 { return S3(0, 0, 0); }
 
-void toggle(inout Mask m, Mask n)
+func toggle(m : inout Mask, n : Mask)
 {
     m ^= n;
 }
@@ -76,9 +76,9 @@ void toggle(inout Mask m, Mask n)
 // CHECK-NOT: E40026
 
 // No note when the left operand is not assignable: `x = x - y` would not compile either.
-S3 makeS3() { return { 0, 0, 0 }; }
+func makeS3() -> S3 { return S3(0, 0, 0); }
 
-void subtractFromTemporary(S3 y)
+func subtractFromTemporary(y : S3)
 {
     makeS3() -= y;
 }
@@ -87,10 +87,10 @@ void subtractFromTemporary(S3 y)
 
 // No note when the right operand cannot be passed to the binary operator's `inout` or `out`
 // parameter: `x = x & makeS3()` and `x = x | makeS3()` would not compile either.
-S3 operator&(S3 x, inout S3 y) { return x; }
-S3 operator|(S3 x, out S3 y) { y = x; return x; }
+func &(x : S3, y : inout S3) -> S3 { return x; }
+func |(x : S3, y : out S3) -> S3 { y = x; return x; }
 
-void combineWithTemporary(inout S3 x)
+func combineWithTemporary(x : inout S3)
 {
     x &= makeS3();
     x |= makeS3();
@@ -104,18 +104,18 @@ void combineWithTemporary(inout S3 x)
 // operators and their constraints.
 interface ISubtractable
 {
-    This subtract(This other);
+    func subtract(other : This) -> This;
 }
-T operator-<T : ISubtractable>(T x, T y) { return x.subtract(y); }
+func -<T : ISubtractable>(x : T, y : T) -> T { return x.subtract(y); }
 
 struct Vec2 : ISubtractable
 {
-    float x, y;
-    Vec2 subtract(Vec2 other) { return { x - other.x, y - other.y }; }
+    var x : float; var y : float;
+    func subtract(other : Vec2) -> Vec2 { return Vec2(x - other.x, y - other.y); }
 }
 
 // A concrete type that meets the generic operator's constraint gets the note.
-void subtractVec2(inout Vec2 a, Vec2 b)
+func subtractVec2(a : inout Vec2, b : Vec2)
 {
     a -= b;
 }
@@ -123,7 +123,7 @@ void subtractVec2(inout Vec2 a, Vec2 b)
 // CHECK: note[E40026]: '-' applies to these arguments, but '-=' is not derived from it
 
 // So does a type parameter that meets it.
-void subtractGeneric<T : ISubtractable>(inout T a, T b)
+func subtractGeneric<T : ISubtractable>(a : inout T, b : T)
 {
     a -= b;
 }
@@ -133,10 +133,10 @@ void subtractGeneric<T : ISubtractable>(inout T a, T b)
 // A type that does not meet the constraint gets no note.
 struct NotSubtractable
 {
-    float x;
+    var x : float;
 }
 
-void subtractUnconstrained(inout NotSubtractable a, NotSubtractable b)
+func subtractUnconstrained(a : inout NotSubtractable, b : NotSubtractable)
 {
     a -= b;
 }
@@ -144,7 +144,7 @@ void subtractUnconstrained(inout NotSubtractable a, NotSubtractable b)
 // CHECK-NOT: E40026
 
 // An unconstrained type parameter gets no note.
-void subtractAny<T>(inout T a, T b)
+func subtractAny<T>(a : inout T, b : T)
 {
     a -= b;
 }

@@ -11,18 +11,19 @@
 // error and this file fails to compile. `-capability` keeps the `[require]` from tripping the
 // implicit-capability-upgrade warning under restrictive capability checking.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [require(spvShader64BitIndexingEXT)]
-int requireShader64BitIndexing(int n)
+func requireShader64BitIndexing(n : int) -> int
 {
     return n * 2;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
     outputBuffer[i] = requireShader64BitIndexing(outputBuffer[i]);
 }
 

@@ -4,30 +4,31 @@
 // Tests if we optimize redundant store's correctly
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4),name=buffer
-uniform int* buffer;
+param buffer : int*;
 
+[shader("compute")]
 [numthreads(128, 1, 1)]
-void computeMain(uint3 group_thread_id: SV_GroupThreadID)
+entry_point computeMain([SystemValue("GroupThreadID")] group_thread_id : uint3)
 {
-    Ptr<int, Access::ReadWrite, AddressSpace::Device> ptr = __getAddress(buffer[0]);
+    var ptr : Ptr<int, Access.ReadWrite, AddressSpace.Device> = __getAddress(buffer[0]);
     if (group_thread_id.x == 0)
     {
         // This store will not optimize out, Device > Invocation.
         // SPIRV: %[[#PTR:]] = OpPtrAccessChain {{.*}} %int_0
         // SPIRV: OpStore %[[#PTR]] %int_1
-        storeCoherent<4, MemoryScope::Device>(ptr, 1);
+        storeCoherent<4, MemoryScope.Device>(ptr, 1);
         // SPIRV-NEXT: OpStore %[[#PTR]] %int_2
-        storeCoherent<4, MemoryScope::Invocation>(ptr, 2);
+        storeCoherent<4, MemoryScope.Invocation>(ptr, 2);
 
         // Both of these stores will optimize out, Subgroup > Invocation.
         // SPIRV-NOT: OpStore {{.*}} %int_3
         *(ptr + 1) = 3;
         // SPIRV-NOT: OpStore {{.*}} %int_4
-        storeCoherent<4, MemoryScope::Invocation>(ptr + 1, 4);
+        storeCoherent<4, MemoryScope.Invocation>(ptr + 1, 4);
         // SPIRV: OpStore {{.*}} %int_5
-        storeCoherent<4, MemoryScope::Workgroup>(ptr + 1, 5);
+        storeCoherent<4, MemoryScope.Workgroup>(ptr + 1, 5);
     }
     AllMemoryBarrierWithGroupSync();
     if (group_thread_id.x == 127)
@@ -36,6 +37,6 @@ void computeMain(uint3 group_thread_id: SV_GroupThreadID)
         outputBuffer[0] = (*ptr == 1 || *ptr == 2) ? 1 : 0;
 
         // CHECK-NEXT: 5
-        outputBuffer[1] = loadCoherent<4, MemoryScope::Workgroup>(ptr+1);
+        outputBuffer[1] = loadCoherent<4, MemoryScope.Workgroup>(ptr+1);
     }
 }

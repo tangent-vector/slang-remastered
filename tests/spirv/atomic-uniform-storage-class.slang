@@ -4,10 +4,11 @@
 //TEST:SIMPLE(filecheck=CHECK):-profile spirv_1_3 -target spirv
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 //TEST_INPUT: set buf = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<Atomic<uint>> buf;
+param buf : RWStructuredBuffer<Atomic<uint>>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: OpDecorate {{.*}} BufferBlock
     // CHECK: OpVariable {{.*}} Uniform

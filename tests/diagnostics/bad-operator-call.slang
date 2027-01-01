@@ -11,10 +11,10 @@
 
 struct S {}
 
-void test()
+func test()
 {
-	int a;
-    S b;
+	var a : int;
+    var b : S;
     a += b;
 /*CHECK:
          ^ type mismatch in expression
@@ -43,8 +43,8 @@ void test()
     // suppressed specifically on the unary path while kept on the binary path.
 //CHECK: argument 0 does not match: expected
 
-	vector<int, 4> c;
-    vector<float, 3> d;
+	var c : vector<int, 4>;
+    var d : vector<float, 3>;
 	a += c;
 /*CHECK:
  ^ argument must be l-value

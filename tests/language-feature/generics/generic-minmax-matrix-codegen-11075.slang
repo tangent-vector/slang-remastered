@@ -4,21 +4,22 @@
 // `IFloat` `min`/`max` on a matrix lowers to it, as the concrete matrix overload does, not to a
 // loop over rows.
 
-T genMin<T : IFloat>(T a, T b)
+func genMin<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T genMax<T : IFloat>(T a, T b)
+func genMax<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
-RWStructuredBuffer<float3x3> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float3x3>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3x3 a = outputBuffer[0], b = outputBuffer[1];
+    var a : float3x3 = outputBuffer[0]; var b : float3x3 = outputBuffer[1];
     outputBuffer[2] = genMin(a, b);
     outputBuffer[3] = genMax(a, b);
 }

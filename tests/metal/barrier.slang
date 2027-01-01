@@ -3,10 +3,11 @@
 // METAL: threadgroup_barrier
 
 //TEST_INPUT: ubuffer(data=[0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // BUF: 1.0
     outputBuffer[0] = 1;

@@ -4,16 +4,17 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<double> outputBuffer;
+param outputBuffer : RWStructuredBuffer<double>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    double f = idx * (1.0f / (4.0f));
+    var f : double = idx * (1.0f / (4.0f));
 
-    double ft = 0.0l;
+    var ft : double = 0.0l;
 
     // fmod
     ft += int(((f % 0.11l) * 100) + 0.5l);
@@ -45,7 +46,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     ft += step(f, 0.5l);
 
     {
-        uint low, high;
+        var low : uint; var high : uint;
         asuint(f * 2.0l, low, high);
         ft += asdouble(low, high);
     }

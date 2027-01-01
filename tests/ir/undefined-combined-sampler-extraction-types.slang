@@ -13,25 +13,26 @@
 // CHECK: OpFunctionCall %float %compareWith{{$}}
 // CHECK: OpFunctionEnd
 
-Texture2D<float> tex;
-RWStructuredBuffer<float> outputBuffer;
+param tex : Texture2D<float>;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [noinline]
-float sampleWith(SamplerState s)
+func sampleWith(s : SamplerState) -> float
 {
     return tex.SampleLevel(s, float2(0), 0);
 }
 
 [noinline]
-float compareWith(SamplerComparisonState s)
+func compareWith(s : SamplerComparisonState) -> float
 {
     return tex.SampleCmpLevelZero(s, float2(0), 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Sampler2D<float> combined;
+    var combined : Sampler2D<float>;
     outputBuffer[0] = sampleWith(combined.__getSampler());
     outputBuffer[1] = compareWith(combined.__getComparisonSampler());
 }

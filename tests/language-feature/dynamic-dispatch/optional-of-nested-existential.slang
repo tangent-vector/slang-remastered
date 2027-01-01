@@ -5,78 +5,79 @@
 // inner one has to be sized first.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IInner
 {
-    float get();
+    func get() -> float;
 }
 
 struct InnerA : IInner
 {
-    float a;
-    float get() { return a; }
+    var a : float;
+    func get() -> float { return a; }
 }
 
 struct InnerB : IInner
 {
-    float4 b;
-    float get() { return b.x; }
+    var b : float4;
+    func get() -> float { return b.x; }
 }
 
 interface IOuter
 {
-    float eval();
+    func eval() -> float;
 }
 
 struct OuterA : IOuter
 {
-    IInner inner;
-    float eval() { return inner.get(); }
+    var inner : IInner;
+    func eval() -> float { return inner.get(); }
 }
 
 struct OuterB : IOuter
 {
-    float v;
-    float eval() { return v; }
+    var v : float;
+    func eval() -> float { return v; }
 }
 
-IInner makeInner(int id)
+func makeInner(id : int) -> IInner
 {
     if (id == 0)
     {
-        InnerA a;
+        var a : InnerA;
         a.a = 1.0;
         return a;
     }
-    InnerB b;
+    var b : InnerB;
     b.b = float4(2.0);
     return b;
 }
 
-IOuter makeOuter(int id)
+func makeOuter(id : int) -> IOuter
 {
     if (id < 2)
     {
-        OuterA a;
+        var a : OuterA;
         a.inner = makeInner(id);
         return a;
     }
-    OuterB b;
+    var b : OuterB;
     b.v = 3.0;
     return b;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    for (int id = 0; id < 4; id++)
+    for (var id : int = 0; id < 4; id++)
     {
-        Optional<IOuter> outer = none;
+        var outer : Optional<IOuter> = none;
         if (id < 3)
             outer = makeOuter(id);
 
-        float result = -1.0;
+        var result : float = -1.0;
         if (let value = outer)
             result = value.eval();
         outputBuffer[id] = result;

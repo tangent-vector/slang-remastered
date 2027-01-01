@@ -3,25 +3,26 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: Texture2D(size=8, content=gradient, mipMaps=1):name tex
-Texture2D<float4> tex;
+param tex : Texture2D<float4>;
 //TEST_INPUT: Sampler:name samp
-SamplerState samp;
+param samp : SamplerState;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 uv = float2(0.4375, 0.5625);
-    float4 four = tex.GatherRed(samp, uv, int2(-1, 0), int2(1, 0), int2(0, 1), int2(1, -1));
-    float4 each = float4(
+    var uv : float2 = float2(0.4375, 0.5625);
+    var four : float4 = tex.GatherRed(samp, uv, int2(-1, 0), int2(1, 0), int2(0, 1), int2(1, -1));
+    var each : float4 = float4(
         tex.GatherRed(samp, uv, int2(-1, 0)).w,
         tex.GatherRed(samp, uv, int2(1, 0)).w,
         tex.GatherRed(samp, uv, int2(0, 1)).w,
         tex.GatherRed(samp, uv, int2(1, -1)).w);
     // The offsets must matter: the plain gather differs.
-    float4 plain = tex.GatherRed(samp, uv);
+    var plain : float4 = tex.GatherRed(samp, uv);
 
     // CHECK: 1
     // CHECK-NEXT: 1

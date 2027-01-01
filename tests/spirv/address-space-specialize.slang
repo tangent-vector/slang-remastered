@@ -5,8 +5,8 @@
 // the callee specialized to the address space of the argument.
 // If successful, we should generate SPIRV that passes validation.
 
-static int gArray0[2];
-groupshared int gArray1[2];
+@Strand var gArray0 : int[2];
+@Group var gArray1 : int[2];
 
 // Note: static globals are inside a context variable
 // CHECK_EXPERIMENTAL: OpTypeArray %int %int_2
@@ -18,22 +18,23 @@ groupshared int gArray1[2];
 // CHECK: %array_0 = OpFunctionParameter %_ptr_Workgroup__arr_int_int_2
 
 [noinline]
-void modify(inout int array[2])
+func modify(array : inout int[2])
 {
     array[0] = 1;
     array[1] = 2;
 }
 
 [noinline]
-void atomicOp(inout int array[2])
+func atomicOp(array : inout int[2])
 {
     InterlockedAdd(array[0], 1);
 }
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     modify(gArray0);
     modify(gArray1);

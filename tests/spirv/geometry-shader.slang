@@ -2,10 +2,10 @@
 
 struct GsOut
 {
-    float2 uv                               : TexCoord;
-    float2 texelPos                         : TexelPosition;
-    float4 posH                             : SV_Position;
-};
+    var uv : float2;
+    var texelPos : float2;
+    [SystemValue("Position")] var posH : float4;
+}
 
 // CHECK-DAG: OpEntryPoint Geometry %gsMain "main" %[[OUT1:[A-Za-z0-9_]+]] %[[OUT2:[A-Za-z0-9_]+]] %gl_Position
 // CHECK-DAG:          %[[OUT1]] = OpVariable %_ptr_Output_v2float Output
@@ -23,14 +23,15 @@ struct GsOut
 // CHECK-DAG: OpEmitVertex
 // CHECK-DAG: OpEndPrimitive
 
+[shader("geometry")]
 [maxvertexcount(15)]
-void gsMain(uint triIdx : SV_PrimitiveID, inout TriangleStream<GsOut> outStream)
+entry_point gsMain([SystemValue("PrimitiveID")] triIdx : uint, outStream : inout TriangleStream<GsOut>)
 {
-    for (int j = 0; j < 5; j++)
+    for (var j : int = 0; j < 5; j++)
     {
-        for (int i = 0; i < 3; i++)
+        for (var i : int = 0; i < 3; i++)
         {
-            GsOut v;
+            var v : GsOut;
             v.uv = float2(j,i);
             v.texelPos = float2(0,0);
             v.posH = float4(j, i, 1, 1);

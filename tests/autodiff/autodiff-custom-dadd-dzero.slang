@@ -6,25 +6,25 @@
 struct MyFloat : IDifferentiable
 {
     typealias Differential = MyFloat;
-    float val;
+    var val : float;
 
     // Only dzero and dadd are needed, no dmul.
     [Differentiable]
-    static MyFloat dzero() { return { 0.0 }; }
+    static func dzero() -> MyFloat { return MyFloat(0.0); }
 
     [Differentiable]
-    static MyFloat dadd(MyFloat a, MyFloat b) { return { a.val + b.val }; }
+    static func dadd(a : MyFloat, b : MyFloat) -> MyFloat { return MyFloat(a.val + b.val); }
 }
 
 [ForwardDifferentiable]
-float useMyFloat(MyFloat a, float t)
+func useMyFloat(a : MyFloat, t : float) -> float
 {
     return a.val * t;
 }
 
-void main()
+func main()
 {
-    MyFloat a = { 3.0 };
+    var a : MyFloat = MyFloat(3.0);
     // d/dt(a.val * t) = a.val = 3.0
     let result = fwd_diff(useMyFloat)(
         DifferentialPair<MyFloat>(a, MyFloat.dzero()),

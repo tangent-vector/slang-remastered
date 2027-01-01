@@ -8,10 +8,10 @@
 
 struct Constants
 {
-    float3 value;
-};
+    var value : float3;
+}
 
-ConstantBuffer<Constants> g_constants;
+param g_constants : ConstantBuffer<Constants>;
 
 // The source pointer and load stay on the defining branch. The merged value
 // uses a native phi, so the source pointer is not needed outside that branch.
@@ -24,14 +24,15 @@ ConstantBuffer<Constants> g_constants;
 // CHECK: [[RESULT:%[A-Za-z0-9_]+]] = OpPhi %v3float {{.*}}[[VALUE]] [[DEFINED]]
 // CHECK: OpCompositeConstruct %v4float [[RESULT]] %float_1
 
-float4 main(uint condition : A) : SV_Position
+[shader("vertex")]
+entry_point main(condition : uint, [SystemValue("Position")] entryPointResult : out float4)
 {
-    float3 result;
+    var result : float3;
 
     if (condition != 0)
     {
         result = g_constants.value;
     }
 
-    return float4(result, 1.0);
+    { entryPointResult = float4(result, 1.0); return; }
 }

@@ -4,11 +4,11 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct DiffParams : IDifferentiable
 {
-    float value;
+    var value : float;
 }
 
 interface IFoo
@@ -16,7 +16,7 @@ interface IFoo
     associatedtype Params;
 
     [BackwardDifferentiable]
-    static Params decode<let N : uint>();
+    static func decode<let N : uint>() -> Params;
 }
 
 struct Foo : IFoo
@@ -24,29 +24,29 @@ struct Foo : IFoo
     typealias Params = DiffParams;
 
     [BackwardDifferentiable]
-    static Params decode<let N : uint>()
+    static func decode<let N : uint>() -> Params
     {
-        Params params;
+        var params : Params;
         params.value = float(N) + 1.0f;
         return params;
     }
 }
 
-DiffParams makeFooParams()
+func makeFooParams() -> DiffParams
 {
-    return Foo::decode<4>();
+    return Foo.decode<4>();
 }
 
 [BackwardDifferentiable]
-float apply<T : IFoo>(float y)
+func apply<T : IFoo>(y : float) -> float
 {
-    let params = T::decode<4>();
+    let params = T.decode<4>();
     return y * y;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = makeFooParams().value; // CHECK: 5.0
     outputBuffer[1] = apply<Foo>(3.0f); // CHECK: 9.0

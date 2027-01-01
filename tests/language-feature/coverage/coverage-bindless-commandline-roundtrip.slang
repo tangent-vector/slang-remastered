@@ -12,12 +12,13 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -g2 -trace-coverage -trace-coverage-bindless-index 7
 
 //TEST_INPUT: set outBuf = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    outBuf[0] = (float)tid.x;
+    outBuf[0] = float(tid.x);
 }
 
 // The reconstructed command line carries the option and its value together.

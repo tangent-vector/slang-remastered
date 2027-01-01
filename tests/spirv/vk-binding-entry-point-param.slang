@@ -1,24 +1,24 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute
 
-RWStructuredBuffer<float> globalSink;
+param globalSink : RWStructuredBuffer<float>;
 
 struct Params
 {
-    RWStructuredBuffer<float> data;
-};
+    var data : RWStructuredBuffer<float>;
+}
 
 [numthreads(32, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(/* binding */ 0, /* set */ 1)]]
-    StructuredBuffer<float> a,
-    [[vk::binding(/* binding */ 3, /* set */ 2)]]
-    RWStructuredBuffer<float> b,
-    [[vk::binding(/* binding */ 0, /* set */ 4)]]
-    ParameterBlock<Params> params,
-    RWStructuredBuffer<float> c,
-    [[vk::binding(/* binding */ 2, /* set */ 0)]]
-    RWStructuredBuffer<float> d,
+entry_point main(
+    [vk.binding(/* binding */ 0, /* set */ 1)]
+    a : StructuredBuffer<float>,
+    [vk.binding(/* binding */ 3, /* set */ 2)]
+    b : RWStructuredBuffer<float>,
+    [vk.binding(/* binding */ 0, /* set */ 4)]
+    params : ParameterBlock<Params>,
+    c : RWStructuredBuffer<float>,
+    [vk.binding(/* binding */ 2, /* set */ 0)]
+    d : RWStructuredBuffer<float>,
 )
 {
     globalSink[0] = a[0];

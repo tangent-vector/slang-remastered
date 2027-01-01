@@ -11,16 +11,16 @@
 // METALLIB: helper
 
 [noinline]
-float helper(float value)
+func helper(value : float) -> float
 {
     return value * value + 1.0;
 }
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = helper(2.0);
 }

@@ -13,7 +13,7 @@ module test;
 
 import tmid;
 
-int useTransitive()
+func useTransitive() -> int
 {
     return tleafHelper(1);
 //CHECK: undefined identifier 'tleafHelper'

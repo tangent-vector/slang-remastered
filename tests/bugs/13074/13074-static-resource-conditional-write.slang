@@ -23,21 +23,21 @@
 // SPIRV: OpBranch %[[MERGE]]{{( |$)}}
 // SPIRV: %[[MERGE]] = OpLabel
 
-Texture2D<float4> textureA;
-Texture2D<float4> textureB;
-uniform uint choose;
-static Texture2D<float4> selectedTexture = textureA;
+param textureA : Texture2D<float4>;
+param textureB : Texture2D<float4>;
+param choose : uint;
+@Strand var selectedTexture : Texture2D<float4> = textureA;
 
 [noinline]
-void maybeSelectTexture()
+func maybeSelectTexture()
 {
     if (choose != 0)
         selectedTexture = textureB;
 }
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
     maybeSelectTexture();
-    return selectedTexture.Load(int3(0, 0, 0));
+    { result = selectedTexture.Load(int3(0, 0, 0)); return; }
 }

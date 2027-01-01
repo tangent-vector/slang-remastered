@@ -8,31 +8,31 @@
 
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 // Scenario 1: Interface-typed field in fragment input struct.
 struct FragmentInput
 {
-    IFoo foo : TEXCOORD0;
+    var foo : IFoo;
     // CHK1: error[E39028]
     // CHK1: parameter 'foo' is not a valid varying parameter
-    float4 pos : SV_Position;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("fragment")]
-float4 fragmentMain(FragmentInput input) : SV_Target
+entry_point fragmentMain(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return float4(input.foo.getValue(), 0, 0, 1);
+    { result = float4(input.foo.getValue(), 0, 0, 1); return; }
 }
 
 // Scenario 2: Interface type as direct entry point varying parameter.
 [shader("fragment")]
-float4 fragmentDirectParam(IFoo foo : TEXCOORD0) : SV_Target
+entry_point fragmentDirectParam(foo : IFoo, [SystemValue("Target")] result : out float4)
 // CHK2: error[E39028]
 // CHK2: parameter 'foo' is not a valid varying parameter
 {
-    return float4(foo.getValue(), 0, 0, 1);
+    { result = float4(foo.getValue(), 0, 0, 1); return; }
 }
 
 // Scenario 3: Interface-typed field with [[vk::location]] attribute.
@@ -40,14 +40,14 @@ float4 fragmentDirectParam(IFoo foo : TEXCOORD0) : SV_Target
 // tried to call typeLayout->FindResourceInfo() on a null typeLayout.
 struct FragmentInputVkLocation
 {
-    [[vk::location(0)]] IFoo foo;
+    [vk.location(0)] var foo : IFoo;
     // CHK3: error[E39028]
     // CHK3: parameter 'foo' is not a valid varying parameter
-    float4 pos : SV_Position;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("fragment")]
-float4 fragmentVkLocation(FragmentInputVkLocation input) : SV_Target
+entry_point fragmentVkLocation(input : FragmentInputVkLocation, [SystemValue("Target")] result : out float4)
 {
-    return float4(input.foo.getValue(), 0, 0, 1);
+    { result = float4(input.foo.getValue(), 0, 0, 1); return; }
 }

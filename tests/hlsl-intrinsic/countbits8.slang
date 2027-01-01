@@ -7,26 +7,27 @@
 //CHK:1
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint r1 = countbits(uint8_t(0b1U) << 4);
-    uint2 r2 = countbits(uint8_t2(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4));
-    uint3 r3 = countbits(uint8_t3(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4, uint8_t(0b11U) << 4));
-    uint4 r4 = countbits(uint8_t4(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4, uint8_t(0b11U) << 4, uint8_t(0b111U) << 4));
+    var r1 : uint = countbits(uint8_t(0b1U) << 4);
+    var r2 : uint2 = countbits(uint8_t2(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4));
+    var r3 : uint3 = countbits(uint8_t3(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4, uint8_t(0b11U) << 4));
+    var r4 : uint4 = countbits(uint8_t4(uint8_t(0b0U) << 4, uint8_t(0b1U) << 4, uint8_t(0b11U) << 4, uint8_t(0b111U) << 4));
 
-    uint r5 = countbits(int8_t(0b1) << 4);
-    uint2 r6 = countbits(int8_t2(int8_t(0b0) << 4, int8_t(0b1) << 4));
-    uint3 r7 = countbits(int8_t3(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4));
-    uint4 r8 = countbits(int8_t4(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4, int8_t(0b111) << 4));
+    var r5 : uint = countbits(int8_t(0b1) << 4);
+    var r6 : uint2 = countbits(int8_t2(int8_t(0b0) << 4, int8_t(0b1) << 4));
+    var r7 : uint3 = countbits(int8_t3(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4));
+    var r8 : uint4 = countbits(int8_t4(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4, int8_t(0b111) << 4));
 
-    uint8_t smallShiftU8 = uint8_t(0b1110) << 7;
-    int8_t smallShiftI8 = int8_t(0b11110) << 7;
+    var smallShiftU8 : uint8_t = uint8_t(0b1110) << 7;
+    var smallShiftI8 : int8_t = int8_t(0b11110) << 7;
 
-    uint bitCountBigShiftU8 = countbits(smallShiftU8);
-    uint bitCountBigShiftI8 = countbits(smallShiftI8);
+    var bitCountBigShiftU8 : uint = countbits(smallShiftU8);
+    var bitCountBigShiftI8 : uint = countbits(smallShiftI8);
 
     outputBuffer[0] = true
         && (r1 == 1)

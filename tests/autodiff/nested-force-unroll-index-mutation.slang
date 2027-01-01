@@ -1,14 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-float innerLoop(float4 values, uint2 idx)
+func innerLoop(values : float4, idx : uint2) -> float
 {
-    float result = 0.0;
+    var idx : uint2 = idx;
+    var result : float = 0.0;
     [ForceUnroll]
-    for (int j = 0; j < 4; j++)
+    for (var j : int = 0; j < 4; j++)
     {
         result += values[j] * float(idx.y + 1);
         idx.y += 1;
@@ -17,12 +18,12 @@ float innerLoop(float4 values, uint2 idx)
 }
 
 [Differentiable]
-float outerLoop(float4x4 mat)
+func outerLoop(mat : float4x4) -> float
 {
-    float result = 0.0;
-    uint2 idx = uint2(0, 0);
+    var result : float = 0.0;
+    var idx : uint2 = uint2(0, 0);
     [ForceUnroll]
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
     {
         result += innerLoop(mat[i], idx);
         idx.y += 4;
@@ -30,17 +31,18 @@ float outerLoop(float4x4 mat)
     return result;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float4x4 mat = float4x4(
+    var mat : float4x4 = float4x4(
         1.0, 2.0, 3.0, 4.0,
         5.0, 6.0, 7.0, 8.0,
         9.0, 10.0, 11.0, 12.0,
         13.0, 14.0, 15.0, 16.0
     );
 
-    DifferentialPair<float4x4> dp = diffPair(mat, float4x4(0.0));
+    var dp : DifferentialPair<float4x4> = diffPair(mat, float4x4(0.0));
     __bwd_diff(outerLoop)(dp, 1.0);
 
     // d(result)/d(mat[i][j]) = float(offset_at_iter_i + j + 1)

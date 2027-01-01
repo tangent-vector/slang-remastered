@@ -4,7 +4,7 @@
 // and 31153 (interface requirement cannot be used as derivative).
 
 [Differentiable]
-float myFunc(float x)
+func myFunc(x : float) -> float
 {
     return x * x;
 }
@@ -14,14 +14,14 @@ float myFunc(float x)
 interface IBar
 {
     [Differentiable]
-    float original(float x);
+    func original(x : float) -> float;
 
     [ForwardDerivativeOf(original)]
     /*CHECK:
      ^^^^^^^^^^^^^^^^^^^ interface requirement cannot have derivative
      ^^^^^^^^^^^^^^^^^^^ cannot associate an interface requirement with a derivative.
     */
-    DifferentialPair<float> fwd_original(DifferentialPair<float> x);
+    func fwd_original(x : DifferentialPair<float>) -> DifferentialPair<float>;
 }
 
 // Case 2: Using an interface requirement as a derivative (error 31153).
@@ -33,5 +33,5 @@ interface IBaz
      ^^^^^^^^^^^^^^^^^^^ interface requirement cannot be used as derivative
      ^^^^^^^^^^^^^^^^^^^ cannot use an interface requirement as a derivative.
     */
-    DifferentialPair<float> fwd_compute(DifferentialPair<float> x);
+    func fwd_compute(x : DifferentialPair<float>) -> DifferentialPair<float>;
 }

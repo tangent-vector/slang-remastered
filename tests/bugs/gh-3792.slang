@@ -3,23 +3,24 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 
 interface From<X> {
-  __init(const X x);
+  init(x : X);
 }
 extension float: From<float> {
-  __init(const float x) { this = x; }
+  init(x : float) { this = x; }
 }
-T test<T : From<float>>(float v)
+func test<T : From<float>>(v : float) -> T
 {
-    T u;
+    var u : T;
     u = T(5.0f);
     return u;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    float v = test<float>(5.0);
+    var v : float = test<float>(5.0);
     //BUF: 5.0
     outputBuffer[0] = v;
 }

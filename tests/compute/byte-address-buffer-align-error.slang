@@ -8,13 +8,13 @@
 // rejected. (Per issue #11545 a non-power-of-two alignment is reported as error 41301; an alignment
 // that is a power of two but smaller than the scalar component is the separate error 41300.)
 
-[vk::binding(2, 3)] RWByteAddressBuffer buffer;
+[vk.binding(2, 3)] param buffer : RWByteAddressBuffer;
 struct Block {
-    float4 val[2];
-};
+    var val : float4[2];
+}
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // CHECK: error[E41301]: byte address buffer alignment must be a power of two
     // CHECK: error[E41301]: byte address buffer alignment must be a power of two

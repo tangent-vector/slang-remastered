@@ -4,31 +4,30 @@
 // `struct` type.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-__generic<T>
-struct GenStruct
+struct GenStruct<T>
 {
-	T x;
-	T y;
-};
+	var x : T;
+	var y : T;
+}
 
-__generic<T>
-T test(T val)
+func test<T>(val : T) -> T
 {
-	GenStruct<T> gs;
+	var gs : GenStruct<T>;
 	gs.x = val;
 	gs.y = val;
 	return gs.x;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	float outVal = 0;
+	var outVal : float = 0;
 
 	outVal += test<uint>(tid);
 	outVal += test<float>(tid * 16.0f);

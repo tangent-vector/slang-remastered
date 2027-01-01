@@ -6,10 +6,10 @@
 // Some compilation targets allow missing returns while some do not.
 // This test ensures that either errors and warnings are emitted appropriately.
 
-RWStructuredBuffer<uint> out;
+param out : RWStructuredBuffer<uint>;
 
 //CHECK_SUPP: non-void function does not return in all cases
-uint func()
+func func() -> uint
 /*CHECK_NOT_SUPP:
      ^^^^ non-void function does not return in all cases
      ^^^^ non-void function must return
@@ -19,7 +19,7 @@ uint func()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     out[0] = func();
 }

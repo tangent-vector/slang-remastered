@@ -1,9 +1,9 @@
 implementing "mymodule.slang";
 
-int helperFunction() { return 0; }
+func helperFunction() -> int { return 0; }
 
-void main()
+func main()
 {
-    int x = moduleFunction();
-    int y = helperFunction();
+    var x : int = moduleFunction();
+    var y : int = helperFunction();
 }

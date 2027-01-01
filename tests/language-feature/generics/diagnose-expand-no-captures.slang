@@ -3,9 +3,9 @@
 // `expand` without any `each` referencing a type pack should produce
 // error 30105 because expand needs at least one captured pack.
 
-int noCaptures()
+func noCaptures() -> int
 {
-    int x = 0;
+    var x : int = 0;
     expand (x + 1);
 /*CHECK:
     ^^^^^^ 'expand' captures no type packs

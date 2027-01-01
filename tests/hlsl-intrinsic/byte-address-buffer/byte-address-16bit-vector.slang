@@ -19,34 +19,35 @@
 
 
 //TEST_INPUT:ubuffer(data=[0x00010002 0x00030004 0x00050006 0x00070008]):name=inputBuffer
-RWByteAddressBuffer inputBuffer;
+param inputBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef]):name=tmpBuffer
-RWByteAddressBuffer tmpBuffer;
+param tmpBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Data
 {
-    uint16_t2 v;
+    var v : uint16_t2;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    int offsetX = val*4;
-    int offsetY = offsetX & 0xFF;
+    var offsetX : int = val*4;
+    var offsetY : int = offsetX & 0xFF;
 
-    Data x = inputBuffer.Load<Data>(offsetX);
+    var x : Data = inputBuffer.Load<Data>(offsetX);
     tmpBuffer.Store<Data>(offsetY, x);
 
-    uint16_t2 y = tmpBuffer.Load<uint16_t2>(offsetX);
+    var y : uint16_t2 = tmpBuffer.Load<uint16_t2>(offsetX);
     return int(y.x)*256*16 + int(y.y);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
+    var tid : int = dispatchThreadID.x;
     outputBuffer[tid] = test(tid);
 }

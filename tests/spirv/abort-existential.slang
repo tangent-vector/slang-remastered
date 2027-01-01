@@ -8,18 +8,19 @@
 
 interface IThing
 {
-    uint val();
+    func val() -> uint;
 }
 
 extension uint : IThing
 {
-    uint val() { return this; }
+    func val() -> uint { return this; }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    IThing t = tid.x;
+    var t : IThing = tid.x;
     if (t.val() > 100)
     {
         abort("val=%u", t);

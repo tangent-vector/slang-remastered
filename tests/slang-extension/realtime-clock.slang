@@ -8,19 +8,20 @@
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D11/D3D12 paths
 //TEST_INPUT:ubuffer(data=[0 0 0 0 ], stride=4):name=nvapiBuffer
-RWStructuredBuffer<int> nvapiBuffer;
+param nvapiBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint idx = dispatchThreadID.x;
+    var idx : uint = dispatchThreadID.x;
 
-    uint ticksLow = getRealtimeClockLow();
+    var ticksLow : uint = getRealtimeClockLow();
 
-    uint2 ticks = getRealtimeClock();
+    var ticks : uint2 = getRealtimeClock();
 
     outputBuffer[idx] = int(idx + ((ticksLow ^ ticks.x) ^ (ticks.x ^ ticksLow)));
 }

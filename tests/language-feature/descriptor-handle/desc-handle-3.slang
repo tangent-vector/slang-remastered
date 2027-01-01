@@ -20,11 +20,12 @@
 
 // CUDA: tex2DLod
 
-uniform StructuredBuffer<Sampler2D.Handle> t;
-uniform RWStructuredBuffer<float4>.Handle buffer;
+param t : StructuredBuffer<Sampler2D.Handle>;
+param buffer : RWStructuredBuffer<float4>.Handle;
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(int3 id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int3)
 {
     (*buffer)[0] = nonuniform(t[id.x]).SampleLevel(float2(0.0), 0.0);
 }

@@ -5,10 +5,10 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute
 
-RWTexture2D<float4> colors[];
-RWTexture2D<uint> counters[];
-RWTexture2D<float4> sized[8];
-RWStructuredBuffer<float4> outputBuffer;
+param colors : RWTexture2D<float4>[];
+param counters : RWTexture2D<uint>[];
+param sized : RWTexture2D<float4>[8];
+param outputBuffer : RWStructuredBuffer<float4>;
 
 // CHECK: %paint = OpFunction
 // CHECK: [[COLOR_PTR:%[0-9]+]] = OpAccessChain {{.*}} %colors %i
@@ -16,7 +16,7 @@ RWStructuredBuffer<float4> outputBuffer;
 // CHECK-NEXT: OpImageWrite [[COLOR]] %p
 // CHECK-NEXT: OpReturn
 [noinline]
-void paint(uint i, uint2 p)
+func paint(i : uint, p : uint2)
 {
     colors[i][p] = float4(1.0);
 }
@@ -27,9 +27,9 @@ void paint(uint i, uint2 p)
 // CHECK-NEXT: OpAtomicIAdd {{.*}} [[TEXEL]]
 // CHECK-NEXT: OpReturn
 [noinline]
-void bump(uint i, uint2 p)
+func bump(i : uint, p : uint2)
 {
-    uint previous;
+    var previous : uint;
     InterlockedAdd(counters[i][p], 1, previous);
 }
 
@@ -40,14 +40,14 @@ void bump(uint i, uint2 p)
 // CHECK: OpImageWrite [[SIZED]] %p_1
 // CHECK-NEXT: OpReturn
 [noinline]
-void addOne(uint i, uint2 p)
+func addOne(i : uint, p : uint2)
 {
     sized[i][p] = sized[i][p] + 1.0;
 }
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void computeMain(uint3 id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
     paint(id.z, id.xy);
     bump(id.z, id.xy);

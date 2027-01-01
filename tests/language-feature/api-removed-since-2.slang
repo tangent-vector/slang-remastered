@@ -40,8 +40,9 @@ struct RemovedStructSinceMaxPlus1
 {
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     var s1 : RemovedStructSince2024;
 //CHECK:     ^^^^^^^^^^^^^^^^^^^^^^ use of removed declaration

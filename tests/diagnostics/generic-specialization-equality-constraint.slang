@@ -7,13 +7,13 @@
 // an equality (`T == int`, not a hard-coded form), with a see-declaration note,
 // and NOT the interface-conformance message.
 
-void h<T>(T x) where T == int {}
+func h<T>(x : T) where T == int {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    float f = 1.0;
+    var f : float = 1.0;
     h(f);
 /*CHECK: could not satisfy the generic constraint 'T == int'
 */

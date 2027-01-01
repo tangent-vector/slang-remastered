@@ -23,20 +23,20 @@
 
 struct Simple
 {
-    int val;
-    __init(int a, int b)
+    var val : int;
+    init(a : int, b : int)
     {
-        int sum = a + b;
+        var sum : int = a + b;
         val = sum;
     }
-};
+}
 
-RWStructuredBuffer<int> result;
+param result : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Simple simple = Simple(1, 2);
+    var simple : Simple = Simple(1, 2);
     result[0] = simple.val;
 }

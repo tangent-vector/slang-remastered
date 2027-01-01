@@ -7,19 +7,20 @@
 // report the inner loop twice. Exhaustive `diag=` mode makes "exactly once" fail by
 // construction if a second diagnostic appears.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform int n)
+entry_point computeMain(@Uniform n : int)
 {
-    int sum = 0;
+    var sum : int = 0;
     [ForceUnroll]
-    for (int i = 0; i < n; ++i)
+    for (var i : int = 0; i < n; ++i)
 //CHECK: E40020
 //CHECK: loop does not terminate within the limited number of iterations, unrolling is aborted.
     {
         [ForceUnroll]
-        for (int j = 0; j < i; ++j)
+        for (var j : int = 0; j < i; ++j)
         {
             sum += i * 4 + j;
         }

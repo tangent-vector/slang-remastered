@@ -1,26 +1,27 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
 
-Texture2D<float4> inputTexture;
-RWStructuredBuffer<float4> output;
-static Texture2D<float4> cachedTexture = inputTexture;
-static Texture2D<float4>* retainedAddress;
+param inputTexture : Texture2D<float4>;
+param output : RWStructuredBuffer<float4>;
+@Strand var cachedTexture : Texture2D<float4> = inputTexture;
+@Strand var retainedAddress : Texture2D<float4>*;
 
 [noinline]
-void retainAddress(__ref Texture2D<float4> value)
+func retainAddress(value : ref Texture2D<float4>)
 {
     retainedAddress = &value;
 }
 
 [noinline]
-void exposeCachedTexture()
+func exposeCachedTexture()
 {
     retainAddress(cachedTexture);
 //CHECK:         ^ address use may observe the identity of mutable resource storage
 //CHECK:         ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     exposeCachedTexture();
     output[0] = (*retainedAddress).Load(int3(0, 0, 0));

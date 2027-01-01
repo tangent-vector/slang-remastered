@@ -4,31 +4,32 @@
 
 struct SphereHitAttributes
 {
-    float3 normal;
-};
+    var normal : float3;
+}
 
 
 struct ShadowRay
 {
-    float4 hitDistance;
-    float3 dummyOut;
-};
+    var hitDistance : float4;
+    var dummyOut : float3;
+}
 
 struct Params
 {
-    Texture2D<float>    alphaMap;
-    SamplerState        sampler;
-    int                 mode;
+    var alphaMap : Texture2D<float>;
+    var sampler : SamplerState;
+    var mode : int;
 }
-ParameterBlock<Params> gParams;
+param gParams : ParameterBlock<Params>;
 
-void main(
-    SphereHitAttributes attributes,
-    in out ShadowRay    ioPayload)
+[shader("anyhit")]
+entry_point main(
+    attributes : SphereHitAttributes,
+    ioPayload : inout ShadowRay)
 {
     if(gParams.mode != 0)
     {
-        float val = gParams.alphaMap.SampleLevel(
+        var val : float = gParams.alphaMap.SampleLevel(
             gParams.sampler,
             attributes.normal.xy, 0);
         if(val > 0)
@@ -41,7 +42,7 @@ void main(
         }
     }
 
-    uint index = 0U;
+    var index : uint = 0U;
     ioPayload.dummyOut = HitTriangleVertexPosition(index);
 
     index = 1U;

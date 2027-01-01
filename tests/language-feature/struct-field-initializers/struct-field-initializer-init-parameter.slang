@@ -1,22 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct DefaultStructWithInit
 {
-    int data0 = 3;
-    int data1 = 0;
-    __init(int inData)
+    var data0 : int = 3;
+    var data1 : int = 0;
+    init(inData : int)
     {
         data1 = 3;
     }
-};
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DefaultStructWithInit withInit = DefaultStructWithInit(5);
+    var withInit : DefaultStructWithInit = DefaultStructWithInit(5);
     // BUF: 1
     outputBuffer[0] = true
         && withInit.data0 == 3

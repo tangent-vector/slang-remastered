@@ -6,27 +6,27 @@
 
 interface IScaler<T : IArithmetic>
 {
-    T scale(T input, T factor);
+    func scale(input : T, factor : T) -> T;
 }
 
 interface ITransform<T : IArithmetic>
 {
-    T apply(IScaler<T> scaler, T input);
+    func apply(scaler : IScaler<T>, input : T) -> T;
 }
 
 struct MulScaler : IScaler<float>
 {
-    float scale(float input, float factor) { return input * factor; }
+    func scale(input : float, factor : float) -> float { return input * factor; }
 }
 
 struct AddScaler : IScaler<float>
 {
-    float scale(float input, float factor) { return input + factor; }
+    func scale(input : float, factor : float) -> float { return input + factor; }
 }
 
 struct SingleApply : ITransform<float>
 {
-    float apply(IScaler<float> scaler, float input)
+    func apply(scaler : IScaler<float>, input : float) -> float
     {
         return scaler.scale(input, 2.0);
         // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -35,7 +35,7 @@ struct SingleApply : ITransform<float>
 
 struct DoubleApply : ITransform<float>
 {
-    float apply(IScaler<float> scaler, float input)
+    func apply(scaler : IScaler<float>, input : float) -> float
     {
         return scaler.scale(scaler.scale(input, 2.0), 3.0);
         // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -44,20 +44,21 @@ struct DoubleApply : ITransform<float>
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int id = tid.x;
+    var id : int = tid.x;
 
-    IScaler<float> scaler;
+    var scaler : IScaler<float>;
     if (id == 0)
         scaler = MulScaler();
     else
         scaler = AddScaler();
 
-    ITransform<float> xform;
+    var xform : ITransform<float>;
     if (id == 0)
         xform = SingleApply();
     else
@@ -69,14 +70,14 @@ void computeMain(int3 tid : SV_DispatchThreadID)
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 
     // Test with other combination: DoubleApply + AddScaler
-    ITransform<float> xform2 = DoubleApply();
-    IScaler<float> scaler2 = AddScaler();
+    var xform2 : ITransform<float> = DoubleApply();
+    var scaler2 : IScaler<float> = AddScaler();
     // DoubleApply + AddScaler: (5.0 + 2.0) + 3.0 = 10.0
     outputBuffer[1] = xform2.apply(scaler2, 5.0);
     // CHECK: 10.0
 
     // DoubleApply + MulScaler: (5.0 * 2.0) * 3.0 = 30.0
-    IScaler<float> scaler3 = MulScaler();
+    var scaler3 : IScaler<float> = MulScaler();
     outputBuffer[2] = xform2.apply(scaler3, 5.0);
     // CHECK: 30.0
 }

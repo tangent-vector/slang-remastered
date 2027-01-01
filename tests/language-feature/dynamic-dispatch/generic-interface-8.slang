@@ -8,32 +8,32 @@
 
 interface IFoo
 {
-    float eval();
+    func eval() -> float;
 }
 
 struct FooA : IFoo
 {
-    float eval() { return 7.0; }
+    func eval() -> float { return 7.0; }
 }
 
 interface ICalculator<T>
 {
-    T compute(T a, T b);
+    func compute(a : T, b : T) -> T;
 }
 
 struct Adder : ICalculator<float>
 {
-    float compute(float a, float b) { return a + b; }
+    func compute(a : float, b : float) -> float { return a + b; }
 }
 
 struct Multiplier : ICalculator<float>
 {
-    float compute(float a, float b) { return a * b; }
+    func compute(a : float, b : float) -> float { return a * b; }
 }
 
 struct FooCalculator : ICalculator<IFoo>
 {
-    IFoo compute(IFoo a, IFoo b) { return a; }
+    func compute(a : IFoo, b : IFoo) -> IFoo { return a; }
 }
 
 //TEST_INPUT: type_conformance Adder:ICalculator<float> = 0
@@ -42,28 +42,29 @@ struct FooCalculator : ICalculator<IFoo>
 //TEST_INPUT: type_conformance FooCalculator:ICalculator<IFoo> = 3
 
 // Case 1: Concrete specialization — dispatch through ICalculator<float>.
-ICalculator<float> createCalcFloat(uint id)
+func createCalcFloat(id : uint) -> ICalculator<float>
 {
     return createDynamicObject<ICalculator<float>>(id);
 }
 
 // Case 2: Open type parameter — the generic is re-specialized at each caller.
-ICalculator<T> createCalcGeneric<T>(uint id)
+func createCalcGeneric<T>(id : uint) -> ICalculator<T>
 {
     return createDynamicObject<ICalculator<T>>(id);
 }
 
 // Case 3: Interface type as type argument.
-ICalculator<IFoo> createCalcInterface(uint id)
+func createCalcInterface(id : uint) -> ICalculator<IFoo>
 {
     return createDynamicObject<ICalculator<IFoo>>(id);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let calcFloat = createCalcFloat(0);
     outputBuffer[0] = calcFloat.compute(3.0, 4.0);

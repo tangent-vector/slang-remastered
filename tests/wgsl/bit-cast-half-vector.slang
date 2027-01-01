@@ -28,13 +28,13 @@
 //   0x04017BFF = (65504.0, 2^-14 * (1 + 2^-10))  0xB0003555 = (0.333251953125, -0.125)
 
 //TEST_INPUT:ubuffer(data=[0x40003C00 0xC2003800 0x04017BFF 0xB0003555], stride=16):name=words
-RWStructuredBuffer<uint4> words;
+param words : RWStructuredBuffer<uint4>;
 
 //TEST_INPUT:ubuffer(data=[0x3F800000 0x40000000 0x3F000000 0xC0400000 0x477FE000 0x38802000 0x3EAAA000 0xBE000000], stride=4):name=floats
-RWStructuredBuffer<float> floats;
+param floats : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // 32-bit -> half2 (from u32, i32 and f32) and uint2 -> half4.
 // BUF: {{^}}3F800000{{$}}
@@ -54,31 +54,32 @@ RWStructuredBuffer<uint> outputBuffer;
 // BUF-NEXT: {{^}}4017BFF{{$}}
 // BUF-NEXT: {{^}}B0003555{{$}}
 
-void writeHalf2(uint index, half2 h)
+func writeHalf2(index : uint, h : half2)
 {
     outputBuffer[index] = asuint(float(h.x));
     outputBuffer[index + 1] = asuint(float(h.y));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const uint4 w = words[dispatchThreadID.x];
+    let w : uint4 = words[dispatchThreadID.x];
 
     writeHalf2(0, bit_cast<half2>(w.x));
     writeHalf2(2, bit_cast<half2>(int(w.y)));
     writeHalf2(4, bit_cast<half2>(asfloat(w.z)));
-    const half4 fromUInt2 = bit_cast<half4>(w.zw);
+    let fromUInt2 : half4 = bit_cast<half4>(w.zw);
     writeHalf2(6, fromUInt2.xy);
     writeHalf2(8, fromUInt2.zw);
 
     // Halves converted from `float`, so these bitcasts cannot fold with the ones above.
-    const half4 h = half4(half(floats[0]), half(floats[1]), half(floats[2]), half(floats[3]));
-    const half4 g = half4(half(floats[4]), half(floats[5]), half(floats[6]), half(floats[7]));
+    let h : half4 = half4(half(floats[0]), half(floats[1]), half(floats[2]), half(floats[3]));
+    let g : half4 = half4(half(floats[4]), half(floats[5]), half(floats[6]), half(floats[7]));
     outputBuffer[10] = bit_cast<uint>(h.xy);
     outputBuffer[11] = uint(bit_cast<int>(h.zw));
     outputBuffer[12] = asuint(bit_cast<float>(h.xw));
-    const uint2 fromHalf4 = bit_cast<uint2>(g);
+    let fromHalf4 : uint2 = bit_cast<uint2>(g);
     outputBuffer[13] = fromHalf4.x;
     outputBuffer[14] = fromHalf4.y;
 }

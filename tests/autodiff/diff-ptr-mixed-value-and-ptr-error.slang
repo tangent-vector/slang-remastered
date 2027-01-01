@@ -6,18 +6,18 @@
 struct MyPtr : IDifferentiablePtrType
 {
     typealias Differential = MyPtr;
-    uint offset;
+    var offset : uint;
 
     [ForwardDerivative(fwd_init)]
-    __init(uint x)
+    init(x : uint)
     {
         offset = x;
     }
 
-    static DifferentialPtrPair<MyPtr> fwd_init(uint x)
+    static func fwd_init(x : uint) -> DifferentialPtrPair<MyPtr>
     {
-        MyPtr primal = MyPtr(x);
-        MyPtr diff = MyPtr(x);
+        var primal : MyPtr = MyPtr(x);
+        var diff : MyPtr = MyPtr(x);
         return DifferentialPtrPair<MyPtr>(primal, diff);
     }
 }
@@ -26,18 +26,18 @@ struct MyPtr : IDifferentiablePtrType
 // and an IDifferentiable value input (float x), which is not supported.
 [Differentiable]
 [ForwardDerivative(fwd_mixed)]
-float mixedFunc(inout MyPtr ptr, float x)
+func mixedFunc(ptr : inout MyPtr, x : float) -> float
 {
     return x * ptr.offset;
 }
 
-DifferentialPair<float> fwd_mixed(inout DifferentialPtrPair<MyPtr> ptr, DifferentialPair<float> x)
+func fwd_mixed(ptr : inout DifferentialPtrPair<MyPtr>, x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(x.p * ptr.p.offset, x.d * ptr.p.offset);
 }
 
 [Differentiable]
-float caller(float x)
+func caller(x : float) -> float
 {
     var ptr = MyPtr(2.0);
     let r = mixedFunc(ptr, x);
@@ -45,11 +45,11 @@ float caller(float x)
     return r;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = fwd_diff(caller)(diffPair(1.0, 1.0)).d;
 }

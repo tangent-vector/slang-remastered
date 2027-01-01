@@ -1,12 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[3.0 0.0 0.0 0.0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ITensor<T : IDifferentiable, let N : int> : IDifferentiable
 {
     [Differentiable]
-    T load<each TIndex>(TIndex indices)
+    func load<each TIndex>(indices : TIndex) -> T
         where TIndex == int
         where countof(TIndex) == N;
 }
@@ -15,10 +15,10 @@ struct OutputTensor : IDifferentiable, ITensor<float, 2>
 {
     typealias Differential = OutputTensor;
 
-    float scale;
+    var scale : float;
 
     [Differentiable]
-    float load<each TIndex>(TIndex indices)
+    func load<each TIndex>(indices : TIndex) -> float
         where TIndex == int
         where countof(TIndex) == 2
     {
@@ -26,36 +26,36 @@ struct OutputTensor : IDifferentiable, ITensor<float, 2>
     }
 
     [Differentiable]
-    static Differential dzero()
+    static func dzero() -> Differential
     {
-        Differential result;
+        var result : Differential;
         result.scale = 0.0;
         return result;
     }
 
     [Differentiable]
-    static Differential dadd(Differential left, Differential right)
+    static func dadd(left : Differential, right : Differential) -> Differential
     {
-        Differential result;
+        var result : Differential;
         result.scale = left.scale + right.scale;
         return result;
     }
 }
 
 [Differentiable]
-float load2D<TTensor : ITensor<float, 2>>(TTensor tensor)
+func load2D<TTensor : ITensor<float, 2>>(tensor : TTensor) -> float
 {
     return tensor.load(1, 2);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    OutputTensor tensor;
+    var tensor : OutputTensor;
     tensor.scale = 2.0;
 
-    OutputTensor tangent = OutputTensor.dzero();
+    var tangent : OutputTensor = OutputTensor.dzero();
     tangent.scale = 0.5;
 
     let result = fwd_diff(load2D<OutputTensor>)(diffPair(tensor, tangent));

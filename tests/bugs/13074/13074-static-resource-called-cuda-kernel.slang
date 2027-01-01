@@ -6,28 +6,28 @@
 // passes the caller's value to the ordinary clone.
 
 //TEST_INPUT: Texture2D(size=4, content = zero):name=firstTexture
-Texture2D<float4> firstTexture;
+param firstTexture : Texture2D<float4>;
 
 //TEST_INPUT: Texture2D(size=4, content = one):name=secondTexture
-Texture2D<float4> secondTexture;
+param secondTexture : Texture2D<float4>;
 
 // The output begins with twos. We expect the ones loaded from `secondTexture`, which proves that
 // the device clone receives the caller's current value instead of repeating the initializer.
 //TEST_INPUT: ubuffer(data=[2 2 2 2], stride=16):out,name=output
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
-static Texture2D<float4> cachedTexture = firstTexture;
+@Strand var cachedTexture : Texture2D<float4> = firstTexture;
 
 [CudaKernel]
 [noinline]
-void readCachedTexture()
+func readCachedTexture()
 {
     output[0] = cachedTexture.Load(int3(0, 0, 0));
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     cachedTexture = secondTexture;
     readCachedTexture();

@@ -2,12 +2,13 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint3 vLookup = 3;
+    var vLookup : uint3 = 3;
     vLookup.yx += int2(1, 2); // calling += (inout int2, int2).
     outputBuffer[dispatchThreadID.x] = vLookup.x; // expect 5
 }

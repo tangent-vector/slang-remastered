@@ -11,10 +11,10 @@
 interface IFoo {}
 struct W {}
 
-T g<T : IFoo>(T x) { return x; }
-int g(int x) { return x; }
+func g<T : IFoo>(x : T) -> T { return x; }
+func g(x : int) -> int { return x; }
 
-void use(W w)
+func use(w : W)
 {
     g(w);
 }

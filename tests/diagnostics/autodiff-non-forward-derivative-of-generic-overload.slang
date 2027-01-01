@@ -4,20 +4,18 @@
 // `[PrimalSubstituteOf]`. Both paths must report a source diagnostic instead of treating the
 // unresolved overload selection as a function declaration reference.
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [Differentiable]
-vector<T, N> backwardPrimal(vector<T, N> value)
+func backwardPrimal<T : __BuiltinFloatingPointType, let N : int>(value : vector<T, N>) -> vector<T, N>
 {
     return value * value;
 }
 
 [Differentiable]
-T backwardPrimal<T : IFloat>(T value)
+func backwardPrimal<T : IFloat>(value : T) -> T
 {
     return value * value;
 }
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [BackwardDerivativeOf(backwardPrimal)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^^^^^ cannot resolve derivative function
@@ -25,27 +23,25 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
                       ^^^^^^^^^^^^^^ deprecated generic-parameter-count overload tie-breaker
                       ^^^^^^^^^^^^^^ overload resolution selected an otherwise ambiguous candidate by preferring the single candidate with the fewest required generic parameters; this tie-breaker is removed in Slang 202c
 */
-void backwardPrimalDerivative(
-    inout DifferentialPair<vector<T, N>> value,
-    vector<T, N> resultDifferential)
+func backwardPrimalDerivative<T : __BuiltinFloatingPointType, let N : int>(
+    value : inout DifferentialPair<vector<T, N>>,
+    resultDifferential : vector<T, N>)
 {
     updateDiff(value, T(2.0) * value.p * resultDifferential);
 }
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [Differentiable]
-vector<T, N> substitutePrimal(vector<T, N> value)
+func substitutePrimal<T : __BuiltinFloatingPointType, let N : int>(value : vector<T, N>) -> vector<T, N>
 {
     return value * value;
 }
 
 [Differentiable]
-T substitutePrimal<T : IFloat>(T value)
+func substitutePrimal<T : IFloat>(value : T) -> T
 {
     return value * value;
 }
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [PrimalSubstituteOf(substitutePrimal)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^^^ cannot resolve derivative function
@@ -54,7 +50,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
                     ^^^^^^^^^^^^^^^^ overload resolution selected an otherwise ambiguous candidate by preferring the single candidate with the fewest required generic parameters; this tie-breaker is removed in Slang 202c
 */
 [Differentiable]
-vector<T, N> substitutePrimalReplacement(vector<T, N> value)
+func substitutePrimalReplacement<T : __BuiltinFloatingPointType, let N : int>(value : vector<T, N>) -> vector<T, N>
 {
     return value;
 }

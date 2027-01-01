@@ -13,12 +13,13 @@
 // CHECK-NEXT: 8.000000
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<float, 4> vecArray[2];
+    var vecArray : CoopVec<float, 4>[2];
     vecArray[0] = CoopVec<float, 4>(1.0, 2.0, 3.0, 4.0);
     vecArray[1] = CoopVec<float, 4>(5.0, 6.0, 7.0, 8.0);
 

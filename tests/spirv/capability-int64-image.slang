@@ -5,11 +5,11 @@
 // CHECK-DAG: OpCapability Shader{{$}}
 // CHECK-DAG: OpExtension "SPV_EXT_shader_image_int64"
 
-uniform DescriptorHandle<Texture2D<uint64_t>> image;
-uniform uint64_t* outval;
+param image : DescriptorHandle<Texture2D<uint64_t>>;
+param outval : uint64_t*;
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     *outval = image.Load(int3(0));
 }

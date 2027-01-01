@@ -2,29 +2,30 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 
-void silly<T : __BuiltinIntegerType, let N : int>(vector<T, N> a, inout vector<T, N> b)
+func silly<T : __BuiltinIntegerType, let N : int>(a : vector<T, N>, b : inout vector<T, N>)
 {
     b *= a;
 }
 
-void silly2<T : __BuiltinIntegerType, let N : int>(vector<T, N> a, out vector<T, N> b)
+func silly2<T : __BuiltinIntegerType, let N : int>(a : vector<T, N>, b : out vector<T, N>)
 {
     b = a;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int2 v = int2(0, 0);
-    uint2 u = uint2(0, 0);
+    var v : int2 = int2(0, 0);
+    var u : uint2 = uint2(0, 0);
 
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    uint2 uidx = uint2(idx, idx * idx);
+    var uidx : uint2 = uint2(idx, idx * idx);
 
     v += uidx;
     u += idx;
@@ -34,12 +35,12 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // Check that detects issues with undefined variables.
 
-    int2 undef1, undef2;          // undefined
+    var undef1 : int2; var undef2 : int2;          // undefined
     // Downstream compilers detect this
     //silly(u, undef1);
     silly2(u, undef2);
 
-    uint2 added = (u + v + undef2);
+    var added : uint2 = (u + v + undef2);
 
     outputBuffer[idx] = added.x + added.y;
 }

@@ -9,24 +9,24 @@
 
 module include_debug_function_definition;
 
-__include "include-debug-function-definition-impl";
+include "include-debug-function-definition-impl";
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [noinline]
-int TestFunctionB(int x)
+func TestFunctionB(x : int) -> int
 {
     return x + 200;
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // TestFunctionA is defined in the __include'd file.
-    int a = TestFunctionA(3);
+    var a : int = TestFunctionA(3);
     // TestFunctionB is defined in this file.
-    int b = TestFunctionB(4);
+    var b : int = TestFunctionB(4);
     outputBuffer[0] = a;
     outputBuffer[1] = b;
 }

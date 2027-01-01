@@ -2,23 +2,23 @@
 
 // CHECK: %{{.*}} = OpBitcast %v2uint %{{.*}}
 
-RWTexture2D<uint3> tex;
-void fn(inout int2 origPos, uint offset)
+param tex : RWTexture2D<uint3>;
+func fn(origPos : inout int2, offset : uint)
 {
   origPos.x += offset;
   origPos.y += offset;
 }
 
-uint3 id(float3 coord)
+func id(coord : float3) -> uint3
 {
   return uint3(coord);
 }
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
-    uint3 index = id(threadId);
+    var index : uint3 = id(threadId);
     // Passing a uint3 swizzle as a parameter to a function expecting a int2 should result
     // in an explicit typecast from unsigned to signed
     fn(index.xy, 1);

@@ -3,27 +3,28 @@
 
 // This test demonstrates returning struct with resource.
 
-RWTexture1D<int> g_t;
-RWStructuredBuffer<int> outputBuffer;
+param g_t : RWTexture1D<int>;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Thing
 {
-    int a;
-    RWTexture1D<int> t;
-};
+    var a : int;
+    var t : RWTexture1D<int>;
+}
 
-Thing makeThing()
+func makeThing() -> Thing
 {
- 	Thing t;
+ 	var t : Thing;
     t.a = 10;
     t.t = g_t;
     return t;
 }
 
+[shader("compute")]
 [numthreads(4, 4, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int x = dispatchThreadID.x;
-    Thing thing = makeThing();
+    var x : int = dispatchThreadID.x;
+    var thing : Thing = makeThing();
     outputBuffer[dispatchThreadID.x] = x + thing.t.Load(1); 
 }

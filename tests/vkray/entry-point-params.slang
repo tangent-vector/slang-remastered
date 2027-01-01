@@ -6,10 +6,11 @@
 //TEST:SIMPLE(filecheck=CHECK): -profile glsl_460+spirv_1_4 -stage raygeneration -entry main -target spirv-assembly
 //TEST:SIMPLE(filecheck=CHECK): -stage raygeneration -entry main -target spirv-assembly
 
-RWStructuredBuffer<float> buffer;
+param buffer : RWStructuredBuffer<float>;
 
-void main(
-	uniform float value) 
+[shader("raygeneration")]
+entry_point main(
+	@Uniform value : float) 
 {
 	buffer[DispatchRaysIndex().x] = value;
 }

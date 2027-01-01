@@ -6,12 +6,12 @@
 
 interface IReadable
 {
-    int read();
+    func read() -> int;
 }
 
 interface IWritable
 {
-    [mutating] void write(int v);
+    [mutating] func write(v : int);
 }
 
 // Interface with an associated type constrained by a conjunction.
@@ -19,52 +19,53 @@ interface IContainer
 {
     associatedtype Element : IReadable & IWritable;
 
-    Element getElement();
+    func getElement() -> Element;
 }
 
 struct MyElement : IReadable & IWritable
 {
-    int val;
+    var val : int;
 
-    int read() { return val; }
+    func read() -> int { return val; }
 
-    [mutating] void write(int v) { val = v; }
+    [mutating] func write(v : int) { val = v; }
 }
 
 struct MyContainer : IContainer
 {
-    typedef MyElement Element;
-    int stored;
+    typealias Element = MyElement;
+    var stored : int;
 
-    MyElement getElement()
+    func getElement() -> MyElement
     {
-        MyElement e;
+        var e : MyElement;
         e.val = stored;
         return e;
     }
 }
 
-int transformElement<C : IContainer>(C container)
+func transformElement<C : IContainer>(container : C) -> int
 {
     // The associated type Element should satisfy both IReadable and IWritable.
-    C.Element elem = container.getElement();
-    int original = elem.read();
+    var elem : C.Element = container.getElement();
+    var original : int = elem.read();
     elem.write(original * 3);
     return elem.read();
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: 0
 // CHECK: 3
 // CHECK: 6
 // CHECK: 9
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    MyContainer c;
+    var c : MyContainer;
     c.stored = tid.x;
     outputBuffer[tid.x] = transformElement(c);
 }

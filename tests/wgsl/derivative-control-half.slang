@@ -6,27 +6,27 @@
 
 // HALF: WGSL derivative built-ins take only f32 values
 [shader("fragment")]
-float4 fragHalf(float4 position : SV_Position) : SV_Target
+entry_point fragHalf([SystemValue("Position")] position : float4, [SystemValue("Target")] result : out float4)
 {
-    half h = half(position.x);
-    return float4(float(ddx_fine(h)), 0, 0, 1);
+    var h : half = half(position.x);
+    { result = float4(float(ddx_fine(h)), 0, 0, 1); return; }
 }
 
 // HALF2: WGSL derivative built-ins take only f32 values
 [shader("fragment")]
-float4 fragHalf2(float4 position : SV_Position) : SV_Target
+entry_point fragHalf2([SystemValue("Position")] position : float4, [SystemValue("Target")] result : out float4)
 {
-    half2 h = half2(position.xy);
-    return float4(float2(fwidth_coarse(h)), 0, 1);
+    var h : half2 = half2(position.xy);
+    { result = float4(float2(fwidth_coarse(h)), 0, 1); return; }
 }
 
-T fineX<T : __BuiltinFloatingPointType>(T v)
+func fineX<T : __BuiltinFloatingPointType>(v : T) -> T
 {
     return ddx_fine(v);
 }
 
 [shader("fragment")]
-float4 fragGeneric(float4 position : SV_Position) : SV_Target
+entry_point fragGeneric([SystemValue("Position")] position : float4, [SystemValue("Target")] result : out float4)
 {
-    return float4(fineX(position.x), 0, 0, 1);
+    { result = float4(fineX(position.x), 0, 0, 1); return; }
 }

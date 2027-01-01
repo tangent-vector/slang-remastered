@@ -10,12 +10,12 @@
 
 [__NonCopyableType] struct S
 {
-    float v;    
+    var v : float;    
 }
 
 [__NonCopyableType] struct S1 : S
 {
-    __init()
+    init()
     {
         this.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
@@ -25,7 +25,7 @@
 
 [__NonCopyableType] struct S4 : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
@@ -40,9 +40,9 @@
 
 [__NonCopyableType] struct S2 : S
 {
-    __init()
+    init()
     {
-        S2 t;
+        var t : S2;
         t.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
         return;
@@ -51,11 +51,11 @@
 
 [__NonCopyableType] struct S5 : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
-            S5 t;
+            var t : S5;
             t.v = u;
             // CHECK-NOT: ([[# @LINE+1]]): error
             return;
@@ -67,9 +67,9 @@
 
 [__NonCopyableType] struct S3 : S
 {
-    __init()
+    init()
     {
-        S3 t;
+        var t : S3;
         t.v = 5;
         // CHECK-NOT: ([[# @LINE+1]]): error
         return t;
@@ -78,11 +78,11 @@
 
 [__NonCopyableType] struct S6 : S
 {
-    __init(float u)
+    init(u : float)
     {
         if (u != 0)
         {
-            S6 t;
+            var t : S6;
             t.v = u;
             // CHECK-NOT: ([[# @LINE+1]]): error
             return t;
@@ -92,12 +92,12 @@
     }
 }
 
-void main()
+func main()
 {
-    S1 s1;
-    S2 s2;
-    S3 s3;
-    S4 s4 = S4(0);
-    S5 s5 = S5(0);
-    S6 s6 = S6(0);
+    var s1 : S1;
+    var s2 : S2;
+    var s3 : S3;
+    var s4 : S4 = S4(0);
+    var s5 : S5 = S5(0);
+    var s6 : S6 = S6(0);
 }

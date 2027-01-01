@@ -1,19 +1,20 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
 //TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -O0 -target spirv -entry main -stage compute -validate-ir
 
-Texture2D<float4> textures[1];
-RWStructuredBuffer<float4> output;
-static Texture2D<float4> cachedTexture;
+param textures : Texture2D<float4>[1];
+param output : RWStructuredBuffer<float4>;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void readThenReplace()
+func readThenReplace()
 {
     output[0] = cachedTexture.Load(int3(0, 0, 0));
     cachedTexture = textures[0];
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     readThenReplace();
 //CHECK:           ^ use of uninitialized variable

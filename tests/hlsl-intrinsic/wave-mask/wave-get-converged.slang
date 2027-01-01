@@ -1,12 +1,13 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
     // Should be 0xf, because numthreads is 4, 1, 1
     outputBuffer[idx * 2 + 0] = int(WaveGetConvergedMask());

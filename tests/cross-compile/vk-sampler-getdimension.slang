@@ -5,29 +5,29 @@
 //  Input to the fragment shader.
 struct PSin
 {
-  float3 position : POSITION;
-};
+  var position : float3;
+}
 
 // Output of the fragment shader
 struct PSout
 {
-  float4 color : SV_Target;
-};
+  [SystemValue("Target")] var color : float4;
+}
 
-[[vk::binding(1)]] Sampler3D g_Volume;
+[vk.binding(1)] param g_Volume : Sampler3D;
 
 // Fragment Shader
 [shader("pixel")]
-PSout main(PSin stage, bool isFrontFacing : SV_IsFrontFace)
+entry_point main(stage : PSin, [SystemValue("IsFrontFace")] isFrontFacing : bool, result : out PSout)
 {
   // CHECK: %[[IMG:[A-Za-z0-9_]+]] = OpImage
   // CHECK: OpImageQuerySizeLod %{{.*}} %[[IMG]] %uint_1
-  PSout output;
+  var output : PSout;
   // Find normal at position
-  uint3 dim;
-  uint levels;
+  var dim : uint3;
+  var levels : uint;
   g_Volume.GetDimensions(1, dim.x, dim.y, dim.z, levels);
   output.color = g_Volume.Sample(float3(dim));
 
-  return output;
+  { result = output; return; }
 }

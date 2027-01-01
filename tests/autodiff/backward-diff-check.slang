@@ -1,27 +1,28 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
-float test()
+func test() -> float
 {
     return 2.0f;
 }
 
-float noDiffFunc(float x) { return x; }
+func noDiffFunc(x : float) -> float { return x; }
 
 [BackwardDerivativeOf(test)]
-void d_test(float dOut)
+func d_test(dOut : float)
 {
     outputBuffer[0] = noDiffFunc(dOut);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     __bwd_diff(test)(3.0f);
 }

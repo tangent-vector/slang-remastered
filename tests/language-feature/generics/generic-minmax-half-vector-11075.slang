@@ -3,30 +3,31 @@
 // Regression test for shader-slang/slang#11075: `half` scalars, vectors and matrices, which need
 // the `half` render feature on cuda/vk.
 
-T genMin<T : IFloat>(T a, T b)
+func genMin<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T genMax<T : IFloat>(T a, T b)
+func genMax<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    half2 mn = genMin(half2(1.5h, 9.0h), half2(4.0h, 2.5h));
-    half3 mx = genMax(half3(7.5h, 1.0h, 4.0h), half3(2.0h, 6.0h, 4.0h));
-    half smn = genMin(half(3.5h), half(0.5h));
-    half smx = genMax(half(3.5h), half(0.5h));
-    half2x2 m1 = half2x2(1.5h, 9.0h, 4.0h, 0.5h), m2 = half2x2(4.0h, 2.5h, 3.0h, 8.0h);
-    half2x2 mnm = genMin(m1, m2);
-    half2x2 mxm = genMax(m1, m2);
+    var mn : half2 = genMin(half2(1.5h, 9.0h), half2(4.0h, 2.5h));
+    var mx : half3 = genMax(half3(7.5h, 1.0h, 4.0h), half3(2.0h, 6.0h, 4.0h));
+    var smn : half = genMin(half(3.5h), half(0.5h));
+    var smx : half = genMax(half(3.5h), half(0.5h));
+    var m1 : half2x2 = half2x2(1.5h, 9.0h, 4.0h, 0.5h); var m2 : half2x2 = half2x2(4.0h, 2.5h, 3.0h, 8.0h);
+    var mnm : half2x2 = genMin(m1, m2);
+    var mxm : half2x2 = genMax(m1, m2);
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = float(mn.x); // CHECK: 1.5
     outputBuffer[i++] = float(mn.y); // CHECK: 2.5
     outputBuffer[i++] = float(mx.x); // CHECK: 7.5

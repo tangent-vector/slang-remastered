@@ -18,11 +18,11 @@
 // CHECK-NEXT: 7
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
-    int result = 0;
+    var result : int = 0;
 
     switch(val)
     {
@@ -31,7 +31,7 @@ int test(int val)
         {
             // For case 0: compute 2 * 3 * 5 * 7 = 210
             // For default: compute 2 * 3 * 5 * 7 = 210
-            int i = 2;
+            var i : int = 2;
             i = i * 3;
             i = i * 5;
             result = i * 7;
@@ -40,7 +40,7 @@ int test(int val)
     case 1:
         {
             // compute 1 * 3 * 5 * 7 = 105
-            int i = 1;
+            var i : int = 1;
             i = i * 3;
             i = i * 5;
             result = i * 7;
@@ -49,7 +49,7 @@ int test(int val)
     case 2:
         {
             // compute 1 * 5 * 7 = 35
-            int i = 1;
+            var i : int = 1;
             i = i * 5;
             result = i * 7;
         }
@@ -57,7 +57,7 @@ int test(int val)
     case 3:
         {
             // compute 1 * 7 = 7
-            int i = 1;
+            var i : int = 1;
             result = i * 7;
         }
         break;
@@ -68,9 +68,9 @@ int test(int val)
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Expected results:
     // tid=0: 210
     // tid=1: 105

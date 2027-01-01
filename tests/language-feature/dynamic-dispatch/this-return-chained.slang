@@ -7,37 +7,38 @@
 
 interface ITransformable
 {
-    This transform(float factor);
-    float getValue();
+    func transform(factor : float) -> This;
+    func getValue() -> float;
 }
 
 struct Adder : ITransformable
 {
-    float v;
-    This transform(float factor) { return Adder(v + factor); }
-    float getValue() { return v; }
+    var v : float;
+    func transform(factor : float) -> This { return Adder(v + factor); }
+    func getValue() -> float { return v; }
 }
 
 struct Multiplier : ITransformable
 {
-    float v;
-    This transform(float factor) { return Multiplier(v * factor); }
-    float getValue() { return v; }
+    var v : float;
+    func transform(factor : float) -> This { return Multiplier(v * factor); }
+    func getValue() -> float { return v; }
 }
 
-float applyTwice(ITransformable obj, float factor)
+func applyTwice(obj : ITransformable, factor : float) -> float
 {
     return obj.transform(factor).transform(factor).getValue();
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    ITransformable obj;
+    var obj : ITransformable;
     if (outputBuffer[0] == 0.0)
         obj = Adder(1.0);
     else
@@ -48,7 +49,7 @@ void computeMain()
     // CHECK: 16.0
 
     // Store intermediate result as interface-typed value (This identity erased via dispatch)
-    ITransformable mid = obj.transform(100.0);
+    var mid : ITransformable = obj.transform(100.0);
     outputBuffer[1] = mid.getValue();
     // CHECK: 101.0
 
@@ -62,7 +63,7 @@ void computeMain()
     // the compiler specializes away dynamic dispatch for the mul.* call sites.
     // The REPORT patterns above are in applyTwice, which is reached from the
     // interface-typed obj path only.
-    ITransformable mul = Multiplier(2.0);
+    var mul : ITransformable = Multiplier(2.0);
     outputBuffer[3] = mul.transform(3.0).transform(4.0).getValue();
     // CHECK: 24.0
 

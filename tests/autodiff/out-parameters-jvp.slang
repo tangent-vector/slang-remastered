@@ -1,28 +1,29 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 [ForwardDifferentiable]
-void h(float x, float y, out float result)
+func h(x : float, y : float, result : out float)
 {
-    float m = x + y;
-    float n = x - y;
+    var m : float = x + y;
+    var n : float = x - y;
     result = m * n + 2 * x * y;
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float x = 2.0;
-    float y = 3.5;
-    float dx = 1.0;
-    float dy = 0.5;
+    var x : float = 2.0;
+    var y : float = 3.5;
+    var dx : float = 1.0;
+    var dy : float = 0.5;
 
-    dpfloat dresult;
+    var dresult : dpfloat;
     __fwd_diff(h)(dpfloat(x, dx), dpfloat(y, dy), dresult);
 
     outputBuffer[0] = dresult.d; // Expect: 9.5

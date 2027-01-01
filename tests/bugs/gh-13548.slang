@@ -5,16 +5,16 @@
 
 
 //TEST_INPUT:ubuffer(data=[1 0 0], stride=4):out,name=buf
-RWStructuredBuffer<uint> buf;
+param buf : RWStructuredBuffer<uint>;
 
 // `buf[0]` is the loop count and `buf[1]` selects the branch, so that neither the loop nor the
 // branch is folded away.
-void swap(out uint ra, out uint rb)
+func swap(ra : out uint, rb : out uint)
 {
-    uint a = 0, b = 1;
-    for (uint k = 0; k < buf[0]; ++k)
+    var a : uint = 0; var b : uint = 1;
+    for (var k : uint = 0; k < buf[0]; ++k)
     {
-        uint oldA = a;
+        var oldA : uint = a;
         a = b;
         b = oldA;
         if (buf[1] == 0)
@@ -32,10 +32,11 @@ void swap(out uint ra, out uint rb)
     rb = b;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint a, b;
+    var a : uint; var b : uint;
     swap(a, b);
     buf[1] = a;
     buf[2] = b;

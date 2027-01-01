@@ -1,34 +1,35 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct DefaultData : IDefaultInitializable
 {
-    static const int2 val = int2(0, 1);
-    float2 size;
-    float scale;
-    float bias;
-};
+    static @Compile let val : int2 = int2(0, 1);
+    var size : float2;
+    var scale : float;
+    var bias : float;
+}
 
 extension DefaultData
 {
-    int someGet() { return val.x; }
+    func someGet() -> int { return val.x; }
 }
 
-int loadDefaultData(DefaultData noInit)
+func loadDefaultData(noInit : DefaultData) -> int
 {
     outputBuffer[1] = 1;
     return noInit.someGet();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DefaultData noInit;
+    var noInit : DefaultData;
     outputBuffer[0] = true
         && loadDefaultData(noInit) == 0;
-        ;
+        
     // BUF: 1
     // BUF-NEXT: 1
 }

@@ -2,30 +2,30 @@
 
 public interface IDataTrait {
     public associatedtype InputType;
-    public static const int32_t kElementCount;
+    public static @Compile let kElementCount : int32_t;
 }
 
 public struct DataTrait0 : IDataTrait {
-    public typedef float InputType;
-    public static const int32_t kElementCount = 2;
+    public typealias InputType = float;
+    public static @Compile let kElementCount : int32_t = 2;
 }
 
 public interface IGenericInterface<Ti : IFloat> {
-    public Array<Di.InputType, Di.kElementCount> eval<Di : IDataTrait>(const Di.InputType interface_input);
+    public func eval<Di : IDataTrait>(interface_input : Di.InputType) -> Array<Di.InputType, Di.kElementCount>;
 }
 
 public struct GenericImpl<T : IFloat> : IGenericInterface<T>
 {
-    public Array<Dx.InputType, Dx.kElementCount> eval<Dx : IDataTrait>(
-        const Dx.InputType impl_input)
+    public func eval<Dx : IDataTrait>(
+        impl_input : Dx.InputType) -> Array<Dx.InputType, Dx.kElementCount>
     {
         return makeArrayFromElement<Dx.InputType, Dx.kElementCount>(impl_input);
     }
 }
 
-void main()
+func main()
 {
-    GenericImpl<float> f;
+    var f : GenericImpl<float>;
     let rs = f.eval<DataTrait0>(1.0);
     printf("result is %f\n", rs[0]);
     // CHECK: result is 1.0

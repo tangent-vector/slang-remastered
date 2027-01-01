@@ -6,53 +6,54 @@
 interface IInterface
 {
     associatedtype TEval:IEval;
-    TEval getEval();
+    func getEval() -> TEval;
 }
 
 [anyValueSize(8)]
 interface IEval
 {
-    uint eval();
+    func eval() -> uint;
 }
 
 //TEST_INPUT: type_conformance Impl:IInterface = 0
 struct Impl : IInterface
 {
-    uint val;
+    var val : uint;
     struct TEval : IEval
     {
-        uint val;
-        uint eval()
+        var val : uint;
+        func eval() -> uint
         {
             return val;
         }
-    };
-    TEval getEval()
+    }
+    func getEval() -> TEval
     {
-        TEval rs;
+        var rs : TEval;
         rs.val = val;
         return rs;
     }
-};
+}
 
 struct Params
 {
-    StructuredBuffer<IInterface> obj;
-};
+    var obj : StructuredBuffer<IInterface>;
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<uint> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<uint>;
 
-void compute(uint tid, Params p)
+func compute(tid : uint, p : Params)
 {
     gOutputBuffer[tid] = p.obj[0].getEval().eval();
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID,
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3,
 //TEST_INPUT:set params.obj = new StructuredBuffer<IInterface>{ new Impl{1}}
-    uniform Params params)
+    @Uniform params : Params)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 	compute(tid, params);
 }

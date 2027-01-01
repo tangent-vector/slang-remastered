@@ -2,12 +2,12 @@
 
 struct VertexOutput
 {
-    float color;
+    var color : float;
 }
 
 [shader("fragment")]
-float4 fsmain(VertexOutput vout) : SV_Target
+entry_point fsmain(vout : VertexOutput, [SystemValue("Target")] result : out float4)
 {
     // CHECK: error{{.*}}39027
-    return GetAttributeAtVertex(vout.color, 0); // error: color must be decorated with `nointerpolation`.
+    { result = GetAttributeAtVertex(vout.color, 0); return; } // error: color must be decorated with `nointerpolation`.
 }

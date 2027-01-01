@@ -3,34 +3,35 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int method();
+    func method() -> int;
 }
 
 //TEST_INPUT: type_conformance Impl1:IFoo = 0
 struct Impl1 : IFoo
 {
-    int data;
-    int method() { return data + 1; }
+    var data : int;
+    func method() -> int { return data + 1; }
 }
 
 struct MyType
 {
-    Optional<IFoo> foo;
+    var foo : Optional<IFoo>;
 }
 
-Optional<T> process<T>(Optional<T> opt)
+func process<T>(opt : Optional<T>) -> Optional<T>
 {
     return opt;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    MyType t = {};
+    var t : MyType = MyType();
     t.foo = process(t.foo);
 
     // BUFFER: 100

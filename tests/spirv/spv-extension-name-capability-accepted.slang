@@ -13,11 +13,11 @@
 //EXT-DAG: ; Version: 1.6
 //EXT-DAG: OpCapability VulkanMemoryModel
 
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[tid.x] = 5;
 }

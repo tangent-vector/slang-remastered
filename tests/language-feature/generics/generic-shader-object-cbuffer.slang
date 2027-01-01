@@ -2,17 +2,17 @@
 
 interface IFoo
 {
-    float getVal();
+    func getVal() -> float;
 }
 interface IElement
 {
-    float getElementVal();
+    func getElementVal() -> float;
 }
 
 struct Elem : IElement
 {
-    float x;
-    float getElementVal()
+    var x : float;
+    func getElementVal() -> float
     {
         return x;
     }
@@ -20,11 +20,11 @@ struct Elem : IElement
 
 struct Impl<T1:IElement, T2:IElement> : IFoo
 {
-    float v1;
-    RWStructuredBuffer<T1> buffer0;
-    RWStructuredBuffer<T2> buffer1;
+    var v1 : float;
+    var buffer0 : RWStructuredBuffer<T1>;
+    var buffer1 : RWStructuredBuffer<T2>;
 
-    float getVal()
+    func getVal() -> float
     {
         return buffer0[0].getElementVal() + buffer1[0].getElementVal() + v1;
     }
@@ -35,15 +35,16 @@ struct Impl<T1:IElement, T2:IElement> : IFoo
 
 struct Params
 {
-    ParameterBlock<Impl<Elem, Elem>> gFoo;
-    float v;
-    RWStructuredBuffer<float> buffer;
+    var gFoo : ParameterBlock<Impl<Elem, Elem>>;
+    var v : float;
+    var buffer : RWStructuredBuffer<float>;
 }
 
-ConstantBuffer<Params> cparams;
-RWStructuredBuffer<float> outputBuffer;
+param cparams : ConstantBuffer<Params>;
+param outputBuffer : RWStructuredBuffer<float>;
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 7.0
     outputBuffer[0] = cparams.gFoo.getVal() + cparams.v + cparams.buffer[0];

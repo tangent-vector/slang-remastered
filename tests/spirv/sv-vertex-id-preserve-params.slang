@@ -7,7 +7,7 @@
 // SPIRV: OpEntryPoint
 
 [shader("vertex")]
-float4 VertexMain(uint vertexId: SV_VertexID, uint instanceId: SV_InstanceID) : SV_Position
+entry_point VertexMain([SystemValue("VertexID")] vertexId : uint, [SystemValue("InstanceID")] instanceId : uint, [SystemValue("Position")] result : out float4)
 {
-    return float4(0.0);
+    { result = float4(0.0); return; }
 }

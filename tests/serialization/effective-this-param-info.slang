@@ -10,18 +10,19 @@
 
 import "effective-this-param-info-module";
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Receiver receiver = {1};
-    int original = receiver.read();
+    var receiver : Receiver = Receiver(1);
+    var original : int = receiver.read();
     receiver.increment();
     outputBuffer[0] = original + receiver.value;
 
-    DifferentiableReceiver differentiableReceiver = {2.0};
-    let derivative = fwd_diff(DifferentiableReceiver::scale)(
+    var differentiableReceiver : DifferentiableReceiver = DifferentiableReceiver(2.0);
+    let derivative = fwd_diff(DifferentiableReceiver.scale)(
         differentiableReceiver,
         diffPair(3.0, 1.0));
     outputBuffer[1] = int(derivative.p + derivative.d);

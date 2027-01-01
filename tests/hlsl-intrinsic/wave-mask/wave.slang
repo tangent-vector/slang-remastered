@@ -1,27 +1,27 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0  0 0 0 0  0 0 0 0  0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[3 10 2 -1  4 53 4 6  1 2 3 4  7 5 3 1], stride=4):name inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
-groupshared int sharedMem[32];
+@Group var sharedMem : int[32];
 
-int exclusivePrefixSum(WaveMask mask, int index, int waveLaneId, int originalValue, int elementCount)
+func exclusivePrefixSum(mask : WaveMask, index : int, waveLaneId : int, originalValue : int, elementCount : int) -> int
 {
-    WaveMask localMask = WaveMaskBallot(mask, index < elementCount);
+    var localMask : WaveMask = WaveMaskBallot(mask, index < elementCount);
 
     sharedMem[index] = 0;
 
     if(waveLaneId < elementCount)
     {
-        int temp = 0;
-        int val = originalValue;
+        var temp : int = 0;
+        var val : int = originalValue;
 
-        for(int i = 1; i < elementCount; i += i)
+        for(var i : int = 1; i < elementCount; i += i)
         {
-            int temp = WaveMaskShuffle(localMask, val, waveLaneId - i);
+            var temp : int = WaveMaskShuffle(localMask, val, waveLaneId - i);
             if(waveLaneId >= i)
             {
                 val += temp;
@@ -45,17 +45,18 @@ int exclusivePrefixSum(WaveMask mask, int index, int waveLaneId, int originalVal
 // lanes will not be executing at startup, and the kernel will have to know that is the case.
 // This works currently though because the mask is only used
 // on CUDA, and it's Wave size is 32.
+[shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Assumes all threads in the Wave are active at start.
-    WaveMask waveMask = ~WaveMask(0);
+    var waveMask : WaveMask = ~WaveMask(0);
 
-    int index = int(dispatchThreadID.x);
-    const int waveLaneId = int(WaveGetLaneIndex());
+    var index : int = int(dispatchThreadID.x);
+    let waveLaneId : int = int(WaveGetLaneIndex());
 
-    const int value = inputBuffer[index];
-    const int elementCount = 9;
+    let value : int = inputBuffer[index];
+    let elementCount : int = 9;
 
     exclusivePrefixSum(waveMask, index, waveLaneId, value, elementCount);
 
@@ -63,7 +64,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     //WaveMaskSharedSync(waveMask);
 
     // It returns the result, but we are going to read from shared memory, to check that aspect worked
-    int prefixValue = sharedMem[index];
+    var prefixValue : int = sharedMem[index];
 
     outputBuffer[index] = prefixValue;
 }

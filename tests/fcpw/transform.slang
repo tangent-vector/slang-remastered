@@ -1,51 +1,51 @@
 implementing fcpw;
-__include ray;
-__include math_constants;
-__include interaction;
-__include bounding_volumes;
+include ray;
+include math_constants;
+include interaction;
+include bounding_volumes;
 
-public float3x3 extractLinearTransform(float3x4 t)
+public func extractLinearTransform(t : float3x4) -> float3x3
 {
     return float3x3(t[0].xyz, t[1].xyz, t[2].xyz);
 }
 
-public float3 extractTranslation(float3x4 t)
+public func extractTranslation(t : float3x4) -> float3
 {
     return float3(t[0][3], t[1][3], t[2][3]);
 }
 
-public float3 transformPoint(float3x4 t, float3 p)
+public func transformPoint(t : float3x4, p : float3) -> float3
 {
     return mul(t, float4(p, 1.0)).xyz;
 }
 
-public Ray transformRay(float3x4 t, Ray r)
+public func transformRay(t : float3x4, r : Ray) -> Ray
 {
-    float3 o = transformPoint(t, r.o);
-    float3 d = transformPoint(t, r.o + r.d * (r.tMax < FLT_MAX ? r.tMax : 1.0)) - o;
-    float dNorm = length(d);
+    var o : float3 = transformPoint(t, r.o);
+    var d : float3 = transformPoint(t, r.o + r.d * (r.tMax < FLT_MAX ? r.tMax : 1.0)) - o;
+    var dNorm : float = length(d);
 
     return Ray(o, d / dNorm, r.tMax < FLT_MAX ? dNorm : FLT_MAX);
 }
 
-public BoundingSphere transformSphere(float3x4 t, BoundingSphere s)
+public func transformSphere(t : float3x4, s : BoundingSphere) -> BoundingSphere
 {
-    float3 c = transformPoint(t, s.c);
-    float r2 = FLT_MAX;
+    var c : float3 = transformPoint(t, s.c);
+    var r2 : float = FLT_MAX;
     if (s.r2 < FLT_MAX)
     {
-        float3 d = transformPoint(t, s.c + float3(sqrt(s.r2), 0.0, 0.0)) - c;
+        var d : float3 = transformPoint(t, s.c + float3(sqrt(s.r2), 0.0, 0.0)) - c;
         r2 = dot(d, d);
     }
 
     return BoundingSphere(c, r2);
 }
 
-public void transformInteraction(float3x4 t, float3x4 tInv, float3 x,
-                                 bool overwriteDistance, inout Interaction i)
+public func transformInteraction(t : float3x4, tInv : float3x4, x : float3,
+                                 overwriteDistance : bool, i : inout Interaction)
 {
-    float3 p = transformPoint(t, i.p);
-    float3 n = normalize(mul(transpose(extractLinearTransform(tInv)), i.n));
+    var p : float3 = transformPoint(t, i.p);
+    var n : float3 = normalize(mul(transpose(extractLinearTransform(tInv)), i.n));
 
     i.p = p;
     i.n = n;

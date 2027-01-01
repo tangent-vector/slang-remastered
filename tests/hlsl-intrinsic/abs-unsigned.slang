@@ -14,41 +14,42 @@
 
 // The input comes from a buffer so that no constant folding is involved.
 //TEST_INPUT:ubuffer(data=[0xFFFFFFFF 0x80000000 5 0xFFFFFFFB], stride=4):name=inBuf
-RWStructuredBuffer<uint> inBuf;
+param inBuf : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
-RWStructuredBuffer<uint> outBuf;
+param outBuf : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint allOnes = inBuf[0];
-    uint five = inBuf[2];
+    var allOnes : uint = inBuf[0];
+    var five : uint = inBuf[2];
 
     outBuf[0] = abs(allOnes);
     // The INT_MIN bit pattern is poison for a signed `llvm.abs` with `i1 true`, so this checks that
     // unsigned `abs` never reaches that lowering.
-    uint intMinBits = inBuf[1];
+    var intMinBits : uint = inBuf[1];
     outBuf[1] = abs(intMinBits);
     outBuf[2] = abs(five);
 
-    uint2 v = abs(uint2(allOnes, five));
+    var v : uint2 = abs(uint2(allOnes, five));
     outBuf[3] = v.x;
     outBuf[4] = v.y;
 
-    uint64_t wideAllOnes = (uint64_t(allOnes) << 32) | allOnes;
-    uint64_t w = abs(wideAllOnes);
+    var wideAllOnes : uint64_t = (uint64_t(allOnes) << 32) | allOnes;
+    var w : uint64_t = abs(wideAllOnes);
     outBuf[5] = uint(w >> 32);
     outBuf[6] = uint(w);
-    vector<uint64_t, 2> wv = abs(vector<uint64_t, 2>(wideAllOnes, uint64_t(five)));
+    var wv : vector<uint64_t, 2> = abs(vector<uint64_t, 2>(wideAllOnes, uint64_t(five)));
     outBuf[7] = uint(wv.x >> 32);
     outBuf[8] = uint(wv.y);
 
-    uint2x2 m = abs(uint2x2(allOnes, five, five, allOnes));
+    var m : uint2x2 = abs(uint2x2(allOnes, five, five, allOnes));
     outBuf[9] = m[0][0];
     outBuf[10] = m[1][1];
 
     // Signed controls: `abs(-5)` is still 5.
-    int minusFive = int(inBuf[3]);
+    var minusFive : int = int(inBuf[3]);
     outBuf[11] = uint(abs(minusFive));
     outBuf[12] = uint(abs(int2(minusFive, 7)).x);
 }

@@ -5,14 +5,14 @@
 // reserved after the global parameters in the same used-range tracker, so the
 // overlap is detected centrally rather than silently stomping the descriptor slot.
 
-[[vk::binding(0, 1)]]
-Texture2D g;
+[vk.binding(0, 1)]
+param g : Texture2D;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(
-    [[vk::binding(0, 1)]]
-    RWStructuredBuffer<float> b)
+entry_point main(
+    [vk.binding(0, 1)]
+    b : RWStructuredBuffer<float>)
 {
     b[0] = g.Load(int3(0, 0, 0)).x;
 }

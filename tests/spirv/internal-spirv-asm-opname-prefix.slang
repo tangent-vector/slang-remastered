@@ -13,10 +13,11 @@
 // %dotResult and is now %__dotResult. This checks the emitted OpName is prefixed,
 // and that the old un-prefixed spelling no longer appears.
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // CHECK: OpName %{{[A-Za-z0-9_]+}} "__dotResult"
     //

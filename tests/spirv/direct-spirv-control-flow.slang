@@ -5,11 +5,11 @@
 // Test direct SPIRV emit on control fl.
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
-uint test(uint p)
+func test(p : uint) -> uint
 {
-    int result = 0;
+    var result : int = 0;
     if (p == 0)
     {
         result = 5;
@@ -21,10 +21,11 @@ uint test(uint p)
     return result;
 }
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint threadId = dispatchThreadID.x;
-    uint result = test(threadId);
+    var threadId : uint = dispatchThreadID.x;
+    var result : uint = test(threadId);
     resultBuffer[threadId] = result;
 }

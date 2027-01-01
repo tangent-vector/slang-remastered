@@ -1,3 +1,3 @@
 implementing incmod;
 
-public int includedHelper(int x) { return x + 2; }
+public func includedHelper(x : int) -> int { return x + 2; }

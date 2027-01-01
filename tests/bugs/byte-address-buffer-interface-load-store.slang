@@ -7,27 +7,28 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
-RWByteAddressBuffer byteBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param byteBuffer : RWByteAddressBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    ImplA a;
+    var a : ImplA;
     a.v = 7.0;
-    IFoo fooA = a;
+    var fooA : IFoo = a;
     byteBuffer.Store<IFoo>(0, fooA);
 
-    IFoo loaded = byteBuffer.Load<IFoo>(0);
+    var loaded : IFoo = byteBuffer.Load<IFoo>(0);
     outputBuffer[0] = loaded.getValue();
 }
 

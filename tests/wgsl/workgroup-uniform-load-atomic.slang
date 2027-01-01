@@ -6,14 +6,15 @@
 // see #13861); current Tint accepts the output.
 //TEST:SIMPLE(filecheck=VK): -target spirv -stage compute -entry computeMain
 
-RWStructuredBuffer<uint> outputBuffer;
-groupshared Atomic<uint> batchStart;
+param outputBuffer : RWStructuredBuffer<uint>;
+@Group var batchStart : Atomic<uint>;
 
 // VK: OpAtomicLoad
 // WGSL: var<workgroup> batchStart_{{[0-9]+}} : atomic<u32>;
 // WGSL: : u32 = (workgroupUniformLoad(&((batchStart_{{[0-9]+}}))));
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID, uint gi: SV_GroupIndex)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3, [SystemValue("GroupIndex")] gi : uint)
 {
     if (gi == 0)
         batchStart.add(64);
@@ -21,8 +22,8 @@ void computeMain(uint3 tid: SV_DispatchThreadID, uint gi: SV_GroupIndex)
     // atomic load, so this barrier orders the add before every invocation's load.
     GroupMemoryBarrierWithGroupSync();
     // Uniform across the workgroup, so the loop below may contain barriers.
-    uint start = workgroupUniformLoad(batchStart);
-    for (uint i = 0; i < start; i += 64)
+    var start : uint = workgroupUniformLoad(batchStart);
+    for (var i : uint = 0; i < start; i += 64)
     {
         GroupMemoryBarrierWithGroupSync();
         outputBuffer[tid.x] += i;

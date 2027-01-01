@@ -4,12 +4,13 @@
 // in the SPIR-V debuginfo output.
 
 struct TaskPayload {
-    float dummy;
-};
+    var dummy : float;
+}
 
+[shader("amplification")]
 [numthreads(1, 1, 1)]
-void main() {
-    TaskPayload payload;
+entry_point main() {
+    var payload : TaskPayload;
     payload.dummy = 1.0;
     DispatchMesh(1, 1, 1, payload);
 }

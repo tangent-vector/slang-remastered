@@ -12,8 +12,7 @@ struct FooImpl : IFoo
     typealias TA = int;
 }
 
-__generic<typename T>
-T.TA process(T v)
+func process<T>(v : T) -> T.TA
     where T : IFoo
     where T.TA == int
 {
@@ -21,12 +20,13 @@ T.TA process(T v)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    FooImpl fooImpl;
+    var fooImpl : FooImpl;
     outputBuffer[0] = process(fooImpl);
     // CHECK: 1.0
 }

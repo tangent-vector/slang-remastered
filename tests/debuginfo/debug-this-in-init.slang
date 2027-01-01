@@ -6,18 +6,18 @@
 
 struct Counter
 {
-    uint value;
-    __init(uint start)
+    var value : uint;
+    init(start : uint)
     {
         this.value = start;   // line 12 — 'this' must appear in locals here
     }
-};
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    Counter c = Counter(input[0]);
+    var c : Counter = Counter(input[0]);
     output[0] = c.value;   // line 22
 }
 

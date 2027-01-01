@@ -6,45 +6,45 @@
 // Front-end error, target-independent; `non-exhaustive` ignores the cascading errors.
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
-void test(
-    float a,
-    float b,
-    double d0,
-    double d1,
-    int i,
-    float3 v0,
-    float3 v1,
-    float2x2 m0,
-    float2x2 m1,
-    half h0,
-    half h1)
+func test(
+    a : float,
+    b : float,
+    d0 : double,
+    d1 : double,
+    i : int,
+    v0 : float3,
+    v1 : float3,
+    m0 : float2x2,
+    m1 : float2x2,
+    h0 : half,
+    h1 : half)
 {
-    float r0 = a | b;
+    var r0 : float = a | b;
     //CHECK: requires integer operands
-    float r1 = a & b;
+    var r1 : float = a & b;
     //CHECK: requires integer operands
-    float r2 = a ^ b;
+    var r2 : float = a ^ b;
     //CHECK: requires integer operands
-    float r3 = a << b;
+    var r3 : float = a << b;
     //CHECK: requires integer operands
-    float r4 = a | i; // mixed float/int promotes to float
+    var r4 : float = a | i; // mixed float/int promotes to float
     //CHECK: requires integer operands
-    double r5 = d0 | d1;
+    var r5 : double = d0 | d1;
     //CHECK: requires integer operands
-    half r6 = h0 ^ h1; // 16-bit float element is still floating-point
+    var r6 : half = h0 ^ h1; // 16-bit float element is still floating-point
     //CHECK: requires integer operands
-    float3 r7 = v0 | v1; // component-wise float vector
+    var r7 : float3 = v0 | v1; // component-wise float vector
     //CHECK: requires integer operands
-    float2x2 r8 = m0 | m1; // component-wise float matrix
+    var r8 : float2x2 = m0 | m1; // component-wise float matrix
     //CHECK: requires integer operands
     // Mixed-type shifts skip common-type promotion but are still rejected (#11648).
-    float r9 = a << i; // float << int
+    var r9 : float = a << i; // float << int
     //CHECK: requires integer operands
-    int r10 = i << a; // int << float
+    var r10 : int = i << a; // int << float
     //CHECK: requires integer operands
-    float r11 = ~a; // unary `~` rejected by the same diagnostic
+    var r11 : float = ~a; // unary `~` rejected by the same diagnostic
     //CHECK: requires integer operands
-    int r12 = a | b; // result/target type is irrelevant; the operand element type drives it
+    var r12 : int = a | b; // result/target type is irrelevant; the operand element type drives it
     //CHECK: requires integer operands
 
     // The original confusing symptoms must be gone.

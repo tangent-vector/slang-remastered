@@ -8,28 +8,28 @@
 // exercises `mul` (via `x*x`), `neg` (via unary `-`), and `__init`.
 struct MyFloat : IFloat, IDifferentiable
 {
-    float v;
-    [Differentiable] __init(float value) { v = value; }
-    [Differentiable] __init(MyFloat other) { v = other.v; }
-    [Differentiable] float toFloat() { return v; }
-    [Differentiable] MyFloat add(MyFloat o) { return MyFloat(v + o.v); }
-    [Differentiable] MyFloat sub(MyFloat o) { return MyFloat(v - o.v); }
-    [Differentiable] MyFloat mul(MyFloat o) { return MyFloat(v * o.v); }
-    [Differentiable] MyFloat div(MyFloat o) { return MyFloat(v / o.v); }
-    [Differentiable] MyFloat mod(MyFloat o) { return MyFloat(v % o.v); }
-    [Differentiable] MyFloat neg() { return MyFloat(-v); }
-    [Differentiable] MyFloat scale<T : __BuiltinFloatingPointType>(T s) { return MyFloat(v * s.toFloat()); }
-    bool equals(MyFloat o) { return v == o.v; }
-    bool lessThan(MyFloat o) { return v < o.v; }
-    bool lessThanOrEquals(MyFloat o) { return v <= o.v; }
+    var v : float;
+    [Differentiable] init(value : float) { v = value; }
+    [Differentiable] init(other : MyFloat) { v = other.v; }
+    [Differentiable] func toFloat() -> float { return v; }
+    [Differentiable] func add(o : MyFloat) -> MyFloat { return MyFloat(v + o.v); }
+    [Differentiable] func sub(o : MyFloat) -> MyFloat { return MyFloat(v - o.v); }
+    [Differentiable] func mul(o : MyFloat) -> MyFloat { return MyFloat(v * o.v); }
+    [Differentiable] func div(o : MyFloat) -> MyFloat { return MyFloat(v / o.v); }
+    [Differentiable] func mod(o : MyFloat) -> MyFloat { return MyFloat(v % o.v); }
+    [Differentiable] func neg() -> MyFloat { return MyFloat(-v); }
+    [Differentiable] func scale<T : __BuiltinFloatingPointType>(s : T) -> MyFloat { return MyFloat(v * s.toFloat()); }
+    func equals(o : MyFloat) -> bool { return v == o.v; }
+    func lessThan(o : MyFloat) -> bool { return v < o.v; }
+    func lessThanOrEquals(o : MyFloat) -> bool { return v <= o.v; }
 }
 
 [Differentiable]
-MyFloat squareNeg(MyFloat x) { return -(x * x); }
+func squareNeg(x : MyFloat) -> MyFloat { return -(x * x); }
 
-void main()
+func main()
 {
     let fwdSquareNeg = fwd_diff(squareNeg)(diffPair(MyFloat(3.0), MyFloat(1.0)));
     //CHECK: -9 -6
-    printf("%d %d\n", (int)fwdSquareNeg.p.v, (int)fwdSquareNeg.d.v);
+    printf("%d %d\n", int(fwdSquareNeg.p.v), int(fwdSquareNeg.d.v));
 }

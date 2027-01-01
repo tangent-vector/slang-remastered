@@ -32,37 +32,38 @@
 
 // WGSLSPIRV: %fragmentMain = OpFunction %void None
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct BottomFragment1
 {
-    float p1;
-};
+    var p1 : float;
+}
 struct BottomFragment2
 {
-    float p1;
-};
+    var p1 : float;
+}
 
 struct MiddleFragment1
 {
-    float p1;
-    BottomFragment1 p2;
-    BottomFragment2 p3;
-};
+    var p1 : float;
+    var p2 : BottomFragment1;
+    var p3 : BottomFragment2;
+}
 struct TopFragment
 {
-    float p1 : CoarseVertex7;
-    MiddleFragment1 p2 : CoarseVertex6;
-    MiddleFragment1 p3 : CoarseVertex0;
-};
+    var p1 : float;
+    var p2 : MiddleFragment1;
+    var p3 : MiddleFragment1;
+}
 
 struct FragmentStageInput
 {
-	TopFragment	coarseVertex : CoarseVertex;
-};
+	var coarseVertex : TopFragment;
+}
 
 // WGSL: fn fragmentMain{{[( ]*}}[[InputVar:[A-Za-z_0-9]+]]
-float4 fragmentMain(FragmentStageInput input)
+[shader("fragment")]
+entry_point fragmentMain(input : FragmentStageInput, result : out float4)
 {
     // METAL-DAG: {{.*}}->p1{{.*}}=
 
@@ -86,5 +87,5 @@ float4 fragmentMain(FragmentStageInput input)
     // WGSL-DAG: [[UnpackedInput]].{{[A-Za-z_0-9]+}}.{{[A-Za-z_0-9]+}}.{{[A-Za-z_0-9]+}}.{{[A-Za-z_0-9]+}} = [[InputVar]].[[VAR4]];
 
     outputBuffer[0] = input.coarseVertex.p1 + input.coarseVertex.p2.p1 + +input.coarseVertex.p3.p1;
-    return float4(0, 0, 0, 0);
+    { result = float4(0, 0, 0, 0); return; }
 }

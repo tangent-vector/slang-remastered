@@ -1,3 +1,3 @@
-struct X { int m; }
+struct X { var m : int; }
 
-static X x;
+@Strand var x : X;

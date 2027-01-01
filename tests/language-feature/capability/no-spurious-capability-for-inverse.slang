@@ -11,11 +11,11 @@
 
 import glsl;
 
-RWStructuredBuffer<float4x4> buf;
+param buf : RWStructuredBuffer<float4x4>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     buf[1] = inverse(buf[0]);
 }

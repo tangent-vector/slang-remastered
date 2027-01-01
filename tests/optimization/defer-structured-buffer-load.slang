@@ -4,18 +4,18 @@
 
 struct Bottom
 {
-    float bigArray[1024];
-    float bottomGetValue(int index) { return bigArray[index]; }
+    var bigArray : float[1024];
+    func bottomGetValue(index : int) -> float { return bigArray[index]; }
 }
 
 struct Root
 {
-    Bottom bottom;
+    var bottom : Bottom;
 }
 
-StructuredBuffer<Root> sb;
+param sb : StructuredBuffer<Root>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Check that we don't load the entire `Root` struct and then do ElementExtract to get to `bigArray[0]`.
 // Instead we use access chain all the way to point to the required array element, and load just a single float.
@@ -31,7 +31,7 @@ RWStructuredBuffer<float> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = sb[tid.x].bottom.bottomGetValue(0);
 }

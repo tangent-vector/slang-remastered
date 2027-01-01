@@ -33,14 +33,15 @@
 //CHECKDBG: OpTypePointer StorageBuffer %int
 //CHECKDBG-NOT: PhysicalStorageBuffer
 
-RWStructuredBuffer<int> outputBuffer;
-RWStructuredBuffer<int> dataBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
+param dataBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int* p = __getAddress(dataBuffer[0]);
-    int* q = &dataBuffer[1];
+    var p : int* = __getAddress(dataBuffer[0]);
+    var q : int* = &dataBuffer[1];
 
     // Reassignment across control flow: the slot must still resolve to a single consistent
     // StorageBuffer address space.
@@ -60,17 +61,17 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // pointee while the value stored is a StorageBuffer pointer, and the -g2 run fails
     // validation with `OpStore ... type does not match Object` — the same failure class this
     // fix addresses, reached via a derived pointer rather than a direct one.
-    int* s = &dataBuffer[2];
-    int* alt = &dataBuffer[3];
+    var s : int* = &dataBuffer[2];
+    var alt : int* = &dataBuffer[3];
     if (tid.x == 1)
         s = alt;
-    int* d = s + 1;
+    var d : int* = s + 1;
     outputBuffer[2] = *d;
 
     // A control-flow-merged pointer stored into a *further* slot must resolve too: `m` is fed
     // by `p` on one path and the derived `d` on the other. The reconcile/propagate fixpoint
     // must carry the StorageBuffer space through the merge into `m`.
-    int* m;
+    var m : int*;
     if (tid.x < 2)
         m = p;
     else

@@ -18,27 +18,27 @@
 // NV_ERR: GetTriangleVertexPositions() has no SPIRV NV equivalent
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-struct MyPayload { float4 color; };
+struct MyPayload { var color : float4; }
 
 [shader("raygeneration")]
-void rayGenerationMain()
+entry_point rayGenerationMain()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    MyPayload payload = { float4(0) };
-    HitObject hit = HitObject::TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
+    var payload : MyPayload = MyPayload(float4(0));
+    var hit : HitObject = HitObject.TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
 
     // Returned by value (float3[3]), matching RayQuery.CommittedGetIntersectionTriangleVertexPositions.
-    float3 positions[3] = hit.GetTriangleVertexPositions();
+    var positions : float3[3] = hit.GetTriangleVertexPositions();
 
     outputBuffer[0] = positions[0].x + positions[1].y + positions[2].z;
 }

@@ -13,23 +13,23 @@
 
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 interface IBar
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct Wrapped
 {
-    IFoo foo;
-    float extra;
+    var foo : IFoo;
+    var extra : float;
 }
 
 struct ArrayWrapped
 {
-    IBar bar;
+    var bar : IBar;
 }
 
 // Third struct referencing the same `IFoo` as `Wrapped` — used below to
@@ -39,29 +39,30 @@ struct ArrayWrapped
 // `lookupWitnessMethod` insts on `IFoo`.
 struct AlsoWrapped
 {
-    IFoo anotherFoo;
+    var anotherFoo : IFoo;
 }
 
 interface IUnused
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 // `unusedHelper` has no callers, so dead-code elimination removes it before the
 // diagnostic walker runs and no E50100 is emitted for `IUnused`; this
 // exhaustive-CHECK test fails if a stray one ever appears.
-float unusedHelper(IUnused helper)
+func unusedHelper(helper : IUnused) -> float
 {
     return helper.getValue();
 }
 
-StructuredBuffer<Wrapped> wrappedBuffer;
-StructuredBuffer<ArrayWrapped[4]> arrayBuffer;
-StructuredBuffer<AlsoWrapped> anotherFooBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param wrappedBuffer : StructuredBuffer<Wrapped>;
+param arrayBuffer : StructuredBuffer<ArrayWrapped[4]>;
+param anotherFooBuffer : StructuredBuffer<AlsoWrapped>;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = wrappedBuffer[0].foo.getValue();
 //CHECK:                                           ^ no type conformances found

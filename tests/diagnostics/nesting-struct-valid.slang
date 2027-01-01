@@ -5,15 +5,15 @@
 
 struct S
 {
-    struct Inner { int x; }
+    struct Inner { var x : int; }
     enum E { A, B }
-    void method() {}
-    static void staticMethod() {}
-    __subscript(int i) -> int { get { return 0; } }
-    property int p { get { return 0; } }
-    int field;
-    static int sVar;
+    func method() {}
+    static func staticMethod() {}
+    subscript(i : int) -> int { get { return 0; } }
+    property p : int { get { return 0; } }
+    var field : int;
+    static @Strand var sVar : int;
     typealias MyInt = int;
-    typedef int MyInt2;
-    ;
+    typealias MyInt2 = int;
+    
 }

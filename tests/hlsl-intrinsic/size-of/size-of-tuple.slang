@@ -2,36 +2,37 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Thing<each T>
 {
-    int val;
-    Tuple<expand each T> tuple;
-};
+    var val : int;
+    var tuple : Tuple<expand each T>;
+}
 
-int tupleSize1<T>(T vals)
+func tupleSize1<T>(vals : T) -> int
 {
     return sizeof(Tuple<T>);
 }
 
-int tupleSize2<each T>(T vals)
+func tupleSize2<each T>(vals : T) -> int
 {
     return sizeof(Tuple<expand each T>);
 }
 
-int tupleSize3<each T>(T vals)
+func tupleSize3<each T>(vals : T) -> int
 {
     return sizeof(Tuple<int, expand each T>);
 }
 
-int tupleSize4<each T>(T vals)
+func tupleSize4<each T>(vals : T) -> int
 {
     return sizeof(Thing<expand each T>);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = tupleSize2(); // CHECK: 0
     outputBuffer[1] = tupleSize3(); // CHECK-NEXT: 4

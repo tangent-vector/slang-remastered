@@ -21,16 +21,16 @@
 // MINIMAL: OpLine
 // MINIMAL-NOT: NonSemantic.Shader.DebugInfo
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 [ForceInline]
-int leaf(int x)
+func leaf(x : int) -> int
 {
     return x + 1;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = leaf(int(tid.x));
 }

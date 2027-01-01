@@ -8,8 +8,8 @@
 
 struct S
 {
-    float a, b;
-    __init(float x, float y)
+    var a : float; var b : float;
+    init(x : float, y : float)
     {
         a = x;
         b = y;
@@ -18,15 +18,15 @@ struct S
 
 struct Outer
 {
-    S s;
-    float k;
+    var s : S;
+    var k : float;
 }
 
-static const S arr[2] = { S(0.5f, 1.5f), S(2.5f, 3.5f) };
-static const Outer outer = { S(4.5f, 5.5f), 6.5f };
+@Compile let arr : S[2] = S[2](S(0.5f, 1.5f), S(2.5f, 3.5f));
+@Compile let outer : Outer = Outer(S(4.5f, 5.5f), 6.5f);
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // No global is initialized by a constructor call.
 // CUDA-NOT: {{S_x24init_0\([0-9]}}
@@ -37,10 +37,10 @@ RWStructuredBuffer<float> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    S first = arr[tid.x];
-    S second = arr[tid.x + 1];
+    var first : S = arr[tid.x];
+    var second : S = arr[tid.x + 1];
     outputBuffer[0] = first.a;
     outputBuffer[1] = first.b;
     outputBuffer[2] = second.a;

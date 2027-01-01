@@ -7,12 +7,12 @@
 // instruction (no File/Source operand). SPIR-V emit treats Standard and Maximal identically, so
 // the same checks below apply to both directives above.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // SOURCE_MARKER_G2_d4e5f6
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = 1.0f;
 }

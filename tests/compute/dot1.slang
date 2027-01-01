@@ -5,23 +5,24 @@
 // CHECK: 8
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Float dot product with 1-element vectors
-    vector<float, 1> floatVec1 = vector<float, 1>(2.0);
-    vector<float, 1> floatVec2 = vector<float, 1>(2.0);
-    float floatDot = dot(floatVec1, floatVec2); // 2.0 * 2.0 = 4.0
+    var floatVec1 : vector<float, 1> = vector<float, 1>(2.0);
+    var floatVec2 : vector<float, 1> = vector<float, 1>(2.0);
+    var floatDot : float = dot(floatVec1, floatVec2); // 2.0 * 2.0 = 4.0
 
     // Int dot product with 1-element vectors
-    vector<int, 1> intVec1 = vector<int, 1>(2);
-    vector<int, 1> intVec2 = vector<int, 1>(2);
-    int intDot = dot(intVec1, intVec2); // 2 * 2 = 4
+    var intVec1 : vector<int, 1> = vector<int, 1>(2);
+    var intVec2 : vector<int, 1> = vector<int, 1>(2);
+    var intDot : int = dot(intVec1, intVec2); // 2 * 2 = 4
 
     // Add them together and convert to int
-    int result = int(floatDot) + intDot; // 4 + 4 = 8
+    var result : int = int(floatDot) + intDot; // 4 + 4 = 8
 
     outputBuffer[0] = result;
 }

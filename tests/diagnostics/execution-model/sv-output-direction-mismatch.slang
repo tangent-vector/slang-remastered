@@ -11,7 +11,7 @@
 //CHECK: E30702
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(out uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : out uint3)
 {
     tid = uint3(0, 0, 0);
 }

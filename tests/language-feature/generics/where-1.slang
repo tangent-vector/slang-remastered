@@ -2,18 +2,19 @@
 
 // Test that we can use `where` clause to constrain generic type parameters.
 
-T process<T, int N>(vector<T, N> v) where T : IFloat
+func process<T, let N : int>(v : vector<T, N>) -> T where T : IFloat
 {
     return v[0];
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    float a = 1.0;
+    var a : float = 1.0;
     outputBuffer[0] = process(a);
     // CHECK: 1.0
 }

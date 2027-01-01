@@ -19,7 +19,7 @@
 
 [postdepthcoverage]
 [shader("fragment")]
-float4 main(uint coverage : SV_Coverage) : SV_Target
+entry_point main([SystemValue("Coverage")] coverage : uint, [SystemValue("Target")] result : out float4)
 {
-    return float4((float)coverage, 0, 0, 1);
+    { result = float4(float(coverage), 0, 0, 1); return; }
 }

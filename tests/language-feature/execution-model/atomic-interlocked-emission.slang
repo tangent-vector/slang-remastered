@@ -4,18 +4,19 @@
 
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<uint> outputBuffer;
-groupshared uint sharedCounter;
+param outputBuffer : RWStructuredBuffer<uint>;
+@Group var sharedCounter : uint;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint idx = tid.x;
-    uint oldVal;
+    var idx : uint = tid.x;
+    var oldVal : uint;
     InterlockedAdd(outputBuffer[0], 1u, oldVal);
     InterlockedMin(outputBuffer[1], idx, oldVal);
     InterlockedAdd(sharedCounter, idx, oldVal);
-    uint cmp;
+    var cmp : uint;
     InterlockedCompareExchange(outputBuffer[2], 0u, idx, cmp);
 }
 

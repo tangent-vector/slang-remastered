@@ -20,36 +20,37 @@
 // CHECK-NEXT: -7.000000
 
 //TEST_INPUT:ubuffer(data=[5 10], stride=4):name=inputU
-StructuredBuffer<uint> inputU;
+param inputU : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[5], stride=4):name=inputI
-StructuredBuffer<int> inputI;
+param inputI : StructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[7.0], stride=4):name=inputF
-StructuredBuffer<float> inputF;
+param inputF : StructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBufferI
-RWStructuredBuffer<int> outputBufferI;
+param outputBufferI : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0.0], stride=4):out,name=outputBufferF
-RWStructuredBuffer<float> outputBufferF;
+param outputBufferF : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint u = inputU[0];
+    var u : uint = inputU[0];
     outputBuffer[0] = -u;
 
-    uint2 u2 = uint2(inputU[0], inputU[1]);
-    uint2 negU2 = -u2;
+    var u2 : uint2 = uint2(inputU[0], inputU[1]);
+    var negU2 : uint2 = -u2;
     outputBuffer[1] = negU2.y;
 
-    int i = inputI[0];
+    var i : int = inputI[0];
     outputBufferI[0] = -i;
 
-    float f = inputF[0];
+    var f : float = inputF[0];
     outputBufferF[0] = -f;
 }

@@ -9,14 +9,15 @@
 // This test is deliberately exhaustive (no `non-exhaustive` option): an unexpected extra
 // diagnostic fails by construction, which is what pins "diagnosed exactly once".
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform int n)
+entry_point computeMain(@Uniform n : int)
 {
-    int sum = 0;
+    var sum : int = 0;
     [ForceUnroll]
-    for (int j = 0; j < n; ++j)
+    for (var j : int = 0; j < n; ++j)
 /*CHECK:
     ^^^ E40020
     ^^^ loop does not terminate within the limited number of iterations, unrolling is aborted.

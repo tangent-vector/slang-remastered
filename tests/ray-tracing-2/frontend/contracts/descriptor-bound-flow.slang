@@ -2,38 +2,39 @@
 
 import slang.raytracing.portable;
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct Schema : rt::ITraceProgramSchema
+struct Schema : rt.ITraceProgramSchema
 {
     typealias TraceContext = TestTraceContext;
-    typealias HitGroups = rt::EmptyHitGroupList;
-    typealias MissShaders = rt::EmptyMissShaderList;
-    typealias CallableShaders = rt::EmptyCallableShaderList;
+    typealias HitGroups = rt.EmptyHitGroupList;
+    typealias MissShaders = rt.EmptyMissShaderList;
+    typealias CallableShaders = rt.EmptyCallableShaderList;
 }
 
-rt::TraceProgramDescriptor<Schema> descriptor;
+param descriptor : rt.TraceProgramDescriptor<Schema>;
 
 struct Bindings
 {
-    rt::TraceProgramDescriptor<Schema> descriptor;
+    var descriptor : rt.TraceProgramDescriptor<Schema>;
 }
-ParameterBlock<Bindings> bindings;
+param bindings : ParameterBlock<Bindings>;
 
-T identity<T>(T value)
+func identity<T>(value : T) -> T
 {
     return value;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // Opaque means the descriptor has no source-visible representation or public constructor. It
     // remains a value handle, so ordinary generic code may copy one supplied by host binding.
-    rt::TraceProgramDescriptor<Schema> copy = identity(descriptor);
+    var copy : rt.TraceProgramDescriptor<Schema> = identity(descriptor);
     copy = identity(bindings.descriptor);
 }

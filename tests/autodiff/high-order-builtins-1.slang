@@ -1,28 +1,29 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float f(float x)
+func f(x : float) -> float
 {
     return x * x;
 }
 
 [BackwardDifferentiable]
-float outerF(float x)
+func outerF(x : float) -> float
 {
     return f(sin(x));
 }
 
 [BackwardDifferentiable]
-float df(float x)
+func df(x : float) -> float
 {
     return __fwd_diff(outerF)(DifferentialPair<float>(x, 1.0)).d; // 4*sin^3(x)
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Given f(x) = sin^2(x),
     // f'(x) = 2*sin(x)*cos(x)

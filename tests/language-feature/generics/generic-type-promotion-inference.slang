@@ -10,12 +10,12 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
-T add<T : IArithmetic>(T a, T b)
+func add<T : IArithmetic>(a : T, b : T) -> T
 {
     return a + b;
 }
 
-int getInferredTypeCode<T : IArithmetic>(T a, T b)
+func getInferredTypeCode<T : IArithmetic>(a : T, b : T) -> int
 {
     if (T(-1) > T(0))
         return int(sizeof(T));
@@ -24,14 +24,15 @@ int getInferredTypeCode<T : IArithmetic>(T a, T b)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // int8_t + int32_t: T = int32_t (signed, 4 bytes -> code -4)
-    int8_t a = int8_t(3);
-    int32_t b = 7;
+    var a : int8_t = int8_t(3);
+    var b : int32_t = 7;
     outputBuffer[0] = int(add(a, b));
     // CHECK: 10
     outputBuffer[1] = getInferredTypeCode(a, b);

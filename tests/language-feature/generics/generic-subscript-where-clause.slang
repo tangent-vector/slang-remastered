@@ -5,9 +5,9 @@
 
 struct Grid
 {
-    float data[4];
+    var data : float[4];
 
-    __subscript<T>(T index) -> float where T : IInteger
+    subscript<T>(index : T) -> float where T : IInteger
     {
         get { return data[index.toInt()]; }
         set { data[index.toInt()] = newValue; }
@@ -15,12 +15,13 @@ struct Grid
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Grid g;
+    var g : Grid;
     // Write through subscript using int8_t index
     g[int8_t(0)] = 1.5;
     g[int8_t(1)] = 2.5;

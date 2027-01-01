@@ -34,37 +34,38 @@
 
 struct MyStruct
 {
-    float4 value;
-    int index;
-};
+    var value : float4;
+    var index : int;
+}
 
-RWStructuredBuffer<MyStruct> outputBuffer;
+param outputBuffer : RWStructuredBuffer<MyStruct>;
 
 // Helper function that will be inlined - should generate DebugInlinedAt at g2/g3
-float computeValue(float x, float y)
+func computeValue(x : float, y : float) -> float
 {
-    float temp = x * 2.0f + y * 0.5f;
+    var temp : float = x * 2.0f + y * 0.5f;
     return temp * temp;
 }
 
 // Another inline helper to test nested inlining
 [ForceInline]
-int processIndex(uint y, uint z)
+func processIndex(y : uint, z : uint) -> int
 {
-    int result = int(y) * 10;
+    var result : int = int(y) * 10;
     result += int(z);
     return result;
 }
 
+[shader("compute")]
 [numthreads(8, 8, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Local variable that should appear in debug info at standard level and above
     // Call inline helper functions - should generate DebugInlinedAt at g2/g3
-    float localValue = computeValue(float(tid.x), float(tid.y));
-    int localIndex = processIndex(tid.y, tid.z);
+    var localValue : float = computeValue(float(tid.x), float(tid.y));
+    var localIndex : int = processIndex(tid.y, tid.z);
 
-    MyStruct result;
+    var result : MyStruct;
     result.value = float4(localValue, tid.y, tid.z, 1.0);
     result.index = localIndex;
 

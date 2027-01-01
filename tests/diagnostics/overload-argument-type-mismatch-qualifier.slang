@@ -9,10 +9,10 @@
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
-void f(out int x) { x = 0; }
-void f(inout int x, int y) { x = y; }
+func f(x : out int) { x = 0; }
+func f(x : inout int, y : int) { x = y; }
 
-void test()
+func test()
 {
     // `3` is not an l-value, so neither `out`/`inout` overload applies, but the
     // underlying parameter type (int) matches the argument type (int).

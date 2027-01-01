@@ -5,33 +5,34 @@
 // cases are in `in-param-struct-copied-before-call.slang`.
 
 [noinline]
-int inThenInout(int a, inout int b)
+func inThenInout(a : int, b : inout int) -> int
 {
     b = 5;
     return a;
 }
 
 [noinline]
-int inThenOut(int a, out int b)
+func inThenOut(a : int, b : out int) -> int
 {
     b = 5;
     return a;
 }
 
 [noinline]
-int inThenRef(int a, __ref int b)
+func inThenRef(a : int, b : ref int) -> int
 {
     b = 5;
     return a;
 }
 
 //TEST_INPUT:ubuffer(data=[1 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int x = outputBuffer[0];
+    var x : int = outputBuffer[0];
     // CHECK: 1
     outputBuffer[0] = inThenInout(x, x);
     // CHECK-NEXT: 5

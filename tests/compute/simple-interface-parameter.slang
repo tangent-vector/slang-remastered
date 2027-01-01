@@ -2,25 +2,26 @@
 
 interface IGetter
 {
-    int get(int x);
+    func get(x : int) -> int;
 }
 
 //TEST_INPUT:set gOutputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: globalSpecializationArg MyGetter
 //TEST_INPUT: set gGetter = new MyGetter{}
-uniform IGetter gGetter;
+param gGetter : IGetter;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     gOutputBuffer[dispatchThreadID.x] = gGetter.get(dispatchThreadID.x);
 }
 
 struct MyGetter : IGetter
 {
-    int get(int x)
+    func get(x : int) -> int
     {
         return x + 1;
     }

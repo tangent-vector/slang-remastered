@@ -37,13 +37,13 @@
 import slang.numerics.differentiable;
 
 [Differentiable]
-T genericMinimum<T : IDifferentiableRealOrderingFunctions>(T left, T right)
+func genericMinimum<T : IDifferentiableRealOrderingFunctions>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
 [Differentiable]
-T genericMaximum<T : IDifferentiableRealOrderingFunctions>(T left, T right)
+func genericMaximum<T : IDifferentiableRealOrderingFunctions>(left : T, right : T) -> T
 {
     return max(left, right);
 }
@@ -51,38 +51,38 @@ T genericMaximum<T : IDifferentiableRealOrderingFunctions>(T left, T right)
 typealias Matrix = matrix<float, 2, 2, MatrixLayoutMode.RowMajor>;
 
 [Differentiable]
-Matrix matrixMinimum(Matrix left, Matrix right)
+func matrixMinimum(left : Matrix, right : Matrix) -> Matrix
 {
     return genericMinimum(left, right);
 }
 
 [Differentiable]
-Matrix matrixMaximum(Matrix left, Matrix right)
+func matrixMaximum(left : Matrix, right : Matrix) -> Matrix
 {
     return genericMaximum(left, right);
 }
 
-RWStructuredBuffer<float> outputBuffer;
-RWStructuredBuffer<Matrix> codegenOutput;
+param outputBuffer : RWStructuredBuffer<float>;
+param codegenOutput : RWStructuredBuffer<Matrix>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void codegenMain()
+entry_point codegenMain()
 {
-    Matrix left = Matrix(1.0, 4.0, 5.0, 2.0);
-    Matrix right = Matrix(3.0, 2.0, 4.0, 6.0);
+    var left : Matrix = Matrix(1.0, 4.0, 5.0, 2.0);
+    var right : Matrix = Matrix(3.0, 2.0, 4.0, 6.0);
     codegenOutput[0] = genericMinimum(left, right);
     codegenOutput[1] = genericMaximum(left, right);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Matrix left = Matrix(1.0, 4.0, 5.0, 2.0);
-    Matrix right = Matrix(3.0, 2.0, 4.0, 6.0);
-    Matrix leftTangent = Matrix(10.0, 20.0, 30.0, 40.0);
-    Matrix rightTangent = Matrix(1.0, 2.0, 3.0, 4.0);
+    var left : Matrix = Matrix(1.0, 4.0, 5.0, 2.0);
+    var right : Matrix = Matrix(3.0, 2.0, 4.0, 6.0);
+    var leftTangent : Matrix = Matrix(10.0, 20.0, 30.0, 40.0);
+    var rightTangent : Matrix = Matrix(1.0, 2.0, 3.0, 4.0);
 
     let minimumResult = fwd_diff(matrixMinimum)(
         diffPair(left, leftTangent), diffPair(right, rightTangent));
@@ -90,12 +90,12 @@ void computeMain()
         diffPair(left, leftTangent), diffPair(right, rightTangent));
 
     [ForceUnroll]
-    for (int row = 0; row < 2; ++row)
+    for (var row : int = 0; row < 2; ++row)
     {
         [ForceUnroll]
-        for (int column = 0; column < 2; ++column)
+        for (var column : int = 0; column < 2; ++column)
         {
-            int index = row * 2 + column;
+            var index : int = row * 2 + column;
             outputBuffer[index] = minimumResult.p[row][column];
             outputBuffer[index + 4] = minimumResult.d[row][column];
             outputBuffer[index + 8] = maximumResult.p[row][column];

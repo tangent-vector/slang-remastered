@@ -30,10 +30,10 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=OUT):-output-using-type -capability vk_mem_model
 
 //TEST_INPUT: set inputPtr = ubuffer(data=[42 100 200 300 400], stride=4);
-uniform int* inputPtr;
+param inputPtr : int*;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // OUT: 42
 // OUT: 100
@@ -41,28 +41,29 @@ RWStructuredBuffer<uint> outputBuffer;
 // OUT: 42
 // OUT: 42
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // Test 1: Pointer to pointer (same storage class)
     // Cast int* to uint* (both are PhysicalStorageBuffer, same storage class)
-    uint* ptr2 = bit_cast<uint*>(inputPtr);
+    var ptr2 : uint* = bit_cast<uint*>(inputPtr);
 
     // Test 2: Pointer to integer scalar
     // Convert pointer to integer (64-bit pointer on modern systems)
-    uint64_t ptrValue1 = bit_cast<uint64_t>(inputPtr);
+    var ptrValue1 : uint64_t = bit_cast<uint64_t>(inputPtr);
 
     // Test 3: Integer scalar to pointer
     // Convert integer back to pointer
-    int* ptr3 = bit_cast<int*>(ptrValue1);
+    var ptr3 : int* = bit_cast<int*>(ptrValue1);
 
     // Test 4: Pointer to integer vector (SPIR-V 1.5+, only 32-bit integer vectors)
     // 64-bit pointer -> uint2 (2×32 = 64 bits)
-    uint2 ptrVec = bit_cast<uint2>(inputPtr);
+    var ptrVec : uint2 = bit_cast<uint2>(inputPtr);
 
     // Test 5: Integer vector to pointer (SPIR-V 1.5+, only 32-bit integer vectors)
     // uint2 -> 64-bit pointer
-    int* ptr4 = bit_cast<int*>(ptrVec);
+    var ptr4 : int* = bit_cast<int*>(ptrVec);
 
     // Verify the bitcasts worked by dereferencing the pointers
     // (They should all point to the same location)

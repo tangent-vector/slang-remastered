@@ -3,12 +3,12 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<float> inputA,
-          uniform RWStructuredBuffer<float> inputB,
-          uniform RWStructuredBuffer<int>   output)
+entry_point main(@Uniform inputA : RWStructuredBuffer<float>,
+          @Uniform inputB : RWStructuredBuffer<float>,
+          @Uniform output : RWStructuredBuffer<int>)
 {
-    float a = inputA[0];
-    float b = inputB[0];
+    var a : float = inputA[0];
+    var b : float = inputB[0];
     output[0] = int(a + b);
 }
 

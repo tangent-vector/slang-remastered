@@ -5,22 +5,23 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -xslang -g -xslang -Wno-41016
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=flags
-RWStructuredBuffer<uint> flags;
+param flags : RWStructuredBuffer<uint>;
 
 //TEST_INPUT: Texture2D(size=4, content = one):name gTexture
-Texture2D<float4> gTexture;
+param gTexture : Texture2D<float4>;
 
 //TEST_INPUT: Sampler:name gSampler
-SamplerState gSampler;
+param gSampler : SamplerState;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Texture2D<float4> t;
-    float4 r = float4(1, 2, 3, 4);
+    var t : Texture2D<float4>;
+    var r : float4 = float4(1, 2, 3, 4);
     if (flags[0] != 0)
         r = t.SampleLevel(gSampler, float2(0), 0);
     outputBuffer[0] = r;

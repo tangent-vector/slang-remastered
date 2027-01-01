@@ -2,9 +2,9 @@
 
 struct ExplicitCtor
 {
-  int x;
-  int y;
-  __init(int x)
+  var x : int;
+  var y : int;
+  init(x : int)
   {
     this.x = x;
     this.y = x + 5;
@@ -12,12 +12,12 @@ struct ExplicitCtor
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
-void test()
+param outputBuffer : RWStructuredBuffer<int>;
+func test()
 {
   // case 1: initialized with synthesized ctor call using legacy logic to form arguments,
   // and `c1` is now `{0,0}`.
-  ExplicitCtor c1 = {4};
+  var c1 : ExplicitCtor = ExplicitCtor(4);
 
   // BUFFER: 4
   outputBuffer[0] = c1.x;
@@ -25,7 +25,7 @@ void test()
   outputBuffer[1] = c1.y;
 
 
-  ExplicitCtor c2 = ExplicitCtor(10);
+  var c2 : ExplicitCtor = ExplicitCtor(10);
 
   // BUFFER: A
   outputBuffer[2] = c2.x;
@@ -34,7 +34,7 @@ void test()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     test();
 }

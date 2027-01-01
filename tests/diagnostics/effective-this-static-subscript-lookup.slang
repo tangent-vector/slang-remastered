@@ -5,9 +5,9 @@
 
 struct StaticSubscriptLookup
 {
-    int value;
+    var value : int;
 
-    static __subscript(int index) -> int
+    static subscript(index : int) -> int
     {
         get
         {

@@ -20,11 +20,11 @@ import known_builtin_library;
 // IR: call [[INTEGER]](
 // IR: call [[ENUM]](
 
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[tid.x] = fromName(tid.x) + fromInteger(tid.x) + fromEnum(tid.x);
 }

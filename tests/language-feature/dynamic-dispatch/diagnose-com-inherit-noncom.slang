@@ -9,12 +9,12 @@
 [COM("00000000-0000-0000-0000-000000000001")]
 interface ICOMBase
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 interface INonCOM : ICOMBase
 //CHECK:            ^^^^^^^^ E31126
 //CHECK:            ^^^^^^^^ an interface type that inherits from a [COM] interface must itself be a [COM] interface
 {
-    float compute();
+    func compute() -> float;
 }

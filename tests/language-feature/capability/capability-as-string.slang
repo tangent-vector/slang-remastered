@@ -3,14 +3,14 @@
 // Tests if slang being providing capabilities as a string works as intended
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [require(SPV_EXT_shader_atomic_float_min_max)]
-void foo() {}
+func foo() {}
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     foo();
     outputBuffer[0] = 1;

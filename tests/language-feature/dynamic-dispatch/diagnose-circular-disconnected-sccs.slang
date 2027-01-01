@@ -9,25 +9,25 @@
 [anyValueSize(32)]
 interface IA
 {
-    float a();
+    func a() -> float;
 }
 
 [anyValueSize(32)]
 interface IB
 {
-    float b();
+    func b() -> float;
 }
 
 [anyValueSize(32)]
 interface IC
 {
-    float c();
+    func c() -> float;
 }
 
 [anyValueSize(32)]
 interface ID
 {
-    float d();
+    func d() -> float;
 }
 
 // CHECK-DAG: error[E41003]
@@ -36,8 +36,8 @@ interface ID
 // CHECK-DAG: IA
 struct AToB : IA
 {
-    IB bVal;
-    float a() { return bVal.b(); }
+    var bVal : IB;
+    func a() -> float { return bVal.b(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -46,8 +46,8 @@ struct AToB : IA
 // CHECK-DAG: IB
 struct BToA : IB
 {
-    IA aVal;
-    float b() { return aVal.a(); }
+    var aVal : IA;
+    func b() -> float { return aVal.a(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -56,8 +56,8 @@ struct BToA : IB
 // CHECK-DAG: IC
 struct CToD : IC
 {
-    ID dVal;
-    float c() { return dVal.d(); }
+    var dVal : ID;
+    func c() -> float { return dVal.d(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -66,8 +66,8 @@ struct CToD : IC
 // CHECK-DAG: ID
 struct DToC : ID
 {
-    IC cVal;
-    float d() { return cVal.c(); }
+    var cVal : IC;
+    func d() -> float { return cVal.c(); }
 }
 
 // This depends on IC, which is cyclic elsewhere, but IC does not reach back to
@@ -76,49 +76,50 @@ struct DToC : ID
 // CHECK_NEG-NOT: type 'AUsesC' contains circular reference through interface 'IA'
 struct AUsesC : IA
 {
-    IC cVal;
-    float a() { return cVal.c(); }
+    var cVal : IC;
+    func a() -> float { return cVal.c(); }
 }
 
-IA makeA()
+func makeA() -> IA
 {
-    AToB x;
+    var x : AToB;
     return x;
 }
 
-IB makeB()
+func makeB() -> IB
 {
-    BToA x;
+    var x : BToA;
     return x;
 }
 
-IC makeC()
+func makeC() -> IC
 {
-    CToD x;
+    var x : CToD;
     return x;
 }
 
-ID makeD()
+func makeD() -> ID
 {
-    DToC x;
+    var x : DToC;
     return x;
 }
 
-IA makeAUsingC()
+func makeAUsingC() -> IA
 {
-    AUsesC x;
+    var x : AUsesC;
     return x;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IA a = makeA();
-    IB b = makeB();
-    IC c = makeC();
-    ID d = makeD();
-    IA aFromC = makeAUsingC();
+    var a : IA = makeA();
+    var b : IB = makeB();
+    var c : IC = makeC();
+    var d : ID = makeD();
+    var aFromC : IA = makeAUsingC();
     outputBuffer[0] = a.a() + b.b() + c.c() + d.d() + aFromC.a();
 }

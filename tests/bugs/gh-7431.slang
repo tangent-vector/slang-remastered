@@ -6,14 +6,14 @@
 // CHECKOUT-NEXT: 40
 
 struct Test {
-    int f_int;
-};
+    var f_int : int;
+}
 
-ParameterBlock<Test> pb_struct;
-uniform Test u_struct;
-uniform Test u_struct_array[2];
+param pb_struct : ParameterBlock<Test>;
+param u_struct : Test;
+param u_struct_array : Test[2];
 
-RWStructuredBuffer<int> results;
+param results : RWStructuredBuffer<int>;
 
 //TEST_INPUT: set pb_struct = new Test{10};
 //TEST_INPUT: uniform(data=[20 0 0 0]):name=u_struct.f_int
@@ -24,7 +24,7 @@ RWStructuredBuffer<int> results;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (any(tid != uint3(0)))
         return;

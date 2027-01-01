@@ -5,16 +5,16 @@
 // without any direct use of vector types.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-float inverse2x2Sum(float2x2 matrix)
+func inverse2x2Sum(matrix : float2x2) -> float
 {
     // Compute inverse via _XY swizzle access only.
-    const float determinant = matrix._11 * matrix._22 - matrix._12 * matrix._21;
-    const float reciprocalDeterminant = 1.0 / determinant;
+    let determinant : float = matrix._11 * matrix._22 - matrix._12 * matrix._21;
+    let reciprocalDeterminant : float = 1.0 / determinant;
 
-    float2x2 inverseMatrix;
+    var inverseMatrix : float2x2;
     inverseMatrix._11 = matrix._22 * reciprocalDeterminant;
     inverseMatrix._12 = -matrix._12 * reciprocalDeterminant;
     inverseMatrix._21 = -matrix._21 * reciprocalDeterminant;
@@ -24,13 +24,14 @@ float inverse2x2Sum(float2x2 matrix)
     return inverseMatrix._11 + inverseMatrix._12 + inverseMatrix._21 + inverseMatrix._22;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // M = [[1, 2], [3, 5]], det = 1*5 - 2*3 = -1
     // inverse = [[-5, 2], [3, -1]], sum = -1
-    float2x2 m = float2x2(1.0, 2.0, 3.0, 5.0);
-    DifferentialPair<float2x2> dpM = diffPair(m);
+    var m : float2x2 = float2x2(1.0, 2.0, 3.0, 5.0);
+    var dpM : DifferentialPair<float2x2> = diffPair(m);
 
     __bwd_diff(inverse2x2Sum)(dpM, 1.0);
 

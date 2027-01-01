@@ -13,35 +13,36 @@
 // CUDA-NOT: E31226
 // CUDA: computeMain
 
-Texture2D tex;
-Texture2D tex2;
-Texture2D texParams[2];
-SamplerState samp;
-RWStructuredBuffer<float4> outputBuffer;
+param tex : Texture2D;
+param tex2 : Texture2D;
+param texParams : Texture2D[2];
+param samp : SamplerState;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 struct TexSampler
 {
-    Texture2D t;
-    SamplerState s;
+    var t : Texture2D;
+    var s : SamplerState;
 }
 
 struct Params
 {
-    Texture2D t;
+    var t : Texture2D;
 }
-ParameterBlock<Params> pb;
+param pb : ParameterBlock<Params>;
 
-static const Texture2D aliasTex = tex;
-static const SamplerState aliasSamp = samp;
-static const TexSampler s0 = { tex, samp };
-static const Texture2D texArray[2] = { tex, tex2 };
-static const Texture2D aliasPbTex = pb.t;
-static const Texture2D aliasElement = texParams[1];
+@Compile let aliasTex : Texture2D = tex;
+@Compile let aliasSamp : SamplerState = samp;
+@Compile let s0 : TexSampler = TexSampler(tex, samp);
+@Compile let texArray : Texture2D[2] = Texture2D[2](tex, tex2);
+@Compile let aliasPbTex : Texture2D = pb.t;
+@Compile let aliasElement : Texture2D = texParams[1];
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 uv = float2(0.5, 0.5);
+    var uv : float2 = float2(0.5, 0.5);
     outputBuffer[0] = aliasTex.SampleLevel(aliasSamp, uv, 0);
     outputBuffer[1] = s0.t.SampleLevel(s0.s, uv, 0);
     outputBuffer[2] = texArray[1].SampleLevel(samp, uv, 0);

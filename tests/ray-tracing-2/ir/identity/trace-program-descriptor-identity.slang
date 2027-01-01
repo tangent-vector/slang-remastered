@@ -2,21 +2,21 @@
 
 import slang.raytracing.portable;
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct Schema : rt::ITraceProgramSchema
+struct Schema : rt.ITraceProgramSchema
 {
     typealias TraceContext = TestTraceContext;
-    typealias HitGroups = rt::EmptyHitGroupList;
-    typealias MissShaders = rt::EmptyMissShaderList;
-    typealias CallableShaders = rt::EmptyCallableShaderList;
+    typealias HitGroups = rt.EmptyHitGroupList;
+    typealias MissShaders = rt.EmptyMissShaderList;
+    typealias CallableShaders = rt.EmptyCallableShaderList;
 }
 
-rt::TraceProgramDescriptor<Schema> descriptor;
+param descriptor : rt.TraceProgramDescriptor<Schema>;
 
 // The imported serialized module must preserve the compiler-owned operation, including its
 // schema type argument and conformance witness.
@@ -26,5 +26,6 @@ rt::TraceProgramDescriptor<Schema> descriptor;
 // CHECK-NEXT: let %descriptor : TraceProgramDescriptor(%Schema, %{{[0-9]+}}) = global_param
 // CHECK-NOT: TraceProgramDescriptorResources
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main() {}
+entry_point main() {}

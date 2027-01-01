@@ -9,10 +9,10 @@
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(3, 2)]]
-    RWStructuredBuffer<float> explicitB,
-    uniform uint scalarU)
+entry_point main(
+    [vk.binding(3, 2)]
+    explicitB : RWStructuredBuffer<float>,
+    @Uniform scalarU : uint)
 {
     explicitB[0] = scalarU;
 }

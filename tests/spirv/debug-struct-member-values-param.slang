@@ -7,22 +7,22 @@
 
 struct MyStruct
 {
-    float a;
-    int b;
-};
+    var a : float;
+    var b : int;
+}
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
-float processStruct(MyStruct param)
+func processStruct(param : MyStruct) -> float
 {
     return param.a + float(param.b);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    MyStruct local;
+    var local : MyStruct;
     local.a = 1.0;
     local.b = int(tid);
     output[0] = processStruct(local);

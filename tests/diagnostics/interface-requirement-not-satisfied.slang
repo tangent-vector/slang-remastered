@@ -4,7 +4,7 @@
 
 interface IFoo
 {
-	void bar();
+	func bar();
 //CHK:^^^ see declaration of 'bar'
 }
 

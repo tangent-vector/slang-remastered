@@ -23,14 +23,15 @@
 // CHECK: %[[OUTPUT_430:[A-Za-z0-9_]+]] = OpAccessChain %[[PTR_ARRAY_430]] %output430 %int_0
 // CHECK: OpCooperativeVectorStoreNV %[[OUTPUT_430]] %int_0 %[[STORE_VAL_430]] None
 
-StructuredBuffer<float, Std140DataLayout> input140;
-RWStructuredBuffer<float, Std140DataLayout> output140;
+param input140 : StructuredBuffer<float, Std140DataLayout>;
+param output140 : RWStructuredBuffer<float, Std140DataLayout>;
 
-StructuredBuffer<float, Std430DataLayout> input430;
-RWStructuredBuffer<float, Std430DataLayout> output430;
+param input430 : StructuredBuffer<float, Std430DataLayout>;
+param output430 : RWStructuredBuffer<float, Std430DataLayout>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let a = coopVecLoad<4, float>(input140, 0);
     let b = coopVecLoad<4, float>(input430, 0);

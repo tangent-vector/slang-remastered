@@ -4,16 +4,17 @@
 // returns correct values. With spvBindlessTextureNV, DescriptorHandle is uint64_t
 // (8 bytes, 8-byte aligned) instead of uint2.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct TestStruct
 {
-    float4x4 matrix;
-    DescriptorHandle<Texture2D> tex;
+    var matrix : float4x4;
+    var tex : DescriptorHandle<Texture2D>;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // sizeof should be 8 (uint64_t)
     outputBuffer[0] = sizeof(DescriptorHandle<Texture2D>);

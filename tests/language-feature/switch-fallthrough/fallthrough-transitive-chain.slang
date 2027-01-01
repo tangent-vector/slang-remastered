@@ -40,13 +40,13 @@
 // CHECK-NEXT: FFFFFFFF
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
-    int a = 1;   // Assigned in case 0, used in case 2 (skips case 1)
-    int b = 1;   // Assigned in case 1, used in case 3 (skips case 2)
-    int c = 100;
+    var a : int = 1;   // Assigned in case 0, used in case 2 (skips case 1)
+    var b : int = 1;   // Assigned in case 1, used in case 3 (skips case 2)
+    var c : int = 100;
 
     switch(val)
     {
@@ -71,9 +71,9 @@ int test(int val)
 
 [shader("compute")]
 [numthreads(6, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Expected results (a=1, b=1, c=100 initially):
     //
     // tid=0 (enters at case 0):

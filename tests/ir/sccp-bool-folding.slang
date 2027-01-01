@@ -21,13 +21,14 @@
 // fold the operations in place of SCCP.
 
 //TEST_INPUT:ubuffer(data=[0], count=42, stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool f = false;
-    bool t = true;
+    var f : bool = false;
+    var t : bool = true;
 
     // Operators with a `bool` result
     outputBuffer[0] = int(f & f);

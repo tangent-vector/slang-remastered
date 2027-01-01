@@ -9,12 +9,12 @@
 [anyValueSize(64)]
 interface INode
 {
-    float get();
+    func get() -> float;
 }
 
 struct InnerData
 {
-    INode node;
+    var node : INode;
 }
 
 // CHECK: error[E41003]
@@ -23,21 +23,22 @@ struct InnerData
 // CHECK: INode
 struct OuterNode : INode
 {
-    InnerData inner;
-    float get() { return 0; }
+    var inner : InnerData;
+    func get() -> float { return 0; }
 }
 
-INode createNode()
+func createNode() -> INode
 {
-    OuterNode o;
+    var o : OuterNode;
     return o;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    INode n = createNode();
+    var n : INode = createNode();
     outputBuffer[0] = n.get();
 }

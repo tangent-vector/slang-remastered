@@ -13,16 +13,17 @@
 // renders as decimal floats (a raw `RWByteAddressBuffer` would render as hex bit patterns).
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):name=scratch
-RWByteAddressBuffer scratch;
+param scratch : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     scratch.StoreAligned<float3>(16, float3(2.0f, 3.0f, 4.0f));
-    float3 v = scratch.LoadAligned<float3>(16);
+    var v : float3 = scratch.LoadAligned<float3>(16);
 
     // CHECK: 2.0
     outputBuffer[0] = v.x;

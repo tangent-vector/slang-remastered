@@ -1,14 +1,14 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
 [PreferRecompute]
-float compute(float x, float y, out float k)
+func compute(x : float, y : float, k : out float) -> float
 {
     k = y * 2;
     return x * y;
@@ -21,14 +21,14 @@ float compute(float x, float y, out float k)
 
 [BackwardDifferentiable]
 [PreferRecompute]
-float computeLoop(float y)
+func computeLoop(y : float) -> float
 {
-    float w = 0;
-    int i = 0;
+    var w : float = 0;
+    var i : int = 0;
     [MaxIters(8)]
     do
     {
-        float k = float(0.f);
+        var k : float = float(0.0f);
         w += compute(i, y, k);
         w += k * k;
         i++;
@@ -43,24 +43,25 @@ float computeLoop(float y)
 
 // CHECK-NOT: struct {{[a-zA-Z0-9_]*}}test_simple_loop{{[a-zA-Z0-9_]*}}
 [BackwardDifferentiable]
-float test_simple_loop(float y)
+func test_simple_loop(y : float) -> float
 {
-    float x = computeLoop(y);
+    var x : float = computeLoop(y);
     return y + x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_simple_loop)(dpa, 1.0f);
         outputBuffer[0] = dpa.d; // Expect: 29.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.4, 0.0);
+        var dpa : dpfloat = dpfloat(0.4, 0.0);
 
         __bwd_diff(test_simple_loop)(dpa, 0.5f);
         outputBuffer[1] = dpa.d; // Expect: 14.5

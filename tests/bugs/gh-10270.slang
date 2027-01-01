@@ -15,8 +15,9 @@ struct List<T, D : IDeleter<T> = NoDelete<T>>
 {
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    List<int> l;
+    var l : List<int>;
 }

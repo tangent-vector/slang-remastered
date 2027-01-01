@@ -4,12 +4,12 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0],stride=4):name gOutput,out
 
-RWStructuredBuffer<int> gOutput;
+param gOutput : RWStructuredBuffer<int>;
 
 [shader("raygeneration")]
-void raygenMain()
+entry_point raygenMain()
 {
-    uint3 tid = DispatchRaysIndex();
+    var tid : uint3 = DispatchRaysIndex();
 
     gOutput[tid.x] = tid.x*11;
 }

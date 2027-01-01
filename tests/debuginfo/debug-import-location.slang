@@ -9,9 +9,9 @@ import debug_import_helper;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint a = scale_val(input[0], 3u);   // line 14 — location must name this file
+    var a : uint = scale_val(input[0], 3u);   // line 14 — location must name this file
     output[0] = a;                       // line 15
 }
 

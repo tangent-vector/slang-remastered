@@ -9,22 +9,22 @@
 
 struct Big
 {
-    float v[4];
+    var v : float[4];
 }
 
 // [noinline] keeps the kernel->helper boundary so the struct is forwarded, not inlined.
 [noinline]
-float readsum(Big b, uint i)
+func readsum(b : Big, i : uint) -> float
 {
     return b.v[i] + b.v[(i + 1) % 4];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big data,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform data : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
     // v = [10,20,30,40]; readsum(i) = v[i] + v[(i+1)%4] = [30,50,70,50].
     // CHECK_RT: 30.0

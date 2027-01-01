@@ -3,7 +3,8 @@
 // CHECK: OpDecorate %[[VARNAME:[A-Za-z_0-9]+]] BuiltIn ClipDistance
 // CHECK: %[[VARNAME]] = OpVariable %_ptr_Input__arr_float_{{u?}}int_1 Input
 
-float4 fragMain(float flClipDist : SV_ClipDistance0 )
+[shader("fragment")]
+entry_point fragMain([SystemValue("ClipDistance", 0)] flClipDist : float, result : out float4 )
 {
-    return flClipDist;
+    { result = flClipDist; return; }
 }

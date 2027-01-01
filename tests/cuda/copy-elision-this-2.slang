@@ -2,21 +2,21 @@
 
 struct Data
 {
-    int val;
+    var val : int;
 
 
-    __init(int val)
+    init(val : int)
     {
         this.val = val;
     }
-};
+}
 
 struct DataWrapped
 {
-    Data field;
-    Data element[2];
+    var field : Data;
+    var element : Data[2];
 
-    __init(int val)
+    init(val : int)
     {
         field.val = val;
         element[0].val = val;
@@ -25,16 +25,16 @@ struct DataWrapped
 }
 
 //TEST_INPUT:uniform(data=[1]):name=globalData
-uniform Data globalData;
+param globalData : Data;
 
 //TEST_INPUT: set input = ubuffer(data=[1 2 3 4], stride=4)
-RWStructuredBuffer<int> input;
+param input : RWStructuredBuffer<int>;
 
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 // CUDA: addCopyElision{{.*}}Data{{.*}}*{{.*}}data
-int addCopyElision(Data data, int val)
+func addCopyElision(data : Data, val : int) -> int
 {
     // ensure we do not introduce a temporary
     // CUDA-NOT: Data{{.*}};
@@ -42,14 +42,14 @@ int addCopyElision(Data data, int val)
 }
 
 // CUDA: nested{{.*}}Data{{.*}}*{{.*}}data
-int nested(Data data, int val)
+func nested(data : Data, val : int) -> int
 {
 
     return addCopyElision(data, val);
 }
 
 // CUDA: addCopyElision{{.*}}FixedArray{{.*}}*{{.*}}data
-int addCopyElision(int data[10], int val)
+func addCopyElision(data : int[10], val : int) -> int
 {
 // ensure we do not introduce a temporary
 // CUDA-NOT: {{.*}}FixedArray{{.*}};
@@ -57,18 +57,19 @@ int addCopyElision(int data[10], int val)
 }
 
 // CUDA: nested{{.*}}Array{{.*}}*{{.*}}data
-int nested(int data[10], int val)
+func nested(data : int[10], val : int) -> int
 {
     return addCopyElision(data, val);
 }
 
-void modify(inout int data[10])
+func modify(data : inout int[10])
 {
     data[1] = input[0];
 }
 // CUDA: notDirectlyUsingParam{{.*}}Array{{.*}}*{{.*}}data
-int notDirectlyUsingParam(int data[10], int val)
+func notDirectlyUsingParam(data : int[10], val : int) -> int
 {
+    var data : int[10] = data;
 // ensure we create a temporary for the array
 // CUDA: FixedArray{{.*}};
     modify(data);
@@ -79,39 +80,39 @@ int notDirectlyUsingParam(int data[10], int val)
 // CUDA:computeMain
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
 
     // struct
-    Data data = Data(input[0]);
-    int structVal = addCopyElision(data, input[1]);
+    var data : Data = Data(input[0]);
+    var structVal : int = addCopyElision(data, input[1]);
 
     // struct which is globalParam
-    int globalParamStructVal = addCopyElision(globalData, input[1]);
+    var globalParamStructVal : int = addCopyElision(globalData, input[1]);
 
     // passing nested struct
-    int nestedStructVal = nested(data, input[1]);
+    var nestedStructVal : int = nested(data, input[1]);
 
     // field
-    DataWrapped dataWrapped = DataWrapped(input[0]);
-    int fieldVal = addCopyElision(dataWrapped.field, input[1]);
+    var dataWrapped : DataWrapped = DataWrapped(input[0]);
+    var fieldVal : int = addCopyElision(dataWrapped.field, input[1]);
 
     // element
-    int elementVal = addCopyElision(dataWrapped.element[0], input[1]);
+    var elementVal : int = addCopyElision(dataWrapped.element[0], input[1]);
 
     // A non-variable
-    int nonVariableVal = addCopyElision(Data(input[0]), input[1]);
+    var nonVariableVal : int = addCopyElision(Data(input[0]), input[1]);
 
     // array
-    int val[10];
+    var val : int[10];
     val[1] = input[0];
-    int arrayVal = addCopyElision(val, input[1]);
+    var arrayVal : int = addCopyElision(val, input[1]);
 
     // passing nested array
-    int nestedArrayVal = nested(val, input[1]);
+    var nestedArrayVal : int = nested(val, input[1]);
 
     // not directly using param
-    int notDirectlyUsingParamVal = notDirectlyUsingParam(val, input[1]);
+    var notDirectlyUsingParamVal : int = notDirectlyUsingParam(val, input[1]);
 
     output[0] =
         structVal == 3 &&

@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //
 // Test: Accessing an associated type through a dynamically dispatched interface value.
@@ -20,39 +20,39 @@ RWStructuredBuffer<float> outputBuffer;
 interface IContainer
 {
     associatedtype Element;
-    Element get();
-    [mutating] void set(Element e);
-    float process(Element e);  // Non-mutating: accept associated type and return float
-    float toFloat();           // Convert stored value to float for test verification
+    func get() -> Element;
+    [mutating] func set(e : Element);
+    func process(e : Element) -> float;  // Non-mutating: accept associated type and return float
+    func toFloat() -> float;           // Convert stored value to float for test verification
 }
 
 struct IntContainer : IContainer
 {
     typealias Element = int;
-    int val;
+    var val : int;
 
-    __init(int v) { val = v; }
+    init(v : int) { val = v; }
 
-    int get() { return val; }
-    [mutating] void set(int e) { val = e; }
-    float process(int e) { return float(e) + 0.5; }
-    float toFloat() { return float(val); }
+    func get() -> int { return val; }
+    [mutating] func set(e : int) { val = e; }
+    func process(e : int) -> float { return float(e) + 0.5; }
+    func toFloat() -> float { return float(val); }
 }
 
 struct FloatContainer : IContainer
 {
     typealias Element = float;
-    float val;
+    var val : float;
 
-    __init(float v) { val = v; }
+    init(v : float) { val = v; }
 
-    float get() { return val; }
-    [mutating] void set(float e) { val = e; }
-    float process(float e) { return e * 2.0; }
-    float toFloat() { return val; }
+    func get() -> float { return val; }
+    [mutating] func set(e : float) { val = e; }
+    func process(e : float) -> float { return e * 2.0; }
+    func toFloat() -> float { return val; }
 }
 
-IContainer makeContainer(int id)
+func makeContainer(id : int) -> IContainer
 {
     if (id == 0)
         return IntContainer(42);
@@ -61,20 +61,20 @@ IContainer makeContainer(int id)
 }
 
 // Test read via associated type
-float testRead(int id)
+func testRead(id : int) -> float
 {
     let obj = makeContainer(id);
-    obj.Element x = obj.get();  // Read via associated type
+    var x : obj.Element = obj.get();  // Read via associated type
     return obj.toFloat();
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
 // Test passing associated type value to non-mutating method
-float testProcess(int id)
+func testProcess(id : int) -> float
 {
     let obj = makeContainer(id);
-    obj.Element x = obj.get();     // Read via associated type
+    var x : obj.Element = obj.get();     // Read via associated type
     return obj.process(x);         // Pass associated type value to non-mutating method
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
@@ -82,7 +82,7 @@ float testProcess(int id)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // Test 1: IntContainer - read via associated type
     outputBuffer[0] = testRead(0);  // CHECK: 42.0
@@ -101,28 +101,28 @@ void computeMain(uint3 threadId: SV_DispatchThreadID)
     // Test 5: Inline read pattern - IntContainer
     {
         let c = makeContainer(0);
-        c.Element val = c.get();
+        var val : c.Element = c.get();
         outputBuffer[4] = c.toFloat();  // CHECK: 42.0
     }
 
     // Test 6: Inline read pattern - FloatContainer
     {
         let c = makeContainer(1);
-        c.Element val = c.get();
+        var val : c.Element = c.get();
         outputBuffer[5] = c.toFloat();  // CHECK: 3.5
     }
 
     // Test 7: Inline process pattern - IntContainer
     {
         let c = makeContainer(0);
-        c.Element val = c.get();
+        var val : c.Element = c.get();
         outputBuffer[6] = c.process(val);  // CHECK: 42.5
     }
 
     // Test 8: Inline process pattern - FloatContainer
     {
         let c = makeContainer(1);
-        c.Element val = c.get();
+        var val : c.Element = c.get();
         outputBuffer[7] = c.process(val);  // CHECK: 7.0
     }
 }

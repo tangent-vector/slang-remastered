@@ -8,21 +8,22 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -compute-dispatch 2,2,2
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 2, 2)]
-void computeMain(
-    uint3 dispatchId : SV_DispatchThreadID,
-    uint3 groupThreadId : SV_GroupThreadID,
-    uint3 groupId : SV_GroupID,
-    uint groupIndex : SV_GroupIndex)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] dispatchId : uint3,
+    [SystemValue("GroupThreadID")] groupThreadId : uint3,
+    [SystemValue("GroupID")] groupId : uint3,
+    [SystemValue("GroupIndex")] groupIndex : uint)
 {
-    uint3 expectedDispatchId = groupId * uint3(2, 2, 2) + groupThreadId;
-    uint expectedGroupIndex = groupThreadId.x + groupThreadId.y * 2 + groupThreadId.z * 4;
-    uint linearDispatchIndex = dispatchId.x + dispatchId.y * 4 + dispatchId.z * 16;
+    var expectedDispatchId : uint3 = groupId * uint3(2, 2, 2) + groupThreadId;
+    var expectedGroupIndex : uint = groupThreadId.x + groupThreadId.y * 2 + groupThreadId.z * 4;
+    var linearDispatchIndex : uint = dispatchId.x + dispatchId.y * 4 + dispatchId.z * 16;
 
-    bool idsMatch = all(dispatchId == expectedDispatchId);
-    bool groupIndexMatches = groupIndex == expectedGroupIndex;
+    var idsMatch : bool = all(dispatchId == expectedDispatchId);
+    var groupIndexMatches : bool = groupIndex == expectedGroupIndex;
     outputBuffer[linearDispatchIndex] = (idsMatch && groupIndexMatches) ? 1 : 0;
 }
 

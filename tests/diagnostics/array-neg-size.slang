@@ -4,8 +4,9 @@
 
 //TEST:SIMPLE(diag=CHECK):
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     bar();
 }

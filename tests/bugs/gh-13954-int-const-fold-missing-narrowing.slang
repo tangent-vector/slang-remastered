@@ -1,15 +1,16 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int arr0[(0u - 1u) / 2u ==  0x7FFFFFFFU ? 1 : 0];
-    int arr1[(2147483647 + 1) / 2 == -1073741824 ? 2 : 0];
-    int arr2[((0u - 1u) >> 1u) == 2147483647 ? 3 : 0];
-    int arr3[(0x8000000000000000ull / 0xFFFFFFFFFFFFFFFFull == 0ull) ? 4 : 0];
+    var arr0 : int[(0u - 1u) / 2u ==  0x7FFFFFFFU ? 1 : 0];
+    var arr1 : int[(2147483647 + 1) / 2 == -1073741824 ? 2 : 0];
+    var arr2 : int[((0u - 1u) >> 1u) == 2147483647 ? 3 : 0];
+    var arr3 : int[(0x8000000000000000ull / 0xFFFFFFFFFFFFFFFFull == 0ull) ? 4 : 0];
 
     output[0] = arr0.getCount();
     output[1] = arr1.getCount();

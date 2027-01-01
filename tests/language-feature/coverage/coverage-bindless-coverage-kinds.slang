@@ -11,10 +11,11 @@
 //TEST:SIMPLE(filecheck=BOOLEAN):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage -trace-coverage-boolean -trace-coverage-binding 0 31 -trace-coverage-bindless-index 7
 
 //TEST_INPUT: set outBuf = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<uint> outBuf;
+param outBuf : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
     {

@@ -1,16 +1,17 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const WaveMask mask0 = 0xff;
+    let mask0 : WaveMask = 0xff;
 
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    const WaveMask mask1 = WaveMaskBallot(mask0, idx < 3);
+    let mask1 : WaveMask = WaveMaskBallot(mask0, idx < 3);
     if (idx < 3)
     {
         // Diverge!!
@@ -18,7 +19,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         return;
     }
 
-    const WaveMask mask2 = mask0 & ~mask1;
+    let mask2 : WaveMask = mask0 & ~mask1;
 
     outputBuffer[idx] = WaveMaskIsFirstLane(mask2);
 }

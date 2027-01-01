@@ -2,18 +2,18 @@
 
 // Test that [noinline] attribute results in DontInline function control in SPIRV
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: %helperFunc = OpFunction {{.*}} DontInline
 [noinline]
-int helperFunc(int x)
+func helperFunc(x : int) -> int
 {
     return x + 1;
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = helperFunc(42);
 }

@@ -4,21 +4,21 @@
 // suppress the unrelated aliasing warning so that exhaustive diagnostic matching isolates the
 // uninitialized-value analysis. The C++ target can represent the generated resource local.
 
-Texture2D<float4> textures[1];
-RWStructuredBuffer<float4> output;
-static Texture2D<float4> selectedTexture;
+param textures : Texture2D<float4>[1];
+param output : RWStructuredBuffer<float4>;
+@Strand var selectedTexture : Texture2D<float4>;
 
 [noinline]
-void initializeSelectedTexture(
-    __constref Texture2D<float4> unusedInput,
-    out Texture2D<float4> result)
+func initializeSelectedTexture(
+    unusedInput : borrow Texture2D<float4>,
+    result : out Texture2D<float4>)
 {
     result = textures[0];
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // We pass the same resource variable to parameters with different directions. The module-wide
     // uninitialized-value check preserves each exact argument use, so it classifies the second

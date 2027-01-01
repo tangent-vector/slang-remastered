@@ -7,15 +7,15 @@
 // struct declaration
 struct Foo
 {
-	float3 a;
-	float3 b;
-};
+	var a : float3;
+	var b : float3;
+}
 
 // function on a struct
-Foo makeFoo(float x, float y)
+func makeFoo(x : float, y : float) -> Foo
 {
 	// local of struct type
-	Foo foo;
+	var foo : Foo;
 	foo.a = float3(x);
 	foo.b = float3(y);
 	return foo;

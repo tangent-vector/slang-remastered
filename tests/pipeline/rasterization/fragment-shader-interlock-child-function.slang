@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
-RasterizerOrderedTexture2D<float4> texture;
+param texture : RasterizerOrderedTexture2D<float4>;
 
 //
 // Tests that an interlock region place at a non-entry point function will properly apply the SPIRV execution mode
@@ -10,9 +10,9 @@ RasterizerOrderedTexture2D<float4> texture;
 // CHECK: OpEntryPoint
 // CHECK: OpExecutionMode %main PixelInterlockOrderedEXT
 
-float4 foo(float4 coords)
+func foo(coords : float4) -> float4
 {
-    float4 result;
+    var result : float4;
 
     beginInvocationInterlock();
     {
@@ -25,7 +25,7 @@ float4 foo(float4 coords)
 }
 
 [shader("fragment")]
-float4 main(float4 coords : COORDS) : SV_Target
+entry_point main(coords : float4, [SystemValue("Target")] result : out float4)
 {
-    return foo(coords);
+    { result = foo(coords); return; }
 }

@@ -12,19 +12,19 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    int get();
+    func get() -> int;
 }
 
 [anyValueSize(8)]
 interface IBar
 {
-    float calc();
+    func calc() -> float;
 }
 
 struct ImplA : IFoo
 {
-    int val;
-    int get() { return val; }
+    var val : int;
+    func get() -> int { return val; }
 }
 
 //CHECK_71: syntax error in type conformance option

@@ -39,19 +39,20 @@
 // CHECK-NEXT: 32.000000
 
 //TEST_INPUT:ubuffer(data=[0], count=32, stride=2):out,name=outputBuffer
-RWStructuredBuffer<half> outputBuffer;
+param outputBuffer : RWStructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4),name=output
-RWByteAddressBuffer output;
+param output : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<half, 4> vecA;
-    CoopVec<half, 8> vecB;
-    for(int i = 0; i < vecA.getCount(); ++i)
+    var vecA : CoopVec<half, 4>;
+    var vecB : CoopVec<half, 8>;
+    for(var i : int = 0; i < vecA.getCount(); ++i)
         vecA[i] = half(i+1);
-    for(int i = 0; i < vecB.getCount(); ++i)
+    for(var i : int = 0; i < vecB.getCount(); ++i)
         vecB[i] = half(i+1);
 
     output.Store<half>(0, half(111));
@@ -62,10 +63,10 @@ void computeMain()
         output,
         0,
         32,
-        CoopVecMatrixLayout::TrainingOptimal,
-        CoopVecComponentType::Float16,
+        CoopVecMatrixLayout.TrainingOptimal,
+        CoopVecComponentType.Float16,
     );
 
-    for(int i = 0; i < vecA.getCount() * vecB.getCount(); ++i)
+    for(var i : int = 0; i < vecA.getCount() * vecB.getCount(); ++i)
         outputBuffer[i] = output.Load<half>(i * 2);
 }

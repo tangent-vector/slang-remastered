@@ -1,6 +1,6 @@
 //TEST:SIMPLE(diag=CHECK):
-void main() {
-    int x;
+func main() {
+    var x : int;
     x = 0LUL;
 //CHECK:^^^^ invalid suffix on integer literal
 //CHECK:^^^^ invalid suffix 'LUL' on integer literal

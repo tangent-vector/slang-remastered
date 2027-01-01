@@ -1,24 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4,4,1)]
-void computeMain(int2 pixelIndex : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] pixelIndex : int2)
 {
 
     // We will test floats, uints, and int vectors
     // We need all comparisons < > <= >= == !=
 
-    int x = pixelIndex.x;
-    int y = pixelIndex.y;
+    var x : int = pixelIndex.x;
+    var y : int = pixelIndex.y;
 
-    int uintBits;
+    var uintBits : int;
     {
-        uint2 v = { uint(x), uint(y) };
-        uint2 test = { 1, 3 };
+        var v : uint2 = uint2(uint(x), uint(y));
+        var test : uint2 = uint2(1, 3);
 
-        int bits = 0;
+        var bits : int = 0;
         bits |= any(v <  test)   ? 0x01 : 0;
         bits |= any(v <= test)   ? 0x02 : 0;
         bits |= any(v == test)   ? 0x04 : 0;
@@ -28,12 +29,12 @@ void computeMain(int2 pixelIndex : SV_DispatchThreadID)
         uintBits = bits;
     }
 
-    int intBits;
+    var intBits : int;
     {
-        int2 v = { x, y };
-        int2 test = { 2, 0 };
+        var v : int2 = int2(x, y);
+        var test : int2 = int2(2, 0);
 
-        int bits = 0;
+        var bits : int = 0;
         bits |= any(v <  test)   ? 0x01 : 0;
         bits |= any(v <= test)   ? 0x02 : 0;
         bits |= any(v == test)   ? 0x04 : 0;
@@ -43,12 +44,12 @@ void computeMain(int2 pixelIndex : SV_DispatchThreadID)
         intBits = bits;
     }
 
-    int floatBits;
+    var floatBits : int;
     {
-        float2 v = { float(x), float(y) };
-        float2 test = { 1, 2 };
+        var v : float2 = float2(float(x), float(y));
+        var test : float2 = float2(1, 2);
 
-        int bits = 0;
+        var bits : int = 0;
         bits |= any(v <  test)   ? 0x01 : 0;
         bits |= any(v <= test)   ? 0x02 : 0;
         bits |= any(v == test)   ? 0x04 : 0;
@@ -58,12 +59,12 @@ void computeMain(int2 pixelIndex : SV_DispatchThreadID)
         floatBits = bits;
     }
 
-    int coerceBits;
+    var coerceBits : int;
     {
-        float2 v = { float(x), float(y) };
-        int2 test = { 1, 2 };
+        var v : float2 = float2(float(x), float(y));
+        var test : int2 = int2(1, 2);
 
-        int bits = 0;
+        var bits : int = 0;
         bits |= any(v <  test)   ? 0x01 : 0;
         bits |= any(v <= test)   ? 0x02 : 0;
         bits |= any(v == test)   ? 0x04 : 0;

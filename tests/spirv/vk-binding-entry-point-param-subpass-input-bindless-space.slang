@@ -15,14 +15,13 @@
 // REFLECTION: "bindlessSpaceIndex": 0
 
 [shader("fragment")]
-float4 main(
-    [[vk::binding(7, 3)]]
-    [[vk::input_attachment_index(5)]]
-    SubpassInput<float4> input)
-    : SV_Target
+entry_point main(
+    [vk.binding(7, 3)]
+    [vk.input_attachment_index(5)]
+    input : SubpassInput<float4>, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> texture = DescriptorHandle<Texture2D<float4>>(uint2(0, 0));
-    return input.SubpassLoad() + texture.Load(int3(0, 0, 0));
+    var texture : Texture2D<float4> = DescriptorHandle<Texture2D<float4>>(uint2(0, 0));
+    { result = input.SubpassLoad() + texture.Load(int3(0, 0, 0)); return; }
 }
 
 // The bug's named symptom was the spurious `warning[E39012]: requested bindless space index

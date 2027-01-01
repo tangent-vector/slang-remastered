@@ -7,12 +7,12 @@
 // HLSL: computeMain
 
 
-[[vk::binding(0, 0)]] uniform ConstantBuffer<uint64_t[1000]> addresses;
-RWStructuredBuffer<uint> buffer;
+[vk.binding(0, 0)] param addresses : ConstantBuffer<uint64_t[1000]>;
+param buffer : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID, uint groupIndex: SV_GroupIndex)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3, [SystemValue("GroupIndex")] groupIndex : uint)
 {
     printf("\nfrom gpu: %llu", addresses[0]);
 }

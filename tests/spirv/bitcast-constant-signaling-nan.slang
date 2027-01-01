@@ -51,15 +51,16 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-Xslang -O0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-uint roundTrip(uint bits)
+func roundTrip(bits : uint) -> uint
 {
     return bit_cast<uint>(bit_cast<float>(bits));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Signaling NaNs: positive, negative, and the largest positive payload through `int`.
     outputBuffer[0] = roundTrip(0x7F800001u);
@@ -75,12 +76,12 @@ void computeMain()
     outputBuffer[9] = roundTrip(0x80000000u);
     // A vector bit cast is split per element, and each constant lane keeps its bits. Checked by
     // VEC at compile time only.
-    float2 v = bit_cast<float2>(uint2(0xFF800003u, 0x7FA00000u));
+    var v : float2 = bit_cast<float2>(uint2(0xFF800003u, 0x7FA00000u));
     outputBuffer[10] = asuint(v.x);
     outputBuffer[11] = asuint(v.y);
     // Not checked at run time: at -O0 the driver may fold `asuint` of a float constant and
     // quiet the NaN itself.
-    float storedNan = bit_cast<float>(0x7F800001u);
+    var storedNan : float = bit_cast<float>(0x7F800001u);
     outputBuffer[12] = asuint(storedNan);
 }
 
@@ -95,15 +96,17 @@ void computeMain()
 // BUF-NEXT: 1
 // BUF-NEXT: 80000000
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void castMain()
+entry_point castMain()
 {
     outputBuffer[0] = asuint(float(bit_cast<double>(0x7FF0000040000000ull)));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void widenMain()
+entry_point widenMain()
 {
-    uint64_t bits = bit_cast<uint64_t>(double(bit_cast<float>(0x7F800001u)));
+    var bits : uint64_t = bit_cast<uint64_t>(double(bit_cast<float>(0x7F800001u)));
     outputBuffer[0] = uint(bits >> 32);
 }

@@ -11,16 +11,17 @@
 
 struct Pair
 {
-    float a;
-    float b;
+    var a : float;
+    var b : float;
 }
 
-RWStructuredBuffer<Pair, Std140DataLayout> buf;
-RWStructuredBuffer<float> output;
+param buf : RWStructuredBuffer<Pair, Std140DataLayout>;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Pair* p = __getAddress(buf[0]);
+    var p : Pair* = __getAddress(buf[0]);
     output[0] = (p + 1).a;
 }

@@ -4,17 +4,18 @@
 // with `M == 0` must fold through `BuiltinOperationIntVal::tryFoldImpl`'s divide-by-zero guard
 // and emit a diagnostic, rather than crashing during constant folding.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: divide by zero
-int f<int N, int M>()
+func f<let N : int, let M : int>() -> int
 {
-    int a[N / M];
+    var a : int[N / M];
     return a.getCount();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = f<10, 0>();
 }

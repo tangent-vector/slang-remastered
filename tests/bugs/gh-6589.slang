@@ -12,7 +12,7 @@
 // CHECK: %main
 public interface ITensor<T : IDifferentiable, let D : int>
 {
-    public T get(int idx);
+    public func get(idx : int) -> T;
 
 }
 
@@ -23,36 +23,36 @@ public interface IRWTensor<T : IDifferentiable, let D : int> : ITensor<T, D>
 
 public struct RWTensor<T : IDifferentiable, let D : int> : IRWTensor<T, D>
 {
-    public RWStructuredBuffer<T> buffer;
-    public T get(int idx) { return buffer[idx]; }
+    public var buffer : RWStructuredBuffer<T>;
+    public func get(idx : int) -> T { return buffer[idx]; }
 }
 
 public struct GradInOutTensor<T : IDifferentiable, let D : int> : IRWTensor<T, D>
 {
-    public RWTensor<T, D> primal;
-    public T get(int idx) { return primal.get(idx); }
+    public var primal : RWTensor<T, D>;
+    public func get(idx : int) -> T { return primal.get(idx); }
 }
 
 struct CallData
 {
-    GradInOutTensor<float, 3> weights;
-    GradInOutTensor<float, 2> biases;
-    RWStructuredBuffer<float> _result;
+    var weights : GradInOutTensor<float, 3>;
+    var biases : GradInOutTensor<float, 2>;
+    var _result : RWStructuredBuffer<float>;
 }
-ParameterBlock<CallData> call_data;
+param call_data : ParameterBlock<CallData>;
 
-float matrix_vector_interfaces(ITensor<float, 2> weights, ITensor<float, 1> biases)
+func matrix_vector_interfaces(weights : ITensor<float, 2>, biases : ITensor<float, 1>) -> float
 {
     return weights.get(0);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float _result;
-    GradInOutTensor<float, 2> weights;
-    GradInOutTensor<float, 1> biases;
+    var _result : float;
+    var weights : GradInOutTensor<float, 2>;
+    var biases : GradInOutTensor<float, 1>;
 
     weights.primal.buffer = call_data.weights.primal.buffer;
     biases.primal.buffer = call_data.biases.primal.buffer;

@@ -12,10 +12,11 @@ import "cross-module-extension-derivative";
        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ import of module 'cross-module-extension-derivative' failed because of a compilation error
 */
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = 0.0;
 }

@@ -8,19 +8,19 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 //TEST_INPUT: type_conformance ImplA:IFoo = 1
@@ -32,13 +32,14 @@ struct ImplB : IFoo
 // Element 0: ImplA(v=10.0), WitnessTableID=1
 // Element 1: ImplB(v=3.0),  WitnessTableID=2
 //TEST_INPUT: set inputBuffer = ubuffer(data=[0 0 1 0 10.0f 0  0 0 2 0 3.0f 0], stride=4)
-StructuredBuffer<IFoo> inputBuffer;
+param inputBuffer : StructuredBuffer<IFoo>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // ImplA.getValue() returns v directly = 10.0
     outputBuffer[0] = inputBuffer[0].getValue();

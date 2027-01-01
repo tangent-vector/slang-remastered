@@ -9,17 +9,18 @@
 // To demonstrate the problem, renable the -dx12 -compute -output-using-type test. It will output 0 for the first item.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out, name outputBuffer
-RWStructuredBuffer<double> outputBuffer;
+param outputBuffer : RWStructuredBuffer<double>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    double w = double(dispatchThreadID.x + 1) * 38.63323592724938038L;
+    var w : double = double(dispatchThreadID.x + 1) * 38.63323592724938038L;
 
-    double pi = 3.14159274101257324L;
+    var pi : double = 3.14159274101257324L;
 
-    double pi_180 = pi/180;
-    double rad = w * pi_180;
+    var pi_180 : double = pi/180;
+    var rad : double = w * pi_180;
 
     outputBuffer[0] = rad;
     outputBuffer[1] = pi;

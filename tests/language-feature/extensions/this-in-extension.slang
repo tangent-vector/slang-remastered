@@ -6,13 +6,12 @@
 
 interface IFoo
 {
-    static const This identity;
+    static @Compile let identity : This;
 }
 
-__generic<T:IFoo>
-extension T
+extension<T:IFoo> T
 {
-    This getIdentity()
+    func getIdentity() -> This
     {
         return identity;
     }
@@ -20,18 +19,19 @@ extension T
 
 struct FooImpl : IFoo
 {
-    int v = 1;
-    static const This identity = This();
+    var v : int = 1;
+    static @Compile let identity : This = This();
 }
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    FooImpl foo = {};
+    var foo : FooImpl = FooImpl();
     var ident = foo.getIdentity();
     // CHECK: 1
     outputBuffer[0] = ident.v;

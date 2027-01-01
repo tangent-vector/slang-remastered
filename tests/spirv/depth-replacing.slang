@@ -2,15 +2,16 @@
 
 struct PSOut
 {
-    float4 color : SV_Target;
-    float depth : SV_Depth;
+    [SystemValue("Target")] var color : float4;
+    [SystemValue("Depth")] var depth : float;
 }
 // CHECK: OpExecutionMode {{.*}} DepthReplacing
 
-PSOut main()
+[shader("fragment")]
+entry_point main(result : out PSOut)
 {
-    PSOut psout;
+    var psout : PSOut;
     psout.color = float4(1.0f, 0.0f, 0.0f, 1.0f);
     psout.depth = 0.5f;
-    return psout;
+    { result = psout; return; }
 }

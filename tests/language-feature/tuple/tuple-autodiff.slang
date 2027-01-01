@@ -5,16 +5,16 @@
 // tuple types can be autodiff'ed the same way as struct types.
 
 //TEST_INPUT:ubuffer(data=[1 2], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 typealias A = Tuple<float, Tuple<float, float>>;
 
 [Differentiable]
-A f(A a)
+func f(a : A) -> A
 {
     // Read/writes to local struct variables won't be SSA'd out by default.
     // The backward diff preparation pass will kick in to create temp vars for them.
-    A aout;
+    var aout : A;
     aout._1._1 = 2 * a._1._0;
     aout._1._1 = aout._1._1 + 2 * a._1._0;
     aout._1._0 = aout._1._1 + 5 * a._1._0;
@@ -30,14 +30,15 @@ A f(A a)
     return aout;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    A a = makeTuple(1.0, makeTuple(1.0, 2.0));
+    var a : A = makeTuple(1.0, makeTuple(1.0, 2.0));
 
     var dpa = diffPair(a);
 
-    A.Differential dout = makeTuple(1.0, makeTuple(1.0, 1.0));
+    var dout : A.Differential = makeTuple(1.0, makeTuple(1.0, 1.0));
 
     bwd_diff(f)(dpa, dout);
     // CHECK: 13

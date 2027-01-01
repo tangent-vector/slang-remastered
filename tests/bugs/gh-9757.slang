@@ -4,22 +4,22 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -capability spvShaderInvocationReorderNV -entry main -stage raygeneration -validate-ir
 
-struct Payload{};
+struct Payload{}
 
-RaytracingAccelerationStructure tlas;
-RWTexture2D<float> outImage;
+param tlas : RaytracingAccelerationStructure;
+param outImage : RWTexture2D<float>;
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1e30;
 
-    Payload payload;
-    HitObject hitObj = HitObject::TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
+    var payload : Payload;
+    var hitObj : HitObject = HitObject.TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
     if (hitObj.IsHit())
     {
         outImage[DispatchRaysIndex().xy] = 1.0f;

@@ -5,7 +5,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 enum Color
 {
@@ -23,36 +23,36 @@ enum Priority
 
 interface IItem
 {
-    int colorValue();
-    int priorityValue();
-    int combined();
+    func colorValue() -> int;
+    func priorityValue() -> int;
+    func combined() -> int;
 }
 
 struct TaggedItem : IItem
 {
-    Color color;
-    Priority priority;
-    int multiplier;
+    var color : Color;
+    var priority : Priority;
+    var multiplier : int;
 
-    int colorValue() { return int(color); }
-    int priorityValue() { return int(priority); }
-    int combined() { return int(color) + int(priority) * multiplier; }
+    func colorValue() -> int { return int(color); }
+    func priorityValue() -> int { return int(priority); }
+    func combined() -> int { return int(color) + int(priority) * multiplier; }
 }
 
 struct SimpleItem : IItem
 {
-    Color color;
+    var color : Color;
 
-    int colorValue() { return int(color); }
-    int priorityValue() { return 0; }
-    int combined() { return int(color); }
+    func colorValue() -> int { return int(color); }
+    func priorityValue() -> int { return 0; }
+    func combined() -> int { return int(color); }
 }
 
-IItem makeItem(int id)
+func makeItem(id : int) -> IItem
 {
     if (id == 0)
     {
-        TaggedItem item;
+        var item : TaggedItem;
         item.color = Color.Blue;
         item.priority = Priority.High;
         item.multiplier = 3;
@@ -60,14 +60,15 @@ IItem makeItem(int id)
     }
     else
     {
-        SimpleItem item;
+        var item : SimpleItem;
         item.color = Color.Green;
         return item;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // TaggedItem: color=Blue(2), priority=High(30), multiplier=3
     var a = makeItem(id);

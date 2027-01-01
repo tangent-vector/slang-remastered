@@ -2,16 +2,17 @@
 
 extension float3
 {
-    float sum() { return this.x + this.y + this.z; }
+    func sum() -> float { return this.x + this.y + this.z; }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride = 4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3 v = { 1, 2, 3 };
+    var v : float3 = float3(1, 2, 3);
     // CHECK: 6
     outputBuffer[0] = v.sum();
 }

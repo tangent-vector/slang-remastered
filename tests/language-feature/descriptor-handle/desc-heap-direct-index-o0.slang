@@ -12,21 +12,22 @@
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage compute -entry computeMain -capability spvDescriptorHeapEXT -O0
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Route the handle through a local `.Handle` variable so the wrap (heap subscript) and unwrap
     // (conversion to the resource) are separated by a store/load — the non-adjacent shape peephole
     // does not collapse and that -O0 keeps intact until the lowering pass.
-    Texture2D.Handle th = ResourceDescriptorHeap[tid.x];
-    Texture2D.Handle sh;
+    var th : Texture2D.Handle = ResourceDescriptorHeap[tid.x];
+    var sh : Texture2D.Handle;
     sh = th;
-    Texture2D t = sh;
+    var t : Texture2D = sh;
 
-    SamplerState.Handle samph = SamplerDescriptorHeap[tid.y];
-    SamplerState s = samph;
+    var samph : SamplerState.Handle = SamplerDescriptorHeap[tid.y];
+    var s : SamplerState = samph;
 
     outputBuffer[0] = t.SampleLevel(s, float2(0.0, 0.0), 0.0).x;
 }

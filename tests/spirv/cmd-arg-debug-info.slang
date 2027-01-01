@@ -60,6 +60,7 @@
 // CHECK_HLSL_METHODS: OpString "-target spirv
 // CHECK_HLSL_METHODS-SAME: -fhlsl-methods-mutating-by-default
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {}

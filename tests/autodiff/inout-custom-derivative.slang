@@ -1,31 +1,32 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDerivative(bwd_f)]
-void f(float x, out float y)
+func f(x : float, y : out float)
 {
     y = x * x;
 }
 
-void bwd_f(inout DifferentialPair<float> dpx, in float.Differential dy)
+func bwd_f(dpx : inout DifferentialPair<float>, dy : float.Differential)
 {
     dpx = DifferentialPair<float>(dpx.p, 2.0 * dpx.p * dy);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        float o;
+        var o : float;
         f(3.0, o);
 
-        dpfloat dpa = dpfloat(2.0, 1.0);
-        dpfloat dpo = dpfloat(2.0, 1.0);
+        var dpa : dpfloat = dpfloat(2.0, 1.0);
+        var dpo : dpfloat = dpfloat(2.0, 1.0);
         __bwd_diff(f)(dpa, o);
 
         outputBuffer[0] = o; // Expect: 9

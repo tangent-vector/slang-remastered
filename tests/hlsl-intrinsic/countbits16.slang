@@ -7,26 +7,27 @@
 //CHK:1
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint r1 = countbits(uint16_t(0b1U) << 8);
-    uint2 r2 = countbits(uint16_t2(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8));
-    uint3 r3 = countbits(uint16_t3(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8, uint16_t(0b11U) << 8));
-    uint4 r4 = countbits(uint16_t4(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8, uint16_t(0b11U) << 8, uint16_t(0b111U) << 8));
+    var r1 : uint = countbits(uint16_t(0b1U) << 8);
+    var r2 : uint2 = countbits(uint16_t2(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8));
+    var r3 : uint3 = countbits(uint16_t3(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8, uint16_t(0b11U) << 8));
+    var r4 : uint4 = countbits(uint16_t4(uint16_t(0b0U) << 8, uint16_t(0b1U) << 8, uint16_t(0b11U) << 8, uint16_t(0b111U) << 8));
 
-    uint r5 = countbits(int16_t(0b1) << 8);
-    uint2 r6 = countbits(int16_t2(int16_t(0b0) << 8, int16_t(0b1) << 8));
-    uint3 r7 = countbits(int16_t3(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8));
-    uint4 r8 = countbits(int16_t4(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8, int16_t(0b111) << 8));
+    var r5 : uint = countbits(int16_t(0b1) << 8);
+    var r6 : uint2 = countbits(int16_t2(int16_t(0b0) << 8, int16_t(0b1) << 8));
+    var r7 : uint3 = countbits(int16_t3(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8));
+    var r8 : uint4 = countbits(int16_t4(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8, int16_t(0b111) << 8));
 
-    uint16_t smallShiftU16 = uint16_t(0b1110) << 15;
-    int16_t smallShiftI16 = int16_t(0b11110) << 15;
+    var smallShiftU16 : uint16_t = uint16_t(0b1110) << 15;
+    var smallShiftI16 : int16_t = int16_t(0b11110) << 15;
 
-    uint bitCountBigShiftU16 = countbits(smallShiftU16);
-    uint bitCountBigShiftI16 = countbits(smallShiftI16);
+    var bitCountBigShiftU16 : uint = countbits(smallShiftU16);
+    var bitCountBigShiftI16 : uint = countbits(smallShiftI16);
 
     outputBuffer[0] = true
         && (r1 == 1)

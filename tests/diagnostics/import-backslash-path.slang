@@ -11,6 +11,6 @@
 import "rtx\utility\common";
 //CHECK: cannot open file 'rtx\utility\common.slang'
 
-void main()
+func main()
 {
 }

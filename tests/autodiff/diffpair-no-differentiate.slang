@@ -9,12 +9,13 @@
 // PASS: ### AFTER finalizeAutoDiffPass:
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    DifferentialPair<float> dp = diffPair(3.0f, 1.0f);
+    var dp : DifferentialPair<float> = diffPair(3.0f, 1.0f);
     outputBuffer[0] = dp.p;
     outputBuffer[1] = dp.d;
     // CHECK: 3.0

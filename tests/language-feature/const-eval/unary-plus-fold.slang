@@ -4,30 +4,30 @@
 // contains a single `+` within a const-expr.
 //TEST:INTERPRET(filecheck=CHECK):
 
-static const int kCount = 3;
-static const int kNegated = -+kCount;
-static const uint kUnsigned = +7u;
+@Compile let kCount : int = 3;
+@Compile let kNegated : int = -+kCount;
+@Compile let kUnsigned : uint = +7u;
 
-void main()
+func main()
 {
-    int a[+kCount];
-    uint b[kUnsigned + 2u];
+    var a : int[+kCount];
+    var b : uint[kUnsigned + 2u];
     //CHECK: 3 -3 9
     printf("%d %d %d\n", a.getCount(), kNegated, b.getCount());
 
     // Unary `+` on vectors and matrices is generated from the same table entry as the scalar
     // form, so it must likewise leave its operand untouched.
-    float3 v = +float3(1, 2, 3);
-    float2x2 m = +float2x2(4, 5, 6, 7);
-    int3 iv = +int3(8, 9, 10);
+    var v : float3 = +float3(1, 2, 3);
+    var m : float2x2 = +float2x2(4, 5, 6, 7);
+    var iv : int3 = +int3(8, 9, 10);
     //CHECK: 1 2 3 4 7 8 10
     printf(
         "%d %d %d %d %d %d %d\n",
-        (int)v.x,
-        (int)v.y,
-        (int)v.z,
-        (int)m[0][0],
-        (int)m[1][1],
+        int(v.x),
+        int(v.y),
+        int(v.z),
+        int(m[0][0]),
+        int(m[1][1]),
         iv.x,
         iv.z);
 }

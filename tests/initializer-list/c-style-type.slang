@@ -2,25 +2,25 @@
 
 struct CLike
 {
-  int x;
-  int y;
+  var x : int;
+  var y : int;
   // compiler synthesizes:
   // __init(int x = {}, int y = {});
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
-void test()
+param outputBuffer : RWStructuredBuffer<int>;
+func test()
 {
   // case 1: initialized with synthesized ctor call using legacy logic to form arguments,
   // and `c1` is now `{0,0}`.
-  CLike c1 = {};
+  var c1 : CLike = CLike();
 
   // case 2: initialized with legacy initializaer list logic, `c1` is now `{1,0}`:
-  CLike c2 = {1};
+  var c2 : CLike = CLike(1);
 
   // case 3: initilaized with ctor call `CLike(1,2)`, `c3` is now `{1,2}`:
-  CLike c3 = {1, 2};
+  var c3 : CLike = CLike(1, 2);
 
   // BUFFER: 0
   outputBuffer[0] = c1.x;
@@ -37,7 +37,7 @@ void test()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     test();
 }

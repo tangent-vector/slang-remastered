@@ -1,25 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
-    float sample();
+    func sample() -> float;
 }
 
 //TEST_INPUT: type_conformance Bar:IBar = 0
 [anyValueSize(64)]
 interface IBar
 {
-    float sample();
+    func sample() -> float;
 }
 
 //TEST_INPUT: type_conformance Foo:IFoo = 0
 struct Foo : IFoo
 {
-    float3 albedo;
-    float sample()
+    var albedo : float3;
+    func sample() -> float
     {
         return albedo.x;
     }
@@ -27,8 +27,8 @@ struct Foo : IFoo
 
 struct Bar : IBar
 {
-    IFoo foo;
-    float sample()
+    var foo : IFoo;
+    func sample() -> float
     {
         return foo.sample();
     }
@@ -36,21 +36,22 @@ struct Bar : IBar
 
 struct AnyVal
 {
-    uint data[16];
+    var data : uint[16];
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int index = dispatchThreadID.x;
+    var index : int = dispatchThreadID.x;
 
-    Foo f;
+    var f : Foo;
     f.albedo = float3(1.0);
-    Bar bar;
+    var bar : Bar;
     bar.foo = f;
 
-    AnyVal data = reinterpret<AnyVal>(bar);
-    IBar dynBar = createDynamicObject<IBar>(0, data);
+    var data : AnyVal = reinterpret<AnyVal>(bar);
+    var dynBar : IBar = createDynamicObject<IBar>(0, data);
 
     outputBuffer[index] = dynBar.sample();
 }

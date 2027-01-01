@@ -37,19 +37,19 @@
 //TEST:SIMPLE(filecheck=DIVERGENT): -target spirv-asm -stage compute -entry divergentMain
 //TEST:SIMPLE(filecheck=PLAINARR): -target spirv-asm -stage compute -entry plainArrayMain
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Uniform index, conversion hoisted into a local: the descriptor load must be coalesced to one per
 // resource and reused across all three straight-line samples.
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void uniformMain(uint3 tid: SV_DispatchThreadID)
+entry_point uniformMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D.Handle texH = { uint2(tid.x, 0) };
-    SamplerState.Handle sampH = { uint2(tid.y, 0) };
-    Texture2D tex = texH;
-    SamplerState s = sampH;
-    float acc = 0;
+    var texH : Texture2D.Handle = Texture2D.Handle(uint2(tid.x, 0));
+    var sampH : SamplerState.Handle = SamplerState.Handle(uint2(tid.y, 0));
+    var tex : Texture2D = texH;
+    var s : SamplerState = sampH;
+    var acc : float = 0;
     acc += tex.SampleLevel(s, float2(0.0, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.1, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.2, 0), 0).x;
@@ -71,11 +71,11 @@ void uniformMain(uint3 tid: SV_DispatchThreadID)
 // divergence is across lanes, not across the repeated uses) and parity with the EXT path.
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void divergentMain(uint3 tid: SV_DispatchThreadID)
+entry_point divergentMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D tex = ResourceDescriptorHeap[NonUniformResourceIndex(tid.x)];
-    SamplerState s = SamplerDescriptorHeap[NonUniformResourceIndex(tid.y)];
-    float acc = 0;
+    var tex : Texture2D = ResourceDescriptorHeap[NonUniformResourceIndex(tid.x)];
+    var s : SamplerState = SamplerDescriptorHeap[NonUniformResourceIndex(tid.y)];
+    var acc : float = 0;
     acc += tex.SampleLevel(s, float2(0.0, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.1, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.2, 0), 0).x;
@@ -92,16 +92,16 @@ void divergentMain(uint3 tid: SV_DispatchThreadID)
 // on the general read-only-UniformConstant-element invariant, not on the descriptor-heap shape. A
 // `Texture2D[]` / `SamplerState[]` indexed with a uniform index into hoisted locals and sampled 3x
 // must also collapse to one texture load + one sampler load, pinning the intended broadened scope.
-Texture2D gTextures[4];
-SamplerState gSamplers[4];
+param gTextures : Texture2D[4];
+param gSamplers : SamplerState[4];
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void plainArrayMain(uniform uint idx)
+entry_point plainArrayMain(@Uniform idx : uint)
 {
-    Texture2D tex = gTextures[idx];
-    SamplerState s = gSamplers[idx];
-    float acc = 0;
+    var tex : Texture2D = gTextures[idx];
+    var s : SamplerState = gSamplers[idx];
+    var acc : float = 0;
     acc += tex.SampleLevel(s, float2(0.0, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.1, 0), 0).x;
     acc += tex.SampleLevel(s, float2(0.2, 0), 0).x;

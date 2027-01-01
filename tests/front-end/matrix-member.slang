@@ -2,16 +2,17 @@
 
 extension float2x2
 {
-    float sum() { return this[0][0] + this[1][1]; }
+    func sum() -> float { return this[0][0] + this[1][1]; }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride = 4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2x2 v = {1,2,3,4};
+    var v : float2x2 = float2x2(1,2,3,4);
     // CHECK: 5
     outputBuffer[0] = v.sum();
 }

@@ -1,26 +1,26 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 [Differentiable]
-float square(float x, float y)
+func square(x : float, y : float) -> float
 {
     let x2 = x * x;
     let y2 = debugGrad("y2", y * y);
     return x2 + y2;
 }
 
-float debugGrad(NativeString label, float x)
+func debugGrad(label : NativeString, x : float) -> float
 {
     return x;
 }
 
 [BackwardDerivativeOf(debugGrad)]
-void debugGradBwd(NativeString label, inout DifferentialPair<float> x, float dOut)
+func debugGradBwd(label : NativeString, x : inout DifferentialPair<float>, dOut : float)
 {
     printf("Gradient of %s is %f\n", label, dOut);
     x = diffPair(x.p, dOut);
 }
 
-int main()
+func main() -> int
 {
     var x = diffPair(3.0, 0.0);
     var y = diffPair(4.0, 0.0);

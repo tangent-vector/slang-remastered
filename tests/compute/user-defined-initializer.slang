@@ -7,33 +7,34 @@
 
 struct Pair
 {
-	int head;
-	int tail;
+	var head : int;
+	var tail : int;
 
-	__init(int h, int t)
+	init(h : int, t : int)
 	{
 		head = h;
 		tail = t;
 	}
 
-	int getHead() { return head; }
-	int getTail() { return tail; }
+	func getHead() -> int { return head; }
+	func getTail() -> int { return tail; }
 }
 
-int test(int value)
+func test(value : int) -> int
 {
-	Pair p = Pair(value, value+1);
+	var p : Pair = Pair(value, value+1);
 	return p.getHead()*16 + p.getTail();
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

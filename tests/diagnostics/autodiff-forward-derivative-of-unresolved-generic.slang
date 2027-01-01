@@ -5,7 +5,7 @@
 // instead of treating the unresolved GenericDecl as a function declaration reference.
 
 [Differentiable]
-T genericPrimal<T : IFloat, U>(T value)
+func genericPrimal<T : IFloat, U>(value : T) -> T
 {
     return value;
 }
@@ -14,7 +14,7 @@ T genericPrimal<T : IFloat, U>(T value)
 /*CHECK:
  ^^^^^^^^^^^^^^^^^^^ cannot deduce generic arguments for derivative
 */
-DifferentialPair<float> genericPrimalForward(DifferentialPair<float> value)
+func genericPrimalForward(value : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return value;
 }

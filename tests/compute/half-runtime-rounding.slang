@@ -11,16 +11,17 @@
 // on CPU and CUDA. Vulkan permits implementation-dependent rounding for OpFConvert when
 // no rounding mode is specified, so it cannot use these nearest-even runtime expectations.
 //TEST_INPUT:ubuffer(data=[1065357312 1065365504 3212840960 855638016 855638017 947904512 947904511 1199566848 1199566847 2147483648 3003121665 874512384], stride=4):name=inputBits
-StructuredBuffer<uint> inputBits;
+param inputBits : StructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    for (uint i = 0; i < 12; ++i)
+    for (var i : uint = 0; i < 12; ++i)
     {
-        float value = asfloat(inputBits[i]);
+        var value : float = asfloat(inputBits[i]);
         outputBuffer[i] = uint(bit_cast<uint16_t>(half(value)));
         outputBuffer[12 + i] = f32tof16(value);
     }

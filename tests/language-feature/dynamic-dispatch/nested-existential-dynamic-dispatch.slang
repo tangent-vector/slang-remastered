@@ -15,38 +15,38 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // ============================================================
 // Interfaces and implementations
 // ============================================================
 
-interface IFoo { float eval(); }
+interface IFoo { func eval() -> float; }
 
 struct FooA : IFoo
 {
-    float val;
-    float eval() { return val; }
+    var val : float;
+    func eval() -> float { return val; }
 }
 
 struct FooB : IFoo
 {
-    float val;
-    float eval() { return val * 2.0; }
+    var val : float;
+    func eval() -> float { return val * 2.0; }
 }
 
-interface IBar { float weight(); }
+interface IBar { func weight() -> float; }
 
 struct BarX : IBar
 {
-    float w;
-    float weight() { return w; }
+    var w : float;
+    func weight() -> float { return w; }
 }
 
 struct BarY : IBar
 {
-    float w;
-    float weight() { return w * 0.5; }
+    var w : float;
+    func weight() -> float { return w * 0.5; }
 }
 
 // ============================================================
@@ -55,31 +55,31 @@ struct BarY : IBar
 
 struct Container
 {
-    IFoo item;
-    int metadata;
+    var item : IFoo;
+    var metadata : int;
 }
 
 struct ArrayContainer
 {
-    IFoo items[4];
+    var items : IFoo[4];
 }
 
 struct MixedContainer
 {
-    IFoo foo;
-    IBar bar;
+    var foo : IFoo;
+    var bar : IBar;
 }
 
 // ============================================================
 // Pattern 1: Single Container through IProcessor dispatch
 // ============================================================
 
-interface IProcessor { float process(Container c); }
+interface IProcessor { func process(c : Container) -> float; }
 
 struct ScaleProcessor : IProcessor
 {
-    float factor;
-    float process(Container c)
+    var factor : float;
+    func process(c : Container) -> float
     {
         return c.item.eval() * factor + float(c.metadata);
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -89,8 +89,8 @@ struct ScaleProcessor : IProcessor
 
 struct OffsetProcessor : IProcessor
 {
-    float offset;
-    float process(Container c)
+    var offset : float;
+    func process(c : Container) -> float
     {
         return c.item.eval() + offset + float(c.metadata);
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -102,15 +102,15 @@ struct OffsetProcessor : IProcessor
 // Pattern 2: ArrayContainer through IArrayProcessor dispatch
 // ============================================================
 
-interface IArrayProcessor { float processArray(ArrayContainer ac); }
+interface IArrayProcessor { func processArray(ac : ArrayContainer) -> float; }
 
 struct ArraySumProcessor : IArrayProcessor
 {
-    float dummy;
-    float processArray(ArrayContainer ac)
+    var dummy : float;
+    func processArray(ac : ArrayContainer) -> float
     {
-        float sum = 0.0;
-        for (int i = 0; i < 4; i++)
+        var sum : float = 0.0;
+        for (var i : int = 0; i < 4; i++)
             sum += ac.items[i].eval();
         return sum;
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -120,13 +120,13 @@ struct ArraySumProcessor : IArrayProcessor
 
 struct ArrayMaxProcessor : IArrayProcessor
 {
-    float dummy;
-    float processArray(ArrayContainer ac)
+    var dummy : float;
+    func processArray(ac : ArrayContainer) -> float
     {
-        float m = ac.items[0].eval();
-        for (int i = 1; i < 4; i++)
+        var m : float = ac.items[0].eval();
+        for (var i : int = 1; i < 4; i++)
         {
-            float v = ac.items[i].eval();
+            var v : float = ac.items[i].eval();
             if (v > m) m = v;
         }
         return m;
@@ -141,12 +141,12 @@ struct ArrayMaxProcessor : IArrayProcessor
 // Pattern 3: Two Containers through IDualProcessor dispatch
 // ============================================================
 
-interface IDualProcessor { float processDual(Container a, Container b); }
+interface IDualProcessor { func processDual(a : Container, b : Container) -> float; }
 
 struct DualScaleProcessor : IDualProcessor
 {
-    float dummy;
-    float processDual(Container a, Container b)
+    var dummy : float;
+    func processDual(a : Container, b : Container) -> float
     {
         return a.item.eval() * b.item.eval();
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -158,8 +158,8 @@ struct DualScaleProcessor : IDualProcessor
 
 struct DualAddProcessor : IDualProcessor
 {
-    float dummy;
-    float processDual(Container a, Container b)
+    var dummy : float;
+    func processDual(a : Container, b : Container) -> float
     {
         return a.item.eval() + b.item.eval();
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -173,12 +173,12 @@ struct DualAddProcessor : IDualProcessor
 // Pattern 4: MixedContainer (IFoo + IBar) through IMixedProcessor dispatch
 // ============================================================
 
-interface IMixedProcessor { float processMixed(MixedContainer mc); }
+interface IMixedProcessor { func processMixed(mc : MixedContainer) -> float; }
 
 struct MixedScaleProcessor : IMixedProcessor
 {
-    float dummy;
-    float processMixed(MixedContainer mc)
+    var dummy : float;
+    func processMixed(mc : MixedContainer) -> float
     {
         return mc.foo.eval() * mc.bar.weight();
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -190,8 +190,8 @@ struct MixedScaleProcessor : IMixedProcessor
 
 struct MixedSumProcessor : IMixedProcessor
 {
-    float dummy;
-    float processMixed(MixedContainer mc)
+    var dummy : float;
+    func processMixed(mc : MixedContainer) -> float
     {
         return mc.foo.eval() + mc.bar.weight();
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -206,12 +206,12 @@ struct MixedSumProcessor : IMixedProcessor
 // (triple dispatch: on processor, on container's IFoo, on the IBar param)
 // ============================================================
 
-interface IWeightedProcessor { float processWeighted(Container c, IBar w); }
+interface IWeightedProcessor { func processWeighted(c : Container, w : IBar) -> float; }
 
 struct WeightedProcessor : IWeightedProcessor
 {
-    float dummy;
-    float processWeighted(Container c, IBar w)
+    var dummy : float;
+    func processWeighted(c : Container, w : IBar) -> float
     {
         return c.item.eval() * w.weight();
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -223,8 +223,8 @@ struct WeightedProcessor : IWeightedProcessor
 
 struct BiasedProcessor : IWeightedProcessor
 {
-    float dummy;
-    float processWeighted(Container c, IBar w)
+    var dummy : float;
+    func processWeighted(c : Container, w : IBar) -> float
     {
         return c.item.eval() + w.weight() + 1.0;
         // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -253,45 +253,45 @@ struct BiasedProcessor : IWeightedProcessor
 //TEST_INPUT: type_conformance WeightedProcessor:IWeightedProcessor = 0
 //TEST_INPUT: type_conformance BiasedProcessor:IWeightedProcessor = 1
 
-IFoo createFoo(uint id, float data) { return createDynamicObject<IFoo>(id, data); }
-IBar createBar(uint id, float data) { return createDynamicObject<IBar>(id, data); }
-IProcessor createProcessor(uint id, float data) { return createDynamicObject<IProcessor>(id, data); }
-IArrayProcessor createArrayProcessor(uint id, float data) { return createDynamicObject<IArrayProcessor>(id, data); }
-IDualProcessor createDualProcessor(uint id, float data) { return createDynamicObject<IDualProcessor>(id, data); }
-IMixedProcessor createMixedProcessor(uint id, float data) { return createDynamicObject<IMixedProcessor>(id, data); }
-IWeightedProcessor createWeightedProcessor(uint id, float data) { return createDynamicObject<IWeightedProcessor>(id, data); }
+func createFoo(id : uint, data : float) -> IFoo { return createDynamicObject<IFoo>(id, data); }
+func createBar(id : uint, data : float) -> IBar { return createDynamicObject<IBar>(id, data); }
+func createProcessor(id : uint, data : float) -> IProcessor { return createDynamicObject<IProcessor>(id, data); }
+func createArrayProcessor(id : uint, data : float) -> IArrayProcessor { return createDynamicObject<IArrayProcessor>(id, data); }
+func createDualProcessor(id : uint, data : float) -> IDualProcessor { return createDynamicObject<IDualProcessor>(id, data); }
+func createMixedProcessor(id : uint, data : float) -> IMixedProcessor { return createDynamicObject<IMixedProcessor>(id, data); }
+func createWeightedProcessor(id : uint, data : float) -> IWeightedProcessor { return createDynamicObject<IWeightedProcessor>(id, data); }
 
 // Dispatch helpers
 
-float runProcessor(IProcessor proc, Container c)
+func runProcessor(proc : IProcessor, c : Container) -> float
 {
     return proc.process(c);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
-float runArrayProcessor(IArrayProcessor proc, ArrayContainer ac)
+func runArrayProcessor(proc : IArrayProcessor, ac : ArrayContainer) -> float
 {
     return proc.processArray(ac);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
-float runDualProcessor(IDualProcessor proc, Container a, Container b)
+func runDualProcessor(proc : IDualProcessor, a : Container, b : Container) -> float
 {
     return proc.processDual(a, b);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
-float runMixedProcessor(IMixedProcessor proc, MixedContainer mc)
+func runMixedProcessor(proc : IMixedProcessor, mc : MixedContainer) -> float
 {
     return proc.processMixed(mc);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
-float runWeightedProcessor(IWeightedProcessor proc, Container c, IBar w)
+func runWeightedProcessor(proc : IWeightedProcessor, c : Container, w : IBar) -> float
 {
     return proc.processWeighted(c, w);
     // REPORT-DAG: note[E50102]: generated {{.*}} dispatch code{{.*}} 2 possible types:
@@ -302,8 +302,9 @@ float runWeightedProcessor(IWeightedProcessor proc, Container c, IBar w)
 // Entry point
 // ============================================================
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // ----------------------------------------------------------
     // Test 1: Single Container through IProcessor dispatch
@@ -311,10 +312,10 @@ void computeMain(int id : SV_DispatchThreadID)
     // 5.0 * 3.0 + 7.0 = 22.0
     // ----------------------------------------------------------
     {
-        Container c;
+        var c : Container;
         c.item = createFoo(uint(id), 5.0);
         c.metadata = 7;
-        IProcessor proc = createProcessor(uint(id), 3.0);
+        var proc : IProcessor = createProcessor(uint(id), 3.0);
         outputBuffer[0] = runProcessor(proc, c);
         // CHECK: 22.0
     }
@@ -325,10 +326,10 @@ void computeMain(int id : SV_DispatchThreadID)
     // 4.0*2.0 + 10.0 + 3.0 = 21.0
     // ----------------------------------------------------------
     {
-        Container c;
+        var c : Container;
         c.item = createFoo(uint(id + 1), 4.0);
         c.metadata = 3;
-        IProcessor proc = createProcessor(uint(id + 1), 10.0);
+        var proc : IProcessor = createProcessor(uint(id + 1), 10.0);
         outputBuffer[1] = runProcessor(proc, c);
         // CHECK: 21.0
     }
@@ -339,12 +340,12 @@ void computeMain(int id : SV_DispatchThreadID)
     // = 1.0 + 4.0 + 3.0 + 8.0 = 16.0
     // ----------------------------------------------------------
     {
-        ArrayContainer ac;
+        var ac : ArrayContainer;
         ac.items[0] = createFoo(uint(id), 1.0);
         ac.items[1] = createFoo(uint(id + 1), 2.0);
         ac.items[2] = createFoo(uint(id), 3.0);
         ac.items[3] = createFoo(uint(id + 1), 4.0);
-        IArrayProcessor proc = createArrayProcessor(uint(id), 0.0);
+        var proc : IArrayProcessor = createArrayProcessor(uint(id), 0.0);
         outputBuffer[2] = runArrayProcessor(proc, ac);
         // CHECK: 16.0
     }
@@ -355,12 +356,12 @@ void computeMain(int id : SV_DispatchThreadID)
     // values: 1.0, 4.0, 3.0, 8.0 → max = 8.0
     // ----------------------------------------------------------
     {
-        ArrayContainer ac;
+        var ac : ArrayContainer;
         ac.items[0] = createFoo(uint(id), 1.0);
         ac.items[1] = createFoo(uint(id + 1), 2.0);
         ac.items[2] = createFoo(uint(id), 3.0);
         ac.items[3] = createFoo(uint(id + 1), 4.0);
-        IArrayProcessor proc = createArrayProcessor(uint(id + 1), 0.0);
+        var proc : IArrayProcessor = createArrayProcessor(uint(id + 1), 0.0);
         outputBuffer[3] = runArrayProcessor(proc, ac);
         // CHECK: 8.0
     }
@@ -370,13 +371,13 @@ void computeMain(int id : SV_DispatchThreadID)
     // DualScaleProcessor + FooA(3.0) * FooB(2.0) = 3.0 * 4.0 = 12.0
     // ----------------------------------------------------------
     {
-        Container a;
+        var a : Container;
         a.item = createFoo(uint(id), 3.0);
         a.metadata = 0;
-        Container b;
+        var b : Container;
         b.item = createFoo(uint(id + 1), 2.0);
         b.metadata = 0;
-        IDualProcessor proc = createDualProcessor(uint(id), 0.0);
+        var proc : IDualProcessor = createDualProcessor(uint(id), 0.0);
         outputBuffer[4] = runDualProcessor(proc, a, b);
         // CHECK: 12.0
     }
@@ -386,13 +387,13 @@ void computeMain(int id : SV_DispatchThreadID)
     // DualAddProcessor + FooB(5.0) + FooA(7.0) = 10.0 + 7.0 = 17.0
     // ----------------------------------------------------------
     {
-        Container a;
+        var a : Container;
         a.item = createFoo(uint(id + 1), 5.0);
         a.metadata = 0;
-        Container b;
+        var b : Container;
         b.item = createFoo(uint(id), 7.0);
         b.metadata = 0;
-        IDualProcessor proc = createDualProcessor(uint(id + 1), 0.0);
+        var proc : IDualProcessor = createDualProcessor(uint(id + 1), 0.0);
         outputBuffer[5] = runDualProcessor(proc, a, b);
         // CHECK: 17.0
     }
@@ -402,10 +403,10 @@ void computeMain(int id : SV_DispatchThreadID)
     // MixedScaleProcessor + FooA(6.0) * BarX(3.0) = 6.0 * 3.0 = 18.0
     // ----------------------------------------------------------
     {
-        MixedContainer mc;
+        var mc : MixedContainer;
         mc.foo = createFoo(uint(id), 6.0);
         mc.bar = createBar(uint(id), 3.0);
-        IMixedProcessor proc = createMixedProcessor(uint(id), 0.0);
+        var proc : IMixedProcessor = createMixedProcessor(uint(id), 0.0);
         outputBuffer[6] = runMixedProcessor(proc, mc);
         // CHECK: 18.0
     }
@@ -415,10 +416,10 @@ void computeMain(int id : SV_DispatchThreadID)
     // MixedSumProcessor + FooB(3.0) + BarY(10.0) = 6.0 + 5.0 = 11.0
     // ----------------------------------------------------------
     {
-        MixedContainer mc;
+        var mc : MixedContainer;
         mc.foo = createFoo(uint(id + 1), 3.0);
         mc.bar = createBar(uint(id + 1), 10.0);
-        IMixedProcessor proc = createMixedProcessor(uint(id + 1), 0.0);
+        var proc : IMixedProcessor = createMixedProcessor(uint(id + 1), 0.0);
         outputBuffer[7] = runMixedProcessor(proc, mc);
         // CHECK: 11.0
     }
@@ -429,11 +430,11 @@ void computeMain(int id : SV_DispatchThreadID)
     // Dispatches: (1) IWeightedProcessor, (2) Container's IFoo, (3) IBar param
     // ----------------------------------------------------------
     {
-        Container c;
+        var c : Container;
         c.item = createFoo(uint(id + 1), 4.0);
         c.metadata = 0;
-        IBar w = createBar(uint(id), 2.0);
-        IWeightedProcessor proc = createWeightedProcessor(uint(id), 0.0);
+        var w : IBar = createBar(uint(id), 2.0);
+        var proc : IWeightedProcessor = createWeightedProcessor(uint(id), 0.0);
         outputBuffer[8] = runWeightedProcessor(proc, c, w);
         // CHECK: 16.0
     }
@@ -443,11 +444,11 @@ void computeMain(int id : SV_DispatchThreadID)
     // BiasedProcessor + FooA(3.0) + BarY(8.0) + 1.0 = 3.0 + 4.0 + 1.0 = 8.0
     // ----------------------------------------------------------
     {
-        Container c;
+        var c : Container;
         c.item = createFoo(uint(id), 3.0);
         c.metadata = 0;
-        IBar w = createBar(uint(id + 1), 8.0);
-        IWeightedProcessor proc = createWeightedProcessor(uint(id + 1), 0.0);
+        var w : IBar = createBar(uint(id + 1), 8.0);
+        var proc : IWeightedProcessor = createWeightedProcessor(uint(id + 1), 0.0);
         outputBuffer[9] = runWeightedProcessor(proc, c, w);
         // CHECK: 8.0
     }
@@ -458,16 +459,16 @@ void computeMain(int id : SV_DispatchThreadID)
     // then OffsetProcessor(10.0) on FooA(10.0) metadata=0 → 10.0+10.0+0 = 20.0
     // ----------------------------------------------------------
     {
-        Container c1;
+        var c1 : Container;
         c1.item = createFoo(uint(id), 5.0);
         c1.metadata = 0;
-        IProcessor proc1 = createProcessor(uint(id), 2.0);
-        float intermediate = runProcessor(proc1, c1);
+        var proc1 : IProcessor = createProcessor(uint(id), 2.0);
+        var intermediate : float = runProcessor(proc1, c1);
 
-        Container c2;
+        var c2 : Container;
         c2.item = createFoo(uint(id), intermediate);
         c2.metadata = 0;
-        IProcessor proc2 = createProcessor(uint(id + 1), 10.0);
+        var proc2 : IProcessor = createProcessor(uint(id + 1), 10.0);
         outputBuffer[10] = runProcessor(proc2, c2);
         // CHECK: 20.0
     }
@@ -477,10 +478,10 @@ void computeMain(int id : SV_DispatchThreadID)
     // MixedScaleProcessor + FooB(2.0) * BarY(6.0) = 4.0 * 3.0 = 12.0
     // ----------------------------------------------------------
     {
-        MixedContainer mc;
+        var mc : MixedContainer;
         mc.foo = createFoo(uint(id + 1), 2.0);
         mc.bar = createBar(uint(id + 1), 6.0);
-        IMixedProcessor proc = createMixedProcessor(uint(id), 0.0);
+        var proc : IMixedProcessor = createMixedProcessor(uint(id), 0.0);
         outputBuffer[11] = runMixedProcessor(proc, mc);
         // CHECK: 12.0
     }

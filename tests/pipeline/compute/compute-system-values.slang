@@ -3,18 +3,19 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 2, 1)]
-void computeMain(
-    uint2 groupThreadID     : SV_GroupThreadID,
-    int groupIndex          : SV_GroupIndex,
-    uint3 dispatchThreadID  : SV_DispatchThreadID,
-    int2 groupID            : SV_GroupID)
+entry_point computeMain(
+    [SystemValue("GroupThreadID")] groupThreadID : uint2,
+    [SystemValue("GroupIndex")] groupIndex : int,
+    [SystemValue("DispatchThreadID")] dispatchThreadID : uint3,
+    [SystemValue("GroupID")] groupID : int2)
 {
-    int tid = groupID.x + groupIndex;
+    var tid : int = groupID.x + groupIndex;
 
-    int value = 0;
+    var value : int = 0;
     value = value*16 + groupIndex;
     value = value*16 + groupID.x;
     value = value*16 + groupID.y;

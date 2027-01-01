@@ -2,29 +2,30 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -profile sm_6_0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct CompositeType
 {
-    __init(int dataIn)
+    init(dataIn : int)
     {
         data1 = dataIn;
         data2 = dataIn;
     }
-    int data1;
-    float data2;
+    var data1 : int;
+    var data2 : float;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(){
+entry_point computeMain(){
 
-    CompositeType composite = CompositeType(-1);
+    var composite : CompositeType = CompositeType(-1);
     if (outputBuffer[0] == 0)
     {
         composite = outputBuffer[1] > -1 ? CompositeType(1) : CompositeType(-1);
     }
     outputBuffer[2] = composite.data1;
-    outputBuffer[3] = (int)composite.data2;
+    outputBuffer[3] = int(composite.data2);
 }
 
 //BUF: 0

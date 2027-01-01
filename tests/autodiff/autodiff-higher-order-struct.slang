@@ -5,29 +5,29 @@
 struct Quadratic : IDifferentiable
 {
     typealias Differential = Quadratic;
-    float a;
+    var a : float;
 }
 
 [ForwardDifferentiable]
-float evalQuadratic(Quadratic q, float x)
+func evalQuadratic(q : Quadratic, x : float) -> float
 {
     return q.a * x * x;
 }
 
 [ForwardDifferentiable]
-float compute(float x)
+func compute(x : float) -> float
 {
-    Quadratic q = { 2.0 };
+    var q : Quadratic = Quadratic(2.0);
     return evalQuadratic(q, x);
 }
 
 [ForwardDifferentiable]
-float dCompute(float x)
+func dCompute(x : float) -> float
 {
     return fwd_diff(compute)(DifferentialPair<float>(x, 1.0)).d;
 }
 
-void main()
+func main()
 {
     // f(x) = 2*x^2
     // f'(x) = 4*x

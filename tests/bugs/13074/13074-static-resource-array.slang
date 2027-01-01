@@ -15,18 +15,18 @@
 //CHECK: %[[TEXTURE:[A-Za-z0-9_]+]] = OpLoad {{.*}} %[[ADDRESS]]
 //CHECK: OpImageFetch {{.*}} %[[TEXTURE]]
 
-Texture2D<float4> textures[1];
-static RWTexture2D<float4> unusedImage;
-static Texture2D<float4> cachedTextures[1] = textures;
+param textures : Texture2D<float4>[1];
+@Strand var unusedImage : RWTexture2D<float4>;
+@Strand var cachedTextures : Texture2D<float4>[1] = textures;
 
 [noinline]
-float4 loadCachedTexture()
+func loadCachedTexture() -> float4
 {
     return cachedTextures[0].Load(int3(0, 0, 0));
 }
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return loadCachedTexture();
+    { result = loadCachedTexture(); return; }
 }

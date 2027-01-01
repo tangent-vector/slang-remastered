@@ -18,19 +18,19 @@
 
 interface IBase
 {
-    int baseInterfaceMethod(int value);
+    func baseInterfaceMethod(value : int) -> int;
 }
 
 struct Example : IBase
 {
     [noinline]
-    int baseMethod(int value)
+    func baseMethod(value : int) -> int
     {
         return value;
     }
 
     [noinline]
-    int baseInterfaceMethod(int value)
+    func baseInterfaceMethod(value : int) -> int
     {
         return value;
     }
@@ -39,7 +39,7 @@ struct Example : IBase
 extension Example
 {
     [noinline]
-    int extensionMethod(int value)
+    func extensionMethod(value : int) -> int
     {
         return value;
     }
@@ -47,13 +47,13 @@ extension Example
 
 interface IExtension
 {
-    int extensionInterfaceMethod(int value);
+    func extensionInterfaceMethod(value : int) -> int;
 }
 
 extension Example : IExtension
 {
     [noinline]
-    int extensionInterfaceMethod(int value)
+    func extensionInterfaceMethod(value : int) -> int
     {
         return value;
     }
@@ -65,26 +65,26 @@ extension Example : IExtension
 // generics and the symbol mangler name them.
 struct Box<T>
 {
-    T value;
+    var value : T;
 }
 
 extension<T> Box<T>
 {
     [noinline]
-    int boxExt(int value)
+    func boxExt(value : int) -> int
     {
         return value;
     }
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Example example;
-    Box<int> box;
+    var example : Example;
+    var box : Box<int>;
     outputBuffer[0] =
         example.baseMethod(1) +
         example.baseInterfaceMethod(2) +

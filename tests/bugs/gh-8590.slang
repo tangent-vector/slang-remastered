@@ -9,23 +9,23 @@
 [raypayload]
 struct RayPayload
 {
-};
+}
 
-uniform RaytracingAccelerationStructure sceneBVH;
+param sceneBVH : RaytracingAccelerationStructure;
 
 struct Result
 {
-    int queryWasSuccess;
-};
+    var queryWasSuccess : int;
+}
 
-uniform RWStructuredBuffer<Result> resultBuffer;
+param resultBuffer : RWStructuredBuffer<Result>;
 
 [shader("raygeneration")]
-void rayGenShaderMakeQueryInvokeNOP()
+entry_point rayGenShaderMakeQueryInvokeNOP()
 {
-    HitObject hitObjectNOP = HitObject.MakeNop();
+    var hitObjectNOP : HitObject = HitObject.MakeNop();
     resultBuffer[0].queryWasSuccess = hitObjectNOP.IsNop();
-    RayPayload payload = {};
+    var payload : RayPayload = RayPayload();
     HitObject.Invoke(sceneBVH, hitObjectNOP, payload);
 }
 

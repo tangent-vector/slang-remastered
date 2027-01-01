@@ -9,7 +9,7 @@
 
 //TEST:SIMPLE(diag=CHECK):-target spirv
 
-float closeMatch(float myVariable)
+func closeMatch(myVariable : float) -> float
 {
     return myVariabl;
 //CHECK:   ^^^^^^^^^ undefined identifier
@@ -18,7 +18,7 @@ float closeMatch(float myVariable)
 }
 
 // A name with no nearby candidate must NOT produce a suggestion note.
-float noMatch()
+func noMatch() -> float
 {
     return zzzzqqq;
 //CHECK:   ^^^^^^^ undefined identifier
@@ -27,7 +27,7 @@ float noMatch()
 
 // Min-length threshold: identifiers shorter than 3 chars never get a
 // suggestion, even when an in-scope candidate is one edit away (`ab` vs `ax`).
-float tooShort(float ax)
+func tooShort(ax : float) -> float
 {
     return ab;
 //CHECK:   ^^ undefined identifier
@@ -36,7 +36,7 @@ float tooShort(float ax)
 
 // Min-length boundary the other side: a 3-char target is long enough, so a
 // 1-edit candidate (`abz` vs `abc`) IS suggested.
-float minLenOk(float abc)
+func minLenOk(abc : float) -> float
 {
     return abz;
 //CHECK:   ^^^ undefined identifier
@@ -46,7 +46,7 @@ float minLenOk(float abc)
 
 // Case-insensitive matching end-to-end: a typo differing only in case from an
 // in-scope name is suggested.
-float caseInsensitive(float myValue)
+func caseInsensitive(myValue : float) -> float
 {
     return MYVALUE;
 //CHECK:   ^^^^^^^ undefined identifier
@@ -56,7 +56,7 @@ float caseInsensitive(float myValue)
 
 // Distance-cap boundary. For a 6-char target the cap is
 // min(3, max(1, 6/3)) = 2. A candidate at distance 2 is suggested.
-float atCap(float abcdef)
+func atCap(abcdef : float) -> float
 {
     // `abXYef` -> `abcdef` is distance 2 (c,d substituted) == maxDistance.
     return abXYef;
@@ -66,7 +66,7 @@ float atCap(float abcdef)
 }
 
 // One past the cap: distance 3 on the same 6-char target must NOT suggest.
-float overCap(float abcdef)
+func overCap(abcdef : float) -> float
 {
     // `abXYZf` -> `abcdef` is distance 3 (c,d,e substituted) > maxDistance.
     return abXYZf;
@@ -76,7 +76,7 @@ float overCap(float abcdef)
 
 // Core-module exclusion: a typo of a builtin type name must not be suggested,
 // since core-module declarations are deliberately excluded.
-float coreExcluded()
+func coreExcluded() -> float
 {
     return flota;
 //CHECK:   ^^^^^ undefined identifier
@@ -87,7 +87,7 @@ float coreExcluded()
 // equally close to the typo, the winner would depend on scope/import order, so
 // no suggestion is offered. Here both `abcd` and `abce` are at distance 1 from
 // `abcf`.
-float ambiguous(float abcd, float abce)
+func ambiguous(abcd : float, abce : float) -> float
 {
     return abcf;
 //CHECK:   ^^^^ undefined identifier
@@ -97,9 +97,9 @@ float ambiguous(float abcd, float abce)
 // Same-name overloads are NOT ambiguous: both `overloaded` decls would print the
 // identical suggestion, so the deduped candidate set has one name and the
 // suggestion is still offered.
-int overloaded(int x) { return x; }
-int overloaded(float x) { return 0; }
-int sameNameOverloads()
+func overloaded(x : int) -> int { return x; }
+func overloaded(x : float) -> int { return 0; }
+func sameNameOverloads() -> int
 {
     return overloade;
 //CHECK:   ^^^^^^^^^ undefined identifier
@@ -113,8 +113,8 @@ int sameNameOverloads()
 // function comment in slang-check-expr.cpp.)
 struct Holder
 {
-    float lengthField;
-    float compute()
+    var lengthField : float;
+    func compute() -> float
     {
         return lengthFiel;
 //CHECK:       ^^^^^^^^^^ undefined identifier

@@ -2,7 +2,7 @@
 
 //TEST:SIMPLE(diag=CHECK):
 
-int func()
+func func() -> int
 {
     return sizeof(func);
 //CHECK:   ^^^^^^ invalid sizeof argument

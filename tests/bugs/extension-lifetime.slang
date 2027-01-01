@@ -22,20 +22,20 @@
 
 interface IThing
 {
-	float getThing();
+	func getThing() -> float;
 }
 
 extension float : IThing
 {
-	float getThing() { return this; }
+	func getThing() -> float { return this; }
 }
 
-float getThing<T : IThing>(T value)
+func getThing<T : IThing>(value : T) -> float
 {
 	return value.getThing();
 }
 
-float test( float value )
+func test( value : float ) -> float
 {
 	return getThing(value);
 }

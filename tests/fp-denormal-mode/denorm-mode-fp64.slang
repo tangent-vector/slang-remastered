@@ -36,17 +36,17 @@
 
 // Smallest normal fp32
 //TEST_INPUT: set inputBuffer = ubuffer(data=[0x00100000 0x00000000], stride=8)
-RWStructuredBuffer<uint32_t> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint32_t>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=8):out,name=outputBuffer
-RWStructuredBuffer<double> outputBuffer;
+param outputBuffer : RWStructuredBuffer<double>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    double smallNormal = asdouble(inputBuffer[1], inputBuffer[0]);
-    double denorm = smallNormal / 10;
+    var smallNormal : double = asdouble(inputBuffer[1], inputBuffer[0]);
+    var denorm : double = smallNormal / 10;
 
     outputBuffer[0] = denorm;
 }

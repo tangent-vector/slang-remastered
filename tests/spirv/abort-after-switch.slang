@@ -4,11 +4,11 @@
 // SPIRV legalization must strip the abort block's original branch so the switch
 // merge phi does not retain a predecessor that never branches.
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
-float switchValue(uint x)
+func switchValue(x : uint) -> float
 {
-    float v = 0.0;
+    var v : float = 0.0;
     switch (x & 3)
     {
     case 0:
@@ -25,8 +25,9 @@ float switchValue(uint x)
     return v;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[0] = switchValue(tid.x);
 }

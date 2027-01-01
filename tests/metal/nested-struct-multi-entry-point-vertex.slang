@@ -24,31 +24,33 @@
 
 struct SharedStruct
 {
-    float4 position;
-    float4 color;
-};
+    var position : float4;
+    var color : float4;
+}
 
 struct VertexStageInput
 {
-	SharedStruct assembledVertex	: CoarseVertex;
-};
+	var assembledVertex : SharedStruct;
+}
 
-float4 vertexMain1(VertexStageInput vertex)
+[shader("vertex")]
+entry_point vertexMain1(vertex : VertexStageInput, result : out float4)
 {
-	return vertex.assembledVertex.position;
+	{ result = vertex.assembledVertex.position; return; }
 }
 
 struct sharedStructWrapper
 {
-    float2 uv;
-    SharedStruct sharedData;
-};
+    var uv : float2;
+    var sharedData : SharedStruct;
+}
 struct VertexStageInput2
 {
-	sharedStructWrapper assembledVertex	: CoarseVertex;
-};
+	var assembledVertex : sharedStructWrapper;
+}
 
-float4 vertexMain2(VertexStageInput2 vertex)
+[shader("vertex")]
+entry_point vertexMain2(vertex : VertexStageInput2, result : out float4)
 {
-	return vertex.assembledVertex.sharedData.position;
+	{ result = vertex.assembledVertex.sharedData.position; return; }
 }

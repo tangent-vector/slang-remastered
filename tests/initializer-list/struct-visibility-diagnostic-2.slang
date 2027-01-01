@@ -2,17 +2,17 @@
 
 public struct Visibility
 {
-  internal int x;
+  internal var x : int;
 //CHECK:       ^ default initializer will not initialize field
 //CHECK:       ^ default initializer for 'Visibility' will not initialize field 'x'
-  public int y = 5;
+  public var y : int = 5;
   // will synthesize a constructor
   // __init(int y = 0)
 }
 
-void test()
+func test()
 {
-    Visibility t1 = {};
+    var t1 : Visibility = Visibility();
 }
 
 

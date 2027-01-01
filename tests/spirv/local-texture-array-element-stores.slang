@@ -13,16 +13,16 @@
 // SPIRV: [[B0:%[a-zA-Z0-9_]+]] = OpCompositeExtract %float [[SAMPLEB]] 0
 // SPIRV: OpFSub %float [[A0]] [[B0]]
 
-Texture2D<float> texA;
-Texture2D<float> texB;
-SamplerState s;
-RWStructuredBuffer<float> outBuf;
+param texA : Texture2D<float>;
+param texB : Texture2D<float>;
+param s : SamplerState;
+param outBuf : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Texture2D<float> t[2];
+    var t : Texture2D<float>[2];
     t[0] = texA;
     t[1] = texB;
     outBuf[0] = t[0].SampleLevel(s, 0, 0) - t[1].SampleLevel(s, 0, 0);

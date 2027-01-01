@@ -5,35 +5,36 @@
 
 struct HsOut
 {
-    float2 pos;
-    float2 hm;
-};
+    var pos : float2;
+    var hm : float2;
+}
 
 struct HscOut
 {
     //CHK: error[E30024]: array size mismatch prevents conversion
-    float EdgeTessFactor[5] : SV_TessFactor;
+    [SystemValue("TessFactor")] var EdgeTessFactor : float[5];
 
     //CHK: error[E30024]: array size mismatch prevents conversion
-    float InsideTessFactor[3] : SV_InsideTessFactor;
-};
+    [SystemValue("InsideTessFactor")] var InsideTessFactor : float[3];
+}
 
+[shader("hull")]
 [domain("tri")]
 [partitioning("integer")]
 [outputtopology("triangle_ccw")]
 [outputcontrolpoints(4)]
 [patchconstantfunc("constants")]
-HsOut hullMain()
+entry_point hullMain(result : out HsOut)
 {
-    HsOut o;
+    var o : HsOut;
     o.pos = 1;
     o.hm = 2;
-    return o;
+    { result = o; return; }
 }
 
-HscOut constants()
+func constants() -> HscOut
 {
-    HscOut o;
+    var o : HscOut;
     o.EdgeTessFactor[0] = 1;
     o.EdgeTessFactor[1] = 2;
     o.EdgeTessFactor[2] = 3;

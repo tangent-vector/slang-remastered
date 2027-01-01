@@ -8,16 +8,17 @@
 // Note: we can't run this test at the moment because gfx doesn't support allocating shader objects with unsized arrays.
 //DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type
 
-RWStructuredBuffer<uint> inputBuffers[];
+param inputBuffers : RWStructuredBuffer<uint>[];
 
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT: set inputBuffers = {ubuffer(data=[1 0 0 0], stride=4), ubuffer(data=[2 0 0 0], stride=4)}
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint threadId = dispatchThreadID.x;
+    var threadId : uint = dispatchThreadID.x;
     resultBuffer[threadId] = inputBuffers[0][threadId] + inputBuffers[1][threadId];
     // CHECK: OpCapability RuntimeDescriptorArray
     // BUFFER: 3

@@ -4,11 +4,11 @@
 module simple_module;
 
 // Include implementation file (TestFunction is defined here)
-__include "simple-module-impl";
+include "simple-module-impl";
 
 // TestFunctionB is defined directly in this file
 [noinline]
-public int TestFunctionB(int x)
+public func TestFunctionB(x : int) -> int
 {
     return x + 200;
 }

@@ -5,12 +5,12 @@
 
 //TEST:SIMPLE(diag=CHECK):
 
-RWStructuredBuffer<int> outBuf;
-int gArr[];
+param outBuf : RWStructuredBuffer<int>;
+param gArr : int[];
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outBuf[0] = countof(gArr);
     //CHECK: invalid countof argument

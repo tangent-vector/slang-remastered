@@ -3,15 +3,16 @@
 // CHECK: OpImageSampleDrefExplicitLod
 // CHECK: OpImageSampleDrefExplicitLod
 
-Sampler2DShadow ss;
+param ss : Sampler2DShadow;
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = ss.SampleCmpLevelZero(float2(0.0), 0.5);
 
-    float level = 1.5;
+    var level : float = 1.5;
     output[1] = ss.SampleCmpLevel(float2(0.0), 0.5, level);
 }

@@ -5,14 +5,15 @@
 
 struct Test
 {
-    float4 a;
-	Texture2D t;
-	SamplerState s;
-};
+    var a : float4;
+	var t : Texture2D;
+	var s : SamplerState;
+}
 
-ParameterBlock<Test> gTest;
+param gTest : ParameterBlock<Test>;
 
-float4 main(float2 uv : UV)
+[shader("fragment")]
+entry_point main(uv : float2, result : out float4)
 {
-	return gTest.a + gTest.t.Sample(gTest.s, uv);
+	{ result = gTest.a + gTest.t.Sample(gTest.s, uv); return; }
 }

@@ -8,16 +8,17 @@
 //TEST:SIMPLE(filecheck=IR): -target spirv-asm -entry computeMain -stage compute -dump-ir-after resolveTextureFormat
 
 [format("r16f")]
-RWTexture2D<float> rwt2D;
+param rwt2D : RWTexture2D<float>;
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = (int)tid.x;
-    rwt2D[uint2(idx, idx)] = (float)idx;
-    outBuf[idx] = (float)idx;
+    var idx : int = int(tid.x);
+    rwt2D[uint2(idx, idx)] = float(idx);
+    outBuf[idx] = float(idx);
 }
 
 // IR: ### AFTER resolveTextureFormat

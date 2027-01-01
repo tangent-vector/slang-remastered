@@ -12,9 +12,9 @@
 import "debug-function-scope-separate-compilation-module";
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return getSeparatelyCompiledDebugValue(0.5);
+    { result = getSeparatelyCompiledDebugValue(0.5); return; }
 }
 
 // Capture the separately-compiled function's own source and parent scope directly from its

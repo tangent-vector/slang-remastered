@@ -3,20 +3,20 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: TextureSampler2D(size=4, content=gradient):name stex
-Sampler2D<float4> stex;
+param stex : Sampler2D<float4>;
 
 //TEST_INPUT: Texture2D(size=4, content=gradient):name tex
-Texture2D<float4> tex;
+param tex : Texture2D<float4>;
 
 //TEST_INPUT: Sampler:name samp
-SamplerState samp;
+param samp : SamplerState;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Slots 0-15 hold the combined gathers, four per component; slots 16-19 hold the per-component
 // combined == separate flags, and slot 20 holds the location flag.
-void store(int base, float4 combined, float4 separate)
+func store(base : int, combined : float4, separate : float4)
 {
     outputBuffer[base + 0] = combined.x;
     outputBuffer[base + 1] = combined.y;
@@ -25,10 +25,11 @@ void store(int base, float4 combined, float4 separate)
     outputBuffer[16 + base / 4] = all(combined == separate) ? 1.0 : 0.0;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 uv = float2(0.375, 0.625);
+    var uv : float2 = float2(0.375, 0.625);
     store(0, stex.GatherRed(uv), tex.GatherRed(samp, uv));
     store(4, stex.GatherGreen(uv), tex.GatherGreen(samp, uv));
     store(8, stex.GatherBlue(uv), tex.GatherBlue(samp, uv));

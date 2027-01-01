@@ -3,43 +3,43 @@
 interface IThing
 {
     [mutating]
-    void f();
+    func f();
 
-    void g();
+    func g();
 }
 
 struct MyThing: IThing
 {
-    int a = 0;
+    var a : int = 0;
 
     [mutating]
-    void f()
+    func f()
     {
         a = 10;
     }
 
-    void g() {}
+    func g() {}
 }
 
-void g(IThing x)
+func g(x : IThing)
 {
     x.g();
 }
 
-void f(inout IThing x)
+func f(x : inout IThing)
 {
     x.f();
 }
 
-void h<T:IThing>(inout T x)
+func h<T:IThing>(x : inout T)
 {
     x.f();
 }
 
-void entry()
+func entry()
 {
-    MyThing concrete;
-    IThing interfaceTyped = MyThing();
+    var concrete : MyThing;
+    var interfaceTyped : IThing = MyThing();
 
     g(interfaceTyped); // No error
     g(concrete); // No error

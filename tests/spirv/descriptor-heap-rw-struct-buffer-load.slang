@@ -10,16 +10,16 @@
 
 struct Thing
 {
-    uint a;
-    uint b;
-};
+    var a : uint;
+    var b : uint;
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(
-    DescriptorHandle<RWStructuredBuffer<uint>> output,
-    DescriptorHandle<RWStructuredBuffer<Thing>> things,
-    DescriptorHandle<StructuredBuffer<Thing>> thingsRO)
+entry_point compute_main(
+    output : DescriptorHandle<RWStructuredBuffer<uint>>,
+    things : DescriptorHandle<RWStructuredBuffer<Thing>>,
+    thingsRO : DescriptorHandle<StructuredBuffer<Thing>>)
 {
     // Read-through-descriptor-handle must pick up StorageBuffer storage class
     // on every pointer in the chain.  Before the fix, the field-access chain

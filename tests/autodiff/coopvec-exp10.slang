@@ -18,16 +18,17 @@ typealias FloatCoopVec4 = CoopVec<float, 4>;
 typealias DPFloatCoopVec4 = DifferentialPair<FloatCoopVec4>;
 
 [Differentiable]
-FloatCoopVec4 differentiableExp10(FloatCoopVec4 value)
+func differentiableExp10(value : FloatCoopVec4) -> FloatCoopVec4
 {
     return exp10(value);
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4, count=12):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let value = FloatCoopVec4(-1.0, 0.0, 1.0, 2.0);
     let forwardSeed = FloatCoopVec4(1.0, 2.0, 3.0, 4.0);

@@ -1,76 +1,77 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef DifferentialPair<float2> dpfloat2;
-typedef DifferentialPair<float3> dpfloat3;
+typealias dpfloat = DifferentialPair<float>;
+typealias dpfloat2 = DifferentialPair<float2>;
+typealias dpfloat3 = DifferentialPair<float3>;
 
 [Differentiable]
-float _clamp(float x, float min, float max)
+func _clamp(x : float, min : float, max : float) -> float
 {
     return clamp(x, min, max);
 }
 
 [Differentiable]
-float3 _clamp3(float3 x, float3 min, float3 max)
+func _clamp3(x : float3, min : float3, max : float3) -> float3
 {
     return clamp(x, min, max);
 }
 
 [Differentiable]
-float _clamp_equiv(float x, float _min, float _max)
+func _clamp_equiv(x : float, _min : float, _max : float) -> float
 {
     return max(_min, min(_max, x));
 }
 
 [Differentiable]
-float3 _clamp_equiv(float3 x, float3 _min, float3 _max)
+func _clamp_equiv(x : float3, _min : float3, _max : float3) -> float3
 {
     return max(_min, min(_max, x));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // x in between max and min
     {
-        dpfloat dpx = dpfloat(2.0, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(2.0, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp)(dpx, dpmin, dpmax);
         outputBuffer[0] = res.d; // Expected: 0.1
     }
 
     // x less than min
     {
-        dpfloat dpx = dpfloat(0.5, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(0.5, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp)(dpx, dpmin, dpmax);
         outputBuffer[1] = res.d; // Expected: 0.3
     }
 
     // x greater than max
     {
-        dpfloat dpx = dpfloat(4.0, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(4.0, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp)(dpx, dpmin, dpmax);
         outputBuffer[2] = res.d; // Expected: 0.2
     }
 
     // float3 version with one in between, one below min and one above max.
     {
-        dpfloat3 dpx = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.1, 0.1, 0.1));
-        dpfloat3 dpmax = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.2, 0.2, 0.2));
-        dpfloat3 dpmin = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.3, 0.3, 0.3));
+        var dpx : dpfloat3 = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.1, 0.1, 0.1));
+        var dpmax : dpfloat3 = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.2, 0.2, 0.2));
+        var dpmin : dpfloat3 = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.3, 0.3, 0.3));
 
-        dpfloat3 res = fwd_diff(_clamp3)(dpx, dpmin, dpmax);
+        var res : dpfloat3 = fwd_diff(_clamp3)(dpx, dpmin, dpmax);
         outputBuffer[3] = res.d.x; // Expected: 0.1
         outputBuffer[4] = res.d.y; // Expected: 0.3
         outputBuffer[5] = res.d.z; // Expected: 0.2
@@ -78,41 +79,41 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     // Equivalent to the first test, but with a different implementation of clamp
     {
-        dpfloat dpx = dpfloat(2.0, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(2.0, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
         outputBuffer[6] = res.d; // Expected: 0.1
     }
 
     // Equivalent to the second test, but with a different implementation of clamp
     {
-        dpfloat dpx = dpfloat(0.5, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(0.5, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
         outputBuffer[7] = res.d; // Expected: 0.3
     }
 
     // Equivalent to the third test, but with a different implementation of clamp
     {
-        dpfloat dpx = dpfloat(4.0, 0.1);
-        dpfloat dpmax = dpfloat(3.0, 0.2);
-        dpfloat dpmin = dpfloat(1.0, 0.3);
+        var dpx : dpfloat = dpfloat(4.0, 0.1);
+        var dpmax : dpfloat = dpfloat(3.0, 0.2);
+        var dpmin : dpfloat = dpfloat(1.0, 0.3);
 
-        dpfloat res = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
+        var res : dpfloat = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
         outputBuffer[8] = res.d; // Expected: 0.2
     }
 
     // Equivalent to the fourth test, but with a different implementation of clamp
     {
-        dpfloat3 dpx = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.1, 0.1, 0.1));
-        dpfloat3 dpmax = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.2, 0.2, 0.2));
-        dpfloat3 dpmin = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.3, 0.3, 0.3));
+        var dpx : dpfloat3 = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.1, 0.1, 0.1));
+        var dpmax : dpfloat3 = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.2, 0.2, 0.2));
+        var dpmin : dpfloat3 = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.3, 0.3, 0.3));
 
-        dpfloat3 res = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
+        var res : dpfloat3 = fwd_diff(_clamp_equiv)(dpx, dpmin, dpmax);
         outputBuffer[9] = res.d.x; // Expected: 0.1
         outputBuffer[10] = res.d.y; // Expected: 0.3
         outputBuffer[11] = res.d.z; // Expected: 0.2
@@ -122,9 +123,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     // x in between max and min
     {
-        dpfloat dpx = dpfloat(2.0, 0.0);
-        dpfloat dpmax = dpfloat(3.0, 0.0);
-        dpfloat dpmin = dpfloat(1.0, 0.0);
+        var dpx : dpfloat = dpfloat(2.0, 0.0);
+        var dpmax : dpfloat = dpfloat(3.0, 0.0);
+        var dpmin : dpfloat = dpfloat(1.0, 0.0);
 
         bwd_diff(_clamp)(dpx, dpmin, dpmax, 1.0);
 
@@ -135,9 +136,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     // x less than min
     {
-        dpfloat dpx = dpfloat(0.5, 0.0);
-        dpfloat dpmax = dpfloat(3.0, 0.0);
-        dpfloat dpmin = dpfloat(1.0, 0.0);
+        var dpx : dpfloat = dpfloat(0.5, 0.0);
+        var dpmax : dpfloat = dpfloat(3.0, 0.0);
+        var dpmin : dpfloat = dpfloat(1.0, 0.0);
 
         bwd_diff(_clamp)(dpx, dpmin, dpmax, 1.0);
 
@@ -148,9 +149,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     // x greater than max
     {
-        dpfloat dpx = dpfloat(4.0, 0.0);
-        dpfloat dpmax = dpfloat(3.0, 0.0);
-        dpfloat dpmin = dpfloat(1.0, 0.0);
+        var dpx : dpfloat = dpfloat(4.0, 0.0);
+        var dpmax : dpfloat = dpfloat(3.0, 0.0);
+        var dpmin : dpfloat = dpfloat(1.0, 0.0);
 
         bwd_diff(_clamp)(dpx, dpmin, dpmax, 1.0);
 
@@ -161,9 +162,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     // float3 version with one in between, one below min and one above max.
     {
-        dpfloat3 dpx = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.0, 0.0, 0.0));
-        dpfloat3 dpmax = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.0, 0.0, 0.0));
-        dpfloat3 dpmin = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.0, 0.0, 0.0));
+        var dpx : dpfloat3 = dpfloat3(float3(2.0, 0.5, 4.0), float3(0.0, 0.0, 0.0));
+        var dpmax : dpfloat3 = dpfloat3(float3(3.0, 3.0, 3.0), float3(0.0, 0.0, 0.0));
+        var dpmin : dpfloat3 = dpfloat3(float3(1.0, 1.0, 1.0), float3(0.0, 0.0, 0.0));
 
         bwd_diff(_clamp3)(dpx, dpmin, dpmax, float3(0.1, 0.2, 0.3));
 
@@ -181,28 +182,28 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     // New tests: Forward-mode tests for derivative propagation at the edges with clamp(x, 0, 1)
     {
         // Lower edge: x exactly = 0
-        dpfloat dpx = dpfloat(0.0, 0.4);
-        dpfloat dpmin = dpfloat(0.0, 0.8);
-        dpfloat dpmax = dpfloat(1.0, 0.5);
-        dpfloat res = fwd_diff(_clamp)(dpx, dpmin, dpmax);
+        var dpx : dpfloat = dpfloat(0.0, 0.4);
+        var dpmin : dpfloat = dpfloat(0.0, 0.8);
+        var dpmax : dpfloat = dpfloat(1.0, 0.5);
+        var res : dpfloat = fwd_diff(_clamp)(dpx, dpmin, dpmax);
         outputBuffer[30] = res.d; // Expected: 0.4 (propagated from x)
     }
 
     {
         // Upper edge: x exactly = 1
-        dpfloat dpx = dpfloat(1.0, 0.7);
-        dpfloat dpmin = dpfloat(0.0, 0.8);
-        dpfloat dpmax = dpfloat(1.0, 0.9);
-        dpfloat res = fwd_diff(_clamp)(dpx, dpmin, dpmax);
+        var dpx : dpfloat = dpfloat(1.0, 0.7);
+        var dpmin : dpfloat = dpfloat(0.0, 0.8);
+        var dpmax : dpfloat = dpfloat(1.0, 0.9);
+        var res : dpfloat = fwd_diff(_clamp)(dpx, dpmin, dpmax);
         outputBuffer[31] = res.d; // Expected: 0.7 (propagated from x)
     }
 
     // Reverse-mode tests for derivative propagation at the edges with clamp(x, 0, 1)
     {
         // Lower edge: x exactly = 0
-        dpfloat dpx = dpfloat(0.0, 0.0);
-        dpfloat dpmin = dpfloat(0.0, 0.0);
-        dpfloat dpmax = dpfloat(1.0, 0.0);
+        var dpx : dpfloat = dpfloat(0.0, 0.0);
+        var dpmin : dpfloat = dpfloat(0.0, 0.0);
+        var dpmax : dpfloat = dpfloat(1.0, 0.0);
         bwd_diff(_clamp)(dpx, dpmin, dpmax, 1.0);
         outputBuffer[32] = dpx.d;   // Expected: 1.0 (propagated from x)
         outputBuffer[33] = dpmin.d; // Expected: 0.0
@@ -211,9 +212,9 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
     {
         // Upper edge: x exactly = 1
-        dpfloat dpx = dpfloat(1.0, 0.0);
-        dpfloat dpmin = dpfloat(0.0, 0.0);
-        dpfloat dpmax = dpfloat(1.0, 0.0);
+        var dpx : dpfloat = dpfloat(1.0, 0.0);
+        var dpmin : dpfloat = dpfloat(0.0, 0.0);
+        var dpmax : dpfloat = dpfloat(1.0, 0.0);
         bwd_diff(_clamp)(dpx, dpmin, dpmax, 1.0);
         outputBuffer[35] = dpx.d;   // Expected: 1.0 (propagated from x)
         outputBuffer[36] = dpmin.d; // Expected: 0.0

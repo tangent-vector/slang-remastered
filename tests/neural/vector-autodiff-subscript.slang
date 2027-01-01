@@ -6,10 +6,10 @@
 import slang.neural;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=testResult
-RWStructuredBuffer<uint> testResult;
+param testResult : RWStructuredBuffer<uint>;
 
-static const int VectorSize = 3;
-static const int SubgroupSize = 32;
+@Compile let VectorSize : int = 3;
+@Compile let SubgroupSize : int = 32;
 
 typealias TestShMemSize = SharedMemorySize<
     float,
@@ -24,27 +24,28 @@ typealias WaveTangledTestVector =
     WaveTangledVector<float, TestShMemSize, VectorSize, SubgroupSize, 1>;
 
 [Differentiable]
-float readElement<Vector>(Vector value)
+func readElement<Vector>(value : Vector) -> float
     where Vector : IVector<float>
 {
     return value[1];
 }
 
 [Differentiable]
-Vector writeElement<Vector>(Vector value, float newValue)
+func writeElement<Vector>(value : Vector, newValue : float) -> Vector
     where Vector : IVector<float>
 {
+    var value : Vector = value;
     value[1] = newValue;
     return value;
 }
 
-bool[4] testVectorAutodiffSubscript<Vector>(
-    DifferentialPair<Vector> value,
-    Vector.Differential zero,
-    Vector.Differential dOutput)
+func testVectorAutodiffSubscript<Vector>(
+    value : DifferentialPair<Vector>,
+    zero : Vector.Differential,
+    dOutput : Vector.Differential) -> bool[4]
     where Vector : IVector<float>
 {
-    bool results[4];
+    var results : bool[4];
 
     let getterForwardResult = fwd_diff(readElement<Vector>)(value);
     results[0] = getterForwardResult.p == 2.0 && getterForwardResult.d == 3.0;
@@ -56,8 +57,7 @@ bool[4] testVectorAutodiffSubscript<Vector>(
                  getterBackwardDiff[1] == 1.0 &&
                  getterBackwardDiff[2] == 0.0;
 
-    let setterForwardResult =
-        fwd_diff(writeElement<Vector>)(value, diffPair(4.0, 7.0));
+    let setterForwardResult = fwd_diff(writeElement<Vector>)(value, diffPair(4.0, 7.0));
     let setterForwardDiff = setterForwardResult.d;
     results[2] = setterForwardResult.p[0] == 1.0 &&
                  setterForwardResult.p[1] == 4.0 &&
@@ -80,24 +80,23 @@ bool[4] testVectorAutodiffSubscript<Vector>(
 
 [shader("compute")]
 [numthreads(SubgroupSize, 1, 1)]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
-    float[VectorSize] data = {1.0, 2.0, 3.0};
-    float[VectorSize] dData = {2.0, 3.0, 5.0};
-    float[VectorSize] dOutputData = {2.0, 3.0, 5.0};
+    var data : float[VectorSize] = float[VectorSize](1.0, 2.0, 3.0);
+    var dData : float[VectorSize] = float[VectorSize](2.0, 3.0, 5.0);
+    var dOutputData : float[VectorSize] = float[VectorSize](2.0, 3.0, 5.0);
 
     let inlineResults = testVectorAutodiffSubscript<InlineTestVector>(
         diffPair(InlineTestVector(data), InlineTestVector(dData)),
         InlineTestVector(),
         InlineTestVector(dOutputData));
-    let waveTangledResults =
-        testVectorAutodiffSubscript<WaveTangledTestVector>(
+    let waveTangledResults = testVectorAutodiffSubscript<WaveTangledTestVector>(
             diffPair(WaveTangledTestVector(data), WaveTangledTestVector(dData)),
             WaveTangledTestVector(),
             WaveTangledTestVector(dOutputData));
 
-    bool results[8];
-    for (int i = 0; i < 4; i++)
+    var results : bool[8];
+    for (var i : int = 0; i < 4; i++)
     {
         results[i] = WaveActiveAllTrue(inlineResults[i]);
         results[i + 4] = WaveActiveAllTrue(waveTangledResults[i]);
@@ -105,7 +104,7 @@ void computeMain(uint tid : SV_DispatchThreadID)
 
     if (tid == 0)
     {
-        for (int i = 0; i < 8; i++)
+        for (var i : int = 0; i < 8; i++)
             testResult[i] = results[i];
     }
 

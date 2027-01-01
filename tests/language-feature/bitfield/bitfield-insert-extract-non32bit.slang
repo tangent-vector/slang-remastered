@@ -1,25 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int32_t>;
 
 //TEST_INPUT:set input = ubuffer(data=[0xC0A0], stride=4)
-RWStructuredBuffer<uint32_t> input;
+param input : RWStructuredBuffer<uint32_t>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(
-    uint3 tid : SV_DispatchThreadID)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint16_t a = uint16_t(input[0] & 0xFFFF);
-    int16_t b = bit_cast<int16_t>(a);
+    var a : uint16_t = uint16_t(input[0] & 0xFFFF);
+    var b : int16_t = bit_cast<int16_t>(a);
 
     outputBuffer[0] = bitfieldExtract(a, 14, 2);
     outputBuffer[1] = bitfieldExtract(b, 13, 3);    // 0b110, with sign extend, it will be 0xFFFFFFFE => -2
     // BUF: 3
     // BUF: -2
 
-    uint8_t c = uint8_t(input[0] & 0xFF);
-    int8_t d = bit_cast<int8_t>(c);
+    var c : uint8_t = uint8_t(input[0] & 0xFF);
+    var d : int8_t = bit_cast<int8_t>(c);
 
     outputBuffer[2] = bitfieldExtract(c, 5, 3);     // b101 = 5
     outputBuffer[3] = bitfieldExtract(d, 5, 3);     // 0b101, with sign extend, it will be 0xFFFFFFFD => -3

@@ -13,20 +13,20 @@ struct Wrapper<T>
     typealias Assoc = T;
 }
 
-int pick<T>(T value)
+func pick<T>(value : T) -> int
 {
     return 1;
 }
 
-int pick<T>(T value)
+func pick<T>(value : T) -> int
     where Wrapper<T>.Assoc : ITag
 {
     return 2;
 }
 
-void main()
+func main()
 {
-    Tag value;
+    var value : Tag;
     printf("%d\n", pick(value));
     // CHECK: 2
 }

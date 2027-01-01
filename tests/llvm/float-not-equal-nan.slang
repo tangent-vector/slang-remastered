@@ -10,20 +10,21 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0x7FC00000 0x00000000 0x80000000 0x3F800000], stride=4):name=inputBuffer
-StructuredBuffer<uint> inputBuffer;
+param inputBuffer : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float nan = asfloat(inputBuffer[0]);
-    float pzero = asfloat(inputBuffer[1]);
-    float nzero = asfloat(inputBuffer[2]);
-    float one = asfloat(inputBuffer[3]);
+    var nan : float = asfloat(inputBuffer[0]);
+    var pzero : float = asfloat(inputBuffer[1]);
+    var nzero : float = asfloat(inputBuffer[2]);
+    var one : float = asfloat(inputBuffer[3]);
 
-    uint i = 0;
+    var i : uint = 0;
 
     // Scalar `!=` truth values across NaN, finite, and signed-zero operands.
     // CHECK: 1
@@ -72,10 +73,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 
     // Vector `!=`/`==` are per-lane with the same semantics.
     // Lanes: (nan,nan), (nan,one) NaN-left, (one,nan) reverse, (one,one) equal.
-    float4 va1 = float4(nan, nan, one, one);
-    float4 vb1 = float4(nan, one, nan, one);
-    bool4 ne1 = va1 != vb1;
-    bool4 eq1 = va1 == vb1;
+    var va1 : float4 = float4(nan, nan, one, one);
+    var vb1 : float4 = float4(nan, one, nan, one);
+    var ne1 : bool4 = va1 != vb1;
+    var eq1 : bool4 = va1 == vb1;
     // CHECK: 1
     outputBuffer[i++] = ne1.x ? 1u : 0u;
     // CHECK: 1
@@ -86,10 +87,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     outputBuffer[i++] = ne1.w ? 1u : 0u;
 
     // Lanes: (one,pzero) unequal finite, (+0,-0), (nan,nan), (one,one).
-    float4 va2 = float4(one, pzero, nan, one);
-    float4 vb2 = float4(pzero, nzero, nan, one);
-    bool4 ne2 = va2 != vb2;
-    bool4 eq2 = va2 == vb2;
+    var va2 : float4 = float4(one, pzero, nan, one);
+    var vb2 : float4 = float4(pzero, nzero, nan, one);
+    var ne2 : bool4 = va2 != vb2;
+    var eq2 : bool4 = va2 == vb2;
     // CHECK: 1
     outputBuffer[i++] = ne2.x ? 1u : 0u;
     // CHECK: 0

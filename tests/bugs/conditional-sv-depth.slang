@@ -17,9 +17,9 @@
 // CHECK-NOT: %_ptr_Output__arr_float
 // CHECK: OpStore %gl_FragDepth %
 
-uniform float depthValue;
+param depthValue : float;
 
 [shader("fragment")]
-Conditional<float, true> ps_main(): SV_Depth {
-    return depthValue;
+entry_point ps_main([SystemValue("Depth")] result : out Conditional<float, true>) {
+    { result = depthValue; return; }
 }

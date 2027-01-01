@@ -11,16 +11,16 @@ struct S
 {
 }
 
-T f<T>(T x) where __hasDiffTypeInfo(T)
+func f<T>(x : T) -> T where __hasDiffTypeInfo(T)
 {
     return x;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    S s;
+    var s : S;
     f(s);
 /*CHECK: could not satisfy the generic constraint '__hasDiffTypeInfo(T)'
 */

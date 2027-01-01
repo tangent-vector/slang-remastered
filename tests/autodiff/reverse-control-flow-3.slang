@@ -2,39 +2,39 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct PathState
 {
-    uint depth;
-    bool terminated;
+    var depth : uint;
+    var terminated : bool;
 
-    bool isHit() { return !terminated; }
-    bool isTerminated() { return terminated; }
-};
+    func isHit() -> bool { return !terminated; }
+    func isTerminated() -> bool { return terminated; }
+}
 
 struct PathResult : IDifferentiable
 {
-    float thp;
-    float L;
+    var thp : float;
+    var L : float;
 }
 struct VisibilityQuery
 {
-    bool test();
+    func test() -> bool;
 }
 
 struct ClosestHitQuery
 {
-    bool test();
+    func test() -> bool;
 }
-void generatePath(uint pathID, out PathState path)
+func generatePath(pathID : uint, path : out PathState)
 {
     path.terminated = false;
     path.depth = 0;
 }
 
 [BackwardDifferentiable]
-float lightEval(uint depth)
+func lightEval(depth : uint) -> float
 {
     if (depth == 1)
     {
@@ -48,29 +48,29 @@ float lightEval(uint depth)
 
 struct MaterialParam : IDifferentiable
 {
-    float roughness;
+    var roughness : float;
 }
 
 [BackwardDifferentiable]
-MaterialParam getParam(uint id)
+func getParam(id : uint) -> MaterialParam
 {
-    MaterialParam p;
+    var p : MaterialParam;
     p.roughness = 0.5f;
     return p;
 }
 
 [ForwardDerivativeOf(getParam)]
-DifferentialPair<MaterialParam> d_getParam(uint id)
+func d_getParam(id : uint) -> DifferentialPair<MaterialParam>
 {
-    MaterialParam p;
+    var p : MaterialParam;
     p.roughness = 0.5f;
-    MaterialParam.Differential d;
+    var d : MaterialParam.Differential;
     d.roughness = 1.0f;
     return diffPair(p, d);
 }
 
 [BackwardDerivativeOf(getParam)]
-void d_getParam(uint id, MaterialParam.Differential diff)
+func d_getParam(id : uint, diff : MaterialParam.Differential)
 {
     outputBuffer[id] += diff.roughness;
 }
@@ -78,28 +78,29 @@ void d_getParam(uint id, MaterialParam.Differential diff)
 //CHK-DAG: note: checkpointing context of 8 bytes associated with function: 'updatePathThroughput'
 //CHK-DAG: note: 8 bytes (PathResult_0) used to checkpoint the following item:
 [BackwardDifferentiable]
-void updatePathThroughput(inout PathResult path, const float weight)
+func updatePathThroughput(path : inout PathResult, weight : float)
 {
     path.thp *= weight;
 }
 
 struct BSDFSample : IDifferentiable
 {
-    float val;
+    var val : float;
 }
 
 [BackwardDifferentiable]
-bool bsdfGGXSample(const MaterialParam bsdfParams, out BSDFSample result)
+func bsdfGGXSample(bsdfParams : MaterialParam, result : out BSDFSample) -> bool
 {
     result.val = bsdfParams.roughness;
     return true;
 }
 
 [BackwardDifferentiable]
-bool generateScatterRay(const MaterialParam bsdfParams, inout PathState path, inout PathResult pathRes)
+func generateScatterRay(bsdfParams : MaterialParam, path : inout PathState, pathRes : inout PathResult) -> bool
 {
-    BSDFSample result;
-    bool valid = bsdfGGXSample(bsdfParams, result);
+    var bsdfParams : MaterialParam = bsdfParams;
+    var result : BSDFSample;
+    var valid : bool = bsdfGGXSample(bsdfParams, result);
     return generateScatterRay(result, bsdfParams, path, pathRes, valid);
 }
 
@@ -110,8 +111,9 @@ bool generateScatterRay(const MaterialParam bsdfParams, inout PathState path, in
     \return True if a ray was generated, false otherwise.
 */
 [BackwardDifferentiable]
-bool generateScatterRay(const BSDFSample bs, const MaterialParam bsdfParams, inout PathState path, inout PathResult pathRes, bool valid)
+func generateScatterRay(bs : BSDFSample, bsdfParams : MaterialParam, path : inout PathState, pathRes : inout PathResult, valid : bool) -> bool
 {
+    var bsdfParams : MaterialParam = bsdfParams; var valid : bool = valid;
     if (valid) valid = generateScatterRay(bs, bsdfParams, path, pathRes);
     return valid;
 }
@@ -126,7 +128,7 @@ bool generateScatterRay(const BSDFSample bs, const MaterialParam bsdfParams, ino
 
 //CHK-DAG: note: checkpointing context of 16 bytes associated with function: 'generateScatterRay'
 [BackwardDifferentiable]
-bool generateScatterRay(const BSDFSample bs, const MaterialParam bsdfParams, inout PathState path, inout PathResult pathRes)
+func generateScatterRay(bs : BSDFSample, bsdfParams : MaterialParam, path : inout PathState, pathRes : inout PathResult) -> bool
 {
     //CHK-DAG: note: 8 bytes (s_bwd_prop_updatePathThroughput_Intermediates_0) used to checkpoint the following item:
     //CHK-DAG: note: 8 bytes (PathResult_0) used to checkpoint the following item:
@@ -135,11 +137,11 @@ bool generateScatterRay(const BSDFSample bs, const MaterialParam bsdfParams, ino
 }
 
 [BackwardDifferentiable]
-void handleHit(inout PathState path, inout PathResult rs, inout VisibilityQuery vq)
+func handleHit(path : inout PathState, rs : inout PathResult, vq : inout VisibilityQuery)
 {
     var param = getParam(0);
 
-    bool lastVertex = param.roughness > 0.8;
+    var lastVertex : bool = param.roughness > 0.8;
     if (lastVertex)
     {
         path.terminated = true;
@@ -158,42 +160,42 @@ void handleHit(inout PathState path, inout PathResult rs, inout VisibilityQuery 
 }
 
 [BackwardDifferentiable]
-float bsdfEval(const MaterialParam mparam)
+func bsdfEval(mparam : MaterialParam) -> float
 {
     return mparam.roughness;
 }
 
 [BackwardDifferentiable]
-void nextHit(inout PathState path, inout PathResult rs, inout ClosestHitQuery cq)
+func nextHit(path : inout PathState, rs : inout PathResult, cq : inout ClosestHitQuery)
 {
     path.depth = path.depth + 1;
 }
 
 [BackwardDifferentiable]
-void handleMiss(inout PathState path, inout PathResult rs)
+func handleMiss(path : inout PathState, rs : inout PathResult)
 {
     rs.L = 0.0f;
     path.terminated = true;
 }
 
 [BackwardDifferentiable]
-bool tracePath(uint pathID, out PathState path, inout PathResult pathRes)
+func tracePath(pathID : uint, path : out PathState, pathRes : inout PathResult) -> bool
 {
     generatePath(pathID, path);
 
-    float thp = pathRes.thp;
-    float L = pathRes.L;
+    var thp : float = pathRes.thp;
+    var L : float = pathRes.L;
 
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
     {
         if (path.isHit())
         {
-            VisibilityQuery vq;
+            var vq : VisibilityQuery;
             handleHit(path, pathRes, vq);
 
             if (path.isTerminated()) break;
 
-            ClosestHitQuery chq;
+            var chq : ClosestHitQuery;
             nextHit(path, pathRes, chq);
         }
         else
@@ -205,17 +207,18 @@ bool tracePath(uint pathID, out PathState path, inout PathResult pathRes)
     return true;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        PathResult pathRes;
-        pathRes.L = 1.f;
-        pathRes.thp = 1.f;
+        var pathRes : PathResult;
+        pathRes.L = 1.0f;
+        pathRes.thp = 1.0f;
 
-        PathResult.Differential pathResD;
+        var pathResD : PathResult.Differential;
         pathResD.L = 1.0f;
-        pathResD.thp = 0.f;
+        pathResD.thp = 0.0f;
 
         var dpx = diffPair(pathRes, pathResD);
         __bwd_diff(tracePath)(1, dpx); // Expect: 5.0 in outputBuffer[3]

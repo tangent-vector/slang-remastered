@@ -6,15 +6,15 @@
 
 struct S
 {
-    int a;
-    int16_t b;
-    float16_t c;
-    int d;
+    var a : int;
+    var b : int16_t;
+    var c : float16_t;
+    var d : int;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    S s = {};
+    var s : S = S();
     s.a += val;
     s.b += int16_t(val*16);
     s.c += float16_t(val*16*16);
@@ -23,13 +23,14 @@ int test(int val)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

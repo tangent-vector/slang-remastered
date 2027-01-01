@@ -6,74 +6,75 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature double,int64
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 1 2], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 interface IValue
 {
-    float asFloat();
-    int lowBits();
-    int highBits();
+    func asFloat() -> float;
+    func lowBits() -> int;
+    func highBits() -> int;
 }
 
 struct DoubleImpl : IValue
 {
-    double val;
+    var val : double;
 
-    float asFloat() { return float(val); }
-    int lowBits() { return int(int64_t(val) & 0xFFFFFFFF); }
-    int highBits() { return int(int64_t(val) >> 32); }
+    func asFloat() -> float { return float(val); }
+    func lowBits() -> int { return int(int64_t(val) & 0xFFFFFFFF); }
+    func highBits() -> int { return int(int64_t(val) >> 32); }
 }
 
 struct Int64Impl : IValue
 {
-    int64_t val;
+    var val : int64_t;
 
-    float asFloat() { return float(val); }
-    int lowBits() { return int(val & 0xFFFFFFFF); }
-    int highBits() { return int(val >> 32); }
+    func asFloat() -> float { return float(val); }
+    func lowBits() -> int { return int(val & 0xFFFFFFFF); }
+    func highBits() -> int { return int(val >> 32); }
 }
 
 struct Uint64Impl : IValue
 {
-    uint64_t val;
+    var val : uint64_t;
 
-    float asFloat() { return float(val); }
-    int lowBits() { return int(val & 0xFFFFFFFF); }
-    int highBits() { return int(val >> 32); }
+    func asFloat() -> float { return float(val); }
+    func lowBits() -> int { return int(val & 0xFFFFFFFF); }
+    func highBits() -> int { return int(val >> 32); }
 }
 
-IValue makeValue(int kind)
+func makeValue(kind : int) -> IValue
 {
     if (kind == 0)
     {
-        DoubleImpl d;
+        var d : DoubleImpl;
         d.val = 3.25;
         return d;
     }
     if (kind == 1)
     {
-        Int64Impl i;
+        var i : Int64Impl;
         i.val = -42;
         return i;
     }
-    Uint64Impl u;
+    var u : Uint64Impl;
     u.val = (uint64_t(5) << 32) | uint64_t(99);
     return u;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IValue dbl = makeValue(kindBuffer[0]);
+    var dbl : IValue = makeValue(kindBuffer[0]);
     // CHECK: 3.25
     outputBuffer[0] = dbl.asFloat();
     // CHECK: 3
     outputBuffer[1] = dbl.lowBits();
 
-    IValue i64 = makeValue(kindBuffer[1]);
+    var i64 : IValue = makeValue(kindBuffer[1]);
     // CHECK: -42.0
     outputBuffer[2] = i64.asFloat();
     // -42 & 0xFFFFFFFF = -42 (lower 32 bits preserved)
@@ -83,7 +84,7 @@ void computeMain()
     // CHECK: -1
     outputBuffer[4] = i64.highBits();
 
-    IValue u64 = makeValue(kindBuffer[2]);
+    var u64 : IValue = makeValue(kindBuffer[2]);
     // (5 << 32) | 99: lowBits = 99
     // CHECK: 99
     outputBuffer[5] = u64.lowBits();

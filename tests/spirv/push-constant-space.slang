@@ -6,13 +6,14 @@
 // CHECK-NOT: OpDecorate {{.*}} DescriptorSet 1
 
 struct Data {
-    StructuredBuffer<uint4> data;
-    RWStructuredBuffer<float> output;
-};
-ParameterBlock<Data> gData;
+    var data : StructuredBuffer<uint4>;
+    var output : RWStructuredBuffer<float>;
+}
+param gData : ParameterBlock<Data>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void taskMain(uniform uint a)
+entry_point taskMain(@Uniform a : uint)
 {
     gData.output[0] = gData.data[0].x + a;
 }

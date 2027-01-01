@@ -12,13 +12,13 @@ pipeline P
 */
 
 // empty declaration
-;
+
 
 // struct type
 struct Pair
 {
-	int head;
-	float tail;
+	var head : int;
+	var tail : float;
 
 // Note(tfoley): semicolon is expected/required
 // here for compatibility with HLSL (C-style
@@ -26,10 +26,10 @@ struct Pair
 //
 // TODO: this could be removed if we treat
 // HLSL as a "compatibility mode"
-};
+}
 
 // function at global scope
-float tail(Pair p) { return p.tail; }
+func tail(p : Pair) -> float { return p.tail; }
 
 /* Note(tfoley): disabled during syntax transition
 

@@ -2,7 +2,7 @@
 interface IFoo<T>
 {
     associatedtype Parameters : IDifferentiablePtrType;
-    property DifferentialPtrPair<Parameters> parametersDual { get; }
+    property parametersDual : DifferentialPtrPair<Parameters> { get; }
 }
 
 extension<T: __BuiltinArithmeticType> T: IDifferentiablePtrType
@@ -13,25 +13,25 @@ extension<T: __BuiltinArithmeticType> T: IDifferentiablePtrType
 struct Foo<T:__BuiltinArithmeticType> : IFoo<T>
 {
     typealias Parameters = Array<T, 1>;
-    property DifferentialPtrPair<Parameters> parametersDual
+    property parametersDual : DifferentialPtrPair<Parameters>
     {
         get
         {
-            Parameters primal = {T(1)};
-            Parameters diff   = {T(2)};
+            var primal : Parameters = Parameters(T(1));
+            var diff : Parameters = Parameters(T(2));
             return DifferentialPtrPair<Parameters>(primal, diff);
         }
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=output
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Foo<float> foo;
+    var foo : Foo<float>;
     let res = foo.parametersDual;
     output[0] = res.p[0];
     output[1] = res.d[0];

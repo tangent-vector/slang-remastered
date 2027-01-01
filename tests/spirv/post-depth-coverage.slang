@@ -56,21 +56,21 @@
 [earlydepthstencil]
 [postdepthcoverage]
 [shader("fragment")]
-float4 mainPaired(uint coverage : SV_Coverage) : SV_Target
+entry_point mainPaired([SystemValue("Coverage")] coverage : uint, [SystemValue("Target")] result : out float4)
 {
-    return float4((float)coverage, 0, 0, 1);
+    { result = float4(float(coverage), 0, 0, 1); return; }
 }
 
 [postdepthcoverage]
 [shader("fragment")]
-float4 mainAlone(uint coverage : SV_Coverage) : SV_Target
+entry_point mainAlone([SystemValue("Coverage")] coverage : uint, [SystemValue("Target")] result : out float4)
 {
-    return float4((float)coverage, 0, 0, 1);
+    { result = float4(float(coverage), 0, 0, 1); return; }
 }
 
 [earlydepthstencil]
 [shader("fragment")]
-float4 mainEarlyOnly(uint coverage : SV_Coverage) : SV_Target
+entry_point mainEarlyOnly([SystemValue("Coverage")] coverage : uint, [SystemValue("Target")] result : out float4)
 {
-    return float4((float)coverage, 0, 0, 1);
+    { result = float4(float(coverage), 0, 0, 1); return; }
 }

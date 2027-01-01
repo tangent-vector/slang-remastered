@@ -14,25 +14,26 @@
 // CHECK: OpPtrAccessChain %[[PTR_430]]
 // CHECK: OpPtrAccessChain %[[PTR_DEFAULT]]
 
-StructuredBuffer<float, Std140DataLayout> input140;
-StructuredBuffer<float, Std430DataLayout> input430;
-StructuredBuffer<float3> inputDefault;
-RWStructuredBuffer<float> output;
+param input140 : StructuredBuffer<float, Std140DataLayout>;
+param input430 : StructuredBuffer<float, Std430DataLayout>;
+param inputDefault : StructuredBuffer<float3>;
+param output : RWStructuredBuffer<float>;
 
-float readNext<L:IBufferDataLayout>(StructuredBuffer<float, L> buffer)
+func readNext<L:IBufferDataLayout>(buffer : StructuredBuffer<float, L>) -> float
 {
     let pointer = __getStructuredBufferElementPtr(buffer, 0);
     return pointer[1];
 }
 
-float readDefaultNext(StructuredBuffer<float3> buffer)
+func readDefaultNext(buffer : StructuredBuffer<float3>) -> float
 {
     let pointer = __getStructuredBufferElementPtr(buffer, 0);
     return pointer[1].x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = readNext(input140);
     output[1] = readNext(input430);

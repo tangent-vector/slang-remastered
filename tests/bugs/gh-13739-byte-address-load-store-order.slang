@@ -7,30 +7,31 @@
 
 struct S
 {
-    uint a;
-    uint2 b;
-    uint c;
-};
+    var a : uint;
+    var b : uint2;
+    var c : uint;
+}
 
 //TEST_INPUT:ubuffer(data=[10 11 12 13 20 21 22 23], stride=4):name=rw
-RWByteAddressBuffer rw;
+param rw : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint base = tid.x * 32;
+    var base : uint = tid.x * 32;
 
     // Words 0-3 are loaded, then word 1 is overwritten; the loaded value is the old one.
-    uint4 v = rw.Load4(base);
+    var v : uint4 = rw.Load4(base);
     rw.Store(base + 4, 100u);
     outputBuffer[0] = v.y;
     outputBuffer[1] = rw.Load(base + 4);
 
     // A struct at words 4-7; only field c (word 7) is used, after word 7 is overwritten.
-    S s = rw.Load<S>(base + 16);
+    var s : S = rw.Load<S>(base + 16);
     rw.Store(base + 28, 200u);
     outputBuffer[2] = s.c;
     outputBuffer[3] = rw.Load(base + 28);

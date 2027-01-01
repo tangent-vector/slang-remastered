@@ -11,12 +11,13 @@
 
 enum Color { Red, Green, Blue }
 
-RWStructuredBuffer<float> outF;
+param outF : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float f = Color.Green;
+    var f : float = Color.Green;
     //CHECK: E30019
     outF[0] = f;
 }

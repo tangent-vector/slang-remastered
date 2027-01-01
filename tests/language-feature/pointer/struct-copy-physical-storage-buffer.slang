@@ -5,11 +5,12 @@
 
 struct Foo
 {
-    uint x, y, z, w;
-};
+    var x : uint; var y : uint; var z : uint; var w : uint;
+}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uniform Foo* src, uniform Foo* dst, uint tid: SV_DispatchThreadID)
+entry_point computeMain(@Uniform src : Foo*, @Uniform dst : Foo*, [SystemValue("DispatchThreadID")] tid : uint)
 {
     dst[tid] = src[tid];
 }

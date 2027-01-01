@@ -10,11 +10,11 @@ import glsl;
 
 struct FragmentInput
 {
-    float2 samplePosition : SV_VulkanSamplePosition;
+    [SystemValue("VulkanSamplePosition")] var samplePosition : float2;
 }
 
 [shader("fragment")]
-float4 main(FragmentInput input) : SV_Target
+entry_point main(input : FragmentInput, [SystemValue("Target")] result : out float4)
 {
-    return float4(input.samplePosition.x, gl_SamplePosition.y, 0.0, 1.0);
+    { result = float4(input.samplePosition.x, gl_SamplePosition.y, 0.0, 1.0); return; }
 }

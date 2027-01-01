@@ -1,20 +1,21 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Test that KnownBuiltin attribute works with enum-based system
 // Using GeometryStreamAppend enum value (0) for testing
-static const int GEOMETRY_STREAM_APPEND_BUILTIN = 0;
+@Compile let GEOMETRY_STREAM_APPEND_BUILTIN : int = 0;
 
 [KnownBuiltin(GEOMETRY_STREAM_APPEND_BUILTIN)]
-void testKnownBuiltin()
+func testKnownBuiltin()
 {
     // This function just needs to exist to test attribute processing
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // Simple test that the code compiles and runs
     outputBuffer[0] = 42.0f;

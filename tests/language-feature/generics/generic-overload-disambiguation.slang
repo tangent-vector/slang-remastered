@@ -4,38 +4,39 @@
 // generic candidate with more specialized constraints.
 interface IBase
 {
-    float get();
+    func get() -> float;
 }
 interface IDerived : IBase
 {
 
 }
-float process<T>(T v)
+func process<T>(v : T) -> float
 {
     return 0.0;
 }
-float process<T : IBase>(T v)
+func process<T : IBase>(v : T) -> float
 {
     return v.get();
 }
 
-float process<T : IDerived>(T v)
+func process<T : IDerived>(v : T) -> float
 {
     return v.get() + 1.0;
 }
 
 struct D : IDerived
 {
-    float get() { return 1.0; }
+    func get() -> float { return 1.0; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    D d;
+    var d : D;
     outputBuffer[0] = process(d);
     // CHECK: 2.0
 }

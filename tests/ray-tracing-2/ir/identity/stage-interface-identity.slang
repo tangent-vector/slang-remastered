@@ -13,60 +13,60 @@ struct TestPayload {}
 struct TestRecord {}
 struct Attributes {}
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct HitContext : rt::IHitContext
-{
-    typealias TraceContext = TestTraceContext;
-    typealias Payload = TestPayload;
-    typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
-    typealias Record = TestRecord;
-}
-
-struct MissContext : rt::IPayloadContext
+struct HitContext : rt.IHitContext
 {
     typealias TraceContext = TestTraceContext;
     typealias Payload = TestPayload;
+    typealias Primitive = rt.BoundingBoxPrimitive<Attributes>;
     typealias Record = TestRecord;
 }
 
-struct CallableContext : rt::ICallableContext
+struct MissContext : rt.IPayloadContext
+{
+    typealias TraceContext = TestTraceContext;
+    typealias Payload = TestPayload;
+    typealias Record = TestRecord;
+}
+
+struct CallableContext : rt.ICallableContext
 {
     typealias TraceContext = TestTraceContext;
     typealias CallableData = uint;
     typealias Record = TestRecord;
 }
 
-struct ClosestHit : rt::IClosestHitShader
+struct ClosestHit : rt.IClosestHitShader
 {
     typealias Context = HitContext;
-    static void invoke(rt::ClosestHitInput<HitContext> input) {}
+    static func invoke(input : rt.ClosestHitInput<HitContext>) {}
 }
 
-struct AnyHit : rt::IAnyHitShader
+struct AnyHit : rt.IAnyHitShader
 {
     typealias Context = HitContext;
-    static void invoke(rt::AnyHitInput<HitContext> input) {}
+    static func invoke(input : rt.AnyHitInput<HitContext>) {}
 }
 
-struct Intersection : rt::IIntersectionShader
+struct Intersection : rt.IIntersectionShader
 {
     typealias Context = HitContext;
-    static void invoke(rt::IntersectionInput<HitContext> input) {}
+    static func invoke(input : rt.IntersectionInput<HitContext>) {}
 }
 
-struct Miss : rt::IMissShader
+struct Miss : rt.IMissShader
 {
     typealias Context = MissContext;
-    static void invoke(rt::MissInput<MissContext> input) {}
+    static func invoke(input : rt.MissInput<MissContext>) {}
 }
 
-struct Callable : rt::ICallableShader
+struct Callable : rt.ICallableShader
 {
     typealias Context = CallableContext;
-    static void invoke(rt::CallableInput<CallableContext> input) {}
+    static func invoke(input : rt.CallableInput<CallableContext>) {}
 }

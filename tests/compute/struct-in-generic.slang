@@ -3,34 +3,35 @@
 // Confirm that a struct type defined in a generic parent works
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct GenStruct<T>
 {
     struct SubType
     {
-        T x;
-    };
-    T getVal(SubType v)
+        var x : T;
+    }
+    func getVal(v : SubType) -> T
     {
         return v.x;
     }
-};
+}
 
-T test<T>(T val)
+func test<T>(val : T) -> T
 {
-    GenStruct<T>.SubType sb;
+    var sb : GenStruct<T>.SubType;
     sb.x = val;
-    GenStruct<T> obj;
+    var obj : GenStruct<T>;
     return obj.getVal(sb);
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    float inVal = float(tid);
-    float outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : float = float(tid);
+    var outVal : float = test(inVal);
     outputBuffer[tid] = outVal.x;
 }

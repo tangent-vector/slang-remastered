@@ -17,10 +17,10 @@
 // REFLECT: "access": "write"
 
 [format("rgba8")]
-WTexture2D writeOnlyTexture;
+param writeOnlyTexture : WTexture2D;
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     writeOnlyTexture.Store(int2(0,0), float4(0.2, 0.3, 0.4, 1.0));
 }

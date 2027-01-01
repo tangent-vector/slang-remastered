@@ -2,27 +2,28 @@
 
 // Writing with a read-only pointer should be an error
 
-int* processMemory;
-RWStructuredBuffer<int> output;
+param processMemory : int*;
+param output : RWStructuredBuffer<int>;
 
-typealias ReadPtr = Ptr<int, Access::Read, AddressSpace::Device>;
+typealias ReadPtr = Ptr<int, Access.Read, AddressSpace.Device>;
 
-void writeToReadOnlyPointer(ReadPtr ptr)
+func writeToReadOnlyPointer(ptr : ReadPtr)
 {
     // CHECK: error[E30011]
     ptr[0] = 1;
 }
 
-void writeToReadOnlyPointerOut(out int ptrVal)
+func writeToReadOnlyPointerOut(ptrVal : out int)
 {
     ptrVal = 1;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // CHECK-NOT: error
-    ReadPtr ptr1 = ReadPtr(processMemory + id.x);
+    var ptr1 : ReadPtr = ReadPtr(processMemory + id.x);
 
     // CHECK: error[E30011]
     ptr1[id + 1] = 1;

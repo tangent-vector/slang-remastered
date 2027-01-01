@@ -3,32 +3,32 @@
 
 interface IAccumulator
 {
-	[mutating] void accumulate(int v);
+	[mutating] func accumulate(v : int);
 }
 
 struct Accumulator : IAccumulator
 {
-    int state;
+    var state : int;
 
-	[mutating] void accumulate(int v)
+	[mutating] func accumulate(v : int)
 	{
 		state += v;
 	}
 
-	[mutating] void accumulateMore(int v)
+	[mutating] func accumulateMore(v : int)
 	{
 		this.state += v;
 	}
 }
 
-void doStuff<A : IAccumulator>(inout A a)
+func doStuff<A : IAccumulator>(a : inout A)
 {
     a.accumulate(16);
 }
 
-int test(int x)
+func test(x : int) -> int
 {
-    Accumulator a;
+    var a : Accumulator;
     a.state = 0;
 
     a.accumulate(x);
@@ -39,11 +39,12 @@ int test(int x)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-	int tid = dispatchThreadID.x;
+	var tid : int = dispatchThreadID.x;
 	outputBuffer[tid] = test(tid);
 }

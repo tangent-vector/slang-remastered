@@ -8,19 +8,19 @@
 [anyValueSize(8)]
 interface IMaterial
 {
-    float evaluate(float input);
+    func evaluate(input : float) -> float;
 }
 
 struct Lambertian : IMaterial
 {
-    float albedo;
-    float evaluate(float input) { return albedo * input; }
+    var albedo : float;
+    func evaluate(input : float) -> float { return albedo * input; }
 }
 
 struct Mirror : IMaterial
 {
-    float reflectance;
-    float evaluate(float input) { return reflectance * input * input; }
+    var reflectance : float;
+    func evaluate(input : float) -> float { return reflectance * input * input; }
 }
 
 //TEST_INPUT: type_conformance Lambertian:IMaterial = 1
@@ -28,39 +28,40 @@ struct Mirror : IMaterial
 
 struct SceneObject
 {
-    float weight;
-    IMaterial material;
+    var weight : float;
+    var material : IMaterial;
 }
 
 //TEST_INPUT: set objectBuffer = ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<SceneObject> objectBuffer;
+param objectBuffer : RWStructuredBuffer<SceneObject>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-Lambertian createLambertian(float albedo) { Lambertian l; l.albedo = albedo; return l; }
-Mirror createMirror(float reflectance) { Mirror m; m.reflectance = reflectance; return m; }
+func createLambertian(albedo : float) -> Lambertian { var l : Lambertian; l.albedo = albedo; return l; }
+func createMirror(reflectance : float) -> Mirror { var m : Mirror; m.reflectance = reflectance; return m; }
 
-SceneObject createSceneObject(float weight, IMaterial mat)
+func createSceneObject(weight : float, mat : IMaterial) -> SceneObject
 {
-    SceneObject obj;
+    var obj : SceneObject;
     obj.weight = weight;
     obj.material = mat;
     return obj;
 }
 
 //TEST_INPUT: ubuffer(data=[2 3 4 5], stride=4):name=inputParams
-StructuredBuffer<uint> inputParams;
+param inputParams : StructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     objectBuffer[0] = createSceneObject(float(inputParams[0]), createLambertian(float(inputParams[1])));
     objectBuffer[1] = createSceneObject(float(inputParams[2]), createMirror(float(inputParams[3])));
 
     // Read back and verify both concrete and interface fields
-    SceneObject loaded0 = objectBuffer[0];
-    SceneObject loaded1 = objectBuffer[1];
+    var loaded0 : SceneObject = objectBuffer[0];
+    var loaded1 : SceneObject = objectBuffer[1];
 
     // weight * material.evaluate(2.0)
     // Lambertian: 2.0 * (3.0 * 2.0) = 2.0 * 6.0 = 12.0

@@ -5,14 +5,14 @@
 
 // Test gathering from a `Texture2DArray`
 
-Texture2DArray<uint> t;
-Texture2DArray<float4> t1;
-SamplerState s;
-RWBuffer<uint4> b;
+param t : Texture2DArray<uint>;
+param t1 : Texture2DArray<float4>;
+param s : SamplerState;
+param b : RWBuffer<uint4>;
 
 [shader("compute")]
 [numthreads(32, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // DXIL: @dx.op.textureGather.i32
     // DXIL: @dx.op.textureGather.f32

@@ -1,50 +1,50 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IData<T : IFloat>
 {
-    T getNorm2();
+    func getNorm2() -> T;
 }
 
 interface ICalculation<T : IFloat>
 {
     associatedtype Data : IData<T>;
-    T calc(Data d, T x);
-    Data make(T q);
+    func calc(d : Data, x : T) -> T;
+    func make(q : T) -> Data;
 }
 
 struct AData<T : IFloat> : IData<T>
 {
-    T x;
+    var x : T;
 
-    T getNorm2() { return x * x; }
-};
+    func getNorm2() -> T { return x * x; }
+}
 
 struct A<T : IFloat> : ICalculation<T>
 {
     typealias Data = AData<T>;
-    T calc(Data d, T x) { return d.getNorm2() * x * x; }
-    Data make(T q) { return {q}; }
-};
+    func calc(d : Data, x : T) -> T { return d.getNorm2() * x * x; }
+    func make(q : T) -> Data { return Data(q); }
+}
 
 struct BData<T : IFloat> : IData<T>
 {
-    T x;
-    T y;
+    var x : T;
+    var y : T;
 
-    T getNorm2() { return x * x + y * y; }
-};
+    func getNorm2() -> T { return x * x + y * y; }
+}
 
 struct B<T : IFloat> : ICalculation<T>
 {
     typealias Data = BData<T>;
-    T calc(Data d, T x) { return d.x * x * x + d.y; }
-    Data make(T q) { return {q, q}; }
-};
+    func calc(d : Data, x : T) -> T { return d.x * x * x + d.y; }
+    func make(q : T) -> Data { return Data(q, q); }
+}
 
-ICalculation<T> factoryAB<T : IFloat>(uint id, T x)
+func factoryAB<T : IFloat>(id : uint, x : T) -> ICalculation<T>
 {
     if (id == 0)
         return A<T>();
@@ -52,16 +52,17 @@ ICalculation<T> factoryAB<T : IFloat>(uint id, T x)
         return B<T>();
 }
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
     let obj = factoryAB(id, x);
-    obj.Data d = obj.make(x);
+    var d : obj.Data = obj.make(x);
     return obj.calc(d, x) + d.getNorm2();
     // REPORT: note[E50102]: generated dynamic dispatch code
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 3); // CHECK: 90
     outputBuffer[1] = f(1, 3); // CHECK: 48

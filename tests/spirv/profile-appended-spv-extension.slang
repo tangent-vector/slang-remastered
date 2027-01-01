@@ -18,13 +18,13 @@
 //OK-NOT: E41012
 //OK: ; Version: 1.5
 
-Texture2D tex;
-SamplerState s;
-RWStructuredBuffer<float4> outBuf;
+param tex : Texture2D;
+param s : SamplerState;
+param outBuf : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[0] = tex.GatherRed(s, float2(0, 0), int2(1, 1));
 }

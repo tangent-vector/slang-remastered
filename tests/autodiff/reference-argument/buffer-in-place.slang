@@ -10,25 +10,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[1.0], stride=4):name=data
-RWStructuredBuffer<float> data;
+param data : RWStructuredBuffer<float>;
 
-float bumpThenReadDirectly(__ref float a)
+func bumpThenReadDirectly(a : ref float) -> float
 {
     a += 1.0;
     return data[0];
 }
 
 [Differentiable]
-float elementByReference(float x)
+func elementByReference(x : float) -> float
 {
     return no_diff(bumpThenReadDirectly(data[0])) * x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     var x = diffPair(1.0);
     bwd_diff(elementByReference)(x, 1.0);

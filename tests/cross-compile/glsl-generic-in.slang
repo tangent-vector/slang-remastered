@@ -6,33 +6,34 @@
 
 interface IField
 {
-	float get();
-};
+	func get() -> float;
+}
 struct GIn<TField : IField, TEmptyField>
 {
-	float3 p0;
-	TField field;
-	TEmptyField e;
-};
+	var p0 : float3;
+	var field : TField;
+	var e : TEmptyField;
+}
 struct F : IField
 {
-	float4 v0;
-	float2 v1;
-	float get() { return v0.x + v1.x; }
-};
+	var v0 : float4;
+	var v1 : float2;
+	func get() -> float { return v0.x + v1.x; }
+}
 struct E
 {
-	float get() {return 1.0;}
-};
+	func get() -> float {return 1.0;}
+}
 
 struct VOut
 {
-	float4 projPos : SV_POSITION;
-};
+	[SystemValue("POSITION")] var projPos : float4;
+}
 
-VOut main(GIn<F, E> vIn)
+[shader("vertex")]
+entry_point main(vIn : GIn<F, E>, result : out VOut)
 {
-	VOut vout;
+	var vout : VOut;
 	vout.projPos = float4(vIn.p0, vIn.field.get() + vIn.e.get());
-	return vout;
+	{ result = vout; return; }
 }

@@ -1,47 +1,47 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 interface IFactory
 {
-    IFoo create(float q);
+    func create(q : float) -> IFoo;
 }
 
 struct AFoo : IFoo
 {
-    float q;
-    float calc(float x) { return q * x; }
-};
+    var q : float;
+    func calc(x : float) -> float { return q * x; }
+}
 
 struct A : IFactory
 {
-    IFoo create(float q) { return AFoo(q); }
-};
+    func create(q : float) -> IFoo { return AFoo(q); }
+}
 
 struct B : IFactory, IFoo
 {
-    float q;
-    float calc(float x) { return q * x * x; }
-    IFoo create(float q) { return This(q); }
-};
+    var q : float;
+    func calc(x : float) -> float { return q * x * x; }
+    func create(q : float) -> IFoo { return This(q); }
+}
 
 struct CFoo : IFoo
 {
-    float calc(float x) { return x; }
-};
+    func calc(x : float) -> float { return x; }
+}
 
 struct C : IFactory
 {
-    IFoo create(float q) { return CFoo(); }
-};
+    func create(q : float) -> IFoo { return CFoo(); }
+}
 
-IFactory getFactory(uint id, float x)
+func getFactory(id : uint, x : float) -> IFactory
 {
     if (id == 0)
         return A();
@@ -49,21 +49,22 @@ IFactory getFactory(uint id, float x)
         return B(x);
 }
 
-float calc(IFoo obj, float y)
+func calc(obj : IFoo, y : float) -> float
 {
     return obj.calc(y);
     // REPORT: note[E50102]: generated dynamic dispatch code
 }
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
-    IFactory factory = getFactory(id, x);
-    IFoo foo = factory.create(2 * x);
+    var factory : IFactory = getFactory(id, x);
+    var foo : IFoo = factory.create(2 * x);
     return calc(foo, x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 2); // CHECK: 8
     outputBuffer[1] = f(1, 2); // CHECK: 16

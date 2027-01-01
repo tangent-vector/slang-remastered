@@ -5,20 +5,20 @@
 
 struct Results
 {
-    Optional<Optional<int>> a;
-    Optional<int> b;
-    int c;
-};
+    var a : Optional<Optional<int>>;
+    var b : Optional<int>;
+    var c : int;
+}
 
-RWStructuredBuffer<Results> results;
+param results : RWStructuredBuffer<Results>;
 
 // FUNC1: %func1 = OpFunction
 // FUNC1: OpLoad %int %a_value_value
 // FUNC1: OpLoad %int %a_value_hasValue
 [shader("vertex")]
-void func1(Optional<Optional<int>> a)
+entry_point func1(a : Optional<Optional<int>>)
 {
-    Optional<int> b = a.value;
+    var b : Optional<int> = a.value;
     results[0].b = b;
 }
 
@@ -31,11 +31,11 @@ void func1(Optional<Optional<int>> a)
 // FUNC2: OpStore %{{.+}} %int_0
 // FUNC2: OpStore %{{.+}} %int_1
 [shader("vertex")]
-void func2()
+entry_point func2()
 {
-    Optional<Optional<int>> a = Optional<Optional<int>>(0);
+    var a : Optional<Optional<int>> = Optional<Optional<int>>(0);
     results[0].a = a;
-    Optional<int> b = a.value;
+    var b : Optional<int> = a.value;
     results[0].b = b;
 }
 
@@ -43,9 +43,9 @@ void func2()
 // FUNC3: [[RESULT:%[0-9]+]] = OpAccessChain %_ptr_StorageBuffer_int %{{.+}} %int_2
 // FUNC3-NEXT: OpStore [[RESULT]] %int_0
 [shader("vertex")]
-void func3()
+entry_point func3()
 {
-    int a = Optional<Optional<int>>(0).value.value;
+    var a : int = Optional<Optional<int>>(0).value.value;
     results[0].c = a;
 }
 
@@ -53,10 +53,10 @@ void func3()
 // FUNC4: [[RESULT:%[0-9]+]] = OpAccessChain %_ptr_StorageBuffer_int %{{.+}} %int_2
 // FUNC4-NEXT: OpStore [[RESULT]] %int_0
 [shader("vertex")]
-void func4()
+entry_point func4()
 {
-    Optional<Optional<int>> a = Optional<Optional<int>>(0);
-    Optional<int> b = a.value;
-    int c = b.value;
+    var a : Optional<Optional<int>> = Optional<Optional<int>>(0);
+    var b : Optional<int> = a.value;
+    var c : int = b.value;
     results[0].c = c;
 }

@@ -1,24 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct MS
 {
-    uint a;
-    uint b;
+    var a : uint;
+    var b : uint;
 }
 
 //TEST_INPUT:ubuffer(data=[7 2 9 53], stride=8):name buffer0
-RWStructuredBuffer<MS> buffer0;
+param buffer0 : RWStructuredBuffer<MS>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = int(dispatchThreadID.x);
-    uint count = 0;
-    uint stride = 0;
+    var index : int = int(dispatchThreadID.x);
+    var count : uint = 0;
+    var stride : uint = 0;
 
     // CHECK: 8
     buffer0.GetDimensions(count, stride);

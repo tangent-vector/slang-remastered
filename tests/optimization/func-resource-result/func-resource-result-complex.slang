@@ -9,14 +9,14 @@
 // return values.
 
 //TEST_INPUT:set textures=[Texture2D(size=4, content = zero), Texture2D(size=4, content = one)]
-Texture2D textures[2];
+param textures : Texture2D[2];
 
 //TEST_INPUT:set sampler=Sampler
-SamplerState sampler;
+param sampler : SamplerState;
 
-Texture2D getTex(int index)
+func getTex(index : int) -> Texture2D
 {
-    Texture2D result;
+    var result : Texture2D;
     // Note: `index` here will need to be a compile time constant in order to generate
     // valid GLSL. If constant folding and function inlining are all done correctly
     // we should be able to compile this.
@@ -27,20 +27,21 @@ Texture2D getTex(int index)
     return result;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
     // Make sure index is a compile-time constant.
 	return getTex(int(0.0) + 1*2 < 5 ? 0 : 1).SampleLevel(sampler, float2(0,0), 0).x == 0.0 ? 0 : 1;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

@@ -1,15 +1,16 @@
 //TEST:COMPARE_COMPUTE(targets=all): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static const int c = (int8_t)255;
+@Compile let c : int = int8_t(255);
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = c;
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = c;
     outputBuffer[tid] = outVal;
 }

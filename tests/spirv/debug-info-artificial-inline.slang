@@ -8,15 +8,15 @@
 //CHECK: [[SITE:%[0-9]+]] = OpExtInst %void {{%[0-9]+}} DebugInlinedAt
 //CHECK: DebugScope [[CTOR]] [[SITE]]
 
-RWStructuredBuffer<float> data;
+param data : RWStructuredBuffer<float>;
 struct Generated
 {
-    float value = data[0] + 1.0;
-};
+    var value : float = data[0] + 1.0;
+}
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Generated value = {};
+    var value : Generated = Generated();
     data[1] = value.value;
 }

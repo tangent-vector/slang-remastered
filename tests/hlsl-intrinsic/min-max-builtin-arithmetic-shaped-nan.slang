@@ -7,71 +7,72 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 //TEST_INPUT:ubuffer(data=[0x7fc00000], stride=4):name=inputBuffer
-RWStructuredBuffer<int> outputBuffer;
-StructuredBuffer<uint> inputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
+param inputBuffer : StructuredBuffer<uint>;
 
-T floatingMinimum<T : IFloat>(T left, T right)
+func floatingMinimum<T : IFloat>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
-T floatingMaximum<T : IFloat>(T left, T right)
+func floatingMaximum<T : IFloat>(left : T, right : T) -> T
 {
     return max(left, right);
 }
 
-T genericMinimum<T : __BuiltinArithmeticType>(T left, T right)
+func genericMinimum<T : __BuiltinArithmeticType>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
-T genericMaximum<T : __BuiltinArithmeticType>(T left, T right)
+func genericMaximum<T : __BuiltinArithmeticType>(left : T, right : T) -> T
 {
     return max(left, right);
 }
 
-vector<T, N> genericMinimum<T : __BuiltinArithmeticType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericMinimum<T : __BuiltinArithmeticType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return min(left, right);
 }
 
-vector<T, N> genericMaximum<T : __BuiltinArithmeticType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericMaximum<T : __BuiltinArithmeticType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return max(left, right);
 }
 
-matrix<T, R, C, L> genericMinimum<
+func genericMinimum<
     T : __BuiltinArithmeticType,
     let R : int,
     let C : int,
     let L : MatrixLayoutMode>(
-    matrix<T, R, C, L> left,
-    matrix<T, R, C, L> right)
+    left : matrix<T, R, C, L>,
+    right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return min(left, right);
 }
 
-matrix<T, R, C, L> genericMaximum<
+func genericMaximum<
     T : __BuiltinArithmeticType,
     let R : int,
     let C : int,
     let L : MatrixLayoutMode>(
-    matrix<T, R, C, L> left,
-    matrix<T, R, C, L> right)
+    left : matrix<T, R, C, L>,
+    right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return max(left, right);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float nanValue = asfloat(inputBuffer[0]);
-    float2 nanMinimum = genericMinimum(float2(nanValue, 5.0), float2(3.0, nanValue));
-    float2 nanMaximum = genericMaximum(float2(nanValue, -5.0), float2(7.0, nanValue));
+    var nanValue : float = asfloat(inputBuffer[0]);
+    var nanMinimum : float2 = genericMinimum(float2(nanValue, 5.0), float2(3.0, nanValue));
+    var nanMaximum : float2 = genericMaximum(float2(nanValue, -5.0), float2(7.0, nanValue));
     outputBuffer[0] = int(nanMinimum.x);
     outputBuffer[1] = int(nanMinimum.y);
     outputBuffer[2] = int(nanMaximum.x);
@@ -79,10 +80,10 @@ void computeMain()
     outputBuffer[4] = int(genericMinimum(nanValue, 3.0));
     outputBuffer[5] = int(genericMaximum(7.0, nanValue));
 
-    matrix<float, 2, 2, MatrixLayoutMode.RowMajor> nanMatrixMinimum = genericMinimum(
+    var nanMatrixMinimum : matrix<float, 2, 2, MatrixLayoutMode.RowMajor> = genericMinimum(
         matrix<float, 2, 2, MatrixLayoutMode.RowMajor>(nanValue, 5.0, nanValue, 9.0),
         matrix<float, 2, 2, MatrixLayoutMode.RowMajor>(3.0, nanValue, 7.0, 8.0));
-    matrix<float, 2, 2, MatrixLayoutMode.RowMajor> nanMatrixMaximum = genericMaximum(
+    var nanMatrixMaximum : matrix<float, 2, 2, MatrixLayoutMode.RowMajor> = genericMaximum(
         matrix<float, 2, 2, MatrixLayoutMode.RowMajor>(nanValue, -5.0, 7.0, nanValue),
         matrix<float, 2, 2, MatrixLayoutMode.RowMajor>(3.0, nanValue, nanValue, 8.0));
     outputBuffer[6] = int(nanMatrixMinimum[0][0]);
@@ -99,7 +100,7 @@ void computeMain()
     outputBuffer[17] = int(max(nanValue, 7.0));
     outputBuffer[18] = int(floatingMinimum(float2(nanValue, 5.0), float2(3.0, nanValue)).y);
     outputBuffer[19] = int(floatingMaximum(float2(nanValue, -5.0), float2(7.0, nanValue)).x);
-    matrix<float, 2, 2, MatrixLayoutMode.ColumnMajor> columnMinimum = floatingMinimum(
+    var columnMinimum : matrix<float, 2, 2, MatrixLayoutMode.ColumnMajor> = floatingMinimum(
         matrix<float, 2, 2, MatrixLayoutMode.ColumnMajor>(nanValue, 5.0, nanValue, 9.0),
         matrix<float, 2, 2, MatrixLayoutMode.ColumnMajor>(3.0, nanValue, 7.0, 8.0));
     outputBuffer[20] = int(columnMinimum[0][1]);

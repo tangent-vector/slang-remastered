@@ -3,11 +3,11 @@
 //
 //TEST:SIMPLE: -target spirv -entry main -stage compute -validate-ir -o 13074-static-resource-no-return-writer.hlsl
 
-Texture2D<float4> inputTexture;
-static Texture2D<float4> cachedTexture;
+param inputTexture : Texture2D<float4>;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void assignAndLoopForever()
+func assignAndLoopForever()
 {
     cachedTexture = inputTexture;
     for (;;)
@@ -15,8 +15,9 @@ void assignAndLoopForever()
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     assignAndLoopForever();
 }

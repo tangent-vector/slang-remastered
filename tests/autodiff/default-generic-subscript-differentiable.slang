@@ -3,19 +3,19 @@
 interface IGenericDifferentiableMethod
 {
     [Differentiable]
-    static float something<TMarker>(float x);
+    static func something<TMarker>(x : float) -> float;
 }
 
 struct GenericDifferentiableMethodImpl : IGenericDifferentiableMethod
 {
     [Differentiable]
-    static float something<TMarker>(float x)
+    static func something<TMarker>(x : float) -> float
     {
         return x * 2.0f;
     }
 }
 
-float readThroughGenericInterfaceMethod<TImpl : IGenericDifferentiableMethod>(float x)
+func readThroughGenericInterfaceMethod<TImpl : IGenericDifferentiableMethod>(x : float) -> float
 {
     return TImpl.something<int>(x);
 }
@@ -23,11 +23,11 @@ float readThroughGenericInterfaceMethod<TImpl : IGenericDifferentiableMethod>(fl
 interface ITensor<T : IDifferentiable, let D : int> : IDifferentiable
 {
     [Differentiable]
-    T load<each TIndex>(TIndex indices)
+    func load<each TIndex>(indices : TIndex) -> T
         where TIndex == int
         where countof(TIndex) == D;
 
-    __subscript<each TIndex>(TIndex indices) -> T
+    subscript<each TIndex>(indices : TIndex) -> T
         where TIndex == int
         where countof(TIndex) == D
     {
@@ -41,10 +41,10 @@ struct Tensor<T : IDifferentiable, let N : int> : IDifferentiable, ITensor<T, N>
 {
     typealias Differential = Tensor<T, N>;
 
-    T value;
+    var value : T;
 
     [Differentiable]
-    T load<each TIndex>(TIndex indices)
+    func load<each TIndex>(indices : TIndex) -> T
         where TIndex == int
         where countof(TIndex) == N
     {
@@ -52,35 +52,35 @@ struct Tensor<T : IDifferentiable, let N : int> : IDifferentiable, ITensor<T, N>
     }
 
     [Differentiable]
-    static Differential dzero()
+    static func dzero() -> Differential
     {
-        Differential result;
+        var result : Differential;
         result.value = T.dzero();
         return result;
     }
 
     [Differentiable]
-    static Differential dadd(Differential left, Differential right)
+    static func dadd(left : Differential, right : Differential) -> Differential
     {
-        Differential result;
+        var result : Differential;
         result.value = T.dadd(left.value, right.value);
         return result;
     }
 }
 
 [Differentiable]
-float readThroughDefaultSubscript(Tensor<float, 2> tensor)
+func readThroughDefaultSubscript(tensor : Tensor<float, 2>) -> float
 {
     return tensor[0, 1] * tensor[1, 0];
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-void main()
+func main()
 {
     let methodValue = readThroughGenericInterfaceMethod<GenericDifferentiableMethodImpl>(4.0f);
 
-    Tensor<float, 2> tensor;
+    var tensor : Tensor<float, 2>;
     tensor.value = 3.0f;
 
     var tangent = Tensor<float, 2>.dzero();
@@ -98,9 +98,9 @@ void main()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Tensor<float, 2> tensor;
+    var tensor : Tensor<float, 2>;
     tensor.value = 3.0f;
 
     var tangent = Tensor<float, 2>.dzero();

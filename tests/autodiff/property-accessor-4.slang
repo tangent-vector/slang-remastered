@@ -1,12 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct ValueHolder<T : IDifferentiable & IFloat, let Scale : int> : IDifferentiable
     where T.Differential == T
 {
-    T value;
+    var value : T;
 
     property Value : T
     {
@@ -25,20 +25,22 @@ struct ValueHolder<T : IDifferentiable & IFloat, let Scale : int> : IDifferentia
 }
 
 [Differentiable]
-ValueHolder<T, Scale> scaleAndStore<T : IDifferentiable & IFloat, let Scale : int>(
-    ValueHolder<T, Scale> valueHolder,
-    T factor)
+func scaleAndStore<T : IDifferentiable & IFloat, let Scale : int>(
+    valueHolder : ValueHolder<T, Scale>,
+    factor : T) -> ValueHolder<T, Scale>
     where T.Differential == T
 {
+    var valueHolder : ValueHolder<T, Scale> = valueHolder;
     valueHolder.Value = valueHolder.Value * factor * T(Scale);
     return valueHolder;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    ValueHolder<float, 2> valueHolder = {3.0};
-    ValueHolder<float, 2>.Differential valueHolderDifferential = {1.0};
+    var valueHolder : ValueHolder<float, 2> = ValueHolder<float, 2>(3.0);
+    var valueHolderDifferential : ValueHolder<float, 2>.Differential = ValueHolder<float, 2>.Differential(1.0);
     // Forward mode differentiates the getter, multiplication, and setter together:
     // (3 + 1d) * (4 + 2d) * 2 = 24 + 20d.
     let result = fwd_diff(scaleAndStore<float, 2>)(
@@ -49,7 +51,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // value and 3 * 2 * 5 to the factor that supplied the value written by the setter.
     var valueHolderPair = diffPair(valueHolder);
     var factorPair = diffPair(4.0);
-    ValueHolder<float, 2>.Differential outputDifferential = {5.0};
+    var outputDifferential : ValueHolder<float, 2>.Differential = ValueHolder<float, 2>.Differential(5.0);
     bwd_diff(scaleAndStore<float, 2>)(valueHolderPair, factorPair, outputDifferential);
 
     outputBuffer[0] = result.p.value; // CHECK: 24.0

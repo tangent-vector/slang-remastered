@@ -12,37 +12,37 @@
 
 interface ILight
 {
-    bool intersect(out float t);
-    float radiance();
+    func intersect(t : out float) -> bool;
+    func radiance() -> float;
 }
 
 struct Light : ILight
 {
-    float value;
-    bool intersect(out float t)
+    var value : float;
+    func intersect(t : out float) -> bool
     {
         t = value;
         return t > 0.0;
     }
-    float radiance() { return value * 2.0; }
+    func radiance() -> float { return value * 2.0; }
 }
 
 //TEST_INPUT: set lightValues = ubuffer(data=[0.0 5.0 7.0 0.0], stride=4)
-StructuredBuffer<float> lightValues;
+param lightValues : StructuredBuffer<float>;
 //TEST_INPUT: set geometryTypes = ubuffer(data=[1 1 0 1], stride=4)
-StructuredBuffer<uint> geometryTypes;
+param geometryTypes : StructuredBuffer<uint>;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-ILight getLight(uint id)
+func getLight(id : uint) -> ILight
 {
-    Light light = { lightValues[id] };
+    var light : Light = Light(lightValues[id]);
     return light;
 }
 
-bool lightIntersect(float3 origin, out float t)
+func lightIntersect(origin : float3, t : out float) -> bool
 {
-    ILight light = getLight(uint(origin.x));
+    var light : ILight = getLight(uint(origin.x));
     return light.intersect(t);
 }
 
@@ -50,15 +50,15 @@ interface IHandler
 {
     associatedtype State;
     [mutating]
-    void accept(float t, inout State state);
+    func accept(t : float, state : inout State);
 }
 
 interface IGeometry
 {
-    static bool intersect(float3 origin, out float t);
-    static void intersectAndAccept<H : IHandler>(float3 origin, inout H handler, inout H.State state)
+    static func intersect(origin : float3, t : out float) -> bool;
+    static func intersectAndAccept<H : IHandler>(origin : float3, handler : inout H, state : inout H.State)
     {
-        float t;
+        var t : float;
         if (This.intersect(origin, t))
             handler.accept(t, state);
     }
@@ -66,7 +66,7 @@ interface IGeometry
 
 struct A : IGeometry
 {
-    static bool intersect(float3 origin, out float t)
+    static func intersect(origin : float3, t : out float) -> bool
     {
         t = length(origin);
         return t > 0.0;
@@ -75,14 +75,14 @@ struct A : IGeometry
 
 struct B : IGeometry
 {
-    static bool intersect(float3 origin, out float t) { return lightIntersect(origin, t); }
+    static func intersect(origin : float3, t : out float) -> bool { return lightIntersect(origin, t); }
 }
 
 struct Handler : IHandler
 {
     typealias State = float;
     [mutating]
-    void accept(float t, inout State state) { state = t; }
+    func accept(t : float, state : inout State) { state = t; }
 }
 
 //TEST_INPUT: type_conformance A:IGeometry = 0
@@ -97,16 +97,16 @@ struct Handler : IHandler
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Thread 0: B hits a light with value 0, which never intersects.
     // Thread 1: B intersects at t = 5; the output is the radiance 5 * 2.
     // Thread 2: A intersects at t = length(origin) = 2; the output is the radiance 7 * 2.
     // Thread 3: B hits a light with value 0, which never intersects.
-    float light = getLight(tid.x).radiance();
-    float state = 0.0;
-    Handler handler = {};
-    IGeometry geometry = createDynamicObject<IGeometry>(geometryTypes[tid.x], 0u);
+    var light : float = getLight(tid.x).radiance();
+    var state : float = 0.0;
+    var handler : Handler = Handler();
+    var geometry : IGeometry = createDynamicObject<IGeometry>(geometryTypes[tid.x], 0u);
     geometry.intersectAndAccept(float3(tid), handler, state);
     outputBuffer[tid.x] = state > 0.0 ? light : 0.0;
     // CHECK: type: float

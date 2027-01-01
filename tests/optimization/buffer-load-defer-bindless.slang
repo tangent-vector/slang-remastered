@@ -6,35 +6,35 @@
 
 struct Bottom
 {
-    float bigArray[1024];
-    float bottomGetValue(int index) { return bigArray[index]; }
+    var bigArray : float[1024];
+    func bottomGetValue(index : int) -> float { return bigArray[index]; }
 }
 
 struct Middle
 {
-    Bottom bottom;
-    float middleGetValue(int index) { return bottom.bottomGetValue(index); }
+    var bottom : Bottom;
+    func middleGetValue(index : int) -> float { return bottom.bottomGetValue(index); }
 }
 
 struct Top
 {
-    StructuredBuffer<Middle>.Handle middle;
+    var middle : StructuredBuffer<Middle>.Handle;
 
     // Calling `middleGetValue` on `middle[0]` should not causing the entire `Middle`
     // struct to be loaded into registers. Instead, we should be able to specialize
     // `middleGetValue` to take a `StructuredBuffer<Middle>.Handle` and an `int`
     // index, and recursively specialize `bottomGetValue` to only load the `Bottom.bigArray[index]` element.
-    float topGetValue(int index) { return middle[0].middleGetValue(index); }
+    func topGetValue(index : int) -> float { return middle[0].middleGetValue(index); }
 }
 
 struct Root
 {
-    Top top;
+    var top : Top;
 }
 
-ConstantBuffer<Root> cb;
+param cb : ConstantBuffer<Root>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // SPV: OpEntryPoint
 // SPV-NOT: OpLoad %Middle
@@ -49,7 +49,7 @@ RWStructuredBuffer<float> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = cb.top.topGetValue(0);
 }

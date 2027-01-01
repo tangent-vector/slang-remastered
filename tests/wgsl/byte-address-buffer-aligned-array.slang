@@ -9,20 +9,20 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0 23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 31.0 32.0 33.0 34.0], stride=4):name=src
-ByteAddressBuffer src;
+param src : ByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=dst
-RWByteAddressBuffer dst;
+param dst : RWByteAddressBuffer;
 
 struct WithArrayField
 {
-    float4 x;
-    float4 b[2];
-};
+    var x : float4;
+    var b : float4[2];
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Constant offsets that are multiples of the access size. The checks look at the stores of the
     // first and last element of each array, because an element's load may be folded into its
@@ -57,7 +57,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // `StoreAligned` promise `T`'s natural alignment (4 for `uint[1]`, which is also its size); the
     // other two statements promise 32 and 8 explicitly, which are the sizes of `float4[2]` and
     // `float[2]`.
-    uint t = tid.x * 128;
+    var t : uint = tid.x * 128;
 
     // WGSL: [[T44:[A-Za-z0-9_]+]] : u32 = {{.*}} + u32(44);
     // WGSL: dst_{{[0-9]+}}[([[T44]])/4] = {{.+}};

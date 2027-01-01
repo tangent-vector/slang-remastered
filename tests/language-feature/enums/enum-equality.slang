@@ -13,11 +13,11 @@ enum Channel
     Alpha,
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    Channel channel= Channel(val);
+    var channel : Channel = Channel(val);
 
-    int result = 0;
+    var result : int = 0;
     if(channel == Channel.Red)      result += 1;
     if(channel != Channel.Green)    result += 16;
     if(channel == Channel.Blue)     result += 16*16;
@@ -28,13 +28,14 @@ int test(int val)
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

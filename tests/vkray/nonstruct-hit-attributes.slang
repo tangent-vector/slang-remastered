@@ -10,46 +10,46 @@
 
 struct UserAttributes
 {
-    float2 coords;
+    var coords : float2;
 }
 
-RWStructuredBuffer<float> result;
+param result : RWStructuredBuffer<float>;
 
 [shader("intersection")]
-void isectVector()
+entry_point isectVector()
 {
     ReportHit(1.0, 0, float2(0.25, 0.5));
 }
 
 [shader("intersection")]
-void isectScalar()
+entry_point isectScalar()
 {
     ReportHit(2.0, 1, result[0]);
 }
 
 [shader("intersection")]
-void isectArray()
+entry_point isectArray()
 {
-    float values[2] = { result[1], result[2] };
+    var values : float[2] = float[2](result[1], result[2]);
     ReportHit(3.0, 2, values);
 }
 
 [shader("intersection")]
-void isectStruct()
+entry_point isectStruct()
 {
-    UserAttributes attributes;
+    var attributes : UserAttributes;
     attributes.coords = float2(result[3], result[4]);
     ReportHit(4.0, 3, attributes);
 }
 
 [shader("closesthit")]
-void closestHitVector(inout float4 payload, in float2 attributes)
+entry_point closestHitVector(payload : inout float4, attributes : float2)
 {
     payload = float4(attributes, 0.0, 1.0);
 }
 
 [shader("anyhit")]
-void anyHitVector(inout float4 payload, float2 attributes)
+entry_point anyHitVector(payload : inout float4, attributes : float2)
 {
     if (attributes.x > 0.5)
         IgnoreHit();
@@ -57,19 +57,19 @@ void anyHitVector(inout float4 payload, float2 attributes)
 }
 
 [shader("closesthit")]
-void closestHitScalar(inout float4 payload, in float attributes)
+entry_point closestHitScalar(payload : inout float4, attributes : float)
 {
     payload.x = attributes;
 }
 
 [shader("closesthit")]
-void closestHitArray(inout float4 payload, in float attributes[2])
+entry_point closestHitArray(payload : inout float4, attributes : float[2])
 {
     payload.xy = float2(attributes[0], attributes[1]);
 }
 
 [shader("closesthit")]
-void closestHitStruct(inout float4 payload, in UserAttributes attributes)
+entry_point closestHitStruct(payload : inout float4, attributes : UserAttributes)
 {
     payload.xy = attributes.coords;
 }

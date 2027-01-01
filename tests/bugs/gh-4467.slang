@@ -5,37 +5,38 @@
 // and the interface requirement signature contains an output interface-typed parameter.
 
 //TEST_INPUT: ubuffer(data=[0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int getVal();
-};
+    func getVal() -> int;
+}
 
 interface IBar
 {
-    [mutating] void method(out IFoo o);
-};
+    [mutating] func method(o : out IFoo);
+}
 
 struct FooImpl : IFoo
 {
-    int x;
-    int getVal() { return x; }
+    var x : int;
+    func getVal() -> int { return x; }
 }
 
 struct BarImpl : IBar
 {
-    void method(out IFoo o)
+    func method(o : out IFoo)
     {
         o = FooImpl(1);
     }
-};
+}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    BarImpl bar;
-    IFoo foo;
+    var bar : BarImpl;
+    var foo : IFoo;
     bar.method(foo);
     // CHK: 1
     outputBuffer[0] = foo.getVal();

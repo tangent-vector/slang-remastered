@@ -10,39 +10,39 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=output
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [anyValueSize(32)]
 interface INode
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct LeafNode : INode
 {
-    float value;
-    float getValue() { return value; }
+    var value : float;
+    func getValue() -> float { return value; }
 }
 
 struct TreeNode : INode
 {
-    float value;
-    INode* left;   // Pointer breaks the cycle - fixed size regardless of target
-    INode* right;
-    float getValue() { return value; }
+    var value : float;
+    var left : INode*;   // Pointer breaks the cycle - fixed size regardless of target
+    var right : INode*;
+    func getValue() -> float { return value; }
 }
 
-INode makeNode(uint id)
+func makeNode(id : uint) -> INode
 {
     if (id == 0)
     {
-        LeafNode leaf;
+        var leaf : LeafNode;
         leaf.value = 42.0;
         return leaf;
     }
     else
     {
-        TreeNode tree;
+        var tree : TreeNode;
         tree.value = 100.0;
         tree.left = nullptr;
         tree.right = nullptr;
@@ -50,10 +50,11 @@ INode makeNode(uint id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    INode node = makeNode(0);
+    var node : INode = makeNode(0);
     output[0] = node.getValue();
 }
 

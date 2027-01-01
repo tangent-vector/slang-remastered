@@ -9,12 +9,13 @@
 // CHECK-NEXT: 4.0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let result = CoopVec<float, 4>(int(1),half(2),uint(3),double(4));
-    for(int i = 0; i < result.getCount(); ++i)
+    for(var i : int = 0; i < result.getCount(); ++i)
         outputBuffer[i] = result[i];
 }

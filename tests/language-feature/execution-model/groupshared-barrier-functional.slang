@@ -10,12 +10,13 @@
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-groupshared int sharedData[4];
+@Group var sharedData : int[4];
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID, uint idx : SV_GroupIndex)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3, [SystemValue("GroupIndex")] idx : uint)
 {
     // Each thread writes its own index
     sharedData[idx] = int(idx) * 10;
@@ -24,7 +25,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID, uint idx : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
 
     // Each thread reads the *next* thread's value (wrapping)
-    int neighborIdx = (int(idx) + 1) % 4;
+    var neighborIdx : int = (int(idx) + 1) % 4;
     outputBuffer[idx] = sharedData[neighborIdx];
 }
 

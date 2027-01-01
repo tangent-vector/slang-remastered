@@ -7,5 +7,5 @@
  ^^^^^^ unknown capability
  ^^^^^^ unknown capability name 'invalid'.
 */
-void main()
+entry_point main()
 {}

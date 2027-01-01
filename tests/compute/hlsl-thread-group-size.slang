@@ -8,13 +8,14 @@
 // Buffer: 25 slots (24 for thread writes + 1 sentinel for overflow)
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(2, 3, 4)]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
     // Clamp to buffer size to detect overflow without out-of-bounds write
-    uint idx = min(tid, 24);
+    var idx : uint = min(tid, 24);
     outputBuffer[idx] = tid + 1;
 
     // 24 threads write values 1..24 to slots 0..23.

@@ -4,13 +4,13 @@
 // entry point with `IREntryPointParamDecoration`. That decoration is metadata, not another way to
 // invoke `main`, so it must not prevent resource-global legalization.
 
-static Texture2D<float4> cachedTexture;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [shader("fragment")]
-float4 main(Texture2D<float4> inputTexture) : SV_Target
+entry_point main(inputTexture : Texture2D<float4>, [SystemValue("Target")] result : out float4)
 {
     cachedTexture = inputTexture;
-    return cachedTexture.Load(int3(0, 0, 0));
+    { result = cachedTexture.Load(int3(0, 0, 0)); return; }
 }
 
 //CHECK-LABEL: float4 main()

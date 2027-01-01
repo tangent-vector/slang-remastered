@@ -8,13 +8,13 @@
 import slang.neural;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=testResult
-RWStructuredBuffer<uint> testResult;
+param testResult : RWStructuredBuffer<uint>;
 
 typealias ElementType = float;
 
-static const int VecSize = 3;
-static const int SubgroupSize = 32;
-static const int BatchSize = 32;
+@Compile let VecSize : int = 3;
+@Compile let SubgroupSize : int = 32;
+@Compile let BatchSize : int = 32;
 
 // Use a dummy layer size for shared memory calculation (we only need minimal shared memory for activations)
 typealias ShMemSizeLayer = SharedMemorySize<
@@ -28,12 +28,12 @@ typealias ShMemSizeLayer = SharedMemorySize<
 typealias Vec3 = WaveTangledVector<ElementType, ShMemSizeLayer, VecSize, SubgroupSize, 1>;
 
 // Helper: check if two floats are approximately equal
-bool approxEqual(ElementType a, ElementType b, ElementType eps = 0.0001)
+func approxEqual(a : ElementType, b : ElementType, eps : ElementType = 0.0001) -> bool
 {
     return abs(a - b) < eps;
 }
 
-bool approxEqualVec3(Vec3 a, Vec3 b, ElementType eps = 0.0001)
+func approxEqualVec3(a : Vec3, b : Vec3, eps : ElementType = 0.0001) -> bool
 {
     return approxEqual(a[0], b[0], eps) &&
            approxEqual(a[1], b[1], eps) &&
@@ -41,9 +41,9 @@ bool approxEqualVec3(Vec3 a, Vec3 b, ElementType eps = 0.0001)
 }
 
 // Test 1: IdentityActivation - returns input unchanged
-bool testIdentity()
+func testIdentity() -> bool
 {
-    ElementType[VecSize] arr = {-1.0, 0.0, 2.5};
+    var arr : ElementType[VecSize] = ElementType[VecSize](-1.0, 0.0, 2.5);
     let input = Vec3(arr);
 
     let output = IdentityActivation<ElementType>().eval<Vec3>(input);
@@ -53,125 +53,125 @@ bool testIdentity()
 }
 
 // Test 2: ReLU - max(x, 0)
-bool testReLU()
+func testReLU() -> bool
 {
-    ElementType[VecSize] arr = {-2.0, 0.0, 3.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](-2.0, 0.0, 3.0);
     let input = Vec3(arr);
 
     let output = ReLU<ElementType>().eval<Vec3>(input);
 
     // Expected: [0, 0, 3]
-    ElementType[VecSize] expectedArr = {0.0, 0.0, 3.0};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.0, 0.0, 3.0);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected);
 }
 
 // Test 3: LeakyReLU - x < 0 ? alpha*x : x
-bool testLeakyReLU()
+func testLeakyReLU() -> bool
 {
-    ElementType[VecSize] arr = {-2.0, 0.0, 3.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](-2.0, 0.0, 3.0);
     let input = Vec3(arr);
-    ElementType alpha = 0.1;
+    var alpha : ElementType = 0.1;
 
     let output = LeakyReLU<ElementType>(alpha).eval<Vec3>(input);
 
     // Expected: [-0.2, 0, 3]
-    ElementType[VecSize] expectedArr = {-0.2, 0.0, 3.0};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](-0.2, 0.0, 3.0);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected);
 }
 
 // Test 4: Sigmoid - 1 / (1 + exp(-x))
-bool testSigmoid()
+func testSigmoid() -> bool
 {
-    ElementType[VecSize] arr = {0.0, 1.0, -1.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, -1.0);
     let input = Vec3(arr);
 
     let output = Sigmoid<ElementType>().eval<Vec3>(input);
 
     // Expected: sigmoid(0)=0.5, sigmoid(1)≈0.7311, sigmoid(-1)≈0.2689
-    ElementType[VecSize] expectedArr = {0.5, 0.7310586, 0.2689414};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.5, 0.7310586, 0.2689414);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 // Test 5: TanhActivation - tanh(x)
-bool testTanh()
+func testTanh() -> bool
 {
-    ElementType[VecSize] arr = {0.0, 1.0, -1.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, -1.0);
     let input = Vec3(arr);
 
     let output = TanhActivation<ElementType>().eval<Vec3>(input);
 
     // Expected: tanh(0)=0, tanh(1)≈0.7616, tanh(-1)≈-0.7616
-    ElementType[VecSize] expectedArr = {0.0, 0.7615942, -0.7615942};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.0, 0.7615942, -0.7615942);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 // Test 6: ExpActivation - exp(x)
-bool testExp()
+func testExp() -> bool
 {
-    ElementType[VecSize] arr = {0.0, 1.0, -1.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, -1.0);
     let input = Vec3(arr);
 
     let output = ExpActivation<ElementType>().eval<Vec3>(input);
 
     // Expected: exp(0)=1, exp(1)≈2.7183, exp(-1)≈0.3679
-    ElementType[VecSize] expectedArr = {1.0, 2.7182818, 0.3678794};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](1.0, 2.7182818, 0.3678794);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 // Test 7: SineActivation - sin(x)
-bool testSine()
+func testSine() -> bool
 {
-    ElementType pi = 3.14159265;
-    ElementType[VecSize] arr = {0.0, pi / 2.0, pi};
+    var pi : ElementType = 3.14159265;
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, pi / 2.0, pi);
     let input = Vec3(arr);
 
     let output = SineActivation<ElementType>().eval<Vec3>(input);
 
     // Expected: sin(0)=0, sin(pi/2)=1, sin(pi)≈0
-    ElementType[VecSize] expectedArr = {0.0, 1.0, 0.0};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, 0.0);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 // Test 8: SiLU (Swish) - x * sigmoid(x)
-bool testSiLU()
+func testSiLU() -> bool
 {
-    ElementType[VecSize] arr = {0.0, 1.0, -1.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, -1.0);
     let input = Vec3(arr);
 
     let output = SiLU<ElementType>().eval<Vec3>(input);
 
     // Expected: SiLU(0)=0, SiLU(1)=1*sigmoid(1)≈0.7311, SiLU(-1)=-1*sigmoid(-1)≈-0.2689
-    ElementType[VecSize] expectedArr = {0.0, 0.7310586, -0.2689414};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.0, 0.7310586, -0.2689414);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 // Test 9: QuickGELU - x * sigmoid(1.702 * x)
-bool testQuickGELU()
+func testQuickGELU() -> bool
 {
-    ElementType[VecSize] arr = {0.0, 1.0, -1.0};
+    var arr : ElementType[VecSize] = ElementType[VecSize](0.0, 1.0, -1.0);
     let input = Vec3(arr);
 
     let output = QuickGELU<ElementType>().eval<Vec3>(input);
 
     // Expected: QuickGELU(0)=0, QuickGELU(1)=1*sigmoid(1.702)≈0.8458, QuickGELU(-1)=-1*sigmoid(-1.702)≈-0.1542
-    ElementType[VecSize] expectedArr = {0.0, 0.8458, -0.1542};
+    var expectedArr : ElementType[VecSize] = ElementType[VecSize](0.0, 0.8458, -0.1542);
     let expected = Vec3(expectedArr);
     return approxEqualVec3(output, expected, 0.001);
 }
 
 [shader("compute")]
 [numthreads(BatchSize, 1, 1)]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
     // All threads compute the same result, but we only write from thread 0
-    bool results[9];
+    var results : bool[9];
     results[0] = testIdentity();
     results[1] = testReLU();
     results[2] = testLeakyReLU();
@@ -183,7 +183,7 @@ void computeMain(uint tid : SV_DispatchThreadID)
     results[8] = testQuickGELU();
 
     // Ensure all threads in the wave agree on the results
-    for (int i = 0; i < 9; i++)
+    for (var i : int = 0; i < 9; i++)
     {
         results[i] = WaveActiveAllTrue(results[i]);
     }

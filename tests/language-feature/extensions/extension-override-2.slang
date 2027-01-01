@@ -4,12 +4,12 @@ interface IBar
 
 interface IFoo : IBar
 {
-    void execute();
+    func execute();
 }
 
 struct Impl : IFoo
 {
-    void execute()
+    func execute()
     {
         printf("Impl::execute();\n");
     }
@@ -17,7 +17,7 @@ struct Impl : IFoo
 
 extension<T:IBar> T : IFoo
 {
-    void execute()
+    func execute()
     {
         printf("Extension::execute();\n");
     }
@@ -25,17 +25,17 @@ extension<T:IBar> T : IFoo
 
 struct Base : IBar{}
 
-void test<T:IFoo>(T t)
+func test<T:IFoo>(t : T)
 {
     t.execute();
 }
 
-void main()
+func main()
 {
     // CHECK: Impl::execute();
-    Impl f;
+    var f : Impl;
     test(f);
     // CHECK: Extension::execute();
-    Base b;
+    var b : Base;
     test(b);
 }

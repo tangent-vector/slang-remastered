@@ -5,19 +5,19 @@
 [anyValueSize(12)]
 interface IBSDF
 {
-    uint getLobes();
+    func getLobes() -> uint;
 }
 
 [anyValueSize(16)]
 interface IMaterial
 {
     associatedtype BSDF : IBSDF;
-    BSDF setupBSDF();
+    func setupBSDF() -> BSDF;
 }
 
 struct StandardBSDF : IBSDF
 {
-    uint getLobes()
+    func getLobes() -> uint
     {
         return 0;
     }
@@ -25,27 +25,27 @@ struct StandardBSDF : IBSDF
 
 struct StandardMaterial : IMaterial
 {
-    typedef StandardBSDF BSDF;
-    StandardBSDF setupBSDF() { StandardBSDF g; return g; }
-};
+    typealias BSDF = StandardBSDF;
+    func setupBSDF() -> StandardBSDF { var g : StandardBSDF; return g; }
+}
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance StandardMaterial:IMaterial = 0
 
 interface IInterface
 {
-    void randomStuff();
-};
+    func randomStuff();
+}
 struct Impl : IInterface
 {
-    void randomStuff(){}
-};
+    func randomStuff(){}
+}
 
-void test<R : IInterface>(R r, int id)
+func test<R : IInterface>(r : R, id : int)
 {
-    float result = 0.0;
+    var result : float = 0.0;
     // Use of auto type deduction from a generic method leads to stack overflow during
     // type checking for `bsdf.getLobes`.
     let bsdf = createDynamicObject<IMaterial, int>(id, 0).setupBSDF();
@@ -53,9 +53,10 @@ void test<R : IInterface>(R r, int id)
     gOutputBuffer[0] = float(result);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Impl impl;
+    var impl : Impl;
     test(impl, int(dispatchThreadID.x));
 }

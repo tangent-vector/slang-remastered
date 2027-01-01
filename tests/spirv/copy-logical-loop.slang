@@ -4,14 +4,14 @@
 
 public struct PortalView
 {
-    public float3 viewOrigin;
+    public var viewOrigin : float3;
 }
 
 public struct PortalViews
 {
-    public PortalView views[64];
-    public uint viewBits;
-    public Optional<PortalView> PortalForStencil(uint stencil)
+    public var views : PortalView[64];
+    public var viewBits : uint;
+    public func PortalForStencil(stencil : uint) -> Optional<PortalView>
     {
         // -g1 causes `this` to be preloaded into a local variable for
         // debugging.
@@ -24,13 +24,14 @@ public struct PortalViews
             return none;
         return views[firstbithigh(stencil)];
     }
-};
+}
 
-ConstantBuffer<PortalViews> CPortals;
-RWStructuredBuffer<float4> outputBuffer;
+param CPortals : ConstantBuffer<PortalViews>;
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     if (let portal = CPortals.PortalForStencil(0xff))
     {

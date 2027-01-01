@@ -20,12 +20,12 @@
 // CHECK-NEXT: FFFFFFFF
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
-    int result = 0;
-    int x = 10;
+    var result : int = 0;
+    var x : int = 10;
 
     switch(val)
     {
@@ -49,9 +49,9 @@ int test(int val)
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Expected results:
     // tid=0: x=100 (set in case 0), then case 1 body: result = 100 + 0 = 100
     // tid=1: x=10 (unchanged, entered at case 1): result = 10 + 1 = 11

@@ -5,28 +5,28 @@
 
 struct Inner
 {
-    uint     a;    // @  0
-    uint     b;    // @  4
-    uint64_t ptr;  // @  8  (forces alignment = 8)
-    int      c;    // @ 16
-    int      d;    // @ 20
-    int      e;    // @ 24
-};
+    var a : uint;    // @  0
+    var b : uint;    // @  4
+    var ptr : uint64_t;  // @  8  (forces alignment = 8)
+    var c : int;    // @ 16
+    var d : int;    // @ 20
+    var e : int;    // @ 24
+}
 
 struct Parent
 {
-    Inner inner;
-    uint  after;
-};
+    var inner : Inner;
+    var after : uint;
+}
 
-struct PushConstants { uint64_t params; };
+struct PushConstants { var params : uint64_t; }
 
 // CHECK-DAG: OpMemberDecorate %Parent_std430 1 Offset 32
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform PushConstants pc)
+entry_point main(@Uniform pc : PushConstants)
 {
-    Parent k = *reinterpret<LayoutPtr<Parent, Std430DataLayout>>(pc.params);
+    var k : Parent = *reinterpret<LayoutPtr<Parent, Std430DataLayout>>(pc.params);
     reinterpret<LayoutPtr<Parent, Std430DataLayout>>(pc.params).after = uint(k.inner.e) + 1u;
 }

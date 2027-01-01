@@ -7,19 +7,20 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
-    bool isEven = (idx & 1) == 0;
+    var idx : int = int(tid.x);
+    var isEven : bool = (idx & 1) == 0;
 
     // Ballot: should have bits set for threads 0 and 2
-    uint4 ballot = WaveActiveBallot(isEven);
+    var ballot : uint4 = WaveActiveBallot(isEven);
 
     // CountBits of the same predicate: should be 2 (threads 0 and 2)
-    uint evenCount = WaveActiveCountBits(isEven);
+    var evenCount : uint = WaveActiveCountBits(isEven);
 
     // Each thread writes ballot.x and the count
     outputBuffer[idx * 2 + 0] = int(ballot.x);

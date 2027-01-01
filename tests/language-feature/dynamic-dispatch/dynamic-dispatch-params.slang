@@ -5,52 +5,52 @@
 // This tests nested dynamic dispatch where ICombiner.combine takes IFoo and IBar as existential params.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
-    float eval();
+    func eval() -> float;
 }
 
 interface IBar
 {
-    float weight();
+    func weight() -> float;
 }
 
 interface ICombiner
 {
-    float combine(IFoo foo, IBar bar); // Both params are existential
+    func combine(foo : IFoo, bar : IBar) -> float; // Both params are existential
 }
 
 struct FooA : IFoo
 {
-    float val;
-    float eval() { return val; }
+    var val : float;
+    func eval() -> float { return val; }
 }
 
 struct FooB : IFoo
 {
-    float val;
-    float eval() { return val * 2.0; }
+    var val : float;
+    func eval() -> float { return val * 2.0; }
 }
 
 struct BarA : IBar
 {
-    float val;
-    float weight() { return val; }
+    var val : float;
+    func weight() -> float { return val; }
 }
 
 struct BarB : IBar
 {
-    float val;
-    float weight() { return val * 0.5; }
+    var val : float;
+    func weight() -> float { return val * 0.5; }
 }
 
 struct MulCombiner : ICombiner
 {
-    float dummy;  // Data field for createDynamicObject
+    var dummy : float;  // Data field for createDynamicObject
 
-    float combine(IFoo foo, IBar bar)
+    func combine(foo : IFoo, bar : IBar) -> float
     {
         // Nested dynamic dispatch: foo.eval() and bar.weight()
         return foo.eval() * bar.weight();
@@ -63,9 +63,9 @@ struct MulCombiner : ICombiner
 
 struct AddCombiner : ICombiner
 {
-    float dummy;  // Data field for createDynamicObject
+    var dummy : float;  // Data field for createDynamicObject
 
-    float combine(IFoo foo, IBar bar)
+    func combine(foo : IFoo, bar : IBar) -> float
     {
         // Different combiner implementation
         return foo.eval() + bar.weight();
@@ -77,26 +77,26 @@ struct AddCombiner : ICombiner
 }
 
 // Create interface values with runtime type IDs to prevent compile-time specialization
-IFoo createFoo(uint id, float data)
+func createFoo(id : uint, data : float) -> IFoo
 {
     return createDynamicObject<IFoo>(id, data);
 }
 
-IBar createBar(uint id, float data)
+func createBar(id : uint, data : float) -> IBar
 {
     return createDynamicObject<IBar>(id, data);
 }
 
-ICombiner createCombiner(uint id, float dummy)
+func createCombiner(id : uint, dummy : float) -> ICombiner
 {
     return createDynamicObject<ICombiner>(id, dummy);
 }
 
-float testCombine(uint combinerId, uint fooId, float fooData, uint barId, float barData)
+func testCombine(combinerId : uint, fooId : uint, fooData : float, barId : uint, barData : float) -> float
 {
-    ICombiner c = createCombiner(combinerId, 0.0);
-    IFoo f = createFoo(fooId, fooData);
-    IBar b = createBar(barId, barData);
+    var c : ICombiner = createCombiner(combinerId, 0.0);
+    var f : IFoo = createFoo(fooId, fooData);
+    var b : IBar = createBar(barId, barData);
 
     // Triple dynamic dispatch happens here:
     // 1. Dispatch to correct ICombiner implementation
@@ -114,8 +114,9 @@ float testCombine(uint combinerId, uint fooId, float fooData, uint barId, float 
 //TEST_INPUT: type_conformance MulCombiner:ICombiner = 0
 //TEST_INPUT: type_conformance AddCombiner:ICombiner = 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Test 1: MulCombiner(0) with FooA(0, 1.0) * BarA(0, 0.5) = 1.0 * 0.5 = 0.5
     outputBuffer[0] = testCombine(0, 0, 1.0, 0, 0.5);

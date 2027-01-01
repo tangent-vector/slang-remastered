@@ -1,20 +1,20 @@
 //TEST:SIMPLE(filecheck=HLSL): -target spirv -line-directive-mode none -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [Differentiable]
-float func1(float x)
+func func1(x : float) -> float
 {
     return x * 4;
 }
 
 [AutoPyBindCUDA]
 [CUDAKernel]
-void torchMain(TensorView<float> v)
+func torchMain(v : TensorView<float>)
 {
     v[0] = func1(v[0]);
     v[1] = func1(v[1]);
@@ -28,17 +28,18 @@ void torchMain(TensorView<float> v)
 // HLSL-NOT:torchMain
 
 [Differentiable]
-float func2(float a)
+func func2(a : float) -> float
 {
     return a;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(2.0, 1.0);
-        dpfloat dpb = dpfloat(1.5, 1.0);
+        var dpa : dpfloat = dpfloat(2.0, 1.0);
+        var dpb : dpfloat = dpfloat(1.5, 1.0);
 
         outputBuffer[0] = fwd_diff(func1)(dpa).d;                 // Expect: 1
         outputBuffer[1] = fwd_diff(func2)(dpfloat(dpa.p, 0.0)).d;   // Expect: 0

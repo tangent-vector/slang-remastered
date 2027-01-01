@@ -1,15 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 //TEST_INPUT:ubuffer(data=[7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7], stride=8, count=8):out,name=outputBuffer
-RWStructuredBuffer<int64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int64_t>;
 
-static const int64_t i64zero  = 0;
-static const int64_t i64one   = 1;
-static const int64_t i64min = int64_t(-0x8000000000000000LL); // -9223372036854775808
-static const int64_t i64max = int64_t(0x7fffffffffffffffLL);  // 9223372036854775807
+@Compile let i64zero : int64_t = 0;
+@Compile let i64one : int64_t = 1;
+@Compile let i64min : int64_t = int64_t(-0x8000000000000000LL); // -9223372036854775808
+@Compile let i64max : int64_t = int64_t(0x7fffffffffffffffLL);  // 9223372036854775807
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // BUF: type: int64_t
     outputBuffer[0] = i64max + i64one; // BUF-NEXT: -9223372036854775808

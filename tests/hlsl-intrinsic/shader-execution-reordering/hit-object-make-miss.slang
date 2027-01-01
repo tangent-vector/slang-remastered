@@ -5,24 +5,25 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void rayGenerationMain()
+[shader("raygeneration")]
+entry_point rayGenerationMain()
 {
-    int idx = DispatchRaysIndex().x;
+    var idx : int = DispatchRaysIndex().x;
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
     // SPIRV: OpHitObjectRecordMissNV
     // GLSL: hitObjectRecordMissEXT
-    HitObject hit = HitObject::MakeMiss(idx, ray);
+    var hit : HitObject = HitObject.MakeMiss(idx, ray);
 
     // SPIRV: OpHitObjectIsMissNV
     // GLSL: hitObjectIsMissEXT
-    int r = int(hit.IsMiss());
+    var r : int = int(hit.IsMiss());
 
     outputBuffer[idx] = r;
 }

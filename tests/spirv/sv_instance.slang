@@ -7,7 +7,7 @@
 // GLSL: gl_InstanceIndex - gl_BaseInstance
 
 [shader("vertex")]
-float4 vertMain(int i : SV_InstanceID) : SV_Position
+entry_point vertMain([SystemValue("InstanceID")] i : int, [SystemValue("Position")] result : out float4)
 {
-    return i;
+    { result = i; return; }
 }

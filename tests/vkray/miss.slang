@@ -6,10 +6,11 @@
 
 struct ShadowRay
 {
-    float hitDistance;
-};
+    var hitDistance : float;
+}
 
-void main(in out ShadowRay ray)
+[shader("miss")]
+entry_point main(ray : inout ShadowRay)
 {
 	ray.hitDistance = 10000.0f;
 }

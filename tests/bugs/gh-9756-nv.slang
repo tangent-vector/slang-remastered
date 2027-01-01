@@ -5,27 +5,27 @@
 
 struct Payload
 {
-    uint data;
-};
+    var data : uint;
+}
 
-RaytracingAccelerationStructure tlas;
+param tlas : RaytracingAccelerationStructure;
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1e30;
 
-    Payload payload;
-    HitObject hitObj = HitObject::TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
+    var payload : Payload;
+    var hitObj : HitObject = HitObject.TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
 
     // Test accessor functions emit NV opcodes (not EXT)
-    float tmin = hitObj.GetRayTMin();
-    float3 origin = hitObj.GetWorldRayOrigin();
-    float3 direction = hitObj.GetWorldRayDirection();
+    var tmin : float = hitObj.GetRayTMin();
+    var origin : float3 = hitObj.GetWorldRayOrigin();
+    var direction : float3 = hitObj.GetWorldRayDirection();
 
     // CHECK: OpCapability ShaderInvocationReorderNV
     // CHECK: OpExtension "SPV_NV_shader_invocation_reorder"

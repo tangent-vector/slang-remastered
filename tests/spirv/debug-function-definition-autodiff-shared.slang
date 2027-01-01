@@ -8,32 +8,33 @@
 // bodies that share its record. Address-space specialization clones s_bwdProp_f's debug scopes,
 // so the backward call alone no longer exercises record-level deduplication.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [ForceInline]
 [Differentiable]
-float addOneD(float x)
+func addOneD(x : float) -> float
 {
     return x + 1.0;
 }
 
 [Differentiable]
-float f(float x)
+func f(x : float) -> float
 {
-    float acc = addOneD(x);
-    float extra = acc * 0.5;
+    var acc : float = addOneD(x);
+    var extra : float = acc * 0.5;
     [MaxIters(4)]
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
     {
         acc = acc * acc + extra;
     }
     return acc;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    DifferentialPair<float> dp = diffPair(2.0, 0.0);
+    var dp : DifferentialPair<float> = diffPair(2.0, 0.0);
     bwd_diff(f)(dp, 1.0);
     outputBuffer[tid.x] = dp.d + f(3.0);
 }

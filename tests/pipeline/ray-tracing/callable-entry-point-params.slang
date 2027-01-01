@@ -13,34 +13,34 @@
 
 struct Payload
 {
-    int value;
-};
+    var value : int;
+}
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // Declare the inout parameter case as a callable shader in the source.
 [shader("callable")]
-void callableInOut(inout Payload payload)
+entry_point callableInOut(payload : inout Payload)
 {
     payload.value += 1;
 }
 
 // Declare the out parameter case as a callable shader in the source.
 [shader("callable")]
-void callableOut(out Payload payload)
+entry_point callableOut(payload : out Payload)
 {
     payload.value = 2;
 }
 
 [shader("callable")]
-float callableReturn()
+entry_point callableReturn(result : out float)
 {
-    return 1.0;
+    { result = 1.0; return; }
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = dispatchThreadID.x;
 }

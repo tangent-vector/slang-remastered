@@ -6,7 +6,7 @@
 
 interface IBad
 {
-    int bad_field;
+    var bad_field : int;
 //CHECK:^^^^^^^^^ declaration not allowed in this context
 //CHECK:^^^^^^^^^ non-static member variable declaration is not allowed inside interface.
 }

@@ -7,26 +7,27 @@
 // CHECK_IGNORE_CAPS: error[E41009]: non-void function must return
 // CHECK_IGNORE_CAPS-NOT: E36107
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
 // CHECK: error[E36107]
 // CHECK: computeMain
-void computeMain()
+entry_point computeMain()
 {
     nestedCall();
 }
 
-void nestedCall()
+func nestedCall()
 {
     nestedSafeCall();
     nestedBadCall();
 }
 
-void nestedSafeCall()
+func nestedSafeCall()
 {
     AllMemoryBarrier();
 }
 
-void nestedBadCall()
+func nestedBadCall()
 {
     WaveMultiPrefixCountBits(true, 0);
 }

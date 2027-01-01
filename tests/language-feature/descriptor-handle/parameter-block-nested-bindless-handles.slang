@@ -11,27 +11,27 @@
 // Struct containing only resource handles (no uniform data)
 struct Texture2DHandleBuffer
 {
-    StructuredBuffer<Texture2D.Handle> texture2DbufferOfHandles;
-};
+    var texture2DbufferOfHandles : StructuredBuffer<Texture2D.Handle>;
+}
 
 // Nested ParameterBlock structure
 struct NestedParameterBlock
 {
-    ParameterBlock<Texture2DHandleBuffer> BLOCK;
-    ParameterBlock<Texture2DHandleBuffer> BLOCK2;
-};
+    var BLOCK : ParameterBlock<Texture2DHandleBuffer>;
+    var BLOCK2 : ParameterBlock<Texture2DHandleBuffer>;
+}
 
-ParameterBlock<NestedParameterBlock> BLOCK_nested;
+param BLOCK_nested : ParameterBlock<NestedParameterBlock>;
 
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Access through the nested ParameterBlock
-    Texture2D tex_nested = BLOCK_nested.BLOCK.texture2DbufferOfHandles[0];
-    Texture2D tex_nested2 = BLOCK_nested.BLOCK2.texture2DbufferOfHandles[0];
+    var tex_nested : Texture2D = BLOCK_nested.BLOCK.texture2DbufferOfHandles[0];
+    var tex_nested2 : Texture2D = BLOCK_nested.BLOCK2.texture2DbufferOfHandles[0];
 
     output[0] = tex_nested.Load(int3(0, 0, 0));
     output[1] = tex_nested2.Load(int3(0, 0, 0));

@@ -3,41 +3,42 @@
 // Test for debug variable handling with generic parameters and structs containing resources
 // This test ensures that structs containing StructuredBuffer fields don't get invalid DebugVar instructions
 
-StructuredBuffer<uint4> gData;
+param gData : StructuredBuffer<uint4>;
 
 interface IGeometryReader
 {
-    float4 read(uint attributeIndex);
+    func read(attributeIndex : uint) -> float4;
 }
 
 struct PositionReader : IGeometryReader
 {
-    float4 read(uint vertexIndex)
+    func read(vertexIndex : uint) -> float4
     {
         return m_geometryBuffer[vertexIndex];
     }
 
-    __init(StructuredBuffer<uint4> geometryBuffer)
+    init(geometryBuffer : StructuredBuffer<uint4>)
     {
         m_geometryBuffer = geometryBuffer;
     }
 
-    StructuredBuffer<uint4> m_geometryBuffer;
+    var m_geometryBuffer : StructuredBuffer<uint4>;
 }
 
-float4 test<Reader: IGeometryReader>(Reader reader)
+func test<Reader: IGeometryReader>(reader : Reader) -> float4
 {
-    float4 pos = reader.read(0);
+    var pos : float4 = reader.read(0);
     return pos;
 }
 
-RWStructuredBuffer<float4> result;
+param result : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     let reader = PositionReader(gData);
-    float4 pos = test(reader);
+    var pos : float4 = test(reader);
     
     result[0] = pos;
 }

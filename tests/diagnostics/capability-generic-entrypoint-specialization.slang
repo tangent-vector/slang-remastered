@@ -28,47 +28,47 @@
 [require(metal)]
 struct MetalOnly
 {
-    uint value;
+    var value : uint;
 }
 
 [require(hlsl)]
 struct HlslOnly
 {
-    uint value;
+    var value : uint;
 }
 
 struct Plain
 {
-    uint value;
+    var value : uint;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void genericMain<T>()
+entry_point genericMain<T>()
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void wrapperMain()
+entry_point wrapperMain()
 {
     genericMain<MetalOnly>();
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void pairMain<T, U>()
+entry_point pairMain<T, U>()
 {
 }
 
 [require(hlsl)]
-void requireHlsl()
+func requireHlsl()
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void bodyMain<T>()
+entry_point bodyMain<T>()
 {
     requireHlsl();
 }
@@ -76,11 +76,11 @@ void bodyMain<T>()
 [require(hlsl)]
 struct GenericSignature<T>
 {
-    uint value;
+    var value : uint;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void signatureMain<T>(uniform GenericSignature<int> value)
+entry_point signatureMain<T>(@Uniform value : GenericSignature<int>)
 {
 }

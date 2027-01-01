@@ -13,19 +13,19 @@
 
 interface IValue
 {
-    int get();
+    func get() -> int;
 }
 
 struct Literal : IValue
 {
-    int val;
-    int get() { return val; }
+    var val : int;
+    func get() -> int { return val; }
 }
 
 struct Doubled : IValue
 {
-    int val;
-    int get() { return val * 2; }
+    var val : int;
+    func get() -> int { return val * 2; }
 }
 
 // Inner existential: Literal with val=20, tag=1.
@@ -33,19 +33,19 @@ struct Doubled : IValue
 //TEST_INPUT: set pInner = ubuffer(data=[0 0 1 0 20 0 0 0], stride=4);
 //TEST_INPUT: type_conformance Literal:IValue = 1;
 //TEST_INPUT: type_conformance Doubled:IValue = 2;
-uniform IValue* pInner;
+param pInner : IValue*;
 
 interface IWrapper
 {
-    int evaluate();
+    func evaluate() -> int;
 }
 
 struct IndirectWrapper : IWrapper
 {
-    IValue* inner;
-    int bias;
+    var inner : IValue*;
+    var bias : int;
 
-    int evaluate()
+    func evaluate() -> int
     {
         return inner->get() + bias;
     }
@@ -53,45 +53,46 @@ struct IndirectWrapper : IWrapper
 
 struct ConstWrapper : IWrapper
 {
-    int constant;
+    var constant : int;
 
-    int evaluate()
+    func evaluate() -> int
     {
         return constant;
     }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // IndirectWrapper uses the uniform IValue* for its inner field.
     // Dispatches IWrapper -> unpacks IndirectWrapper -> dereferences inner
     // IValue* -> dispatches IValue -> Literal::get = 20, + bias 5 = 25
-    IndirectWrapper iw;
+    var iw : IndirectWrapper;
     iw.inner = pInner;
     iw.bias = 5;
-    IWrapper outer = iw;
+    var outer : IWrapper = iw;
 
     // CHECK: 25
     outputBuffer[0] = outer.evaluate();
 
     // Same IndirectWrapper with different bias.
-    IndirectWrapper iw2;
+    var iw2 : IndirectWrapper;
     iw2.inner = pInner;
     iw2.bias = -10;
-    IWrapper outer2 = iw2;
+    var outer2 : IWrapper = iw2;
 
     // 20 + (-10) = 10
     // CHECK: 10
     outputBuffer[1] = outer2.evaluate();
 
     // ConstWrapper for comparison -- no inner pointer.
-    ConstWrapper cw;
+    var cw : ConstWrapper;
     cw.constant = 77;
-    IWrapper outer3 = cw;
+    var outer3 : IWrapper = cw;
 
     // CHECK: 77
     outputBuffer[2] = outer3.evaluate();

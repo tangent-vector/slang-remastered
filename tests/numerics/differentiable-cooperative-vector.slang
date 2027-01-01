@@ -5,10 +5,10 @@
 import slang.numerics.differentiable;
 
 [Differentiable]
-T exerciseDifferentiableReal<T : IDifferentiableReal>(T value, T other)
+func exerciseDifferentiableReal<T : IDifferentiableReal>(value : T, other : T) -> T
 {
-    T sineValue;
-    T cosineValue;
+    var sineValue : T;
+    var cosineValue : T;
     sincos(value, sineValue, cosineValue);
 
     return abs((value + other) * value / other) + rcp(other) +
@@ -21,7 +21,7 @@ T exerciseDifferentiableReal<T : IDifferentiableReal>(T value, T other)
 }
 
 [Differentiable]
-T exerciseDifferentiableConstruction<T : IDifferentiableFractional>(float value)
+func exerciseDifferentiableConstruction<T : IDifferentiableFractional>(value : float) -> T
 {
     let scalar = T.Scalar(value);
     return T.fromScalar(scalar) + T(value);
@@ -29,7 +29,7 @@ T exerciseDifferentiableConstruction<T : IDifferentiableFractional>(float value)
 
 [Differentiable]
 [require(cooperative_vector)]
-CoopVec<float, 4> useCooperativeVector(CoopVec<float, 4> value, float scalar)
+func useCooperativeVector(value : CoopVec<float, 4>, scalar : float) -> CoopVec<float, 4>
 {
     let other = value + CoopVec<float, 4>(1.0);
     return exerciseDifferentiableReal(value, other) +
@@ -38,7 +38,7 @@ CoopVec<float, 4> useCooperativeVector(CoopVec<float, 4> value, float scalar)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let result = fwd_diff(useCooperativeVector)(
         diffPair(CoopVec<float, 4>(1.0), CoopVec<float, 4>(1.0)),

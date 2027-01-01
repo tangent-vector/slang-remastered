@@ -6,13 +6,13 @@ enum ByteTag : uint8_t
     Two = 2,
 }
 
-void main()
+func main()
 {
-    int signedValue = 2;
-    ByteTag fromSignedValue = ByteTag(signedValue);
+    var signedValue : int = 2;
+    var fromSignedValue : ByteTag = ByteTag(signedValue);
 
-    int16_t narrowSignedValue = 1;
-    ByteTag fromNarrowSignedValue = (ByteTag)narrowSignedValue;
+    var narrowSignedValue : int16_t = 1;
+    var fromNarrowSignedValue : ByteTag = ByteTag(narrowSignedValue);
 
     printf("%u\n", uint(fromSignedValue));
     printf("%u\n", uint(fromNarrowSignedValue));

@@ -20,22 +20,23 @@
 // WGSL: computeMain
 
 //TEST_INPUT:ubuffer(data=[0.5 -1.0 2.0 3.0], stride=4):name=inputBuffer
-RWStructuredBuffer<float> inputBuffer;
+param inputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // One bit per element, in row-major order, so a misplaced row or column changes the value.
-int bits(bool2x2 b)
+func bits(b : bool2x2) -> int
 {
     return int(b[0][0]) | (int(b[0][1]) << 1) | (int(b[1][0]) << 2) | (int(b[1][1]) << 3);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2x2 m = float2x2(inputBuffer[0], inputBuffer[1], inputBuffer[2], inputBuffer[3]);
-    int3x2 n = int3x2(int(inputBuffer[3]));
+    var m : float2x2 = float2x2(inputBuffer[0], inputBuffer[1], inputBuffer[2], inputBuffer[3]);
+    var n : int3x2 = int3x2(int(inputBuffer[3]));
     n[1][0] = -2;
 
     // m is (0.5, -1; 2, 3).
@@ -51,9 +52,9 @@ void computeMain()
     // An integer matrix, which is lowered itself, against a scalar: only n[1][0] = -2 is
     // negative (row 1, column 0, so 1 << (1 * 2 + 0)).
     // BUF-NEXT: 4
-    bool3x2 negative = n < 0;
-    int negativeBits = 0;
-    for (int r = 0; r < 3; r++)
+    var negative : bool3x2 = n < 0;
+    var negativeBits : int = 0;
+    for (var r : int = 0; r < 3; r++)
         negativeBits |= (int(negative[r][0]) | (int(negative[r][1]) << 1)) << (r * 2);
     outputBuffer[2] = negativeBits;
 

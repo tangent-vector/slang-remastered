@@ -1,12 +1,13 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(16, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint index = WaveGetLaneIndex();
+    var index : uint = WaveGetLaneIndex();
 
     if (index < 4)
     {
@@ -18,7 +19,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     {
         // Quad 2.
         // Should return false, all indices' expr are false.
-        bool falseCondition = (5 == 4);
+        var falseCondition : bool = (5 == 4);
         outputBuffer[index] = uint(QuadAny(falseCondition));
     }
     else if (index < 12)
@@ -31,7 +32,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     {
         // Quad 4.
         // Should return true, all indices' expr are true.
-        bool trueCondition = (5 == 5);
+        var trueCondition : bool = (5 == 5);
         outputBuffer[index] = uint(QuadAll(trueCondition));
     }
 }

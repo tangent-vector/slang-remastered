@@ -9,13 +9,13 @@ struct BadType : IDifferentiable, IDifferentiablePtrType
 */
 {
     typealias Differential = BadType;
-    static Differential dzero() { return BadType(); }
-    __init() {}
-    static Differential dadd(Differential a, Differential b) { return a; }
+    static func dzero() -> Differential { return BadType(); }
+    init() {}
+    static func dadd(a : Differential, b : Differential) -> Differential { return a; }
 }
 
 [Differentiable]
-float useBadType(BadType x)
+func useBadType(x : BadType) -> float
 {
     return 0.0;
 }

@@ -14,17 +14,17 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-bool eqVecT<T : __BuiltinFloatingPointType>(vector<T, 3> a, vector<T, 3> b)
+func eqVecT<T : __BuiltinFloatingPointType>(a : vector<T, 3>, b : vector<T, 3>) -> bool
 {
     return a == b;
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] =
         eqVecT<float>(vector<float, 3>(1.0, 2.0, 3.0), vector<float, 3>(1.0, 2.0, 3.0)) ? 1 : 0;

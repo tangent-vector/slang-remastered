@@ -5,10 +5,10 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint idx = tid.x;          // line 11
+    var idx : uint = tid.x;          // line 11
     output[0] = idx * idx;     // line 12: square of the thread index
 }
 

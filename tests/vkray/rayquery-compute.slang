@@ -1,15 +1,16 @@
 // rayquery-compute.slang
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -entry main -target spirv-assembly
 
-RaytracingAccelerationStructure accelerationStructure;
+param accelerationStructure : RaytracingAccelerationStructure;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	RayQuery<RAY_FLAG_NONE> rayQuery;
+	var rayQuery : RayQuery<RAY_FLAG_NONE>;
 
-	uint instanceInclusionMask = 0x00;
-	RayDesc rayDesc;
+	var instanceInclusionMask : uint = 0x00;
+	var rayDesc : RayDesc;
 	rayQuery.TraceRayInline(accelerationStructure, RAY_FLAG_NONE, instanceInclusionMask, rayDesc);
 }
 

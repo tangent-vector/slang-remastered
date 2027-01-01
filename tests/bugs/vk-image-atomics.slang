@@ -5,11 +5,12 @@
 // CHECK: OpImageTexelPointer
 // CHECK: OpAtomicIAdd
 
-RWTexture2D<uint> t;
+param t : RWTexture2D<uint>;
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-	uint u;
+	var u : uint;
 	InterlockedAdd(t[uint2(0)], 1, u);
-	return u;
+	{ result = u; return; }
 }

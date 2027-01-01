@@ -12,36 +12,36 @@
 interface IContainer
 {
     associatedtype Element;
-    Element get();
-    [mutating] void set(Element e);
-    float toFloat();
+    func get() -> Element;
+    [mutating] func set(e : Element);
+    func toFloat() -> float;
 }
 
 struct IntContainer : IContainer
 {
     typealias Element = int;
-    int val;
+    var val : int;
 
-    __init(int v) { val = v; }
+    init(v : int) { val = v; }
 
-    int get() { return val; }
-    [mutating] void set(int e) { val = e; }
-    float toFloat() { return float(val); }
+    func get() -> int { return val; }
+    [mutating] func set(e : int) { val = e; }
+    func toFloat() -> float { return float(val); }
 }
 
 struct FloatContainer : IContainer
 {
     typealias Element = float;
-    float val;
+    var val : float;
 
-    __init(float v) { val = v; }
+    init(v : float) { val = v; }
 
-    float get() { return val; }
-    [mutating] void set(float e) { val = e; }
-    float toFloat() { return val; }
+    func get() -> float { return val; }
+    [mutating] func set(e : float) { val = e; }
+    func toFloat() -> float { return val; }
 }
 
-IContainer makeContainer(int id)
+func makeContainer(id : int) -> IContainer
 {
     if (id == 0)
         return IntContainer(42);
@@ -49,11 +49,11 @@ IContainer makeContainer(int id)
         return FloatContainer(3.5);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     var obj = makeContainer(0);
     let x = obj.get();

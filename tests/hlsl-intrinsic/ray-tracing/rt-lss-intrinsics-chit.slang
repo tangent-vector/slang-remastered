@@ -29,14 +29,14 @@
 
 struct RayPayload
 {
-    float4 color;
-    float2x4 lssData;
-    bool isSphere;
-    bool isLss;
-};
+    var color : float4;
+    var lssData : float2x4;
+    var isSphere : bool;
+    var isLss : bool;
+}
 
 [shader("closesthit")]
-void closestHitShaderLss(inout RayPayload payload, in BuiltInTriangleIntersectionAttributes attr)
+entry_point closestHitShaderLss(payload : inout RayPayload, attr : BuiltInTriangleIntersectionAttributes)
 {
     // Test TraceRay API functions
     payload.color = GetSpherePositionAndRadius();
@@ -45,9 +45,9 @@ void closestHitShaderLss(inout RayPayload payload, in BuiltInTriangleIntersectio
     payload.isLss = IsLssHit();
 
     // Test HitObject API functions
-    HitObject hitObj;
-    float4 sphereData = hitObj.GetSpherePositionAndRadius();
-    float2x4 lssData = hitObj.GetLssPositionsAndRadii();
-    bool isSphereHit = hitObj.IsSphereHit();
-    bool isLssHit = hitObj.IsLssHit();
+    var hitObj : HitObject;
+    var sphereData : float4 = hitObj.GetSpherePositionAndRadius();
+    var lssData : float2x4 = hitObj.GetLssPositionsAndRadii();
+    var isSphereHit : bool = hitObj.IsSphereHit();
+    var isLssHit : bool = hitObj.IsLssHit();
 }

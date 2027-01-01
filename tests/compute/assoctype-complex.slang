@@ -1,51 +1,51 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IBase
 {
      associatedtype V;
-     V sub(V a0, V a1);
+     func sub(a0 : V, a1 : V) -> V;
 }
 interface ISimple
 {
     associatedtype U : IBase;
-    U.V add(U v0, U v1);
+    func add(v0 : U, v1 : U) -> U.V;
 }
 
 struct Val : IBase
 {
-    typedef int V;
-    int base;
-    V sub(V a0, V a1)
+    typealias V = int;
+    var base : int;
+    func sub(a0 : V, a1 : V) -> V
     {
         return a0 - a1 + base;
     }
-};
+}
 
 struct Simple : ISimple
 {
-    typedef Val U;
-    Val.V add(U v0, U v1)
+    typealias U = Val;
+    func add(v0 : U, v1 : U) -> Val.V
     {
         return v0.sub(4, v1.sub(1,2));
     }
-};
+}
 
-__generic<T:ISimple>
-T.U.V test(T simple, T.U v0, T.U v1)
+func test<T:ISimple>(simple : T, v0 : T.U, v1 : T.U) -> T.U.V
 {
     return simple.add(v0, v1);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Simple s;
-    Val v0, v1;
+    var s : Simple;
+    var v0 : Val; var v1 : Val;
     v0.base = 1;
     v1.base = 2;
-	int outVal = test<Simple>(s, v0, v1); // == 4.0
+	var outVal : int = test<Simple>(s, v0, v1); // == 4.0
 	outputBuffer[dispatchThreadID.x] = outVal;
 }

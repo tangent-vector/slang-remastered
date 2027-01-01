@@ -7,14 +7,14 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
-static const int2 kDiv[2] = { int2(10, 7) / int2(4, 2), int2(1, 1) };
-static const int2 kRem[2] = { int2(10, 7) % int2(4, 2), int2(1, 1) };
-static const int2 kAdd[2] = { int2(10, 7) + int2(4, 2), int2(1, 1) };
-static const int2 kMul[2] = { int2(10, 7) * int2(4, 2), int2(1, 1) };
-static const float2 kFDiv[2] = { float2(10, 7) / float2(4, 2), float2(1, 1) };
-static const int2 kSingle = int2(10, 7) / int2(4, 2);
-static const int2 kScalar = int2(10, 7) / 2;
-static const float2x2 kMatrix = float2x2(1, 2, 3, 4) * 2.0;
+@Compile let kDiv : int2[2] = int2[2](int2(10, 7) / int2(4, 2), int2(1, 1));
+@Compile let kRem : int2[2] = int2[2](int2(10, 7) % int2(4, 2), int2(1, 1));
+@Compile let kAdd : int2[2] = int2[2](int2(10, 7) + int2(4, 2), int2(1, 1));
+@Compile let kMul : int2[2] = int2[2](int2(10, 7) * int2(4, 2), int2(1, 1));
+@Compile let kFDiv : float2[2] = float2[2](float2(10, 7) / float2(4, 2), float2(1, 1));
+@Compile let kSingle : int2 = int2(10, 7) / int2(4, 2);
+@Compile let kScalar : int2 = int2(10, 7) / 2;
+@Compile let kMatrix : float2x2 = float2x2(1, 2, 3, 4) * 2.0;
 
 // No vector arithmetic is left in a `__device__` initializer.
 // CUDA-NOT: __device__ static const
@@ -22,13 +22,14 @@ static const float2x2 kMatrix = float2x2(1, 2, 3, 4) * 2.0;
 // PTX: .entry computeMain
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // The index depends on the thread, so the array is not folded away.
-    uint i = tid.x;
+    var i : uint = tid.x;
 
     // BUF: type: int32_t
     // BUF-NEXT: 2

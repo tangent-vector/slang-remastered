@@ -3,51 +3,53 @@
 // This is a basic test for Slang compute shader.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 interface IInterface
 {
     associatedtype T;
-    T getT();
+    func getT() -> T;
     [mutating]
-    void setT(T val);
+    func setT(val : T);
 }
 interface IEmptyS
 {
-    float emptyFunc();
-};
+    func emptyFunc() -> float;
+}
 struct EmptyS : IEmptyS
 {
-    float emptyFunc() {return 0.0;}
-};
+    func emptyFunc() -> float {return 0.0;}
+}
 
 struct Empty<TT : IEmptyS> : IInterface
 {
-    typedef TT T;
-    TT value = TT();
-    float a = 0;
-    TT getT()
+    typealias T = TT;
+    var value : TT = TT();
+    var a : float = 0;
+    func getT() -> TT
     {
         return value;
     }
     [mutating]
-    void setT(TT val)
+    func setT(val : TT)
     {
         value = val;
         a = value.emptyFunc();
     }
 }
 
-void test<Obj : IInterface>(Obj obj)
+func test<Obj : IInterface>(obj : Obj)
 {
-    Obj.T v = obj.getT();
+    var obj : Obj = obj;
+    var v : Obj.T = obj.getT();
     obj.setT(v);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Empty<EmptyS> obj = {};
+    var obj : Empty<EmptyS> = Empty<EmptyS>();
     test(obj);
     outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
 }

@@ -1,15 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
-float f(int p, float x)
+func f(p : int, x : float) -> float
 {
-    float y = 1.0;
+    var y : float = 1.0;
     if (p == 0)
         // Test that generic intrinsics get recomputed
         y = rcp(x);
@@ -17,10 +17,11 @@ float f(int p, float x)
     return y * y;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    dpfloat dpa = dpfloat(2.0, 0.0);
+    var dpa : dpfloat = dpfloat(2.0, 0.0);
 
     bwd_diff(f)(0, dpa, 1.0f);
     outputBuffer[0] = dpa.d; // CHECK: -0.25

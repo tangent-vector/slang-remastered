@@ -5,22 +5,22 @@
 
 interface ITransformable
 {
-    float transform(float x);
+    func transform(x : float) -> float;
 }
 
 struct PlainData
 {
-    float value;
+    var value : float;
 }
 
-float applyTransform<T : ITransformable>(T obj, float x)
+func applyTransform<T : ITransformable>(obj : T, x : float) -> float
 {
     return obj.transform(x);
 }
 
-float test()
+func test() -> float
 {
-    PlainData p = { 1.0 };
+    var p : PlainData = PlainData(1.0);
     return applyTransform<PlainData>(p, 1.0);
 //CHECK:   ^^^^^^^^^^^^^^ type argument doesn't conform to interface
 //CHECK:   ^^^^^^^^^^^^^^ type argument 'PlainData' does not conform to the required interface 'ITransformable'

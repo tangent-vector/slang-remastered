@@ -4,15 +4,15 @@ struct countof
 {
 }
 
-void ordinaryIdentifierNamedCountofRight<T>() where T == countof
+func ordinaryIdentifierNamedCountofRight<T>() where T == countof
 {
 }
 
-void ordinaryIdentifierNamedCountofLeft<T>() where countof == T
+func ordinaryIdentifierNamedCountofLeft<T>() where countof == T
 {
 }
 
-void test()
+func test()
 {
     ordinaryIdentifierNamedCountofRight<countof>();
     ordinaryIdentifierNamedCountofLeft<countof>();

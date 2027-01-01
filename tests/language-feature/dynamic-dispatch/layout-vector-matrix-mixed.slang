@@ -9,64 +9,64 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IMixed
 {
-    float resultX();
-    float resultY();
-    float resultZ();
-    float extraValue();
+    func resultX() -> float;
+    func resultY() -> float;
+    func resultZ() -> float;
+    func extraValue() -> float;
 }
 
 // 7 floats = 28 bytes (vectors + scalar)
 struct VecScaled : IMixed
 {
-    float3 position;
-    float3 direction;
-    float scale;
+    var position : float3;
+    var direction : float3;
+    var scale : float;
 
-    float resultX() { return (position.x + direction.x) * scale; }
-    float resultY() { return (position.y + direction.y) * scale; }
-    float resultZ() { return (position.z + direction.z) * scale; }
-    float extraValue() { return scale; }
+    func resultX() -> float { return (position.x + direction.x) * scale; }
+    func resultY() -> float { return (position.y + direction.y) * scale; }
+    func resultZ() -> float { return (position.z + direction.z) * scale; }
+    func extraValue() -> float { return scale; }
 }
 
 struct WorldOffset : IMixed
 {
-    float3x3 worldMatrix;
-    float3 translation;
-    float2 offset;
+    var worldMatrix : float3x3;
+    var translation : float3;
+    var offset : float2;
 
-    float resultX()
+    func resultX() -> float
     {
-        float3 v = float3(1.0, 2.0, 3.0);
-        float3 r = mul(worldMatrix, v) + translation;
+        var v : float3 = float3(1.0, 2.0, 3.0);
+        var r : float3 = mul(worldMatrix, v) + translation;
         return r.x + offset.x;
     }
 
-    float resultY()
+    func resultY() -> float
     {
-        float3 v = float3(1.0, 2.0, 3.0);
-        float3 r = mul(worldMatrix, v) + translation;
+        var v : float3 = float3(1.0, 2.0, 3.0);
+        var r : float3 = mul(worldMatrix, v) + translation;
         return r.y + offset.y;
     }
 
-    float resultZ()
+    func resultZ() -> float
     {
-        float3 v = float3(1.0, 2.0, 3.0);
-        float3 r = mul(worldMatrix, v) + translation;
+        var v : float3 = float3(1.0, 2.0, 3.0);
+        var r : float3 = mul(worldMatrix, v) + translation;
         return r.z;
     }
 
-    float extraValue() { return offset.x + offset.y; }
+    func extraValue() -> float { return offset.x + offset.y; }
 }
 
-IMixed makeMixed(int id)
+func makeMixed(id : int) -> IMixed
 {
     if (id == 0)
     {
-        VecScaled a;
+        var a : VecScaled;
         a.position = float3(1.0, 2.0, 3.0);
         a.direction = float3(3.0, 4.0, 9.0);
         a.scale = 0.5;
@@ -74,7 +74,7 @@ IMixed makeMixed(int id)
     }
     else
     {
-        WorldOffset b;
+        var b : WorldOffset;
         b.worldMatrix = float3x3(
             1.0, 0.0, 2.0,
             0.0, 1.0, 0.0,
@@ -85,8 +85,9 @@ IMixed makeMixed(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // VecScaled: (pos + dir) * scale = (1+3, 2+4, 3+9) * 0.5 = (2, 3, 6)
     var a = makeMixed(id);

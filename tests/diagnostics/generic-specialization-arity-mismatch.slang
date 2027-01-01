@@ -4,11 +4,11 @@
 // can match fails argument-to-parameter matching before inference runs, and
 // should report a focused arity mismatch rather than the generic fallback.
 
-void f<T>(T x) {}
+func f<T>(x : T) {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     f(1, 2);
 /*CHECK:

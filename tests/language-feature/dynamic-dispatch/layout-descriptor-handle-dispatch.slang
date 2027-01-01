@@ -7,15 +7,15 @@
 
 interface IDataSource
 {
-    float getValue(int index);
+    func getValue(index : int) -> float;
 }
 
 struct BufferSource : IDataSource
 {
-    StructuredBuffer<float>.Handle dataHandle;
-    float offset;
+    var dataHandle : StructuredBuffer<float>.Handle;
+    var offset : float;
 
-    float getValue(int index)
+    func getValue(index : int) -> float
     {
         return dataHandle[index] + offset;
     }
@@ -23,50 +23,51 @@ struct BufferSource : IDataSource
 
 struct ConstSource : IDataSource
 {
-    float value;
+    var value : float;
 
-    float getValue(int index)
+    func getValue(index : int) -> float
     {
         return value;
     }
 }
 
-IDataSource makeSource(
-    int kind,
-    StructuredBuffer<float>.Handle handle)
+func makeSource(
+    kind : int,
+    handle : StructuredBuffer<float>.Handle) -> IDataSource
 {
     if (kind == 0)
     {
-        BufferSource bs;
+        var bs : BufferSource;
         bs.dataHandle = handle;
         bs.offset = 100.0;
         return bs;
     }
-    ConstSource cs;
+    var cs : ConstSource;
     cs.value = 42.0;
     return cs;
 }
 
 //TEST_INPUT:ubuffer(data=[10.0 20.0 30.0 40.0], stride=4):name=dataBuffer
-uniform StructuredBuffer<float>.Handle dataBuffer;
+param dataBuffer : StructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(data=[0 1], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IDataSource bufSrc = makeSource(kindBuffer[0], dataBuffer);
+    var bufSrc : IDataSource = makeSource(kindBuffer[0], dataBuffer);
 
     // CHECK: 110.0
     outputBuffer[0] = bufSrc.getValue(0);
     // CHECK: 120.0
     outputBuffer[1] = bufSrc.getValue(1);
 
-    IDataSource constSrc = makeSource(kindBuffer[1], dataBuffer);
+    var constSrc : IDataSource = makeSource(kindBuffer[1], dataBuffer);
 
     // CHECK: 42.0
     outputBuffer[2] = constSrc.getValue(0);

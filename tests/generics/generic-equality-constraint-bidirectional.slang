@@ -8,24 +8,24 @@
 
 struct X
 {
-    int v;
+    var v : int;
 }
 
-U asU<T, U>(T t, U u) where T == U
+func asU<T, U>(t : T, u : U) -> U where T == U
 {
     return t; // T used where U is expected
 }
 
-T asT<T, U>(T t, U u) where T == U
+func asT<T, U>(t : T, u : U) -> T where T == U
 {
     return u; // U used where T is expected
 }
 
-void main()
+func main()
 {
-    X a;
+    var a : X;
     a.v = 5;
-    X b;
+    var b : X;
     b.v = 8;
     // CHECK: 5 8
     printf("%d %d\n", asU(a, b).v, asT(a, b).v);

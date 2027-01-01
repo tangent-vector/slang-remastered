@@ -9,7 +9,7 @@
 [anyValueSize(128)]
 interface INode
 {
-    float get();
+    func get() -> float;
 }
 
 // CHECK: error[E41003]
@@ -18,21 +18,22 @@ interface INode
 // CHECK: INode
 struct TreeNode : INode
 {
-    INode children[2];
-    float get() { return 0; }
+    var children : INode[2];
+    func get() -> float { return 0; }
 }
 
-INode createNode()
+func createNode() -> INode
 {
-    TreeNode t;
+    var t : TreeNode;
     return t;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    INode n = createNode();
+    var n : INode = createNode();
     outputBuffer[0] = n.get();
 }

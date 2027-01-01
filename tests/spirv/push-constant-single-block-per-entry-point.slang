@@ -8,28 +8,28 @@
 
 struct PC
 {
-    float4 a;
+    var a : float4;
 }
 
 struct PC2
 {
-    float4 b;
+    var b : float4;
 }
 
-[[vk::push_constant]]
-uniform PC push;
+[vk.push_constant]
+param push : PC;
 
-[[vk::push_constant]]
-uniform PC2 push2;
+[vk.push_constant]
+param push2 : PC2;
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
-static const bool kUseSecond = false;
+@Compile let kUseSecond : bool = false;
 
 // Only the entry point's own `uniform` parameter block is used.
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void onlyEntryPointUniforms(uint3 tid: SV_DispatchThreadID, uniform float k)
+entry_point onlyEntryPointUniforms([SystemValue("DispatchThreadID")] tid : uint3, @Uniform k : float)
 {
     outBuf[tid.x] = k;
 }
@@ -37,7 +37,7 @@ void onlyEntryPointUniforms(uint3 tid: SV_DispatchThreadID, uniform float k)
 // Only the global block is used; the `uniform` parameter is never read.
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void onlyGlobalBlock(uint3 tid: SV_DispatchThreadID, uniform float unused)
+entry_point onlyGlobalBlock([SystemValue("DispatchThreadID")] tid : uint3, @Uniform unused : float)
 {
     outBuf[tid.x] = push.a.x;
 }
@@ -45,9 +45,9 @@ void onlyGlobalBlock(uint3 tid: SV_DispatchThreadID, uniform float unused)
 // The read of the second block is in a branch that is removed as dead code.
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void deadBranch(uint3 tid: SV_DispatchThreadID)
+entry_point deadBranch([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float v = push.a.x;
+    var v : float = push.a.x;
     if (kUseSecond)
         v += push2.b.y;
     outBuf[tid.x] = v;
@@ -57,7 +57,7 @@ void deadBranch(uint3 tid: SV_DispatchThreadID)
 // global block.
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void secondGlobalBlock(uint3 tid: SV_DispatchThreadID)
+entry_point secondGlobalBlock([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[tid.x] = push2.b.x;
 }
@@ -66,15 +66,15 @@ void secondGlobalBlock(uint3 tid: SV_DispatchThreadID)
 // read of `push` after it is unreachable and removed before the entry point's
 // interface is formed.
 [shader("fragment")]
-float4 discardThenRead(float4 pos: SV_Position, uniform float k) : SV_Target
+entry_point discardThenRead([SystemValue("Position")] pos : float4, @Uniform k : float, [SystemValue("Target")] result : out float4)
 {
-    float4 c = float4(k);
+    var c : float4 = float4(k);
     if (pos.x > 10)
     {
         discard;
         c += push.a;
     }
-    return c;
+    { result = c; return; }
 }
 
 // FRAG-NOT: E39033

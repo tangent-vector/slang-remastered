@@ -13,30 +13,31 @@
 // - txq.depth.b32
 
 //TEST_INPUT: Texture1D(size=4, content = one):name cudaT1D
-Texture1D<float> cudaT1D;
+param cudaT1D : Texture1D<float>;
 //TEST_INPUT: Texture2D(size=8, content = one):name cudaT2D
-Texture2D<float> cudaT2D;
+param cudaT2D : Texture2D<float>;
 //TEST_INPUT: Texture3D(size=2, content = one):name cudaT3D
-Texture3D<float> cudaT3D;
+param cudaT3D : Texture3D<float>;
 //TEST_INPUT: TextureCube(size=16, content = one):name cudaTCube
-TextureCube<float> cudaTCube;
+param cudaTCube : TextureCube<float>;
 //TEST_INPUT: Texture2D(size=4, content = one, arrayLength=3):name cudaT2DArray
-Texture2DArray<float> cudaT2DArray;
+param cudaT2DArray : Texture2DArray<float>;
 //TEST_INPUT: TextureCube(size=16, content = one, arrayLength=1):name cudaTCubeArray
-TextureCubeArray<float> cudaTCubeArray;
+param cudaTCubeArray : TextureCubeArray<float>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name cudaOutputBuffer
-RWStructuredBuffer<uint> cudaOutputBuffer;
+param cudaOutputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(7, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
 
-    uint width = 0;
-    uint height = 0;
-    uint depth = 0;
-    uint elements = 0;
+    var width : uint = 0;
+    var height : uint = 0;
+    var depth : uint = 0;
+    var elements : uint = 0;
 
     switch (idx)
     {

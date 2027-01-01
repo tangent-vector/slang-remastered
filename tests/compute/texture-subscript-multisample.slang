@@ -6,17 +6,18 @@
 //METALLIB: error[E41404]: cannot write to multisampled texture
 
 //TEST_INPUT: RWTexture2D(format=RGBA8Sint, size=4, content = zero, sampleCount=two, mipMaps = 1):name outputTexture2DMS
-RWTexture2DMS<int4> outputTexture2DMS;
+param outputTexture2DMS : RWTexture2DMS<int4>;
 
 //TEST_INPUT: RWTexture2D(format=RGBA8Sint, size=4, content = zero, arrayLength=2, sampleCount=two, mipMaps = 1):name outputTexture2DMSArray
-RWTexture2DMSArray<int4> outputTexture2DMSArray;
+param outputTexture2DMSArray : RWTexture2DMSArray<int4>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
 
     outputTexture2DMS[0, 0].xz = int2(1,2);

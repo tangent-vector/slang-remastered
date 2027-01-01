@@ -1,22 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-T writeSingle<T : __BuiltinFloatingPointType>(inout int offset, T value)
+func writeSingle<T : __BuiltinFloatingPointType>(offset : inout int, value : T) -> T
 {
     outputBuffer[offset++] = __realCast<float>(value);
     return value;
 }
 
-void write<each T : __BuiltinFloatingPointType>(Tuple<T> tuple)
+func write<each T : __BuiltinFloatingPointType>(tuple : Tuple<T>)
 {
-    int offset = 0;
+    var offset : int = 0;
     expand writeSingle(offset, each tuple);
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 1.0
     // CHECK: 2.0

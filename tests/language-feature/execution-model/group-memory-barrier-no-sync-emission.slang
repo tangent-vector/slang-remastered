@@ -8,11 +8,12 @@
 
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<int> outputBuffer;
-groupshared int sharedData[4];
+param outputBuffer : RWStructuredBuffer<int>;
+@Group var sharedData : int[4];
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID, uint idx : SV_GroupIndex)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3, [SystemValue("GroupIndex")] idx : uint)
 {
     sharedData[idx] = int(idx);
 

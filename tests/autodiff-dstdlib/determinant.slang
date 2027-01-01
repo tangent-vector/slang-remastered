@@ -1,16 +1,17 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float diffDeterminant(float2x2 x)
+func diffDeterminant(x : float2x2) -> float
 {
     return determinant(x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
         var dpx = diffPair(float2x2(1.0, 2.0, 3.0, 4.0));

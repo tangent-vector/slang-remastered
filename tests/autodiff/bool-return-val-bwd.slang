@@ -1,26 +1,27 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct NonDiff
 {
-    float a;
+    var a : float;
 }
 
 [BackwardDifferentiable]
-bool myFunc(NonDiff fIn, inout float x)
+func myFunc(fIn : NonDiff, x : inout float) -> bool
 {
     x = pow(x, fIn.a);
-    return x > 100.f;
+    return x > 100.0f;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float a = 3.0;
-    NonDiff fIn = { a };
-    DifferentialPair<float> dpx = DifferentialPair<float>(4.f, 1.f);
+    var a : float = 3.0;
+    var fIn : NonDiff = NonDiff(a);
+    var dpx : DifferentialPair<float> = DifferentialPair<float>(4.0f, 1.0f);
     __bwd_diff(myFunc)(fIn, dpx);
 
     outputBuffer[0] = dpx.d;

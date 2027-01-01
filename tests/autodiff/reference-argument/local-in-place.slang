@@ -16,76 +16,77 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float bumpElement(__ref float a)
+func bumpElement(a : ref float) -> float
 {
     a += 10.0;
     return a;
 }
 
-float bumpArray(__ref float a[4], uint i)
+func bumpArray(a : ref float[4], i : uint) -> float
 {
     a[i] += 10.0;
     return a[(i + 1) % 4];
 }
 
-float bumpFirstReadSecond(__ref float a, __ref float b)
+func bumpFirstReadSecond(a : ref float, b : ref float) -> float
 {
     a += 10.0;
     return b;
 }
 
 [Differentiable]
-float element(uint i, float x)
+func element(i : uint, x : float) -> float
 {
-    float t[4] = { 1.0, 2.0, 3.0, 4.0 };
-    float r = no_diff(bumpElement(t[i]));
+    var t : float[4] = float[4](1.0, 2.0, 3.0, 4.0);
+    var r : float = no_diff(bumpElement(t[i]));
     return (r + t[i]) * x;
 }
 
 [Differentiable]
-float array(uint i, float x)
+func array(i : uint, x : float) -> float
 {
-    float t[4] = { 1.0, 2.0, 3.0, 4.0 };
-    float r = no_diff(bumpArray(t, i));
+    var t : float[4] = float[4](1.0, 2.0, 3.0, 4.0);
+    var r : float = no_diff(bumpArray(t, i));
     return (r + t[i]) * x;
 }
 
 [Differentiable]
-float aliased(uint i, float x)
+func aliased(i : uint, x : float) -> float
 {
-    float t[4] = { 1.0, 2.0, 3.0, 4.0 };
-    float r = no_diff(bumpFirstReadSecond(t[i], t[i]));
+    var t : float[4] = float[4](1.0, 2.0, 3.0, 4.0);
+    var r : float = no_diff(bumpFirstReadSecond(t[i], t[i]));
     return (r + t[i]) * x;
 }
 
 [Differentiable]
-float wholeTwice(uint i, float x)
+func wholeTwice(i : uint, x : float) -> float
 {
-    float a = float(i + 1);
+    var a : float = float(i + 1);
     return no_diff(bumpFirstReadSecond(a, a)) * x + no_diff(bumpFirstReadSecond(a, a)) * x;
 }
 
 [Differentiable]
-float wholeTwoWrites(uint i, float x)
+func wholeTwoWrites(i : uint, x : float) -> float
 {
-    float a = float(i + 1);
+    var a : float = float(i + 1);
     no_diff(bumpElement(a));
     no_diff(bumpElement(a));
     return a * x;
 }
 
 [Differentiable]
-float wholeAliased(uint i, float x)
+func wholeAliased(i : uint, x : float) -> float
 {
-    float a = float(i + 1);
-    float r = no_diff(bumpFirstReadSecond(a, a));
+    var a : float = float(i + 1);
+    var r : float = no_diff(bumpFirstReadSecond(a, a));
     return (r + a) * x;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     var x = diffPair(1.0);
     bwd_diff(element)(i, x, 1.0);

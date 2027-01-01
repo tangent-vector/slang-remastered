@@ -7,27 +7,27 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage fragment
 
-StructuredBuffer<float> b0, b1;
+param b0 : StructuredBuffer<float>; param b1 : StructuredBuffer<float>;
 
 // StructuredBuffer selected via `?:` — must compile, no 56004.
 [noinline]
-StructuredBuffer<float> selBuffer(bool b)
+func selBuffer(b : bool) -> StructuredBuffer<float>
 {
     return b ? b1 : b0;
 }
 
 // RayQuery declared as a local and selected via `if`/`else` — must compile.
 [noinline]
-float useRayQuery(bool b)
+func useRayQuery(b : bool) -> float
 {
-    RayQuery<RAY_FLAG_NONE> q;
+    var q : RayQuery<RAY_FLAG_NONE>;
     return b ? 1.0f : 0.0f;
 }
 
 [shader("fragment")]
-float main(bool b) : SV_Target
+entry_point main(b : bool, [SystemValue("Target")] result : out float)
 {
-    return selBuffer(b)[0] + useRayQuery(b);
+    { result = selBuffer(b)[0] + useRayQuery(b); return; }
 }
 
 // CHECK-NOT: opaque type in local variable

@@ -18,12 +18,13 @@
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<int2x2> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int2x2>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int2x2 m = int2x2(int(tid.x), 2, 3, 4);
+    var m : int2x2 = int2x2(int(tid.x), 2, 3, 4);
     outputBuffer[tid.x] = m + m;
 }
 

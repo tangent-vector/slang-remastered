@@ -9,12 +9,12 @@ interface IFoo
      ^^^^^^^^^^^^^^^^^^^^^ [TreatAsDifferentiable] cannot be applied to interface requirement
      ^^^^^^^^^^^^^^^^^^^^^ '[TreatAsDifferentiable]' cannot be applied to an interface requirement; it can only be applied to concrete function definitions.
 */
-    float compute(float x);
+    func compute(x : float) -> float;
 }
 
 // OK: [TreatAsDifferentiable] on a concrete function is fine.
 [TreatAsDifferentiable]
-float bar(float x)
+func bar(x : float) -> float
 {
     return x * x;
 }
@@ -26,12 +26,12 @@ interface IBar
      ^^^^^^^^^^^^^^^^^^^^^ [TreatAsDifferentiable] cannot be applied to interface requirement
      ^^^^^^^^^^^^^^^^^^^^^ '[TreatAsDifferentiable]' cannot be applied to an interface requirement; it can only be applied to concrete function definitions.
 */
-    float genericReq<T : IFloat>(T x);
+    func genericReq<T : IFloat>(x : T) -> float;
 }
 
 // OK: [TreatAsDifferentiable] on a concrete generic function is fine.
 [TreatAsDifferentiable]
-float genericBar<T : IFloat>(T x)
+func genericBar<T : IFloat>(x : T) -> float
 {
     return x.toFloat();
 }
@@ -40,7 +40,7 @@ struct Impl : IFoo
 {
     // OK: [TreatAsDifferentiable] on a concrete method implementing an interface is fine.
     [TreatAsDifferentiable]
-    float compute(float x)
+    func compute(x : float) -> float
     {
         return x;
     }
@@ -50,7 +50,7 @@ struct Impl2
 {
     // OK: [TreatAsDifferentiable] on a concrete generic method is fine.
     [TreatAsDifferentiable]
-    float genericMethod<T : IFloat>(T x)
+    func genericMethod<T : IFloat>(x : T) -> float
     {
         return x.toFloat();
     }

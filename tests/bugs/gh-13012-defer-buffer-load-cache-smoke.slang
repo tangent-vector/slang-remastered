@@ -13,10 +13,10 @@
 // earlier query is still live, which isn't reliably expressible from `.slang` source -- it
 // depends on internal pass-iteration scheduling this test can't observe or control.
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 [noinline]
-void mutate()
+func mutate()
 {
     outputBuffer[0] = 42;
 }
@@ -25,12 +25,12 @@ void mutate()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = 1;
     mutate();
     // A correct compile must re-read outputBuffer[0] here and see 42, not reuse the store above.
-    uint v = outputBuffer[0];
+    var v : uint = outputBuffer[0];
     outputBuffer[1] = v;
 }
 

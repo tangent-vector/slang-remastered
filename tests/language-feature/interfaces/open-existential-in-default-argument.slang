@@ -6,32 +6,33 @@
 
 interface IFoo
 {
-    int f();
+    func f() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int v;
-    int f() { return v + 1; }
+    var v : int;
+    func f() -> int { return v + 1; }
 }
 
-IFoo makeFoo(int v)
+func makeFoo(v : int) -> IFoo
 {
-    FooImpl r;
+    var r : FooImpl;
     r.v = v;
     return r;
 }
 
-int withDefault(int p = makeFoo(10).f())
+func withDefault(p : int = makeFoo(10).f()) -> int
 {
     return p;
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // BUF: 11
     outputBuffer[0] = withDefault();

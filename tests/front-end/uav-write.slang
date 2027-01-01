@@ -3,10 +3,11 @@
 
 // Just confirming that code that writes to a UAV will type-check.
 
-RWTexture2D<float4> gOutput;
+param gOutput : RWTexture2D<float4>;
 
-float4 test(uint2 coord, float4 value)
+func test(coord : uint2, value : float4) -> float4
 {
+    var value : float4 = value;
 	// read
     value = value + gOutput[coord];
 

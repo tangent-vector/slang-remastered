@@ -13,30 +13,30 @@ import slang.raytracing.portable;
 struct TestPayload {}
 struct TestRecord {}
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct TestHitContext : rt::IHitContext
+struct TestHitContext : rt.IHitContext
 {
     typealias TraceContext = TestTraceContext;
     typealias Payload = TestPayload;
-    typealias Primitive = rt::TrianglePrimitive;
+    typealias Primitive = rt.TrianglePrimitive;
     typealias Record = TestRecord;
 }
 
 [require(anyhit)]
-void invalidAnyHitHelper()
+func invalidAnyHitHelper()
 {
     IgnoreHit();
 }
 
-struct TestClosestHit : rt::IClosestHitShader
+struct TestClosestHit : rt.IClosestHitShader
 {
     typealias Context = TestHitContext;
-    static void invoke(rt::ClosestHitInput<TestHitContext> input)
+    static func invoke(input : rt.ClosestHitInput<TestHitContext>)
     {
         invalidAnyHitHelper();
     }

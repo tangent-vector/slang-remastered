@@ -10,31 +10,31 @@
 interface IBase
 {
     associatedtype D : IBase;
-    int baseVal();
+    func baseVal() -> int;
 }
 
 interface IDerived : IBase
 {
-    int derivedVal();
+    func derivedVal() -> int;
 }
 
 struct C : IDerived
 {
     typealias D = C;
-    int baseVal() { return 40; }
-    int derivedVal() { return 2; }
+    func baseVal() -> int { return 40; }
+    func derivedVal() -> int { return 2; }
 }
 
 // `obj` is an opened `IDerived` existential; `baseVal()` is the inherited `IBase`
 // requirement dispatched through the re-rooted inherited facet.
-int sumThroughExistential(IDerived obj)
+func sumThroughExistential(obj : IDerived) -> int
 {
     return obj.baseVal() + obj.derivedVal();
 }
 
-void main()
+func main()
 {
-    C c;
+    var c : C;
     // CHECK: 42
     printf("%d\n", sumThroughExistential(c));
 }

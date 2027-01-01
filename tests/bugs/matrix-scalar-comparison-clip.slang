@@ -9,8 +9,8 @@
 // CLIP: {{OpKill|OpTerminateInvocation|OpDemoteToHelperInvocation|discard}}
 
 [shader("fragment")]
-float4 fragmentMain(float4 pos: SV_Position) : SV_Target
+entry_point fragmentMain([SystemValue("Position")] pos : float4, [SystemValue("Target")] result : out float4)
 {
     clip(float4x4(pos.x - 1.0));
-    return pos;
+    { result = pos; return; }
 }

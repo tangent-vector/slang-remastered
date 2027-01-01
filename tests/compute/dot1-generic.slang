@@ -5,31 +5,28 @@
 // CHECK: 20
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Generic function that computes dot product for N-sized float vectors
-__generic<let N : int>
-float genericDotFloat(vector<float, N> a, vector<float, N> b)
+func genericDotFloat<let N : int>(a : vector<float, N>, b : vector<float, N>) -> float
 {
     return dot(a, b);
 }
 
 // Generic function that computes dot product for N-sized int vectors
-__generic<let N : int>
-int genericDotInt(vector<int, N> a, vector<int, N> b)
+func genericDotInt<let N : int>(a : vector<int, N>, b : vector<int, N>) -> int
 {
     return dot(a, b);
 }
 
 // Generic function for testing with different N values
-__generic<let N : int>
-float testFloatDot(float value)
+func testFloatDot<let N : int>(value : float) -> float
 {
-    vector<float, N> vec1;
-    vector<float, N> vec2;
+    var vec1 : vector<float, N>;
+    var vec2 : vector<float, N>;
 
     // Initialize all components to the same value
-    for (int i = 0; i < N; i++)
+    for (var i : int = 0; i < N; i++)
     {
         vec1[i] = value;
         vec2[i] = value;
@@ -39,14 +36,13 @@ float testFloatDot(float value)
 }
 
 // Generic function for testing integer dot products
-__generic<let N : int>
-int testIntDot(int value)
+func testIntDot<let N : int>(value : int) -> int
 {
-    vector<int, N> vec1;
-    vector<int, N> vec2;
+    var vec1 : vector<int, N>;
+    var vec2 : vector<int, N>;
 
     // Initialize all components to the same value
-    for (int i = 0; i < N; i++)
+    for (var i : int = 0; i < N; i++)
     {
         vec1[i] = value;
         vec2[i] = value;
@@ -55,18 +51,19 @@ int testIntDot(int value)
     return genericDotInt(vec1, vec2);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Test with N=1 (single element vectors) - this is the main test case
-    float floatResult1 = testFloatDot<1>(3.0);  // 3.0 * 3.0 = 9.0
-    int intResult1 = testIntDot<1>(3);          // 3 * 3 = 9
+    var floatResult1 : float = testFloatDot<1>(3.0);  // 3.0 * 3.0 = 9.0
+    var intResult1 : int = testIntDot<1>(3);          // 3 * 3 = 9
 
     // Test with N=2 to ensure generic function works for other sizes
-    float floatResult2 = testFloatDot<2>(1.0);  // (1.0*1.0 + 1.0*1.0) = 2.0
+    var floatResult2 : float = testFloatDot<2>(1.0);  // (1.0*1.0 + 1.0*1.0) = 2.0
 
     // Sum all results: 9 + 9 + 2 = 20
-    int result = int(floatResult1) + intResult1 + int(floatResult2);
+    var result : int = int(floatResult1) + intResult1 + int(floatResult2);
 
     outputBuffer[0] = result;
 }

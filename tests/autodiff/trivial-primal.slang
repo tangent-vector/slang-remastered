@@ -2,39 +2,39 @@
 
 struct GradientBuffer
 {
-    StructuredBuffer<float> grads;
+    var grads : StructuredBuffer<float>;
 
     [Differentiable]
-    void write(int idx, float value) { /* Discard write */ }
+    func write(idx : int, value : float) { /* Discard write */ }
 
     [BackwardDerivativeOf(write)]
-    void write_bwd(int idx, inout DifferentialPair<float> d)
+    func write_bwd(idx : int, d : inout DifferentialPair<float>)
     {
         d = diffPair(d.p, grads[idx]);
     }
 }
 
 [Differentiable]
-void test(GradientBuffer dst, int idx, float v)
+func test(dst : GradientBuffer, idx : int, v : float)
 {
     dst.write(idx, v);
 }
 
 //TEST_INPUT: set grad_in = ubuffer(data=[101.0 102.0 103.0 104.0], stride=4)
-uniform StructuredBuffer<float> grad_in;
+param grad_in : StructuredBuffer<float>;
 
 //TEST_INPUT: set grad_out = ubuffer(data=[0 0 0 0], stride=4)
-uniform RWStructuredBuffer<float> grad_out;
+param grad_out : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0], stride=4)
-uniform RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    GradientBuffer grads = { grad_in };
-    DifferentialPair<float> result = diffPair(1.0f);
+    var grads : GradientBuffer = GradientBuffer(grad_in);
+    var result : DifferentialPair<float> = diffPair(1.0f);
     bwd_diff(test)(grads, 0, result);
     // CHECK: 101.0
     output[0] = result.d; // Should return grad_in[0], but returns 0.0f instead

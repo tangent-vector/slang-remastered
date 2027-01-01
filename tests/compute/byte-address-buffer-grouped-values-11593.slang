@@ -10,65 +10,66 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 0x40003c00 0x44004200], stride=4):name=buffer
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct FieldAtOffset4
 {
-    int a;
-    int4 v;
-};
+    var a : int;
+    var v : int4;
+}
 
-static uint outputIndex = 0;
+@Strand var outputIndex : uint = 0;
 
-void output(int value)
+func output(value : int)
 {
     outputBuffer[outputIndex++] = value;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Two `int2` groups.
-    int4 a = buffer.LoadAligned<int4>(16, 8);
+    var a : int4 = buffer.LoadAligned<int4>(16, 8);
     output(a.x); output(a.y); output(a.z); output(a.w);
 
     // An `int2` group, then a single `int`.
-    int3 b = buffer.LoadAligned<int3>(16, 8);
+    var b : int3 = buffer.LoadAligned<int3>(16, 8);
     output(b.x); output(b.y); output(b.z);
 
     // `arr[1]` starts at offset 12: a single `int`, then an `int2` group at 16.
-    int3 arr[2] = buffer.LoadAligned<int3[2]>(0, 8);
+    var arr : int3[2] = buffer.LoadAligned<int3[2]>(0, 8);
     output(arr[0].x); output(arr[0].y); output(arr[0].z);
     output(arr[1].x); output(arr[1].y); output(arr[1].z);
 
     // `s.v` starts at offset 36: a single `int`, an `int2` group at 40, then a single `int`.
-    FieldAtOffset4 s = buffer.LoadAligned<FieldAtOffset4>(32, 8);
+    var s : FieldAtOffset4 = buffer.LoadAligned<FieldAtOffset4>(32, 8);
     output(s.a); output(s.v.x); output(s.v.y); output(s.v.z); output(s.v.w);
 
     // Plain `Load<T>` at constant locations: two `int2` groups at 8, and a single `int`, an
     // `int2` group and a single `int` at 4.
-    int4 c = buffer.Load<int4>(8);
+    var c : int4 = buffer.Load<int4>(8);
     output(c.x); output(c.y); output(c.z); output(c.w);
-    int4 d = buffer.Load<int4>(4);
+    var d : int4 = buffer.Load<int4>(4);
     output(d.x); output(d.y); output(d.z); output(d.w);
 
     // Two `half2` groups holding 1.0, 2.0, 3.0 and 4.0.
-    half4 h = buffer.LoadAligned<half4>(96, 4);
+    var h : half4 = buffer.LoadAligned<half4>(96, 4);
     output(int(h.x)); output(int(h.y)); output(int(h.z)); output(int(h.w));
 
     // Grouped stores, read back one word at a time; word 19 (offset 76) is left unchanged.
     buffer.Store<int3>(64, int3(101, 102, 103), 8);
     buffer.Store<int4>(80, int4(104, 105, 106, 107), 8);
-    for (uint i = 0; i < 8; ++i)
+    for (var i : uint = 0; i < 8; ++i)
         output(buffer.Load<int>(64 + 4 * i));
 
     // A plain `Store<T>` at a constant address: a single `int` at 4, an `int2` group at 8 and a
     // single `int` at 16. Words 0 and 5 are left unchanged.
     buffer.Store<int4>(4, int4(201, 202, 203, 204));
-    for (uint i = 0; i < 6; ++i)
+    for (var i : uint = 0; i < 6; ++i)
         output(buffer.Load<int>(4 * i));
 }
 

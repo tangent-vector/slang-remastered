@@ -9,23 +9,23 @@
 // CHECK_SPV: OpExtInst %void %{{[0-9]*}} DebugTypePointer [[TYPE_atomic_uint]]
 
 struct Test {
-    Atomic<uint32_t> atomicMember;
-};
-
-struct PC {
-    Atomic<uint>* atomicMember;
-    Test* test;
+    var atomicMember : Atomic<uint32_t>;
 }
 
-[[vk::push_constant]]
-PC pc;
+struct PC {
+    var atomicMember : Atomic<uint>*;
+    var test : Test*;
+}
+
+[vk.push_constant]
+param pc : PC;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-public void computeMain() {
-    Atomic<uint32_t>* atomicMember = pc.atomicMember;
+public entry_point computeMain() {
+    var atomicMember : Atomic<uint32_t>* = pc.atomicMember;
     atomicMember.store(10);
 
-    Test* test = pc.test;
+    var test : Test* = pc.test;
     test.atomicMember.store(10);
 }

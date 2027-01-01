@@ -24,21 +24,21 @@
 // CHECK-NOT: Debug{{(No)?Scope}}
 // CHECK: Debug{{(Declare|Value)}} [[LOCAL_B]]
 
-static int privateArray[2];
-groupshared int sharedArray[2];
-RWStructuredBuffer<int> outputBuffer;
+@Strand var privateArray : int[2];
+@Group var sharedArray : int[2];
+param outputBuffer : RWStructuredBuffer<int>;
 
 [noinline]
-void modify(inout int array[2])
+func modify(array : inout int[2])
 {
     {
-        int value = array[0] + 1;
+        var value : int = array[0] + 1;
         array[1] = value;
     }
 }
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     modify(privateArray);
     modify(sharedArray);

@@ -1,41 +1,42 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 struct A : IDifferentiable
 {
-    float x;
+    var x : float;
 
     [ForwardDifferentiable]
-    float getVal(float y){ return x * x + y * y; }
+    func getVal(y : float) -> float{ return x * x + y * y; }
 
     [ForwardDifferentiable]
     [NoDiffThis]
-    float getVal2(float y) { return x * x + y * y; }
+    func getVal2(y : float) -> float { return x * x + y * y; }
 
     [ForwardDifferentiable]
-    static float f(A obj, float y)
+    static func f(obj : A, y : float) -> float
     {
         return obj.getVal(y);
     }
 
     [ForwardDifferentiable]
-    static float f2(A obj, float y)
+    static func f2(obj : A, y : float) -> float
     {
         return obj.getVal2(y);
     }
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    A a;
+    var a : A;
     a.x = 2.0;
-    A.Differential ad;
+    var ad : A.Differential;
     ad.x = 1.0;
 
     let rs = __fwd_diff(A.f)(DifferentialPair<A>(a, ad), dpfloat(3.0, 1.0));

@@ -1,10 +1,10 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
-int main()
+func main() -> int
 {
-    String stringValue = "string";
-    NativeString nativeStringValue = "native";
-    bool condition = true;
+    var stringValue : String = "string";
+    var nativeStringValue : NativeString = "native";
+    var condition : bool = true;
 
     // CHECK: literal
     printf("%s\n", "literal");

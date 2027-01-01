@@ -9,54 +9,55 @@
 
 interface ICompute
 {
-    static float defaultValue();
-    static int typeTag();
-    float transform(float x);
+    static func defaultValue() -> float;
+    static func typeTag() -> int;
+    func transform(x : float) -> float;
 }
 
 struct AddOp : ICompute
 {
-    float bias;
-    static float defaultValue() { return 1.0; }
-    static int typeTag() { return 100; }
-    float transform(float x) { return x + bias; }
+    var bias : float;
+    static func defaultValue() -> float { return 1.0; }
+    static func typeTag() -> int { return 100; }
+    func transform(x : float) -> float { return x + bias; }
 }
 
 struct MulOp : ICompute
 {
-    float scale;
-    static float defaultValue() { return 2.0; }
-    static int typeTag() { return 200; }
-    float transform(float x) { return x * scale; }
+    var scale : float;
+    static func defaultValue() -> float { return 2.0; }
+    static func typeTag() -> int { return 200; }
+    func transform(x : float) -> float { return x * scale; }
 }
 
 // Accepts an interface-typed parameter and calls both static and instance
 // methods, triggering dynamic dispatch for both kinds.
-float processStatic(ICompute op)
+func processStatic(op : ICompute) -> float
 {
     return op.defaultValue();
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
-int getTag(ICompute op)
+func getTag(op : ICompute) -> int
 {
     return op.typeTag();
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
-float processInstance(ICompute op, float x)
+func processInstance(op : ICompute, x : float) -> float
 {
     return op.transform(x);
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    ICompute op;
+    var op : ICompute;
 
     // Flow two types into the same interface variable so the compiler
     // cannot statically resolve the dispatch.
@@ -67,17 +68,17 @@ void computeMain()
 
     // AddOp path (outputBuffer[0] starts at 0):
     // defaultValue() -> 1.0, transform(1.0) -> 1.0 + 10.0 = 11.0
-    float base = processStatic(op);
-    float result = processInstance(op, base);
+    var base : float = processStatic(op);
+    var result : float = processInstance(op, base);
     outputBuffer[0] = base;         // CHECK: 1.0
     outputBuffer[1] = result;       // CHECK: 11.0
     outputBuffer[2] = float(getTag(op)); // CHECK: 100.0
 
     // Reassign to a known type. The compiler may still specialize this,
     // but the values should be correct either way.
-    ICompute op2 = MulOp(5.0);
-    float base2 = processStatic(op2);
-    float result2 = processInstance(op2, base2);
+    var op2 : ICompute = MulOp(5.0);
+    var base2 : float = processStatic(op2);
+    var result2 : float = processInstance(op2, base2);
     outputBuffer[3] = base2;        // CHECK: 2.0
     outputBuffer[4] = result2;      // CHECK: 10.0
     outputBuffer[5] = float(getTag(op2)); // CHECK: 200.0

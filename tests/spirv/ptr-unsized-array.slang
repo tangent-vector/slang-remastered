@@ -3,21 +3,22 @@
 // CHECK: OpPtrAccessChain
 
 struct MeshVertex {
-    float3 Pos;
-    float2 TexCoord;
-};
+    var Pos : float3;
+    var TexCoord : float2;
+}
 struct MeshData { 
-    float4x4 ModelMat;
-    MeshVertex Vertices[];
-};
+    var ModelMat : float4x4;
+    var Vertices : MeshVertex[];
+}
 struct DispatchParams {
-    MeshData* Mesh;
-    float3* Dest;
-};
+    var Mesh : MeshData*;
+    var Dest : float3*;
+}
 
-[vk::push_constant] DispatchParams pc;
+[vk.push_constant] param pc : DispatchParams;
 
+[shader("compute")]
 [numthreads(64)]
-void ComputeMain(uint tid: SV_DispatchThreadID) {
+entry_point ComputeMain([SystemValue("DispatchThreadID")] tid : uint) {
     pc.Dest[tid] = pc.Mesh->Vertices[tid].Pos;
 }

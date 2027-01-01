@@ -23,13 +23,13 @@ typealias T10 = Node<T9>;
 typealias T11 = Node<T10>;
 typealias T12 = Node<T11>;
 
-void inferModel<T : IModel>(T model)
+func inferModel<T : IModel>(model : T)
 {}
 
-void consume<U>(T12 model, U value)
+func consume<U>(model : T12, value : U)
 {}
 
-void exercise(T12 model)
+func exercise(model : T12)
 {
     // Infer the entire constrained tree as a generic argument.
     inferModel(model);

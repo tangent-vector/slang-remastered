@@ -7,19 +7,19 @@
 
 interface ICounter
 {
-    [mutating] int next();
-    [mutating] vector<int, N> nextN<let N : int>();
+    [mutating] func next() -> int;
+    [mutating] func nextN<let N : int>() -> vector<int, N>;
 }
 
 struct Counter : ICounter
 {
-    int s;
-    [mutating] int next() { return s++; }
-    [mutating] vector<int, N> nextN<let N : int>()
+    var s : int;
+    [mutating] func next() -> int { return s++; }
+    [mutating] func nextN<let N : int>() -> vector<int, N>
     {
-        vector<int, N> v;
+        var v : vector<int, N>;
         [ForceUnroll]
-        for (int i = 0; i < N; i++)
+        for (var i : int = 0; i < N; i++)
             v[i] = next();
         return v;
     }
@@ -27,16 +27,16 @@ struct Counter : ICounter
 
 struct Holder
 {
-    ICounter c;
+    var c : ICounter;
 }
 
-int2 takeTwo(inout ICounter c)
+func takeTwo(c : inout ICounter) -> int2
 {
     return c.nextN<2>();
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: 0
 // CHECK-NEXT: 1
@@ -48,27 +48,28 @@ RWStructuredBuffer<int> outputBuffer;
 // CHECK-NEXT: 7
 // CHECK-NEXT: 8
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
     // Through an `inout` parameter.
-    ICounter c = Counter(0);
-    int2 a = takeTwo(c);
-    int2 b = takeTwo(c);
+    var c : ICounter = Counter(0);
+    var a : int2 = takeTwo(c);
+    var b : int2 = takeTwo(c);
     outputBuffer[0] = a.x;
     outputBuffer[1] = a.y;
     outputBuffer[2] = b.x;
     outputBuffer[3] = b.y;
 
     // On a local existential.
-    int2 d = c.nextN<2>();
+    var d : int2 = c.nextN<2>();
     outputBuffer[4] = d.x;
     outputBuffer[5] = d.y;
 
     // Through a member of a struct.
-    Holder h;
+    var h : Holder;
     h.c = c;
-    int2 e = h.c.nextN<2>();
+    var e : int2 = h.c.nextN<2>();
     outputBuffer[6] = e.x;
     outputBuffer[7] = e.y;
     outputBuffer[8] = h.c.next();

@@ -4,10 +4,11 @@
 
 import callable_shared;
 
-Texture2D gAlbedoMap;
-SamplerState gSampler;
+param gAlbedoMap : Texture2D;
+param gSampler : SamplerState;
 
-void main(in out MaterialPayload ioPayload)
+[shader("callable")]
+entry_point main(ioPayload : inout MaterialPayload)
 {
 	ioPayload.albedo = gAlbedoMap.SampleLevel(
 		gSampler,

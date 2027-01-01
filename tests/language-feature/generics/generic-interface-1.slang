@@ -2,31 +2,32 @@
 
 interface IEqlTestable<T>
 {
-    bool testEql(T v1);
+    func testEql(v1 : T) -> bool;
 }
 
-bool test<T>(IEqlTestable<T> v0, T v1)
+func test<T>(v0 : IEqlTestable<T>, v1 : T) -> bool
 {
     return v0.testEql(v1);
 }
 
 struct MyType : IEqlTestable<MyType>
 {
-    int val;
-    bool testEql(MyType v1)
+    var val : int;
+    func testEql(v1 : MyType) -> bool
     {
         return val == v1.val;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    MyType obj1, obj2;
+    var tid : int = dispatchThreadID.x;
+    var obj1 : MyType; var obj2 : MyType;
     obj1.val = tid;
     obj2.val = 1;
     let result = test(obj1, obj2);

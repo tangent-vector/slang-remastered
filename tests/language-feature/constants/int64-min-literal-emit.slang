@@ -6,10 +6,11 @@
 // "integer literal is too large to be represented in a signed integer type").
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=8):out,name=outputBuffer
-RWStructuredBuffer<int64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int64_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK-NOT: 9223372036854775808
     // CHECK: (-9223372036854775807LL - 1LL)

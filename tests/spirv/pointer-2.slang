@@ -2,36 +2,36 @@
 
 struct Inner1
 {
-    float4 position;
-    Inner2* inner;
+    var position : float4;
+    var inner : Inner2*;
 }
 
 struct Inner2
 {
-    float4 position;
+    var position : float4;
 }
 
 struct Vertex
 {
-    float4 position;
-    Inner1* inner;
+    var position : float4;
+    var inner : Inner1*;
 }
 
 struct VSOutput
 {
-    float4 position : SV_Position;
+    [SystemValue("Position")] var position : float4;
 }
 
 struct PushConstants
 {
-    float a;
-    Vertex* verts;
-};
+    var a : float;
+    var verts : Vertex*;
+}
 
-[[vk::push_constant]]
-PushConstants pushConstants;
+[vk.push_constant]
+param pushConstants : PushConstants;
 
-ConstantBuffer<PushConstants> constantBuffer;
+param constantBuffer : ConstantBuffer<PushConstants>;
 
 // CHECK_SPV: OpEntryPoint
 // CHECK_SPV: OpTypePointer PhysicalStorageBuffer
@@ -42,7 +42,7 @@ ConstantBuffer<PushConstants> constantBuffer;
 // CHECK_SPV_VIA_GLSL: OpTypePointer PhysicalStorageBuffer
 
 [shader("vertex")]
-VSOutput vertexMain(int vertexIndex: SV_VulkanVertexID)
+entry_point vertexMain([SystemValue("VulkanVertexID")] vertexIndex : int, result : out VSOutput)
 {
     //
     // Test field access chains.
@@ -65,10 +65,10 @@ VSOutput vertexMain(int vertexIndex: SV_VulkanVertexID)
     let vertex = pushConstants.verts[8];
     let position4 = vertex.inner[6].inner.position;
 
-    VSOutput output;
+    var output : VSOutput;
     output.position = position1 + position2 + position3 + position4;
     output.position *= pushConstants.a;
 
-    return output;
+    { result = output; return; }
 }
 

@@ -8,18 +8,18 @@
 // instead of silently favoring whichever argument the solver happened to
 // accumulate first.
 
-vector<T, 3> makevec3<T>(T a, T b, T c)
+func makevec3<T>(a : T, b : T, c : T) -> vector<T, 3>
 {
     return vector<T, 3>(a, b, c);
 }
 
-void joinArgs<T>(T a, T b)
+func joinArgs<T>(a : T, b : T)
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // Unequal conversion costs still join regardless of argument order:
     // `uint` converts to `float` more cheaply than the reverse, so these

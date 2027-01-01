@@ -9,28 +9,28 @@
 // CHECK-NOT: E36112
 
 struct CameraProperties {
-    float4x4 MVP;
-};
+    var MVP : float4x4;
+}
 
-[[vk::push_constant]]
-ConstantBuffer<CameraProperties> Cam;
+[vk.push_constant]
+param Cam : ConstantBuffer<CameraProperties>;
 
 struct VSOutput {
-    float4 PositionCS : SV_POSITION;
-    float3 Color      : COLOR;
-};
+    [SystemValue("POSITION")] var PositionCS : float4;
+    var Color : float3;
+}
 
 [shader("vertex")]
-VSOutput vsmain(float3 PositionOS : POSITION, float3 Color : COLOR0)
+entry_point vsmain(PositionOS : float3, Color : float3, result : out VSOutput)
 {
-    VSOutput output = VSOutput();
+    var output : VSOutput = VSOutput();
     output.PositionCS = mul(Cam.MVP, float4(PositionOS, 1));
     output.Color = Color;
-    return output;
+    { result = output; return; }
 }
 
 [shader("pixel")]
-float4 psmain(VSOutput input) : SV_TARGET
+entry_point psmain(input : VSOutput, [SystemValue("TARGET")] result : out float4)
 {
-    return float4(input.Color, 1);
+    { result = float4(input.Color, 1); return; }
 }

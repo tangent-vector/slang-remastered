@@ -2,12 +2,12 @@
 
 // Test recursive Optional<Optional<T>> -> Optional<Optional<U>> coercion
 
-void main()
+func main()
 {
     // Nested some/some: Optional<Optional<int>> -> Optional<Optional<float>>
-    Optional<int> inner = 5;
-    Optional<Optional<int>> nested = inner;
-    Optional<Optional<float>> coerced = nested;
+    var inner : Optional<int> = 5;
+    var nested : Optional<Optional<int>> = inner;
+    var coerced : Optional<Optional<float>> = nested;
 
     // CHECK: has-outer
     if (coerced.hasValue)
@@ -20,8 +20,8 @@ void main()
         printf("%.1f\n", coerced.value.value);
 
     // Outer-none propagates: Optional<Optional<int>>(none) -> Optional<Optional<float>>(none)
-    Optional<Optional<int>> outerNone = none;
-    Optional<Optional<float>> coercedOuterNone = outerNone;
+    var outerNone : Optional<Optional<int>> = none;
+    var coercedOuterNone : Optional<Optional<float>> = outerNone;
 
     // CHECK: outer-none
     if (!coercedOuterNone.hasValue)

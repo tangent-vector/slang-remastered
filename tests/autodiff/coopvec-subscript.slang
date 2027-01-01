@@ -4,38 +4,39 @@
 // floating-point element type used by cooperative-vector training code.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=testResult
-RWStructuredBuffer<uint> testResult;
+param testResult : RWStructuredBuffer<uint>;
 
-static const int VectorSize = 3;
+@Compile let VectorSize : int = 3;
 
 [Differentiable]
-T readElement<T : __BuiltinFloatingPointType>(CoopVec<T, VectorSize> value)
+func readElement<T : __BuiltinFloatingPointType>(value : CoopVec<T, VectorSize>) -> T
 {
     return value[1];
 }
 
 [Differentiable]
-CoopVec<T, VectorSize> writeElement<T : __BuiltinFloatingPointType>(
-    CoopVec<T, VectorSize> value,
-    T newValue)
+func writeElement<T : __BuiltinFloatingPointType>(
+    value : CoopVec<T, VectorSize>,
+    newValue : T) -> CoopVec<T, VectorSize>
 {
+    var value : CoopVec<T, VectorSize> = value;
     value[1] = newValue;
     return value;
 }
 
 [Differentiable]
-float sumRepeatedElements(CoopVec<float, VectorSize> value)
+func sumRepeatedElements(value : CoopVec<float, VectorSize>) -> float
 {
     return value[0] + value[1] + value[1];
 }
 
-bool[4] testFloatSubscript()
+func testFloatSubscript() -> bool[4]
 {
     let value = CoopVec<float, VectorSize>(1.0, 2.0, 3.0);
     let valueDiff = CoopVec<float, VectorSize>(2.0, 3.0, 5.0);
     let outputDiff = CoopVec<float, VectorSize>(2.0, 3.0, 5.0);
 
-    bool results[4];
+    var results : bool[4];
 
     let getterForwardResult = fwd_diff(readElement<float>)(diffPair(value, valueDiff));
     results[0] = getterForwardResult.p == 2.0 && getterForwardResult.d == 3.0;
@@ -46,8 +47,7 @@ bool[4] testFloatSubscript()
                  getterBackwardValue.d[1] == 1.0 &&
                  getterBackwardValue.d[2] == 0.0;
 
-    let setterForwardResult =
-        fwd_diff(writeElement<float>)(diffPair(value, valueDiff), diffPair(4.0, 7.0));
+    let setterForwardResult = fwd_diff(writeElement<float>)(diffPair(value, valueDiff), diffPair(4.0, 7.0));
     results[2] = setterForwardResult.p[0] == 1.0 &&
                  setterForwardResult.p[1] == 4.0 &&
                  setterForwardResult.p[2] == 3.0 &&
@@ -66,13 +66,13 @@ bool[4] testFloatSubscript()
     return results;
 }
 
-bool[4] testHalfSubscript()
+func testHalfSubscript() -> bool[4]
 {
     let value = CoopVec<half, VectorSize>(1.0h, 2.0h, 3.0h);
     let valueDiff = CoopVec<half, VectorSize>(2.0h, 3.0h, 5.0h);
     let outputDiff = CoopVec<half, VectorSize>(2.0h, 3.0h, 5.0h);
 
-    bool results[4];
+    var results : bool[4];
 
     let getterForwardResult = fwd_diff(readElement<half>)(diffPair(value, valueDiff));
     results[0] = getterForwardResult.p == 2.0h && getterForwardResult.d == 3.0h;
@@ -83,8 +83,7 @@ bool[4] testHalfSubscript()
                  getterBackwardValue.d[1] == 1.0h &&
                  getterBackwardValue.d[2] == 0.0h;
 
-    let setterForwardResult =
-        fwd_diff(writeElement<half>)(diffPair(value, valueDiff), diffPair(4.0h, 7.0h));
+    let setterForwardResult = fwd_diff(writeElement<half>)(diffPair(value, valueDiff), diffPair(4.0h, 7.0h));
     results[2] = setterForwardResult.p[0] == 1.0h &&
                  setterForwardResult.p[1] == 4.0h &&
                  setterForwardResult.p[2] == 3.0h &&
@@ -104,24 +103,24 @@ bool[4] testHalfSubscript()
 }
 
 [Differentiable]
-float[VectorSize] roundTripHalfCoopVec(float[VectorSize] input)
+func roundTripHalfCoopVec(input : float[VectorSize]) -> float[VectorSize]
 {
-    CoopVec<half, VectorSize> value;
+    var value : CoopVec<half, VectorSize>;
     [ForceUnroll]
-    for (int i = 0; i < VectorSize; ++i)
+    for (var i : int = 0; i < VectorSize; ++i)
         value[i] = half(input[i]);
 
-    float[VectorSize] result;
+    var result : float[VectorSize];
     [ForceUnroll]
-    for (int i = 0; i < VectorSize; ++i)
+    for (var i : int = 0; i < VectorSize; ++i)
         result[i] = float(value[i]);
     return result;
 }
 
-bool testArrayConversion()
+func testArrayConversion() -> bool
 {
-    float[VectorSize] input = {1.0, 2.0, 3.0};
-    float[VectorSize] outputDiff = {2.0, 3.0, 5.0};
+    var input : float[VectorSize] = float[VectorSize](1.0, 2.0, 3.0);
+    var outputDiff : float[VectorSize] = float[VectorSize](2.0, 3.0, 5.0);
     var inputPair = diffPair(input);
     bwd_diff(roundTripHalfCoopVec)(inputPair, outputDiff);
     return inputPair.d[0] == 2.0 && inputPair.d[1] == 3.0 && inputPair.d[2] == 5.0;
@@ -129,12 +128,12 @@ bool testArrayConversion()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let floatResults = testFloatSubscript();
     let halfResults = testHalfSubscript();
 
-    for (int i = 0; i < 4; ++i)
+    for (var i : int = 0; i < 4; ++i)
     {
         testResult[i] = floatResults[i];
         testResult[i + 4] = halfResults[i];

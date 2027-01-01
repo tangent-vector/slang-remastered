@@ -9,19 +9,20 @@
 // CHECK-NEXT: 5
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5]):name=input
-RWByteAddressBuffer input;
+param input : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0]):out,name=outputBuffer
-RWStructuredBuffer<uint32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint32_t>;
 
-groupshared uint32_t[5] temp;
+@Group var temp : uint32_t[5];
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let vec = coopVecLoad<5, uint32_t>(input);
     vec.store(temp);
     let result = coopVecLoadGroupshared<5>(temp);
-    for(int i = 0; i < result.getCount(); ++i)
+    for(var i : int = 0; i < result.getCount(); ++i)
         outputBuffer[i] = result[i];
 }

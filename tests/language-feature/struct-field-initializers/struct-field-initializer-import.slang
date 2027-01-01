@@ -2,18 +2,19 @@
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 import struct_field_initializer_import_target;
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void modifyOut(out DefaultStructNoInit2 noInit2)
+func modifyOut(noInit2 : out DefaultStructNoInit2)
 {
     noInit2.data0 = 2;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DefaultStructNoInit noInit = {};
-    DefaultStructNoInit2 noInit2 = {};
+    var noInit : DefaultStructNoInit = DefaultStructNoInit();
+    var noInit2 : DefaultStructNoInit2 = DefaultStructNoInit2();
     modifyOut(noInit2);
     // BUF: 1
     outputBuffer[0] = true

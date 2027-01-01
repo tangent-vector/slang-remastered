@@ -14,24 +14,24 @@
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry main -stage compute
 
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 struct PlainData
 {
-    float4 a;
-    float4 b;
-};
+    var a : float4;
+    var b : float4;
+}
 
 struct PtrData
 {
-    uint* p;
-};
+    var p : uint*;
+}
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(1, 0)]] uniform PlainData data,
-    [[vk::binding(2, 0)]] uniform PtrData ptrs)
+entry_point main(
+    [vk.binding(1, 0)] @Uniform data : PlainData,
+    [vk.binding(2, 0)] @Uniform ptrs : PtrData)
 {
     output[0] = uint(data.a.x + data.b.y) + ptrs.p[0];
 }

@@ -10,15 +10,15 @@
 
 struct UniformData
 {
-    float value;
+    var value : float;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    ConstantBuffer<UniformData> uniforms = ResourceDescriptorHeap[0];
-    RWStructuredBuffer<float> storageBuffer = ResourceDescriptorHeap[123];
+    var uniforms : ConstantBuffer<UniformData> = ResourceDescriptorHeap[0];
+    var storageBuffer : RWStructuredBuffer<float> = ResourceDescriptorHeap[123];
     storageBuffer[dispatchThreadID.x] = uniforms.value;
 }
 

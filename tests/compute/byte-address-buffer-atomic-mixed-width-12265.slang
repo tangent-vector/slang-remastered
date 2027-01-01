@@ -4,21 +4,21 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=buffer
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 
 // Passing `uav` by value forces the byte-address-buffer legalization to take its `IRParam` path for
 // the 64-bit atomic; that must not leak `ulonglong` onto the 32-bit atomic in `computeMain`.
-void doMax(RWByteAddressBuffer uav)
+func doMax(uav : RWByteAddressBuffer)
 {
     uav.InterlockedMaxU64(0, 5);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     doMax(buffer);
-    uint prev;
+    var prev : uint;
     buffer.InterlockedAdd(16, 3, prev);
 }
 

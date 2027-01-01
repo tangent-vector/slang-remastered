@@ -2,7 +2,8 @@
 
 // CHECK: OpDecorate %{{.*}} BuiltIn BaryCoordKHR
 
-float4 main(float3 bary : SV_Barycentrics) : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Barycentrics")] bary : float3, [SystemValue("Target")] result : out float4)
 {
-    return float4(bary, 0);
+    { result = float4(bary, 0); return; }
 }

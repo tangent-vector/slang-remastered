@@ -2,28 +2,29 @@
 
 struct Test
 {
-	float4 	a;
-	uint 	b;
-	float 	c;
-};
+	var a : float4;
+	var b : uint;
+	var c : float;
+}
 
 
-uint test(uint val)
+func test(val : uint) -> uint
 {
-	Test t = { float4(1.0f), 16, 99.0f };
+	var t : Test = Test(float4(1.0f), 16, 99.0f);
 	return val + t.b;
 }
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	uint inVal = tid;
-	uint outVal = test(inVal);
+	var inVal : uint = tid;
+	var outVal : uint = test(inVal);
 
 	outputBuffer[tid] = outVal;
 }

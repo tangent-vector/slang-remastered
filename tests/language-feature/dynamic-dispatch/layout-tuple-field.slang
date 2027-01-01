@@ -5,54 +5,54 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IData
 {
-    float sum();
-    float product();
+    func sum() -> float;
+    func product() -> float;
 }
 
 struct PairData : IData
 {
-    Tuple<float, int> pair;
+    var pair : Tuple<float, int>;
 
-    __init(float f, int i)
+    init(f : float, i : int)
     {
         pair = makeTuple(f, i);
     }
 
-    float sum() { return pair._0 + float(pair._1); }
-    float product() { return pair._0 * float(pair._1); }
+    func sum() -> float { return pair._0 + float(pair._1); }
+    func product() -> float { return pair._0 * float(pair._1); }
 }
 
 struct TripleData : IData
 {
-    Tuple<float, float, float> triple;
+    var triple : Tuple<float, float, float>;
 
-    __init(float a, float b, float c)
+    init(a : float, b : float, c : float)
     {
         triple = makeTuple(a, b, c);
     }
 
-    float sum() { return triple._0 + triple._1 + triple._2; }
-    float product() { return triple._0 * triple._1 * triple._2; }
+    func sum() -> float { return triple._0 + triple._1 + triple._2; }
+    func product() -> float { return triple._0 * triple._1 * triple._2; }
 }
 
 struct VecTupleData : IData
 {
-    Tuple<float3, float> data;
+    var data : Tuple<float3, float>;
 
-    __init(float3 v, float s)
+    init(v : float3, s : float)
     {
         data = makeTuple(v, s);
     }
 
-    float sum() { return data._0.x + data._0.y + data._0.z + data._1; }
-    float product() { return data._0.x * data._0.y * data._0.z * data._1; }
+    func sum() -> float { return data._0.x + data._0.y + data._0.z + data._1; }
+    func product() -> float { return data._0.x * data._0.y * data._0.z * data._1; }
 }
 
-IData makeData(int id)
+func makeData(id : int) -> IData
 {
     switch (id)
     {
@@ -62,8 +62,9 @@ IData makeData(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // PairData: sum = 3.0 + 4.0 = 7.0, product = 3.0 * 4.0 = 12.0
     var a = makeData(id);

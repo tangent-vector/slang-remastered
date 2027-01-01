@@ -1,14 +1,14 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float sin_series(float x, int iterations)
+func sin_series(x : float, iterations : int) -> float
 {
-    float result = x;
-    float term = x;
-    int i = 1;
+    var result : float = x;
+    var term : float = x;
+    var i : int = 1;
     [MaxIters(30)]
     do
     {
@@ -43,8 +43,9 @@ float sin_series(float x, int iterations)
 // REPORT: checkpointing context of {{[0-9]+}} bytes associated with: 'sin_series'
 // REPORT-NOT: FixedArray<int
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var x = diffPair(float.getPi(), 1.0);
 

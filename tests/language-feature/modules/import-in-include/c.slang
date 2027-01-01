@@ -6,8 +6,8 @@
 
 module c;
 
-__include b; // uses helper module.
-__include a; // imports helper module.
+include b; // uses helper module.
+include a; // imports helper module.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 //CHECK: 1

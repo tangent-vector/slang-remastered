@@ -5,7 +5,7 @@
 // TODO: The glsl target is excluded because the GLSL emitter crashes on the fp8 types. See https://github.com/shader-slang/slang/issues/14766.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // SPV-DAG: OpConstant %fp8e4m3 0x1.4p+0
 // SPV-DAG: OpConstant %fp8e5m2 0x1.4p+0
@@ -15,18 +15,19 @@ RWStructuredBuffer<int> outputBuffer;
 // CHECK: 61
 // CHECK: 1628
 
-int pack8<T:ICoopElement>(T val)
+func pack8<T:ICoopElement>(val : T) -> int
 {
     return bit_cast<uint8_t>(val);
 }
 
-int pack16<T:ICoopElement>(T val)
+func pack16<T:ICoopElement>(val : T) -> int
 {
     return bit_cast<uint16_t>(val);
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = pack8(FloatE4M3(1.25f));
     outputBuffer[1] = pack8(FloatE5M2(1.25f));

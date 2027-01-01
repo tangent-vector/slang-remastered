@@ -12,48 +12,48 @@
 
 struct Base
 {
-    float4 a : A;
-};
+    var a : float4;
+}
 
 struct Derived : Base
 {
-    float4 b : B;
-};
+    var b : float4;
+}
 
 struct Outer
 {
-    Derived d;
-    float4 c : C;
-};
+    var d : Derived;
+    var c : float4;
+}
 
 [shader("fragment")]
-float4 fragmentInput(Derived i) : SV_Target
+entry_point fragmentInput(i : Derived, [SystemValue("Target")] result : out float4)
 //SPV_IN: a struct that inherits from another struct is not a valid varying type
 //GLSL_IN: a struct that inherits from another struct is not a valid varying type
 //METAL_IN: a struct that inherits from another struct is not a valid varying input type
 {
-    return i.a + i.b;
+    { result = i.a + i.b; return; }
 }
 
 struct VertexOut : Base
 {
-    float4 pos : SV_Position;
-};
+    [SystemValue("Position")] var pos : float4;
+}
 
 [shader("vertex")]
-VertexOut vertexOutput(float4 p : P)
+entry_point vertexOutput(p : float4, result : out VertexOut)
 //SPV_OUT: a struct that inherits from another struct is not a valid varying type
 {
-    VertexOut o;
+    var o : VertexOut;
     o.a = p;
     o.pos = p;
-    return o;
+    { result = o; return; }
 }
 
 [shader("fragment")]
-float4 nestedInput(Outer i) : SV_Target
+entry_point nestedInput(i : Outer, [SystemValue("Target")] result : out float4)
 //SPV_NESTED: a struct that inherits from another struct is not a valid varying type
 //WGSL_IN: a struct that inherits from another struct is not a valid varying input type
 {
-    return i.d.a + i.d.b + i.c;
+    { result = i.d.a + i.d.b + i.c; return; }
 }

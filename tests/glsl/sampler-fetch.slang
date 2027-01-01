@@ -5,14 +5,15 @@
 
 // SPV: OpImageFetch
 
-Sampler2D sampler;
+param sampler : Sampler2D;
 
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [NumThreads(1,1,1)]
-void testMain()
+entry_point testMain()
 {
-    uint w, h, l;
+    var w : uint; var h : uint; var l : uint;
     sampler.GetDimensions(0, w, h, l);
     var result = sampler.Load(int3(1,1,1), int2(1,2));
     outputBuffer[0] = result + float(w);

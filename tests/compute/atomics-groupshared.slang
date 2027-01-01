@@ -6,19 +6,19 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-groupshared uint shared[4];
+@Group var shared : uint[4];
 
-uint test(uint val)
+func test(val : uint) -> uint
 {
-    uint originalValue;
+    var originalValue : uint;
 
     shared[val] = 0;
 
     GroupMemoryBarrierWithGroupSync();
 
-    uint originalSum = 0;
+    var originalSum : uint = 0;
 
     InterlockedAdd(shared[val],         val,         originalValue);
     originalSum += originalValue;
@@ -34,10 +34,11 @@ uint test(uint val)
     return shared[val] ^ originalSum;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    uint val = test(tid);
+    var tid : uint = dispatchThreadID.x;
+    var val : uint = test(tid);
     outputBuffer[tid] = val;
 }

@@ -10,22 +10,23 @@
 
 module test_enum_conformance_12926;
 
-__include enums;
-__include ext;
+include enums;
+include ext;
 
-public bool is_set<T : __EnumType>(T value, T flag)
+public func is_set<T : __EnumType>(value : T, flag : T) -> bool
 {
     return (__slang_noop_cast<T.__Tag>(value) & __slang_noop_cast<T.__Tag>(flag)) ==
            __slang_noop_cast<T.__Tag>(flag);
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Hints hints = Hints::b;
-    outputBuffer[0] = is_set(hints, Hints::b) ? 1u : 0u;
+    var hints : Hints = Hints.b;
+    outputBuffer[0] = is_set(hints, Hints.b) ? 1u : 0u;
     // CHECK: 1
 }

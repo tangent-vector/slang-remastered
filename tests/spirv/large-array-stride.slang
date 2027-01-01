@@ -12,15 +12,15 @@
 
 struct LargeStride
 {
-    float a[0x3fffffff];
-};
+    var a : float[0x3fffffff];
+}
 
-RWStructuredBuffer<LargeStride> buffer;
-RWStructuredBuffer<float> output;
+param buffer : RWStructuredBuffer<LargeStride>;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = buffer[0].a[0];
 }

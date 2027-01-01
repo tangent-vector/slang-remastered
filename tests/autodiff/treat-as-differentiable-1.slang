@@ -3,34 +3,35 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
     [Differentiable]
-    float f(float v);
+    func f(v : float) -> float;
 }
 
 struct B : IFoo
 {
-    uint factor;
+    var factor : uint;
     [TreatAsDifferentiable]
-    float f(float v)
+    func f(v : float) -> float
     {
         return factor * v;
     }
 }
 
 [Differentiable]
-float use(IFoo o, float x)
+func use(o : IFoo, x : float) -> float
 {
     return o.f(x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    B b = {2};
+    var b : B = B(2);
     var p = diffPair(1.0);
     __bwd_diff(use)(b, p, 1.0);
     outputBuffer[0] = p.d; // Expect 0.0, since [TreatAsDifferentiable] create trivial derivative implementations.

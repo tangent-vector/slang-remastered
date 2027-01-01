@@ -12,23 +12,24 @@
 // `.asStructuredBuffer<...>()` view. `-ignore-capabilities` lets the atomic lower for inspection.
 
 //TEST_INPUT:ubuffer(data=[100 101 102 103 104 105 106 107], stride=4):name=inputBuffer
-RWByteAddressBuffer inputBuffer;
+param inputBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // Passing `buf` by value forces the byte-address-buffer legalization to take its `IRParam`
 // path for the atomic; that path must not disturb the byte-address `Load` above.
-void incrementAtomic(RWByteAddressBuffer buf, uint offset, uint value)
+func incrementAtomic(buf : RWByteAddressBuffer, offset : uint, value : uint)
 {
-    uint previous;
+    var previous : uint;
     buf.InterlockedAdd(offset, value, previous);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
-    uint loaded = inputBuffer.Load(12);
+    var loaded : uint = inputBuffer.Load(12);
     incrementAtomic(inputBuffer, 0, 1u);
     outputBuffer[0] = loaded;
 }

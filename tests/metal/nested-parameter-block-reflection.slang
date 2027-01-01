@@ -21,19 +21,20 @@
 //
 
 //TEST_INPUT: set gParams = new Params{new Data{{0,0,0}}, Texture2D(size=4, content=one)}
-struct Data { int3 content; }
+struct Data { var content : int3; }
 struct Params
 {
-    ParameterBlock<Data> pdata;
-    Texture2D tex;
+    var pdata : ParameterBlock<Data>;
+    var tex : Texture2D;
 }
-ParameterBlock<Params> gParams;
+param gParams : ParameterBlock<Params>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // BUF-COUNT-4: 1.000000
     output[0] = gParams.tex.Load(gParams.pdata.content);

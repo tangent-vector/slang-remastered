@@ -12,19 +12,20 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 ], stride=2):out,name=outputBuffer
-RWStructuredBuffer<half> outputBuffer;
+param outputBuffer : RWStructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4),name=inputA
-ByteAddressBuffer inputA;
+param inputA : ByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4),name=output
-RWByteAddressBuffer output;
+param output : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<half, 4> vecA;
-    for(int i = 0; i < vecA.getCount(); ++i)
+    var vecA : CoopVec<half, 4>;
+    for(var i : int = 0; i < vecA.getCount(); ++i)
         vecA[i] = half(i+1);
 
     output.Store(0, half(111));
@@ -35,7 +36,7 @@ void computeMain()
         0,
     );
 
-    for(int i = 0; i < vecA.getCount(); ++i)
+    for(var i : int = 0; i < vecA.getCount(); ++i)
         outputBuffer[i] = output.Load<half>(i * 2);
 }
 

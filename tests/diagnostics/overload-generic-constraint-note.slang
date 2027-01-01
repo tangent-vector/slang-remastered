@@ -9,20 +9,20 @@ interface IShapedCapability {}
 
 struct Shape<T>
 {
-    T value;
+    var value : T;
 }
 
 extension<T : IScalarCapability> Shape<T> : IShapedCapability {}
 
-T choose<T : IShapedCapability>(T left, T right)
+func choose<T : IShapedCapability>(left : T, right : T) -> T
 {
     return left;
 }
 
-int choose(int left, int right) { return left; }
-float choose(float left, float right) { return left; }
+func choose(left : int, right : int) -> int { return left; }
+func choose(left : float, right : float) -> float { return left; }
 
-Shape<T> genericChoose<T>(Shape<T> left, Shape<T> right)
+func genericChoose<T>(left : Shape<T>, right : Shape<T>) -> Shape<T>
 {
     // `T` is unconstrained, so `Shape<T> : IShapedCapability` is unavailable and no overload of
     // `choose` applies.

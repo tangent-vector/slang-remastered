@@ -11,12 +11,13 @@
 // is "operand 0 did not fold to a literal", which a plain global variable read
 // satisfies just as a `?:` on a uniform does.
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-static String g = "aaa";
+@Strand var g : String = "aaa";
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     outputBuffer[0] = getStringHash(g);
 //CHECK: E41023

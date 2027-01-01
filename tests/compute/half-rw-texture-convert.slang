@@ -8,25 +8,26 @@
 
 //TEST_INPUT: RWTexture2D(format=R16Float, size=4, content = one, mipMaps = 1):name rwt2D
 [format("r16f")]
-RWTexture2D<float> rwt2D;
+param rwt2D : RWTexture2D<float>;
 
 //TEST_INPUT: RWTexture2D(format=RG16Float, size=4, content = one, mipMaps = 1):name rwt2D_2
 [format("rg16f")]
-RWTexture2D<float2> rwt2D_2;
+param rwt2D_2 : RWTexture2D<float2>;
 
 //TEST_INPUT: RWTexture2D(format=RGBA16Float, size=4, content = one, mipMaps = 1):name rwt2D_4
 [format("rgba16f")]
-RWTexture2D<float4> rwt2D_4;
+param rwt2D_4 : RWTexture2D<float4>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
 
-    float val = idx;
+    var val : float = idx;
 
     // Do a format converting write!
     rwt2D[uint2(idx, idx)] = val;

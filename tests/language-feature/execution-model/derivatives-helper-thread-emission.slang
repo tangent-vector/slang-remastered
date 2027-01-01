@@ -16,18 +16,18 @@
 
 struct FragInput
 {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-};
+    [SystemValue("Position")] var position : float4;
+    var uv : float2;
+}
 
 [shader("fragment")]
-float4 fragmentMain(FragInput input) : SV_Target
+entry_point fragmentMain(input : FragInput, [SystemValue("Target")] result : out float4)
 {
-    float dxC = ddx(input.uv.x);
-    float dxF = ddx_fine(input.uv.x);
-    float dyC = ddy(input.uv.y);
-    float dyF = ddy_fine(input.uv.y);
-    return float4(dxC, dxF, dyC, dyF);
+    var dxC : float = ddx(input.uv.x);
+    var dxF : float = ddx_fine(input.uv.x);
+    var dyC : float = ddy(input.uv.y);
+    var dyF : float = ddy_fine(input.uv.y);
+    { result = float4(dxC, dxF, dyC, dyF); return; }
 }
 
 // HLSL keeps the literal intrinsic spellings.

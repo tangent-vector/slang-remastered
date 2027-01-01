@@ -3,11 +3,11 @@
 // At -g1 (Minimal), -debug-info-include-source embeds the shader source via the core SPIR-V
 // OpSource File+Source operands, without pulling in the NonSemantic debug extension.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = 1.0f;
 }

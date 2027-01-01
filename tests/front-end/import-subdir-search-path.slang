@@ -2,9 +2,9 @@
 
 // Confirming import lookup via search paths work
 
-__import import_subdir_a;
+import import_subdir_a;
 
 // Should realize it's the same thing
-__import subdir.import_subdir_a;
+import subdir.import_subdir_a;
 
-float bar(float x) { return foo(x); }
+func bar(x : float) -> float { return foo(x); }

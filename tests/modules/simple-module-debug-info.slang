@@ -8,16 +8,16 @@
 
 import simple_module;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // TestFunctionA is defined in simple-module-impl.slang via __include
-    int a = TestFunctionA(3);
+    var a : int = TestFunctionA(3);
     // TestFunctionB is defined directly in simple-module.slang
-    int b = TestFunctionB(4);
+    var b : int = TestFunctionB(4);
     outputBuffer[0] = a;
     outputBuffer[1] = b;
 }

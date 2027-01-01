@@ -20,14 +20,14 @@ enum Level : int
     High = 9,
 }
 
-int pick(Flag f, Level l)
+func pick(f : Flag, l : Level) -> int
 {
     if (f == Flag.Yes)
-        return (int)l;
+        return int(l);
     return 0;
 }
 
-void main()
+func main()
 {
     // CHECK: 9
     printf("%d\n", pick(Flag.Yes, Level.High));

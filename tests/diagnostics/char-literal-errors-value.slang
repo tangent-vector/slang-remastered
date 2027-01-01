@@ -10,10 +10,10 @@
 //
 //TEST:SIMPLE(diag=CHECK):
 
-void main()
+func main()
 {
     // A '\x' escape value must fit in 32 bits; this one has nine hex digits
     // and overflows, so it is rejected as an invalid escape.
-    uint a = '\x100000000';
+    var a : uint = '\x100000000';
     //CHECK: invalid string escape: '\x100000000'
 }

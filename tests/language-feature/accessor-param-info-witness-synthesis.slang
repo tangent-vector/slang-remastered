@@ -8,27 +8,27 @@
 
 interface IBorrowingProperty
 {
-    property int item
+    property item : int
     {
         get;
-        set(__constref int replacement);
+        set(replacement : borrow int);
     }
 }
 
 struct BorrowingPropertyImpl : IBorrowingProperty
 {
-    int storedValue;
+    var storedValue : int;
 
-    property int item
+    property item : int
     {
         get { return storedValue; }
-        set(int replacement) { storedValue = replacement; }
+        set(replacement : int) { storedValue = replacement; }
     }
 }
 
 interface IBorrowingSubscript
 {
-    __subscript(__constref int index) -> int
+    subscript(index : borrow int) -> int
     {
         get;
     }
@@ -36,7 +36,7 @@ interface IBorrowingSubscript
 
 struct BorrowingSubscriptImpl : IBorrowingSubscript
 {
-    __subscript(int index) -> int
+    subscript(index : int) -> int
     {
         get { return index; }
     }

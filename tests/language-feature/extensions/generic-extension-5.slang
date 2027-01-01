@@ -2,14 +2,14 @@
 interface IGen<A>
 {
     associatedtype TB;
-    TB getVal();
+    func getVal() -> TB;
 }
 
 struct Foo1<A> : IGen<A>
 {
     typealias TB = int;
-    int val = 0;
-    TB getVal()
+    var val : int = 0;
+    func getVal() -> TB
     {
        return val; 
     }
@@ -18,8 +18,8 @@ struct Foo1<A> : IGen<A>
 struct Foo2<A> : IGen<A>
 {
     typealias TB = int;
-    int val = 0;
-    TB getVal()
+    var val : int = 0;
+    func getVal() -> TB
     {
        return val; 
     }
@@ -27,7 +27,7 @@ struct Foo2<A> : IGen<A>
 
 struct Logic<A1, C1 : IGen<A1>, C2 : IGen<A1>>
 {
-    int val = 0;
+    var val : int = 0;
 }
 
 extension<A, C1, C2> Logic<A, C1, C2>
@@ -36,17 +36,17 @@ extension<A, C1, C2> Logic<A, C1, C2>
     where C1.TB == C2.TB
 {
     [mutating]
-    void setVal(int dataIn)
+    func setVal(dataIn : int)
     {
         val = dataIn;
     }
 }
 
-void main()
+func main()
 {
-    Logic<int, Foo1<int>, Foo2<int>> logic;
+    var logic : Logic<int, Foo1<int>, Foo2<int>>;
     logic.setVal(42);
-    int result = logic.val;
+    var result : int = logic.val;
     printf("Result: %d\n", result);
     // CHECK: Result: 42
 }

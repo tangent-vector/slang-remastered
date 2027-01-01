@@ -1,33 +1,34 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 [BackwardDifferentiable]
-float f(float x)
+func f(x : float) -> float
 {
     return exp(x);
 }
 
 [BackwardDifferentiable]
-float g(float x)
+func g(x : float) -> float
 {
     return sin(x);
 }
 
 [BackwardDifferentiable]
-float h(float x)
+func h(x : float) -> float
 {
     return cos(x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(2.0, 1.0);
+        var dpa : dpfloat = dpfloat(2.0, 1.0);
 
         outputBuffer[0] = f(dpa.p);        // Expect: 7.389056
         outputBuffer[1] = __fwd_diff(f)(dpa).d; // Expect: 7.389056
@@ -38,7 +39,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     }
 
     {
-        dpfloat dpa = dpfloat(2.0, 0.0);
+        var dpa : dpfloat = dpfloat(2.0, 0.0);
         __bwd_diff(f)(dpa, 1.0);
         outputBuffer[6] = dpa.d; // Expect: 7.389056
         __bwd_diff(g)(dpa, 1.0);

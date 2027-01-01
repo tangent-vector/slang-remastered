@@ -7,52 +7,53 @@
 // `__IMinMax`, so these spellings rely on `min`/`max` overloads constrained by `IFloat` and
 // `IInteger` themselves, ranked above the `IComparable` ones.
 
-T minFloatComparable<T : IFloat & IComparable>(T a, T b)
+func minFloatComparable<T : IFloat & IComparable>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxFloatComparableWhere<T>(T a, T b)
+func maxFloatComparableWhere<T>(a : T, b : T) -> T
     where T : IFloat
     where T : IComparable
 {
     return max(a, b);
 }
-T minFloatArithmetic<T : IFloat & IArithmetic>(T a, T b)
+func minFloatArithmetic<T : IFloat & IArithmetic>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxIntegerComparable<T : IInteger & IComparable>(T a, T b)
+func maxIntegerComparable<T : IInteger & IComparable>(a : T, b : T) -> T
 {
     return max(a, b);
 }
-T minIntegerArithmetic<T : IInteger & IArithmetic>(T a, T b)
+func minIntegerArithmetic<T : IInteger & IArithmetic>(a : T, b : T) -> T
 {
     return min(a, b);
 }
 
 // This file only compiles if `min` on a type that is both `IFloat` and `IInteger` is unambiguous.
 // Both candidate overloads dispatch to the same `__IMinMax` witness, so either choice is correct.
-T minFloatAndInteger<T : IFloat & IInteger>(T a, T b)
+func minFloatAndInteger<T : IFloat & IInteger>(a : T, b : T) -> T
 {
     return min(a, b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3 a = float3(1, 5, 3), b = float3(4, 2, 6);
-    int3 c = int3(9, 2, 5), d = int3(3, 8, 5);
+    var a : float3 = float3(1, 5, 3); var b : float3 = float3(4, 2, 6);
+    var c : int3 = int3(9, 2, 5); var d : int3 = int3(3, 8, 5);
 
-    float3 r0 = minFloatComparable(a, b);
-    float3 r1 = maxFloatComparableWhere(a, b);
-    float3 r2 = minFloatArithmetic(a, b);
-    int3 r3 = maxIntegerComparable(c, d);
-    int3 r4 = minIntegerArithmetic(c, d);
+    var r0 : float3 = minFloatComparable(a, b);
+    var r1 : float3 = maxFloatComparableWhere(a, b);
+    var r2 : float3 = minFloatArithmetic(a, b);
+    var r3 : int3 = maxIntegerComparable(c, d);
+    var r4 : int3 = minIntegerArithmetic(c, d);
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = r0.x; // CHECK: 1.0
     outputBuffer[i++] = r0.y; // CHECK-NEXT: 2.0
     outputBuffer[i++] = r0.z; // CHECK-NEXT: 3.0

@@ -8,12 +8,12 @@
  ^^^^^^^^^^^^^^^^^ custom derivative parameter type mismatch
  ^^^^^^^^^^^^^^^^^ invalid custom derivative. parameter type mismatch at position 0. expected 'DifferentialPair<float>', got 'int'
 */
-float f(float x)
+func f(x : float) -> float
 {
     return x * x;
 }
 
-DifferentialPair<float> fwd_f(int x)
+func fwd_f(x : int) -> DifferentialPair<float>
 {
     return diffPair(0.0, 0.0);
 }
@@ -24,11 +24,11 @@ DifferentialPair<float> fwd_f(int x)
  ^^^^^^^^^^^^^^^^^^ custom derivative signature mismatch
  ^^^^^^^^^^^^^^^^^^ invalid custom derivative. could not resolve function with expected signature
 */
-float g(float x, float y)
+func g(x : float, y : float) -> float
 {
     return x + y;
 }
 
-void bwd_g(float dout)
+func bwd_g(dout : float)
 {
 }

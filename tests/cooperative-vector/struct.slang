@@ -11,18 +11,19 @@
 // CHECK-NEXT: 8.000000
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct MyStruct
 {
-    CoopVec<float, 4> vec1;
-    CoopVec<float, 4> vec2;
-};
+    var vec1 : CoopVec<float, 4>;
+    var vec2 : CoopVec<float, 4>;
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    MyStruct s;
+    var s : MyStruct;
     s.vec1 = CoopVec<float, 4>(1.0, 2.0, 3.0, 4.0);
     s.vec2 = CoopVec<float, 4>(5.0, 6.0, 7.0, 8.0);
 

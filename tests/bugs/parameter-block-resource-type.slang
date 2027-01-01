@@ -9,8 +9,8 @@
 //
 // ParameterBlocks containing structs are flattened, so they do not have the same issue.
 
-ParameterBlock<RWStructuredBuffer<int>> rwBuffer;
-ParameterBlock<ConstantBuffer<int>> constBuffer;
+param rwBuffer : ParameterBlock<RWStructuredBuffer<int>>;
+param constBuffer : ParameterBlock<ConstantBuffer<int>>;
 
 // WGSL: @binding(0) @group(0) var<storage, read_write> rwBuffer
 // WGSL: @binding(0) @group(1) var<uniform> constBuffer
@@ -22,6 +22,6 @@ ParameterBlock<ConstantBuffer<int>> constBuffer;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 tid: SV_DispatchThreadID) {
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3) {
     rwBuffer[tid.x] = constBuffer; 
 }

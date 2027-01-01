@@ -3,23 +3,24 @@
 
 struct VOut
 {
-    [vk::invariant] float4 pos;
-};
+    [vk.invariant] var pos : float4;
+}
 
-VOut computePosition(float3 p)
+func computePosition(p : float3) -> VOut
 {
-    VOut o;
+    var o : VOut;
     o.pos = float4(p * 2.0 + 1.0, 1.0);
     return o;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    VOut o = computePosition(float3(1.0, 2.0, 3.0));
+    var o : VOut = computePosition(float3(1.0, 2.0, 3.0));
     outputBuffer[0] = o.pos.x;
     outputBuffer[1] = o.pos.y;
     outputBuffer[2] = o.pos.z;

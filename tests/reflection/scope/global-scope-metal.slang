@@ -6,11 +6,12 @@
 
 //TEST:REFLECTION(filecheck=CHECK):-target spirv -entry main -stage compute -no-codegen
 
-float4    gTint;
-Texture2D gTex;
+param gTint : float4;
+param gTex : Texture2D;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

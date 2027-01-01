@@ -1,5 +1,5 @@
 struct Thing
 {
-    int a;
-    int b;
-};
+    var a : int;
+    var b : int;
+}

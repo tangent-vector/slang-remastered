@@ -1,32 +1,33 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 interface ITestB
 {
-    static void eval<let N : uint>(uint val[N], out uint res[N]);
-};
+    static func eval<let N : uint>(val : uint[N], res : out uint[N]);
+}
 
 struct TestB : ITestB
 {
-    static void eval<let N : uint>(uint val[N], out uint res[N])
+    static func eval<let N : uint>(val : uint[N], res : out uint[N])
     {
-        static const uint scale = 3 * N;
-        for (uint i = 0; i < N; i++)
+        static @Compile let scale : uint = 3 * N;
+        for (var i : uint = 0; i < N; i++)
             res[i] = scale * val[i];
     }
-};
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    const uint i = threadID.x;
+    let i : uint = threadID.x;
 
-    uint val[4] = { i, i + 1, i + 2, i + 3 };
-    uint res[4];
+    var val : uint[4] = uint[4](i, i + 1, i + 2, i + 3);
+    var res : uint[4];
 
-    TestB test;
+    var test : TestB;
     test.eval<4>(val, res);
 
     // CHECK: 0

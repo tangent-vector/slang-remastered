@@ -8,41 +8,41 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:set gX = ubuffer(data=[16 17 18 19], stride=4)
-RWStructuredBuffer<int> gX;
+param gX : RWStructuredBuffer<int>;
 
 //TEST_INPUT:set gY = ubuffer(data=[3 6 9 12], stride=4)
-RWStructuredBuffer<int> gY;
+param gY : RWStructuredBuffer<int>;
 
-void swapGeneric<T>(inout T a, inout T b)
+func swapGeneric<T>(a : inout T, b : inout T)
 {
-    T t = a;
+    var t : T = a;
     a = b;
     b = t;
 }
 
-void assignGeneric<T>(out T dst, T src)
+func assignGeneric<T>(dst : out T, src : T)
 {
     dst = src;
 }
 
 [noinline]
-void swapGenericNoInline<T>(inout T a, inout T b)
+func swapGenericNoInline<T>(a : inout T, b : inout T)
 {
-    T t = a;
+    var t : T = a;
     a = b;
     b = t;
 }
 
 [noinline]
-void assignGenericNoInline<T>(out T dst, T src)
+func assignGenericNoInline<T>(dst : out T, src : T)
 {
     dst = src;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    RWStructuredBuffer<int> f = gX;
-    RWStructuredBuffer<int> g;
+    var f : RWStructuredBuffer<int> = gX;
+    var g : RWStructuredBuffer<int>;
     assignGeneric(g, gY);
 
     swapGeneric(f, g);
@@ -50,10 +50,10 @@ int test(int val)
     return f[val] * 256 + g[val];
 }
 
-int testNoInline(int val)
+func testNoInline(val : int) -> int
 {
-    RWStructuredBuffer<int> f = gX;
-    RWStructuredBuffer<int> g;
+    var f : RWStructuredBuffer<int> = gX;
+    var g : RWStructuredBuffer<int>;
     assignGenericNoInline(g, gY);
 
     swapGenericNoInline(f, g);
@@ -62,14 +62,15 @@ int testNoInline(int val)
 }
 
 //TEST_INPUT:set gOutput = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> gOutput;
+param gOutput : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     // A mismatch between the inlined and the non-inlined calls produces -1.
     if (testNoInline(inVal) != outVal)
         outVal = -1;

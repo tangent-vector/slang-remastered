@@ -2,19 +2,20 @@
 
 // inf, -inf, nan, finite
 //TEST_INPUT:ubuffer(data=[ 0x7f800000 0xff800000 0x7fffffff 1 ], stride=4):name inputBuffer
-RWStructuredBuffer<float> inputBuffer;
+param inputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    float v = inputBuffer[idx];
+    var v : float = inputBuffer[idx];
 
-    int flags = 0;
+    var flags : int = 0;
 
     flags |= isnan(v) ? 1 : 0;
     flags |= isfinite(v) ? 2 : 0;

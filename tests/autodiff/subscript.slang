@@ -2,32 +2,33 @@
 
 interface ITest
 {
-    __subscript(int i) -> float
+    subscript(i : int) -> float
     {
         [BackwardDifferentiable] get;
     }
 }
 struct Test : ITest
 {
-    __subscript(int i) -> float
+    subscript(i : int) -> float
     {
         [BackwardDifferentiable] get { return 5.0f * i; }
     }
 }
 
 [Differentiable]
-float test(ITest arg)
+func test(arg : ITest) -> float
 {
     return arg[1];
 }
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    Test t = {};
+    var t : Test = Test();
     output[0] = test(t);
     // CHK: 5.0
 }

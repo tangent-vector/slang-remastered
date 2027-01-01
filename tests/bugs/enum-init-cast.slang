@@ -5,11 +5,11 @@
 // for `enum` types, which manifests when an `enum` case
 // has an initializer that requires an implicit cast.
 
-enum class AAA
+enum AAA
 {
 	// These cases use a `uint` literal for initialization,
 	// but the `enum` type will use `int` for its tags.
 
     BBB 	= 0u,
     CCC  	= 1u,
-};
+}

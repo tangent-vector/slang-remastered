@@ -17,19 +17,20 @@
 // CHECK-NEXT: F
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15]):name=input
-RWByteAddressBuffer input;
+param input : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]):out,name=outputBuffer
-RWStructuredBuffer<uint32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint32_t>;
 
-groupshared float3[5] temp;
+@Group var temp : float3[5];
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let vec = coopVecLoad<15, uint32_t>(input);
     vec.storeAny(temp);
     let result = CoopVec<uint32_t, 15>.loadAny(temp);
-    for(int i = 0; i < result.getCount(); ++i)
+    for(var i : int = 0; i < result.getCount(); ++i)
         outputBuffer[i] = result[i];
 }

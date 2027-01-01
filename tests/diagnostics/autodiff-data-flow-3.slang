@@ -2,17 +2,17 @@
 
 struct DiffT : IDifferentiable
 {
-    float f;
+    var f : float;
 }
 struct NoDiffField
 {
-    DiffT fp;
+    var fp : DiffT;
 }
 
 [BackwardDifferentiable]
-float g(float x)
+func g(x : float) -> float
 {
-    NoDiffField obj;
+    var obj : NoDiffField;
     obj.fp.f = x * x; // Error, this location cannot hold derivative.
 //CHECK:     ^ derivative is lost during assignment
 //CHECK:     ^ derivative is lost during assignment to non-differentiable location, use 'detach()' to clarify intention.
@@ -20,20 +20,20 @@ float g(float x)
 }
 
 [BackwardDifferentiable]
-void diffOut(inout float x)
+func diffOut(x : inout float)
 {
     x = 2;
 }
 
-float noDiffFunc(float x)
+func noDiffFunc(x : float) -> float
 {
     return 0.0;
 }
 
 [BackwardDifferentiable]
-float h(float x)
+func h(x : float) -> float
 {
-    NoDiffField obj;
+    var obj : NoDiffField;
     obj.fp.f = detach(x * x); // OK.
     obj.fp.f = noDiffFunc(x); // OK.
     diffOut(obj.fp.f); // Error.

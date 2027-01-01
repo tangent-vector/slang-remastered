@@ -7,19 +7,20 @@
 // No maths, no swizzling.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
-    float a = (1.0f / 2.0f) * tid.x;
+    var a : float = (1.0f / 2.0f) * tid.x;
 
     // Convert into half
-    half ha = f32tof16_(a);
+    var ha : half = f32tof16_(a);
     // Convert back to float
-    float fa = f16tof32(ha);
+    var fa : float = f16tof32(ha);
 
     // Write it out
     outputBuffer[tid] = fa;

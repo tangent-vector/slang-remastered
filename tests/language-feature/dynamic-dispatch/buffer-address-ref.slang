@@ -26,32 +26,32 @@
 [anyValueSize(8)]
 interface IValue
 {
-    int get();
+    func get() -> int;
 }
 
 struct Literal : IValue
 {
-    int val;
-    int get() { return val; }
+    var val : int;
+    func get() -> int { return val; }
 }
 
 [anyValueSize(16)]
 interface INode
 {
-    int evaluate();
+    func evaluate() -> int;
 }
 
 struct LeafNode : INode
 {
-    int value;
-    int evaluate() { return value; }
+    var value : int;
+    func evaluate() -> int { return value; }
 }
 
 struct IndirectNode : INode
 {
-    IValue* source;
-    int offset;
-    int evaluate() { return source.get() + offset; }
+    var source : IValue*;
+    var offset : int;
+    func evaluate() -> int { return source.get() + offset; }
 }
 
 //TEST_INPUT: type_conformance Literal:IValue = 1
@@ -62,36 +62,37 @@ struct IndirectNode : INode
 // Layout: RTTI(uint2) + WitnessTableID(uint2) + AnyValue(8 bytes)
 // AnyValue: [val=10, pad]
 //TEST_INPUT: set valueBuf = ubuffer(data=[0 0 1 0 10 0], stride=4)
-uniform IValue* valueBuf;
+param valueBuf : IValue*;
 
 // Serialized IndirectNode existential for INode.
 // Layout: RTTI(uint2) + WitnessTableID(uint2) + AnyValue(16 bytes)
 // AnyValue: [source.lo, source.hi, offset=5, pad]
 // 'valueBuf' in data=[] is replaced with the device address of valueBuf.
 //TEST_INPUT: set nodeBuf = ubuffer(data=[0 0 2 0 valueBuf 5 0], stride=4)
-uniform INode* nodeBuf;
+param nodeBuf : INode*;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Build a node inside the shader. The id is only known at runtime, so the
 // pointer field is packed into the existential's payload.
-INode makeNode(int id)
+func makeNode(id : int) -> INode
 {
     if (id == 0)
     {
-        LeafNode leaf;
+        var leaf : LeafNode;
         leaf.value = 0;
         return leaf;
     }
-    IndirectNode node;
+    var node : IndirectNode;
     node.source = valueBuf;
     node.offset = 7;
     return node;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Direct: Literal.get() = val = 10
     // CHECK: 10
@@ -103,9 +104,9 @@ void computeMain()
     outputBuffer[1] = nodeBuf.evaluate();
 
     // LeafNode for comparison (not using data=[bufferName], just static construction)
-    LeafNode leaf;
+    var leaf : LeafNode;
     leaf.value = 99;
-    INode leafInterface = leaf;
+    var leafInterface : INode = leaf;
     // CHECK: 99
     outputBuffer[2] = leafInterface.evaluate();
 

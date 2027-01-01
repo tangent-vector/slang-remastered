@@ -58,15 +58,15 @@
 
 struct RayPayload
 {
-    float RayHitT;
-};
+    var RayHitT : float;
+}
 
-float CheckRayDispatchValues()
+func CheckRayDispatchValues() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
-    uint3 ri = DispatchRaysIndex();
-    uint3 rd = DispatchRaysDimensions();
+    var ri : uint3 = DispatchRaysIndex();
+    var rd : uint3 = DispatchRaysDimensions();
 
     val += ri.x; val += ri.y; val += ri.z;
     val += rd.x; val += rd.y; val += rd.z;
@@ -74,23 +74,23 @@ float CheckRayDispatchValues()
     return val;
 }
 
-float CheckRaySystemValues()
+func CheckRaySystemValues() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
-    float3 wro = WorldRayOrigin();
+    var wro : float3 = WorldRayOrigin();
     val += wro.x; val += wro.y; val += wro.z;
 
-    float3 wrd = WorldRayDirection();
+    var wrd : float3 = WorldRayDirection();
     val += wrd.x; val += wrd.y; val += wrd.z;
 
-    float rayTMin = RayTMin();
+    var rayTMin : float = RayTMin();
     val += rayTMin;
 
-    float rayTCurrent = RayTCurrent();
+    var rayTCurrent : float = RayTCurrent();
     val += rayTCurrent;
 
-    uint rayFlags = RayFlags();
+    var rayFlags : uint = RayFlags();
     switch (rayFlags)
     {
         case RAY_FLAG_NONE:
@@ -114,27 +114,27 @@ float CheckRaySystemValues()
     return val;
 }
 
-float CheckObjectSpaceSystemValues()
+func CheckObjectSpaceSystemValues() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += InstanceIndex();
     val += InstanceID();
     val += GeometryIndex();
     val += PrimitiveIndex();
 
-    float3 oro = ObjectRayOrigin();
+    var oro : float3 = ObjectRayOrigin();
     val += oro.x; val += oro.y; val += oro.z;
 
-    float3 ord = ObjectRayDirection();
+    var ord : float3 = ObjectRayDirection();
     val += ord.x; val += ord.y; val += ord.z;
 
-    float3x4 f3x4 = ObjectToWorld3x4();
+    var f3x4 : float3x4 = ObjectToWorld3x4();
     val += f3x4._11; val += f3x4._12; val += f3x4._13; val += f3x4._14;
     val += f3x4._21; val += f3x4._22; val += f3x4._23; val += f3x4._24;
     val += f3x4._31; val += f3x4._32; val += f3x4._33; val += f3x4._34;
 
-    float4x3 f4x3 = ObjectToWorld4x3();
+    var f4x3 : float4x3 = ObjectToWorld4x3();
     val += f4x3._11; val += f4x3._12; val += f4x3._13;
     val += f4x3._21; val += f4x3._22; val += f4x3._23;
     val += f4x3._31; val += f4x3._32; val += f4x3._33;
@@ -154,11 +154,11 @@ float CheckObjectSpaceSystemValues()
     return val;
 }
 
-float CheckHitSpecificSystemValues()
+func CheckHitSpecificSystemValues() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
-    uint hitKind = HitKind();
+    var hitKind : uint = HitKind();
     if (hitKind == HIT_KIND_TRIANGLE_FRONT_FACE || hitKind == HIT_KIND_TRIANGLE_BACK_FACE)
     {
         val += 1.0f;
@@ -167,9 +167,9 @@ float CheckHitSpecificSystemValues()
     return val;
 }
 
-float CheckSysValueIntrinsics()
+func CheckSysValueIntrinsics() -> float
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += CheckRayDispatchValues();
     val += CheckRaySystemValues();
@@ -180,16 +180,16 @@ float CheckSysValueIntrinsics()
 }
 
 [shader("anyhit")]
-void main( inout RayPayload payload, in BuiltInTriangleIntersectionAttributes attribs: SV_IntersectionAttributes )
+entry_point main( payload : inout RayPayload, [SystemValue("IntersectionAttributes")] attribs : BuiltInTriangleIntersectionAttributes )
 {
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += CheckSysValueIntrinsics();
 
-    float3 barycentrics = float3(1.0 - attribs.barycentrics.x - attribs.barycentrics.y, attribs.barycentrics.x, attribs.barycentrics.y);
+    var barycentrics : float3 = float3(1.0 - attribs.barycentrics.x - attribs.barycentrics.y, attribs.barycentrics.x, attribs.barycentrics.y);
     val += barycentrics.x; val += barycentrics.y; val += barycentrics.z;
 
-    float3 hitLocation = ObjectRayOrigin() + ObjectRayDirection() * RayTCurrent();
+    var hitLocation : float3 = ObjectRayOrigin() + ObjectRayDirection() * RayTCurrent();
 
     if (hitLocation.x > 0.0f)
     {

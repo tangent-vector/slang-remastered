@@ -3,21 +3,22 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Foo
 {
-    int a;
-    float3 b;
-};
+    var a : int;
+    var b : float3;
+}
 
-uint testGeneric<L:IBufferDataLayout>()
+func testGeneric<L:IBufferDataLayout>() -> uint
 {
     return sizeof(Foo[2], L);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // BUF: 10
     outputBuffer[0] = sizeof(Foo);

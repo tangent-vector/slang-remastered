@@ -1,45 +1,45 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 interface IFactory
 {
-    IFoo create();
+    func create() -> IFoo;
 }
 
 struct AFoo : IFoo
 {
-    float calc(float x) { return x * x * x; }
-};
+    func calc(x : float) -> float { return x * x * x; }
+}
 
 struct A : IFactory
 {
-    IFoo create() { return AFoo(); }
-};
+    func create() -> IFoo { return AFoo(); }
+}
 
 struct B : IFactory, IFoo
 {
-    float calc(float x) { return x * x; }
-    IFoo create() { return this; }
-};
+    func calc(x : float) -> float { return x * x; }
+    func create() -> IFoo { return this; }
+}
 
 struct CFoo : IFoo
 {
-    float calc(float x) { return x; }
-};
+    func calc(x : float) -> float { return x; }
+}
 
 struct C : IFactory
 {
-    IFoo create() { return CFoo(); }
-};
+    func create() -> IFoo { return CFoo(); }
+}
 
-IFactory getFactory(uint id, float x)
+func getFactory(id : uint, x : float) -> IFactory
 {
     if (id == 0)
         return A();
@@ -47,21 +47,22 @@ IFactory getFactory(uint id, float x)
         return B();
 }
 
-float calc(IFoo obj, float y)
+func calc(obj : IFoo, y : float) -> float
 {
     return obj.calc(y);
     // REPORT: note[E50102]: generated dynamic dispatch code
 }
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
-    IFactory obj = getFactory(id, x);
-    IFoo foo = obj.create();
+    var obj : IFactory = getFactory(id, x);
+    var foo : IFoo = obj.create();
     return calc(foo, x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 2); // CHECK: 8
     outputBuffer[1] = f(1, 2); // CHECK: 4

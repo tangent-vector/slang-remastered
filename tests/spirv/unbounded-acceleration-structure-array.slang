@@ -10,21 +10,21 @@
 // CHECK-NOT: OpDecorate %{{.*}} ArrayStride
 // CHECK: OpVariable %{{.*}} UniformConstant
 
-[[vk::binding(0, 0)]] RaytracingAccelerationStructure kTLAS[];
+[vk.binding(0, 0)] param kTLAS : RaytracingAccelerationStructure[];
 
 struct RayPayload {
-  float3 color;
-};
+  var color : float3;
+}
 
 [shader("raygeneration")]
-void rayGenMain() {
-  RayDesc ray;
+entry_point rayGenMain() {
+  var ray : RayDesc;
   ray.Origin = float3(0, 0, 0);
   ray.Direction = float3(0, 0, 1);
   ray.TMin = 0.1;
   ray.TMax = 100.0;
 
-  RayPayload payload = { float3(0.0, 0.0, 0.0) };
+  var payload : RayPayload = RayPayload(float3(0.0, 0.0, 0.0));
 
   // Access the unbounded array - should produce valid SPIR-V without ArrayStride
   TraceRay(
@@ -40,6 +40,6 @@ void rayGenMain() {
 }
 
 [shader("miss")]
-void missMain(inout RayPayload payload) {
+entry_point missMain(payload : inout RayPayload) {
   payload.color = float3(0.0, 0.0, 0.0);
 }

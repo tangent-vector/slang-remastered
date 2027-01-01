@@ -13,13 +13,14 @@
 // CHECK-NEXT: 4
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5 6 7 8], stride=4),name=buf
-RWStructuredBuffer<int32_t> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int32_t>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int32_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let a = coopVecLoad<4>(inputBuffer, 0);
     let b = coopVecLoad<4>(inputBuffer, 4*4);

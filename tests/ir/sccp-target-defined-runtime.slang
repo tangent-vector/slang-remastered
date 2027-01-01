@@ -13,16 +13,17 @@
 // and the diagnostics.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int intMin = int(0x80000000U);
-    int minusOne = -1;
-    int one = 1;
-    uint uOne = 1;
-    int width = 32;
+    var intMin : int = int(0x80000000U);
+    var minusOne : int = -1;
+    var one : int = 1;
+    var uOne : uint = 1;
+    var width : int = 32;
 
     outputBuffer[0] = intMin / minusOne;
     outputBuffer[1] = intMin % minusOne;
@@ -36,7 +37,7 @@ void computeMain()
     outputBuffer[9] = int(uOne >> minusOne);
 
     // Well defined: -4 >> 1 == -2.
-    int minusFour = -4;
+    var minusFour : int = -4;
     outputBuffer[10] = minusFour >> one;
 }
 

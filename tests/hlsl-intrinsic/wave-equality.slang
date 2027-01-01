@@ -1,14 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    int value = 0;
+    var value : int = 0;
 
     // Scalar
 
@@ -17,8 +18,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // Vector
 
-    int2 v0 = int2(idx & 0xf0, (idx & 0xf00) + 1);      // (0, 1)
-    int2 v1 = int2(idx & 2, (idx & 2) + 1);
+    var v0 : int2 = int2(idx & 0xf0, (idx & 0xf00) + 1);      // (0, 1)
+    var v1 : int2 = int2(idx & 2, (idx & 2) + 1);
 
     value |= WaveActiveAllEqual(v0)           ? 0x10 : 0;     // true
     value |= WaveActiveAllEqual(v1)           ? 0x20 : 0;     // false

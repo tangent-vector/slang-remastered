@@ -4,30 +4,29 @@
 // code and generates valid output.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 
-__generic<T>
-T test(T val)
+func test<T>(val : T) -> T
 {
 	return val;
 }
 
-__generic<T>
-T test(T val, int a)
+func test<T>(val : T, a : int) -> T
 {
 	return val;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	float inVal = float(tid);
+	var inVal : float = float(tid);
 
-	float outVal = test<float>(inVal, 0);
+	var outVal : float = test<float>(inVal, 0);
 
 	outputBuffer[tid] = outVal;
 }

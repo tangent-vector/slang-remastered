@@ -1,86 +1,84 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct DisneyBRDFPattern
 {
-    float3 baseColor;
-    float3 normal;
-    float specular, metallic, roughness;
-    float opacity;
-    float3 emmissive;
-    float ambientOcclusion;
-};
+    var baseColor : float3;
+    var normal : float3;
+    var specular : float; var metallic : float; var roughness : float;
+    var opacity : float;
+    var emmissive : float3;
+    var ambientOcclusion : float;
+}
 
 struct VertexPosition
 {
-    float3 pos;
-    float3 normal;
-    float2 uv;
-};
+    var pos : float3;
+    var normal : float3;
+    var uv : float2;
+}
 
 struct CameraView
 {
-    float3 camPos;
-    float3 camDir;
-};
+    var camPos : float3;
+    var camDir : float3;
+}
 
 interface IVertexInterpolant
 {
-    float4 getVertexColor(int index);
-    int getVertexColorCount();
-    float2 getUV(int index);
-    int getUVCount();
+    func getVertexColor(index : int) -> float4;
+    func getVertexColorCount() -> int;
+    func getUV(index : int) -> float2;
+    func getUVCount() -> int;
 }
 
 interface IDisneyBRDFPattern
 {
-    __generic<TVertexInterpolant:IVertexInterpolant>
-    DisneyBRDFPattern evalPattern(
-        CameraView cam,
-        VertexPosition vWorld,
-        VertexPosition vObject,
-        TVertexInterpolant interpolants);
+    func evalPattern<TVertexInterpolant:IVertexInterpolant>(
+        cam : CameraView,
+        vWorld : VertexPosition,
+        vObject : VertexPosition,
+        interpolants : TVertexInterpolant) -> DisneyBRDFPattern;
 }
 
 struct StandardVertexInterpolant : IVertexInterpolant
 {
-    float4 getVertexColor(int index) { return float4(0.0); }
-    int getVertexColorCount() { return 0;}
-    float2 getUV(int index) { return float2(0.0); }
-    int getUVCount() {return 1; }
-};
+    func getVertexColor(index : int) -> float4 { return float4(0.0); }
+    func getVertexColorCount() -> int { return 0;}
+    func getUV(index : int) -> float2 { return float2(0.0); }
+    func getUVCount() -> int {return 1; }
+}
 
 struct MaterialPattern1 : IDisneyBRDFPattern
 {
-    __generic<TVertexInterpolant:IVertexInterpolant>
-    DisneyBRDFPattern evalPattern(
-        CameraView cam,
-        VertexPosition vWorld,
-        VertexPosition vObject,
-        TVertexInterpolant interpolants)
+    func evalPattern<TVertexInterpolant:IVertexInterpolant>(
+        cam : CameraView,
+        vWorld : VertexPosition,
+        vObject : VertexPosition,
+        interpolants : TVertexInterpolant) -> DisneyBRDFPattern
     {
-        DisneyBRDFPattern rs;
+        var rs : DisneyBRDFPattern;
         rs.baseColor = float3(0.5);
         rs.opacity = 1.0;
         return rs;
     }
-};
+}
 
-__generic<TVertexInterpolant:IVertexInterpolant, TPattern : IDisneyBRDFPattern>
-float test(TVertexInterpolant vertInterps, TPattern pattern)
+func test<TVertexInterpolant:IVertexInterpolant, TPattern : IDisneyBRDFPattern>(vertInterps : TVertexInterpolant, pattern : TPattern) -> float
 {
-    CameraView cam = {};
-    VertexPosition vW = {}, vO = {};
-    DisneyBRDFPattern rs = pattern.evalPattern(cam, vW, vO, vertInterps);
+    var cam : CameraView = CameraView();
+    var vW : VertexPosition = VertexPosition(); var vO : VertexPosition = VertexPosition();
+    var rs : DisneyBRDFPattern = pattern.evalPattern(cam, vW, vO, vertInterps);
     return rs.baseColor.x;
 }
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    StandardVertexInterpolant vertInterp;
-    MaterialPattern1 mp1;
-	float outVal = test<StandardVertexInterpolant, MaterialPattern1>(vertInterp, mp1);
+    var vertInterp : StandardVertexInterpolant;
+    var mp1 : MaterialPattern1;
+	var outVal : float = test<StandardVertexInterpolant, MaterialPattern1>(vertInterp, mp1);
 	outputBuffer[dispatchThreadID.x] = outVal;
 }

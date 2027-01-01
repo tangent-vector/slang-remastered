@@ -8,23 +8,23 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage fragment -entry fragMain
 //TEST:SIMPLE(filecheck=NONV):  -target spirv-asm -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage fragment -entry fragMain
 
-[[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
-uniform uint gIndex;
-uniform SubpassInput<float4>.Handle subpass;
+[vk.binding(0)] param outputBuffer : RWStructuredBuffer<float>;
+param gIndex : uint;
+param subpass : SubpassInput<float4>.Handle;
 
 [shader("fragment")]
-float4 fragMain() : SV_Target
+entry_point fragMain([SystemValue("Target")] result : out float4)
 {
     // Directly-bound `.Handle` uniform -> loaded from the EXT heap (not an NV conversion).
-    SubpassInput<float4> a = subpass;
+    var a : SubpassInput<float4> = subpass;
 
     // Explicit heap index stored in a SubpassInput `.Handle`: SubpassInput is not NV-encodable, so this
     // is a valid `uint2` index conversion and must NOT be diagnosed (a native texture handle here would
     // be). If it were wrongly diagnosed, this SIMPLE test would fail to compile.
-    SubpassInput<float4>.Handle h = ResourceDescriptorHeap[gIndex];
-    SubpassInput<float4> b = h;
+    var h : SubpassInput<float4>.Handle = ResourceDescriptorHeap[gIndex];
+    var b : SubpassInput<float4> = h;
 
-    return a.SubpassLoad() + b.SubpassLoad();
+    { result = a.SubpassLoad() + b.SubpassLoad(); return; }
 }
 
 // The subpass-input descriptors are loaded from the EXT resource heap (untyped access chains into the

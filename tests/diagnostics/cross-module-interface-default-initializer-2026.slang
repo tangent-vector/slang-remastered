@@ -7,12 +7,13 @@
 
 import "cross-module-interface-default-initializer-2026-helper.slang";
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Holder h = {};
+    var h : Holder = Holder();
     output[0] = h.value;
 }
 

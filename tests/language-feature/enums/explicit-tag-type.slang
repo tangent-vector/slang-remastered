@@ -12,22 +12,23 @@ enum Channel : uint
     Alpha,
 }
 
-uint test(uint val)
+func test(val : uint) -> uint
 {
-    Channel channel = Channel(val);
-    uint u = uint(channel) + 1;
+    var channel : Channel = Channel(val);
+    var u : uint = uint(channel) + 1;
     channel = Channel(u & 0x3);
     return uint(channel);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    uint inVal = tid;
-    uint outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : uint = tid;
+    var outVal : uint = test(inVal);
     outputBuffer[tid] = outVal;
 }

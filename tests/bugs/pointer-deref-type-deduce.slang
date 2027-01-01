@@ -1,13 +1,14 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set ptr = ubuffer(data=[42], stride=4)
-uniform int* ptr;
+param ptr : int*;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // should load value into val.
     // There was a bug where the type deduced for `val` was `Ref<int>` instead of `int`,

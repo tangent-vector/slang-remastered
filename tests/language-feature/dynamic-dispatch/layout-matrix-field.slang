@@ -7,35 +7,35 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IMatField
 {
-    float readElemA();
-    float readElemB();
-    float readElemC();
-    float computeTrace();
-    float transformAndSum();
-    float extraCheck();
+    func readElemA() -> float;
+    func readElemB() -> float;
+    func readElemC() -> float;
+    func computeTrace() -> float;
+    func transformAndSum() -> float;
+    func extraCheck() -> float;
 }
 
 struct Small2x2 : IMatField
 {
-    float2x2 mat;
+    var mat : float2x2;
 
-    float readElemA() { return mat[0][0]; }
-    float readElemB() { return mat[0][1]; }
-    float readElemC() { return mat[1][0]; }
-    float computeTrace() { return mat[0][0] + mat[1][1]; }
+    func readElemA() -> float { return mat[0][0]; }
+    func readElemB() -> float { return mat[0][1]; }
+    func readElemC() -> float { return mat[1][0]; }
+    func computeTrace() -> float { return mat[0][0] + mat[1][1]; }
 
-    float transformAndSum()
+    func transformAndSum() -> float
     {
-        float2 v = float2(1.0, 1.0);
-        float2 r = mul(mat, v);
+        var v : float2 = float2(1.0, 1.0);
+        var r : float2 = mul(mat, v);
         return r.x + r.y;
     }
 
-    float extraCheck()
+    func extraCheck() -> float
     {
         return mat[0][0] * mat[1][1] - mat[0][1] * mat[1][0];
     }
@@ -43,53 +43,53 @@ struct Small2x2 : IMatField
 
 struct Upper3x3 : IMatField
 {
-    float3x3 rotation;
+    var rotation : float3x3;
 
-    float readElemA() { return rotation[0][1]; }
-    float readElemB() { return rotation[2][1]; }
-    float readElemC() { return rotation[1][1]; }
-    float computeTrace() { return rotation[0][0] + rotation[1][1] + rotation[2][2]; }
+    func readElemA() -> float { return rotation[0][1]; }
+    func readElemB() -> float { return rotation[2][1]; }
+    func readElemC() -> float { return rotation[1][1]; }
+    func computeTrace() -> float { return rotation[0][0] + rotation[1][1] + rotation[2][2]; }
 
-    float transformAndSum()
+    func transformAndSum() -> float
     {
-        float3 v = float3(1.0, 1.0, 1.0);
-        float3 r = mul(rotation, v);
+        var v : float3 = float3(1.0, 1.0, 1.0);
+        var r : float3 = mul(rotation, v);
         return r.x + r.y + r.z;
     }
 
-    float extraCheck() { return rotation[0][1]; }
+    func extraCheck() -> float { return rotation[0][1]; }
 }
 
 struct Shear4x4 : IMatField
 {
-    float4x4 transform;
+    var transform : float4x4;
 
-    float readElemA() { return transform[0][3]; }
-    float readElemB() { return transform[1][2]; }
-    float readElemC() { return transform[2][3]; }
+    func readElemA() -> float { return transform[0][3]; }
+    func readElemB() -> float { return transform[1][2]; }
+    func readElemC() -> float { return transform[2][3]; }
 
-    float computeTrace()
+    func computeTrace() -> float
     {
         return transform[0][0] + transform[1][1] + transform[2][2] + transform[3][3];
     }
 
-    float transformAndSum()
+    func transformAndSum() -> float
     {
-        float4 v = float4(1.0, 1.0, 1.0, 1.0);
-        float4 r = mul(transform, v);
+        var v : float4 = float4(1.0, 1.0, 1.0, 1.0);
+        var r : float4 = mul(transform, v);
         return r.x + r.y + r.z + r.w;
     }
 
-    float extraCheck() { return transform[1][2]; }
+    func extraCheck() -> float { return transform[1][2]; }
 }
 
-IMatField makeMat(int id)
+func makeMat(id : int) -> IMatField
 {
     switch (id)
     {
     case 0:
     {
-        Small2x2 a;
+        var a : Small2x2;
         a.mat = float2x2(
             3.0, 1.0,
             2.0, 5.0);
@@ -97,7 +97,7 @@ IMatField makeMat(int id)
     }
     case 1:
     {
-        Upper3x3 b;
+        var b : Upper3x3;
         b.rotation = float3x3(
             1.0, 2.0, 0.0,
             0.0, 3.0, 0.0,
@@ -106,7 +106,7 @@ IMatField makeMat(int id)
     }
     default:
     {
-        Shear4x4 c;
+        var c : Shear4x4;
         c.transform = float4x4(
             1.0, 0.0, 0.0, 5.0,
             0.0, 1.0, 3.0, 6.0,
@@ -117,8 +117,9 @@ IMatField makeMat(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // Small2x2: [[3,1],[2,5]], det=13, trace=8
     var a = makeMat(id);

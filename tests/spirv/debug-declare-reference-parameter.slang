@@ -9,63 +9,64 @@
 // of the debug variable and not a part of the storage. The variable then keeps its backing
 // variable and DebugValue updates, which start with the value the storage holds on entry.
 
-RWStructuredBuffer<float> gOut;
+param gOut : RWStructuredBuffer<float>;
 
 struct Pair
 {
-    float a;
-    float4 b;
+    var a : float;
+    var b : float4;
 }
 
 [noinline]
-void bump(inout float x, out float y)
+func bump(x : inout float, y : out float)
 {
     x = x * 2.0f + 1.0f;
     y = x + 3.0f;
 }
 
 [ForceInline]
-void bumpInlined(inout float z)
+func bumpInlined(z : inout float)
 {
     z = z + 5.0f;
 }
 
 [ForceInline]
-void bumpComponent(inout float4 q)
+func bumpComponent(q : inout float4)
 {
     q.y = q.x + 1.0f;
 }
 
 [ForceInline]
-void bumpDynamic(inout float d)
+func bumpDynamic(d : inout float)
 {
     d = d * 3.0f;
 }
 
 [ForceInline]
-float readDynamic(__ref float e)
+func readDynamic(e : ref float) -> float
 {
     return e * 2.0f;
 }
 
 [noinline]
-void readPair(__ref Pair p, __constref float r)
+func readPair(p : ref Pair, r : borrow float)
 {
     p.a = p.b.x + r;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float v = gOut[tid.x];
-    float w;
+    var v : float = gOut[tid.x];
+    var w : float;
     bump(v, w);
     bumpInlined(v);
-    Pair s = { 1.0f, float4(v) };
+    var s : Pair = Pair(1.0f, float4(v));
     bumpComponent(s.b);
-    float arr[4] = { 1, 2, 3, 4 };
+    var arr : float[4] = float[4](1, 2, 3, 4);
     bumpDynamic(arr[tid.x & 3]);
-    float t = readDynamic(arr[(tid.x + 1) & 3]);
+    var t : float = readDynamic(arr[(tid.x + 1) & 3]);
     readPair(s, w);
     gOut[tid.x] = v + w + s.a + s.b.y + arr[1] + t;
 }

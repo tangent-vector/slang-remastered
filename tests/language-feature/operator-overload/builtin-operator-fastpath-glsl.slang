@@ -9,31 +9,32 @@
 import glsl;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float a = outputBuffer[0] + 1.0; // 1.0
+    var a : float = outputBuffer[0] + 1.0; // 1.0
 
     // GLSL `mat * mat` is the matrix product. With m2 = identity, the product is m1, so the
     // off-diagonal entry survives (2.0). A component-wise multiply would instead give 0.0.
-    float2x2 m1 = float2x2(a, 2.0 * a, 3.0 * a, 4.0 * a); // {{1,2},{3,4}}
-    float2x2 m2 = float2x2(a, 0.0, 0.0, a);              // identity
-    float2x2 prod = m1 * m2;
+    var m1 : float2x2 = float2x2(a, 2.0 * a, 3.0 * a, 4.0 * a); // {{1,2},{3,4}}
+    var m2 : float2x2 = float2x2(a, 0.0, 0.0, a);              // identity
+    var prod : float2x2 = m1 * m2;
     outputBuffer[0] = prod[0][1]; // product -> 2.0  (component-wise would be 0.0)
     outputBuffer[1] = prod[1][0]; // product -> 3.0  (component-wise would be 0.0)
 
     // GLSL `vec == vec` is a scalar bool (all-equal). Using it in a bool context only
     // type-checks if the scalar-bool GLSL overload is selected (a vector<bool> result could
     // not initialize a `bool`).
-    float4 va = float4(a, a, a, a);
-    float4 vb = float4(a, a, a, a);
-    bool allEq = (va == vb);
+    var va : float4 = float4(a, a, a, a);
+    var vb : float4 = float4(a, a, a, a);
+    var allEq : bool = (va == vb);
     outputBuffer[2] = allEq ? 100.0 : 0.0; // -> 100.0
 
-    float4 vc = float4(a, a, a, a + 1.0);
-    bool someNe = (va != vc);
+    var vc : float4 = float4(a, a, a, a + 1.0);
+    var someNe : bool = (va != vc);
     outputBuffer[3] = someNe ? 50.0 : 0.0; // -> 50.0
 
     // CHECK: 2.0

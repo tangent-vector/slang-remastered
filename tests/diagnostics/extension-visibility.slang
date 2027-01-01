@@ -12,7 +12,7 @@ import extension_visibility_a;
 
 import extension_visibility_c;
 
-int shouldntWork(MyThing thing)
+func shouldntWork(thing : MyThing) -> int
 {
 	return helper(thing);
 }

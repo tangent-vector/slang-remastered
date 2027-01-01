@@ -5,20 +5,21 @@
 
 struct VSOut
 {
-    float4 position : SV_Position;
-    float clip[3] : SV_ClipDistance;
-};
+    [SystemValue("Position")] var position : float4;
+    [SystemValue("ClipDistance")] var clip : float[3];
+}
 
 // SPV: OpEntryPoint
 // SPV: BuiltIn ClipDistance
 // WGSL: enable clip_distances;
 // WGSL: @builtin(clip_distances) clip_{{[0-9]+}} : array<f32, i32(3)>
-VSOut vsMain(uint vid: SV_VertexID)
+[shader("vertex")]
+entry_point vsMain([SystemValue("VertexID")] vid : uint, result : out VSOut)
 {
-    VSOut o;
+    var o : VSOut;
     o.position = float4(float(vid), 0, 0, 1);
     o.clip[0] = 1;
     o.clip[1] = 0;
     o.clip[2] = -1;
-    return o;
+    { result = o; return; }
 }

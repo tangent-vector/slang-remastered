@@ -18,23 +18,24 @@
 //CUDA: surf2DLayeredread<{{.*}}>
 
 //TEST_INPUT: RWTexture1D(format=RGBA8Sint, size=8, content = zero, mipMaps = 1):name outputTexture1D
-RWTexture1D<int4> outputTexture1D;
+param outputTexture1D : RWTexture1D<int4>;
 
 //TEST_INPUT: RWTexture2D(format=RGBA8Sint, size=8, content = zero, mipMaps = 1):name outputTexture2D
-RWTexture2D<int4> outputTexture2D;
+param outputTexture2D : RWTexture2D<int4>;
 
 //TEST_INPUT: RWTexture3D(format=RGBA8Sint, size=8, content = zero, mipMaps = 1):name outputTexture3D
-RWTexture3D<int4> outputTexture3D;
+param outputTexture3D : RWTexture3D<int4>;
 
 //TEST_INPUT: RWTexture2D(format=RGBA8Sint, size=4, content = zero, arrayLength=2, mipMaps = 1):name outputTexture2DArray
-RWTexture2DArray<int4> outputTexture2DArray;
+param outputTexture2DArray : RWTexture2DArray<int4>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     outputTexture1D[0].xz = int2(1, 2).xx;
     AllMemoryBarrier();

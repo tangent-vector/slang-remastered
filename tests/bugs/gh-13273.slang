@@ -9,12 +9,12 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3508: 'pop_0': output parameter 's_1' not completely initialized
 
 //TEST_INPUT:ubuffer(data=[16 83 0 0 0 0 0 0 0 0], stride=4):out,name=buf
-RWStructuredBuffer<uint> buf;
+param buf : RWStructuredBuffer<uint>;
 
 struct Stack
 {
-    uint a[8];
-    int top;
+    var a : uint[8];
+    var top : int;
 }
 
 // Each function reads or writes an element indexed by `s.top` and also changes `s.top`. A
@@ -26,9 +26,9 @@ struct Stack
 // SRC: [[POP_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_0;
 // SRC: top_0 = {{.*}}top_0 -
 // SRC: a_0{{\[}}[[POP_IDX]]{{\]}} /
-uint pop(inout Stack s)
+func pop(s : inout Stack) -> uint
 {
-    uint f = s.a[s.top];
+    var f : uint = s.a[s.top];
     s.top -= 1;
     return f / 16u;
 }
@@ -38,15 +38,15 @@ uint pop(inout Stack s)
 // SRC: [[TWO_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_0;
 // SRC: top_0 = {{.*}}top_0 -
 // SRC: handle_0{{.*}} = {{.*}}a_0{{\[}}[[TWO_IDX]]{{\]}} /
-void popTwoUses(inout Stack s, out uint handle, out uint depth)
+func popTwoUses(s : inout Stack, handle : out uint, depth : out uint)
 {
-    uint f = s.a[s.top];
+    var f : uint = s.a[s.top];
     s.top -= 1;
     handle = f / 16u;
     depth = f & 15u;
 }
 
-uint bump(inout Stack s)
+func bump(s : inout Stack) -> uint
 {
     s.top += 1;
     return 7;
@@ -58,7 +58,7 @@ uint bump(inout Stack s)
 // SRC: [[PUSH_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_0;
 // SRC: bump_0(
 // SRC: a_0{{\[}}[[PUSH_IDX]]{{\]}} =
-void push(inout Stack s)
+func push(s : inout Stack)
 {
     s.a[s.top] = bump(s);
 }
@@ -68,23 +68,23 @@ void push(inout Stack s)
 // SRC: [[BELOW_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_0 -
 // SRC: top_0 = {{.*}}top_0 -
 // SRC: a_0{{\[}}[[BELOW_IDX]]{{\]}};
-uint popBelow(inout Stack s)
+func popBelow(s : inout Stack) -> uint
 {
-    uint f = s.a[s.top - 1];
+    var f : uint = s.a[s.top - 1];
     s.top -= 1;
     return f;
 }
 
 struct Entry
 {
-    uint node;
-    uint pad;
+    var node : uint;
+    var pad : uint;
 }
 
 struct EntryStack
 {
-    Entry e[4];
-    int top;
+    var e : Entry[4];
+    var top : int;
 }
 
 // The index reaches the load through two always-folded instructions, a `getElementPtr` and a
@@ -93,9 +93,9 @@ struct EntryStack
 // SRC: [[FIELD_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_{{[0-9]+}};
 // SRC: top_{{[0-9]+}} = {{.*}}top_{{[0-9]+}} -
 // SRC: e_0{{\[}}[[FIELD_IDX]]{{\]}}{{.*}}node_0
-uint popField(inout EntryStack s)
+func popField(s : inout EntryStack) -> uint
 {
-    uint f = s.e[s.top].node;
+    var f : uint = s.e[s.top].node;
     s.top -= 1;
     return f;
 }
@@ -105,9 +105,9 @@ uint popField(inout EntryStack s)
 // SRC: [[LOOP_IDX:_S[0-9]+]] {{.*}}= {{.*}}top_0;
 // SRC: top_0 = {{.*}}top_0 -
 // SRC: a_0{{\[}}[[LOOP_IDX]]{{\]}}{{.*}} < {{.*}}20
-uint loopPop(inout Stack s)
+func loopPop(s : inout Stack) -> uint
 {
-    uint f;
+    var f : uint;
     for (;;)
     {
         f = s.a[s.top];
@@ -118,42 +118,43 @@ uint loopPop(inout Stack s)
     return f;
 }
 
-Stack makeStack(int top)
+func makeStack(top : int) -> Stack
 {
-    Stack s;
+    var s : Stack;
     s.a[0] = buf[0];
     s.a[1] = buf[1];
     s.top = top;
     return s;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Stack s0 = makeStack(1);
+    var s0 : Stack = makeStack(1);
     buf[2] = pop(s0);
 
-    Stack s1 = makeStack(1);
-    uint handle, depth;
+    var s1 : Stack = makeStack(1);
+    var handle : uint; var depth : uint;
     popTwoUses(s1, handle, depth);
     buf[3] = handle;
     buf[4] = depth;
 
-    Stack s2 = makeStack(0);
+    var s2 : Stack = makeStack(0);
     push(s2);
     buf[5] = s2.a[0];
     buf[6] = s2.a[1];
 
-    Stack s3 = makeStack(2);
+    var s3 : Stack = makeStack(2);
     buf[7] = popBelow(s3);
 
-    EntryStack es;
+    var es : EntryStack;
     es.e[0].node = buf[0];
     es.e[1].node = buf[1];
     es.top = 1;
     buf[8] = popField(es);
 
-    Stack s4 = makeStack(1);
+    var s4 : Stack = makeStack(1);
     buf[9] = loopPop(s4);
 }
 

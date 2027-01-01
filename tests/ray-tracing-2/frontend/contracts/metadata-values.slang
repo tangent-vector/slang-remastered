@@ -5,64 +5,64 @@ import slang.raytracing.portable;
 struct TestPayload {}
 struct TestRecord {}
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct TestHitContext : rt::IHitContext
+struct TestHitContext : rt.IHitContext
 {
     typealias TraceContext = TestTraceContext;
     typealias Payload = TestPayload;
-    typealias Primitive = rt::TrianglePrimitive;
+    typealias Primitive = rt.TrianglePrimitive;
     typealias Record = TestRecord;
 }
 
-struct TestClosestHit : rt::IClosestHitShader
+struct TestClosestHit : rt.IClosestHitShader
 {
     typealias Context = TestHitContext;
-    static void invoke(rt::ClosestHitInput<TestHitContext> input) {}
+    static func invoke(input : rt.ClosestHitInput<TestHitContext>) {}
 }
 
-struct TestHitGroup : rt::IHitGroup
+struct TestHitGroup : rt.IHitGroup
 {
     typealias Context = TestHitContext;
     typealias ClosestHit = TestClosestHit;
-    typealias AnyHit = rt::NoAnyHit<TestHitContext>;
-    typealias Intersection = rt::NoIntersection<TestHitContext>;
+    typealias AnyHit = rt.NoAnyHit<TestHitContext>;
+    typealias Intersection = rt.NoIntersection<TestHitContext>;
 }
 
-struct TestSchema : rt::ITraceProgramSchema
+struct TestSchema : rt.ITraceProgramSchema
 {
     typealias TraceContext = TestTraceContext;
-    typealias HitGroups = rt::HitGroupList<TestHitGroup>;
-    typealias MissShaders = rt::EmptyMissShaderList;
-    typealias CallableShaders = rt::EmptyCallableShaderList;
+    typealias HitGroups = rt.HitGroupList<TestHitGroup>;
+    typealias MissShaders = rt.EmptyMissShaderList;
+    typealias CallableShaders = rt.EmptyCallableShaderList;
 }
 
 struct Box<T>
 {
-    T value;
+    var value : T;
 }
 
 // Associated types do not create instance fields. Schema/list/group values can be copied,
 // returned, nested in ordinary containers, and consumed through ordinary generic constraints.
-T copyValue<T>(T value) { return value; }
+func copyValue<T>(value : T) -> T { return value; }
 
-TestSchema copySchema(TestSchema schema) { return copyValue(schema); }
+func copySchema(schema : TestSchema) -> TestSchema { return copyValue(schema); }
 
-void acceptMetadataValues(
-    TestHitGroup group,
-    rt::HitGroupList<TestHitGroup> hitGroups,
-    rt::EmptyMissShaderList missShaders,
-    rt::EmptyCallableShaderList callableShaders,
-    TestSchema schema,
-    Box<Box<TestHitGroup>> nestedGroup,
-    rt::ITraceProgramSchema schemaInterface)
+func acceptMetadataValues(
+    group : TestHitGroup,
+    hitGroups : rt.HitGroupList<TestHitGroup>,
+    missShaders : rt.EmptyMissShaderList,
+    callableShaders : rt.EmptyCallableShaderList,
+    schema : TestSchema,
+    nestedGroup : Box<Box<TestHitGroup>>,
+    schemaInterface : rt.ITraceProgramSchema)
 {
-    TestSchema constructedSchema = {};
-    Box<Box<TestHitGroup>> constructedGroup = {};
+    var constructedSchema : TestSchema = TestSchema();
+    var constructedGroup : Box<Box<TestHitGroup>> = Box<Box<TestHitGroup>>();
     copySchema(constructedSchema);
     copyValue(constructedGroup);
     copyValue(group);

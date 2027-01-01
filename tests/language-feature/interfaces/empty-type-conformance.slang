@@ -1,25 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 interface TestInterface {
-    float sample();
+    func sample() -> float;
 }
 struct TestImplementation : TestInterface {
-    float sample() {
+    func sample() -> float {
         return 1.0f;
     }
-};
+}
 
 //TEST_INPUT: set inBuffer = new StructuredBuffer<TestInterface>[new TestImplementation{}];
-StructuredBuffer<TestInterface> inBuffer;
+param inBuffer : StructuredBuffer<TestInterface>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance TestImplementation:TestInterface=0
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: 1.0
     outputBuffer[0] = inBuffer[0].sample();

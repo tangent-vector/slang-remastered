@@ -1,7 +1,7 @@
 // Test that character literal parsing produces correct values
 
 //TEST:INTERPRET(filecheck=CHECK):  -warnings-as-errors all
-void main()
+func main()
 {
     // ASCII characters
 

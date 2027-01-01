@@ -10,49 +10,50 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 interface IBar
 {
-    int getValPlusOne();
+    func getValPlusOne() -> int;
 }
 
 interface IBaz
 {
-    int getValPlusTwo();
+    func getValPlusTwo() -> int;
 }
 
 struct MyInt
 {
-    int v;
+    var v : int;
 }
 
 extension MyInt : IFoo
 {
-    int getVal() { return v; }
+    func getVal() -> int { return v; }
 }
 
 extension MyInt : IBar
 {
-    int getValPlusOne() { return this.getVal() + 2; }
+    func getValPlusOne() -> int { return this.getVal() + 2; }
 }
 
 extension<T: IFoo> T : IBar
 {
-    int getValPlusOne() { return this.getVal() + 1; }
+    func getValPlusOne() -> int { return this.getVal() + 1; }
 }
 
-int helper1<T:IBar>(T v){ return v.getValPlusOne();}
-int helper2<T:IFoo>(T v){ return v.getValPlusOne();}
+func helper1<T:IBar>(v : T) -> int{ return v.getValPlusOne();}
+func helper2<T:IFoo>(v : T) -> int{ return v.getValPlusOne();}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    MyInt v = {1};
+    var v : MyInt = MyInt(1);
 
     // CHECK: 3
     outputBuffer[0] = v.getValPlusOne(); // should call MyInt::ext::getValPlusOne();

@@ -4,30 +4,32 @@
 
 struct S
 {
-    static void doThing(in out int x, int y)
+    static func doThing(x : inout int, y : int)
     {
         x += y;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int t)
+func test(t : int) -> int
 {
-    S::doThing(t, 0x10);
+    var t : int = t;
+    S.doThing(t, 0x10);
 
-    (S::doThing(t, 0x200));
+    (S.doThing(t, 0x200));
 
-    (S::doThing)(t, 0x4000);
+    (S.doThing)(t, 0x4000);
 
     return t;
 }
 
+[shader("compute")]
 [numthreads(4)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int val = tid.x;
+    var val : int = tid.x;
     val = test(val);
     outputBuffer[tid.x] = val;
 }

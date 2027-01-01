@@ -7,21 +7,22 @@
 //TEST_INPUT:ubuffer(data=[8 9 10 11]):name=s[0].b
 //TEST_INPUT:ubuffer(data=[12 13 14 15]):name=s[1].b
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct S
 {
-	RWByteAddressBuffer a;
-	RWByteAddressBuffer b;
-};
-S s[2];
+	var a : RWByteAddressBuffer;
+	var b : RWByteAddressBuffer;
+}
+param s : S[2];
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
 
-    int val = int(
+    var val : int = int(
           s[0].a.Load(i * 4)
         + s[1].a.Load(i * 4)*16
         + s[0].b.Load(i * 4)*256

@@ -1,11 +1,11 @@
 //TEST:SIMPLE(diag=CHK):
 // call function with wrong argument type
 
-struct A {};
-struct B {};
+struct A {}
+struct B {}
 
-void f(A a) {}
-void g(B b)
+func f(a : A) {}
+func g(b : B)
 {
 	f(b);
 /*CHK:

@@ -6,25 +6,26 @@
 // Debug info for inlining errors can be given out, so disable them for this test.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-bool verifyResult<T: IFloat> (T expected, T actual, T tolerance)
+func verifyResult<T: IFloat>(expected : T, actual : T, tolerance : T) -> bool
 {
     return (expected - tolerance) <= actual && actual <= (expected + tolerance);
 }
 
-bool verifyResultVector<T: IFloat, let N: int>(vector<T, N> expected, vector<T, N> actual, T tolerance = T(0.01))
+func verifyResultVector<T: IFloat, let N: int>(expected : vector<T, N>, actual : vector<T, N>, tolerance : T = T(0.01)) -> bool
 {
-    bool isValid = true;
-    for (int i = 0; i < N; ++i)
+    var isValid : bool = true;
+    for (var i : int = 0; i < N; ++i)
         isValid = isValid && verifyResult(expected[i], actual[i], tolerance);
     return isValid;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint index = 0U;
+    var index : uint = 0U;
 
     //
     // Unorm4x8
@@ -43,15 +44,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK_WGSL: (unpack4x8unorm
     // CHECK_WGSL: (pack4x8unorm
     //
-    float4 unorm4x8Expected = float4(0.777, 0.233, 0.931, 0.777);
-    uint unorm4x8Packed = packUnorm4x8(unorm4x8Expected);
-    float4 unorm4x8Actual = unpackUnorm4x8ToFloat(unorm4x8Packed);
+    var unorm4x8Expected : float4 = float4(0.777, 0.233, 0.931, 0.777);
+    var unorm4x8Packed : uint = packUnorm4x8(unorm4x8Expected);
+    var unorm4x8Actual : float4 = unpackUnorm4x8ToFloat(unorm4x8Packed);
     // BUF: 1
     outputBuffer[index++] = verifyResultVector(unorm4x8Expected, unorm4x8Actual);
 
-    half4 unorm4x8HalfExpected = half4(0.123h, 0.456h, 0.789h, 0.321h);
-    uint unorm4x8HalfPacked = packUnorm4x8(unorm4x8HalfExpected);
-    half4 unorm4x8HalfActual = unpackUnorm4x8ToHalf(unorm4x8HalfPacked);
+    var unorm4x8HalfExpected : half4 = half4(0.123h, 0.456h, 0.789h, 0.321h);
+    var unorm4x8HalfPacked : uint = packUnorm4x8(unorm4x8HalfExpected);
+    var unorm4x8HalfActual : half4 = unpackUnorm4x8ToHalf(unorm4x8HalfPacked);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(unorm4x8HalfExpected, unorm4x8HalfActual);
 
@@ -72,15 +73,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK_WGSL: (unpack4x8snorm
     // CHECK_WGSL: (pack4x8snorm
     //
-    float4 snorm4x8Expected = float4(-0.500, 0.250, -0.750, 0.999);
-    uint snorm4x8Packed = packSnorm4x8(snorm4x8Expected);
-    float4 snorm4x8Actual = unpackSnorm4x8ToFloat(snorm4x8Packed);
+    var snorm4x8Expected : float4 = float4(-0.500, 0.250, -0.750, 0.999);
+    var snorm4x8Packed : uint = packSnorm4x8(snorm4x8Expected);
+    var snorm4x8Actual : float4 = unpackSnorm4x8ToFloat(snorm4x8Packed);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(snorm4x8Expected, snorm4x8Actual);
 
-    half4 snorm4x8HalfExpected = half4(-0.333h, 0.666h, -1.000h, 0.500h);
-    uint snorm4x8HalfPacked = packSnorm4x8(snorm4x8HalfExpected);
-    half4 snorm4x8HalfActual = unpackSnorm4x8ToHalf(snorm4x8HalfPacked);
+    var snorm4x8HalfExpected : half4 = half4(-0.333h, 0.666h, -1.000h, 0.500h);
+    var snorm4x8HalfPacked : uint = packSnorm4x8(snorm4x8HalfExpected);
+    var snorm4x8HalfActual : half4 = unpackSnorm4x8ToHalf(snorm4x8HalfPacked);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(snorm4x8HalfExpected, snorm4x8HalfActual);
 
@@ -101,15 +102,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK_WGSL: (unpack2x16unorm
     // CHECK_WGSL: (pack2x16unorm
     //
-    float2 unorm2x16Expected = float2(0.1234, 0.8765);
-    uint unorm2x16Packed = packUnorm2x16(unorm2x16Expected);
-    float2 unorm2x16Actual = unpackUnorm2x16ToFloat(unorm2x16Packed);
+    var unorm2x16Expected : float2 = float2(0.1234, 0.8765);
+    var unorm2x16Packed : uint = packUnorm2x16(unorm2x16Expected);
+    var unorm2x16Actual : float2 = unpackUnorm2x16ToFloat(unorm2x16Packed);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(unorm2x16Expected, unorm2x16Actual);
 
-    half2 unorm2x16HalfExpected = half2(0.7777h, 0.7777h);
-    uint unorm2x16HalfPacked = packUnorm2x16(unorm2x16HalfExpected);
-    half2 unorm2x16HalfActual = unpackUnorm2x16ToHalf(unorm2x16HalfPacked);
+    var unorm2x16HalfExpected : half2 = half2(0.7777h, 0.7777h);
+    var unorm2x16HalfPacked : uint = packUnorm2x16(unorm2x16HalfExpected);
+    var unorm2x16HalfActual : half2 = unpackUnorm2x16ToHalf(unorm2x16HalfPacked);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(unorm2x16HalfExpected, unorm2x16HalfActual);
 
@@ -130,15 +131,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK_WGSL: (unpack2x16snorm
     // CHECK_WGSL: (pack2x16snorm
     //
-    float2 snorm2x16Expected = float2(-0.4444, 0.8888);
-    uint snorm2x16Packed = packSnorm2x16(snorm2x16Expected);
-    float2 snorm2x16Actual = unpackSnorm2x16ToFloat(snorm2x16Packed);
+    var snorm2x16Expected : float2 = float2(-0.4444, 0.8888);
+    var snorm2x16Packed : uint = packSnorm2x16(snorm2x16Expected);
+    var snorm2x16Actual : float2 = unpackSnorm2x16ToFloat(snorm2x16Packed);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(snorm2x16Expected, snorm2x16Actual);
 
-    half2 snorm2x16HalfExpected = half2(-0.9999h, 0.3333h);
-    uint snorm2x16HalfPacked = packSnorm2x16(snorm2x16HalfExpected);
-    half2 snorm2x16HalfActual = unpackSnorm2x16ToHalf(snorm2x16HalfPacked);
+    var snorm2x16HalfExpected : half2 = half2(-0.9999h, 0.3333h);
+    var snorm2x16HalfPacked : uint = packSnorm2x16(snorm2x16HalfExpected);
+    var snorm2x16HalfActual : half2 = unpackSnorm2x16ToHalf(snorm2x16HalfPacked);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(snorm2x16HalfExpected, snorm2x16HalfActual);
 
@@ -154,15 +155,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK_WGSL: (unpack2x16float
     // CHECK_WGSL: (pack2x16float
     //
-    float2 half2x16Expected = float2(130.32, -12.12);
-    uint half2x16Packed = packHalf2x16(half2x16Expected);
-    float2 half2x16Actual = unpackHalf2x16ToFloat(half2x16Packed);
+    var half2x16Expected : float2 = float2(130.32, -12.12);
+    var half2x16Packed : uint = packHalf2x16(half2x16Expected);
+    var half2x16Actual : float2 = unpackHalf2x16ToFloat(half2x16Packed);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(half2x16Expected.x, half2x16Actual.x, 0.1);
 
-    half2 half2x16HalfExpected = half2(-2.1111h, 4450.9999h);
-    uint half2x16HalfPacked = packHalf2x16(half2x16HalfExpected);
-    half2 half2x16HalfActual = unpackHalf2x16ToHalf(half2x16HalfPacked);
+    var half2x16HalfExpected : half2 = half2(-2.1111h, 4450.9999h);
+    var half2x16HalfPacked : uint = packHalf2x16(half2x16HalfExpected);
+    var half2x16HalfActual : half2 = unpackHalf2x16ToHalf(half2x16HalfPacked);
     // BUF-NEXT: 1
     outputBuffer[index++] = verifyResultVector(half2x16HalfExpected, half2x16HalfActual);
 }

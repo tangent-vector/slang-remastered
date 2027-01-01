@@ -19,21 +19,22 @@
 // support integer matrices, because of GLSL limitations.
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15], stride=64):name gInput
-RWStructuredBuffer<float4x4> gInput;
+param gInput : RWStructuredBuffer<float4x4>;
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name gOutput
-RWStructuredBuffer<int> gOutput;
+param gOutput : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
 	return asint(gInput[0][(val+1)&3][(val+3)&3]);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-	int value = tid.x;
+	var value : int = tid.x;
 	value = test(value);
 	gOutput[tid.x] = value;
 }

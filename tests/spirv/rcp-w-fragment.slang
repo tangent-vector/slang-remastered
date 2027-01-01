@@ -1,7 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage fragment -fvk-use-dx-position-w
 
 // CHECK: OpFDiv
-float4 main(float4 pos : SV_Position) : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Position")] pos : float4, [SystemValue("Target")] result : out float4)
 {
-    return pos;
+    { result = pos; return; }
 }

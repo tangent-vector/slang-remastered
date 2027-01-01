@@ -8,16 +8,16 @@
 
 struct Params
 {
-    float4 tint;
-    float  scale;
+    var tint : float4;
+    var scale : float;
 }
 
-ConstantBuffer<Params> gParams;
-Texture2D              gTex;
+param gParams : ConstantBuffer<Params>;
+param gTex : Texture2D;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

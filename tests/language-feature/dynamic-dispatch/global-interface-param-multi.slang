@@ -15,40 +15,41 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 [anyValueSize(16)]
 interface IBar
 {
-    int getCount();
+    func getCount() -> int;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 struct ImplX : IBar
 {
-    int n;
-    int getCount() { return n + 1; }
+    var n : int;
+    func getCount() -> int { return n + 1; }
 }
 
-ConstantBuffer<IFoo> gFoo;
-ConstantBuffer<IBar> gBar;
+param gFoo : ConstantBuffer<IFoo>;
+param gBar : ConstantBuffer<IBar>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // IFoo has 2 conformances => dispatch is generated. IBar has 1
     // conformance => monomorphized, no dispatch report. We therefore

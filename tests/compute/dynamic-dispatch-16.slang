@@ -5,32 +5,33 @@
 [anyValueSize(16)]
 interface IInterface
 {
-    float run();
+    func run() -> float;
 }
 
 struct UserDefinedPackedType
 {
-    float3 val;
-    uint flags;
-};
+    var val : float3;
+    var flags : uint;
+}
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set gObj = new StructuredBuffer<UserDefinedPackedType>[new UserDefinedPackedType{[1.0, 2.0, 3.0], 3}, new UserDefinedPackedType{[2.0, 3.0, 4.0], 4}];
-RWStructuredBuffer<UserDefinedPackedType> gObj;
+param gObj : RWStructuredBuffer<UserDefinedPackedType>;
 
 //TEST_INPUT: type_conformance FloatVal:IInterface = 3
 //TEST_INPUT: type_conformance Float4Val:IInterface = 4
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float result = 0.0;
-    for (int i = 0; i < 2; i++)
+    var result : float = 0.0;
+    for (var i : int = 0; i < 2; i++)
     {
         var rawObj = gObj.Load(i);
-        IInterface dynamicObj = createDynamicObject<IInterface, UserDefinedPackedType>(rawObj.flags, rawObj);
+        var dynamicObj : IInterface = createDynamicObject<IInterface, UserDefinedPackedType>(rawObj.flags, rawObj);
         result += dynamicObj.run();
     }
     gOutputBuffer[0] = result;
@@ -38,19 +39,19 @@ void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
 
 struct FloatVal : IInterface
 {
-    float val;
-    float run()
+    var val : float;
+    func run() -> float
     {
         return val;
     }
-};
-interface ISomething{void g();}
-struct Float4Struct : ISomething { float4 val; void g() {} }
+}
+interface ISomething{func g();}
+struct Float4Struct : ISomething { var val : float4; func g() {} }
 struct Float4Val : IInterface
 {
-    Float4Struct val;
-    float run()
+    var val : Float4Struct;
+    func run() -> float
     {
         return val.val.x + val.val.y;
     }
-};
+}

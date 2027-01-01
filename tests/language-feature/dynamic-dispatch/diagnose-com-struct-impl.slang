@@ -8,13 +8,13 @@
 [COM("00000000-0000-0000-0000-000000000001")]
 interface ICOMService
 {
-    float query();
+    func query() -> float;
 }
 
 struct BadImpl : ICOMService
 //CHECK:         ^^^^^^^^^^^ E31124
 //CHECK:         ^^^^^^^^^^^ a struct type cannot implement a [COM] interface
 {
-    float v;
-    float query() { return v; }
+    var v : float;
+    func query() -> float { return v; }
 }

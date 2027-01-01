@@ -6,15 +6,15 @@ struct Box<T>
 }
 
 // `Box<X>` is an ancestor of `Box<X>.Nested<X>`.
-void triggerA<X>() where Box<X> == Box<X>.Nested<X>
+func triggerA<X>() where Box<X> == Box<X>.Nested<X>
 {
 }
 
-void triggerB<X>() where Box<X>.Nested<X> == Box<X>
+func triggerB<X>() where Box<X>.Nested<X> == Box<X>
 {
 }
 
-void useIt()
+func useIt()
 {
     triggerA<int>();
 /*CHECK:

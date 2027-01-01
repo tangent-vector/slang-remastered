@@ -11,27 +11,29 @@
 
 struct S
 {
-    int a;
-    int b;
-};
+    var a : int;
+    var b : int;
+}
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5 6 7 8], stride=8):out,name=buf
-RWStructuredBuffer<S> buf;
+param buf : RWStructuredBuffer<S>;
 
-S test(S s)
+func test(s : S) -> S
 {
+    var s : S = s;
     s.a = s.a ^ s.b;
     s.b = s.a ^ s.b;
     s.a = s.a ^ s.b;
     return s;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
 // void computeMain(uint i : SV_GroupIndex)
 // {
 //     buf[i] = test(buf[i]);
 // }
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     buf[dispatchThreadID.x] = test(buf[dispatchThreadID.x]);
 }

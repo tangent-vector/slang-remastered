@@ -10,20 +10,21 @@
 // Follow-up from #11951.
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -O0 -Xslang -g3
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static int gCounter = computeInitialValue();
+@Strand var gCounter : int = computeInitialValue();
 
-int computeInitialValue()
+func computeInitialValue() -> int
 {
-    int sum = 0;
-    for (int i = 0; i < 7; ++i)
+    var sum : int = 0;
+    for (var i : int = 0; i < 7; ++i)
         sum += i;
     return sum;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // CHECK: 21
     outputBuffer[0] = gCounter;

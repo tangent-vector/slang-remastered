@@ -1,22 +1,22 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
 // CHECK: cyclic reference
-interface IFoo { void ff(); }
-interface I : IFoo,K { void doThing(); } // ': I' is the problem.
+interface IFoo { func ff(); }
+interface I : IFoo,K { func doThing(); } // ': I' is the problem.
 interface J : K {}
-interface K : I { void doThingK(); }
+interface K : I { func doThingK(); }
 struct S<T: I> {
- T t;
+ var t : T;
 }
 
-void t<T : I>(T j)
+func t<T : I>(j : T)
 {
     j.doThing();
 }
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
 
 }

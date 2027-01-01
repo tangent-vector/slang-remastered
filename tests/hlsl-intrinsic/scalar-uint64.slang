@@ -4,14 +4,15 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature int64
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint64_t idx = dispatchThreadID.x;
+    var idx : uint64_t = dispatchThreadID.x;
 
-    uint64_t ti = 0;
+    var ti : uint64_t = 0;
 
     ti += max(2, idx);
     ti += min(idx, 1ull);
@@ -32,9 +33,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     ti = ti + (idx >> 1);
     ti = ti + (idx << 2);
 
-    uint64_t v = uint64_t(ti) * 0x8000100354354354ull;
+    var v : uint64_t = uint64_t(ti) * 0x8000100354354354ull;
     // Let's check all the bits make it
-    uint64_t u = v | 0x8000000000000000ull;
+    var u : uint64_t = v | 0x8000000000000000ull;
 
     v = max(u, v);
 

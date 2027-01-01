@@ -9,7 +9,8 @@
 // CHECK_SKIP: E00004
 // CHECK_ZIP: E00004
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return float4(0.0);
+    { result = float4(0.0); return; }
 }

@@ -9,12 +9,13 @@
 import "struct-field-initializer-existential-module";
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Imported s = Imported();
+    var s : Imported = Imported();
     // BUF: 5
     outputBuffer[0] = s.a + s.x;
     // BUF-NEXT: 8

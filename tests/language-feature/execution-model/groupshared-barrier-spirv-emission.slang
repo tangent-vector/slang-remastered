@@ -7,12 +7,13 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage compute -entry computeMain
 
-groupshared float sharedArray[64];
+@Group var sharedArray : float[64];
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID, uint idx : SV_GroupIndex)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3, [SystemValue("GroupIndex")] idx : uint)
 {
     // Write to groupshared
     sharedArray[idx] = float(idx);
@@ -25,8 +26,8 @@ void computeMain(uint3 tid : SV_DispatchThreadID, uint idx : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
 
     // Read neighbor's value
-    uint neighbor = (idx + 1u) % 64u;
-    float val = sharedArray[neighbor];
+    var neighbor : uint = (idx + 1u) % 64u;
+    var val : float = sharedArray[neighbor];
 
     // GroupMemoryBarrier (without sync) emits OpMemoryBarrier
     // CHECK: OpMemoryBarrier

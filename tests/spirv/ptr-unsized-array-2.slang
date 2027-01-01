@@ -8,18 +8,18 @@
 // CHECK-NEXT: OpBitcast %_ptr_PhysicalStorageBuffer
 
 struct LightBuffer {
-    uint8_t lights[];
+    var lights : uint8_t[];
 }
 
-[vk::push_constant]
-LightBuffer* light_buffer;
+[vk.push_constant]
+param light_buffer : LightBuffer*;
 
 [shader("vertex")]
-float4 vertMain() : SV_Position {
-    return float4(light_buffer.lights[0]);
+entry_point vertMain([SystemValue("Position")] result : out float4) {
+    { result = float4(light_buffer.lights[0]); return; }
 }
 
 [shader("fragment")]
-float4 fragMain() : COLOR0 {
-    return float4(1.0);
+entry_point fragMain(result : out float4) {
+    { result = float4(1.0); return; }
 }

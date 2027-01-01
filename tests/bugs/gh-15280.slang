@@ -4,15 +4,16 @@
 // `half` type and arithmetic, unary and comparison operators for `Vector<half, N>`.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // With `tid.x == 0`: h == 2, a == (2, 2, 2, 2), b == (3, 3, 3, 3).
-    half h = half(tid.x + 2);
-    half4 a = half4(tid.x + 2);
-    half4 b = half4(tid.x + 3);
+    var h : half = half(tid.x + 2);
+    var a : half4 = half4(tid.x + 2);
+    var b : half4 = half4(tid.x + 3);
 
     // CHECK: -2.0
     outputBuffer[0] = float(-h);

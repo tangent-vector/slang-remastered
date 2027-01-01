@@ -20,25 +20,26 @@
 // PTX: .entry computeMain
 
 //TEST_INPUT:ubuffer(data=[-8 1 2 3 5], stride=4):name=inputs
-RWStructuredBuffer<int> inputs;
+param inputs : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void store3(int base, int3 v)
+func store3(base : int, v : int3)
 {
     outputBuffer[base] = v.x;
     outputBuffer[base + 1] = v.y;
     outputBuffer[base + 2] = v.z;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int s = inputs[0];                                       // -8
-    uint3 a = uint3(uint(inputs[1]), uint(inputs[2]), uint(inputs[3])); // (1, 2, 3)
-    int3 v = int3(s, s * 2, s * 4);                          // (-8, -16, -32)
-    int five = inputs[4];
+    var s : int = inputs[0];                                       // -8
+    var a : uint3 = uint3(uint(inputs[1]), uint(inputs[2]), uint(inputs[3])); // (1, 2, 3)
+    var v : int3 = int3(s, s * 2, s * 4);                          // (-8, -16, -32)
+    var five : int = inputs[4];
 
     // Signed vector shifted by an unsigned vector: the shift stays arithmetic.
     store3(0, v >> a);
@@ -60,7 +61,7 @@ void computeMain()
     // CHECK-NEXT: 6
 
     // 64-bit vector shifted by a 32-bit vector: the shift is performed in 64 bits.
-    int64_t3 wide = int64_t3(int64_t(inputs[1])) << (a + 32);
+    var wide : int64_t3 = int64_t3(int64_t(inputs[1])) << (a + 32);
     store3(9, int3(wide >> 32));
     // CHECK-NEXT: 2
     // CHECK-NEXT: 4
@@ -73,7 +74,7 @@ void computeMain()
     // CHECK-NEXT: 16
 
     // `>>=` is inlined to a plain `>>`, so it takes the same conversion.
-    int3 c = v;
+    var c : int3 = v;
     c >>= uint3(a.z, a.y, a.x);
     store3(15, c);
     // CHECK-NEXT: -1
@@ -82,28 +83,28 @@ void computeMain()
 
     // The scalar is splat to its own type `uint3`, not to the amount's type `int3`. Both give
     // the same bits here, so the CUDA FileCheck above guards the splat type.
-    uint3 u = uint(five) << int3(a);
+    var u : uint3 = uint(five) << int3(a);
     store3(18, int3(u));
     // CHECK-NEXT: 10
     // CHECK-NEXT: 20
     // CHECK-NEXT: 40
 
     // Unsigned vector shifted by a signed scalar: the shift stays logical.
-    uint3 high = uint3(uint(s)) >> inputs[1];
+    var high : uint3 = uint3(uint(s)) >> inputs[1];
     store3(21, int3(high));
     // CHECK-NEXT: 2147483644
     // CHECK-NEXT: 2147483644
     // CHECK-NEXT: 2147483644
 
     // 8-bit vector shifted by a 32-bit vector.
-    int8_t3 narrow = int8_t3(int3(s * 8, s * 8, 100)) >> a;
+    var narrow : int8_t3 = int8_t3(int3(s * 8, s * 8, 100)) >> a;
     store3(24, int3(narrow));
     // CHECK-NEXT: -32
     // CHECK-NEXT: -16
     // CHECK-NEXT: 12
 
     // Unsigned 16-bit vector shifted by a signed 64-bit vector; the shift stays logical.
-    uint16_t3 narrowU = uint16_t3(uint3(uint(s))) >> int64_t3(a);
+    var narrowU : uint16_t3 = uint16_t3(uint3(uint(s))) >> int64_t3(a);
     store3(27, int3(narrowU));
     // CHECK-NEXT: 32764
     // CHECK-NEXT: 16382

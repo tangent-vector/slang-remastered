@@ -1,21 +1,21 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-static const uint levels = 8;
+@Compile let levels : uint = 8;
 
 [Differentiable]
-void eval(float3 p, out float4 output[levels])
+func eval(p : float3, output : out float4[levels])
 {
-    [ForceUnroll] for (int level = 0; level < 3; ++level)
+    [ForceUnroll] for (var level : int = 0; level < 3; ++level)
     {
-        float4 f = 0.f;
+        var f : float4 = 0.0f;
 
         // tri-linear time!
-        [ForceUnroll] for (int z = 0; z < 2; ++z)
+        [ForceUnroll] for (var z : int = 0; z < 2; ++z)
         {
-            float wx = 0;
+            var wx : float = 0;
             if (z != 0)
                 wx = p.x;
             else
@@ -28,14 +28,15 @@ void eval(float3 p, out float4 output[levels])
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float3 p = float3(2.0, 3.0, 0);
+    var p : float3 = float3(2.0, 3.0, 0);
 
-    float4 output[levels];
+    var output : float4[levels];
     eval(p, output);
-    DifferentialPair<float3> dp = DifferentialPair<float3>(p, 0);
+    var dp : DifferentialPair<float3> = DifferentialPair<float3>(p, 0);
     __bwd_diff(eval)(dp, output);
 
     // Write output

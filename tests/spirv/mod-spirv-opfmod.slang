@@ -13,15 +13,16 @@
 import glsl;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=16):out,name=outputBufferVec
-RWStructuredBuffer<float3> outputBufferVec;
+param outputBufferVec : RWStructuredBuffer<float3>;
 
 // scalar `mod(T, T)` must lower to a single `OpFMod`, not the arithmetic
 // expansion (`OpFDiv`/`OpFloor`/`OpFMul`/`OpFSub`).
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void scalarMain()
+entry_point scalarMain()
 {
     //SCALAR: OpFMod
     //SCALAR-NOT: OpFloor
@@ -29,8 +30,9 @@ void scalarMain()
 }
 
 // vector `mod(vector<T,N>, vector<T,N>)` lowers to a single `OpFMod`.
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void vecVecMain()
+entry_point vecVecMain()
 {
     //VECVEC: OpFMod
     //VECVEC-NOT: OpFloor
@@ -40,8 +42,9 @@ void vecVecMain()
 // vector/scalar `mod(vector<T,N>, T)` broadcasts the divisor
 // (`OpCompositeConstruct`) and defers to the vector/vector overload, so it
 // too emits `OpFMod`.
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void vecScalarMain()
+entry_point vecScalarMain()
 {
     //VECSCALAR: OpFMod
     //VECSCALAR-NOT: OpFloor

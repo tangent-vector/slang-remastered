@@ -17,9 +17,9 @@
 
 interface IBase
 {
-    This combine(This other);
+    func combine(other : This) -> This;
     [mutating]
-    void combineInPlace(This other)
+    func combineInPlace(other : This)
     {
         this = combine(other);
     }
@@ -31,13 +31,14 @@ interface IDerived : IBase
 
 struct Value : IDerived
 {
-    int value;
-    __init(int value) { this.value = value; }
-    This combine(This other) { return This(value + other.value); }
+    var value : int;
+    init(value : int) { this.value = value; }
+    func combine(other : This) -> This { return This(value + other.value); }
 }
 
-T combine<T : IBase>(T left, T right)
+func combine<T : IBase>(left : T, right : T) -> T
 {
+    var left : T = left;
     left.combineInPlace(right);
     return left;
 }
@@ -46,12 +47,13 @@ T combine<T : IBase>(T left, T right)
 // HLSL: void {{.*}}computeMain
 
 //TEST_INPUT: set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> resultBuffer;
+param resultBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Value r = combine<Value>(Value(20), Value(22));
+    var r : Value = combine<Value>(Value(20), Value(22));
     resultBuffer[0] = r.value;
     // CHECK: 42
 }

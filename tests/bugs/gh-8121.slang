@@ -1,12 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[1 1 1 1], stride=4),name=inputBuffer
-RWStructuredBuffer<int[2]> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int[2]>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void math(int data[2])
+func math(data : int[2])
 {
     // This test is to ensure that we do not break our optimization-pass which optimizes the IR of
     // `getElement(load(getElementPtr(...)), ...)` into `load(getElementPtr(getElementPtr(...), ...))`.
@@ -21,7 +21,7 @@ void math(int data[2])
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int3)
 {
     math(inputBuffer[0]);
 }

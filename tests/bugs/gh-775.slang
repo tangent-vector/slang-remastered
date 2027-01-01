@@ -1,16 +1,14 @@
 // gh-775.slang
 //TEST:COMPARE_COMPUTE(targets=all):
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-    float4x4 identity = {
-        1, 0, 0, 0,
+    var identity : float4x4 = float4x4(1, 0, 0, 0,
         0, 1, 0, 0,
         0, 0, 1, 0,
-        0, 0, 0, 1
-    };
+        0, 0, 0, 1);
 
-    float4 v = float4(inVal, inVal+1, inVal+2, inVal+3);
+    var v : float4 = float4(inVal, inVal+1, inVal+2, inVal+3);
 
     v = mul(identity, v);
 
@@ -18,15 +16,16 @@ int test(int inVal)
 }
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	int inVal = int(tid);
-	int outVal = test(inVal);
+	var inVal : int = int(tid);
+	var outVal : int = test(inVal);
 
 	outputBuffer[tid] = outVal;
 }

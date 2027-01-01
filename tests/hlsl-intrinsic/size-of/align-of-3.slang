@@ -3,10 +3,10 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 
-int getParamSize(uint3 v)
+func getParamSize(v : uint3) -> int
 {
     return alignof(v);
 }
@@ -15,35 +15,36 @@ int getParamSize(uint3 v)
 // With "natural" layout size must be the same across all targets.
 // The parameter passing semantic is "value in/value out", so the size
 // will always be the size of the *value* regardless. So uint3 in this case.
-int getParamSizeWithDirection(uint3 v)
+func getParamSizeWithDirection(v : uint3) -> int
 {
     return alignof(v);
 }
 
 struct TestThis : IDefaultInitializable
 {
-    int getSize()
+    func getSize() -> int
     {
         return alignof(This);
     }
 
-    float a;
-    int b[2];
-};
+    var a : float;
+    var b : int[2];
+}
 
-static const float4 staticConstValueA = float4(-1);
+@Compile let staticConstValueA : float4 = float4(-1);
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const int idx = asint(dispatchThreadID.x);
+    let idx : int = asint(dispatchThreadID.x);
 
-    double doub = 13.0;
-    uint16_t u16 = 10;
+    var doub : double = 13.0;
+    var u16 : uint16_t = 10;
 
-    uint3 vec = uint3(0);
+    var vec : uint3 = uint3(0);
 
-    int size = 0;
+    var size : int = 0;
     switch (idx)
     {
         case 0:     size = alignof(doub); break;
@@ -57,7 +58,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         case 6:     size = alignof(staticConstValueA); break;
         case 7:
         {
-            TestThis t;
+            var t : TestThis;
             size = t.getSize();
             break;
         }

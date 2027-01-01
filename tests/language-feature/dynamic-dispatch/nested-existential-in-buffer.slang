@@ -8,39 +8,39 @@
 [anyValueSize(32)]
 interface IB
 {
-    uint getValue();
+    func getValue() -> uint;
 }
 
 struct B0 : IB
 {
-    uint value;
-    uint getValue() { return value; }
-};
+    var value : uint;
+    func getValue() -> uint { return value; }
+}
 
 struct B1 : IB
 {
-    uint getValue() { return 99; }
-};
+    func getValue() -> uint { return 99; }
+}
 
 [anyValueSize(64)]
 interface IA
 {
-    uint evaluate();
+    func evaluate() -> uint;
 }
 
 struct A0 : IA
 {
-    uint pos;
-    IB inner;
-    uint evaluate() { return pos + inner.getValue(); }
-};
+    var pos : uint;
+    var inner : IB;
+    func evaluate() -> uint { return pos + inner.getValue(); }
+}
 
 struct A1 : IA
 {
-    uint pos;
-    IB inner;
-    uint evaluate() { return inner.getValue(); }
-};
+    var pos : uint;
+    var inner : IB;
+    func evaluate() -> uint { return inner.getValue(); }
+}
 
 //TEST_INPUT: type_conformance B0:IB = 2
 //TEST_INPUT: type_conformance B1:IB = 1
@@ -52,12 +52,13 @@ struct A1 : IA
 // followed by its payload, and encodes its concrete type with the host-controllable
 // sequential id from `type_conformance` (in the witness handle's low word):
 //TEST_INPUT: set things = ubuffer(data=[0 0 2 0 22 0 0 2 0 11 0 0 0 0 0 0 0 0 0 0  0 0 1 0 5 0 0 1 0 3 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<IA> things;
+param things : RWStructuredBuffer<IA>;
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = things[0].evaluate();
     output[1] = things[1].evaluate();

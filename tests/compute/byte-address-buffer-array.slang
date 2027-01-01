@@ -8,13 +8,13 @@
 // Confirm compilation of `(RW)ByteAddressBuffer` with aligned load / stores to wider data types.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=buffer
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 struct Block {
-    float4 val[2];
-};
+    var val : float4[2];
+}
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // CHECK-NOT: warning
 

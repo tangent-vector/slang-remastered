@@ -5,49 +5,50 @@
 [anyValueSize(20)]
 interface IInterface
 {
-    float run();
+    func run() -> float;
 }
 
 struct Val : IInterface
 {
-    int8_t v0;
-    uint8_t v1;
-    float f0;
-    uint16_t v2;
-    uint8_t v3;
-    uint32_t v4;
-    uint8_t v5;
-    float run()
+    var v0 : int8_t;
+    var v1 : uint8_t;
+    var f0 : float;
+    var v2 : uint16_t;
+    var v3 : uint8_t;
+    var v4 : uint32_t;
+    var v5 : uint8_t;
+    func run() -> float
     {
         return v0 + v1 + f0 + v2 + v3 + v4 + v5;
     }
-};
+}
 
 struct UserDefinedPackedType
 {
-    uint values[5];
-};
+    var values : uint[5];
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance Val:IInterface = 11
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    UserDefinedPackedType objStorage;
+    var objStorage : UserDefinedPackedType;
     objStorage.values[0] = 0xA5A50201;
     objStorage.values[1] = asuint(3.0f);
     objStorage.values[2] = 4u|(0xA505u<<16u);
     objStorage.values[3] = 6;
     objStorage.values[4] = 7;
 
-    IInterface dynamicObj = createDynamicObject<IInterface, UserDefinedPackedType>(11, objStorage);
-    float result = dynamicObj.run();
+    var dynamicObj : IInterface = createDynamicObject<IInterface, UserDefinedPackedType>(11, objStorage);
+    var result : float = dynamicObj.run();
     gOutputBuffer[0] = result;
 
-    Val v;
+    var v : Val;
     v.v0 = 1;
     v.v1 = 2;
     v.f0 = 3;
@@ -56,7 +57,7 @@ void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
     v.v4 = 6;
     v.v5 = 7;
 
-    IInterface dynamicObj1 = createDynamicObject<IInterface, Val>(11, v);;
+    var dynamicObj1 : IInterface = createDynamicObject<IInterface, Val>(11, v);
     gOutputBuffer[1] = dynamicObj1.run();
 
     var packed = reinterpret<UserDefinedPackedType, Val>(v);

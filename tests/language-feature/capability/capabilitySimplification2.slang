@@ -19,8 +19,9 @@
 // HLSL-NOT: sm_5_1
 // HLSL: sm_6_0
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     if (WaveIsFirstLane())
         return;

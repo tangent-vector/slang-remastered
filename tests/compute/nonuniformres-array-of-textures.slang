@@ -1,9 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute
 
-Texture2D<float> textures[2];
-RWTexture2D<float2> outputTexture;
+param textures : Texture2D<float>[2];
+param outputTexture : RWTexture2D<float2>;
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint2 pixelIndex : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] pixelIndex : uint2)
 {
     // CHECK0: texelFetch({{.*}}[nonuniformEXT({{.*}})])
 
@@ -36,10 +37,10 @@ void main(uint2 pixelIndex : SV_DispatchThreadID)
     // CHECK4: CUsurfObject [[OUTPUTTEXTURE:outputTexture[_0-9]*]];
     // CHECK4: tex2Dfetch_int<float>(([[GLOBALPARAMS:globalParams[_0-9]*]]->[[TEXTURES]][_S{{[0-9]+}}])
     // CHECK4: tex2Dfetch_int<float>(([[GLOBALPARAMS]]->[[TEXTURES]][uint(float(_S{{[0-9]+}}))])
-    float2 tmp0 = textures[NonUniformResourceIndex(pixelIndex.x)].Load(int3(0, 0, 0));
+    var tmp0 : float2 = textures[NonUniformResourceIndex(pixelIndex.x)].Load(int3(0, 0, 0));
     outputTexture[0] = tmp0;
 
-    float2 tmp1 = textures[NonUniformResourceIndex(uint(float(pixelIndex.x)))].Load(int3(0, 0, 0));
+    var tmp1 : float2 = textures[NonUniformResourceIndex(uint(float(pixelIndex.x)))].Load(int3(0, 0, 0));
     outputTexture[1] = tmp1;
 }
 

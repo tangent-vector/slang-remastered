@@ -16,37 +16,34 @@
 // SPIRV-DAG: OpDecorate %verts_color Location 0
 // SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn PrimitiveTriangleIndicesEXT
 
-const static float2 positions[3] = {
-  float2(0.0, -0.5),
+@Compile let positions : float2[3] = float2[3](float2(0.0, -0.5),
   float2(0.5, 0.5),
-  float2(-0.5, 0.5)
-};
+  float2(-0.5, 0.5));
 
-const static float3 colors[3] = {
-  float3(1.0, 1.0, 0.0),
+@Compile let colors : float3[3] = float3[3](float3(1.0, 1.0, 0.0),
   float3(0.0, 1.0, 1.0),
-  float3(1.0, 0.0, 1.0)
-};
+  float3(1.0, 0.0, 1.0));
 
 struct Vertex
 {
-  float4 pos : SV_Position;
-  float3 color : Color;
-};
+  [SystemValue("Position")] var pos : float4;
+  var color : float3;
+}
 
-const static uint MAX_VERTS = 3;
-const static uint MAX_PRIMS = 1;
+@Compile let MAX_VERTS : uint = 3;
+@Compile let MAX_PRIMS : uint = 1;
 
+[shader("mesh")]
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
-void main(
-    in uint tig : SV_GroupIndex,
-    OutputVertices<Vertex, MAX_VERTS> verts,
-    OutputIndices<uint3, MAX_PRIMS> triangles
+entry_point main(
+    [SystemValue("GroupIndex")] tig : uint,
+    verts : OutputVertices<Vertex, MAX_VERTS>,
+    triangles : OutputIndices<uint3, MAX_PRIMS>
     )
 {
-    const uint numVertices = 3;
-    const uint numPrimitives = 1;
+    let numVertices : uint = 3;
+    let numPrimitives : uint = 1;
     SetMeshOutputCounts(numVertices, numPrimitives);
 
     if(tig < numVertices) {

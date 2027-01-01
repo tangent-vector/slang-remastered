@@ -6,24 +6,25 @@
 // CHECK-NEXT: 1
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
-    bool K = (bool)outputBuffer[tid];
+    var K : bool = bool(outputBuffer[tid]);
 
-    bool c = or(K, K);
+    var c : bool = or(K, K);
 
-    bool1 K1 = K;
-    bool2 K2 = K;
-    bool3 K3 = K;
-    bool4 K4 = K;
+    var K1 : bool1 = K;
+    var K2 : bool2 = K;
+    var K3 : bool3 = K;
+    var K4 : bool4 = K;
 
-    bool1 k = or(K, K);
-    bool2 n = or(K, K);
-    bool3 q = or(K, K);
-    bool4 t = or(K, K);
+    var k : bool1 = or(K, K);
+    var n : bool2 = or(K, K);
+    var q : bool3 = or(K, K);
+    var t : bool4 = or(K, K);
 
     k = or(k, true);
     n = or(n, true);

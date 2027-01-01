@@ -3,32 +3,33 @@
 //CHK: 1
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // uint variant
-    double d = double(dispatchThreadID.x);
+    var d : double = double(dispatchThreadID.x);
 
-    uint high;
-    uint low;
+    var high : uint;
+    var low : uint;
 
     asuint(d, low, high);
 
-    double r = asdouble(low, high);
+    var r : double = asdouble(low, high);
 
     // uint2 variant
-    double a = double(dispatchThreadID.x + 1);
-    double b = double(dispatchThreadID.x + 2);
+    var a : double = double(dispatchThreadID.x + 1);
+    var b : double = double(dispatchThreadID.x + 2);
 
-    uint2 high2;
-    uint2 low2;
+    var high2 : uint2;
+    var low2 : uint2;
 
     asuint(a, low2.x, high2.x);
     asuint(b, low2.y, high2.y);
 
-    double2 s = asdouble(low2, high2);
+    var s : double2 = asdouble(low2, high2);
 
     // status
     outputBuffer[0] = (int(r) == 0)

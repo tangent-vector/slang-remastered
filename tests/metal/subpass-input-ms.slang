@@ -6,10 +6,10 @@
 // METAL-NOT: {{\.read\(.*,.*\)}}
 // DIAG: warning[E56107]
 
-[[vk::input_attachment_index(0)]] SubpassInputMS<float4> inputMS;
+[vk.input_attachment_index(0)] param inputMS : SubpassInputMS<float4>;
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return inputMS.SubpassLoad(0);
+    { result = inputMS.SubpassLoad(0); return; }
 }

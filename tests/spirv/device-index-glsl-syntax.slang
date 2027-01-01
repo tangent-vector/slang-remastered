@@ -7,11 +7,11 @@ import glsl;
 
 struct PSIn
 {
-    float3 color;
+    var color : float3;
 }
 
 [shader("fragment")]
-float4 main(PSIn pin)
+entry_point main(pin : PSIn, result : out float4)
 {
-    return float4(pin.color, (float)gl_DeviceIndex);
+    { result = float4(pin.color, float(gl_DeviceIndex)); return; }
 }

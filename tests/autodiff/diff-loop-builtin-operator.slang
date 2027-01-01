@@ -8,15 +8,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 // (slots: [0] primal, [1] reverse-mode derivative, [2] forward-mode derivative)
 
 [Differentiable]
-float poly(float x)
+func poly(x : float) -> float
 {
-    float acc = 0.0;
+    var acc : float = 0.0;
     // `i < 8` is a fast-pathed builtin comparison; the loop must still infer [MaxIters(8)].
-    for (int i = 0; i < 8; i++)
+    for (var i : int = 0; i < 8; i++)
     {
         acc = acc + x * x;
     }
@@ -25,10 +25,11 @@ float poly(float x)
     return -(-acc);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float x = 3.0;
+    var x : float = 3.0;
     // f(x) = 8 * x^2 = 72 at x=3
     outputBuffer[0] = poly(x);
 

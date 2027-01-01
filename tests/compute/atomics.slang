@@ -6,20 +6,21 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out, name outputBuffer
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void test(uint val)
+func test(val : uint)
 {
-    uint originalValue;
+    var originalValue : uint;
 
 	InterlockedAdd(outputBuffer[val], 		val, 		originalValue);
 	InterlockedAdd(outputBuffer[val ^ 1], 	val*16, 	originalValue);
 	InterlockedAdd(outputBuffer[val ^ 2], 	val*16*16, 	originalValue);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     test(tid);
 }

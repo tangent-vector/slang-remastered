@@ -8,33 +8,33 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
 //TEST:SIMPLE(filecheck=CHECK-SPV):-target spirv -entry computeMain -stage compute
 
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint loc = tid.x * 16;
+    var loc : uint = tid.x * 16;
 
     // Alignment 8 covers a `float2` (8 bytes) but not the whole `float4` (16 bytes), so the load
     // is split into two `float2` groups.
     // CHECK: Load<float2 >
     // CHECK: Load<float2 >
-    float4 a = buffer.LoadAligned<float4>(loc, 8);
+    var a : float4 = buffer.LoadAligned<float4>(loc, 8);
 
     // Alignment 4 only covers a scalar `float`, so the load is fully scalarized.
     // CHECK: Load<float >
     // CHECK: Load<float >
     // CHECK: Load<float >
     // CHECK: Load<float >
-    float4 b = buffer.LoadAligned<float4>(loc, 4);
+    var b : float4 = buffer.LoadAligned<float4>(loc, 4);
 
     // The single-argument form promises the natural alignment (16), which covers the whole
     // `float4`, so each load is a single `float4` access.
     // CHECK: Load<float4 >
     // CHECK: Load<float4 >
-    float4 c = buffer.LoadAligned<float4>(0);
-    float4 d = buffer.LoadAligned<float4>(16);
+    var c : float4 = buffer.LoadAligned<float4>(0);
+    var d : float4 = buffer.LoadAligned<float4>(16);
 
     // Store at alignment 8 is split into two `float2` stores (not four scalar stores); matching the
     // `float2(` payload distinguishes the two cases where a bare store-count would not.
@@ -45,7 +45,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // 64-bit load and store are each two `double2` groups.
     // CHECK-COUNT-2: Load<vector<double,2> >
     // CHECK-COUNT-2: Store{{.*}}vector<double,2>(
-    double4 e = buffer.LoadAligned<double4>(loc + 32, 16);
+    var e : double4 = buffer.LoadAligned<double4>(loc + 32, 16);
     buffer.Store<double4>(64, e, 16);
 }
 

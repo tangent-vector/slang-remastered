@@ -4,10 +4,10 @@
 
 struct MyGeneric<let addOne: bool>
 {
-    int value;
+    var value : int;
 
     [mutating]
-    void load(RWStructuredBuffer<MyGeneric<addOne>> buffer)
+    func load(buffer : RWStructuredBuffer<MyGeneric<addOne>>)
     {
         var m = buffer.Load(0);
         if (addOne)
@@ -15,18 +15,19 @@ struct MyGeneric<let addOne: bool>
         else
             value = m.value;
     }
-};
+}
 
 //TEST_INPUT:set myBuffer = ubuffer(data=[1],stride=4)
-RWStructuredBuffer<MyGeneric<true>> myBuffer;
+param myBuffer : RWStructuredBuffer<MyGeneric<true>>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    MyGeneric<true> obj;
+    var obj : MyGeneric<true>;
     obj.load(myBuffer);
     outputBuffer[dispatchThreadID.x] = obj.value;
 }

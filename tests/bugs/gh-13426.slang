@@ -14,67 +14,68 @@
 // equals uv.y and x, so a strict comparison of those against b never holds.
 
 //TEST_INPUT:ubuffer(data=[0.25 0.75 0.5 0.75], stride=4):name=inputs
-RWStructuredBuffer<float> inputs;
+param inputs : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct S
 {
-    float2 v;
+    var v : float2;
 }
 
-S getS()
+func getS() -> S
 {
-    S s;
+    var s : S;
     s.v = float2(inputs[0], inputs[1]);
     return s;
 }
 
 interface IVal
 {
-    property float val { get; }
-    int get<let N : int>();
+    property val : float { get; }
+    func get<let N : int>() -> int;
 }
 
 struct V : IVal
 {
-    float x;
-    property float val { get { return x; } }
-    int get<let N : int>() { return N; }
+    var x : float;
+    property val : float { get { return x; } }
+    func get<let N : int>() -> int { return N; }
 }
 
-IVal makeVal()
+func makeVal() -> IVal
 {
-    V v;
+    var v : V;
     v.x = inputs[1];
     return v;
 }
 
 struct H
 {
-    static int sget<T>() { return 10; }
-    V f;
-    IVal o;
+    static func sget<T>() -> int { return 10; }
+    var f : V;
+    var o : IVal;
 }
 
-int genericSwizzle<T : __BuiltinFloatingPointType>(vector<T, 2> v, T a)
+func genericSwizzle<T : __BuiltinFloatingPointType>(v : vector<T, 2>, a : T) -> int
 {
     return (v.y < a || v.y > (a)) ? 1 : 0;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 uv = float2(inputs[0], inputs[1]);
-    float a = inputs[2];
-    float b = inputs[3];
-    float x = inputs[1];
-    float3x3 m = float3x3(inputs[1], 0, 0, 0, 1, 0, 0, 0, 1);
-    Tuple<float, float> t = makeTuple(inputs[0], inputs[1]);
-    S s;
+    var uv : float2 = float2(inputs[0], inputs[1]);
+    var a : float = inputs[2];
+    var b : float = inputs[3];
+    var x : float = inputs[1];
+    var m : float3x3 = float3x3(inputs[1], 0, 0, 0, 1, 0, 0, 0, 1);
+    var t : Tuple<float, float> = makeTuple(inputs[0], inputs[1]);
+    var s : S;
     s.v = uv;
-    float2* p = &uv;
+    var p : float2* = &uv;
 
     // CHECK: 1
     outputBuffer[0] = (uv.y < a || uv.y > (a)) ? 1 : 0;
@@ -114,10 +115,10 @@ void computeMain()
     outputBuffer[16] = f();
 
     // Genuine generic members must still parse as generic applications.
-    H h;
+    var h : H;
     h.o = makeVal();
     // CHECK-NEXT: 13
-    outputBuffer[17] = h.f.get<3>() + H::sget<int>();
+    outputBuffer[17] = h.f.get<3>() + H.sget<int>();
     // CHECK-NEXT: 4
     outputBuffer[18] = h.o.get<4>();
 }

@@ -15,12 +15,12 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=H27):-use-dxbc -profile cs_5_1 -render-feature double
 
 //TEST_INPUT:ubuffer(data=[0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA], stride=4):out,name=output
-RWByteAddressBuffer output;
+param output : RWByteAddressBuffer;
 
-void storeDouble(uint offset, double value)
+func storeDouble(offset : uint, value : double)
 {
-    uint low;
-    uint high;
+    var low : uint;
+    var high : uint;
     asuint(value, low, high);
     output.Store(offset, low);
     output.Store(offset + 4, high);
@@ -28,15 +28,15 @@ void storeDouble(uint offset, double value)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Every operand below is 1, but it depends on the thread ID, so Slang does not fold the
     // operations and each literal reaches the HLSL.
-    uint s = tid.x + 1;
-    int one = int(s);
-    float oneF = float(s);
-    double oneD = double(s);
-    half oneH = half(s);
+    var s : uint = tid.x + 1;
+    var one : int = int(s);
+    var oneF : float = float(s);
+    var oneD : double = double(s);
+    var oneH : half = half(s);
 
     // HLSL-DAG: (-2147483647L - 1L) >> s_0
     // HLSL-DAG: 2147483647L >> s_0

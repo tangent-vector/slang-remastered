@@ -20,16 +20,16 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK,targets=all):-compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 0 1], stride=4):name=A
-StructuredBuffer<uint> A;
+param A : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 1 1], stride=4):name=B
-StructuredBuffer<uint> B;
+param B : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 // Writes `value` as 0 or 1 to the element of this thread in the group `group`.
-void put(uint group, uint tid, bool value)
+func put(group : uint, tid : uint, value : bool)
 {
     if (value)
     {
@@ -41,12 +41,13 @@ void put(uint group, uint tid, bool value)
     }
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    bool a = A[tid] != 0;
-    bool b = B[tid] != 0;
+    var tid : uint = dispatchThreadID.x;
+    var a : bool = A[tid] != 0;
+    var b : bool = B[tid] != 0;
 
     // Scalar operators. The operands are only known at run time.
     put(0, tid, a < b);
@@ -63,10 +64,10 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     // `va < vb` resolves by the implicit element conversion `vector<bool,2>` to
     // `vector<int,2>` onto the generated integer `operator<`, a pre-existing
     // path this test pins. The `.x` and `.y` components get different inputs.
-    bool2 va = bool2(a, b);
-    bool2 vb = bool2(b, a);
+    var va : bool2 = bool2(a, b);
+    var vb : bool2 = bool2(b, a);
 
-    bool2 vless = va < vb;
+    var vless : bool2 = va < vb;
     put(4, tid, vless.x);
     put(5, tid, vless.y);
 }

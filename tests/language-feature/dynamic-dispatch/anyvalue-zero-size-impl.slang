@@ -6,41 +6,42 @@
 //TEST:SIMPLE(filecheck=SIZE):-target spirv-asm -stage compute -entry computeMain -dump-ir-after inferAnyValueSizeWhereNecessary
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct EmptyImpl : IFoo
 {
-    int getValue() { return 42; }
+    func getValue() -> int { return 42; }
 }
 
 struct DataImpl : IFoo
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
-IFoo createFoo(int id)
+func createFoo(id : int) -> IFoo
 {
     if (id == 0)
     {
-        EmptyImpl e;
+        var e : EmptyImpl;
         return e;
     }
     else
     {
-        DataImpl d;
+        var d : DataImpl;
         d.v = 99;
         return d;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var a = createFoo(0);
     outputBuffer[0] = a.getValue();

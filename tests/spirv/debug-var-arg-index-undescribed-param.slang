@@ -4,25 +4,25 @@
 // function's signature, which also counts the parameters that get no debug variable. `g` has
 // a generic struct type, for which we create no debug variable, so `x` is the second argument.
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
 struct G<T>
 {
-    T v;
+    var v : T;
 }
 
 [noinline]
-float f(G<float> g, float x)
+func f(g : G<float>, x : float) -> float
 {
-    float r = g.v * x;
+    var r : float = g.v * x;
     return r;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    G<float> g = { 3.0 };
+    var g : G<float> = G<float>(3.0);
     outBuf[0] = f(g, 2.0);
 }
 

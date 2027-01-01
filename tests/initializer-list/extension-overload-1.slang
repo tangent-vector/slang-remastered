@@ -15,7 +15,7 @@ import modulea;
 
 extension Foo
 {
-    __init(int a)
+    init(a : int)
     {
         this.a = a + 5;
         this.b = 3;
@@ -23,16 +23,16 @@ extension Foo
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
 
     // This will miss both synthesized constructor and explicit constructor in extension, but it will still fall back
     // to legacy initializer list because Foo is a C-Style type.
-    Foo foo = {};
+    var foo : Foo = Foo();
     //CHECK: BUFFER: 0
     //CHECK: BUFFER-NEXT: 0
     outputBuffer[0] = foo.a;
@@ -40,7 +40,7 @@ void computeMain()
 
 
     // When providing 1 parameter, it will lookup for the explicit constructor in extension.
-    Foo foo1 = {1};
+    var foo1 : Foo = Foo(1);
     //CHECK: BUFFER: 6
     //CHECK: BUFFER-NEXT: 3
     outputBuffer[2] = foo1.a;

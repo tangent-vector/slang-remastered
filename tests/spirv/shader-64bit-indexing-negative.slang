@@ -6,11 +6,11 @@
 // in the call graph), none of the capability, extension, or execution mode may appear. This guards
 // that the emission is opt-in and is not produced unconditionally for every SPIR-V entry point.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
 }

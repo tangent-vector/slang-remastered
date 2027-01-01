@@ -11,23 +11,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-groupshared float weights[4];
-groupshared float reductionBuffer[4];
+@Group var weights : float[4];
+@Group var reductionBuffer : float[4];
 
 [BackwardDerivative(loadWeight_bwd)]
-float loadWeight(uint idx, uint tid)
+func loadWeight(idx : uint, tid : uint) -> float
 {
     return weights[idx];
 }
 
-void loadWeight_bwd(uint idx, uint tid, float dOut)
+func loadWeight_bwd(idx : uint, tid : uint, dOut : float)
 {
     reductionBuffer[tid] = dOut;
     GroupMemoryBarrierWithGroupSync();
 
-    for (uint stride = 2; stride > 0; stride /= 2)
+    for (var stride : uint = 2; stride > 0; stride /= 2)
     {
         if (tid < stride)
             reductionBuffer[tid] += reductionBuffer[tid + stride];
@@ -39,14 +39,15 @@ void loadWeight_bwd(uint idx, uint tid, float dOut)
 }
 
 [Differentiable]
-float loss(float x, uint tid)
+func loss(x : float, tid : uint) -> float
 {
-    float w = loadWeight(0, tid);
+    var w : float = loadWeight(0, tid);
     return w * x * x;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint tid: SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
     weights[tid] = 2.0 + float(tid);
     GroupMemoryBarrierWithGroupSync();

@@ -8,45 +8,46 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveIsFirstLane'
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 // CHECK_HLSL: [numthreads(32, 1, 1)]
 // CHECK_GLSL: layout(local_size_x = 32
 // CHECK_SPIRV: BuiltIn SubgroupLocalInvocationId
 // CHECK_SPIRV: BuiltIn SubgroupSize
 
+[shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // WaveIsFirstLane
     // CHECK_HLSL: WaveIsFirstLane
     // CHECK_GLSL: subgroupElect
     // CHECK_SPIRV: OpGroupNonUniformElect
-    bool isFirst = WaveIsFirstLane();
+    var isFirst : bool = WaveIsFirstLane();
 
     // WaveGetLaneIndex
     // CHECK_HLSL: WaveGetLaneIndex
     // CHECK_GLSL: gl_SubgroupInvocationID
     // CHECK_SPIRV: OpLoad {{.*}} %SubgroupLocalInvocationId
-    uint laneIdx = WaveGetLaneIndex();
+    var laneIdx : uint = WaveGetLaneIndex();
 
     // WaveGetLaneCount
     // CHECK_HLSL: WaveGetLaneCount
     // CHECK_GLSL: gl_SubgroupSize
     // CHECK_SPIRV: OpLoad {{.*}} %SubgroupSize
-    uint laneCount = WaveGetLaneCount();
+    var laneCount : uint = WaveGetLaneCount();
 
     // WaveActiveBallot
     // CHECK_HLSL: WaveActiveBallot
     // CHECK_GLSL: subgroupBallot
     // CHECK_SPIRV: OpGroupNonUniformBallot
-    uint4 ballot = WaveActiveBallot(tid.x < 16);
+    var ballot : uint4 = WaveActiveBallot(tid.x < 16);
 
     // WaveReadLaneFirst
     // CHECK_HLSL: WaveReadLaneFirst
     // CHECK_GLSL: subgroupBroadcastFirst
     // CHECK_SPIRV: OpGroupNonUniformBroadcastFirst
-    uint firstValue = WaveReadLaneFirst(tid.x);
+    var firstValue : uint = WaveReadLaneFirst(tid.x);
 
     output[tid.x] = uint(isFirst) + laneIdx + laneCount + ballot.x + firstValue;
 }

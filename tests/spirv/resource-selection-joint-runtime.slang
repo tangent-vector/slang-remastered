@@ -27,20 +27,20 @@
 // CALLS: OpFunctionEnd
 
 //TEST_INPUT: Texture2D(size=4, content=gradient, format=RGBA8Unorm):name smallTexture
-Texture2D<float4> smallTexture;
+param smallTexture : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=8, content=gradient, format=RGBA8Unorm):name largeTexture
-Texture2D<float4> largeTexture;
+param largeTexture : Texture2D<float4>;
 //TEST_INPUT: Sampler(filteringMode=point):name pointSampler
-SamplerState pointSampler;
+param pointSampler : SamplerState;
 //TEST_INPUT: Sampler(filteringMode=linear):name linearSampler
-SamplerState linearSampler;
+param linearSampler : SamplerState;
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-static const float2 kCoordinate = float2(0.4, 0.6);
+@Compile let kCoordinate : float2 = float2(0.4, 0.6);
 
 // The reference result for a pair named by ordinary values: no resource is selected here.
-float4 sampleReference(bool useSmall, bool usePoint)
+func sampleReference(useSmall : bool, usePoint : bool) -> float4
 {
     if (useSmall)
     {
@@ -53,28 +53,29 @@ float4 sampleReference(bool useSmall, bool usePoint)
     return largeTexture.SampleLevel(linearSampler, kCoordinate, 0);
 }
 
-float4 samplePair(Texture2D<float4> texture, SamplerState sampler)
+func samplePair(texture : Texture2D<float4>, sampler : SamplerState) -> float4
 {
     return texture.SampleLevel(sampler, kCoordinate, 0);
 }
 
-float4 samplePairAndExtra(Texture2D<float4> texture, SamplerState sampler, SamplerState extra)
+func samplePairAndExtra(texture : Texture2D<float4>, sampler : SamplerState, extra : SamplerState) -> float4
 {
     return texture.SampleLevel(sampler, kCoordinate, 0) +
            2 * texture.SampleLevel(extra, kCoordinate, 0);
 }
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 threadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    bool first = (threadID.x & 1) != 0;
-    bool second = (threadID.x & 2) != 0;
-    bool third = (threadID.x & 4) != 0;
-    uint passedChecks = 0;
+    var first : bool = (threadID.x & 1) != 0;
+    var second : bool = (threadID.x & 2) != 0;
+    var third : bool = (threadID.x & 4) != 0;
+    var passedChecks : uint = 0;
 
     // The `if` decides the texture and the sampler together.
-    Texture2D<float4> texture;
-    SamplerState sampler;
+    var texture : Texture2D<float4>;
+    var sampler : SamplerState;
     if (first)
     {
         texture = smallTexture;
@@ -88,19 +89,18 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
     passedChecks += all(samplePair(texture, sampler) == sampleReference(first, first)) ? 1 : 0;
 
     // The extra sampler is independent of the pair, so all four combinations occur.
-    SamplerState extra = select(second, pointSampler, linearSampler);
-    float4 expectedWithExtra =
-        sampleReference(first, first) + 2 * sampleReference(first, second);
+    var extra : SamplerState = select(second, pointSampler, linearSampler);
+    var expectedWithExtra : float4 = sampleReference(first, first) + 2 * sampleReference(first, second);
     passedChecks += all(samplePairAndExtra(texture, sampler, extra) == expectedWithExtra) ? 1 : 0;
 
     // Each iteration keeps the pair or replaces both of its parts. Invocation 0 keeps the
     // initial pair, invocations 1 and 2 carry a replacement around the back edge, and the others
     // replace a replacement.
-    Texture2D<float4> loopTexture = smallTexture;
-    SamplerState loopSampler = linearSampler;
-    bool loopUsesSmall = true;
-    bool loopUsesPoint = false;
-    for (uint iteration = 0; iteration < 3; iteration++)
+    var loopTexture : Texture2D<float4> = smallTexture;
+    var loopSampler : SamplerState = linearSampler;
+    var loopUsesSmall : bool = true;
+    var loopUsesPoint : bool = false;
+    for (var iteration : uint = 0; iteration < 3; iteration++)
     {
         if (((threadID.x >> iteration) & 1) != 0)
         {
@@ -126,10 +126,10 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
             : 0;
 
     // Three predecessors give three joint alternatives, two of which share a texture.
-    Texture2D<float4> switchTexture;
-    SamplerState switchSampler;
-    bool switchUsesSmall;
-    bool switchUsesPoint;
+    var switchTexture : Texture2D<float4>;
+    var switchSampler : SamplerState;
+    var switchUsesSmall : bool;
+    var switchUsesPoint : bool;
     switch (threadID.x % 3)
     {
     case 0:
@@ -165,7 +165,7 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
                         : 0;
 
     // The combined pair is built from the chosen parts.
-    Sampler2D<float4> combined = __makeCombinedTextureSampler(texture, sampler);
+    var combined : Sampler2D<float4> = __makeCombinedTextureSampler(texture, sampler);
     passedChecks +=
         all(combined.SampleLevel(kCoordinate, 0) == sampleReference(first, first)) ? 1 : 0;
 
@@ -175,11 +175,11 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
     // that neither a wrong texture nor a wrong sampler can match the right pair by accident.
     if (threadID.x == 0)
     {
-        float4 smallPoint = sampleReference(true, true);
-        float4 smallLinear = sampleReference(true, false);
-        float4 largePoint = sampleReference(false, true);
-        float4 largeLinear = sampleReference(false, false);
-        uint distinctPairs = 0;
+        var smallPoint : float4 = sampleReference(true, true);
+        var smallLinear : float4 = sampleReference(true, false);
+        var largePoint : float4 = sampleReference(false, true);
+        var largeLinear : float4 = sampleReference(false, false);
+        var distinctPairs : uint = 0;
         distinctPairs += any(smallPoint != smallLinear) ? 1 : 0;
         distinctPairs += any(smallPoint != largePoint) ? 1 : 0;
         distinctPairs += any(smallPoint != largeLinear) ? 1 : 0;

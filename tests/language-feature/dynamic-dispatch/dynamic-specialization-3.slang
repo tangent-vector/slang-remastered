@@ -1,51 +1,51 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IInterface
 {
-    This withOffset(float offset);
-    float calc(float x);
+    func withOffset(offset : float) -> This;
+    func calc(x : float) -> float;
 }
 
 struct A : IInterface
 {
-    float factor;
-    A withOffset(float offset) { return {factor + offset}; }
-    float calc(float x) { return factor * x * x * x; }
-};
+    var factor : float;
+    func withOffset(offset : float) -> A { return A(factor + offset); }
+    func calc(x : float) -> float { return factor * x * x * x; }
+}
 
 struct B : IInterface
 {
-    float factor1;
-    float factor2;
-    B withOffset(float offset) { return {factor1 + offset, factor2 + offset}; }
-    float calc(float x) { return factor1 * x * x + factor2 * x; }
-};
+    var factor1 : float;
+    var factor2 : float;
+    func withOffset(offset : float) -> B { return B(factor1 + offset, factor2 + offset); }
+    func calc(x : float) -> float { return factor1 * x * x + factor2 * x; }
+}
 
 struct C : IInterface
 {
-    float factor;
-    C withOffset(float offset) { return {factor + offset}; }
-    float calc(float x) { return x; }
-};
+    var factor : float;
+    func withOffset(offset : float) -> C { return C(factor + offset); }
+    func calc(x : float) -> float { return x; }
+}
 
-T transfer<T : IInterface>(T obj)
+func transfer<T : IInterface>(obj : T) -> T
 {
     return obj.withOffset(2.5f);
     // REPORT-DAG: note[E50102]: generated dynamic dispatch code
 }
 
-float calc<T : IInterface>(T obj, float y)
+func calc<T : IInterface>(obj : T, y : float) -> float
 {
     return transfer(obj).calc(y);
     // REPORT-DAG: note[E50102]: generated dynamic dispatch code
 }
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
-    IInterface obj;
+    var obj : IInterface;
 
     if (id == 0)
         obj = A();
@@ -55,8 +55,9 @@ float f(uint id, float x)
     return calc(obj, x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 2); // CHECK: 20
     outputBuffer[1] = f(1, 2); // CHECK: 15

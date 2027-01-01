@@ -2,29 +2,30 @@
 
 //CHECK-NOT: warning
 //CHECK-NOT: note
-RWStructuredBuffer<float> outputBuffer;
-[[vk::binding(1,0)]] Texture2D g_bindlessTexture2D[];
-[[vk::binding(1,0)]] Texture3D g_bindlessTexture3D[];
+param outputBuffer : RWStructuredBuffer<float>;
+[vk.binding(1,0)] param g_bindlessTexture2D : Texture2D[];
+[vk.binding(1,0)] param g_bindlessTexture3D : Texture3D[];
 
 struct GenStruct<T>
 {
-	T x;
-};
+	var x : T;
+}
 
-T test<T>(T val)
+func test<T>(val : T) -> T
 {
 	return val;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	float inVal = float(tid);
+	var inVal : float = float(tid);
 
-	float outVal = test<float>(inVal);
+	var outVal : float = test<float>(inVal);
 
 	outputBuffer[tid] = outVal;
 }

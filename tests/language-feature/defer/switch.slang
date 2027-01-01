@@ -1,10 +1,11 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-void testFunc(int i, int param)
+func testFunc(i : int, param : int)
 {
+    var i : int = i;
     defer outputBuffer[i++] = param*3+2;
     switch(param)
     {
@@ -20,11 +21,12 @@ void testFunc(int i, int param)
         defer outputBuffer[i++] = 7;
         outputBuffer[i++] = 6;
         break;
-    };
+    }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     testFunc(0, 0);
     testFunc(3, 1);

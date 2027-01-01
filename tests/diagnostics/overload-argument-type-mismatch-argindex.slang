@@ -12,13 +12,13 @@ struct Test {}
 struct Widget
 {
     // The first argument matches; the mismatch is on argument 1.
-    float poke(float x, float2 y) { return 0; }
-    float poke(float x, float3 y) { return 0; }
+    func poke(x : float, y : float2) -> float { return 0; }
+    func poke(x : float, y : float3) -> float { return 0; }
 }
 
-float test()
+func test() -> float
 {
-    Widget w;
+    var w : Widget;
     return w.poke(1.0, Test());
 //CHECK: no overload for 'poke' applicable to arguments of type (float, Test)
 }

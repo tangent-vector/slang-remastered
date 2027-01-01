@@ -6,61 +6,62 @@
 
 interface IIndexedSource
 {
-    float getFromFirst(int index);
-    float getFromSecond(int index);
+    func getFromFirst(index : int) -> float;
+    func getFromSecond(index : int) -> float;
 }
 
 struct ArrayHandleSource : IIndexedSource
 {
-    StructuredBuffer<float>.Handle handles[2];
+    var handles : StructuredBuffer<float>.Handle[2];
 
-    float getFromFirst(int index) { return handles[0][index]; }
-    float getFromSecond(int index) { return handles[1][index]; }
+    func getFromFirst(index : int) -> float { return handles[0][index]; }
+    func getFromSecond(index : int) -> float { return handles[1][index]; }
 }
 
 struct FlatSource : IIndexedSource
 {
-    float a;
-    float b;
+    var a : float;
+    var b : float;
 
-    float getFromFirst(int index) { return a; }
-    float getFromSecond(int index) { return b; }
+    func getFromFirst(index : int) -> float { return a; }
+    func getFromSecond(index : int) -> float { return b; }
 }
 
-IIndexedSource makeIndexedSource(
-    int kind,
-    StructuredBuffer<float>.Handle first,
-    StructuredBuffer<float>.Handle second)
+func makeIndexedSource(
+    kind : int,
+    first : StructuredBuffer<float>.Handle,
+    second : StructuredBuffer<float>.Handle) -> IIndexedSource
 {
     if (kind == 0)
     {
-        ArrayHandleSource ahs;
+        var ahs : ArrayHandleSource;
         ahs.handles[0] = first;
         ahs.handles[1] = second;
         return ahs;
     }
-    FlatSource fs;
+    var fs : FlatSource;
     fs.a = 5.0;
     fs.b = 7.0;
     return fs;
 }
 
 //TEST_INPUT:ubuffer(data=[100.0 200.0], stride=4):name=firstBuf
-uniform StructuredBuffer<float>.Handle firstBuf;
+param firstBuf : StructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(data=[300.0 400.0], stride=4):name=secondBuf
-uniform StructuredBuffer<float>.Handle secondBuf;
+param secondBuf : StructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(data=[0 1], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IIndexedSource arraySrc = makeIndexedSource(kindBuffer[0], firstBuf, secondBuf);
+    var arraySrc : IIndexedSource = makeIndexedSource(kindBuffer[0], firstBuf, secondBuf);
 
     // CHECK: 100.0
     outputBuffer[0] = arraySrc.getFromFirst(0);
@@ -71,7 +72,7 @@ void computeMain()
     // CHECK: 400.0
     outputBuffer[3] = arraySrc.getFromSecond(1);
 
-    IIndexedSource flatSrc = makeIndexedSource(kindBuffer[1], firstBuf, secondBuf);
+    var flatSrc : IIndexedSource = makeIndexedSource(kindBuffer[1], firstBuf, secondBuf);
 
     // CHECK: 5.0
     outputBuffer[4] = flatSrc.getFromFirst(0);

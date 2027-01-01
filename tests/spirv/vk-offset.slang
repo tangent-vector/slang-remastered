@@ -2,21 +2,21 @@
 
 struct S1
 {
-    [[vk::offset(32)]]
-    float2 a;
+    [vk.offset(32)]
+    var a : float2;
 
-    float3 b;
+    var b : float3;
 
-    [[vk::offset(16)]]
-    float4 c;
+    [vk.offset(16)]
+    var c : float4;
   }
 
-[[vk::push_constant]]
-S1 pc;
+[vk.push_constant]
+param pc : S1;
 
 struct VertexOutput
 {
-    float4 position : SV_Position;
+    [SystemValue("Position")] var position : float4;
 }
 
 // CHECK_SPV: OpDecorate [[STRUCT:%[a-zA-Z0-9_]+]] Block
@@ -31,10 +31,10 @@ struct VertexOutput
 // CHECK_GLSL-NEXT: layout(offset = 16) vec4 c
 
 [shader("vertex")]
-VertexOutput vertexMain()
+entry_point vertexMain(result : out VertexOutput)
 {
-    VertexOutput output;
+    var output : VertexOutput;
     output.position = float4(pc.a.x, pc.b.y, pc.c.z, 1.0);
-    return output;
+    { result = output; return; }
 }
 

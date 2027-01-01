@@ -3,35 +3,34 @@
 // Test overload resolution for nested generic definitions
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 
-__generic<T : __BuiltinFloatingPointType>
-struct Foo
+struct Foo<T : __BuiltinFloatingPointType>
 {
-	T test(uint index, T x)
+	func test(index : uint, x : T) -> T
     {
-        return __realCast<T, float>(1.f);
+        return __realCast<T, float>(1.0f);
 	}
 
-	__generic<let N: int>
-	T test(vector<uint, N> index, T x)
+	func test<let N: int>(index : vector<uint, N>, x : T) -> T
     {
-        return __realCast<T, float>(2.f);
+        return __realCast<T, float>(2.0f);
 	}
-};
+}
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x + 2;
+	var tid : uint = dispatchThreadID.x + 2;
 
-	Foo<float> obj;
+	var obj : Foo<float>;
 
-	float outVal = obj.test(tid, 0.f);
+	var outVal : float = obj.test(tid, 0.0f);
 	outputBuffer[0] = outVal; // Expect: 1
 
-	float outVal2 = obj.test(uint2(tid, tid), 0.f);
+	var outVal2 : float = obj.test(uint2(tid, tid), 0.0f);
 	outputBuffer[1] = outVal2; // Expect: 2
 }

@@ -4,19 +4,19 @@ import slang.raytracing.portable;
 
 interface IClosestHitShader
 {
-    void invoke();
+    func invoke();
 }
 
 interface ITraceProgramSchema {}
 
 struct OrdinaryStage : IClosestHitShader
 {
-    void invoke() {}
+    func invoke() {}
 }
 
 struct OrdinarySchema : ITraceProgramSchema {}
 
-void useOrdinaryTypes(OrdinaryStage stage, OrdinarySchema schema)
+func useOrdinaryTypes(stage : OrdinaryStage, schema : OrdinarySchema)
 {
     stage.invoke();
     OrdinaryStage();

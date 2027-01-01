@@ -6,15 +6,15 @@
 
 struct Pair
 {
-    uint a;
-    uint b;
-};
+    var a : uint;
+    var b : uint;
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    Pair s;
+    var s : Pair;
     s.a = input[0];            // line 18
     s.b = input[1];            // line 19
     output[0] = s.a + s.b;    // line 20 — break here, both members must be visible

@@ -2,12 +2,12 @@
 
 // "Obviously" unreachable code.
 
-int foo()
+func foo() -> int
 {
 	return 1;
 
 	// The following statements can never be reached.
-	int x = 0;
+	var x : int = 0;
 /*CHECK:
  ^^^ unreachable code detected
 */

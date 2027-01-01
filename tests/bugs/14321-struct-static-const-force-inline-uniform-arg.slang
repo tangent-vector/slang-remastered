@@ -8,41 +8,41 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type -Xslang -g
 
 //TEST_INPUT: set divisor = 4
-uniform int divisor;
+param divisor : int;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [__readNone]
 [ForceInline]
-int ceilDiv(int a, int b)
+func ceilDiv(a : int, b : int) -> int
 {
     return (a + b - 1) / b;
 }
 
 [__readNone]
 [ForceInline]
-int addOne(int a)
+func addOne(a : int) -> int
 {
     return a + 1;
 }
 
 [__readNone]
 [__unsafeForceInlineEarly]
-int addTwo(int a)
+func addTwo(a : int) -> int
 {
     return a + 2;
 }
 
 struct Holder
 {
-    static const int kQuotient = ceilDiv(10, divisor);
-    static const int kSum = addOne(divisor);
+    static @Compile let kQuotient : int = ceilDiv(10, divisor);
+    static @Compile let kSum : int = addOne(divisor);
 }
 
 struct GenericHolder<let N : int>
 {
-    static const int kSum = addTwo(divisor + N);
+    static @Compile let kSum : int = addTwo(divisor + N);
 }
 
 // CPP: void _computeMain(
@@ -50,7 +50,7 @@ struct GenericHolder<let N : int>
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = Holder.kQuotient;
     outputBuffer[tid.x + 1] = Holder.kSum;

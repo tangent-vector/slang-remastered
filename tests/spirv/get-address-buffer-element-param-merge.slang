@@ -26,20 +26,21 @@
 //CHECK: OpEntryPoint
 //CHECK-NOT: PhysicalStorageBuffer
 
-RWStructuredBuffer<int> buf;
-RWStructuredBuffer<int> outp;
+param buf : RWStructuredBuffer<int>;
+param outp : RWStructuredBuffer<int>;
 
 [noinline]
-int pick(int* ext, bool c)
+func pick(ext : int*, c : bool) -> int
 {
-    int* p = &buf[0];
+    var p : int* = &buf[0];
     if (c)
         p = ext;
     return *p;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outp[0] = pick(&buf[1], tid.x == 0);
 }

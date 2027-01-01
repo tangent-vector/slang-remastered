@@ -1,28 +1,29 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-float scalarExp10(float value)
+func scalarExp10(value : float) -> float
 {
     return exp10(value);
 }
 
 [Differentiable]
-float2 vectorExp10(float2 value)
+func vectorExp10(value : float2) -> float2
 {
     return exp10(value);
 }
 
 [Differentiable]
-float2x2 matrixExp10(float2x2 value)
+func matrixExp10(value : float2x2) -> float2x2
 {
     return exp10(value);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let scalarForward = fwd_diff(scalarExp10)(diffPair(0.0, 1.0));
     outputBuffer[0] = scalarForward.p; // CHECK: 1.0
@@ -32,8 +33,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     bwd_diff(scalarExp10)(scalarBackward, 1.0);
     outputBuffer[2] = scalarBackward.d; // CHECK: 2.302
 
-    let vectorForward =
-        fwd_diff(vectorExp10)(diffPair(float2(0.0, 1.0), float2(1.0, 2.0)));
+    let vectorForward = fwd_diff(vectorExp10)(diffPair(float2(0.0, 1.0), float2(1.0, 2.0)));
     outputBuffer[3] = vectorForward.d.x; // CHECK: 2.302
     outputBuffer[4] = vectorForward.d.y; // CHECK: 46.05
 

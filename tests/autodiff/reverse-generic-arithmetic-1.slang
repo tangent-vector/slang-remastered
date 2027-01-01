@@ -1,53 +1,54 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float3> dpfloat3;
-typedef float3.Differential dfloat3;
+typealias dpfloat3 = DifferentialPair<float3>;
+typealias dfloat3 = float3.Differential;
 
-typedef DifferentialPair<float2> dpfloat2;
-typedef float2.Differential dfloat2;
+typealias dpfloat2 = DifferentialPair<float2>;
+typealias dfloat2 = float2.Differential;
 
 interface IFoo : IDifferentiable
 {
-    [Differentiable] __init(float val);
-    [Differentiable] This add(This other);
+    [Differentiable] init(val : float);
+    [Differentiable] func add(other : This) -> This;
 }
 
 struct FooImpl : IFoo
 {
-    float value;
+    var value : float;
 
     [Differentiable]
-    __init(float val)
+    init(val : float)
     {
         value = val;
     }
 
     [Differentiable]
-    This add(This other)
+    func add(other : This) -> This
     {
-        This result;
+        var result : This;
         result.value = this.value + other.value;
         return result;
     }
 }
 
 [BackwardDifferentiable]
-T simple<T : IFoo>(T x, float y)
+func simple<T : IFoo>(x : T, y : float) -> T
 {
     return T(y).add(x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        FooImpl fooImpl = FooImpl(2.0);
-        FooImpl.Differential fooImplDiff = FooImpl(1.5);
-        DifferentialPair<FooImpl> dpImpl = DifferentialPair<FooImpl>(fooImpl, FooImpl(0.0));
-        DifferentialPair<float> dpY = DifferentialPair<float>(1.5f, 0.0f);
+        var fooImpl : FooImpl = FooImpl(2.0);
+        var fooImplDiff : FooImpl.Differential = FooImpl(1.5);
+        var dpImpl : DifferentialPair<FooImpl> = DifferentialPair<FooImpl>(fooImpl, FooImpl(0.0));
+        var dpY : DifferentialPair<float> = DifferentialPair<float>(1.5f, 0.0f);
 
         bwd_diff(simple)(dpImpl, dpY, fooImplDiff);
         outputBuffer[0] = dpImpl.d.value; // CHECK: 1.5

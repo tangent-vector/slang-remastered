@@ -19,34 +19,35 @@
 
 struct Foo
 {
-    float4 pos : SV_Position;
-    Bar bar;
-};
+    [SystemValue("Position")] var pos : float4;
+    var bar : Bar;
+}
 
 struct Bar
 {
-    Baz baz : Color;
-};
+    var baz : Baz;
+}
 
 struct Baz
 {
-    float3 color;
-};
+    var color : float3;
+}
 
 struct Vertex
 {
-    Foo foo;
-};
+    var foo : Foo;
+}
 
-const static uint MAX_VERTS = 3;
-const static uint MAX_PRIMS = 1;
+@Compile let MAX_VERTS : uint = 3;
+@Compile let MAX_PRIMS : uint = 1;
 
+[shader("mesh")]
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
-void main(
-    in uint tig : SV_GroupIndex,
-    OutputVertices<Vertex, MAX_VERTS> verts,
-    OutputIndices<uint3, MAX_PRIMS> triangles
+entry_point main(
+    [SystemValue("GroupIndex")] tig : uint,
+    verts : OutputVertices<Vertex, MAX_VERTS>,
+    triangles : OutputIndices<uint3, MAX_PRIMS>
     )
 {
     SetMeshOutputCounts(3, 1);

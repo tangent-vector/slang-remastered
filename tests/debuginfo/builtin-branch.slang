@@ -5,8 +5,8 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
     if (tid.x == 0u)
         output[0] = 111u;

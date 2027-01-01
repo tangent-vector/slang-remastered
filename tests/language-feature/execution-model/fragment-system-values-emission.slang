@@ -8,17 +8,17 @@
 
 struct FragInput
 {
-    float4 position : SV_Position;
-    bool isFrontFace : SV_IsFrontFace;
-    uint sampleIndex : SV_SampleIndex;
-    uint primId : SV_PrimitiveID;
-};
+    [SystemValue("Position")] var position : float4;
+    [SystemValue("IsFrontFace")] var isFrontFace : bool;
+    [SystemValue("SampleIndex")] var sampleIndex : uint;
+    [SystemValue("PrimitiveID")] var primId : uint;
+}
 
 [shader("fragment")]
-float4 fragmentMain(FragInput input, out uint coverage : SV_Coverage) : SV_Target
+entry_point fragmentMain(input : FragInput, [SystemValue("Coverage")] coverage : out uint, [SystemValue("Target")] result : out float4)
 {
     coverage = input.isFrontFace ? 0xFFu : 0u;
-    return float4(input.position.x, float(input.sampleIndex), float(input.primId), 1.0);
+    { result = float4(input.position.x, float(input.sampleIndex), float(input.primId), 1.0); return; }
 }
 
 // HLSL: each semantic surfaces literally.

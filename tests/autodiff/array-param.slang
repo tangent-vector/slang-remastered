@@ -2,46 +2,46 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-static const uint32_t N_LATENT_DIMS = 4;
-static const uint32_t kDecoderInputCount = 6;
+@Compile let N_LATENT_DIMS : uint32_t = 4;
+@Compile let kDecoderInputCount : uint32_t = 6;
 struct LatentTexture
 {
-    static const uint32_t kLatentDimsCount = N_LATENT_DIMS;
-    static const uint32_t kLatentTextureCount = N_LATENT_DIMS / 4;
+    static @Compile let kLatentDimsCount : uint32_t = N_LATENT_DIMS;
+    static @Compile let kLatentTextureCount : uint32_t = N_LATENT_DIMS / 4;
 
     [Differentiable]
-    void getCodeStochastic(float2 uv, out float code[kLatentDimsCount])
+    func getCodeStochastic(uv : float2, code : out float[kLatentDimsCount])
     {
         return getCode(uint2(1,2), code);
     }
 
-    void getCode(uint2 texel, out float code[kLatentDimsCount])
+    func getCode(texel : uint2, code : out float[kLatentDimsCount])
     {
-        for (uint i = 0; i < kLatentTextureCount; ++i)
+        for (var i : uint = 0; i < kLatentTextureCount; ++i)
         {
-            for (uint j = 0; j < 4; ++j)
+            for (var j : uint = 0; j < 4; ++j)
             {
                 code[i * 4 + j] = j;
             }
         }
     }
     [BackwardDerivativeOf(getCode)]
-    void bwd_getCode(uint2 texel, float d_out[kLatentDimsCount])
+    func bwd_getCode(texel : uint2, d_out : float[kLatentDimsCount])
     {
         outputBuffer[0] = d_out[0];
     }
 }
 
-static LatentTexture gLatents;
+@Strand var gLatents : LatentTexture;
 
 [Differentiable]
-void test(float arr[10], out float result[3])
+func test(arr : float[10], result : out float[3])
 {
-    float sum = 0;
+    var sum : float = 0;
     [ForceUnroll]
-    for (int i = 0; i < LatentTexture.kLatentDimsCount + kDecoderInputCount; i++)
+    for (var i : int = 0; i < LatentTexture.kLatentDimsCount + kDecoderInputCount; i++)
         sum += arr[i];
     result[0] = sum;
     result[1] = sum;
@@ -49,14 +49,14 @@ void test(float arr[10], out float result[3])
 }
 
 [Differentiable]
-float evalDecoder()
+func evalDecoder() -> float
 {
     // Latent code.
-    float latentCode[LatentTexture.kLatentDimsCount];
+    var latentCode : float[LatentTexture.kLatentDimsCount];
     gLatents.getCodeStochastic(float2(1,2), latentCode);
 
     // Model input.
-    float input[kDecoderInputCount + LatentTexture.kLatentDimsCount];
+    var input : float[kDecoderInputCount + LatentTexture.kLatentDimsCount];
     input[0] = 0;
     input[1] = 1;
     input[2] = 2;
@@ -64,19 +64,20 @@ float evalDecoder()
     input[4] = 4;
     input[5] = 5;
     [ForceUnroll]
-    for (int i = 0; i < LatentTexture.kLatentDimsCount; i++)
+    for (var i : int = 0; i < LatentTexture.kLatentDimsCount; i++)
     {
         input[kDecoderInputCount + i] = latentCode[i];
     }
 
-    float res[3];
+    var res : float[3];
     test(input, res);
     return res[0] + res[1] + res[2];
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     __bwd_diff(evalDecoder)(1.0);
 }

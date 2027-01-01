@@ -18,14 +18,14 @@
 // CHECK: %[[MERGE]] = OpLabel
 // CHECK-NEXT: {{.*}} = OpPhi %v4float {{.*}}%[[ONE]]
 
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float4 value = output[0];
-    for (uint i = 0; i < tid.x; ++i)
+    var value : float4 = output[0];
+    for (var i : uint = 0; i < tid.x; ++i)
     {
         if ((i & 1) == 0)
             value = output[i];

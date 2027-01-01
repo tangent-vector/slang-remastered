@@ -7,19 +7,20 @@
 // TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
 // The bundled Tint (Dawn 2024-09) does not know `binding_array`.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // T is solved from the declared variable type, not from the index argument.
-    Texture2D t = ResourceDescriptorHeap[tid.x];
-    SamplerState s = SamplerDescriptorHeap[tid.y];
+    var t : Texture2D = ResourceDescriptorHeap[tid.x];
+    var s : SamplerState = SamplerDescriptorHeap[tid.y];
     // A non-texture resource kind takes a different legalization path (structured buffer).
-    RWStructuredBuffer<float> buf = ResourceDescriptorHeap[tid.z];
+    var buf : RWStructuredBuffer<float> = ResourceDescriptorHeap[tid.z];
     // The .Handle (DescriptorHandle<T>) conversion spelling.
-    Texture2D.Handle th = ResourceDescriptorHeap[tid.x];
-    Texture2D t2 = th;
+    var th : Texture2D.Handle = ResourceDescriptorHeap[tid.x];
+    var t2 : Texture2D = th;
     outputBuffer[0] = t.SampleLevel(s, float2(0.0, 0.0), 0.0).x
         + t2.SampleLevel(s, float2(0.0, 0.0), 0.0).x
         + buf[0];

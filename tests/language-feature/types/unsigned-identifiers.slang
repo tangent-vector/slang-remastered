@@ -7,5 +7,5 @@ struct unsigned
 struct signed
 {}
 
-unsigned int;
-signed value;
+param int : unsigned;
+param value : signed;

@@ -5,7 +5,7 @@
 
 interface IData
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 interface IElement
@@ -15,12 +15,12 @@ interface IElement
 
 interface IBox<T : IElement>
 {
-    T getElement();
+    func getElement() -> T;
 }
 
 struct GoodData : IData
 {
-    int getValue()
+    func getValue() -> int
     {
         return 64;
     }
@@ -33,21 +33,20 @@ struct GoodElement : IElement
 
 struct GoodBox : IBox<GoodElement>
 {
-    GoodElement getElement()
+    func getElement() -> GoodElement
     {
         return GoodElement();
     }
 }
 
-__generic<T : IElement, U : IData = T.DataType, Box : IBox<T>>
-U readBox(Box box)
+func readBox<T : IElement, U : IData = T.DataType, Box : IBox<T>>(box : Box) -> U
 {
     return U();
 }
 
-void main()
+func main()
 {
-    GoodBox box;
+    var box : GoodBox;
     printf("%d\n", readBox(box).getValue());
     // CHECK: 64
 }

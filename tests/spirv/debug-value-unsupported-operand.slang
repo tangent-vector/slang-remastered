@@ -9,19 +9,19 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute -g2 -O0
 
-[[vk::binding(0)]]
-Sampler2D<float4> combinedGlobal;
+[vk.binding(0)]
+param combinedGlobal : Sampler2D<float4>;
 
-[[vk::binding(1)]]
-RWStructuredBuffer<float> results;
+[vk.binding(1)]
+param results : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // A combined texture-sampler alias: the bound value is a combined sampled image.
     let combinedAlias = combinedGlobal;
-    float2 uv = (float2(threadId.xy) + 0.5) / 64.0;
+    var uv : float2 = (float2(threadId.xy) + 0.5) / 64.0;
     results[threadId.x] = combinedAlias.SampleLevel(uv, 0.0).x;
 }
 

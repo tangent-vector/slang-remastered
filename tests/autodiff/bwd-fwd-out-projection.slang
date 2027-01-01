@@ -6,23 +6,23 @@
 // CUDA-DAG: __device__ void projectWithCovarianceVjp(
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-void project(float3 xyz, out float2 uv)
+func project(xyz : float3, uv : out float2)
 {
     uv = float2(xyz.x / xyz.z, xyz.y / xyz.z);
 }
 
 [Differentiable]
-float2x3 projectionJacobian(float3 xyz)
+func projectionJacobian(xyz : float3) -> float2x3
 {
-    float2x3 jacobian;
+    var jacobian : float2x3;
     [ForceUnroll]
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
     {
         var dpXyz = diffPair(xyz, float3(float(i == 0), float(i == 1), float(i == 2)));
-        DifferentialPair<float2> dpUv;
+        var dpUv : DifferentialPair<float2>;
         fwd_diff(project)(dpXyz, dpUv);
         jacobian[0][i] = dpUv.d.x;
         jacobian[1][i] = dpUv.d.y;
@@ -32,25 +32,25 @@ float2x3 projectionJacobian(float3 xyz)
 
 [CudaDeviceExport]
 [Differentiable]
-void projectWithCovariance(
-    float3 xyz,
-    float3x3 xyzCovariance,
-    out float2 uv,
-    out float2x2 uvCovariance)
+func projectWithCovariance(
+    xyz : float3,
+    xyzCovariance : float3x3,
+    uv : out float2,
+    uvCovariance : out float2x2)
 {
     project(xyz, uv);
-    float2x3 jacobian = projectionJacobian(xyz);
+    var jacobian : float2x3 = projectionJacobian(xyz);
     uvCovariance = mul(mul(jacobian, xyzCovariance), transpose(jacobian));
 }
 
 [CudaDeviceExport]
-void projectWithCovarianceVjp(
-    float3 xyz,
-    float3x3 xyzCovariance,
-    float2 uvGradient,
-    float2x2 uvCovarianceGradient,
-    out float3 xyzGradient,
-    out float3x3 xyzCovarianceGradient)
+func projectWithCovarianceVjp(
+    xyz : float3,
+    xyzCovariance : float3x3,
+    uvGradient : float2,
+    uvCovarianceGradient : float2x2,
+    xyzGradient : out float3,
+    xyzCovarianceGradient : out float3x3)
 {
     var dpXyz = diffPair(xyz);
     var dpXyzCovariance = diffPair(xyzCovariance);
@@ -61,10 +61,10 @@ void projectWithCovarianceVjp(
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3 xyzGradient;
-    float3x3 xyzCovarianceGradient;
+    var xyzGradient : float3;
+    var xyzCovarianceGradient : float3x3;
     projectWithCovarianceVjp(
         float3(2, 3, 4),
         float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1),
@@ -92,7 +92,7 @@ void computeMain()
     // CHECK: -0.031250
     // CHECK: -0.046875
     // CHECK: 0.050781
-    for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j)
+    for (var i : int = 0; i < 3; ++i)
+        for (var j : int = 0; j < 3; ++j)
             outputBuffer[3 + i * 3 + j] = xyzCovarianceGradient[i][j];
 }

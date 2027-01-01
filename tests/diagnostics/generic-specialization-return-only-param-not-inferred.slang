@@ -4,15 +4,15 @@
 // is not constrained by any value argument, so it cannot be inferred from the
 // call and should report which parameter could not be inferred.
 
-T pick<T>()
+func pick<T>() -> T
 {
-    T v;
+    var v : T;
     return v;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     pick();
 /*CHECK:

@@ -1,26 +1,25 @@
 //TEST:SIMPLE(diag=diag,non-exhaustive):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 interface IFoo
 {
-    static float bar1(float x);
+    static func bar1(x : float) -> float;
 
     [PrimalSubstitute(bar1)]
 /*diag:
      ^^^^^^^^^^^^^^^^ interface requirement cannot have derivative
      ^^^^^^^^^^^^^^^^ cannot associate an interface requirement with a derivative.
 */
-    static float bar(float x);
+    static func bar(x : float) -> float;
 
-    static DifferentialPair<float> dd(DifferentialPair<float> x);
+    static func dd(x : DifferentialPair<float>) -> DifferentialPair<float>;
 }
 
-__generic<let N:int>
-float f(float x)
+func f<let N:int>(x : float) -> float
 {
     return N*x*x;
 }
@@ -30,14 +29,14 @@ float f(float x)
  ^^^^^^^^^^^^^^^^^ interface requirement cannot be used as derivative
  ^^^^^^^^^^^^^^^^^ cannot use an interface requirement as a derivative.
 */
-float bbb(float x);
+func bbb(x : float) -> float;
 
 [ForwardDerivativeOf(IFoo.bar)]
 /*diag:
  ^^^^^^^^^^^^^^^^^^^ interface requirement cannot have derivative
  ^^^^^^^^^^^^^^^^^^^ cannot associate an interface requirement with a derivative.
 */
-DifferentialPair<float> dd1(DifferentialPair<float> x)
+func dd1(x : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return x;
 }
@@ -46,17 +45,18 @@ DifferentialPair<float> dd1(DifferentialPair<float> x)
 /*diag:
  ^^^^^^^^^^^^^^^^^^^^ cannot deduce generic arguments for derivative
 */
-DifferentialPair<float> df<let N:int>(inout DifferentialPair<float> x, float dOut)
+func df<let N:int>(x : inout DifferentialPair<float>, dOut : float) -> DifferentialPair<float>
 {
     var primal = x.p * x.p;
     var diff = 2 * x.p * x.d * N;
     return DifferentialPair<float>(primal, diff);
 }
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(3.0, 1.0);
+        var dpa : dpfloat = dpfloat(3.0, 1.0);
         outputBuffer[1] = __fwd_diff(f<3>)(dpa).d; // Expect: 6.0
     }
 }

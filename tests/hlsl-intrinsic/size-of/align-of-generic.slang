@@ -3,20 +3,21 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Thing<T>
 {
-    T t;
-};
+    var t : T;
+}
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const int idx = asint(dispatchThreadID.x);
+    let idx : int = asint(dispatchThreadID.x);
 
-    int size = 0;
+    var size : int = 0;
 
     switch (idx)
     {

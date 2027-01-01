@@ -5,13 +5,13 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Returns one bit for each predicate that is true for `T`:
 // 1 = `__isHalf`, 2 = `__isFloat`, 4 = `__isDouble`, 8 = `__isFloatingPoint`.
-int classify<T>()
+func classify<T>() -> int
 {
-    int mask = 0;
+    var mask : int = 0;
     if (__isHalf<T>())
         mask |= 1;
     if (__isFloat<T>())
@@ -23,8 +23,9 @@ int classify<T>()
     return mask;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 9
     outputBuffer[0] = classify<half>();

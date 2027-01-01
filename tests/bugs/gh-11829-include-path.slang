@@ -2,11 +2,11 @@
 
 import "gh-11829\rtx\utility\common.slang";
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = testFunction();
 }

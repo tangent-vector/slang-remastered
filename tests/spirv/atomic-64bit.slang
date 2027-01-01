@@ -2,12 +2,12 @@
 
 // CHECK: OpCapability Int64Atomics
 
-groupshared Atomic<uint64_t> atomicVariable;
+@Group var atomicVariable : Atomic<uint64_t>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
-    uint64_t value = 4ll;
+    var value : uint64_t = 4ll;
     atomicVariable.store(value);
 }

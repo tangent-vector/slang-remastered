@@ -2,6 +2,6 @@
 
 // CHECK: BuiltIn ShadingRateKHR
 [shader("fragment")]
-uint main(uint shading_rate : SV_ShadingRate) : SV_Target {
-    return shading_rate;
+entry_point main([SystemValue("ShadingRate")] shading_rate : uint, [SystemValue("Target")] result : out uint) {
+    { result = shading_rate; return; }
 }

@@ -2,11 +2,11 @@
 
 interface IFoo
 {
-    float get();
+    func get() -> float;
 }
 
 extension<FooType : IFoo> FooType {
-    float load()
+    func load() -> float
     {
         return get();
     }
@@ -14,26 +14,26 @@ extension<FooType : IFoo> FooType {
 
 struct Foo : IFoo
 {
-    RWStructuredBuffer<float> buffer;
-    int dummy;
+    var buffer : RWStructuredBuffer<float>;
+    var dummy : int;
 
-    float get() { return buffer[0]; }
+    func get() -> float { return buffer[0]; }
 }
 
-float bugTest(IFoo t)
+func bugTest(t : IFoo) -> float
 {
     return t.load();
 }
 
 //TEST_INPUT: set input = new Foo { ubuffer(data=[1.0 0 0 0], stride=4), 0 }
-ConstantBuffer<Foo> input;
+param input : ConstantBuffer<Foo>;
 
 //TEST_INPUT: set output = out ubuffer(data=[0], stride=4)
-uniform RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: 1.0
     output[0] = bugTest(input);

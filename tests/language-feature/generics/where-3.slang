@@ -12,23 +12,24 @@ struct FooImpl : IFoo
     typealias TA = int;
 }
 
-void add(inout int a, int b)
+func add(a : inout int, b : int)
 {
     a += b;
 }
 
-int process<each T>(T v) where T == int
+func process<each T>(v : T) -> int where T == int
 {
-    int result = 0;
+    var result : int = 0;
     expand add(result, each v);
     return result;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = process(1,2,3);
     // CHECK: 6.0

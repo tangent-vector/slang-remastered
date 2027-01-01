@@ -5,13 +5,14 @@
 // SPIRV: OpMemberDecorate %{{.*}} 1 Offset 16
 // SPIRV: OpMemberDecorate %{{.*}} 2 Offset 28
 
-uniform float3 v0;
-uniform float3 v1;
-uniform float v2;
+param v0 : float3;
+param v1 : float3;
+param v2 : float;
 
 
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return float4(v2);
+    { result = float4(v2); return; }
 }

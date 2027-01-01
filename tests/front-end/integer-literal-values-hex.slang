@@ -3,14 +3,14 @@
 // This test assumes 64-bit pointers.
 
 //TEST:INTERPRET(filecheck=CHECK):
-void main()
+func main()
 {
-    int32_t i32;
-    uint32_t u32;
-    int64_t i64;
-    uint64_t u64;
-    intptr_t iptr;
-    uintptr_t uptr;
+    var i32 : int32_t;
+    var u32 : uint32_t;
+    var i64 : int64_t;
+    var u64 : uint64_t;
+    var iptr : intptr_t;
+    var uptr : uintptr_t;
 
 
     // minimum hexadecimal values for the usual types

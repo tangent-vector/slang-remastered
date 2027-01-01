@@ -9,7 +9,7 @@
 // other calls of `printf`. The output is in order only if all three functions write to the
 // same buffer, and on Windows they do so only because `slangi` exports the three functions.
 
-void main()
+func main()
 {
     // CHECK: first
     // CHECK-NEXT: second 2

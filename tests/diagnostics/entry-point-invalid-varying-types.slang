@@ -14,10 +14,10 @@
 
 // DifferentialPair<T> as a varying parameter
 [shader("vertex")]
-float4 diffPairParam(DifferentialPair<float> dp : A) : SV_Position
+entry_point diffPairParam(dp : DifferentialPair<float>, [SystemValue("Position")] result : out float4)
 //CHECK: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // A user-defined type that conforms to IDifferentiablePtrType, so we can
@@ -25,37 +25,37 @@ float4 diffPairParam(DifferentialPair<float> dp : A) : SV_Position
 struct DPtrFloat : IDifferentiablePtrType
 {
     typealias Differential = DPtrFloat;
-    float* ptr;
+    var ptr : float*;
 }
 
 // DifferentialPtrPair<T> as a varying parameter (backward-mode autodiff type)
 [shader("vertex")]
-float4 diffPtrPairParam(DifferentialPtrPair<DPtrFloat> dp : A) : SV_Position
+entry_point diffPtrPairParam(dp : DifferentialPtrPair<DPtrFloat>, [SystemValue("Position")] result : out float4)
 //DIFFPTR: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // Atomic<T> as a varying parameter
 [shader("vertex")]
-float4 atomicParam(Atomic<int> a : A) : SV_Position
+entry_point atomicParam(a : Atomic<int>, [SystemValue("Position")] result : out float4)
 //ATOMIC: Atomic is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // CoopVec<T, N> as a varying parameter (general case, issue #9448)
 [shader("vertex")]
-float4 coopVecParam(CoopVec<float, 4> v : A) : SV_Position
+entry_point coopVecParam(v : CoopVec<float, 4>, [SystemValue("Position")] result : out float4)
 //COOPVEC: CoopVec is not a valid varying type for this stage
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // CoopVec<T, 0> as a varying parameter (zero-sized case, issue #9446)
 [shader("vertex")]
-float4 coopVecZeroParam(CoopVec<int, 0> v : A) : SV_Position
+entry_point coopVecZeroParam(v : CoopVec<int, 0>, [SystemValue("Position")] result : out float4)
 //COOPVEC0: CoopVec is not a valid varying type for this stage
 {
-    return float4(0);
+    { result = float4(0); return; }
 }

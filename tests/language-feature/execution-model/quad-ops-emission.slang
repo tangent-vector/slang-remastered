@@ -7,14 +7,14 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain
 
 [shader("fragment")]
-float4 fragmentMain(float4 pos : SV_Position) : SV_Target
+entry_point fragmentMain([SystemValue("Position")] pos : float4, [SystemValue("Target")] result : out float4)
 {
-    float v = pos.x;
-    float ax = QuadReadAcrossX(v);
-    float ay = QuadReadAcrossY(v);
-    float ad = QuadReadAcrossDiagonal(v);
-    float at0 = QuadReadLaneAt(v, 0u);
-    return float4(ax, ay, ad, at0);
+    var v : float = pos.x;
+    var ax : float = QuadReadAcrossX(v);
+    var ay : float = QuadReadAcrossY(v);
+    var ad : float = QuadReadAcrossDiagonal(v);
+    var at0 : float = QuadReadLaneAt(v, 0u);
+    { result = float4(ax, ay, ad, at0); return; }
 }
 
 // HLSL preserves the explicit intrinsics.

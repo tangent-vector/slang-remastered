@@ -5,45 +5,46 @@
 // Regular right shifts extend the sign bit.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct RshTest0<let V : int, let S : int>
 {
-    static int compute() { return V >> S; }
+    static func compute() -> int { return V >> S; }
 //DIAG:                             ^^ target-defined value
 //DIAG:                             ^^ the value of expression -1 >> 32 is target-defined.
-};
+}
 
 struct RshTest1<let V : int, let S : int>
 {
-    static int compute() { return V >> S; }
+    static func compute() -> int { return V >> S; }
 //DIAG:                             ^^ target-defined value
 //DIAG:                             ^^ the value of expression -1 >> 33 is target-defined.
-};
+}
 
 struct RshTest2<let V : int, let S : int>
 {
-    static int compute() { return V >> S; }
+    static func compute() -> int { return V >> S; }
 //DIAG:                             ^^ target-defined value
 //DIAG:                             ^^ the value of expression 1 >> -1 is target-defined.
-};
+}
 
 struct RshTest3<let V : int, let S : int>
 {
-    static int compute() { return V >> S; }
+    static func compute() -> int { return V >> S; }
 //DIAG:                             ^^ target-defined value
 //DIAG:                             ^^ the value of expression 1 >> 2147483647 is target-defined.
-};
+}
 
 struct RshTest4<let V : int, let S : int>
 {
-    static int compute() { return V >> S; }
+    static func compute() -> int { return V >> S; }
 //DIAG:                             ^^ target-defined value
 //DIAG:                             ^^ the value of expression 1 >> -2147483648 is target-defined.
-};
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // target-defined
     outputBuffer[0] = RshTest0<-1, 32>.compute();

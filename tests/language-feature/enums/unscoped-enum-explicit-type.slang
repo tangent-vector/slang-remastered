@@ -1,32 +1,33 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint32_t>;
 
 [UnscopedEnum]
 enum unscopedEnum : uint32_t
 {
     kEnumVal1 = 5,
     kEnumVal2 = 6,
-};
+}
 
 struct structWithEnumVal
 {
-    unscopedEnum val;
-};
+    var val : unscopedEnum;
+}
 
-void takeInToWriteFruit(unscopedEnum inData, structWithEnumVal inData2)
+func takeInToWriteFruit(inData : unscopedEnum, inData2 : structWithEnumVal)
 {
     outputBuffer[0] = inData;
     outputBuffer[1] = inData2.val;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 5
     // CHECK: 6
-    structWithEnumVal enumVal;
+    var enumVal : structWithEnumVal;
     enumVal.val = kEnumVal2;
     takeInToWriteFruit(kEnumVal1, enumVal);
 }

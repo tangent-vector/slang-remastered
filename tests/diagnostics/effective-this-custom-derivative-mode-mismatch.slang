@@ -6,11 +6,11 @@
 
 struct Receiver
 {
-    float scale;
+    var scale : float;
 
     [constref]
     [NoDiffThis]
-    float evaluate(float value)
+    func evaluate(value : float) -> float
     {
         return scale * value;
     }
@@ -25,7 +25,7 @@ extension Receiver
      ^^^^^^^^^^^^^^^^^^^ custom derivative 'this' type mismatch
      ^^^^^^^^^^^^^^^^^^^ custom derivative does not match expected signature on `this`.
     */
-    DifferentialPair<float> evaluateForward(DifferentialPair<float> value)
+    func evaluateForward(value : DifferentialPair<float>) -> DifferentialPair<float>
     {
         return diffPair(scale * value.p, scale * value.d);
     }

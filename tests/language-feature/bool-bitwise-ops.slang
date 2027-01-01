@@ -13,19 +13,19 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 0 1], stride=4):name=A
-StructuredBuffer<uint> A;
+param A : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 1 1], stride=4):name=B
-StructuredBuffer<uint> B;
+param B : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 1 1 0], stride=4):name=C
-StructuredBuffer<uint> C;
+param C : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 // Writes `value` as 0 or 1 to the element of this thread in the group `group`.
-void put(uint group, uint tid, bool value)
+func put(group : uint, tid : uint, value : bool)
 {
     if (value)
     {
@@ -37,20 +37,21 @@ void put(uint group, uint tid, bool value)
     }
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    bool a = A[tid] != 0;
-    bool b = B[tid] != 0;
-    bool c = C[tid] != 0;
+    var tid : uint = dispatchThreadID.x;
+    var a : bool = A[tid] != 0;
+    var b : bool = B[tid] != 0;
+    var c : bool = C[tid] != 0;
 
     // Scalar operators.
     put(0, tid, a & b);
     put(1, tid, a | b);
     put(2, tid, a ^ b);
 
-    bool compound = a;
+    var compound : bool = a;
     compound ^= b;
     put(3, tid, compound);
 
@@ -59,22 +60,22 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     put(5, tid, (A[tid] != C[tid]) ^ (B[tid] != C[tid]));
 
     // Vector operators. The `.x` and `.y` components get different inputs.
-    bool2 va = bool2(a, b);
-    bool2 vb = bool2(c, c);
+    var va : bool2 = bool2(a, b);
+    var vb : bool2 = bool2(c, c);
 
-    bool2 vand = va & vb;
+    var vand : bool2 = va & vb;
     put(6, tid, vand.x);
     put(7, tid, vand.y);
 
-    bool2 vor = va | vb;
+    var vor : bool2 = va | vb;
     put(8, tid, vor.x);
     put(9, tid, vor.y);
 
-    bool2 vxor = va ^ vb;
+    var vxor : bool2 = va ^ vb;
     put(10, tid, vxor.x);
     put(11, tid, vxor.y);
 
-    bool2 vcompound = va;
+    var vcompound : bool2 = va;
     vcompound ^= vb;
     put(12, tid, vcompound.x);
     put(13, tid, vcompound.y);

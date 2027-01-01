@@ -1,45 +1,46 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct MyStruct : IDifferentiable
 {
-    float x;
-    uint i;
+    var x : float;
+    var i : uint;
 
     [ForwardDifferentiable]
-    __init(float x, uint i)
+    init(x : float, i : uint)
     {
         this.x = x;
         this.i = i;
     }
-};
+}
 
 [ForwardDifferentiable]
-float mySqr(MyStruct s)
+func mySqr(s : MyStruct) -> float
 {
     if (s.i >= 1)
         return s.x * s.x;
     else
-        return 0.f;
+        return 0.0f;
 }
 
 [ForwardDifferentiable]
-float f(float x)
+func f(x : float) -> float
 {
-    MyStruct ms = MyStruct(x * x, 1);
+    var ms : MyStruct = MyStruct(x * x, 1);
     return mySqr(ms);
 }
 
 [ForwardDifferentiable]
-float df(float x)
+func df(x : float) -> float
 {
     return __fwd_diff(f)(DifferentialPair<float>(x, 1.0)).d;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Given f(x) = x^4,
     // f''(x) = 12 * x^2

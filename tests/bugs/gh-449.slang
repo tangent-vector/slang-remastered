@@ -5,24 +5,24 @@
 // mix scalars with vectors that have a different
 // element type.
 
-struct S { int dummy; };
+struct S { var dummy : int; }
 
-void foo(S s);
+func foo(s : S);
 
-void main()
+func main()
 {
     // This works fine right now. The `uint` gets converted to a
     // `float`, and then we do the addition.
-    float2 a = float2(1, 2);
-    uint   b = 3;
+    var a : float2 = float2(1, 2);
+    var b : uint = 3;
     foo(a + b);
 //CHK:    ^ type mismatch in expression
 //CHK:    ^ expected an expression of type 'S', got 'vector<float,2>'
 
     // This used to get confused, with the `f` getting converted
     // to a `uint` before the addition.
-    uint2 u = uint2(1, 2);
-    float f = 3.0;
+    var u : uint2 = uint2(1, 2);
+    var f : float = 3.0;
     foo(u + f);
 //CHK:    ^ type mismatch in expression
 //CHK:    ^ expected an expression of type 'S', got 'vector<float,2>'

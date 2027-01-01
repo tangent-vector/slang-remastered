@@ -15,11 +15,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void testMain(
-    uint3 tid : SV_DispatchThreadID,
-    Texture2D<float4> texture,
-    RWTexture2D<float4> rw_texture,
-    uniform int2 dim)
+entry_point testMain(
+    [SystemValue("DispatchThreadID")] tid : uint3,
+    texture : Texture2D<float4>,
+    rw_texture : RWTexture2D<float4>,
+    @Uniform dim : int2)
 {
     if (all(tid.xy < dim))
         rw_texture[tid.xy] = texture[tid.xy];

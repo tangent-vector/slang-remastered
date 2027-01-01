@@ -1,3 +1,3 @@
 implementing tleaf;
 
-public int tleafHelper(int x) { return x + 1; }
+public func tleafHelper(x : int) -> int { return x + 1; }

@@ -5,25 +5,26 @@
 
 interface IProcessor<T : IArithmetic>
 {
-    T process(T input);
+    func process(input : T) -> T;
 }
 
 struct FloatDoubler : IProcessor<float>
 {
-    float process(float input) { return input * 2.0; }
+    func process(input : float) -> float { return input * 2.0; }
 }
 
 struct IntDoubler : IProcessor<int>
 {
-    int process(int input) { return input * 2; }
+    func process(input : int) -> int { return input * 2; }
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IProcessor<float> obj = FloatDoubler();
+    var obj : IProcessor<float> = FloatDoubler();
     obj = IntDoubler();
 //CHECK:            ^ type mismatch in expression
 //CHECK:            ^ expected an expression of type 'IProcessor<float>', got 'IntDoubler'

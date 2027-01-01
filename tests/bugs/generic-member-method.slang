@@ -3,38 +3,38 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface INothing
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 struct Nothing : INothing
 {
-    int getVal() { return 0; }
+    func getVal() -> int { return 0; }
 }
 
 interface IImpl
 {
-    int computeAdd<TNothing : INothing, TNothing2 : INothing>(TNothing nothingArg, TNothing2 nothing, int otherVal);
+    func computeAdd<TNothing : INothing, TNothing2 : INothing>(nothingArg : TNothing, nothing : TNothing2, otherVal : int) -> int;
 }
 
 struct Impl : IImpl
 {
-    int thisVal;
-    __init()
+    var thisVal : int;
+    init()
     {
         thisVal = 1;
     }
     // Introduce two generic parameters so we can construct a partially specialized invoke.
-    int computeAdd<TNothing : INothing, TNothing2 : INothing>(TNothing nothingArg, TNothing2 nothing, int otherVal)
+    func computeAdd<TNothing : INothing, TNothing2 : INothing>(nothingArg : TNothing, nothing : TNothing2, otherVal : int) -> int
     {
         return thisVal + otherVal + nothingArg.getVal();
     }
-    int doThing(int otherVal)
+    func doThing(otherVal : int) -> int
     {
-        Nothing nothing;
+        var nothing : Nothing;
         // Partially specialize the invoke.
         // This will result in construction of `PartiallySpecializedInvokeExpr`.
         // We need to make sure the baseExpr is persisted during this step.
@@ -42,10 +42,11 @@ struct Impl : IImpl
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    Impl impl;
-    Nothing nothing;
+    var impl : Impl;
+    var nothing : Nothing;
     outputBuffer[0] = impl.doThing(2);
 }

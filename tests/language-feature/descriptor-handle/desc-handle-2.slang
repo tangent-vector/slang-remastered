@@ -4,11 +4,12 @@
 // SPV: OpDecorate %__slang_resource_heap{{.*}} DescriptorSet 101
 // SPV: OpImageSample
 
-uniform StructuredBuffer<DescriptorHandle<Sampler2D>> t;
-uniform DescriptorHandle<RWStructuredBuffer<float4>> buffer;
+param t : StructuredBuffer<DescriptorHandle<Sampler2D>>;
+param buffer : DescriptorHandle<RWStructuredBuffer<float4>>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     (*buffer)[0] = t[0].SampleLevel(float2(0.0), 0.0);
 }

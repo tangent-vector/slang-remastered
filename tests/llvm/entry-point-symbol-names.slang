@@ -8,7 +8,8 @@
 // CHECK-NOT: define {{.*}} @_S
 // CHECK: define {{.*}} @runProgram(
 // CHECK-NOT: define {{.*}} @_S
-int runProgram(int value)
+[shader("dispatch")]
+entry_point runProgram(value : int, result : out int)
 {
-    return value + 1;
+    { result = value + 1; return; }
 }

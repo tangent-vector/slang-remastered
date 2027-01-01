@@ -15,19 +15,19 @@
 // OpName self-evidently compiler-internal (leading `__`), so it can no longer be
 // mistaken for a user symbol.
 
-[[vk::binding(0, 0)]] Texture2D<float> srcImage;
-[[vk::binding(1, 0)]] SamplerState samp;
-[[vk::binding(2, 0)]] RWStructuredBuffer<float> outputBuffer;
+[vk.binding(0, 0)] param srcImage : Texture2D<float>;
+[vk.binding(1, 0)] param samp : SamplerState;
+[vk.binding(2, 0)] param outputBuffer : RWStructuredBuffer<float>;
 
 [noinline]
-float sample(Texture2D<float> image, SamplerState sampler)
+func sample(image : Texture2D<float>, sampler : SamplerState) -> float
 {
     return image.SampleLevel(sampler, float2(0, 0), 0.0);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // The internal sample-result register's OpName is emitted as "__sampled",
     // making it clearly compiler-internal rather than a user variable name.
@@ -37,6 +37,6 @@ void main()
     // `sampled` in the emitted name is `_` (from `__sampled`), never `"`, so a
     // quote-anchored negative check is exact and does not match "__sampled".
     // CHECK-NOT: "sampled"
-    float sampled = sample(srcImage, samp);
+    var sampled : float = sample(srcImage, samp);
     outputBuffer[0] = sampled;
 }

@@ -3,7 +3,7 @@
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute -O1
 
 [noinline]
-void accumulate(inout uint total, out uint previous, uint amount)
+func accumulate(total : inout uint, previous : out uint, amount : uint)
 {
     previous = total;            // line 8
     total = total + amount;      // line 9
@@ -11,11 +11,11 @@ void accumulate(inout uint total, out uint previous, uint amount)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint sum = input[0];
-    uint before;
+    var sum : uint = input[0];
+    var before : uint;
     accumulate(sum, before, input[1]);
     output[0] = sum;
     output[1] = before;

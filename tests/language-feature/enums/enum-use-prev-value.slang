@@ -7,7 +7,7 @@ enum MyEnum
     C
 }
 
-void main()
+func main()
 {
     // CHECK: A = 0
     printf("A = %d\n", MyEnum.A);

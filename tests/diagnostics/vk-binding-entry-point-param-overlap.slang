@@ -7,11 +7,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(
-    [[vk::binding(0, 0)]]
-    RWStructuredBuffer<float> a,
-    [[vk::binding(0, 0)]]
-    RWStructuredBuffer<float> b)
+entry_point main(
+    [vk.binding(0, 0)]
+    a : RWStructuredBuffer<float>,
+    [vk.binding(0, 0)]
+    b : RWStructuredBuffer<float>)
 {
     a[0] = b[0];
 }

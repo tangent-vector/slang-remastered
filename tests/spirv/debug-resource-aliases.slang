@@ -10,29 +10,29 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry debugResourceAliases -stage compute -g2 -O0
 
-[[vk::binding(0)]]
-Texture2D<float4> inputTexture;
+[vk.binding(0)]
+param inputTexture : Texture2D<float4>;
 
-[[vk::binding(1)]]
-SamplerState inputSampler;
+[vk.binding(1)]
+param inputSampler : SamplerState;
 
-[[vk::binding(2)]]
-RWStructuredBuffer<float4> results;
+[vk.binding(2)]
+param results : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void debugResourceAliases(uint3 threadId : SV_DispatchThreadID)
+entry_point debugResourceAliases([SystemValue("DispatchThreadID")] threadId : uint3)
 {
-    int scalarMarker = 5;
+    var scalarMarker : int = 5;
     // Mutable-var aliases (lower to an IRVar).
-    Texture2D<float4> textureAlias = inputTexture;
-    SamplerState samplerAlias = inputSampler;
+    var textureAlias : Texture2D<float4> = inputTexture;
+    var samplerAlias : SamplerState = inputSampler;
     // Immutable let aliases (lower directly to the initializer's SSA handle, no IRVar).
     let textureLet = inputTexture;
     let samplerLet = inputSampler;
 
-    float2 uv = (float2(threadId.xy) + 0.5) / 64.0;
-    float4 sampledValue = textureAlias.SampleLevel(samplerAlias, uv, 0.0) +
+    var uv : float2 = (float2(threadId.xy) + 0.5) / 64.0;
+    var sampledValue : float4 = textureAlias.SampleLevel(samplerAlias, uv, 0.0) +
                           textureLet.SampleLevel(samplerLet, uv, 0.0);
     results[threadId.x] =
         sampledValue + float4(float(scalarMarker) * 0.001, 0.0, 0.0, 0.0);

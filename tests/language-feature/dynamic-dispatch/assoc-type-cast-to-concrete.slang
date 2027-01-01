@@ -12,30 +12,30 @@
 interface IContainer
 {
     associatedtype Element;
-    Element get();
+    func get() -> Element;
 }
 
 struct IntContainer : IContainer
 {
     typealias Element = int;
-    int val;
+    var val : int;
 
-    __init(int v) { val = v; }
+    init(v : int) { val = v; }
 
-    int get() { return val; }
+    func get() -> int { return val; }
 }
 
 struct FloatContainer : IContainer
 {
     typealias Element = float;
-    float val;
+    var val : float;
 
-    __init(float v) { val = v; }
+    init(v : float) { val = v; }
 
-    float get() { return val; }
+    func get() -> float { return val; }
 }
 
-IContainer makeContainer(int id)
+func makeContainer(id : int) -> IContainer
 {
     if (id == 0)
         return IntContainer(42);
@@ -43,14 +43,14 @@ IContainer makeContainer(int id)
         return FloatContainer(3.5);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     let obj = makeContainer(0);
-    obj.Element x = obj.get();
+    var x : obj.Element = obj.get();
 
     // Cannot cast associated type value to float directly
     // CHECK: error[E30019]

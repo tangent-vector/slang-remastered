@@ -36,20 +36,21 @@
 
 //TEST_INPUT:ubuffer(data=[1.0 2.0 3.0 4.0 0 0 42 43], stride=4):name=inputData
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=output
-StructuredBuffer<Data> inputData;
-RWStructuredBuffer<uint> output;
+param inputData : StructuredBuffer<Data>;
+param output : RWStructuredBuffer<uint>;
 
 struct Data
 {
-    float4 someData;
-    Texture2D.Handle texture_handle;
-    uint2 followingData;
+    var someData : float4;
+    var texture_handle : Texture2D.Handle;
+    var followingData : uint2;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Data d = inputData[tid.x];
+    var d : Data = inputData[tid.x];
 
     // Verify the struct layout by checking that followingData has the expected values
     // If the handle size is wrong, followingData will have incorrect values

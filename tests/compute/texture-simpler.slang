@@ -3,16 +3,17 @@
 // Not supported in LLVM: textures are not currently available
 
 //TEST_INPUT: Texture2D(size=4, content = one):name t2D
-Texture2D<float> t2D;
+param t2D : Texture2D<float>;
 //TEST_INPUT: Sampler:name samplerState
-SamplerState samplerState;
+param samplerState : SamplerState;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    float u = i * 0.25;
+    var u : float = i * 0.25;
     outputBuffer[i] = t2D.SampleLevel(samplerState, float2(u, u), 0);
 }

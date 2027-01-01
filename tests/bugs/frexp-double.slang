@@ -10,13 +10,14 @@
 
 // The values are: [1.0 42.75 0.25 0.0]
 //TEST_INPUT:set inputBuffer = ubuffer(data=[0 1072693248 0 1078288384 0 1070596096 0 0], stride=4)
-RWStructuredBuffer<double> inputBuffer;
+param inputBuffer : RWStructuredBuffer<double>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     var exponent : int;
     frexp(inputBuffer[i], exponent);

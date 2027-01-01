@@ -1,9 +1,9 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
-int main(int argc, NativeString* argv)
+func main(argc : int, argv : NativeString*) -> int
 {
     printf("hello world\n");
-    for (int i = 0; i < argc; ++i)
+    for (var i : int = 0; i < argc; ++i)
     {
         printf("%s\n", argv[i]);
     }

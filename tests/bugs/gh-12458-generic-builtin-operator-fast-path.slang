@@ -79,23 +79,23 @@
 
 //TEST:INTERPRET(filecheck=CHECK):
 
-T addF<T : __BuiltinFloatingPointType>(T a, T b) { return a + b; }
-T modF<T : __BuiltinFloatingPointType>(T a, T b) { return a % b; }
-T modI<T : __BuiltinIntegerType>(T a, T b) { return a % b; }
-bool cmpF<T : __BuiltinFloatingPointType>(T a, T b) { return a < b; }
-bool eqT<T : __BuiltinLogicalType>(T a, T b) { return a == b; }
-T bitAndT<T : __BuiltinIntegerType>(T a, T b) { return a & b; }
-T negF<T : __BuiltinFloatingPointType>(T a) { return -a; }
-T vaddF<T : __BuiltinFloatingPointType>(vector<T, 3> a, vector<T, 3> b) { return (a + b).x; }
-T vmodI<T : __BuiltinIntegerType>(vector<T, 2> a, vector<T, 2> b) { return (a % b).y; }
-T notT<T : __BuiltinLogicalType>(T a) { return !a; }
-T vaddMat<T : __BuiltinFloatingPointType>(matrix<T, 2, 2> a, matrix<T, 2, 2> b)
+func addF<T : __BuiltinFloatingPointType>(a : T, b : T) -> T { return a + b; }
+func modF<T : __BuiltinFloatingPointType>(a : T, b : T) -> T { return a % b; }
+func modI<T : __BuiltinIntegerType>(a : T, b : T) -> T { return a % b; }
+func cmpF<T : __BuiltinFloatingPointType>(a : T, b : T) -> bool { return a < b; }
+func eqT<T : __BuiltinLogicalType>(a : T, b : T) -> bool { return a == b; }
+func bitAndT<T : __BuiltinIntegerType>(a : T, b : T) -> T { return a & b; }
+func negF<T : __BuiltinFloatingPointType>(a : T) -> T { return -a; }
+func vaddF<T : __BuiltinFloatingPointType>(a : vector<T, 3>, b : vector<T, 3>) -> T { return (a + b).x; }
+func vmodI<T : __BuiltinIntegerType>(a : vector<T, 2>, b : vector<T, 2>) -> T { return (a % b).y; }
+func notT<T : __BuiltinLogicalType>(a : T) -> T { return !a; }
+func vaddMat<T : __BuiltinFloatingPointType>(a : matrix<T, 2, 2>, b : matrix<T, 2, 2>) -> T
 {
     return (a + b)[0][0];
 }
-T bitNotT<T : __BuiltinIntegerType>(T a) { return ~a; }
+func bitNotT<T : __BuiltinIntegerType>(a : T) -> T { return ~a; }
 
-void main()
+func main()
 {
     // CHECK: 5.500000
     printf("%f\n", addF<float>(2.0, 3.5));

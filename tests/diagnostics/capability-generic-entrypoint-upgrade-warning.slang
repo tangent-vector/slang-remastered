@@ -27,13 +27,13 @@
 //ERROR67-NOT: warning[E41012]
 
 [require(sm_6_6)]
-void needsNewProfile()
+func needsNewProfile()
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void bodyMain<T>()
+entry_point bodyMain<T>()
 {
     needsNewProfile();
 }
@@ -41,17 +41,17 @@ void bodyMain<T>()
 [require(sm_6_6)]
 struct Needs66
 {
-    uint value;
+    var value : uint;
 }
 
 [require(sm_6_7)]
 struct Needs67
 {
-    uint value;
+    var value : uint;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void argumentMain<T>()
+entry_point argumentMain<T>()
 {
 }

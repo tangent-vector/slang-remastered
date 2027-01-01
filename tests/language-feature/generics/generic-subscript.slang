@@ -1,12 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 struct Tx
 {
-    float x;
-    __subscript<I>(I index) -> float
+    var x : float;
+    subscript<I>(index : I) -> float
         where I:IInteger
     {
         get { return x + index.toInt(); }
@@ -14,10 +14,11 @@ struct Tx
     }
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    Tx obj;
+    var obj : Tx;
     obj[0] = 3.0;
     // CHECK: 5.0
     output[0] = obj[2];

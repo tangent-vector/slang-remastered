@@ -10,17 +10,17 @@ import "module-library-matrix";
 
 struct ShadowHitInfo
 {
-    bool isHit;
-    uint seed;
-};
+    var isHit : bool;
+    var seed : uint;
+}
 
 struct Attributes
 {
-    float2 bary;
-};
+    var bary : float2;
+}
 
 [shader("anyhit")]
-void shadow(inout ShadowHitInfo payload, Attributes attrib)
+entry_point shadow(payload : inout ShadowHitInfo, attrib : Attributes)
 {
     IgnoreHit();
 }

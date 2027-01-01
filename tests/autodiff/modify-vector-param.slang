@@ -1,30 +1,32 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef float.Differential dfloat;
+typealias dfloat = float.Differential;
 
 struct Params
 {
-    float vv;
+    var vv : float;
 }
 
 [Differentiable]
-float3 f(float3 x, uint2 v, Params p)
+func f(x : float3, v : uint2, p : Params) -> float3
 {
+    var x : float3 = x; var v : uint2 = v;
     v.x = 1 + int(p.vv);
 
     x.y = x.x * x.x;
     return x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
         var dpa = diffPair(float3(4.0, 2.0, 3.0));
-        Params p;
+        var p : Params;
         p.vv = 0.0;
         __bwd_diff(f)(dpa, uint2(1,2), p, float3(1.0,1.0,1.0));
 

@@ -11,13 +11,13 @@
 
 struct Data
 {
-    float value;
-};
+    var value : float;
+}
 
 // Struct with conditional field init — survives optimization
-float struct_conditional(bool b)
+func struct_conditional(b : bool) -> float
 {
-    Data d;
+    var d : Data;
     if (b)
         d.value = 1.0;
     return d.value;
@@ -26,11 +26,11 @@ float struct_conditional(bool b)
 }
 
 // Out parameter in conditional path
-void set_val(out int v) { v = 42; }
+func set_val(v : out int) { v = 42; }
 
-int out_param_conditional(bool b)
+func out_param_conditional(b : bool) -> int
 {
-    int x;
+    var x : int;
     if (b)
         set_val(x);
     return x;
@@ -39,9 +39,9 @@ int out_param_conditional(bool b)
 }
 
 // Conditional via out param, only one variable
-int out_param_conditional_only(bool b)
+func out_param_conditional_only(b : bool) -> int
 {
-    int y;
+    var y : int;
     if (b)
         set_val(y);
     return y;
@@ -51,18 +51,18 @@ int out_param_conditional_only(bool b)
 
 // Loop-initialized variable: should NOT warn
 // (store is unconditional within the loop body)
-void loop_init_no_warn()
+func loop_init_no_warn()
 {
-    Data d;
-    for (int i = 0; i < 4; i++)
+    var d : Data;
+    for (var i : int = 0; i < 4; i++)
         d.value = float(i);
-    float x = d.value;
+    var x : float = d.value;
 }
 
 // Struct unconditionally initialized: should NOT warn
-float struct_unconditional()
+func struct_unconditional() -> float
 {
-    Data d;
+    var d : Data;
     d.value = 1.0;
     return d.value;
 }
@@ -70,9 +70,9 @@ float struct_unconditional()
 // Switch fallthrough: variable initialized in case 0 but used in case 1
 // which can be entered directly without going through case 0.
 // Regression test for https://github.com/shader-slang/slang/issues/9601
-float switch_fallthrough(int val)
+func switch_fallthrough(val : int) -> float
 {
-    Data d;
+    var d : Data;
     switch (val)
     {
     case 0:
@@ -88,25 +88,25 @@ float switch_fallthrough(int val)
     return -1;
 }
 
-bool init_out(out int v) { v = 1; return true; }
+func init_out(v : out int) -> bool { v = 1; return true; }
 
 // Short-circuit '&&': 'x' is initialized in the first operand and only used in
 // the second, which is reached only when the first ran. The '&&' lowering creates
 // a merge block whose phi carries a constant 'false' on the short-circuit edge, so
 // the flat CFG admits an infeasible store-free path to the use. The must-init
 // analysis prunes that edge (getInfeasibleBranchFromPredecessor) and must NOT warn.
-int short_circuit_and_no_warn()
+func short_circuit_and_no_warn() -> int
 {
-    int x;
+    var x : int;
     if (init_out(x) && x > 0)
         return x;
     return 0;
 }
 
 // Short-circuit '||': same idea via the negated-first-operand edge. Must NOT warn.
-int short_circuit_or_no_warn()
+func short_circuit_or_no_warn() -> int
 {
-    int x;
+    var x : int;
     if (!init_out(x) || x > 0)
         return x;
     return 0;
@@ -115,22 +115,22 @@ int short_circuit_or_no_warn()
 // Element-wise array fill in a loop, then read: should NOT warn. Exercises a
 // different CFG topology (array element stores) than the single struct-field
 // loop_init_no_warn case above.
-float array_loop_fill_no_warn()
+func array_loop_fill_no_warn() -> float
 {
-    float arr[4];
-    [ForceUnroll] for (int i = 0; i < 4; i++)
+    var arr : float[4];
+    [ForceUnroll] for (var i : int = 0; i < 4; i++)
         arr[i] = float(i);
-    float s = 0;
-    [ForceUnroll] for (int i = 0; i < 4; i++)
+    var s : float = 0;
+    [ForceUnroll] for (var i : int = 0; i < 4; i++)
         s += arr[i];
     return s;
 }
 
 // while-loop initialization: should NOT warn. Exercises a while-loop CFG shape.
-float while_loop_init_no_warn()
+func while_loop_init_no_warn() -> float
 {
-    Data d;
-    int i = 0;
+    var d : Data;
+    var i : int = 0;
     while (i < 4)
     {
         d.value = float(i);
@@ -148,12 +148,12 @@ float while_loop_init_no_warn()
 // that relaxation is -- it must not spill over into any of the neighboring shapes that are
 // still genuine must-init bugs.
 
-RWByteAddressBuffer gWaveCounterBuffer;
+param gWaveCounterBuffer : RWByteAddressBuffer;
 
 // The exact shape from the issue's repro: guarded store, broadcast read. Must NOT warn.
-uint wave_elect_broadcast_no_warn(uint2 dispatchThreadID, bool bIsAlive)
+func wave_elect_broadcast_no_warn(dispatchThreadID : uint2, bIsAlive : bool) -> uint
 {
-    uint nBaseIndex;
+    var nBaseIndex : uint;
     if (WaveIsFirstLane())
     {
         gWaveCounterBuffer.InterlockedAdd(0, WaveActiveCountBits(bIsAlive), nBaseIndex);
@@ -165,9 +165,9 @@ uint wave_elect_broadcast_no_warn(uint2 dispatchThreadID, bool bIsAlive)
 // overload rather than the scalar one, locking in that all overloads carry the
 // `[KnownBuiltin(...)]` annotation the relaxation relies on to recognize the call. Must NOT
 // warn.
-uint2 wave_elect_broadcast_vector_no_warn(uint2 dispatchThreadID)
+func wave_elect_broadcast_vector_no_warn(dispatchThreadID : uint2) -> uint2
 {
-    uint2 nBaseIndex;
+    var nBaseIndex : uint2;
     if (WaveIsFirstLane())
     {
         nBaseIndex = dispatchThreadID;
@@ -178,9 +178,9 @@ uint2 wave_elect_broadcast_vector_no_warn(uint2 dispatchThreadID)
 // Guard is negated: the store executes on the *non*-elected lanes, so the lane that
 // `WaveReadLaneFirst` broadcasts from (the elected lane) never executed it. A genuine
 // must-init bug -- must still warn.
-uint wave_elect_negated_guard_warn(bool bIsAlive)
+func wave_elect_negated_guard_warn(bIsAlive : bool) -> uint
 {
-    uint nBaseIndex;
+    var nBaseIndex : uint;
     if (!WaveIsFirstLane())
     {
         gWaveCounterBuffer.InterlockedAdd(0, WaveActiveCountBits(bIsAlive), nBaseIndex);
@@ -193,9 +193,9 @@ uint wave_elect_negated_guard_warn(bool bIsAlive)
 // Same guarded store as the no-warn case above, but read back directly instead of through
 // `WaveReadLaneFirst()`. Without the broadcast, a non-elected lane really can observe
 // `nBaseIndex` uninitialized -- must still warn.
-uint wave_elect_plain_read_warn(bool bIsAlive)
+func wave_elect_plain_read_warn(bIsAlive : bool) -> uint
 {
-    uint nBaseIndex;
+    var nBaseIndex : uint;
     if (WaveIsFirstLane())
     {
         gWaveCounterBuffer.InterlockedAdd(0, WaveActiveCountBits(bIsAlive), nBaseIndex);
@@ -210,9 +210,9 @@ uint wave_elect_plain_read_warn(bool bIsAlive)
 // on the elected lane). This is exactly the shape that requires the relaxation to check
 // reachability scoped to the guard's own sub-CFG rather than whole-function dominance -- must
 // still warn.
-uint wave_elect_nested_conditional_store_warn(bool bIsAlive)
+func wave_elect_nested_conditional_store_warn(bIsAlive : bool) -> uint
 {
-    uint nBaseIndex;
+    var nBaseIndex : uint;
     if (WaveIsFirstLane())
     {
         if (bIsAlive)
@@ -227,6 +227,6 @@ uint wave_elect_nested_conditional_store_warn(bool bIsAlive)
 
 [Shader("compute")]
 [NumThreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+func computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
 }

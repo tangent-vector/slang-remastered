@@ -11,22 +11,23 @@
 
 struct Vertex
 {
-    float3 position;
-    float3 normal; 
-    float2 uv;
-    Texture2D.Handle not_decomposed; // Should decompose to uint2 and get location 3
-    uint2 explicit_handle; // Workaround - explicit uint2, should get location 4
+    var position : float3;
+    var normal : float3; 
+    var uv : float2;
+    var not_decomposed : Texture2D.Handle; // Should decompose to uint2 and get location 3
+    var explicit_handle : uint2; // Workaround - explicit uint2, should get location 4
 }
 
-float4 vertexMain(Vertex vertex) : SV_Position
+[shader("vertex")]
+entry_point vertexMain(vertex : Vertex, [SystemValue("Position")] entryPointResult : out float4)
 {
-    float4 result = float4(vertex.position, 1.0);
+    var result : float4 = float4(vertex.position, 1.0);
     result.xyz += vertex.normal * 0.1;
     result.xy += vertex.uv * 0.1;
 
-    uint2 handle1 = (uint2)vertex.not_decomposed;
-    uint2 handle2 = vertex.explicit_handle;
+    var handle1 : uint2 = uint2(vertex.not_decomposed);
+    var handle2 : uint2 = vertex.explicit_handle;
     result.x += float(handle1.x + handle2.x) * 0.0001;
 
-    return result;
+    { entryPointResult = result; return; }
 }

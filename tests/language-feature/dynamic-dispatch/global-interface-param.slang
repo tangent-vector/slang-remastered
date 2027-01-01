@@ -30,27 +30,28 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
-ConstantBuffer<IFoo> gFoo;
+param gFoo : ConstantBuffer<IFoo>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // The type list ('ImplA, ImplB' or 'ImplB, ImplA') is iteration-
     // order dependent across platforms — pin only the count + line.

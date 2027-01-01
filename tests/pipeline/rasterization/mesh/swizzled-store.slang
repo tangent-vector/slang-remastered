@@ -15,19 +15,20 @@
 // SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn Position
 // SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn PrimitiveTriangleIndicesEXT
 
-const static uint MAX_VERTS = 3;
-const static uint MAX_PRIMS = 1;
+@Compile let MAX_VERTS : uint = 3;
+@Compile let MAX_PRIMS : uint = 1;
 
+[shader("mesh")]
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
-void main(
-    in uint tig : SV_GroupIndex,
-    OutputVertices<float4, MAX_VERTS> verts : SV_Position,
-    OutputIndices<uint3, MAX_PRIMS> triangles
+entry_point main(
+    [SystemValue("GroupIndex")] tig : uint,
+    [SystemValue("Position")] verts : OutputVertices<float4, MAX_VERTS>,
+    triangles : OutputIndices<uint3, MAX_PRIMS>
     )
 {
-    const uint numVertices = 3;
-    const uint numPrimitives = 1;
+    let numVertices : uint = 3;
+    let numPrimitives : uint = 1;
     SetMeshOutputCounts(numVertices, numPrimitives);
 
     if(tig < numVertices) {

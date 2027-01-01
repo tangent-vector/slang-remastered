@@ -37,17 +37,18 @@
 // CHECK-NEXT: 32.000000
 
 //TEST_INPUT:ubuffer(data=[1.0h 2.0h 3.0h 4.0h], stride=2),name=inputA
-StructuredBuffer<half> inputA;
+param inputA : StructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[1.0h 2.0h 3.0h 4.0h 5.0h 6.0h 7.0h 8.0h], stride=2),name=inputB
 // [1,2,3,4,5,6,7,8]
-StructuredBuffer<half> inputB;
+param inputB : StructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[0], count=32, stride=2):out,name=output
-RWStructuredBuffer<half> output;
+param output : RWStructuredBuffer<half>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let vecA = coopVecLoad<4>(inputA);
     let vecB = coopVecLoad<8>(inputB);
@@ -60,7 +61,7 @@ void computeMain()
         output,
         0,
         32,
-        CoopVecMatrixLayout::TrainingOptimal,
-        CoopVecComponentType::Float16,
+        CoopVecMatrixLayout.TrainingOptimal,
+        CoopVecComponentType.Float16,
     );
 }

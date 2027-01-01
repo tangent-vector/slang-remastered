@@ -11,25 +11,26 @@
 // PASS-NOT: ### AFTER finalizeAutoDiffPass:
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct Accumulator
 {
-    float value;
+    var value : float;
     [mutating]
-    void add(float x) { value += x; }
+    func add(x : float) { value += x; }
 }
 
-float scaledSum(float x)
+func scaledSum(x : float) -> float
 {
-    Accumulator acc = {0.0};
-    for (int i = 1; i <= 3; ++i)
+    var acc : Accumulator = Accumulator(0.0);
+    for (var i : int = 1; i <= 3; ++i)
         acc.add(x * float(i));
     return acc.value; // x * (1 + 2 + 3) = 6x
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = scaledSum(2.0f);
     outputBuffer[1] = scaledSum(0.5f);

@@ -12,7 +12,7 @@ struct MyType : IDifferentiable
 //CHECK:        ^^^^^^^^^^^^^^^ invalid differential type
 //CHECK:        ^^^^^^^^^^^^^^^ cannot use type 'BadDiff' as a `Differential` type. A differential type's differential must be itself. However, the Differential of 'BadDiff' is 'float'.
 {
-    float val;
+    var val : float;
 
     typealias Differential = BadDiff;
 }

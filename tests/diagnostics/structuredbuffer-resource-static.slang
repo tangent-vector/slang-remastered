@@ -2,48 +2,49 @@
 
 struct WithStaticTexture
 {
-    float4 color;
-    static Texture2D tex;
-    float scale;
+    var color : float4;
+    static @Strand var tex : Texture2D;
+    var scale : float;
 }
 
 struct WithStaticSampler
 {
-    static SamplerState sampler;
-    float2 uv;
+    static @Strand var sampler : SamplerState;
+    var uv : float2;
 }
 
 struct NestedWithStatic
 {
-    WithStaticTexture data;
-    float value;
+    var data : WithStaticTexture;
+    var value : float;
 }
 
 // These should NOT produce error E38204 because resources are static
 //CHECK-NOT: E38204
-StructuredBuffer<WithStaticTexture> bufferWithStaticTexture;
+param bufferWithStaticTexture : StructuredBuffer<WithStaticTexture>;
 
 //CHECK-NOT: E38204
-StructuredBuffer<WithStaticSampler> bufferWithStaticSampler;
+param bufferWithStaticSampler : StructuredBuffer<WithStaticSampler>;
 
 //CHECK-NOT: E38204
-StructuredBuffer<NestedWithStatic> bufferNestedStatic;
+param bufferNestedStatic : StructuredBuffer<NestedWithStatic>;
 
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
-Texture2D tex;
-SamplerState sampler;
+param tex : Texture2D;
+param sampler : SamplerState;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint i = dispatchThreadID.x;
+    var i : uint = dispatchThreadID.x;
 
     WithStaticTexture.tex = tex;
     WithStaticSampler.sampler = sampler;
 
     // Use all non-static members and static resources
-    float4 result = bufferWithStaticTexture[i].color * bufferWithStaticTexture[i].scale
+    var result : float4 = bufferWithStaticTexture[i].color * bufferWithStaticTexture[i].scale
                   + WithStaticTexture.tex.Sample(WithStaticSampler.sampler, bufferWithStaticSampler[i].uv)
                   + bufferNestedStatic[i].data.color * bufferNestedStatic[i].data.scale
                   + float4(bufferNestedStatic[i].value, 0, 0, 0);

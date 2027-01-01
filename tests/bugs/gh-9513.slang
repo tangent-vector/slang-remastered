@@ -1,26 +1,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct test2
 {
-    uint32_t v;
+    var v : uint32_t;
     [mutating]
-    void DoStuff() { v = 1337; }
-};
+    func DoStuff() { v = 1337; }
+}
 
 struct test
 {
-    static test2 a;
-    static void DoStuff() { a.DoStuff(); }
-};
+    static @Strand var a : test2;
+    static func DoStuff() { a.DoStuff(); }
+}
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
-    test::DoStuff();
-    outputBuffer[0] = test::a.v;
+    test.DoStuff();
+    outputBuffer[0] = test.a.v;
 
     // CHECK: type: int32_t
     // CHECK-NEXT: 1337

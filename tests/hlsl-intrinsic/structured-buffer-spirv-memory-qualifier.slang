@@ -1,12 +1,13 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV):-stage fragment -entry main -target spirv
 
 // CHECK_SPV: OpDecorate %x NonWritable
-StructuredBuffer<uint> x;
+param x : StructuredBuffer<uint>;
 
 // CHECK_SPV: OpDecorate %y NonWritable
-ByteAddressBuffer y;
+param y : ByteAddressBuffer;
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return x[0] + y.Load<uint>(0);
+    { result = x[0] + y.Load<uint>(0); return; }
 }

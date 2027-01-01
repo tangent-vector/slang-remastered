@@ -4,25 +4,25 @@
 
 // CHECK: OpEntryPoint
 struct Test {
-    void genericMethod<int u>(float2 x) {}
-    __subscript<T:__BuiltinIntegerType>(T idx1, T idx2) -> int
+    func genericMethod<let u : int>(x : float2) {}
+    subscript<T:__BuiltinIntegerType>(idx1 : T, idx2 : T) -> int
     {
         get { return 0; }
     }
 }
 
 extension Test {
-    void genericMethod<int u>() {}
-    __subscript<T:__BuiltinIntegerType>(T idx1) -> int
+    func genericMethod<let u : int>() {}
+    subscript<T:__BuiltinIntegerType>(idx1 : T) -> int
     {
         get { return 1; }
     }
 }
 
 [shader("compute")]
-void main()
+entry_point main()
 {
-    Test t;
+    var t : Test;
     t.genericMethod<3>();    // Should work - calls extension method
-    int a = t[0];            // Should work - calls extension method
+    var a : int = t[0];            // Should work - calls extension method
 }

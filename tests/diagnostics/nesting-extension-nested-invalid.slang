@@ -3,8 +3,8 @@
 // Extension inside a struct is not allowed (caught by parser).
 // Extension inside another extension is also not allowed.
 
-struct S1 { int x; }
-struct S2 { int y; }
+struct S1 { var x : int; }
+struct S2 { var y : int; }
 
 struct Container
 {

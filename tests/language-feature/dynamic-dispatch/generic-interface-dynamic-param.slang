@@ -8,47 +8,48 @@
 
 interface IProcessor<T : IArithmetic>
 {
-    T process(T input);
+    func process(input : T) -> T;
 }
 
 struct FloatDoubler : IProcessor<float>
 {
-    float process(float input) { return input * 2.0; }
+    func process(input : float) -> float { return input * 2.0; }
 }
 
 struct FloatNegator : IProcessor<float>
 {
-    float process(float input) { return -input; }
+    func process(input : float) -> float { return -input; }
 }
 
 struct IntDoubler : IProcessor<int>
 {
-    int process(int input) { return input * 2; }
+    func process(input : int) -> int { return input * 2; }
 }
 
 struct IntNegator : IProcessor<int>
 {
-    int process(int input) { return -input; }
+    func process(input : int) -> int { return -input; }
 }
 
 // Generic function receiving an existential IProcessor<T>.
 // T is statically bound per call; the concrete type is dispatched at runtime.
-T applyProcessor<T : IArithmetic>(IProcessor<T> op, T input)
+func applyProcessor<T : IArithmetic>(op : IProcessor<T>, input : T) -> T
 {
     return op.process(input);
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int id = tid.x;
+    var id : int = tid.x;
 
     // IProcessor<float> with two possible types
-    IProcessor<float> floatOp;
+    var floatOp : IProcessor<float>;
     if (id == 0)
         floatOp = FloatDoubler();
     else
@@ -58,7 +59,7 @@ void computeMain(int3 tid : SV_DispatchThreadID)
     // CHECK: 10.0
 
     // IProcessor<int> with two possible types (independent dispatch)
-    IProcessor<int> intOp;
+    var intOp : IProcessor<int>;
     if (id == 0)
         intOp = IntDoubler();
     else
@@ -76,7 +77,7 @@ void computeMain(int3 tid : SV_DispatchThreadID)
     // CHECK: 8.0
 
     // Verify specialization: known concrete type avoids dispatch
-    IProcessor<float> known = FloatDoubler();
+    var known : IProcessor<float> = FloatDoubler();
     outputBuffer[4] = known.process(100.0);
     // CHECK: 200.0
 }

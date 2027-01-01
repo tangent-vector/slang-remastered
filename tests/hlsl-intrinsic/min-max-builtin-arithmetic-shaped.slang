@@ -51,78 +51,80 @@
 // WGSL: return min(left_{{[0-9]+}}, right_{{[0-9]+}});
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
-RWStructuredBuffer<int3> concreteIntOutput;
-RWStructuredBuffer<uint2> concreteUIntOutput;
-RWStructuredBuffer<float4> concreteFloatOutput;
-RWStructuredBuffer<int2x2> genericIntMatrixOutput;
-RWStructuredBuffer<uint2x2> genericUIntMatrixOutput;
-RWStructuredBuffer<float2x2> genericFloatMatrixOutput;
+param outputBuffer : RWStructuredBuffer<int>;
+param concreteIntOutput : RWStructuredBuffer<int3>;
+param concreteUIntOutput : RWStructuredBuffer<uint2>;
+param concreteFloatOutput : RWStructuredBuffer<float4>;
+param genericIntMatrixOutput : RWStructuredBuffer<int2x2>;
+param genericUIntMatrixOutput : RWStructuredBuffer<uint2x2>;
+param genericFloatMatrixOutput : RWStructuredBuffer<float2x2>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void concreteMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point concreteMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int3 signedValue = int3(dispatchThreadID);
-    uint2 unsignedValue = dispatchThreadID.xy;
-    float4 floatingValue = float4(float3(dispatchThreadID), 1.0);
+    var signedValue : int3 = int3(dispatchThreadID);
+    var unsignedValue : uint2 = dispatchThreadID.xy;
+    var floatingValue : float4 = float4(float3(dispatchThreadID), 1.0);
 
     concreteIntOutput[0] = min(signedValue, int3(4, 5, 6));
     concreteUIntOutput[0] = max(unsignedValue, uint2(7, 8));
     concreteFloatOutput[0] = max(floatingValue, float4(1.0, 2.0, 3.0, 4.0));
 }
 
-T genericMinimum<T : __BuiltinArithmeticType>(T left, T right)
+func genericMinimum<T : __BuiltinArithmeticType>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
-T genericMaximum<T : __BuiltinArithmeticType>(T left, T right)
+func genericMaximum<T : __BuiltinArithmeticType>(left : T, right : T) -> T
 {
     return max(left, right);
 }
 
-vector<T, N> genericMinimum<T : __BuiltinArithmeticType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericMinimum<T : __BuiltinArithmeticType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return min(left, right);
 }
 
-vector<T, N> genericMaximum<T : __BuiltinArithmeticType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericMaximum<T : __BuiltinArithmeticType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return max(left, right);
 }
 
-matrix<T, R, C, L> genericMinimum<
+func genericMinimum<
     T : __BuiltinArithmeticType,
     let R : int,
     let C : int,
     let L : MatrixLayoutMode>(
-    matrix<T, R, C, L> left,
-    matrix<T, R, C, L> right)
+    left : matrix<T, R, C, L>,
+    right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return min(left, right);
 }
 
-matrix<T, R, C, L> genericMaximum<
+func genericMaximum<
     T : __BuiltinArithmeticType,
     let R : int,
     let C : int,
     let L : MatrixLayoutMode>(
-    matrix<T, R, C, L> left,
-    matrix<T, R, C, L> right)
+    left : matrix<T, R, C, L>,
+    right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return max(left, right);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void genericCodegenMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point genericCodegenMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int3 signedValue = int3(dispatchThreadID);
-    uint2 unsignedValue = dispatchThreadID.xy;
-    float4 floatingValue = float4(float3(dispatchThreadID), 1.0);
+    var signedValue : int3 = int3(dispatchThreadID);
+    var unsignedValue : uint2 = dispatchThreadID.xy;
+    var floatingValue : float4 = float4(float3(dispatchThreadID), 1.0);
 
     concreteIntOutput[0] = genericMinimum(signedValue, int3(4, 5, 6));
     concreteIntOutput[1] = genericMaximum(signedValue, int3(4, 5, 6));
@@ -131,38 +133,39 @@ void genericCodegenMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     concreteFloatOutput[0] = genericMinimum(floatingValue, float4(1.0, 2.0, 3.0, 4.0));
     concreteFloatOutput[1] = genericMaximum(floatingValue, float4(1.0, 2.0, 3.0, 4.0));
 
-    matrix<int, 2, 2, MatrixLayoutMode.RowMajor> matrixValue = int2x2(1, 2, 3, 4);
-    matrix<int, 2, 2, MatrixLayoutMode.RowMajor> otherMatrixValue = int2x2(4, 3, 2, 1);
+    var matrixValue : matrix<int, 2, 2, MatrixLayoutMode.RowMajor> = int2x2(1, 2, 3, 4);
+    var otherMatrixValue : matrix<int, 2, 2, MatrixLayoutMode.RowMajor> = int2x2(4, 3, 2, 1);
     genericIntMatrixOutput[0] = genericMinimum(matrixValue, otherMatrixValue);
     genericIntMatrixOutput[1] = genericMaximum(matrixValue, otherMatrixValue);
 
-    matrix<uint, 2, 2, MatrixLayoutMode.RowMajor> uintMatrixValue = uint2x2(1, 2, 3, 4);
-    matrix<uint, 2, 2, MatrixLayoutMode.RowMajor> otherUIntMatrixValue = uint2x2(4, 3, 2, 1);
+    var uintMatrixValue : matrix<uint, 2, 2, MatrixLayoutMode.RowMajor> = uint2x2(1, 2, 3, 4);
+    var otherUIntMatrixValue : matrix<uint, 2, 2, MatrixLayoutMode.RowMajor> = uint2x2(4, 3, 2, 1);
     genericUIntMatrixOutput[0] = genericMinimum(uintMatrixValue, otherUIntMatrixValue);
     genericUIntMatrixOutput[1] = genericMaximum(uintMatrixValue, otherUIntMatrixValue);
 
-    matrix<float, 2, 2, MatrixLayoutMode.RowMajor> floatMatrixValue = float2x2(1, 2, 3, 4);
-    matrix<float, 2, 2, MatrixLayoutMode.RowMajor> otherFloatMatrixValue =
-        float2x2(4, 3, 2, 1);
+    var floatMatrixValue : matrix<float, 2, 2, MatrixLayoutMode.RowMajor> = float2x2(1, 2, 3, 4);
+    var otherFloatMatrixValue : matrix<float, 2, 2, MatrixLayoutMode.RowMajor> = float2x2(4, 3, 2, 1);
     genericFloatMatrixOutput[0] = genericMinimum(floatMatrixValue, otherFloatMatrixValue);
     genericFloatMatrixOutput[1] = genericMaximum(floatMatrixValue, otherFloatMatrixValue);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void genericMatrixCodegenMain()
+entry_point genericMatrixCodegenMain()
 {
-    matrix<int, 2, 2, MatrixLayoutMode.RowMajor> left = int2x2(1, 2, 3, 4);
-    matrix<int, 2, 2, MatrixLayoutMode.RowMajor> right = int2x2(4, 3, 2, 1);
+    var left : matrix<int, 2, 2, MatrixLayoutMode.RowMajor> = int2x2(1, 2, 3, 4);
+    var right : matrix<int, 2, 2, MatrixLayoutMode.RowMajor> = int2x2(4, 3, 2, 1);
     genericIntMatrixOutput[0] = genericMinimum(left, right);
     genericIntMatrixOutput[1] = genericMaximum(left, right);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void genericVectorCodegenMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point genericVectorCodegenMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int3 signedValue = int3(dispatchThreadID);
-    uint2 unsignedValue = dispatchThreadID.xy;
-    float4 floatingValue = float4(float3(dispatchThreadID), 1.0);
+    var signedValue : int3 = int3(dispatchThreadID);
+    var unsignedValue : uint2 = dispatchThreadID.xy;
+    var floatingValue : float4 = float4(float3(dispatchThreadID), 1.0);
 
     concreteIntOutput[0] = genericMinimum(signedValue, int3(4, 5, 6));
     concreteIntOutput[1] = genericMaximum(signedValue, int3(4, 5, 6));
@@ -172,11 +175,12 @@ void genericVectorCodegenMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     concreteFloatOutput[1] = genericMaximum(floatingValue, float4(1.0, 2.0, 3.0, 4.0));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int3 intMinimum = genericMinimum(int3(5, -2, 9), int3(3, 7, 1));
-    int3 intMaximum = genericMaximum(int3(5, -2, 9), int3(3, 7, 1));
+    var intMinimum : int3 = genericMinimum(int3(5, -2, 9), int3(3, 7, 1));
+    var intMaximum : int3 = genericMaximum(int3(5, -2, 9), int3(3, 7, 1));
     outputBuffer[0] = intMinimum.x;
     outputBuffer[1] = intMinimum.y;
     outputBuffer[2] = intMinimum.z;
@@ -184,15 +188,15 @@ void computeMain()
     outputBuffer[4] = intMaximum.y;
     outputBuffer[5] = intMaximum.z;
 
-    uint2 uintMinimum = genericMinimum(uint2(8, 20), uint2(12, 4));
-    uint2 uintMaximum = genericMaximum(uint2(8, 20), uint2(12, 4));
+    var uintMinimum : uint2 = genericMinimum(uint2(8, 20), uint2(12, 4));
+    var uintMaximum : uint2 = genericMaximum(uint2(8, 20), uint2(12, 4));
     outputBuffer[6] = int(uintMinimum.x);
     outputBuffer[7] = int(uintMinimum.y);
     outputBuffer[8] = int(uintMaximum.x);
     outputBuffer[9] = int(uintMaximum.y);
 
-    float4 floatMinimum = genericMinimum(float4(2.5, -1.0, 7.0, 4.0), float4(4.0, 3.0, 2.0, 4.0));
-    float4 floatMaximum = genericMaximum(float4(2.5, -1.0, 7.0, 4.0), float4(4.0, 3.0, 2.0, 4.0));
+    var floatMinimum : float4 = genericMinimum(float4(2.5, -1.0, 7.0, 4.0), float4(4.0, 3.0, 2.0, 4.0));
+    var floatMaximum : float4 = genericMaximum(float4(2.5, -1.0, 7.0, 4.0), float4(4.0, 3.0, 2.0, 4.0));
     outputBuffer[10] = int(floatMinimum.x * 10.0);
     outputBuffer[11] = int(floatMinimum.y * 10.0);
     outputBuffer[12] = int(floatMinimum.z * 10.0);
@@ -207,9 +211,9 @@ void computeMain()
     outputBuffer[20] = int(genericMinimum(1.5, 2.5) * 10.0);
     outputBuffer[21] = int(genericMaximum(1.5, 2.5) * 10.0);
 
-    int2x2 intMatrixMinimum = genericMinimum(
+    var intMatrixMinimum : int2x2 = genericMinimum(
         int2x2(5, -2, 9, 4), int2x2(3, 7, 1, 6));
-    int2x2 intMatrixMaximum = genericMaximum(
+    var intMatrixMaximum : int2x2 = genericMaximum(
         int2x2(5, -2, 9, 4), int2x2(3, 7, 1, 6));
     outputBuffer[22] = intMatrixMinimum[0][0];
     outputBuffer[23] = intMatrixMinimum[0][1];
@@ -220,9 +224,9 @@ void computeMain()
     outputBuffer[28] = intMatrixMaximum[1][0];
     outputBuffer[29] = intMatrixMaximum[1][1];
 
-    uint2x2 uintMatrixMinimum = genericMinimum(
+    var uintMatrixMinimum : uint2x2 = genericMinimum(
         uint2x2(8, 20, 6, 11), uint2x2(12, 4, 9, 3));
-    uint2x2 uintMatrixMaximum = genericMaximum(
+    var uintMatrixMaximum : uint2x2 = genericMaximum(
         uint2x2(8, 20, 6, 11), uint2x2(12, 4, 9, 3));
     outputBuffer[30] = int(uintMatrixMinimum[0][0]);
     outputBuffer[31] = int(uintMatrixMinimum[0][1]);
@@ -233,9 +237,9 @@ void computeMain()
     outputBuffer[36] = int(uintMatrixMaximum[1][0]);
     outputBuffer[37] = int(uintMatrixMaximum[1][1]);
 
-    float2x2 floatMatrixMinimum = genericMinimum(
+    var floatMatrixMinimum : float2x2 = genericMinimum(
         float2x2(2.5, -1.0, 7.0, 4.0), float2x2(4.0, 3.0, 2.0, 4.0));
-    float2x2 floatMatrixMaximum = genericMaximum(
+    var floatMatrixMaximum : float2x2 = genericMaximum(
         float2x2(2.5, -1.0, 7.0, 4.0), float2x2(4.0, 3.0, 2.0, 4.0));
     outputBuffer[38] = int(floatMatrixMinimum[0][0] * 10.0);
     outputBuffer[39] = int(floatMatrixMinimum[0][1] * 10.0);

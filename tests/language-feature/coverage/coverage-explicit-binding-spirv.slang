@@ -6,12 +6,13 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -trace-coverage-binding 7 3
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
     {
-        int x = 1 + 2;
+        var x : int = 1 + 2;
     }
 }
 

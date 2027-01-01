@@ -3,7 +3,7 @@
 import extension_visibility_a;
 import extension_visibility_b;
 
-public int works(MyThing thing)
+public func works(thing : MyThing) -> int
 {
 	return helper(thing);
 }

@@ -6,38 +6,38 @@
 
 interface IBase
 {
-    This cloneBase();
+    func cloneBase() -> This;
 }
 
 interface IDerived : IBase
 {
-    This cloneDerived();
-    int getValue();
+    func cloneDerived() -> This;
+    func getValue() -> int;
 }
 
 interface IGrandDerived : IDerived
 {
-    This cloneGrandDerived();
+    func cloneGrandDerived() -> This;
 }
 
 struct Impl : IGrandDerived
 {
-    Impl cloneBase()
+    func cloneBase() -> Impl
     {
         return this;
     }
 
-    Impl cloneDerived()
+    func cloneDerived() -> Impl
     {
         return this;
     }
 
-    Impl cloneGrandDerived()
+    func cloneGrandDerived() -> Impl
     {
         return this;
     }
 
-    int getValue()
+    func getValue() -> int
     {
         return 29;
     }
@@ -45,72 +45,69 @@ struct Impl : IGrandDerived
 
 interface ILeftBase
 {
-    This cloneLeft();
+    func cloneLeft() -> This;
 }
 
 interface IRightBase
 {
-    This cloneRight();
+    func cloneRight() -> This;
 }
 
 interface IDiamond : ILeftBase, IRightBase
 {
-    This cloneDiamond();
-    int getDiamondValue();
+    func cloneDiamond() -> This;
+    func getDiamondValue() -> int;
 }
 
 struct DiamondImpl : IDiamond
 {
-    DiamondImpl cloneLeft()
+    func cloneLeft() -> DiamondImpl
     {
         return this;
     }
 
-    DiamondImpl cloneRight()
+    func cloneRight() -> DiamondImpl
     {
         return this;
     }
 
-    DiamondImpl cloneDiamond()
+    func cloneDiamond() -> DiamondImpl
     {
         return this;
     }
 
-    int getDiamondValue()
+    func getDiamondValue() -> int
     {
         return 41;
     }
 }
 
-__generic<T : IDerived>
-int readDerived(T value)
+func readDerived<T : IDerived>(value : T) -> int
 {
     return value.cloneDerived().getValue() + value.cloneBase().getValue();
 }
 
-__generic<T : IGrandDerived>
-int readGrandDerived(T value)
+func readGrandDerived<T : IGrandDerived>(value : T) -> int
 {
     return value.cloneGrandDerived().getValue() + value.cloneDerived().getValue() +
            value.cloneBase().getValue();
 }
 
-__generic<T : IDiamond>
-int readDiamond(T value)
+func readDiamond<T : IDiamond>(value : T) -> int
 {
     return value.cloneLeft().cloneRight().cloneDiamond().getDiamondValue();
 }
 
-void main()
+func main()
 {
-    Impl value;
+    var value : Impl;
     printf("%d\n", readDerived(value));
     // CHECK: 58
 
     printf("%d\n", readGrandDerived(value));
     // CHECK: 87
 
-    DiamondImpl diamond;
+    var diamond : DiamondImpl;
     printf("%d\n", readDiamond(diamond));
     // CHECK: 41
 }

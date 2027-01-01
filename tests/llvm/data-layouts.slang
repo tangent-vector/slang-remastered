@@ -1,43 +1,44 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 struct A
 {
-    uint64_t f0;
-    uint32_t f1;
+    var f0 : uint64_t;
+    var f1 : uint32_t;
     // Intentional trailing padding here.
-};
+}
 
 struct B
 {
-    float3 f;
-};
+    var f : float3;
+}
 
 struct C
 {
-    A a;            // D:  0-16 | S:  0-12 | C:  0-16
-    uint32_t test1; // D: 16-20 | S: 12-16 | C: 16-20
-    B b;            // D: 32-48 | S: 16-28 | C: 20-32
-    uint32_t test2; // D: 48-52 | S: 28-32 | C: 31-36
-    bool c;         // D: 52-56 | S: 32-36 | C: 36-37
-    bool d;         // D: 56-60 | S: 36-40 | C: 37-38
-};
+    var a : A;            // D:  0-16 | S:  0-12 | C:  0-16
+    var test1 : uint32_t; // D: 16-20 | S: 12-16 | C: 16-20
+    var b : B;            // D: 32-48 | S: 16-28 | C: 20-32
+    var test2 : uint32_t; // D: 48-52 | S: 28-32 | C: 31-36
+    var c : bool;         // D: 52-56 | S: 32-36 | C: 36-37
+    var d : bool;         // D: 56-60 | S: 36-40 | C: 37-38
+}
 
 // All of these buffers should have the same data, if interpreted correctly.
 //TEST_INPUT:set std430Buffer = ubuffer(data=[1 2 3 0 4 0 0 0 5 6 7 0 8 1 1], stride=4)
-StructuredBuffer<C, Std430DataLayout> std430Buffer;
+param std430Buffer : StructuredBuffer<C, Std430DataLayout>;
 //TEST_INPUT:set scalarBuffer = ubuffer(data=[1 2 3 4 5 6 7 8 1 1], stride=4)
-StructuredBuffer<C, ScalarDataLayout> scalarBuffer;
+param scalarBuffer : StructuredBuffer<C, ScalarDataLayout>;
 //TEST_INPUT:set cBuffer = ubuffer(data=[1 2 3 0 4 5 6 7 8 4294967295], stride=4)
-StructuredBuffer<C, CDataLayout> cBuffer;
+param cBuffer : StructuredBuffer<C, CDataLayout>;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    C d = std430Buffer[0];
-    C s = scalarBuffer[0];
-    C c = cBuffer[0];
+    var d : C = std430Buffer[0];
+    var s : C = scalarBuffer[0];
+    var c : C = cBuffer[0];
 
     // CHECK: 1
     // CHECK-NEXT: 1

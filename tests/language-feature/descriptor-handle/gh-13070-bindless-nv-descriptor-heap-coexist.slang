@@ -17,22 +17,22 @@
 //TEST:SIMPLE(filecheck=EXT):  -target spirv-asm -capability spvDescriptorHeapEXT -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=BOTH): -target spirv-asm -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
 
-struct Params { float scale; }
+struct Params { var scale : float; }
 
-[[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
+[vk.binding(0)] param outputBuffer : RWStructuredBuffer<float>;
 
-uniform Texture2D<float>.Handle texture;
-uniform SamplerState.Handle sampler;
-uniform Sampler1DShadow.Handle combined;
-uniform Buffer<float>.Handle texelBuffer;
-uniform RWBuffer<float>.Handle storageTexelBuffer;
-uniform ConstantBuffer<Params>.Handle params;
+param texture : Texture2D<float>.Handle;
+param sampler : SamplerState.Handle;
+param combined : Sampler1DShadow.Handle;
+param texelBuffer : Buffer<float>.Handle;
+param storageTexelBuffer : RWBuffer<float>.Handle;
+param params : ConstantBuffer<Params>.Handle;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float sum = texture.SampleLevel(sampler, float2(0.0f, 0.0f), 0.0f);
+    var sum : float = texture.SampleLevel(sampler, float2(0.0f, 0.0f), 0.0f);
     sum += combined.Sample(0);
     sum += texelBuffer[0];
     sum += storageTexelBuffer[0];

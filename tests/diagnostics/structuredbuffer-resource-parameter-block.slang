@@ -13,76 +13,76 @@
 //TEST:SIMPLE(diag=GEN):    -target spirv -entry main_gen -stage compute
 //TEST:SIMPLE(diag=NEG,exit-code=0):    -target spirv -entry main_neg -stage compute
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 struct WithTexture
 {
-    Texture2D tex;
-    float scale;
+    var tex : Texture2D;
+    var scale : float;
 }
 
 struct WithSampler
 {
-    SamplerState sampler;
-    float pad;
+    var sampler : SamplerState;
+    var pad : float;
 }
 
 struct WithArrayed
 {
-    Texture2D layer;
-    float bias;
+    var layer : Texture2D;
+    var bias : float;
 }
 
 struct WithDuplicate
 {
-    Texture2D image;
-    float weight;
+    var image : Texture2D;
+    var weight : float;
 }
 
 struct WithRW
 {
-    Texture2D image;
-    float weight;
+    var image : Texture2D;
+    var weight : float;
 }
 
 struct WithFnParam
 {
-    Texture2D image;
-    float weight;
+    var image : Texture2D;
+    var weight : float;
 }
 
 struct WithDeep
 {
-    Texture2D image;
-    float weight;
+    var image : Texture2D;
+    var weight : float;
 }
 
 struct WithGeneric
 {
-    Texture2D image;
-    float weight;
+    var image : Texture2D;
+    var weight : float;
 }
 
 struct WithoutResource
 {
-    float a;
-    float b;
+    var a : float;
+    var b : float;
 }
 
 // Resource directly as the StructuredBuffer element, reached through
 // ParameterBlock (no intermediate user struct around the resource).
 struct PBDirect
 {
-    StructuredBuffer<Texture2D> buf;
+    var buf : StructuredBuffer<Texture2D>;
 }
 //DIRECT: resource type in StructuredBuffer
 //DIRECT: 'Texture2D' must not be a resource type or contain an opaque handle type
 
-ParameterBlock<PBDirect> pbDirect;
+param pbDirect : ParameterBlock<PBDirect>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_direct(uint3 tid : SV_DispatchThreadID)
+entry_point main_direct([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[0] = pbDirect.buf[0].Load(int3(tid.xy, 0)).x;
 }
@@ -90,16 +90,16 @@ void main_direct(uint3 tid : SV_DispatchThreadID)
 // ParameterBlock<S> wrapper.
 struct PB
 {
-    StructuredBuffer<WithTexture> b;
+    var b : StructuredBuffer<WithTexture>;
 }
 //PB: resource type in StructuredBuffer
 //PB: 'WithTexture' must not be a resource type or contain an opaque handle type
 
-ParameterBlock<PB> pb;
+param pb : ParameterBlock<PB>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_pb()
+entry_point main_pb()
 {
     output[0] = pb.b[0].scale;
 }
@@ -107,16 +107,16 @@ void main_pb()
 // ConstantBuffer<S> wrapper.
 struct CB
 {
-    StructuredBuffer<WithSampler> b;
+    var b : StructuredBuffer<WithSampler>;
 }
 //CB: resource type in StructuredBuffer
 //CB: 'WithSampler' must not be a resource type or contain an opaque handle type
 
-ConstantBuffer<CB> cb;
+param cb : ConstantBuffer<CB>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_cb()
+entry_point main_cb()
 {
     output[0] = cb.b[0].pad;
 }
@@ -124,53 +124,53 @@ void main_cb()
 // Array-of-StructuredBuffer through ParameterBlock.
 struct PBArr
 {
-    StructuredBuffer<WithArrayed> arr[4];
+    var arr : StructuredBuffer<WithArrayed>[4];
 }
 //PBARR: resource type in StructuredBuffer
 //PBARR: 'WithArrayed' must not be a resource type or contain an opaque handle type
 
-ParameterBlock<PBArr> pbArr;
+param pbArr : ParameterBlock<PBArr>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_pbarr()
+entry_point main_pbarr()
 {
     output[0] = pbArr.arr[0][0].bias;
 }
 
 // Two decl sites sharing one interned `StructuredBuffer<WithDuplicate>` type.
-StructuredBuffer<WithDuplicate> dup1;
+param dup1 : StructuredBuffer<WithDuplicate>;
 //DUP: resource type in StructuredBuffer
 //DUP: 'WithDuplicate' must not be a resource type or contain an opaque handle type
-StructuredBuffer<WithDuplicate> dup2;
+param dup2 : StructuredBuffer<WithDuplicate>;
 //DUP: resource type in StructuredBuffer
 //DUP: 'WithDuplicate' must not be a resource type or contain an opaque handle type
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_dup()
+entry_point main_dup()
 {
     output[0] = dup1[0].weight + dup2[0].weight;
 }
 
 // RWStructuredBuffer.
-RWStructuredBuffer<WithRW> rwBad;
+param rwBad : RWStructuredBuffer<WithRW>;
 //RW: resource type in StructuredBuffer
 //RW: 'WithRW' must not be a resource type or contain an opaque handle type
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_rw()
+entry_point main_rw()
 {
     rwBad[0].weight = 1;
 }
 
 // Function parameter (and the global feeding it).
-StructuredBuffer<WithFnParam> fnSbInput;
+param fnSbInput : StructuredBuffer<WithFnParam>;
 //FN: resource type in StructuredBuffer
 //FN: 'WithFnParam' must not be a resource type or contain an opaque handle type
 
-float useFnSb(StructuredBuffer<WithFnParam> fnSb)
+func useFnSb(fnSb : StructuredBuffer<WithFnParam>) -> float
 //FN: resource type in StructuredBuffer
 //FN: 'WithFnParam' must not be a resource type or contain an opaque handle type
 {
@@ -179,7 +179,7 @@ float useFnSb(StructuredBuffer<WithFnParam> fnSb)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_fn()
+entry_point main_fn()
 {
     output[0] = useFnSb(fnSbInput);
 }
@@ -187,26 +187,26 @@ void main_fn()
 // Depth-2 nesting: bad field is two struct hops below the decl site.
 struct Leaf
 {
-    StructuredBuffer<WithDeep> buf;
+    var buf : StructuredBuffer<WithDeep>;
 }
 //DEEP: resource type in StructuredBuffer
 //DEEP: 'WithDeep' must not be a resource type or contain an opaque handle type
 
 struct MidA
 {
-    Leaf leaf;
+    var leaf : Leaf;
 }
 
 struct MidB
 {
-    MidA a;
+    var a : MidA;
 }
 
-ParameterBlock<MidB> deep;
+param deep : ParameterBlock<MidB>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_deep()
+entry_point main_deep()
 {
     output[0] = deep.a.leaf.buf[0].weight;
 }
@@ -215,16 +215,16 @@ void main_deep()
 // `specializeModule` produces it as a concrete struct type.
 struct GS<T>
 {
-    StructuredBuffer<T> buf;
+    var buf : StructuredBuffer<T>;
 }
 //GEN: resource type in StructuredBuffer
 //GEN: 'WithGeneric' must not be a resource type or contain an opaque handle type
 
-ParameterBlock<GS<WithGeneric>> genericCase;
+param genericCase : ParameterBlock<GS<WithGeneric>>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_gen()
+entry_point main_gen()
 {
     output[0] = genericCase.buf[0].weight;
 }
@@ -232,14 +232,14 @@ void main_gen()
 // Negative case: no annotations under `NEG`, so any diagnostic fails the test.
 struct PBOk
 {
-    StructuredBuffer<WithoutResource> okBuffer;
+    var okBuffer : StructuredBuffer<WithoutResource>;
 }
 
-ParameterBlock<PBOk> pbOk;
+param pbOk : ParameterBlock<PBOk>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main_neg()
+entry_point main_neg()
 {
     output[0] = pbOk.okBuffer[0].a;
 }

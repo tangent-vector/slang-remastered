@@ -5,15 +5,16 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int a5[5];
-    double d5[5];
-    uint16_t h5[5];
-    int2 v3[3];
+    var a5 : int[5];
+    var d5 : double[5];
+    var h5 : uint16_t[5];
+    var v3 : int2[3];
 
     outputBuffer[0] = countof(a5);
     outputBuffer[1] = countof(d5);

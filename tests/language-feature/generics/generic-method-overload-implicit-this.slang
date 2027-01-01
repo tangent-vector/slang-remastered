@@ -10,26 +10,27 @@
 
 struct Foo
 {
-    int x;
+    var x : int;
 
-    int load<T>(int handle)
+    func load<T>(handle : int) -> int
     {
         return load<T>(handle, 0);
     }
 
-    int load<T>(int handle, int offset)
+    func load<T>(handle : int, offset : int) -> int
     {
         return x + handle + offset;
     }
-};
+}
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Foo foo;
+    var foo : Foo;
     foo.x = 100;
     // CHECK: 105
     outputBuffer[0] = foo.load<float>(5);

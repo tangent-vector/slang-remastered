@@ -1,22 +1,22 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 
 [BackwardDifferentiable]
 [PreferRecompute]
-float compute(float x, float y)
+func compute(x : float, y : float) -> float
 {
     return x * y;
 }
 
 [BackwardDifferentiable]
 [ForceInline]
-float infinitesimal(float x)
+func infinitesimal(x : float) -> float
 {
     return x - detach(x);
 }
@@ -29,7 +29,7 @@ float infinitesimal(float x)
 [PreferRecompute]
 [BackwardDifferentiable]
 [ForceInline]
-float3 infinitesimal(float3 x)
+func infinitesimal(x : float3) -> float3
 {
     return x - detach(x);
 }
@@ -37,18 +37,18 @@ float3 infinitesimal(float3 x)
 //CHK-DAG: note: checkpointing context of 16 bytes associated with: 'computeLoop'
 [BackwardDifferentiable]
 [PreferRecompute]
-float3 computeLoop(float y)
+func computeLoop(y : float) -> float3
 {
     //CHK-DAG: 4 bytes (float)
-    float w = 0;
+    var w : float = 0;
 
     //CHK-DAG: 12 bytes (Vector<float, 3> )
-    float3 w3 = float3(0, 0, 0);
+    var w3 : float3 = float3(0, 0, 0);
 
-    for (int i = 0; i < 8; i++)
+    for (var i : int = 0; i < 8; i++)
     {
-        float k = compute(i, y);
-        float g = select(k > 0.0, k, 0.0);
+        var k : float = compute(i, y);
+        var g : float = select(k > 0.0, k, 0.0);
         w += g;
         w3 += float3(g) * y;
     }
@@ -58,24 +58,25 @@ float3 computeLoop(float y)
 }
 
 [BackwardDifferentiable]
-float test_simple_loop(float y)
+func test_simple_loop(y : float) -> float
 {
-    float3 x = computeLoop(y);
+    var x : float3 = computeLoop(y);
     return y + x.x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_simple_loop)(dpa, 1.0f);
         outputBuffer[0] = dpa.d; // Expect: 1.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.4, 0.0);
+        var dpa : dpfloat = dpfloat(0.4, 0.0);
 
         __bwd_diff(test_simple_loop)(dpa, 0.5f);
         outputBuffer[1] = dpa.d; // Expect: 2.0

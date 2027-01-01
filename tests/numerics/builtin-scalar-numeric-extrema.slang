@@ -20,69 +20,69 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-T boundedProductSum<T : IBuiltinScalarNumeric>(T left, T right, T upperBound)
+func boundedProductSum<T : IBuiltinScalarNumeric>(left : T, right : T, upperBound : T) -> T
 {
-    T result = left * right + left;
-    T bounded = min(max(result, T.zero()), upperBound);
+    var result : T = left * right + left;
+    var bounded : T = min(max(result, T.zero()), upperBound);
     return clamp(bounded, T.zero(), upperBound);
 }
 
-vector<T, N> boundedVectorProductSum<T : IBuiltinScalarNumeric, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right,
-    vector<T, N> upperBound)
+func boundedVectorProductSum<T : IBuiltinScalarNumeric, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>,
+    upperBound : vector<T, N>) -> vector<T, N>
 {
-    vector<T, N> result;
-    for (int index = 0; index < N; ++index)
+    var result : vector<T, N>;
+    for (var index : int = 0; index < N; ++index)
         result[index] = boundedProductSum(left[index], right[index], upperBound[index]);
     return result;
 }
 
-void requireBuiltinScalarNumeric<T : IBuiltinScalarNumeric>()
+func requireBuiltinScalarNumeric<T : IBuiltinScalarNumeric>()
 {}
 
-void requireNumericExtrema<T : INumericExtrema>()
+func requireNumericExtrema<T : INumericExtrema>()
 {}
 
-void proveBuiltinScalarSignedNumericRefinement<T : IBuiltinScalarSignedNumeric>()
+func proveBuiltinScalarSignedNumericRefinement<T : IBuiltinScalarSignedNumeric>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarIntegerTypeRefinement<T : IBuiltinScalarIntegerType>()
+func proveBuiltinScalarIntegerTypeRefinement<T : IBuiltinScalarIntegerType>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarUnsignedIntegerTypeRefinement<T : IBuiltinScalarUnsignedIntegerType>()
+func proveBuiltinScalarUnsignedIntegerTypeRefinement<T : IBuiltinScalarUnsignedIntegerType>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarSignedIntegerTypeRefinement<T : IBuiltinScalarSignedIntegerType>()
+func proveBuiltinScalarSignedIntegerTypeRefinement<T : IBuiltinScalarSignedIntegerType>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarFractionalRefinement<T : IBuiltinScalarFractional>()
+func proveBuiltinScalarFractionalRefinement<T : IBuiltinScalarFractional>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarFloatingPointTypeRefinement<T : IBuiltinScalarFloatingPointType>()
+func proveBuiltinScalarFloatingPointTypeRefinement<T : IBuiltinScalarFloatingPointType>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
 }
 
-void proveBuiltinScalarRealRefinement<T : IBuiltinScalarReal>()
+func proveBuiltinScalarRealRefinement<T : IBuiltinScalarReal>()
 {
     requireBuiltinScalarNumeric<T>();
     requireNumericExtrema<T>();
@@ -90,7 +90,7 @@ void proveBuiltinScalarRealRefinement<T : IBuiltinScalarReal>()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Compile the complete intended builtin scalar domain. The operation-bearing cases below
     // exercise one representative from each major numeric family.
@@ -120,7 +120,7 @@ void computeMain()
     outputBuffer[1] = int(boundedProductSum(5u, 6u, 20u));
     outputBuffer[2] = int(boundedProductSum(0.75f, 4.0f, 2.5f));
 
-    int2 vectorResult = boundedVectorProductSum(int2(2, 5), int2(4, 3), int2(7, 12));
+    var vectorResult : int2 = boundedVectorProductSum(int2(2, 5), int2(4, 3), int2(7, 12));
     outputBuffer[3] = vectorResult.x;
     outputBuffer[4] = vectorResult.y;
 

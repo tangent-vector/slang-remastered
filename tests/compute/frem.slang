@@ -5,25 +5,26 @@
 
 // Test uses of floating-point `%` operator.
 
-RWStructuredBuffer<float> gInput;
+param gInput : RWStructuredBuffer<float>;
 //TEST_INPUT:ubuffer(data=[2.0 1.0 5.0 2.0 1.0 -4.0 -5.0 4.0], stride=4):name=gInput
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-    float a = gInput[inVal*2];
-    float b = gInput[inVal*2 + 1];
+    var a : float = gInput[inVal*2];
+    var b : float = gInput[inVal*2 + 1];
     return int(a % b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [Shader("compute")]
 [NumThreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-	int tid = dispatchThreadID.x;
-	int inVal = tid;
-	int outVal = test(inVal);
+	var tid : int = dispatchThreadID.x;
+	var inVal : int = tid;
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

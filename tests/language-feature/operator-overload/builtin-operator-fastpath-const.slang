@@ -6,21 +6,21 @@
 
 //TEST:INTERPRET(filecheck=CHECK):
 
-static const int K = 3 * 2 + 1; // -> 7
+@Compile let K : int = 3 * 2 + 1; // -> 7
 
-int getN<let N : int>()
+func getN<let N : int>() -> int
 {
     return N;
 }
 
 // `N * 2` is symbolic here (depends on the generic value parameter); it must fold on
 // substitution when `getDouble` is instantiated, then feed the next generic argument.
-int getDouble<let N : int>()
+func getDouble<let N : int>() -> int
 {
     return getN<N * 2>();
 }
 
-void main()
+func main()
 {
     printf("%d\n", K); // CHECK: 7
 

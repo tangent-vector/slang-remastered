@@ -8,32 +8,32 @@
 //TEST:SIMPLE(filecheck=IR):   -target spirv-asm -entry computeMain -stage compute -dump-ir-after eliminateMultiLevelBreak
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
-static const int N = 8;
+@Compile let N : int = 8;
 
 struct OutVec
 {
-    float data[N];
-};
+    var data : float[N];
+}
 
-uniform RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
 
 [ForceInline]
-OutVec makeBagForSeed(int seed)
+func makeBagForSeed(seed : int) -> OutVec
 {
-    OutVec output;
+    var output : OutVec;
 
     [ForceUnroll]
-    for (int i = 0; i < N; i++)
+    for (var i : int = 0; i < N; i++)
         output.data[i] = float(seed + i);
 
     return output;
 }
 
 [ForceInline]
-OutVec chooseBagNonVar(int seed)
+func chooseBagNonVar(seed : int) -> OutVec
 {
-    for (int i = 0; i < 2; i++)
+    for (var i : int = 0; i < 2; i++)
     {
         if (i == 0)
             continue;
@@ -48,13 +48,13 @@ OutVec chooseBagNonVar(int seed)
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
 {
     if (tid != 0)
         return;
 
     let result = chooseBagNonVar(0);
-    for (int i = 0; i < N; i++)
+    for (var i : int = 0; i < N; i++)
         outBuf[i] = result.data[i];
 
     // BUF: 1.0

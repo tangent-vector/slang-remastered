@@ -6,28 +6,28 @@
 // CHECK-NEXT: 3
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IThing
 {
-    void writeInfo(int i);
+    func writeInfo(i : int);
 }
 
 enum FirstEnum
 {
     A,
     B
-};
+}
 
 enum SecondEnum
 {
     C,
     D=3
-};
+}
 
 extension FirstEnum: IThing
 {
-    void writeInfo(int i)
+    func writeInfo(i : int)
     {
         outputBuffer[i] = 1;
         outputBuffer[i+1] = this;
@@ -36,20 +36,21 @@ extension FirstEnum: IThing
 
 extension SecondEnum: IThing
 {
-    void writeInfo(int i)
+    func writeInfo(i : int)
     {
         outputBuffer[i] = 2;
         outputBuffer[i+1] = this;
     }
 }
 
-void indirectionFunc<T: IThing>(T val, int i)
+func indirectionFunc<T: IThing>(val : T, i : int)
 {
     val.writeInfo(i);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     indirectionFunc(FirstEnum.A, 0);
     indirectionFunc(SecondEnum.D, 2);

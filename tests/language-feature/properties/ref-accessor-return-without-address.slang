@@ -6,17 +6,17 @@
 
 struct Holder
 {
-    float4 vector;
-    int stored;
+    var vector : float4;
+    var stored : int;
 
-    property int viaSetter
+    property viaSetter : int
     {
         get { return stored; }
         set { stored = newValue; }
     }
 
     // Two components of a vector are two locations.
-    property float2 components
+    property components : float2
     {
         get { return vector.xz; }
 
@@ -27,7 +27,7 @@ struct Holder
     }
 
     // A property that has only `get` and `set` has no location to hand out.
-    property int forwarded
+    property forwarded : int
     {
         get { return stored; }
 

@@ -12,50 +12,51 @@
 // GLSL: void main()
 
 //TEST_INPUT: ubuffer(data=[10 11 12 13], stride=4):name inputA
-StructuredBuffer<uint> inputA;
+param inputA : StructuredBuffer<uint>;
 //TEST_INPUT: ubuffer(data=[20 21 22 23 24 25], stride=4):name inputB
-StructuredBuffer<uint> inputB;
+param inputB : StructuredBuffer<uint>;
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0], stride=4):name scratchA
-RWStructuredBuffer<uint> scratchA;
+param scratchA : RWStructuredBuffer<uint>;
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0], stride=4):name scratchB
-RWStructuredBuffer<uint> scratchB;
+param scratchB : RWStructuredBuffer<uint>;
 //TEST_INPUT: ubuffer(data=[0], stride=4):name countA
-RWByteAddressBuffer countA;
+param countA : RWByteAddressBuffer;
 //TEST_INPUT: ubuffer(data=[0], stride=4):name countB
-RWByteAddressBuffer countB;
+param countB : RWByteAddressBuffer;
 
 struct Constants
 {
-    uint value;
-};
+    var value : uint;
+}
 //TEST_INPUT: cbuffer(data=[7 0 0 0]):name constantsA
-ConstantBuffer<Constants> constantsA;
+param constantsA : ConstantBuffer<Constants>;
 //TEST_INPUT: cbuffer(data=[9 0 0 0]):name constantsB
-ConstantBuffer<Constants> constantsB;
+param constantsB : ConstantBuffer<Constants>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name results
-RWStructuredBuffer<uint> results;
+param results : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 threadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    uint i = threadID.x;
-    bool chooseA = (i & 1) == 0;
+    var i : uint = threadID.x;
+    var chooseA : bool = (i & 1) == 0;
 
-    StructuredBuffer<uint> input = chooseA ? inputA : inputB;
-    RWStructuredBuffer<uint> scratch = chooseA ? scratchA : scratchB;
-    RWByteAddressBuffer count = chooseA ? countA : countB;
-    ConstantBuffer<Constants> constants = chooseA ? constantsA : constantsB;
+    var input : StructuredBuffer<uint> = chooseA ? inputA : inputB;
+    var scratch : RWStructuredBuffer<uint> = chooseA ? scratchA : scratchB;
+    var count : RWByteAddressBuffer = chooseA ? countA : countB;
+    var constants : ConstantBuffer<Constants> = chooseA ? constantsA : constantsB;
 
     results[i] = input[i];
-    uint elementCount, stride;
+    var elementCount : uint; var stride : uint;
     input.GetDimensions(elementCount, stride);
     results[12 + i] = elementCount;
     results[16 + i] = constants.value;
 
     scratch[i] = 100 + i;
     InterlockedAdd(scratch[4], i + 1);
-    uint previous;
+    var previous : uint;
     count.InterlockedAdd(0, i + 1, previous);
 
     AllMemoryBarrierWithGroupSync();

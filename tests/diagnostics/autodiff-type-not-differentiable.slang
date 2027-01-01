@@ -6,13 +6,13 @@
 struct MyDiff : IDifferentiable
 {
     typealias Differential = MyDiff;
-    float dx;
+    var dx : float;
 
     [Differentiable]
-    static MyDiff dzero() { return { 0.0 }; }
+    static func dzero() -> MyDiff { return MyDiff(0.0); }
 
     [Differentiable]
-    static MyDiff dadd(MyDiff a, MyDiff b) { return { a.dx + b.dx }; }
+    static func dadd(a : MyDiff, b : MyDiff) -> MyDiff { return MyDiff(a.dx + b.dx); }
 }
 
 struct MyType : IDifferentiable
@@ -20,18 +20,18 @@ struct MyType : IDifferentiable
     typealias Differential = MyDiff;
 
     [DerivativeMember(MyDiff.dx)]
-    float x;
+    var x : float;
 
     [DerivativeMember(MyDiff.dx)]
 /*CHECK:
      ^^^^^^^^^^^^^^^^ type is not differentiable
      ^^^^^^^^^^^^^^^^ type 'int' is not differentiable.
 */
-    int notDiff;
+    var notDiff : int;
 
     [Differentiable]
-    static MyDiff dzero() { return MyDiff.dzero(); }
+    static func dzero() -> MyDiff { return MyDiff.dzero(); }
 
     [Differentiable]
-    static MyDiff dadd(MyDiff a, MyDiff b) { return MyDiff.dadd(a, b); }
+    static func dadd(a : MyDiff, b : MyDiff) -> MyDiff { return MyDiff.dadd(a, b); }
 }

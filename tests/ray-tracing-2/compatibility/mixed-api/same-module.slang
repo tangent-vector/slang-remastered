@@ -12,25 +12,25 @@ import slang.raytracing.portable;
 struct TestPayload {}
 struct TestRecord {}
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct HitContext : rt::IHitContext
+struct HitContext : rt.IHitContext
 {
     typealias TraceContext = TestTraceContext;
     typealias Payload = TestPayload;
-    typealias Primitive = rt::TrianglePrimitive;
+    typealias Primitive = rt.TrianglePrimitive;
     typealias Record = TestRecord;
 }
 
-struct StructuralClosestHit : rt::IClosestHitShader
+struct StructuralClosestHit : rt.IClosestHitShader
 {
     typealias Context = HitContext;
-    static void invoke(rt::ClosestHitInput<HitContext> input) {}
+    static func invoke(input : rt.ClosestHitInput<HitContext>) {}
 }
 
 [shader("miss")]
-void legacyMiss() {}
+entry_point legacyMiss() {}

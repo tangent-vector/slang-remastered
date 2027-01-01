@@ -1,9 +1,9 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-enum MyEnum { A, B, C };
+enum MyEnum { A, B, C }
 
 [BackwardDerivative(mDiff)]
-float m<let M : MyEnum>(float x)
+func m<let M : MyEnum>(x : float) -> float
 {
     switch (M)
     {
@@ -18,7 +18,7 @@ float m<let M : MyEnum>(float x)
     }
 }
 
-void mDiff<let M : MyEnum>(inout DifferentialPair<float> x, float dResult)
+func mDiff<let M : MyEnum>(x : inout DifferentialPair<float>, dResult : float)
 {
     switch (M)
     {
@@ -38,16 +38,17 @@ void mDiff<let M : MyEnum>(inout DifferentialPair<float> x, float dResult)
 }
 
 [Differentiable]
-float test(float x)
+func test(x : float) -> float
 {
     return m<MyEnum.A>(x);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var a = diffPair(3.0);
     __bwd_diff(test)(a, 1.0);

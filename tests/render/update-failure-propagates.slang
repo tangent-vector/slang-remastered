@@ -5,10 +5,11 @@
 // exiting successfully without producing any output.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=doesNotExist
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = 1;
 }

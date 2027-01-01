@@ -9,15 +9,16 @@
 
 struct Params
 {
-	RWTexture2DArray<float> tex;
+	var tex : RWTexture2DArray<float>;
 }
 
-ParameterBlock<Params> gParams;
+param gParams : ParameterBlock<Params>;
 
-void main(uint3 tid : SV_DispatchThreadID)
+[shader("compute")]
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // CHECK: OpImageRead
     // CHECK: OpImageWrite
-    float f = gParams.tex.Load(int3(int2(tid.xy), int(tid.z)));
+    var f : float = gParams.tex.Load(int3(int2(tid.xy), int(tid.z)));
     gParams.tex[tid] = f + 1.0;
 }

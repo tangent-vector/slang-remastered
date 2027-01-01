@@ -2,22 +2,23 @@
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -stage compute -target spirv
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'QuadReadLaneAt'
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
-    float x = output[0];
-    float3 vx = float3(x, x, x);
+    var x : float = output[0];
+    var vx : float3 = float3(x, x, x);
 
-    float v1 = QuadReadLaneAt(x, 1);
-    float v11 = QuadReadLaneAt(vx, 1).x;
-    float v2 = QuadReadAcrossX(x);
-    float v21 = QuadReadAcrossX(vx).x;
-    float v3 = QuadReadAcrossY(x);
-    float v31 = QuadReadAcrossY(vx).x;
-    float v4 = QuadReadAcrossDiagonal(x);
-    float v41 = QuadReadAcrossDiagonal(vx).x;
+    var v1 : float = QuadReadLaneAt(x, 1);
+    var v11 : float = QuadReadLaneAt(vx, 1).x;
+    var v2 : float = QuadReadAcrossX(x);
+    var v21 : float = QuadReadAcrossX(vx).x;
+    var v3 : float = QuadReadAcrossY(x);
+    var v31 : float = QuadReadAcrossY(vx).x;
+    var v4 : float = QuadReadAcrossDiagonal(x);
+    var v41 : float = QuadReadAcrossDiagonal(vx).x;
 
     output[0] = v1 + v2 + v3 + v4 + v11 + v21 + v31 + v41;
 

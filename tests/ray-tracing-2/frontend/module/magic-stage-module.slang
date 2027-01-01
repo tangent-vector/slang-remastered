@@ -20,16 +20,16 @@ import magic_stage_secondary_library;
 
 struct Payload
 {
-    uint value;
+    var value : uint;
 }
 
-struct Traversal : rt::ITraceContext
+struct Traversal : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct FirstContext<P> : rt::IPayloadContext
+struct FirstContext<P> : rt.IPayloadContext
 {
     typealias TraceContext = Traversal;
     typealias Record = void;
@@ -38,21 +38,21 @@ struct FirstContext<P> : rt::IPayloadContext
 
 // The selected invoke witness must retain P = Payload through the imported refinement of
 // rt::IMissShader. Both source and serialized application interfaces must select this specialization.
-struct FirstMiss<P> : first::IBackgroundStage
+struct FirstMiss<P> : first.IBackgroundStage
 {
     typealias Context = FirstContext<P>;
-    static void invoke(in rt::MissInput<Context> input) {}
+    static func invoke(input : rt.MissInput<Context>) {}
 }
 
-struct SecondContext : rt::IPayloadContext
+struct SecondContext : rt.IPayloadContext
 {
     typealias TraceContext = Traversal;
     typealias Record = uint;
     typealias Payload = uint2;
 }
 
-struct SecondMiss : second::IBackgroundStage
+struct SecondMiss : second.IBackgroundStage
 {
     typealias Context = SecondContext;
-    static void invoke(in rt::MissInput<Context> input) {}
+    static func invoke(input : rt.MissInput<Context>) {}
 }

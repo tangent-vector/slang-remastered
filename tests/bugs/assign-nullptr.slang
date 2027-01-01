@@ -3,11 +3,12 @@
 //CHECK: %[[NULLPTR_VAL:[a-zA-Z0-9_]+]] = OpConvertUToPtr %_ptr_PhysicalStorageBuffer_int %{{.*}}
 //CHECK: OpStore %ptr %[[NULLPTR_VAL]]
 
-[vk::push_constant] int* dest;
+[vk.push_constant] param dest : int*;
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int* ptr = nullptr;
+    var ptr : int* = nullptr;
     if (dispatchThreadID.x % 2 == 0) ptr = dest;
     if (ptr) *ptr = 123;
 

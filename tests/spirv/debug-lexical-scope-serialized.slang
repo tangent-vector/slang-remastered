@@ -3,13 +3,13 @@
 //TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/spirv/debug-lexical-scope-module.slang-module -target spirv -g3 -O0 -validate-ir
 
 import "debug-lexical-scope-module";
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     {
-        int value = importedLexicalOuter(int(tid.x));
+        var value : int = importedLexicalOuter(int(tid.x));
         outputBuffer[0] = value;
     }
     outputBuffer[1] = 123;

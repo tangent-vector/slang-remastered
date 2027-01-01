@@ -3,13 +3,14 @@
 // Providing more specialization arguments than a generic entry point requires
 // should produce error 38025.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain<T, U>(uint3 id : SV_DispatchThreadID)
+entry_point computeMain<T, U>([SystemValue("DispatchThreadID")] id : uint3)
 {
-    T x;
-    U y;
+    var x : T;
+    var y : U;
 }
 //CHECK: wrong number of specialization arguments
 //CHECK: expected 2 specialization arguments (3 provided)

@@ -2,26 +2,26 @@
 
 struct Foo
 {
-    int a;
+    var a : int;
 }
 
 extension Foo
 {
-    __init(int a)
+    init(a : int)
     {
         this.a = a + 5;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // it will prefer the explicit constructor defined in the extension instead of the synthesized one in the struct
-    Foo foo = {1.0f};
+    var foo : Foo = Foo(1.0f);
     //CHECK: BUFFER: 6
     outputBuffer[0] = foo.a;
 }

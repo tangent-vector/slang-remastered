@@ -12,14 +12,14 @@
 
 struct Foo<T, let N : int = T.nonexistentMember>
 {
-    T value;
+    var value : T;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Foo<int> b;
+    var b : Foo<int>;
     b.value = 0;
 /*CHECK: cannot specialize generic
 */

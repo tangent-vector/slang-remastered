@@ -4,7 +4,7 @@
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
-float matrixLet()
+func matrixLet() -> float
 {
     let m = float4x4(0);
     m._m00 = 1;
@@ -13,7 +13,7 @@ float matrixLet()
     return m[0][0];
 }
 
-float matrixConstParam(const float4x4 m)
+func matrixConstParam(m : float4x4) -> float
 {
     m._m00_m11 = float2(1, 2);
 //CHECK:       ^ E30011
@@ -21,7 +21,7 @@ float matrixConstParam(const float4x4 m)
     return m[0][0];
 }
 
-float tupleLet()
+func tupleLet() -> float
 {
     let t = makeTuple(1.0, 2.0);
     t._0 = 5;
@@ -30,7 +30,7 @@ float tupleLet()
     return t._0;
 }
 
-float vectorLet()
+func vectorLet() -> float
 {
     let v = float4(0);
     v.x = 5;
@@ -39,7 +39,7 @@ float vectorLet()
     return v.x;
 }
 
-float matrixElevenLet()
+func matrixElevenLet() -> float
 {
     let m = float4x4(0);
     m._11 = 1;
@@ -48,7 +48,7 @@ float matrixElevenLet()
     return m[0][0];
 }
 
-float tupleMultiElementLet()
+func tupleMultiElementLet() -> float
 {
     let t = makeTuple(1.0, 2.0);
     t._0_1 = makeTuple(3.0, 4.0);
@@ -57,29 +57,29 @@ float tupleMultiElementLet()
     return t._0;
 }
 
-float4x4 getMatrix()
+func getMatrix() -> float4x4
 {
     return float4x4(0);
 }
 
-void matrixRValue()
+func matrixRValue()
 {
     getMatrix()._m00 = 1;
 //CHECK:             ^ E30011
 //CHECK:             ^ left of '=' is not an l-value.
 }
 
-void writeOut(out float x)
+func writeOut(x : out float)
 {
     x = 1;
 }
 
-void addInOut(inout float x)
+func addInOut(x : inout float)
 {
     x += 1;
 }
 
-float matrixLetOutArg()
+func matrixLetOutArg() -> float
 {
     let m = float4x4(0);
     writeOut(m._m00);
@@ -88,7 +88,7 @@ float matrixLetOutArg()
     return m[0][0];
 }
 
-float tupleLetInOutArg()
+func tupleLetInOutArg() -> float
 {
     let t = makeTuple(1.0, 2.0);
     addInOut(t._0);
@@ -97,7 +97,7 @@ float tupleLetInOutArg()
     return t._0;
 }
 
-float matrixLetCompoundAssign()
+func matrixLetCompoundAssign() -> float
 {
     let m = float4x4(0);
     m._m00 += 1;
@@ -113,7 +113,7 @@ float matrixLetCompoundAssign()
     return m[0][0];
 }
 
-float matrixVarDuplicates()
+func matrixVarDuplicates() -> float
 {
     var m = float4x4(0);
     m._m00_m00 = float2(1, 2);
@@ -122,10 +122,11 @@ float matrixVarDuplicates()
     return m[0][0];
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     matrixRValue();
     outputBuffer[0] = matrixLet() + matrixConstParam(float4x4(0)) + tupleLet() + vectorLet() +

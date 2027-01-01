@@ -4,15 +4,16 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[11 22 33 44], stride=4):name=dataBuffer
-RWStructuredBuffer<int> dataBuffer;
+param dataBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int* ptr = __getAddress(dataBuffer[0]);
+    var ptr : int* = __getAddress(dataBuffer[0]);
 
     // CHECK: 11
     outputBuffer[0] = ptr[0];

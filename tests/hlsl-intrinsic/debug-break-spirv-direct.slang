@@ -3,14 +3,15 @@
 // CHECK_SPIRV: OpExtInstImport "NonSemantic.DebugBreak"
 // CHECK_SPIRV: OpExtInst %void {{%[0-9]+}} 1
 
-[[vk::spirv_instruction(1, "NonSemantic.DebugBreak")]]
-void __spvDebugBreak();
+[vk.spirv_instruction(1, "NonSemantic.DebugBreak")]
+func __spvDebugBreak();
 
 [ForceInline]
-void __debugbreak() { __spvDebugBreak(); }
+func __debugbreak() { __spvDebugBreak(); }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     __debugbreak();
 }

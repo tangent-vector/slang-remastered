@@ -9,19 +9,20 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // The operand depends on the thread ID, so the product is computed by the shader rather than
     // folded by Slang.
-    double d = double(tid.x + 2);
+    var d : double = double(tid.x + 2);
     // HLSL: {{.*}} * 0.10000000000000001L
-    double product = d * 0.1l;
+    var product : double = d * 0.1l;
 
-    uint low;
-    uint high;
+    var low : uint;
+    var high : uint;
     asuint(product, low, high);
     outputBuffer[0] = low;
     outputBuffer[1] = high;

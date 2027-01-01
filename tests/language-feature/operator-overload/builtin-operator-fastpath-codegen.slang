@@ -10,18 +10,19 @@
 //TEST:SIMPLE(filecheck=NOMATMUL):-target spirv -entry computeMain -stage compute
 
 //TEST_INPUT: set o = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> o;
+param o : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 d : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] d : uint3)
 {
-    float3 v = float3(d);
-    float s = (float)d.x;
-    float3 vs = v * s; // vector * scalar
+    var v : float3 = float3(d);
+    var s : float = float(d.x);
+    var vs : float3 = v * s; // vector * scalar
 
-    float2x2 a = float2x2(v.x, v.y, v.z, s);
-    float2x2 b = float2x2(s, v.z, v.y, v.x);
-    float2x2 m = a * b; // component-wise multiply (HLSL), not a matrix product
+    var a : float2x2 = float2x2(v.x, v.y, v.z, s);
+    var b : float2x2 = float2x2(s, v.z, v.y, v.x);
+    var m : float2x2 = a * b; // component-wise multiply (HLSL), not a matrix product
 
     o[0] = vs.x + m[0][0] + m[1][1];
 

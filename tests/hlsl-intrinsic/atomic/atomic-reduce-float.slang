@@ -7,22 +7,22 @@
 
 // Float add reduction target
 //TEST_INPUT:ubuffer(data=[0.0], stride=4):name=floatAddTarget
-RWStructuredBuffer<float> floatAddTarget;
+param floatAddTarget : RWStructuredBuffer<float>;
 
 // Double add reduction target
 //TEST_INPUT:ubuffer(data=[0.0 0.0], stride=8):name=doubleAddTarget
-RWStructuredBuffer<double> doubleAddTarget;
+param doubleAddTarget : RWStructuredBuffer<double>;
 
 //TEST_INPUT: ubuffer(data=[0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static const int NUM_THREADS = 64;
+@Compile let NUM_THREADS : int = 64;
 
 [numthreads(NUM_THREADS, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
     // === Test __atomic_reduce_add with float ===
     // Each thread adds 0.5f, result should be 32.0f

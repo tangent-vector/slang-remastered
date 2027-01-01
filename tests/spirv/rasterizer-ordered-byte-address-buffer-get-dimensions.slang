@@ -4,18 +4,19 @@
 // `InterlockedAdd` produces `GetEquivalentStructuredBuffer` and no load or store, so the
 // buffer's type is what makes byte-address buffer legalization run for SPIR-V.
 
-RasterizerOrderedByteAddressBuffer buf;
+param buf : RasterizerOrderedByteAddressBuffer;
 
 // CHECK: OpDecorate %buf Binding 0
 // CHECK: %buf = OpVariable
 // CHECK: OpArrayLength
 // CHECK: OpAtomicIAdd
 
-float4 fragMain() : SV_Target
+[shader("fragment")]
+entry_point fragMain([SystemValue("Target")] result : out float4)
 {
-    uint dim;
+    var dim : uint;
     buf.GetDimensions(dim);
-    uint orig;
+    var orig : uint;
     buf.InterlockedAdd(0, 1, orig);
-    return float4(dim, orig, 0, 1);
+    { result = float4(dim, orig, 0, 1); return; }
 }

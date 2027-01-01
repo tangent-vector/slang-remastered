@@ -3,37 +3,37 @@
 
 struct CB
 {
-    uint4 value;
+    var value : uint4;
 }
 
 struct MaterialSystem
 {
-    CB cb;
-    RWStructuredBuffer<uint4> data;
+    var cb : CB;
+    var data : RWStructuredBuffer<uint4>;
 }
 
 struct Scene
 {
-    CB sceneCb;
-    RWStructuredBuffer<uint4> data;
-    ParameterBlock<MaterialSystem> material;
+    var sceneCb : CB;
+    var data : RWStructuredBuffer<uint4>;
+    var material : ParameterBlock<MaterialSystem>;
 }
 
 //TEST_INPUT: set scene = new Scene { { {1,2,3,4} }, ubuffer(data=[1 2 3 4], stride=4), new MaterialSystem {{ {1,2,3,4} }, ubuffer(data=[1 2 3 4], stride=4)} }
-ParameterBlock<Scene> scene;
+param scene : ParameterBlock<Scene>;
 
 struct MyBuffer
 {
-    RWStructuredBuffer<uint4> resultBuffer;
+    var resultBuffer : RWStructuredBuffer<uint4>;
 }
 //TEST_INPUT: set pb2 = new MyBuffer { out ubuffer(data=[0 0 0 0], stride=16, count=4) }
-ParameterBlock<MyBuffer> pb2;
+param pb2 : ParameterBlock<MyBuffer>;
 
 // Main entry-point. Applies the transformation encoded by `transformer`
 // to all elements in `buffer`.
 [shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 sv_dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] sv_dispatchThreadID : uint3)
 {
     // CHECK: type: uint32_t
     // CHECK-NEXT: 4

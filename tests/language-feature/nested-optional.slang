@@ -1,12 +1,12 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
-Optional<Optional<int>> getNone() { return none; }
+func getNone() -> Optional<Optional<int>> { return none; }
 
-void main()
+func main()
 {
-    Optional<Optional<Optional<int>>> val = Optional<Optional<int>>(5);
-    Optional<Optional<Optional<int>>> defaultVal1 = none;
-    Optional<Optional<Optional<int>>> defaultVal2 = getNone();
+    var val : Optional<Optional<Optional<int>>> = Optional<Optional<int>>(5);
+    var defaultVal1 : Optional<Optional<Optional<int>>> = none;
+    var defaultVal2 : Optional<Optional<Optional<int>>> = getNone();
 
     // Each level of nesting adds a `bool` to the 8 bytes of an `Optional<int>`.
     // CHECK: 16

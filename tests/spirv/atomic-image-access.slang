@@ -7,30 +7,31 @@
 // Test direct SPIR-V emit on image atomics.
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
 // TEST_INPUT: set tex = RWTexture2D(format=R32Uint, size=4, content=zero, mipMaps = 1)
-[vk::image_format("r32ui")]
-RWTexture2D<uint> tex;
+[vk.image_format("r32ui")]
+param tex : RWTexture2D<uint>;
 
 // CHECK-DAG: %[[UINT:[A-Za-z0-9_]+]] = OpTypeInt 32 0
 // CHECK-DAG: %[[IMAGE_PTR:[A-Za-z0-9_]+]] = OpTypePointer Image %[[UINT]]
 // CHECK-DAG: %[[ONE:[A-Za-z0-9_]+]] = OpConstant %[[UINT]] 1
 // CHECK-DAG: %[[TWO:[A-Za-z0-9_]+]] = OpConstant %[[UINT]] 2
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: %[[ADD_PTR_0:[A-Za-z0-9_]+]] = OpImageTexelPointer %[[IMAGE_PTR]]
     // CHECK: OpAtomicIAdd %[[UINT]] %[[ADD_PTR_0]] {{.*}} {{.*}} %[[ONE]]
     InterlockedAdd(tex[uint2(0, 0)], 1);
 
-    uint oldVal;
+    var oldVal : uint;
     // CHECK: %[[ADD_PTR_1:[A-Za-z0-9_]+]] = OpImageTexelPointer %[[IMAGE_PTR]]
     // CHECK: OpAtomicIAdd %[[UINT]] %[[ADD_PTR_1]] {{.*}} {{.*}} %[[ONE]]
     InterlockedAdd(tex[uint2(1, 0)], 1, oldVal);
 
-    uint compareOldVal;
+    var compareOldVal : uint;
     // CHECK: %[[COMPARE_PTR:[A-Za-z0-9_]+]] = OpImageTexelPointer %[[IMAGE_PTR]]
     // CHECK: OpAtomicCompareExchange %[[UINT]] %[[COMPARE_PTR]] {{.*}} {{.*}} {{.*}} %[[TWO]] %[[ONE]]
     InterlockedCompareExchange(tex[uint2(0, 0)], 1, 2, compareOldVal);

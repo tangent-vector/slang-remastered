@@ -6,39 +6,39 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 [numthreads(8, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint idx = dispatchThreadID.x;
+    var idx : uint = dispatchThreadID.x;
 
     // Test WavePrefixBitAnd
     // Each lane has value 0xFF (all bits set)
     // PrefixBitAnd: lane 0 gets identity (~0), lane i gets AND of all previous values
     // Since all values are 0xFF, all lanes > 0 should get 0xFF
-    uint andValue = 0xFFu;
-    uint prefixAndResult = WavePrefixBitAnd(andValue);
+    var andValue : uint = 0xFFu;
+    var prefixAndResult : uint = WavePrefixBitAnd(andValue);
 
     // Test WavePrefixBitOr
     // Each lane has bit 'idx' set: lane 0=0x1, lane 1=0x2, lane 2=0x4, ...
     // PrefixBitOr: lane 0 gets identity (0), lane i gets OR of bits 0..i-1
     // lane 0: 0, lane 1: 0x1, lane 2: 0x3, lane 3: 0x7, ...
-    uint orValue = 1u << idx;
-    uint prefixOrResult = WavePrefixBitOr(orValue);
+    var orValue : uint = 1u << idx;
+    var prefixOrResult : uint = WavePrefixBitOr(orValue);
 
     // Test WavePrefixBitXor
     // Each lane has value 0x1
     // PrefixBitXor: lane 0 gets identity (0), lane i gets XOR of all previous values
     // XOR of odd count of 1s = 1, even count = 0
     // lane 0: 0, lane 1: 1, lane 2: 0, lane 3: 1, ...
-    uint xorValue = 1u;
-    uint prefixXorResult = WavePrefixBitXor(xorValue);
+    var xorValue : uint = 1u;
+    var prefixXorResult : uint = WavePrefixBitXor(xorValue);
 
-    bool andOk = true;
-    bool orOk = true;
-    bool xorOk = true;
+    var andOk : bool = true;
+    var orOk : bool = true;
+    var xorOk : bool = true;
 
     if (idx == 0)
     {
@@ -61,10 +61,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     }
 
     // Test vector versions
-    uint2 vecOrValue = uint2(1u << idx, 1u << (7u - idx));
-    uint2 vecOrResult = WavePrefixBitOr(vecOrValue);
+    var vecOrValue : uint2 = uint2(1u << idx, 1u << (7u - idx));
+    var vecOrResult : uint2 = WavePrefixBitOr(vecOrValue);
 
-    bool vecOrOk = true;
+    var vecOrOk : bool = true;
     if (idx == 0)
     {
         vecOrOk = (vecOrResult.x == 0u) && (vecOrResult.y == 0u);
@@ -74,7 +74,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         vecOrOk = (vecOrResult.x == (1u << idx) - 1u);
     }
 
-    uint result = (andOk ? 1u : 0u) | (orOk ? 2u : 0u) | (xorOk ? 4u : 0u) | (vecOrOk ? 8u : 0u);
+    var result : uint = (andOk ? 1u : 0u) | (orOk ? 2u : 0u) | (xorOk ? 4u : 0u) | (vecOrOk ? 8u : 0u);
     outputBuffer[idx] = result;
 
     // All lanes should have all bits set (0xF = 15)

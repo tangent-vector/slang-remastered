@@ -3,36 +3,34 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 interface IValuable
 {
-	int getValue();
-};
+	func getValue() -> int;
+}
 
-__generic <Int : __BuiltinIntegerType>
-extension Int : IValuable
+extension<Int : __BuiltinIntegerType> Int : IValuable
 {
-	int getValue()
+	func getValue() -> int
 	{
 		return 0;
 	}
-};
+}
 
-__generic <Float : __BuiltinFloatingPointType>
-extension Float : IValuable
+extension<Float : __BuiltinFloatingPointType> Float : IValuable
 {
-	int getValue()
+	func getValue() -> int
 	{
 		return 1;
 	}
-};
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-	uint i = 0;
-	float f = float(i) / float(10);
+	var i : uint = 0;
+	var f : float = float(i) / float(10);
 
 	// CHECK: 0
 	outputBuffer[0] = i.getValue();

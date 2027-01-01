@@ -4,7 +4,7 @@
 // Confirm that scoping on enums and types works
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 enum Color
 {
@@ -15,18 +15,19 @@ enum Color
 
 struct Thing
 {
-    int a;
+    var a : int;
     struct Another
     {
-        int b;
+        var b : int;
     }
-};
+}
 
-int test(int val)
+func test(val : int) -> int
 {
-    Color c = Color.Red;
+    var val : int = val;
+    var c : Color = Color.Red;
 
-    Thing::Another another;
+    var another : Thing.Another;
     another.b = 20;
 
     if(val > 1)
@@ -34,25 +35,25 @@ int test(int val)
         c = Color.Green;
     }
 
-    if(c == Color::Red)
+    if(c == Color.Red)
     {
         if((val & 1) != 0)
         {
-            c = Color::Blue;
+            c = Color.Blue;
         }
     }
 
     switch(c)
     {
-    case Color::Red:
+    case Color.Red:
         val = 1;
         break;
 
-    case Color::Green:
+    case Color.Green:
         val = 2;
         break;
 
-    case Color::Blue:
+    case Color.Blue:
         val = 3;
         break;
 
@@ -64,12 +65,13 @@ int test(int val)
     return (val << 4) + int(c) + another.b - 20;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
-    int val = int(tid);
+    var val : int = int(tid);
     val = test(val);
 
     outputBuffer[tid] = val;

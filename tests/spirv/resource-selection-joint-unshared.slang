@@ -5,15 +5,15 @@
 // A select or constructor that is not decided together with another value has a choice of its
 // own.
 
-Texture2D<float4> canvases[8];
-Texture2D<float4> plainA;
-Texture2D<float4> plainB;
-SamplerState dullSampler;
-SamplerState crispSampler;
-SamplerState softSampler;
-uniform uint slotA;
-uniform uint slotB;
-uniform uint slotC;
+param canvases : Texture2D<float4>[8];
+param plainA : Texture2D<float4>;
+param plainB : Texture2D<float4>;
+param dullSampler : SamplerState;
+param crispSampler : SamplerState;
+param softSampler : SamplerState;
+param slotA : uint;
+param slotB : uint;
+param slotC : uint;
 
 // The three pairs project to one texture-array recipe with three index payloads. Each later
 // payload is merged under one comparison of the pair's selector with that pair's number, so the
@@ -26,17 +26,18 @@ uniform uint slotC;
 // PROJECTED: OpAccessChain {{[^ ]+}} %canvases
 // PROJECTED: OpImageFetch
 // PROJECTED-NOT: OpImageFetch
-float4 threeProjected(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point threeProjected(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Sampler2D<float4> picked = select(uv.x > 0.5,
+    var picked : Sampler2D<float4> = select(uv.x > 0.5,
         __makeCombinedTextureSampler(canvases[slotA], dullSampler),
         select(uv.y > 0.5,
             __makeCombinedTextureSampler(canvases[slotB], crispSampler),
             __makeCombinedTextureSampler(canvases[slotC], softSampler)));
-    return picked.Load(int3(0));
+    { result = picked.Load(int3(0)); return; }
 }
 
-float4 loadBoth(Texture2D<float4> first, Texture2D<float4> second)
+func loadBoth(first : Texture2D<float4>, second : Texture2D<float4>) -> float4
 {
     return first.Load(int3(0)) + second.Load(int3(1, 1, 0));
 }
@@ -61,8 +62,9 @@ float4 loadBoth(Texture2D<float4> first, Texture2D<float4> second)
 // TWICE-NOT: OpLoad {{[^ ]+}} %plainA{{( |$)}}
 // TWICE: OpLoad {{[^ ]+}} %plainB{{( |$)}}
 // TWICE: OpLoad {{[^ ]+}} %plainB{{( |$)}}
-float4 usedTwice(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point usedTwice(uv : float2, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> t = select(uv.x > 0.5, plainA, plainB);
-    return loadBoth(t, t);
+    var t : Texture2D<float4> = select(uv.x > 0.5, plainA, plainB);
+    { result = loadBoth(t, t); return; }
 }

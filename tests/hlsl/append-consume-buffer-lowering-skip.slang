@@ -12,11 +12,12 @@
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 
-RWStructuredBuffer<int> inBuf;
-RWStructuredBuffer<int> outBuf;
+param inBuf : RWStructuredBuffer<int>;
+param outBuf : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     outBuf[i] = inBuf[i] * 2;
 }

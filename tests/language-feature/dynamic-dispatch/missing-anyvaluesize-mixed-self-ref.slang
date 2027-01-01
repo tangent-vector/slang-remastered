@@ -15,28 +15,28 @@
 //TEST:SIMPLE(filecheck=SIZE):-target spirv-asm -stage compute -entry computeMain -dump-ir-after inferAnyValueSizeWhereNecessary
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // No [anyValueSize] -- compiler infers using two-pass algorithm.
 interface INode
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 // Non-self-referential: 4 bytes (1 int)
 struct LeafNode : INode
 {
-    int value;
-    int getValue() { return value; }
+    var value : int;
+    func getValue() -> int { return value; }
 }
 
 // Non-self-referential: 12 bytes (3 ints) -- drives the base size
 struct DataNode : INode
 {
-    int x;
-    int y;
-    int z;
-    int getValue() { return x + y + z; }
+    var x : int;
+    var y : int;
+    var z : int;
+    func getValue() -> int { return x + y + z; }
 }
 
 // Self-referential: contains INode* (pointer to interface).
@@ -44,23 +44,23 @@ struct DataNode : INode
 // after the base size is determined from LeafNode/DataNode.
 struct LinkedNode : INode
 {
-    int value;
-    INode* next;
-    int getValue() { return value; }
+    var value : int;
+    var next : INode*;
+    func getValue() -> int { return value; }
 }
 
-INode createNode(uint id)
+func createNode(id : uint) -> INode
 {
-    INode n;
+    var n : INode;
     if (id == 0)
     {
-        LeafNode leaf;
+        var leaf : LeafNode;
         leaf.value = 10;
         n = leaf;
     }
     else if (id == 1)
     {
-        DataNode data;
+        var data : DataNode;
         data.x = 1;
         data.y = 2;
         data.z = 3;
@@ -68,24 +68,25 @@ INode createNode(uint id)
     }
     else if (id == 2)
     {
-        LinkedNode linked;
+        var linked : LinkedNode;
         linked.value = 42;
         linked.next = nullptr;
         n = linked;
     }
     else
     {
-        LeafNode fallback;
+        var fallback : LeafNode;
         fallback.value = -1;
         n = fallback;
     }
     return n;
 }
 
+[shader("compute")]
 [numthreads(3, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    INode n = createNode(dispatchThreadID.x);
+    var n : INode = createNode(dispatchThreadID.x);
     outputBuffer[dispatchThreadID.x] = n.getValue();
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 3 possible types:
 }

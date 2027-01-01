@@ -34,5 +34,5 @@
 // SPIRV5-DAG: OpExecutionMode %main LocalSize 1 1 1
 
 [shader("compute")]
-void main()
+entry_point main()
 {}

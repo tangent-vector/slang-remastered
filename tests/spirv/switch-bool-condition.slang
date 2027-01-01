@@ -7,12 +7,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    bool b = tid.x == 0;
+    var b : bool = tid.x == 0;
 
     switch (b)
     {

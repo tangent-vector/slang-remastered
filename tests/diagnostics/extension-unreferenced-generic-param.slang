@@ -5,14 +5,14 @@
 extension<T> int
 //CHECK:  ^ generic parameter 'T' is not referenced by extension target type 'int'
 {
-    void foo() {}
+    func foo() {}
 }
 
 // Error case 2: Multiple generic parameters, some unused
 extension<T, U> vector<T, 3>
 //CHECK:     ^ generic parameter 'U' is not referenced by extension target type 'vector<T,3>'
 {
-    void bar() {}
+    func bar() {}
 }
 
 // Error case 3: Parameters only used in inheritance declaration should be errors
@@ -22,5 +22,5 @@ struct MyType {}
 extension<S> MyType : IFooGeneric<S>
 //CHECK:  ^ generic parameter 'S' is not referenced by extension target type 'MyType'
 {
-    void shouldFail() {}
+    func shouldFail() {}
 }

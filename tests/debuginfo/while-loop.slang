@@ -4,11 +4,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint n = input[0];
-    uint acc = 1u;
+    var n : uint = input[0];
+    var acc : uint = 1u;
     while (n > 0u)
     {
         acc *= 2u;   // line 14

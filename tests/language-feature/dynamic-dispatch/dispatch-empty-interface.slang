@@ -4,7 +4,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IMarker
 {
@@ -12,22 +12,23 @@ interface IMarker
 
 struct A : IMarker
 {
-    int x;
+    var x : int;
 }
 
 struct B : IMarker
 {
-    float y;
+    var y : float;
 }
 
-void acceptMarker(IMarker m)
+func acceptMarker(m : IMarker)
 {
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IMarker m;
+    var m : IMarker;
     m = A(1);
     acceptMarker(m);
     m = B(2.0);

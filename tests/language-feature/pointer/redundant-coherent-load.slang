@@ -4,20 +4,21 @@
 // Tests if we optimize redundant load's correctly
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 //TEST_INPUT:ubuffer(data=[0 0 0 11 10], stride=4),name=buffer
-uniform int* buffer;
+param buffer : int*;
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 group_thread_id: SV_GroupThreadID)
+entry_point computeMain([SystemValue("GroupThreadID")] group_thread_id : uint3)
 {
-    Ptr<int, Access::ReadWrite, AddressSpace::Device> ptr = __getAddress(buffer[0]);
+    var ptr : Ptr<int, Access.ReadWrite, AddressSpace.Device> = __getAddress(buffer[0]);
 
     // Consider the load from this store-load pattern as redundant since
     // the load is a sub-set memory-scope of the memory-scope of the store.
     // Invocation == Invocation.
     *ptr = 8;
-    outputBuffer[0] = loadCoherent<4, MemoryScope::Invocation>(ptr);
+    outputBuffer[0] = loadCoherent<4, MemoryScope.Invocation>(ptr);
     // CHECK: 8
     // SPIRV: %[[#PTR:]] = OpPtrAccessChain {{.*}} %int_0
     // SPIRV: OpStore %[[#PTR]] %int_8
@@ -29,8 +30,8 @@ void computeMain(uint3 group_thread_id: SV_GroupThreadID)
     // the load is a sub-set memory-scope of the memory-scope of the store.
     // Device > Workgroup.
     let offset1 = ptr + 1;
-    storeCoherent<4, MemoryScope::Device>(offset1, 9);
-    outputBuffer[1] = loadCoherent<4, MemoryScope::Workgroup>(offset1);
+    storeCoherent<4, MemoryScope.Device>(offset1, 9);
+    outputBuffer[1] = loadCoherent<4, MemoryScope.Workgroup>(offset1);
     // CHECK-NEXT: 9
     // SPIRV: %[[#PTR_OFFSET:]] = OpPtrAccessChain {{.*}} %[[#PTR]] %int_1
     // SPIRV: OpStore %[[#PTR_OFFSET]] %int_9
@@ -43,11 +44,11 @@ void computeMain(uint3 group_thread_id: SV_GroupThreadID)
     // different data than the Subgroup-scope.
     // Subgroup < Workgroup.
     let offset2 = ptr + 2;
-    storeCoherent<4, MemoryScope::Subgroup>(offset2, buffer[3]);
+    storeCoherent<4, MemoryScope.Subgroup>(offset2, buffer[3]);
     if(group_thread_id.x == 1)
     {
-        storeCoherent<4, MemoryScope::Invocation>(offset2, buffer[4]);
-        let result = loadCoherent<4, MemoryScope::Workgroup>(offset2);
+        storeCoherent<4, MemoryScope.Invocation>(offset2, buffer[4]);
+        let result = loadCoherent<4, MemoryScope.Workgroup>(offset2);
         outputBuffer[2] = (result == 11 || result == 10) ? 12 : 0;
     }
     // CHECK-NEXT: 12

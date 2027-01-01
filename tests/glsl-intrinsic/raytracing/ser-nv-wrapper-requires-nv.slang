@@ -7,8 +7,9 @@
 
 import glsl;
 
-void main()
+[shader("raygeneration")]
+entry_point main()
 {
-    hitObjectNV hit;
-    bool isHit = hitObjectIsHitNV(hit);
+    var hit : hitObjectNV;
+    var isHit : bool = hitObjectIsHitNV(hit);
 }

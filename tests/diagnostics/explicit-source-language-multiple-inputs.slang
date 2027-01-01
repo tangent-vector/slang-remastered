@@ -5,4 +5,4 @@
 //TEST:SIMPLE_EX: -lang slang tests/diagnostics/explicit-source-language-multiple-inputs.slang tests/diagnostics/explicit-source-language-multiple-inputs.vert -no-codegen -warnings-as-errors all
 //TEST:SIMPLE_EX: -lang slang tests/diagnostics/explicit-source-language-multiple-inputs.vert tests/diagnostics/explicit-source-language-multiple-inputs.slang -no-codegen -warnings-as-errors all
 
-void fromSlangFile() {}
+func fromSlangFile() {}

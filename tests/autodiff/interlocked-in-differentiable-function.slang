@@ -5,27 +5,27 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage compute -entry computeMain
 
-RWStructuredBuffer<float> floatBuffer;
-RWStructuredBuffer<uint> counters;
-RWTexture2D<uint> counterTexture;
-groupshared uint groupCounter;
+param floatBuffer : RWStructuredBuffer<float>;
+param counters : RWStructuredBuffer<uint>;
+param counterTexture : RWTexture2D<uint>;
+@Group var groupCounter : uint;
 
 [Differentiable]
-float f(float x, uint n)
+func f(x : float, n : uint) -> float
 {
     InterlockedAdd(counters[0], 1u);
     InterlockedAdd(groupCounter, 1u);
     InterlockedAdd(counterTexture[uint2(0, 0)], 1u);
 
-    uint previous;
+    var previous : uint;
     InterlockedCompareExchange(counters[1], 0u, 5u, previous);
 
-    uint original;
+    var original : uint;
     InterlockedAdd(counters[2], 2u, original);
-    float y = x * float(original + 1u);
+    var y : float = x * float(original + 1u);
 
     [MaxIters(8)]
-    for (uint i = 0; i < n; i++)
+    for (var i : uint = 0; i < n; i++)
     {
         InterlockedMax(counters[3], i);
         y = y * x;
@@ -35,7 +35,7 @@ float f(float x, uint n)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let forward = fwd_diff(f)(diffPair(floatBuffer[0], 1.0f), 3u);
     var backward = diffPair(floatBuffer[1], 0.0f);

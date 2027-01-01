@@ -13,20 +13,21 @@
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage compute -entry computeMain -profile cs_6_6
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Handle target: a sampler-heap handle cannot build a resource (Texture2D) DescriptorHandle ...
-    Texture2D.Handle bad1 = SamplerDescriptorHeap[tid.x];
+    var bad1 : Texture2D.Handle = SamplerDescriptorHeap[tid.x];
     // ... and a resource-heap handle cannot build a sampler DescriptorHandle.
-    SamplerState.Handle bad2 = ResourceDescriptorHeap[tid.y];
+    var bad2 : SamplerState.Handle = ResourceDescriptorHeap[tid.y];
 
     // Concrete-type target: the same rule holds for conversion straight to a concrete resource /
     // sampler type.
-    Texture2D bad3 = SamplerDescriptorHeap[tid.z];
-    SamplerState bad4 = ResourceDescriptorHeap[tid.x];
+    var bad3 : Texture2D = SamplerDescriptorHeap[tid.z];
+    var bad4 : SamplerState = ResourceDescriptorHeap[tid.x];
 
     outputBuffer[0] = 0;
 }

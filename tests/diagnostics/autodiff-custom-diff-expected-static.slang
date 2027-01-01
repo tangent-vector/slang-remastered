@@ -5,19 +5,19 @@
 
 struct MyStruct
 {
-    float val;
+    var val : float;
 
     [ForwardDerivative(fwd_static_method)]
     /*CHECK:
      ^^^^^^^^^^^^^^^^^ expected static custom derivative
      ^^^^^^^^^^^^^^^^^ expected a static definition for the custom derivative.
     */
-    static float static_method(float x)
+    static func static_method(x : float) -> float
     {
         return x * x;
     }
 
-    DifferentialPair<float> fwd_static_method(DifferentialPair<float> x)
+    func fwd_static_method(x : DifferentialPair<float>) -> DifferentialPair<float>
     {
         return diffPair(0.0, 0.0);
     }

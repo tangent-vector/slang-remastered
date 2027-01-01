@@ -3,10 +3,11 @@
 // METAL: (matrix<float,int(4),int(4)>{{.*}}(0) -
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name output
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uniform float4x4 m)
+entry_point computeMain(@Uniform m : float4x4)
 {
     // This test checks for negative zero, so we need to do a hex comparison
     // instead of a float comparison.

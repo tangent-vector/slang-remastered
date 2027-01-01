@@ -7,40 +7,40 @@
 
 interface IValue
 {
-    __init();
+    init();
 
-    This plusA(This other);
-    This plusB(int other);
+    func plusA(other : This) -> This;
+    func plusB(other : int) -> This;
 }
 
-T sum<T : IValue>(T value, T other = T(), int extra = 0)
+func sum<T : IValue>(value : T, other : T = T(), extra : int = 0) -> T
 {
     return value.plusA(other).plusB(extra);
 }
 
 struct Simple : IValue
 {
-    int val;
+    var val : int;
 
-    __init() { val = 0; }
-    __init(int val) { this.val = val; }
+    init() { val = 0; }
+    init(val : int) { this.val = val; }
 
-    Simple plusA(Simple other) { return Simple(val + other.val); }
-    Simple plusB(int other) { return Simple(val + other); }
+    func plusA(other : Simple) -> Simple { return Simple(val + other.val); }
+    func plusB(other : int) -> Simple { return Simple(val + other); }
 }
 
-int test(int val)
+func test(val : int) -> int
 {
     let s = Simple(val);
     return sum<Simple>(s).val + 16*sum(s).val;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(4)]
-void computeMain(int tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int)
 {
     gBuffer[tid] = test(tid);
 }

@@ -6,35 +6,36 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
-StructuredBuffer<IFoo> inputBuffer;
-RWStructuredBuffer<IFoo> rwBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param inputBuffer : StructuredBuffer<IFoo>;
+param rwBuffer : RWStructuredBuffer<IFoo>;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IFoo readVal = inputBuffer[0];
+    var readVal : IFoo = inputBuffer[0];
     outputBuffer[0] = readVal.getValue();
 
-    IFoo rwVal = rwBuffer[0];
+    var rwVal : IFoo = rwBuffer[0];
     outputBuffer[1] = rwVal.getValue();
 
-    ImplA a;
+    var a : ImplA;
     a.v = 1.0;
     rwBuffer[0] = a;
 }

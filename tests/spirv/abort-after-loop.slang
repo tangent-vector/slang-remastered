@@ -4,12 +4,12 @@
 // SPIRV legalization must strip the abort block's original branch so the loop
 // header and merge phis do not retain a predecessor that never branches.
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
-float loopValue(uint x)
+func loopValue(x : uint) -> float
 {
-    float v = 0.0;
-    for (uint i = 0; i < 4; i++)
+    var v : float = 0.0;
+    for (var i : uint = 0; i < 4; i++)
     {
         v += 1.0;
         if (i == x)
@@ -21,8 +21,9 @@ float loopValue(uint x)
     return v;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[0] = loopValue(tid.x);
 }

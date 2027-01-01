@@ -18,11 +18,11 @@ interface IElement
     associatedtype DataType : IData;
 }
 
-void blockedDependentDefault<T : IElement, U : IData = T.DataType>()
+func blockedDependentDefault<T : IElement, U : IData = T.DataType>()
 {
 }
 
-void useBlockedDependentDefault()
+func useBlockedDependentDefault()
 {
     blockedDependentDefault();
 }

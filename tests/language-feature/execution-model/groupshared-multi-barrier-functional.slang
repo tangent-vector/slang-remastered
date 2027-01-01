@@ -19,21 +19,22 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-groupshared int sharedData[4];
+@Group var sharedData : int[4];
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint idx : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] idx : uint)
 {
-    int neighbor = (int(idx) + 1) % 4;
+    var neighbor : int = (int(idx) + 1) % 4;
 
     // Round 1: write own index
     sharedData[idx] = int(idx);
     GroupMemoryBarrierWithGroupSync();
 
     // Read neighbor's value from round 1
-    int val = sharedData[neighbor];
+    var val : int = sharedData[neighbor];
 
     // Round 2: write what we just read
     GroupMemoryBarrierWithGroupSync();

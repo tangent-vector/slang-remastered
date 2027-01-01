@@ -12,19 +12,19 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -stage fragment -entry main -profile spirv_1_6 -warnings-as-errors all
 
 [shader("fragment")]
-float4 main(float3 coordinate : TEXCOORD0) : SV_Target
+entry_point main(coordinate : float3, [SystemValue("Target")] result : out float4)
 {
-    Texture2D<float4> tex = ResourceDescriptorHeap[3];
-    SamplerState samp = SamplerDescriptorHeap[4];
+    var tex : Texture2D<float4> = ResourceDescriptorHeap[3];
+    var samp : SamplerState = SamplerDescriptorHeap[4];
 
-    Sampler3D volume = ResourceDescriptorHeap[11];
+    var volume : Sampler3D = ResourceDescriptorHeap[11];
 
-    Sampler3D.Handle handle = ResourceDescriptorHeap[12];
-    Sampler3D volume2 = handle;
+    var handle : Sampler3D.Handle = ResourceDescriptorHeap[12];
+    var volume2 : Sampler3D = handle;
 
     //SPV: OpEntryPoint
     //GLSL: void main
-    return tex.SampleLevel(samp, coordinate.xy, 0.0)
+    { result = tex.SampleLevel(samp, coordinate.xy, 0.0)
         + volume.SampleLevel(coordinate, 0.0)
-        + volume2.SampleLevel(coordinate, 0.0);
+        + volume2.SampleLevel(coordinate, 0.0); return; }
 }

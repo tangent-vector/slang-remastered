@@ -6,39 +6,40 @@
 // between targets. Operands are loaded from a buffer so that the calls are not folded at compile
 // time.
 
-T minFloat<T : IFloat>(T a, T b)
+func minFloat<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxFloat<T : IFloat>(T a, T b)
+func maxFloat<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
-T minInteger<T : IInteger>(T a, T b)
+func minInteger<T : IInteger>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxInteger<T : IInteger>(T a, T b)
+func maxInteger<T : IInteger>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
 // 0x7FC00000 is a quiet NaN.
 //TEST_INPUT:ubuffer(data=[0x7FC00000 0x3F800000 0x40000000], stride=4):name=inputBuffer
-StructuredBuffer<uint> inputBuffer;
+param inputBuffer : StructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float nan = asfloat(inputBuffer[0]);
-    float one = asfloat(inputBuffer[1]);
-    float two = asfloat(inputBuffer[2]);
-    int three = int(two) + 1;
+    var nan : float = asfloat(inputBuffer[0]);
+    var one : float = asfloat(inputBuffer[1]);
+    var two : float = asfloat(inputBuffer[2]);
+    var three : int = int(two) + 1;
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = minFloat(one, two);                      // CHECK: 1.0
     outputBuffer[i++] = maxFloat(one, two);                      // CHECK-NEXT: 2.0
     outputBuffer[i++] = float(minFloat(double(two), double(one))); // CHECK-NEXT: 1.0

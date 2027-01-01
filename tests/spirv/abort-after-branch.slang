@@ -6,11 +6,11 @@
 // that the abort block ends at OpAbortKHR, immediately followed by the next
 // block's label; abort-after-switch.slang pins the phi-predecessor case.
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
-float pickValue(uint x)
+func pickValue(x : uint) -> float
 {
-    float v;
+    var v : float;
     if (x > 100)
     {
         abort("oops: %u", x);
@@ -23,8 +23,9 @@ float pickValue(uint x)
     return v;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[0] = pickValue(tid.x);
 }

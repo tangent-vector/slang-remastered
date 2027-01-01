@@ -20,22 +20,22 @@ struct RequiresConcreteElement<T : IHasElement>
     where T.Element == ConcreteElement
 {}
 
-RequiresConcreteElement<Container> globalValue;
+param globalValue : RequiresConcreteElement<Container>;
 
 struct Aggregate
 {
-    RequiresConcreteElement<Container> field;
+    var field : RequiresConcreteElement<Container>;
 }
 
 typealias ConcreteRequirement = RequiresConcreteElement<Container>;
-ConcreteRequirement aliasValue;
+param aliasValue : ConcreteRequirement;
 
-RequiresConcreteElement<Container> makeRequirement()
+func makeRequirement() -> RequiresConcreteElement<Container>
 {
-    return {};
+    return RequiresConcreteElement<Container>();
 }
 
-void consumeRequirement(RequiresConcreteElement<Container> value) {}
+func consumeRequirement(value : RequiresConcreteElement<Container>) {}
 
 struct ExtendedContainer {}
 
@@ -44,4 +44,4 @@ extension ExtendedContainer : IHasElement
     typealias Element = ConcreteElement;
 }
 
-RequiresConcreteElement<ExtendedContainer> extendedValue;
+param extendedValue : RequiresConcreteElement<ExtendedContainer>;

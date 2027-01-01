@@ -8,23 +8,24 @@
 // `sqrt<T:BuiltinFloatingPointType>` so that inference currently
 // fails to deduce `T=float` when presented with an `int` argument.
 
-int test(int val)
+func test(val : int) -> int
 {
-	int squared = val * val;
-	float result = sqrt(squared);
+	var squared : int = val * val;
+	var result : float = sqrt(squared);
 	return int(result);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	int inVal = int(tid);
-	int outVal = test(inVal);
+	var inVal : int = int(tid);
+	var outVal : int = test(inVal);
 
 	gBuffer[tid] = outVal;
 }

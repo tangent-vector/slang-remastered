@@ -5,12 +5,12 @@
 
 struct PSIn
 {
-    float3 color;
-    int deviceIndex : SV_DeviceIndex;
+    var color : float3;
+    [SystemValue("DeviceIndex")] var deviceIndex : int;
 }
 
 [shader("fragment")]
-float4 main(PSIn pin)
+entry_point main(pin : PSIn, result : out float4)
 {
-    return float4(pin.color, (float)pin.deviceIndex);
+    { result = float4(pin.color, float(pin.deviceIndex)); return; }
 }

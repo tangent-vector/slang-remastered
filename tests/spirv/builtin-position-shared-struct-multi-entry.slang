@@ -10,33 +10,33 @@
 
 struct Interp
 {
-    float4 position : SV_Position;
-    float3 normal;
-    float2 uv;
-};
+    [SystemValue("Position")] var position : float4;
+    var normal : float3;
+    var uv : float2;
+}
 
 [shader("vertex")]
-Interp vs_main(uint vid : SV_VertexID)
+entry_point vs_main([SystemValue("VertexID")] vid : uint, result : out Interp)
 {
-    Interp o;
+    var o : Interp;
     o.position = float4(float(vid), 0, 0, 1);
     o.normal = float3(0, 1, 0);
     o.uv = float2(0, 0);
-    return o;
+    { result = o; return; }
 }
 
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
 [shader("mesh")]
-void mesh_main(
-    in uint tig : SV_GroupIndex,
-    OutputVertices<Interp, 3> verts,
-    OutputIndices<uint3, 1> triangles)
+entry_point mesh_main(
+    [SystemValue("GroupIndex")] tig : uint,
+    verts : OutputVertices<Interp, 3>,
+    triangles : OutputIndices<uint3, 1>)
 {
     SetMeshOutputCounts(3, 1);
     if (tig < 3)
     {
-        Interp v;
+        var v : Interp;
         v.position = float4(float(tig), 0, 0, 1);
         v.normal = float3(0, 1, 0);
         v.uv = float2(0, 0);
@@ -49,7 +49,7 @@ void mesh_main(
 }
 
 [shader("pixel")]
-float4 ps_main(Interp interp) : SV_Target0
+entry_point ps_main(interp : Interp, [SystemValue("Target", 0)] result : out float4)
 {
-    return interp.position;
+    { result = interp.position; return; }
 }

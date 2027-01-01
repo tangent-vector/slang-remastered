@@ -22,10 +22,10 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=OUT):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[15360 49120 16384 17408 18432 100 200 300 400 500], stride=4):name=inputBuffer
-RWStructuredBuffer<uint> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // OUT: 15360
 // OUT: 15360
@@ -36,40 +36,41 @@ RWStructuredBuffer<uint> outputBuffer;
 // OUT: 200
 // OUT: 200
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // Scalar: uint16 -> float16, uint16 -> int16
-    uint16_t u16 = uint16_t(inputBuffer[0] & 0xFFFF);
-    float16_t f16 = bit_cast<float16_t>(u16);
-    int16_t i16 = bit_cast<int16_t>(u16);
+    var u16 : uint16_t = uint16_t(inputBuffer[0] & 0xFFFF);
+    var f16 : float16_t = bit_cast<float16_t>(u16);
+    var i16 : int16_t = bit_cast<int16_t>(u16);
 
     // Vec2: uint16×2 -> float16×2, uint16×2 -> int16×2
-    vector<uint16_t, 2> u16v2 = vector<uint16_t, 2>(
+    var u16v2 : vector<uint16_t, 2> = vector<uint16_t, 2>(
         uint16_t(inputBuffer[1] & 0xFFFF),
         uint16_t(inputBuffer[2] & 0xFFFF)
     );
-    vector<float16_t, 2> f16v2 = bit_cast<vector<float16_t, 2>>(u16v2);
-    vector<int16_t, 2> i16v2 = bit_cast<vector<int16_t, 2>>(u16v2);
+    var f16v2 : vector<float16_t, 2> = bit_cast<vector<float16_t, 2>>(u16v2);
+    var i16v2 : vector<int16_t, 2> = bit_cast<vector<int16_t, 2>>(u16v2);
 
     // Vec3: uint16×3 -> float16×3, uint16×3 -> int16×3
-    vector<uint16_t, 3> u16v3 = vector<uint16_t, 3>(
+    var u16v3 : vector<uint16_t, 3> = vector<uint16_t, 3>(
         uint16_t(inputBuffer[3] & 0xFFFF),
         uint16_t(inputBuffer[4] & 0xFFFF),
         uint16_t(inputBuffer[5] & 0xFFFF)
     );
-    vector<float16_t, 3> f16v3 = bit_cast<vector<float16_t, 3>>(u16v3);
-    vector<int16_t, 3> i16v3 = bit_cast<vector<int16_t, 3>>(u16v3);
+    var f16v3 : vector<float16_t, 3> = bit_cast<vector<float16_t, 3>>(u16v3);
+    var i16v3 : vector<int16_t, 3> = bit_cast<vector<int16_t, 3>>(u16v3);
 
     // Vec4: uint16×4 -> float16×4, uint16×4 -> int16×4
-    vector<uint16_t, 4> u16v4 = vector<uint16_t, 4>(
+    var u16v4 : vector<uint16_t, 4> = vector<uint16_t, 4>(
         uint16_t(inputBuffer[6] & 0xFFFF),
         uint16_t(inputBuffer[7] & 0xFFFF),
         uint16_t(inputBuffer[8] & 0xFFFF),
         uint16_t(inputBuffer[9] & 0xFFFF)
     );
-    vector<float16_t, 4> f16v4 = bit_cast<vector<float16_t, 4>>(u16v4);
-    vector<int16_t, 4> i16v4 = bit_cast<vector<int16_t, 4>>(u16v4);
+    var f16v4 : vector<float16_t, 4> = bit_cast<vector<float16_t, 4>>(u16v4);
+    var i16v4 : vector<int16_t, 4> = bit_cast<vector<int16_t, 4>>(u16v4);
 
     // Store results
     outputBuffer[0] = uint(asuint16(f16));

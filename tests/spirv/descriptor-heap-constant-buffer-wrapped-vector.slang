@@ -5,14 +5,14 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -capability spvDescriptorHeapEXT
 
 struct MyConstants {
-    float2 value;
+    var value : float2;
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main(
-    uniform DescriptorHandle<ConstantBuffer<MyConstants>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<float2>> output)
+entry_point main(
+    @Uniform input : DescriptorHandle<ConstantBuffer<MyConstants>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float2>>)
 {
     output[0] = getDescriptorFromHandle(input).value;
 }

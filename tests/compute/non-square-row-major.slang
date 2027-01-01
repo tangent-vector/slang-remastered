@@ -7,19 +7,20 @@
 
 // matrix<R, C>
 //TEST_INPUT:cbuffer(data=[1.0 2.0 3.0 4.0 5.0 6.0 0.0 0.0  10.0 20.0 0.0 0.0 ]):name matrixBuffer
-ConstantBuffer<float3x2> matrixBuffer;
+param matrixBuffer : ConstantBuffer<float3x2>;
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name output
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float3 v = float3(1, 2, 1);
+    var v : float3 = float3(1, 2, 1);
 
-    float3x2 M = matrixBuffer;
+    var M : float3x2 = matrixBuffer;
 
-    float2 r = mul(v, M);
+    var r : float2 = mul(v, M);
 
     // ALIGNED: 21
     // ALIGNED: 34

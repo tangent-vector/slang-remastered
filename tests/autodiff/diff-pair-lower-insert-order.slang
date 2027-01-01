@@ -6,14 +6,14 @@
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -validate-ir-detailed
 
-RWStructuredBuffer<float4> buf;
+param buf : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float3 a = float3(1, 2, 3);
-    float3 r = lerp(a, a + 1.0f, 0.5f);
+    var a : float3 = float3(1, 2, 3);
+    var r : float3 = lerp(a, a + 1.0f, 0.5f);
     buf[tid.x] = float4(r, 0.0f);
 }
 

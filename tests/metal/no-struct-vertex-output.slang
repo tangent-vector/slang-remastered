@@ -8,7 +8,8 @@
 
 // Vertex Shader
 
-float4 vertexMain()
+[shader("vertex")]
+entry_point vertexMain(result : out float4)
 {
-    return float4(1,1,1,1);
+    { result = float4(1,1,1,1); return; }
 }

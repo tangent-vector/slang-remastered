@@ -7,7 +7,7 @@
 // without having lookup ambiguity issues at use
 // sites.
 
-interface A { float getA(); }
+interface A { func getA() -> float; }
 
 interface B : A {}
 
@@ -15,18 +15,18 @@ interface C : A {}
 
 interface D : B, C {}
 
-float doIt<T : D>(T value)
+func doIt<T : D>(value : T) -> float
 {
 	return value.getA();
 }
 
 struct Thing : D
 {
-	float getA() { return 0.0f; }
+	func getA() -> float { return 0.0f; }
 }
 
-float test()
+func test() -> float
 {
-	Thing thing;
+	var thing : Thing;
 	return doIt(thing);
 }

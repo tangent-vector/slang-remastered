@@ -6,12 +6,12 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct A
 {
-    float x;
-    float y;
+    var x : float;
+    var y : float;
 }
 
 struct S
@@ -25,7 +25,7 @@ struct S
     //
     //          0       4       4
     //
-    float z;
+    var z : float;
 
     // The `std140` and D3D constant buffer ruless both
     // ensure a minimum of 16-byte alignment on `struct`
@@ -45,7 +45,7 @@ struct S
     // struct   4       8       4
     // std430   4       8       4
     //
-    A      a;
+    var a : A;
 
     // Now we insert an ordinary `int` field just as
     // a way to probe the offset so far.
@@ -58,7 +58,7 @@ struct S
     // struct   12      4       4
     // std430   12      4       4
     //
-    int    b;
+    var b : int;
 
     // As our next stress-test case, we will insert an
     // array with elements that aren't a multiple of
@@ -85,7 +85,7 @@ struct S
     // struct   16      16      4
     // std430   16      16      8
     //
-    float2 c[2];
+    var c : float2[2];
 
     // Now we put in one more ordinary `int` field
     // just to probe the offset computed so far.
@@ -97,17 +97,18 @@ struct S
     // struct   32      4      4
     // std430   32      4      4
     //
-    int    d;
+    var d : int;
 }
 
 //TEST_INPUT:cbuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32]):name=cb
-ConstantBuffer<S> cb;
+param cb : ConstantBuffer<S>;
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32],stride=4):name=sb
-RWStructuredBuffer<S> sb;
+param sb : RWStructuredBuffer<S>;
 
-int test(int val)
+func test(val : int) -> int
 {
+    var val : int = val;
     val = val+1;
     val = val*16  + cb.b;
     val = val*256 + cb.d;
@@ -116,13 +117,14 @@ int test(int val)
     return val;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
+    var tid : int = dispatchThreadID.x;
 
-    int inVal = tid;
-    int outVal = test(inVal);
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

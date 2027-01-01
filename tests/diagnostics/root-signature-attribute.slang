@@ -3,6 +3,7 @@
 
 //TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target spirv
 
+[shader("compute")]
 [RootSignature()]
 /*CHECK:
  ^^^^^^^^^^^^^ wrong number of attribute arguments
@@ -18,4 +19,4 @@
 //CHECK:       ^ expected an expression of type 'String', got 'int'
 //CHECK:       ^ explicit conversion from 'int' to 'String' is possible
 [numthreads(1, 1, 1)]
-void main() {}
+entry_point main() {}

@@ -2,21 +2,21 @@
 
 // Test that unused variables & functions aren't removed when debug info is enabled.
 
-void TestFunc()
+func TestFunc()
 {
-    float2x3 m = float2x3(
+    var m : float2x3 = float2x3(
         1.0, 2.0, 3.0,
         4.0, 5.0, 6.0
     );
 
-    float a = m[1][0];
-    float b = m[0][1];
-    float c = a + b;
+    var a : float = m[1][0];
+    var b : float = m[0][1];
+    var c : float = a + b;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     TestFunc();
 }

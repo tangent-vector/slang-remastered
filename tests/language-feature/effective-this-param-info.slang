@@ -5,32 +5,32 @@
 
 struct Counter
 {
-    int value;
+    var value : int;
 
-    int readByValue()
+    func readByValue() -> int
     {
         return value;
     }
 
     [constref]
-    int readByBorrow()
+    func readByBorrow() -> int
     {
         return value;
     }
 
     [mutating]
-    void increment()
+    func increment()
     {
         value++;
     }
 
     [__ref]
-    void incrementByReference()
+    func incrementByReference()
     {
         value++;
     }
 
-    property int item
+    property item : int
     {
         get
         {
@@ -42,7 +42,7 @@ struct Counter
         }
     }
 
-    property int nonMutatingItem
+    property nonMutatingItem : int
     {
         get
         {
@@ -56,27 +56,28 @@ struct Counter
 
 struct GenericCounter<T>
 {
-    T value;
+    var value : T;
 
     [mutating]
-    void replace(T newValue)
+    func replace(newValue : T)
     {
         value = newValue;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Counter counter = {0};
-    int result = counter.readByValue();
+    var counter : Counter = Counter(0);
+    var result : int = counter.readByValue();
     result += counter.readByBorrow();
     counter.increment();
     counter.incrementByReference();
     counter.item = result;
     counter.nonMutatingItem = result;
 
-    GenericCounter<int> genericCounter = {0};
+    var genericCounter : GenericCounter<int> = GenericCounter<int>(0);
     genericCounter.replace(result);
 }
 

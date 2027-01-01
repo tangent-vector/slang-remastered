@@ -6,14 +6,15 @@
 
 // CHECK-DAG: OpDecorate %{{.*}} Binding 1
 
-RWStructuredBuffer<float> buffer;
+param buffer : RWStructuredBuffer<float>;
 
 struct TT
 {
-    Texture2D tex;    
+    var tex : Texture2D;    
 }
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void f(ConstantBuffer<TT> t)
+entry_point f(t : ConstantBuffer<TT>)
 {
     return;
 }

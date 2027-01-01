@@ -1,38 +1,37 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IBase
 {
-    float get();
+    func get() -> float;
 }
 
 struct BaseImpl : IBase
 {
-    float get() { return 1.0; }
-};
+    func get() -> float { return 1.0; }
+}
 
 struct S
 {
-    __generic<T:IBase>
-    float eval(T obj)
+    func eval<T:IBase>(obj : T) -> float
     {
         return obj.get();
     }
-};
+}
 
-__generic<T : IBase>
-float test(T obj)
+func test<T : IBase>(obj : T) -> float
 {
-    S s;
+    var s : S;
     return s.eval<T>(obj);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    BaseImpl base;
-	float outVal = test<BaseImpl>(base);
+    var base : BaseImpl;
+	var outVal : float = test<BaseImpl>(base);
 	outputBuffer[dispatchThreadID.x] = outVal;
 }

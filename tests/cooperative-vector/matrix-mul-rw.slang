@@ -10,30 +10,31 @@
 // CHECK-NEXT: 150.000000
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=2):out,name=outputBuffer
-RWStructuredBuffer<half> outputBuffer;
+param outputBuffer : RWStructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[1.0h 2.0h 3.0h 4.0h], stride=2),name=input
-ByteAddressBuffer input;
+param input : ByteAddressBuffer;
 
 // float16_t 4x4 row-major matrix [1..16]
 //TEST_INPUT:ubuffer(data=[1.0h 2.0h 3.0h 4.0h 5.0h 6.0h 7.0h 8.0h 9.0h 10.0h 11.0h 12.0h 13.0h 14.0h 15.0h 16.0h], stride=2),name=matrix
-RWByteAddressBuffer matrix;
+param matrix : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let vec = coopVecLoad<4, float16_t>(input);
-    CoopVec<float16_t, 4> result = coopVecMatMul<float16_t, 4, 4>(
+    var result : CoopVec<float16_t, 4> = coopVecMatMul<float16_t, 4, 4>(
         vec,
-        CoopVecComponentType::Float16,
+        CoopVecComponentType.Float16,
         matrix,
         0,
-        CoopVecComponentType::Float16,
-        CoopVecMatrixLayout::RowMajor,
+        CoopVecComponentType.Float16,
+        CoopVecMatrixLayout.RowMajor,
         false,
         8
     );
 
-    for(int i = 0; i < result.getCount(); ++i)
+    for(var i : int = 0; i < result.getCount(); ++i)
         outputBuffer[i] = result[i];
 }

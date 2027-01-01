@@ -8,16 +8,17 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 2, 2)]
-void computeMain(uint3 groupThreadId : SV_GroupThreadID, uint groupIndex : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupThreadID")] groupThreadId : uint3, [SystemValue("GroupIndex")] groupIndex : uint)
 {
     // Each thread writes 3 values: its 3D coordinates packed with groupIndex
-    int base = int(groupIndex) * 3;
+    var base : int = int(groupIndex) * 3;
 
     // Expected linearization: x + y*2 + z*4
-    int expectedIndex = int(groupThreadId.x) + int(groupThreadId.y) * 2 + int(groupThreadId.z) * 4;
+    var expectedIndex : int = int(groupThreadId.x) + int(groupThreadId.y) * 2 + int(groupThreadId.z) * 4;
 
     outputBuffer[base + 0] = int(groupThreadId.x * 100 + groupThreadId.y * 10 + groupThreadId.z);
     outputBuffer[base + 1] = int(groupIndex);

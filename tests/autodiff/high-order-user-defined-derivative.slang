@@ -1,70 +1,71 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0.0 1.0 2.0 3.0], stride=4):name=endpointBuffer
-RWStructuredBuffer<float> endpointBuffer;
+param endpointBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=endpointDifferentialBuffer
-RWStructuredBuffer<float> endpointDifferentialBuffer;
+param endpointDifferentialBuffer : RWStructuredBuffer<float>;
 
 struct LineSegment : IDifferentiable
 {
-    float x0;
-    float x1;
+    var x0 : float;
+    var x1 : float;
 
     [BackwardDifferentiable]
-    __init(float _x0, float _x1)
+    init(_x0 : float, _x1 : float)
     {
         x0 = _x0;
         x1 = _x1;
     }
-};
+}
 
 [BackwardDerivative(d_loadLineSegment)]
 [ForwardDerivative(fwd_loadLineSegment)]
-LineSegment loadLineSegment(uint id)
+func loadLineSegment(id : uint) -> LineSegment
 {
-    return {endpointBuffer[id * 2], endpointBuffer[id * 2 + 1]};
+    return LineSegment(endpointBuffer[id * 2], endpointBuffer[id * 2 + 1]);
 }
 
 [BackwardDerivative(d_fwd_loadLineSegment)]
-DifferentialPair<LineSegment> fwd_loadLineSegment(uint id)
+func fwd_loadLineSegment(id : uint) -> DifferentialPair<LineSegment>
 {
     return DifferentialPair<LineSegment>(loadLineSegment(id), LineSegment.dzero());
 }
 
-void d_loadLineSegment(uint id, LineSegment.Differential d_ls)
+func d_loadLineSegment(id : uint, d_ls : LineSegment.Differential)
 {
     endpointDifferentialBuffer[id * 2] += d_ls.x0;
     endpointDifferentialBuffer[id * 2 + 1] += d_ls.x1;
 }
 
-void d_fwd_loadLineSegment(uint id, DifferentialPair<LineSegment>.Differential dp_ls)
+func d_fwd_loadLineSegment(id : uint, dp_ls : DifferentialPair<LineSegment>.Differential)
 {
     endpointDifferentialBuffer[id * 2] += dp_ls.p.x0;
     endpointDifferentialBuffer[id * 2 + 1] += dp_ls.p.x1;
 }
 
 [BackwardDifferentiable]
-float something()
+func something() -> float
 {
-    LineSegment ls = __fwd_diff(loadLineSegment)(1).p;
+    var ls : LineSegment = __fwd_diff(loadLineSegment)(1).p;
     return ls.x0 + ls.x1;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        LineSegment ls = __fwd_diff(loadLineSegment)(0).p;
+        var ls : LineSegment = __fwd_diff(loadLineSegment)(0).p;
         outputBuffer[0] = ls.x0; // Expect: 0
         outputBuffer[1] = ls.x1; // Expect: 1
     }
 
     {
-        LineSegment.Differential d_ls = __fwd_diff(loadLineSegment)(0).d;
+        var d_ls : LineSegment.Differential = __fwd_diff(loadLineSegment)(0).d;
         outputBuffer[2] = d_ls.x1; // Expect: 0
     }
 

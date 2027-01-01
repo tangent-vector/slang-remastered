@@ -16,29 +16,29 @@
 
 struct Payload
 {
-    float4 color;
-};
+    var color : float4;
+}
 
 struct Attribs
 {
-    float2 bary;
-};
+    var bary : float2;
+}
 
-RaytracingAccelerationStructure scene;
-RWTexture2D<float4> output;
+param scene : RaytracingAccelerationStructure;
+param output : RWTexture2D<float4>;
 
 [shader("raygeneration")]
-void rayGenMain()
+entry_point rayGenMain()
 {
-    uint2 launchId = DispatchRaysIndex().xy;
+    var launchId : uint2 = DispatchRaysIndex().xy;
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(float(launchId.x), float(launchId.y), 0.0);
     ray.Direction = float3(0, 0, 1);
     ray.TMin = 0.001;
     ray.TMax = 1000.0;
 
-    Payload payload;
+    var payload : Payload;
     payload.color = float4(0, 0, 0, 0);
 
     TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 1, 0, ray, payload);
@@ -47,19 +47,19 @@ void rayGenMain()
 }
 
 [shader("closesthit")]
-void closestHitMain(inout Payload payload, in Attribs attr)
+entry_point closestHitMain(payload : inout Payload, attr : Attribs)
 {
     payload.color = float4(attr.bary.x, attr.bary.y, 1.0, 1.0);
 }
 
 [shader("miss")]
-void missMain(inout Payload payload)
+entry_point missMain(payload : inout Payload)
 {
     payload.color = float4(0.1, 0.1, 0.1, 1.0);
 }
 
 [shader("anyhit")]
-void anyHitMain(inout Payload payload, in Attribs attr)
+entry_point anyHitMain(payload : inout Payload, attr : Attribs)
 {
     if (attr.bary.x < 0.05)
     {

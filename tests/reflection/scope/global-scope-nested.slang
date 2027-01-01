@@ -10,13 +10,14 @@
 
 struct Inner
 {
-    float4 value;
+    var value : float4;
 }
 
-ConstantBuffer<ParameterBlock<Inner>> gNested;
+param gNested : ConstantBuffer<ParameterBlock<Inner>>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

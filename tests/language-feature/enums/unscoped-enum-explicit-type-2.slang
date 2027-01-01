@@ -1,24 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint32_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint32_t>;
 
 [UnscopedEnum]
 enum unscopedEnum1 : uint32_t
 {
     ENUM1_A = 1,
     ENUM1_B = 2
-};
+}
 
 [UnscopedEnum]
 enum unscopedEnum2 : uint32_t
 {
     ENUM2_A = 3,
     ENUM2_B = 4
-};
+}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 1
     // CHECK: 2

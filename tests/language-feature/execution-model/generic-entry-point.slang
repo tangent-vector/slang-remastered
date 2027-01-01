@@ -11,30 +11,30 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IAddable
 {
-    int add(int x);
+    func add(x : int) -> int;
 }
 
 struct Plus2 : IAddable
 {
-    int add(int x) { return x + 2; }
-};
+    func add(x : int) -> int { return x + 2; }
+}
 
 // Generic helper. The entry point implicitly specializes this
 // against `Plus2` (the only IAddable in scope).
-int callAdder<T : IAddable>(T t, int x)
+func callAdder<T : IAddable>(t : T, x : int) -> int
 {
     return t.add(x);
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Plus2 t;
+    var t : Plus2;
     outputBuffer[tid.x] = callAdder(t, int(tid.x));
 }
 

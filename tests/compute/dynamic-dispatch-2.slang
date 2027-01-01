@@ -6,18 +6,18 @@
 [anyValueSize(8)]
 interface IAssoc
 {
-    int get();
-    static int getBase();
+    func get() -> int;
+    static func getBase() -> int;
 }
 
 [anyValueSize(16)]
 interface IInterface
 {
     associatedtype Assoc : IAssoc;
-	int Compute(int inVal);
-};
+	func Compute(inVal : int) -> int;
+}
 
-int GenericCompute<T:IInterface>(T obj, int inVal)
+func GenericCompute<T:IInterface>(obj : T, inVal : int) -> int
 {
 	return obj.Compute(inVal) + T.Assoc.getBase();
 }
@@ -26,29 +26,30 @@ struct Impl : IInterface
 {
     struct Assoc : IAssoc
     {
-        int val;
-        int get() { return val; }
-        static int getBase() { return -1; }
-    };
-    int base;
-	int Compute(int inVal) { return base + inVal * inVal; }
-};
+        var val : int;
+        func get() -> int { return val; }
+        static func getBase() -> int { return -1; }
+    }
+    var base : int;
+	func Compute(inVal : int) -> int { return base + inVal * inVal; }
+}
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-    Impl obj;
+    var obj : Impl;
     obj.base = 1;
 	return GenericCompute<Impl>(obj, inVal);
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

@@ -4,13 +4,13 @@
 
 //TEST:SIMPLE(diag=CHK):-stage compute -entry main -target spirv
 
-void good()
+func good()
 {
 	// Explicit cast to `void` is okay.
-	return (void)1;
+	return void(1);
 }
 
-void bad()
+func bad()
 {
 	// Implicit cast to `void` is not allowed.
 	return 1;
@@ -19,9 +19,10 @@ void bad()
 //CHK:  ^ explicit conversion from 'int' to 'void' is possible
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(
-    uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main(
+    [SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     good();
     bad();

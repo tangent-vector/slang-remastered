@@ -4,10 +4,11 @@
 
 //TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry main
 
+[shader("compute")]
 [numthreads(2, 3, 4)]
 [numthreads(5, 6, 7)]
 [numthreads(1, 5, 9)]
-void main()
+entry_point main()
 {
 }
 

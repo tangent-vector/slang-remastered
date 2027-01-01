@@ -1,13 +1,13 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct A
 {
-    float x;
+    var x : float;
 
-    float f(float v)
+    func f(v : float) -> float
     {
         return v * v;
     }
@@ -16,7 +16,7 @@ struct A
 extension A
 {
     [ForwardDerivativeOf(f)]
-    DifferentialPair<float> diff_f(DifferentialPair<float> v)
+    func diff_f(v : DifferentialPair<float>) -> DifferentialPair<float>
     {
         return diffPair(v.p * v.p, v.p * v.d * 2.0);
     }
@@ -24,15 +24,15 @@ extension A
 
 struct Foo<T : IDifferentiable>
 {
-    T value;
-    T doThing() { return value; }
+    var value : T;
+    func doThing() -> T { return value; }
 }
 
 extension<T : IDifferentiable> Foo<T>
 {
     [ForwardDerivativeOf(doThing)]
     [NoDiffThis]
-    DifferentialPair<T> diff_doThing()
+    func diff_doThing() -> DifferentialPair<T>
     {
         return diffPair(value, T.dzero());
     }
@@ -40,15 +40,16 @@ extension<T : IDifferentiable> Foo<T>
 
 
 [ForwardDifferentiable]
-float test(Foo<float> obj, float v)
+func test(obj : Foo<float>, v : float) -> float
 {
     return obj.doThing() * v;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Foo<float> a = {0.0};
+    var a : Foo<float> = Foo<float>(0.0);
     var p = diffPair(3.0, 1.0);
     let rs = __fwd_diff(test)(a, p);
     outputBuffer[0] = rs.d;

@@ -1,24 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct A<let I : int>
 {
-    int f() { return I; }
-};
+    func f() -> int { return I; }
+}
 
 struct B<let U : uint> : IDefaultInitializable
 {
-    A<U> a;
-};
+    var a : A<U>;
+}
 
-int foo<let I : int>(A<I> a)
+func foo<let I : int>(a : A<I>) -> int
 {
     return a.f();
 }
 
-int bar<let U : uint>(B<U> b)
+func bar<let U : uint>(b : B<U>) -> int
 {
     return foo(b.a);
     // We previously were inferring the type at which to call `foo` as `U`
@@ -27,11 +27,12 @@ int bar<let U : uint>(B<U> b)
     // namely `int(U)`.
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    A<1> a;
-    B<1> b;
+    var a : A<1>;
+    var b : B<1>;
     b.a = a;
     outputBuffer[dispatchThreadID.x] = bar<1>(b);
 }

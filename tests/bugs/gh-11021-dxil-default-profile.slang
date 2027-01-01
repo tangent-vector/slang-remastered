@@ -15,35 +15,35 @@
 // LIB68: !dx.shaderModel = !{![[SM:[0-9]+]]}
 // LIB68: ![[SM]] = !{!"lib", i32 6, i32 8}
 
-StructuredBuffer<float> buffer0;
-StructuredBuffer<float> buffer1;
-RWStructuredBuffer<float> result;
+param buffer0 : StructuredBuffer<float>;
+param buffer1 : StructuredBuffer<float>;
+param result : RWStructuredBuffer<float>;
 
 struct VertexOutput
 {
-    float4 position : SV_Position;
-    float4 color : COLOR0;
-};
+    [SystemValue("Position")] var position : float4;
+    var color : float4;
+}
 
 [shader("vertex")]
-VertexOutput vsMain(float3 position : POSITION)
+entry_point vsMain(position : float3, result : out VertexOutput)
 {
-    VertexOutput output;
+    var output : VertexOutput;
     output.position = float4(position, 1.0);
     output.color = float4(position, 1.0);
-    return output;
+    { result = output; return; }
 }
 
 [shader("fragment")]
-float4 psMain(VertexOutput input) : SV_Target
+entry_point psMain(input : VertexOutput, [SystemValue("Target")] result : out float4)
 {
-    return input.color;
+    { result = input.color; return; }
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
-    uint index = threadId.x;
+    var index : uint = threadId.x;
     result[index] = buffer0[index] + buffer1[index];
 }

@@ -2,27 +2,28 @@
 
 // Test that we can transform a continue in a while loop to valid spirv.
 
-uniform int loopCount;
+param loopCount : int;
 
 // CHECK: OpEntryPoint
 
-bool condition1()
+func condition1() -> bool
 {
     AllMemoryBarrier();
     return output[2] < 1;
 }
-bool condition2()
+func condition2() -> bool
 {
     AllMemoryBarrier();
     return output[3] < 1;
 }
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
-    float weight = 0.0;
+    var weight : float = 0.0;
     do 
     {
         if (condition2()) 

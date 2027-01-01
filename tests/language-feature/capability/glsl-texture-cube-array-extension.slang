@@ -13,12 +13,12 @@
 // CORE_400-LABEL: main
 // CORE_400-NOT: {{(error|warning).*}}:
 
-RWStructuredBuffer<int> outputBuffer;
-TextureCubeArray<float4> texHandle;
-SamplerState samplerState;
+param outputBuffer : RWStructuredBuffer<int>;
+param texHandle : TextureCubeArray<float4>;
+param samplerState : SamplerState;
 
 [shader("fragment")]
-void fragMain()
+entry_point fragMain()
 {
     outputBuffer[0] = int(texHandle.SampleLevel(samplerState, float4(0, 0, 0, 0), 0).x);
 }

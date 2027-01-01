@@ -3,45 +3,46 @@
 // Test that we correctly support both `out`
 // and `inout` function parameters.
 
-void testOut(int x, out int y)
+func testOut(x : int, y : out int)
 {
 	y = x;
 }
 
-void testInOut(int x, in out int y)
+func testInOut(x : int, y : inout int)
 {
 	y = y + x;
 }
 
-void testInout(int x, inout int y)
+func testInout(x : int, y : inout int)
 {
 	y = y + x;
 }
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-	int x0 = inVal;
-	int x1;
+	var x0 : int = inVal;
+	var x1 : int;
 
 	testOut(x0, x1);
 
-	int x2 = x0;
+	var x2 : int = x0;
 	testInOut(x1, x2);
 
-	int x3 = x0;
+	var x3 : int = x0;
 	testInout(x2, x3);
 
 	return x3;
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

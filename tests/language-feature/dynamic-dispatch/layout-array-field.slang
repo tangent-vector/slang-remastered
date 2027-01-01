@@ -5,47 +5,47 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IData
 {
-    float sum();
-    float element(int i);
+    func sum() -> float;
+    func element(i : int) -> float;
 }
 
 struct FloatArray : IData
 {
-    float data[4];
+    var data : float[4];
 
-    float sum()
+    func sum() -> float
     {
-        float s = 0.0;
-        for (int i = 0; i < 4; i++)
+        var s : float = 0.0;
+        for (var i : int = 0; i < 4; i++)
             s += data[i];
         return s;
     }
 
-    float element(int i) { return data[i]; }
+    func element(i : int) -> float { return data[i]; }
 }
 
 struct IntPair : IData
 {
-    int ids[2];
-    float scale;
+    var ids : int[2];
+    var scale : float;
 
-    float sum()
+    func sum() -> float
     {
         return float(ids[0] + ids[1]) * scale;
     }
 
-    float element(int i) { return float(ids[i]) * scale; }
+    func element(i : int) -> float { return float(ids[i]) * scale; }
 }
 
-IData makeData(int id)
+func makeData(id : int) -> IData
 {
     if (id == 0)
     {
-        FloatArray a;
+        var a : FloatArray;
         a.data[0] = 1.0;
         a.data[1] = 2.0;
         a.data[2] = 3.0;
@@ -54,7 +54,7 @@ IData makeData(int id)
     }
     else
     {
-        IntPair p;
+        var p : IntPair;
         p.ids[0] = 10;
         p.ids[1] = 20;
         p.scale = 0.5;
@@ -62,8 +62,9 @@ IData makeData(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     var a = makeData(id);
     outputBuffer[0] = a.sum();

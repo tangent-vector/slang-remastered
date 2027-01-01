@@ -10,18 +10,18 @@
 
 struct Inner
 {
-    int a;
-    int b;
+    var a : int;
+    var b : int;
 }
 
-static Optional<Inner> lastInner = none;
+@Strand var lastInner : Optional<Inner> = none;
 
 // HLSL: lastInner_0 = { { int(0), int(0) }, false };
 // CPP: lastInner_0 = { { int(0), int(0) }, false };
 
-int exchange(Inner inner)
+func exchange(inner : Inner) -> int
 {
-    int result = -1;
+    var result : int = -1;
     if (let previous = lastInner)
         result = previous.a + previous.b;
     lastInner = inner;
@@ -29,13 +29,13 @@ int exchange(Inner inner)
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Inner inner = { int(tid.x) + 3, 4 };
+    var inner : Inner = Inner(int(tid.x) + 3, 4);
     outputBuffer[0] = exchange(inner);
     outputBuffer[1] = exchange(inner);
     // BUF: -1

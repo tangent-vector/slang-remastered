@@ -1,22 +1,22 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature ray-query
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-bool traceRayClosestHit(
-    float3 rayOrigin,
-    float3 rayDir,
-    out float t)
+func traceRayClosestHit(
+    rayOrigin : float3,
+    rayDir : float3,
+    t : out float) -> bool
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = rayOrigin;
     ray.TMin = 0.01f;
     ray.Direction = rayDir;
     ray.TMax = 1e4f;
-    RayQuery<RAY_FLAG_NONE> q;
+    var q : RayQuery<RAY_FLAG_NONE>;
     let rayFlags = RAY_FLAG_NONE;
 
     q.TraceRayInline(
@@ -38,10 +38,10 @@ bool traceRayClosestHit(
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(
-    uint3 threadIdx : SV_DispatchThreadID)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] threadIdx : uint3)
 {
-    float t = 0.0;
+    var t : float = 0.0;
     traceRayClosestHit(float3(0.1, 0.1, 0.0), float3(0,0,1), t);
     outputBuffer[threadIdx.x] = t;
 }

@@ -3,11 +3,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint val = input[0];
-    bool flag = (val > 3u);
+    var val : uint = input[0];
+    var flag : bool = (val > 3u);
     output[0] = flag ? 1u : 0u;
 }
 

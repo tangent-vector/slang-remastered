@@ -3,29 +3,30 @@
 //TEST_INPUT: Sampler:name samplerState
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // To test for a bug where a user attribute, gets incorrectly looked up
 // as a cached lookup made before creation will make it multiply defined.
 
 // Define an attribute that will appear in reflection
 [__AttributeUsage(_AttributeTargets.Var)]
-struct StaticSamplerAttribute {};
+struct StaticSamplerAttribute {}
 
 struct Thing
 {
-    [StaticSampler] SamplerState samplerState1;
-    [StaticSampler] SamplerState samplerState2;
+    [StaticSampler] var samplerState1 : SamplerState;
+    [StaticSampler] var samplerState2 : SamplerState;
 }
 
-[StaticSampler] SamplerState samplerState;
+[StaticSampler] param samplerState : SamplerState;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	float inVal = float(tid);
+	var inVal : float = float(tid);
 
 	outputBuffer[tid] = int(inVal);
 }

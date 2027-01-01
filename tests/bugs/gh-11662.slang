@@ -14,12 +14,13 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target spirv -O0
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint i = dispatchThreadID.x;
+    var i : uint = dispatchThreadID.x;
     outputBuffer[i] = int(i) * 2 + 1;
 }
 

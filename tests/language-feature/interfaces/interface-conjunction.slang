@@ -6,44 +6,45 @@
 
 interface IFirst
 {
-    int getFirst();
+    func getFirst() -> int;
 }
 
 interface ISecond
 {
-    int getSecond();
+    func getSecond() -> int;
 }
 
 struct Pair : IFirst, ISecond
 {
-    int first;
-    int second;
+    var first : int;
+    var second : int;
 
-    int getFirst() { return first; }
-    int getSecond() { return second; }
+    func getFirst() -> int { return first; }
+    func getSecond() -> int { return second; }
 }
 
 typealias IBoth = IFirst & ISecond;
 
-int add<T : IBoth>(T input)
+func add<T : IBoth>(input : T) -> int
 {
     return 2*input.getFirst() + input.getSecond();
 }
 
-int test(int value)
+func test(value : int) -> int
 {
-    Pair p = { value, (value+1) * 256 };
+    var p : Pair = Pair(value, (value+1) * 256);
     return add(p);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

@@ -5,13 +5,13 @@
 //TEST:SIMPLE(filecheck=CHECK, wait=compile): tests/spirv/debug-scope-restore-module.slang-module -target spirv -entry main -stage compute -g3 -O0
 
 import "debug-scope-restore-module";
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int result = importedOuter(int(tid.x));
+    var result : int = importedOuter(int(tid.x));
     outputBuffer[tid.x] = result;
 }
 

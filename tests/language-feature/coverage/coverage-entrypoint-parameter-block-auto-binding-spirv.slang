@@ -8,11 +8,12 @@
 
 struct Params
 {
-    RWStructuredBuffer<uint> data;
-};
+    var data : RWStructuredBuffer<uint>;
+}
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(ParameterBlock<Params> params, uint3 tid : SV_DispatchThreadID)
+entry_point computeMain(params : ParameterBlock<Params>, [SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
     {

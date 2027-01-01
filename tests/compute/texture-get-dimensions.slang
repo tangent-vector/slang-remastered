@@ -9,41 +9,42 @@
 // Not supported in LLVM: textures are not currently available
 
 //TEST_INPUT: Texture1D(size=4, content = one):name t1D
-Texture1D<float> t1D;
+param t1D : Texture1D<float>;
 //TEST_INPUT: Texture2D(size=8, content = one):name t2D
-Texture2D<float> t2D;
+param t2D : Texture2D<float>;
 //TEST_INPUT: Texture3D(size=2, content = one):name t3D
-Texture3D<float> t3D;
+param t3D : Texture3D<float>;
 //TEST_INPUT: TextureCube(size=16, content = one):name tCube
-TextureCube<float> tCube;
+param tCube : TextureCube<float>;
 
 //TEST_INPUT: Texture1D(size=2, content = one, arrayLength=2):name t1DArray
-Texture1DArray<float> t1DArray;
+param t1DArray : Texture1DArray<float>;
 //TEST_INPUT: Texture2D(size=4, content = one, arrayLength=3):name t2DArray
-Texture2DArray<float> t2DArray;
+param t2DArray : Texture2DArray<float>;
 //TEST_INPUT: TextureCube(size=16, content = one, arrayLength=1):name tCubeArray
-TextureCubeArray<float> tCubeArray;
+param tCubeArray : TextureCubeArray<float>;
 
 //TEST_INPUT: Sampler:name samplerState
-SamplerState samplerState;
+param samplerState : SamplerState;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
 
-    uint mipWidth = 0;
-    uint mipHeight = 0;
-    uint mipDepth = 0;
-    uint mipCount = 1;
-    uint elementCount = 0;
+    var mipWidth : uint = 0;
+    var mipHeight : uint = 0;
+    var mipDepth : uint = 0;
+    var mipCount : uint = 1;
+    var elementCount : uint = 0;
 
-    uint width = 0;
-    uint height = 0;
-    uint depth = 0;
+    var width : uint = 0;
+    var height : uint = 0;
+    var depth : uint = 0;
 
     switch (idx)
     {
@@ -101,7 +102,7 @@ void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
         depth = elementCount;
     }
 
-    uint val = ((0xff & width) << 24) | ((0xff & height) << 16) | ((0xff & depth) << 8) | (mipCount);
+    var val : uint = ((0xff & width) << 24) | ((0xff & height) << 16) | ((0xff & depth) << 8) | (mipCount);
 
     outputBuffer[idx] = val;
 }

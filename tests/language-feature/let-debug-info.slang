@@ -1,17 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let x = float(2);   // Let variable should generate debug info
     var y = float(3);   // Var variable for comparison
-    float z = float(4); // Regular variable declaration
+    var z : float = float(4); // Regular variable declaration
 
     // Use the variables so they don't get optimized away
-    float result = x + y + z;
+    var result : float = x + y + z;
 
     // CHECK: 9.0
     outputBuffer[0] = result;

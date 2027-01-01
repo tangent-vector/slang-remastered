@@ -1,38 +1,39 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [ForwardDerivative(diff_f)]
-float f(float v)
+func f(v : float) -> float
 {
     return v * v;
 }
 
-DifferentialPair<float> diff_f(DifferentialPair<float> v)
+func diff_f(v : DifferentialPair<float>) -> DifferentialPair<float>
 {
     return diffPair(v.p * v.p, 2 * v.d * v.p);
 }
 
 [ForwardDerivative(diff_f)]
-float2 f(float2 v)
+func f(v : float2) -> float2
 {
     return v * v;
 }
 
-DifferentialPair<float2> diff_f(DifferentialPair<float2> v)
+func diff_f(v : DifferentialPair<float2>) -> DifferentialPair<float2>
 {
     return diffPair(v.p * v.p, float2(2 * v.d.x * v.p.x, 0.0));
 }
 
 [ForwardDifferentiable]
-float test(float v)
+func test(v : float) -> float
 {
     return f(v) + f(float2(v, v)).x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var p = diffPair(3.0, 1.0);
     let rs = __fwd_diff(test)(p);

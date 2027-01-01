@@ -11,12 +11,12 @@ struct Empty
 {
 }
 
-RaytracingAccelerationStructure scene;
-RWStructuredBuffer<uint> result;
+param scene : RaytracingAccelerationStructure;
+param result : RWStructuredBuffer<uint>;
 
-RayDesc makeRay()
+func makeRay() -> RayDesc
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
@@ -25,31 +25,31 @@ RayDesc makeRay()
 }
 
 [shader("raygeneration")]
-void callEmpty()
+entry_point callEmpty()
 {
-    Empty payload[2];
+    var payload : Empty[2];
     CallShader(0, payload);
 }
 
 [shader("raygeneration")]
-void traceEmpty()
+entry_point traceEmpty()
 {
-    Empty payload[2];
+    var payload : Empty[2];
     TraceRay(scene, 0, 0xff, 0, 0, 0, makeRay(), payload);
 }
 
 [shader("raygeneration")]
-void callNonEmpty()
+entry_point callNonEmpty()
 {
-    uint payload[2] = { 11, 23 };
+    var payload : uint[2] = uint[2](11, 23);
     CallShader(0, payload);
     result[0] = payload[0] + payload[1];
 }
 
 [shader("raygeneration")]
-void traceNonEmpty()
+entry_point traceNonEmpty()
 {
-    uint payload[2] = { 11, 23 };
+    var payload : uint[2] = uint[2](11, 23);
     TraceRay(scene, 0, 0xff, 0, 0, 0, makeRay(), payload);
     result[0] = payload[0] + payload[1];
 }

@@ -18,33 +18,33 @@
 //TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec
 //TEST:SIMPLE(filecheck=VEC): -target spirv-asm -stage raygeneration -entry mainVec -minimum-slang-optimization
 
-RaytracingAccelerationStructure scene;
-RWStructuredBuffer<float> buf;
+param scene : RaytracingAccelerationStructure;
+param buf : RWStructuredBuffer<float>;
 
 [ForceInline]
-float find(float u)
+func find(u : float) -> float
 {
-    for (uint i = 0; i < 4; ++i)
+    for (var i : uint = 0; i < 4; ++i)
         if (u < buf[i])
             return buf[i];
     return 1.0;
 }
 
 [ForceInline]
-float4 findVec(float u)
+func findVec(u : float) -> float4
 {
-    for (uint i = 0; i < 4; ++i)
+    for (var i : uint = 0; i < 4; ++i)
         if (u < buf[i])
             return buf[i].xxxx;
     return float4(1.0);
 }
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray = { 0, 0, 1, 1e30 };
-    float t = 0;
-    for (int k = 0; k < 8; ++k)
+    var ray : RayDesc = RayDesc(0, 0, 1, 1e30);
+    var t : float = 0;
+    for (var k : int = 0; k < 8; ++k)
     {
         TraceRay(scene, RAY_FLAG_NONE, 0xff, 0, 1, 0, ray, t);
         ray.TMax = find(t);
@@ -53,11 +53,11 @@ void main()
 }
 
 [shader("raygeneration")]
-void mainVec()
+entry_point mainVec()
 {
-    RayDesc ray = { 0, 0, 1, 1e30 };
-    float t = 0;
-    for (int k = 0; k < 8; ++k)
+    var ray : RayDesc = RayDesc(0, 0, 1, 1e30);
+    var t : float = 0;
+    for (var k : int = 0; k < 8; ++k)
     {
         TraceRay(scene, RAY_FLAG_NONE, 0xff, 0, 1, 0, ray, t);
         ray.TMax = findVec(t).x;

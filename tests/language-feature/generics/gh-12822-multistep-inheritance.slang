@@ -22,4 +22,4 @@ struct RequiresIntElement<T : IDerived>
     where T.Element == int
 {}
 
-RequiresIntElement<Container> value;
+param value : RequiresIntElement<Container>;

@@ -17,8 +17,8 @@
 //TEST:SIMPLE(filecheck=CHECKP): -target spirv-asm -entry mainP -stage compute
 //TEST:SIMPLE(filecheck=CHECKN): -target spirv-asm -entry mainN -stage compute
 
-groupshared float arr[50000];
-RWStructuredBuffer<float> outBuf;
+@Group var arr : float[50000];
+param outBuf : RWStructuredBuffer<float>;
 
 // uint16 index: zero-extended (OpUConvert to %uint); the [[U]] binding ties the widened id to
 // the access-chain operand so the check fails if the narrow index is forwarded instead.
@@ -26,9 +26,9 @@ RWStructuredBuffer<float> outBuf;
 // CHECKU: OpAccessChain %{{[^ ]+}} %arr %[[U]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainU(uint3 tid : SV_DispatchThreadID)
+entry_point mainU([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint16_t u = (uint16_t)tid.x;
+    var u : uint16_t = uint16_t(tid.x);
     outBuf[0] = arr[u];
 }
 
@@ -37,9 +37,9 @@ void mainU(uint3 tid : SV_DispatchThreadID)
 // CHECKU8: OpAccessChain %{{[^ ]+}} %arr %[[U8]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainU8(uint3 tid : SV_DispatchThreadID)
+entry_point mainU8([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint8_t u = (uint8_t)tid.x;
+    var u : uint8_t = uint8_t(tid.x);
     outBuf[0] = arr[u];
 }
 
@@ -49,9 +49,9 @@ void mainU8(uint3 tid : SV_DispatchThreadID)
 // CHECKS: OpAccessChain %{{[^ ]+}} %arr %[[S]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainS(uint3 tid : SV_DispatchThreadID)
+entry_point mainS([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int16_t s = (int16_t)tid.x;
+    var s : int16_t = int16_t(tid.x);
     outBuf[0] = arr[s];
 }
 
@@ -63,9 +63,9 @@ void mainS(uint3 tid : SV_DispatchThreadID)
 // CHECKW: OpAccessChain %{{[^ ]+}} %arr %{{[^ ]+}}
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainW(uint3 tid : SV_DispatchThreadID)
+entry_point mainW([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint w = tid.x;
+    var w : uint = tid.x;
     outBuf[0] = arr[w];
 }
 
@@ -75,13 +75,13 @@ void mainW(uint3 tid : SV_DispatchThreadID)
 // CHECKB: OpAccessChain %{{[^ ]+}} %{{[^ ]+}} %int_0 %[[B]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainB(uint3 tid : SV_DispatchThreadID)
+entry_point mainB([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint16_t u = (uint16_t)tid.x;
+    var u : uint16_t = uint16_t(tid.x);
     outBuf[u] = 1.0f;
 }
 
-StructuredBuffer<float> inBuf;
+param inBuf : StructuredBuffer<float>;
 
 // Read-only StructuredBuffer load: a distinct producer (StructuredBufferLoad, lowered to a
 // RWStructuredBufferGetElementPtr) whose generic subscript also preserves a narrow index.
@@ -89,9 +89,9 @@ StructuredBuffer<float> inBuf;
 // CHECKR: OpAccessChain %{{[^ ]+}} %{{[^ ]+}} %int_0 %[[R]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainR(uint3 tid : SV_DispatchThreadID)
+entry_point mainR([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint16_t i = (uint16_t)tid.x;
+    var i : uint16_t = uint16_t(tid.x);
     outBuf[0] = inBuf[i];
 }
 
@@ -101,13 +101,13 @@ void mainR(uint3 tid : SV_DispatchThreadID)
 // CHECKP: OpPtrAccessChain %{{[^ ]+}} %{{[^ ]+}} %[[P]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainP(uint3 tid : SV_DispatchThreadID, uniform float* p)
+entry_point mainP([SystemValue("DispatchThreadID")] tid : uint3, @Uniform p : float*)
 {
-    uint16_t i = (uint16_t)tid.x;
+    var i : uint16_t = uint16_t(tid.x);
     p[i] = 1.0f;
 }
 
-RWStructuredBuffer<float> buffers[];
+param buffers : RWStructuredBuffer<float>[];
 
 // A narrow *non-uniform* (bindless) descriptor index must keep its NonUniform marker across the
 // widening cast: propagateNonUniformDecorations decorates the index operand but does not look
@@ -119,8 +119,8 @@ RWStructuredBuffer<float> buffers[];
 // CHECKN-DAG: OpAccessChain %{{[^ ]+}} %{{[^ ]+}} %[[N]]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainN(uint3 tid : SV_DispatchThreadID)
+entry_point mainN([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint16_t i = (uint16_t)tid.x;
+    var i : uint16_t = uint16_t(tid.x);
     buffers[NonUniformResourceIndex(i)][0] = 1.0f;
 }

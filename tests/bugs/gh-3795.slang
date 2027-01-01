@@ -4,21 +4,21 @@
 
 struct Tester
 {
-    uint values[2];
-};
+    var values : uint[2];
+}
 
 struct TestPush
 {
-    Tester* src;
-    uint* dst;
-};
+    var src : Tester*;
+    var dst : uint*;
+}
 
-[[vk::push_constant]] TestPush test_p;
+[vk.push_constant] param test_p : TestPush;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 dtid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dtid : uint3)
 {
-    uint value = test_p.src.values[0];
+    var value : uint = test_p.src.values[0];
     *test_p.dst = value;
 }

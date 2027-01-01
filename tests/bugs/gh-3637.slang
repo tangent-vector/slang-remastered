@@ -9,14 +9,15 @@
 // operator unconditionally performs sign-extension.
 
 //TEST_INPUT:ubuffer(count=3, stride=8):out,name=outputBuffer
-RWStructuredBuffer<uint64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint64_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const uint64_t topBitSet = 0x8000000000000000ull;
-    const uint64_t bottomBitSet = topBitSet >> 63;
-    const uint64_t allBitsSet = int64_t(topBitSet) >> 63; // expect sign-extending which will set all bits.
+    let topBitSet : uint64_t = 0x8000000000000000ull;
+    let bottomBitSet : uint64_t = topBitSet >> 63;
+    let allBitsSet : uint64_t = int64_t(topBitSet) >> 63; // expect sign-extending which will set all bits.
 
     outputBuffer[0] = topBitSet;
     outputBuffer[1] = bottomBitSet;

@@ -29,44 +29,44 @@
 
 interface IValue
 {
-    uint getValue();
+    func getValue() -> uint;
 }
 
 extension int : IValue
 {
-    uint getValue()
+    func getValue() -> uint
     {
         return asuint(this);
     }
 }
 
-__generic<T : __EnumType>
-extension T : IValue
+extension<T : __EnumType> T : IValue
     where T.__Tag : IValue
 {
-    uint getValue()
+    func getValue() -> uint
     {
         return __slang_noop_cast<T.__Tag>(this).getValue();
     }
 }
 
-enum class MyEnum : int
+enum MyEnum : int
 {
     value = 42,
-};
+}
 
-uint consume(IValue value)
+func consume(value : IValue) -> uint
 {
     return value.getValue();
 }
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    outputBuffer[0] = consume(MyEnum::value);
+    outputBuffer[0] = consume(MyEnum.value);
 }
 
 // CHECK: 42

@@ -3,7 +3,7 @@
 // `let` (non-static) in an extension is also an instance variable,
 // and should be rejected.
 
-struct T { int x; }
+struct T { var x : int; }
 
 extension T
 {

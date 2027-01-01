@@ -4,16 +4,18 @@ struct MyType
 {}
 
 //CHECK: error[E36107]
+[shader("compute")]
 [numthreads(1,1,1)]
-void f1()
+entry_point f1()
 {
-    MyType t;  // compile to spirv should result error here.
+    var t : MyType;  // compile to spirv should result error here.
 }
 
-ConstantBuffer<MyType> t2;
+param t2 : ConstantBuffer<MyType>;
 //CHECK: error[E36107]
+[shader("compute")]
 [numthreads(1,1,1)]
-void f2()  // compile to spirv should result error here.
+entry_point f2()  // compile to spirv should result error here.
 {
-    ConstantBuffer<MyType> t3 = t2;
+    var t3 : ConstantBuffer<MyType> = t2;
 }

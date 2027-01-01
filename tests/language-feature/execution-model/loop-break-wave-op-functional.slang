@@ -10,18 +10,19 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
-    int result = 0;
+    var idx : int = int(tid.x);
+    var result : int = 0;
 
-    for (int i = 0; i < 4; ++i)
+    for (var i : int = 0; i < 4; ++i)
     {
         // All still-looping threads execute this wave op together
-        int activeCount = int(WaveActiveCountBits(true));
+        var activeCount : int = int(WaveActiveCountBits(true));
 
         // Thread whose index matches this iteration breaks out
         if (i == idx)

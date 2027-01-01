@@ -17,89 +17,90 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry computeMain -stage compute
 
 //TEST_INPUT:set pool = ubuffer(data=[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40], stride=4)
-ByteAddressBuffer pool;
+param pool : ByteAddressBuffer;
 
 //TEST_INPUT:set rwpool = ubuffer(data=[10 20 30 40 50], stride=4)
-RWByteAddressBuffer rwpool;
+param rwpool : RWByteAddressBuffer;
 
 //TEST_INPUT:set outb = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outb;
+param outb : RWStructuredBuffer<uint>;
 
 // The interface through which `useGeneric` and `useInterface` read a loaded struct.
 interface ISum
 {
-    uint sum();
+    func sum() -> uint;
 }
 
 // 20 bytes, array after a scalar.
 struct M : ISum
 {
-    uint a;
-    uint y[4];
-    uint sum() { return a + y[3]; }
+    var a : uint;
+    var y : uint[4];
+    func sum() -> uint { return a + y[3]; }
 }
 
 // 20 bytes, array before a scalar.
 struct N
 {
-    uint y[4];
-    uint a;
+    var y : uint[4];
+    var a : uint;
 }
 
 // 20 bytes, nested array.
 struct Q
 {
-    uint a;
-    uint y[2][2];
+    var a : uint;
+    var y : uint[2][2];
 }
 
 // 20 bytes, array between scalars.
 struct R
 {
-    uint a;
-    uint y[1];
-    uint b, c, d;
+    var a : uint;
+    var y : uint[1];
+    var b : uint; var c : uint; var d : uint;
 }
 
 // 144 bytes, no array.
 struct B
 {
-    uint4 v0, v1, v2, v3, v4, v5, v6, v7, v8;
+    var v0 : uint4; var v1 : uint4; var v2 : uint4; var v3 : uint4; var v4 : uint4; var v5 : uint4; var v6 : uint4; var v7 : uint4; var v8 : uint4;
 }
 
 // The offset of `payload` depends on `T`.
 struct Pair<T>
 {
-    T pad;
-    M payload;
+    var pad : T;
+    var payload : M;
 }
 
 // A struct with an array of `M`, so that the argument of a call can be one element of a field.
 struct Container
 {
-    uint header;
-    M items[2];
+    var header : uint;
+    var items : M[2];
 }
 
 // Each function combines the first and the last word of its arguments, so that a load at a wrong
 // offset or of a wrong size changes its result.
-uint useFree(M m) { return m.a + m.y[3]; }
-uint useGeneric<T : ISum>(T v) { return v.sum(); }
-uint useInterface(ISum v) { return v.sum(); }
-[noinline] uint useNoInline(M m) { return m.a + m.y[3]; }
-uint useInterleaved(N n) { return n.a * 10 + n.y[0]; }
-uint useNested(Q q) { return q.a * 100 + q.y[1][1]; }
-uint useBetween(R r) { return r.a * 1000 + r.y[0] * 100 + r.d; }
-uint useLarge(B b) { return b.v0.x + b.v8.w; }
-[noinline] uint useTwo(M first, M second) { return first.a * 100 + second.y[3]; }
-[noinline] uint useArray(uint values[5]) { return values[0] * 100 + values[4]; }
+func useFree(m : M) -> uint { return m.a + m.y[3]; }
+func useGeneric<T : ISum>(v : T) -> uint { return v.sum(); }
+func useInterface(v : ISum) -> uint { return v.sum(); }
+[noinline] func useNoInline(m : M) -> uint { return m.a + m.y[3]; }
+func useInterleaved(n : N) -> uint { return n.a * 10 + n.y[0]; }
+func useNested(q : Q) -> uint { return q.a * 100 + q.y[1][1]; }
+func useBetween(r : R) -> uint { return r.a * 1000 + r.y[0] * 100 + r.d; }
+func useLarge(b : B) -> uint { return b.v0.x + b.v8.w; }
+[noinline] func useTwo(first : M, second : M) -> uint { return first.a * 100 + second.y[3]; }
+[noinline] func useArray(values : uint[5]) -> uint { return values[0] * 100 + values[4]; }
 
 // SPIRV: OpEntryPoint GLCompute %computeMain
 // GLSL: void main()
 // METAL: void computeMain(
 // WGSL: fn computeMain(
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
     outb[0] = useFree(pool.Load<M>(0));
     outb[1] = useGeneric(pool.Load<M>(4));
@@ -129,7 +130,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     outb[15] = useArray(pool.Load<uint[5]>(id.x + 8));
 
     // A write to the buffer between the load and the call.
-    M saved = rwpool.Load<M>(0);
+    var saved : M = rwpool.Load<M>(0);
     rwpool.Store<uint>(0, 1000);
     outb[16] = useNoInline(saved);
     outb[17] = rwpool.Load<uint>(0);

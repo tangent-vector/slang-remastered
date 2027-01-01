@@ -1,18 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
-void writeToArray<U, T : IRWArray<U>>(inout T array, int index, U value) { array[index] = value; }
-void writeToBuffer<U, T : IRWArray<U>>(T array, int index, U value) { array[index] = value; }
-U readFromArray<U, T:IArray<U>>(T array, int index) { return array[index]; }
+func writeToArray<U, T : IRWArray<U>>(array : inout T, index : int, value : U) { array[index] = value; }
+func writeToBuffer<U, T : IRWArray<U>>(array : T, index : int, value : U) { var array : T = array; array[index] = value; }
+func readFromArray<U, T:IArray<U>>(array : T, index : int) -> U { return array[index]; }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    float arr[3] = { 1.0, 2.0, 3.0 };
-    float4 v = float4(1.0, 2.0, 3.0, 4.0);
-    float2x2 m = float2x2(1.0, 2.0, 3.0, 4.0);
+    var arr : float[3] = float[3](1.0, 2.0, 3.0);
+    var v : float4 = float4(1.0, 2.0, 3.0, 4.0);
+    var m : float2x2 = float2x2(1.0, 2.0, 3.0, 4.0);
 
     // CHECK: 1.0
     writeToBuffer(outputBuffer, 0, 1.0f);

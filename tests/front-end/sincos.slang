@@ -4,15 +4,15 @@
 // Just confirming that calls to the `sincos()` built
 // in work in the front-end.
 
-float test( float4x4 m, float4 v, float a )
+func test( m : float4x4, v : float4, a : float ) -> float
 {
-    float4x4 mc, ms;
+    var mc : float4x4; var ms : float4x4;
     sincos(m, mc, ms);
 
-    float4 vc, vs;
+    var vc : float4; var vs : float4;
     sincos(v, vc, vs);
 
-    float c, s;
+    var c : float; var s : float;
     sincos(a, c, s);
 	
 	return c + s + vc[0] + vs[0] + mc[0][0] + ms[0][0];

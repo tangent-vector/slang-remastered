@@ -1,27 +1,27 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[7 2 9 53], stride=4):name buffer0
-RWStructuredBuffer<int> buffer0;
+param buffer0 : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[23 2], stride=4):name buffer1
-RWStructuredBuffer<int> buffer1;
+param buffer1 : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[-10 17 9 4 2 0], stride=4):name buffer2
-RWStructuredBuffer<float> buffer2;
+param buffer2 : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[-10 17 9 4 2 0], stride=4):name buffer3
-RWStructuredBuffer<float> buffer3;
+param buffer3 : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = int(dispatchThreadID.x);
-    uint count = 0;
-    uint stride = 0;
+    var index : int = int(dispatchThreadID.x);
+    var count : uint = 0;
+    var stride : uint = 0;
 
     if (index == 0)
     {

@@ -7,26 +7,26 @@
 
 struct Pixel
 {
-    float r;
-    float g;
-    float b;
+    var r : float;
+    var g : float;
+    var b : float;
 }
 
-int genericCount<let N : int>()
+func genericCount<let N : int>() -> int
 {
-    float arr[N];
+    var arr : float[N];
     return countof(arr);
 }
 
-void main()
+func main()
 {
-    int a5[5];
-    int a7[7];
-    double d5[5];
-    uint16_t h5[5];
-    int2 v3[3];
-    Pixel p3[3];
-    static const int s5[5] = { 0, 0, 0, 0, 0 };
+    var a5 : int[5];
+    var a7 : int[7];
+    var d5 : double[5];
+    var h5 : uint16_t[5];
+    var v3 : int2[3];
+    var p3 : Pixel[3];
+    static @Compile let s5 : int[5] = int[5](0, 0, 0, 0, 0);
 
     // CHECK: int5=5
     printf("int5=%d\n", countof(a5));

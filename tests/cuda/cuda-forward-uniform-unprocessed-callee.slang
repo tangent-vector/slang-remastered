@@ -11,27 +11,27 @@
 
 struct Big
 {
-    float v[4];
+    var v : float[4];
 }
 
 [noinline]
-float normal_read(Big b, uint i)
+func normal_read(b : Big, i : uint) -> float
 {
     return b.v[i];
 }
 
 [CudaDeviceExport]
-float exported_read(Big b, uint i)
+func exported_read(b : Big, i : uint) -> float
 {
     return b.v[i];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big big,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform big : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
     // Both helpers read v[i], so each lane gets 2 * v[i].
     // CHECK_RT: 20.0

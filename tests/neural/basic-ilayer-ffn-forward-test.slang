@@ -16,13 +16,13 @@ import slang.neural;
 // Total params: (2*2 + 2) + (1*2 + 1) = 9
 
 //TEST_INPUT: set parametersFloat = ubuffer(data=[2.0 -1.0 0.5 3.0  1.0 -2.0  -2.0 4.0  0.5], stride=4)
-RWStructuredBuffer<float> parametersFloat;
+param parametersFloat : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set params = ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4)
-uniform RWStructuredBuffer<float>.Handle params;
+param params : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: ubuffer(data=[0 0], stride=4):out,name=resultBuffer
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
 typealias Address = BindlessAddress<float>;
 typealias V2 = InlineVector<float, 2>;
@@ -31,13 +31,13 @@ typealias Act = IdentityActivation<float>;
 typealias Layer1 = FFLayer<float, V2, V2, LinearLayout, Act, true>;
 typealias Layer2 = FFLayer<float, V2, V1, LinearLayout, Act, true>;
 
-static const int Base0 = 0;
+@Compile let Base0 : int = 0;
 
-bool forwardCheck()
+func forwardCheck() -> bool
 {
     let baseAddr = Address(params);
 
-    float[2] xArr = { 1.5, -2.0 };
+    var xArr : float[2] = float[2](1.5, -2.0);
     let x = V2(xArr);
 
     let layer1 = Layer1();
@@ -65,23 +65,23 @@ bool forwardCheck()
     return abs(y[0] - (-40.5)) < 0.001;
 }
 
-bool parameterCountCheck()
+func parameterCountCheck() -> bool
 {
     // Layer1: 2*2 + 2 = 6 parameters
     // Layer2: 1*2 + 1 = 3 parameters
     // Total: 9
-    bool layer1Ok = (Layer1.ParameterCount == 6);
-    bool layer2Ok = (Layer2.ParameterCount == 3);
-    bool addressOk = (Layer1.nextOffset(Base0) == 6);
+    var layer1Ok : bool = (Layer1.ParameterCount == 6);
+    var layer2Ok : bool = (Layer2.ParameterCount == 3);
+    var addressOk : bool = (Layer1.nextOffset(Base0) == 6);
     return layer1Ok && layer2Ok && addressOk;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Copy parametersFloat -> params
-    for (int i = 0; i < 9; i++)
+    for (var i : int = 0; i < 9; i++)
         params[i] = parametersFloat[i];
 
     resultBuffer[0] = forwardCheck();

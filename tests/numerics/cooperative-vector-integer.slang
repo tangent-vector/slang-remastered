@@ -23,69 +23,71 @@
 //TEST_INPUT:ubuffer(count=16, stride=4):out,name=outputBuffer
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-T chooseComponents<T : INumericShapedType>(T.Mask condition, T ifTrue, T ifFalse)
+func chooseComponents<T : INumericShapedType>(condition : T.Mask, ifTrue : T, ifFalse : T) -> T
 {
     return select(condition, ifTrue, ifFalse);
 }
 
-T integerArithmetic<T : IIntegerType>(T left, T right)
+func integerArithmetic<T : IIntegerType>(left : T, right : T) -> T
 {
     return left / right + left % right;
 }
 
-T integerBitwise<T : IIntegerType>(T left, T right)
+func integerBitwise<T : IIntegerType>(left : T, right : T) -> T
 {
     return (left & right) | (left ^ ~right);
 }
 
-T integerShift<T : IIntegerType>(T value, T.ShiftAmount left, T.ShiftAmount right)
+func integerShift<T : IIntegerType>(value : T, left : T.ShiftAmount, right : T.ShiftAmount) -> T
 {
+    var value : T = value;
     value <<= left;
     return value >> right;
 }
 
-T signedIntegerAbsolute<T : ISignedIntegerType>(T value)
+func signedIntegerAbsolute<T : ISignedIntegerType>(value : T) -> T
 {
     return value.absoluteValue();
 }
 
-T unsignedIntegerIdentity<T : IUnsignedIntegerType>(T value)
+func unsignedIntegerIdentity<T : IUnsignedIntegerType>(value : T) -> T
 {
     return value;
 }
 
-T.Mask integerLessThan<T : IIntegerType>(T left, T right)
+func integerLessThan<T : IIntegerType>(left : T, right : T) -> T.Mask
 {
     return left < right;
 }
 
-T constructFromBuiltinInteger<T : INumeric, TSource : IBuiltinScalarIntegerType>(TSource value)
+func constructFromBuiltinInteger<T : INumeric, TSource : IBuiltinScalarIntegerType>(value : TSource) -> T
 {
     return T(value);
 }
 
-T clampInteger<T : INumericExtrema>(T value, T lower, T upper)
+func clampInteger<T : INumericExtrema>(value : T, lower : T, upper : T) -> T
 {
     return clamp(value, lower, upper);
 }
 
-void storeMask<T : IIntegerType>(T left, T right, uint offset)
+func storeMask<T : IIntegerType>(left : T, right : T, offset : uint)
 {
-    T.Mask equalMask = left == right;
-    T.Mask orderedMask = left <= right;
+    var equalMask : T.Mask = left == right;
+    var orderedMask : T.Mask = left <= right;
     outputBuffer[offset] = int(equalMask.any());
     outputBuffer[offset + 1] = int(orderedMask.all());
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<int, 2> left = CoopVec<int, 2>(7, 10);
-    CoopVec<int, 2> right = CoopVec<int, 2>(3, 4);
-    CoopVec<uint, 2> unsignedValue = CoopVec<uint, 2>(15, 8);
-    CoopVec<int, 2> constructed = constructFromBuiltinInteger<CoopVec<int, 2>>(int8_t(2));
+    var left : CoopVec<int, 2> = CoopVec<int, 2>(7, 10);
+    var right : CoopVec<int, 2> = CoopVec<int, 2>(3, 4);
+    var unsignedValue : CoopVec<uint, 2> = CoopVec<uint, 2>(15, 8);
+    var constructed : CoopVec<int, 2> = constructFromBuiltinInteger<CoopVec<int, 2>>(int8_t(2));
 
     let arithmetic = integerArithmetic(left, right);
     let bitwise = integerBitwise(unsignedValue, CoopVec<uint, 2>(3, 1));

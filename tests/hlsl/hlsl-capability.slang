@@ -17,18 +17,19 @@
 // CHECK_CS_CAP: {{.*}}?{{.*}}:{{.*}}
 // CHECK_SM_CAP: {{.*}}?{{.*}}:{{.*}}
 
-RWStructuredBuffer<int> outputBuffer;
-static int result = 0;
-bool2 assignFunc(int index)
+param outputBuffer : RWStructuredBuffer<int>;
+@Strand var result : int = 0;
+func assignFunc(index : int) -> bool2
 {
     result++;
     return bool2(true);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int index = dispatchThreadID.x;
+    var index : int = dispatchThreadID.x;
 
     if (all(bool2(index >= 1) && assignFunc(index)))
     {

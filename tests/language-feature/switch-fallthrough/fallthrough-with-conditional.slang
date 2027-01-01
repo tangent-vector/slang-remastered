@@ -24,12 +24,12 @@
 // CHECK-NEXT: FFFFFFFF
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val, bool flag)
+func test(val : int, flag : bool) -> int
 {
-    int result = 0;
-    int x = 1;
+    var result : int = 0;
+    var x : int = 1;
 
     switch(val)
     {
@@ -53,16 +53,16 @@ int test(int val, bool flag)
 
 [shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Map tid to (val, flag) pairs:
     // tid=0: val=0, flag=true  -> x=100, result = 200
     // tid=1: val=0, flag=false -> x=200, result = 400
     // tid=2: val=1, flag=true  -> x=1, result = 2
     // tid=3: val=1, flag=false -> x=1, result = 2
     // tid=4-7: default -> result = -1
-    int val = int(tid) / 2;
-    bool flag = (tid % 2) == 0;
+    var val : int = int(tid) / 2;
+    var flag : bool = (tid % 2) == 0;
     outputBuffer[tid] = test(val, flag);
 }

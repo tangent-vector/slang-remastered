@@ -15,36 +15,36 @@
 // MTL: computeMain
 
 public interface ILight {
-    float2 sample(float2 direction);
-};
+    func sample(direction : float2) -> float2;
+}
 
 public struct LightDescriptor {
-    LightType lightType;
-    uint dataOffset;
-};
+    var lightType : LightType;
+    var dataOffset : uint;
+}
 
 public enum LightType : uint {
     Point = 0,
     Area = 1,
     Spot = 2,
     Dome = 3,
-};
+}
 
 public struct DomeLight : ILight {
-    DescriptorHandle<Texture2D<float4>> hdrTexture;
-    DescriptorHandle<Texture2D<float>> pdfTexture;
-    DescriptorHandle<Texture2D<float2>> sampledDirectionsTexture;
-    DescriptorHandle<SamplerState> linearSampler;
-    DescriptorHandle<SamplerState> pointSampler;
-    DescriptorHandle<StructuredBuffer<float2>> bufferData;
+    var hdrTexture : DescriptorHandle<Texture2D<float4>>;
+    var pdfTexture : DescriptorHandle<Texture2D<float>>;
+    var sampledDirectionsTexture : DescriptorHandle<Texture2D<float2>>;
+    var linearSampler : DescriptorHandle<SamplerState>;
+    var pointSampler : DescriptorHandle<SamplerState>;
+    var bufferData : DescriptorHandle<StructuredBuffer<float2>>;
 
-    float2 sample(float2 direction) {
+    func sample(direction : float2) -> float2 {
         return hdrTexture.Sample(linearSampler, direction).rg + bufferData[0];
     }
 }
 
 public struct NullLight : ILight {
-    float2 sample(float2 direction) {
+    func sample(direction : float2) -> float2 {
         return float2(0.0, 0.0);
     }
 }
@@ -54,7 +54,7 @@ public struct NullLight : ILight {
  * a light object based on its descriptor.
  */
 public struct LightFactory {
-    public static ILight getLight(LightDescriptor desc, ByteAddressBuffer lightData) {
+    public static func getLight(desc : LightDescriptor, lightData : ByteAddressBuffer) -> ILight {
         switch (desc.lightType) {
         case LightType.Dome:
             return lightData.Load<DomeLight>(desc.dataOffset);
@@ -62,26 +62,26 @@ public struct LightFactory {
             return NullLight();
         }
     }
-};
+}
 
 // Required so the compiler doesn't optimize everything away.
-[vk::binding(0, 0)]
-ByteAddressBuffer lightData;
+[vk.binding(0, 0)]
+param lightData : ByteAddressBuffer;
 
-[vk::binding(1, 0)]
-StructuredBuffer<LightDescriptor> descriptors;
+[vk.binding(1, 0)]
+param descriptors : StructuredBuffer<LightDescriptor>;
 
-uniform RWStructuredBuffer<float2> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float2>;
 
 [shader("compute")]
 [numthreads(4, 4, 1)]
-void computeMain(uint3 id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
-    LightDescriptor desc = descriptors[id.x];
+    var desc : LightDescriptor = descriptors[id.x];
 
     // Force the compiler to resolve the factory logic
-    ILight light = LightFactory.getLight(desc, lightData);
-    float2 color = light.sample(float2(0.0, 0.0));
+    var light : ILight = LightFactory.getLight(desc, lightData);
+    var color : float2 = light.sample(float2(0.0, 0.0));
 
     outputBuffer[id.x] = color;
 }

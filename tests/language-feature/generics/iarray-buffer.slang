@@ -7,16 +7,17 @@
 //TEST_INPUT:ubuffer(format=R32Float, data=[1.25 2.5 4.0], stride=4):name=inputBuffer
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 
-T readAt<T, TArray : IArray<T>>(TArray values, uint index)
+func readAt<T, TArray : IArray<T>>(values : TArray, index : uint) -> T
 {
     return values[index];
 }
 
-Buffer<float> inputBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param inputBuffer : Buffer<float>;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = readAt(inputBuffer, 1) + float(inputBuffer.getCount());
 }

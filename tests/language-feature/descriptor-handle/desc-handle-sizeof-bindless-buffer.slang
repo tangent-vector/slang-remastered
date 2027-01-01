@@ -7,12 +7,13 @@
 // layout, i.e. the representation is kind-dependent rather than capability-wide. See
 // shader-slang/slang#12185.
 
-struct Data { float v; }
+struct Data { var v : float; }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // uint2 kinds: size 8 ...
     outputBuffer[0] = sizeof(DescriptorHandle<ConstantBuffer<Data>>);

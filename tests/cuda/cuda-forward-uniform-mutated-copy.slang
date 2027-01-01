@@ -13,23 +13,25 @@
 
 struct Big
 {
-    float v[4];
+    var v : float[4];
 }
 
 [noinline]
-float mutate_and_read(Big b, uint i)
+func mutate_and_read(b : Big, i : uint) -> float
 {
+    var b : Big = b;
     b.v[0] = 999.0f;
     return b.v[i];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big data,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform data : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
+    var output : RWStructuredBuffer<float> = output;
     // The helper clobbers v[0]=999 in its OWN copy, returns copy.v[i]; the kernel then reads the
     // original `data.v[0]`, which must still be 10 in every lane - proving the write never reached
     // the forwarded storage. out[i] = mutate_and_read(data, i) + data.v[0]:

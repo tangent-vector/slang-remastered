@@ -79,8 +79,9 @@
 // CHECK_GLSL: abortEXT("h=%f d=%f", {{.*}}, {{.*}})
 // CHECK_GLSL: abortEXT("h2=%f d2=%f", {{.*}}, {{.*}})
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     if (dispatchThreadID.x > 100)
     {
@@ -112,12 +113,12 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     }
     if (dispatchThreadID.z == 42)
     {
-        float fy = float(dispatchThreadID.y);
+        var fy : float = float(dispatchThreadID.y);
         abort("a=%u b=%f", dispatchThreadID.x, fy);
     }
     if (dispatchThreadID.z == 43)
     {
-        float fy = float(dispatchThreadID.y);
+        var fy : float = float(dispatchThreadID.y);
         abort("a=%f b=%u", fy, dispatchThreadID.x);
     }
     if (dispatchThreadID.x == 7)

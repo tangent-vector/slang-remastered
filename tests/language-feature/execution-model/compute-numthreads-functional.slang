@@ -3,10 +3,11 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 3, 1)]
-void computeMain(uint3 tid : SV_GroupThreadID, uint idx : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupThreadID")] tid : uint3, [SystemValue("GroupIndex")] idx : uint)
 {
     // SV_GroupIndex should be tid.x + tid.y * 2
     outputBuffer[idx] = int(tid.x * 10 + tid.y);

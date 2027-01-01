@@ -7,7 +7,7 @@
 
 import slang.numerics;
 
-float useStandardModuleMember<T>(T v)
+func useStandardModuleMember<T>(v : T) -> float
 {
     return v.sin();
 //CHECK:     ^^^ member not found

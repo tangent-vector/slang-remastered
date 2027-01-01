@@ -2,11 +2,12 @@
 
 // CHECK: OpAtomicFAddEXT
 
-RWByteAddressBuffer bab;
+param bab : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    double d;
+    var d : double;
     bab.InterlockedAddF64(0, 1.0, d);
 }

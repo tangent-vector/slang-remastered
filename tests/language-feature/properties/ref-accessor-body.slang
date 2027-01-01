@@ -6,16 +6,16 @@
 
 struct Point
 {
-    int x;
-    int y;
+    var x : int;
+    var y : int;
 }
 
 struct Grid
 {
-    Point cells[4];
-    int writes = 0;
+    var cells : Point[4];
+    var writes : int = 0;
 
-    __subscript(int index) -> Point
+    subscript(index : int) -> Point
     {
         get { return cells[index]; }
 
@@ -28,7 +28,7 @@ struct Grid
         }
     }
 
-    property Point first
+    property first : Point
     {
         get { return cells[0]; }
 
@@ -37,15 +37,15 @@ struct Grid
     }
 }
 
-void moveRight(inout Point point)
+func moveRight(point : inout Point)
 {
     point.x += 10;
 }
 
-void main()
+func main()
 {
-    Grid grid;
-    for (int i = 0; i < 4; i++)
+    var grid : Grid;
+    for (var i : int = 0; i < 4; i++)
         grid.cells[i] = Point(i, 0);
     grid.writes = 0;
 

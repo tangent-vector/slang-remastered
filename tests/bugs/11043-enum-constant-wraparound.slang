@@ -118,8 +118,9 @@ enum TestEnumU64 : uint64_t
     Value3,
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     // TestEnumBool wraparound verification
     static_assert(TestEnumBool.Value1, "Value before wraparound");

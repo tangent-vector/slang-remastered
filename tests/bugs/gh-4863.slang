@@ -1,24 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-  property float bar1 {get; set;}
-};
+  property bar1 : float {get; set;}
+}
 
 struct Foo : IFoo
 {
-  uint4 data = 0;
-  property float bar1
+  var data : uint4 = 0;
+  property bar1 : float
   {
     get { return asfloat(data.w); }
     set { data.w = asuint(newValue); }
   }
-};
+}
 
-void doThing(inout Foo foo, uint2 ipos)
+func doThing(foo : inout Foo, ipos : uint2)
 {
   foo.bar1 = 2;
   foo.bar1 += 1.0f;
@@ -26,10 +26,10 @@ void doThing(inout Foo foo, uint2 ipos)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint2 ipos : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] ipos : uint2)
 {
-  Foo foo = {};
+  var foo : Foo = Foo();
   doThing(foo, ipos);
   // BUFFER: 3
-  outputBuffer[0] = (int)foo.bar1;
+  outputBuffer[0] = int(foo.bar1);
 }

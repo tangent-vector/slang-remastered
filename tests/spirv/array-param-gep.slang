@@ -6,26 +6,27 @@
 
 struct Scene
 {
-    SamplerState samplers[256];
-    Texture2D textures[100];
+    var samplers : SamplerState[256];
+    var textures : Texture2D[100];
 }
 
-ParameterBlock<Scene> scene;
+param scene : ParameterBlock<Scene>;
 struct Material
 {
-    int sampler;
-    int texture;
+    var sampler : int;
+    var texture : int;
 }
 
-RWStructuredBuffer<float4> result;
+param result : RWStructuredBuffer<float4>;
 
-float4 shade(Scene scene, Material mat)
+func shade(scene : Scene, mat : Material) -> float4
 {
     return scene.textures[mat.texture].SampleLevel(scene.samplers[mat.sampler], float2(0,0), 0);
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uniform Material mat)
+entry_point computeMain(@Uniform mat : Material)
 {
     // CHECK: OpEntryPoint
     // CHECK-NOT: OpLoad {{.*}} %scene{{.*}}samplers

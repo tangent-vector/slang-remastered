@@ -5,16 +5,16 @@
 
 struct VS_Out
 {
-    float4 pos : SV_Position;
-};
+    [SystemValue("Position")] var pos : float4;
+}
 
 [shader("vertex")]
-VS_Out main(float2 inPos : POSITION0)
+entry_point main(inPos : float2, result : out VS_Out)
 {
-    float2 scaled = inPos * 2.0;   // line 14
-    VS_Out o;
+    var scaled : float2 = inPos * 2.0;   // line 14
+    var o : VS_Out;
     o.pos = float4(scaled, 0.0, 1.0);
-    return o;
+    { result = o; return; }
 }
 
 // SPVDB-CMD: inputloc 0 [1.5, 2.5]

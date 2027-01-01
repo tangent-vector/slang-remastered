@@ -5,14 +5,15 @@
 // Reference: https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-per-component-math
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
     // 0 0
     // 0 0
-    float2x2 m = float2x2(0);
+    var m : float2x2 = float2x2(0);
 
     // 0 1
     // 4 0

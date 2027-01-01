@@ -8,23 +8,23 @@ import shader_utils_module;
 
 struct VertexOutput
 {
-    float4 position : SV_Position;
-    float2 texCoord : TEXCOORD0;
+    [SystemValue("Position")] var position : float4;
+    var texCoord : float2;
 }
 
 [shader("fragment")]
-float4 main(VertexOutput input) : SV_Target
+entry_point main(input : VertexOutput, [SystemValue("Target")] result : out float4)
 {
-    float2 uv = input.texCoord;
-    float distanceFromCenter = calculateDistanceFromCenterModule(uv);
-    float radialFade = createRadialFadeModule(uv, 0.7);
-    float4 color = float4(
+    var uv : float2 = input.texCoord;
+    var distanceFromCenter : float = calculateDistanceFromCenterModule(uv);
+    var radialFade : float = createRadialFadeModule(uv, 0.7);
+    var color : float4 = float4(
         uv.x * (1.0 - distanceFromCenter * 0.5),
         uv.y * radialFade,
         uv.x * uv.y,
         1.0
     );
-    return color;
+    { result = color; return; }
 }
 
 // Verify that DebugSource for the main file is defined

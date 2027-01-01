@@ -9,15 +9,14 @@
 // (A same-width uint64 round trip with no `bit_cast` already emits fine via the transparent-cast
 // forwarding that tests/bugs/gh-9916.slang covers, so this uses the `bit_cast`-in-chain shape.)
 
-static const DescriptorHandle<Texture2D<float4>> gTexture =
-    DescriptorHandle<Texture2D<float4>>(bit_cast<uint64_t>(uint2(3u, 4u)));
-static const uint64_t gBits = (uint64_t)gTexture;
+@Compile let gTexture : DescriptorHandle<Texture2D<float4>> = DescriptorHandle<Texture2D<float4>>(bit_cast<uint64_t>(uint2(3u, 4u)));
+@Compile let gBits : uint64_t = uint64_t(gTexture);
 
-RWStructuredBuffer<uint64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint64_t>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // The round trip is cancelled, so no representation cast survives; the re-exposed
     // `bit_cast<uint64>(uint2(3, 4))` reaches the store as an in-function `OpBitcast` to `%ulong`

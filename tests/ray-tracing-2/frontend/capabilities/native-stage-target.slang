@@ -2,10 +2,10 @@
 
 // A shared stage requirement does not enable native miss entry points on Metal.
 [require(miss)]
-void missOnlyHelper() {}
+func missOnlyHelper() {}
 
 [shader("miss")]
-void main()
+entry_point main()
 /*METAL:
      ^^^^ unavailable features in entry point
 */

@@ -6,30 +6,30 @@ import slang.neural;
 import "permuto-reference-data";
 
 // Test configuration (must match CUDA reference permuto_jit_test.cu)
-static const int N_POS_DIMS = 2;
-static const int FEATURE_DIM_PER_ENTRY = 2;
-static const uint N_LEVELS = 4;
-static const uint N_FEATURES = N_LEVELS * FEATURE_DIM_PER_ENTRY;  // 8
-static const uint GRID_SIZE = 16;  // 16x16 positions
-static const uint N_POSITIONS = GRID_SIZE * GRID_SIZE;  // 256
+@Compile let N_POS_DIMS : int = 2;
+@Compile let FEATURE_DIM_PER_ENTRY : int = 2;
+@Compile let N_LEVELS : uint = 4;
+@Compile let N_FEATURES : uint = N_LEVELS * FEATURE_DIM_PER_ENTRY;  // 8
+@Compile let GRID_SIZE : uint = 16;  // 16x16 positions
+@Compile let N_POSITIONS : uint = GRID_SIZE * GRID_SIZE;  // 256
 
 // Hash table size: 2^LOG2_HASHMAP_SIZE per level (matching PermutoEncodingTemplated)
-static const uint LOG2_HASHMAP_SIZE = 8;
-static const uint HASHMAP_SIZE = 1u << LOG2_HASHMAP_SIZE;  // 256 entries per level
-static const uint TOTAL_TABLE_SIZE = HASHMAP_SIZE * N_LEVELS;  // 1024 entries total
-static const uint FEATURE_TABLE_SIZE = TOTAL_TABLE_SIZE * FEATURE_DIM_PER_ENTRY;  // 2048 floats
+@Compile let LOG2_HASHMAP_SIZE : uint = 8;
+@Compile let HASHMAP_SIZE : uint = 1u << LOG2_HASHMAP_SIZE;  // 256 entries per level
+@Compile let TOTAL_TABLE_SIZE : uint = HASHMAP_SIZE * N_LEVELS;  // 1024 entries total
+@Compile let FEATURE_TABLE_SIZE : uint = TOTAL_TABLE_SIZE * FEATURE_DIM_PER_ENTRY;  // 2048 floats
 
 // Encoder configuration
-static const float BASE_SCALE = 4.0f;
-static const float LOG2_PER_LEVEL_SCALE = 1.5f;
-static const float MAX_LEVEL_RATIO = 1.1f;  // Matches tiny-cuda-nn default
+@Compile let BASE_SCALE : float = 4.0f;
+@Compile let LOG2_PER_LEVEL_SCALE : float = 1.5f;
+@Compile let MAX_LEVEL_RATIO : float = 1.1f;  // Matches tiny-cuda-nn default
 
 // Type alias for the encoder
 typealias InArray = float[N_POS_DIMS];
 typealias OutArray = float[N_FEATURES];
 typealias Encoder = PermutoEncoder<float, N_POS_DIMS, FEATURE_DIM_PER_ENTRY, LOG2_HASHMAP_SIZE, N_LEVELS, InArray, OutArray>;
 
-static const float EPSILON = 0.1f;  // Allow for floating-point precision differences
+@Compile let EPSILON : float = 0.1f;  // Allow for floating-point precision differences
 
 // ============================================================================
 // Buffers
@@ -38,31 +38,31 @@ static const float EPSILON = 0.1f;  // Allow for floating-point precision differ
 // Feature table buffer: will be initialized by threads with value[i] = i
 // Total size: 1024 * 2 = 2048 floats
 //TEST_INPUT: set gFeatureTable = ubuffer(count=2048, stride=4)
-uniform RWStructuredBuffer<float>.Handle gFeatureTable;
+param gFeatureTable : RWStructuredBuffer<float>.Handle;
 
 // Gradient buffer for feature table (dL/dparams)
 //TEST_INPUT: set gDFeatureTable = ubuffer(count=2048, stride=4)
-uniform RWStructuredBuffer<float>.Handle gDFeatureTable;
+param gDFeatureTable : RWStructuredBuffer<float>.Handle;
 
 // Output buffer for dL/dpos: N_POSITIONS * N_POS_DIMS = 512 floats
 //TEST_INPUT:ubuffer(count=512, stride=4):name=gDLdPosBuffer
-RWStructuredBuffer<float> gDLdPosBuffer;
+param gDLdPosBuffer : RWStructuredBuffer<float>;
 
 // Verification result buffer: [0] = position pass count, [1] = param pass count
 //TEST_INPUT:ubuffer(count=2, stride=4):out,name=gVerifyBuffer
-RWStructuredBuffer<uint> gVerifyBuffer;
+param gVerifyBuffer : RWStructuredBuffer<uint>;
 
 /// Differentiable forward pass that encodes position through all levels
 /// Returns the concatenated output features from all levels
 [Differentiable]
-void encodeAllLevels(
-    float position[N_POS_DIMS],
-    BindlessAddress<float> featureAddress,
-    out float output[N_FEATURES])
+func encodeAllLevels(
+    position : float[N_POS_DIMS],
+    featureAddress : BindlessAddress<float>,
+    output : out float[N_FEATURES])
 {
     // Process all levels
     [ForceUnroll]
-    for (uint level = 0; level < N_LEVELS; ++level)
+    for (var level : uint = 0; level < N_LEVELS; ++level)
     {
         neural_unittest.testEncodePerLevel<float, N_POS_DIMS, FEATURE_DIM_PER_ENTRY, LOG2_HASHMAP_SIZE, N_LEVELS, InArray, OutArray>(
             level, MAX_LEVEL_RATIO * float(N_LEVELS), BASE_SCALE, LOG2_PER_LEVEL_SCALE, 1337u,
@@ -71,23 +71,23 @@ void encodeAllLevels(
 }
 
 /// Compute backward pass for all levels by calling bwd_diff on encodeAllLevels
-void encodeBackwardAllLevels(
-    float position[N_POS_DIMS],
-    BindlessAddress<float> featureAddress,
-    BindlessAddress<float> dfeatureAddress,
-    out float dL_dpos[N_POS_DIMS])
+func encodeBackwardAllLevels(
+    position : float[N_POS_DIMS],
+    featureAddress : BindlessAddress<float>,
+    dfeatureAddress : BindlessAddress<float>,
+    dL_dpos : out float[N_POS_DIMS])
 {
     // Create differential pair for position
-    float dPosition[N_POS_DIMS] = {0.0f, 0.0f};
+    var dPosition : float[N_POS_DIMS] = float[N_POS_DIMS](0.0f, 0.0f);
     var dpPosition = diffPair(position, dPosition);
 
     // Create differential pair for feature address
     var dpFeatureAddress = DifferentialPtrPair<BindlessAddress<float>>(featureAddress, dfeatureAddress);
 
     // Upstream gradient: all ones for all output features
-    float dL_dy[N_FEATURES];
+    var dL_dy : float[N_FEATURES];
     [ForceUnroll]
-    for (uint i = 0; i < N_FEATURES; ++i)
+    for (var i : uint = 0; i < N_FEATURES; ++i)
     {
         dL_dy[i] = 1.0f;
     }
@@ -101,16 +101,16 @@ void encodeBackwardAllLevels(
 }
 
 /// Verify dL/dpos for a position against expected values
-bool verifyPosition(uint verifyIdx, uint posIdx)
+func verifyPosition(verifyIdx : uint, posIdx : uint) -> bool
 {
     [ForceUnroll]
-    for (uint dim = 0; dim < N_POS_DIMS; ++dim)
+    for (var dim : uint = 0; dim < N_POS_DIMS; ++dim)
     {
-        uint outIdx = posIdx * N_POS_DIMS + dim;
-        uint expectedIdx = verifyIdx * N_POS_DIMS + dim;
-        float expected = EXPECTED_DL_DPOS[expectedIdx];
-        float actual = gDLdPosBuffer[outIdx];
-        float diff = abs(actual - expected);
+        var outIdx : uint = posIdx * N_POS_DIMS + dim;
+        var expectedIdx : uint = verifyIdx * N_POS_DIMS + dim;
+        var expected : float = EXPECTED_DL_DPOS[expectedIdx];
+        var actual : float = gDLdPosBuffer[outIdx];
+        var diff : float = abs(actual - expected);
         if (diff > EPSILON)
         {
             return false;
@@ -120,29 +120,29 @@ bool verifyPosition(uint verifyIdx, uint posIdx)
 }
 
 /// Verify dL/dparams (feature table gradients) against expected values
-bool verifyParam(uint verifyIdx)
+func verifyParam(verifyIdx : uint) -> bool
 {
-    uint paramIdx = VERIFY_PARAM_INDICES[verifyIdx];
-    float expected = EXPECTED_DL_DPARAMS[verifyIdx];
-    float actual = gDFeatureTable[paramIdx];
-    float diff = abs(actual - expected);
+    var paramIdx : uint = VERIFY_PARAM_INDICES[verifyIdx];
+    var expected : float = EXPECTED_DL_DPARAMS[verifyIdx];
+    var actual : float = gDFeatureTable[paramIdx];
+    var diff : float = abs(actual - expected);
     return diff <= EPSILON;
 }
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint posIdx = dispatchThreadID.x;
+    var posIdx : uint = dispatchThreadID.x;
     if (posIdx >= N_POSITIONS) return;
 
     // Initialize feature table: value[i] = i
     // Each thread handles 8 values
-    uint baseIdx = posIdx * 8;
+    var baseIdx : uint = posIdx * 8;
     [ForceUnroll]
-    for (uint i = 0; i < 8; ++i)
+    for (var i : uint = 0; i < 8; ++i)
     {
-        uint idx = baseIdx + i;
+        var idx : uint = baseIdx + i;
         if (idx < FEATURE_TABLE_SIZE)
         {
             gFeatureTable[idx] = idx;
@@ -154,18 +154,18 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     AllMemoryBarrierWithGroupSync();
 
     // Compute position: center of grid cell in [0, 1]
-    uint x = posIdx % GRID_SIZE;
-    uint y = posIdx / GRID_SIZE;
-    float position[N_POS_DIMS];
+    var x : uint = posIdx % GRID_SIZE;
+    var y : uint = posIdx / GRID_SIZE;
+    var position : float[N_POS_DIMS];
     position[0] = (float(x) + 0.5f) / float(GRID_SIZE);
     position[1] = (float(y) + 0.5f) / float(GRID_SIZE);
 
     // Create addresses for feature table and its gradient
-    BindlessAddress<float> featureAddress = BindlessAddress<float>(gFeatureTable);
-    BindlessAddress<float> dfeatureAddress = BindlessAddress<float>(gDFeatureTable);
+    var featureAddress : BindlessAddress<float> = BindlessAddress<float>(gFeatureTable);
+    var dfeatureAddress : BindlessAddress<float> = BindlessAddress<float>(gDFeatureTable);
 
     // Compute backward pass for all levels
-    float dL_dpos[N_POS_DIMS];
+    var dL_dpos : float[N_POS_DIMS];
     encodeBackwardAllLevels(position, featureAddress, dfeatureAddress, dL_dpos);
 
     // Write dL/dpos to buffer
@@ -179,9 +179,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     if (posIdx != 0) return;
 
     // Verify the 16 selected positions for dL/dpos
-    uint posPassCount = 0;
+    var posPassCount : uint = 0;
     [ForceUnroll]
-    for (uint i = 0; i < NUM_VERIFY_POSITIONS; ++i)
+    for (var i : uint = 0; i < NUM_VERIFY_POSITIONS; ++i)
     {
         if (verifyPosition(i, VERIFY_POSITIONS[i]))
         {
@@ -190,9 +190,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     }
 
     // Verify the 64 selected feature table gradients
-    uint paramPassCount = 0;
+    var paramPassCount : uint = 0;
     [ForceUnroll]
-    for (uint i = 0; i < NUM_VERIFY_PARAMS; ++i)
+    for (var i : uint = 0; i < NUM_VERIFY_PARAMS; ++i)
     {
         if (verifyParam(i))
         {

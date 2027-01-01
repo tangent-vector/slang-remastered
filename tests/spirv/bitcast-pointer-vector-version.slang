@@ -17,22 +17,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=OUT):-output-using-type -capability vk_mem_model
 
 //TEST_INPUT: set inputPtr = ubuffer(data=[1073741824 1077936128 1082130432], stride=4);
-uniform float* inputPtr;
+param inputPtr : float*;
 
 //TEST_INPUT: ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // OUT: 1073741824
 // OUT: 1077936128
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     // Test pointer -> vector<uint2> bitcast (should use OpBitcast in SPIR-V 1.5+)
-    uint2 vec2 = bit_cast<uint2>(inputPtr);
+    var vec2 : uint2 = bit_cast<uint2>(inputPtr);
 
     // Extract the pointer value back and use it
-    float* ptr_restored = bit_cast<float*>(vec2);
+    var ptr_restored : float* = bit_cast<float*>(vec2);
     outputBuffer[0] = asuint(ptr_restored[0]);
     outputBuffer[1] = asuint(ptr_restored[1]);
 }

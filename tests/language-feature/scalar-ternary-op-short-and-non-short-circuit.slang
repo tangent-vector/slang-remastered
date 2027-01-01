@@ -10,23 +10,24 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
-static uint thenBranches = 0U;
-static uint elseBranches = 0U;
+@Strand var thenBranches : uint = 0U;
+@Strand var elseBranches : uint = 0U;
 
-static uint4 thenBranchesV = { 0, 0, 0, 0 };
-static uint4 elseBranchesV = { 0, 0, 0, 0 };
+@Strand var thenBranchesV : uint4 = uint4(0, 0, 0, 0);
+@Strand var elseBranchesV : uint4 = uint4(0, 0, 0, 0);
 
-uint4 incV(inout uint4 v)
+func incV(v : inout uint4) -> uint4
 {
     v = v + uint4(1U, 0U, 0U, 0U);
     return v;
 }
 
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // first: check that '?:' does what it's supposed to do for a scalar
     output[tid.x] = tid.x >= 2U ? 4242U : 0U;
@@ -37,7 +38,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     //CHECK-NEXT: 4242
 
     // then: check that '?:' for a scalar is short-circuiting
-    (void)(tid.x >= 2U ? thenBranches++ : elseBranches++);
+    void((tid.x >= 2U ? thenBranches++ : elseBranches++));
     output[tid.x + 4U] = (thenBranches * 1000U) + (elseBranches * 2U);
 
     // CHECK-NEXT: 2

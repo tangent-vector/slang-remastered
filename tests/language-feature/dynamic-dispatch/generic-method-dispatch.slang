@@ -7,78 +7,79 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ISerializer
 {
     // Unconstrained generic method: no type bound on T
-    T identity<T>(T value);
+    func identity<T>(value : T) -> T;
 
     // Constrained generic method with arithmetic type bound
-    T doubled<T : __BuiltinArithmeticType>(T value);
+    func doubled<T : __BuiltinArithmeticType>(value : T) -> T;
 
     // Void generic method: completely unconstrained, no return value
-    void process<T>(T value);
+    func process<T>(value : T);
 }
 
 struct IdentitySerializer : ISerializer
 {
-    T identity<T>(T value) { return value; }
-    T doubled<T : __BuiltinArithmeticType>(T value) { return value + value; }
-    void process<T>(T value) { }
+    func identity<T>(value : T) -> T { return value; }
+    func doubled<T : __BuiltinArithmeticType>(value : T) -> T { return value + value; }
+    func process<T>(value : T) { }
 }
 
 struct NegatingSerializer : ISerializer
 {
-    T identity<T>(T value) { return value; }
-    T doubled<T : __BuiltinArithmeticType>(T value) { return -(value + value); }
-    void process<T>(T value) { }
+    func identity<T>(value : T) -> T { return value; }
+    func doubled<T : __BuiltinArithmeticType>(value : T) -> T { return -(value + value); }
+    func process<T>(value : T) { }
 }
 
-ISerializer makeSerializer(int id)
+func makeSerializer(id : int) -> ISerializer
 {
     if (id == 0) return IdentitySerializer();
     else return NegatingSerializer();
 }
 
 // Test: same generic method called with float argument; 2 possible dispatch targets
-float testDoubledFloat(int id, float x)
+func testDoubledFloat(id : int, x : float) -> float
 {
-    ISerializer s = makeSerializer(id);
+    var s : ISerializer = makeSerializer(id);
     return s.doubled<float>(x);
     // REPORT-DAG: note[E5010{{[23]}}]: generated {{.*}} dynamic dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
 // Test: same generic method called with int argument; 2 possible dispatch targets
-int testDoubledInt(int id, int x)
+func testDoubledInt(id : int, x : int) -> int
 {
-    ISerializer s = makeSerializer(id);
+    var s : ISerializer = makeSerializer(id);
     return s.doubled<int>(x);
     // REPORT-DAG: note[E5010{{[23]}}]: generated {{.*}} dynamic dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
 // Test: unconstrained identity<T> called with float
-float testIdentityFloat(int id, float x)
+func testIdentityFloat(id : int, x : float) -> float
 {
-    ISerializer s = makeSerializer(id);
+    var s : ISerializer = makeSerializer(id);
     return s.identity<float>(x);
     // REPORT-DAG: note[E5010{{[23]}}]: generated {{.*}} dynamic dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
 // Test: unconstrained identity<T> called with int
-int testIdentityInt(int id, int x)
+func testIdentityInt(id : int, x : int) -> int
 {
-    ISerializer s = makeSerializer(id);
+    var s : ISerializer = makeSerializer(id);
     return s.identity<int>(x);
     // REPORT-DAG: note[E5010{{[23]}}]: generated {{.*}} dynamic dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // id is a runtime value (== 0 for the single thread) so the compiler cannot
     // propagate constants into the helper functions and optimize away the dispatch.
@@ -100,7 +101,7 @@ void computeMain(int id : SV_DispatchThreadID)
     outputBuffer[7] = float(testIdentityInt(id + 1, 9)); // CHECK: 9
 
     // process<T> is void — verify it compiles and can be called through dynamic dispatch
-    ISerializer s = makeSerializer(id);
+    var s : ISerializer = makeSerializer(id);
     s.process<float>(1.0);
     s.process<int>(42);
 }

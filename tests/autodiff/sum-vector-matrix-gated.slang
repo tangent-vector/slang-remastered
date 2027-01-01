@@ -12,19 +12,20 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 [Differentiable]
-float f(float x)
+func f(x : float) -> float
 {
     // Broadcast the scalar into a vector and reduce: the reverse pass of the broadcast is a
     // sum-of-elements over the incoming gradient, which lowers via lowerSumVectorMatrixInsts.
-    float3 v = float3(x);
+    var v : float3 = float3(x);
     return v.x + v.y + v.z;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var p = diffPair(2.0f, 0.0f);
     bwd_diff(f)(p, 1.0f);

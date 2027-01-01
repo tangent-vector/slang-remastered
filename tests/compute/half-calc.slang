@@ -3,12 +3,13 @@
 // Test for doing a calculation using half
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
     //half2 v0 = { 1, -2 };
     //half2 v1 = { -2, 4 };
@@ -20,9 +21,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     //half offset = v2.x + v2.y;
 
-    half offset = half(0.0f);
+    var offset : half = half(0.0f);
 
-    half v = half(tid);
+    var v : half = half(tid);
     v *= half(3.0f);
     v += half(1.0f);
     v += offset;

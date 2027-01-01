@@ -1,18 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
-float test_simple_while(float y)
+func test_simple_while(y : float) -> float
 {
-    float t = y;
+    var t : float = y;
 
-    bool keepGoing = true;
-    int i = 2;
+    var keepGoing : bool = true;
+    var i : int = 2;
 
     [MaxIters(3)]
     while (keepGoing)
@@ -26,18 +26,19 @@ float test_simple_while(float y)
     return t;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_simple_while)(dpa, 1.0f);
         outputBuffer[0] = dpa.d; // Expect: 8.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.4, 0.0);
+        var dpa : dpfloat = dpfloat(0.4, 0.0);
 
         __bwd_diff(test_simple_while)(dpa, 1.0f);
         outputBuffer[1] = dpa.d; // Expect: 0.0131072

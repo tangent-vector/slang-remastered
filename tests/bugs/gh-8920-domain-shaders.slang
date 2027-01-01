@@ -3,21 +3,21 @@
 // This is a minimal repro for issue 8920
 
 struct PatchOut {
-    int nothing;
+    var nothing : int;
 }
 
 struct VOut {
-    int dummy;
-};
+    var dummy : int;
+}
 
-[[shader("vertex")]]
-VOut main(
-    const OutputPatch<PatchOut, 1> bp
+[shader("vertex")]
+entry_point main(
+    bp : OutputPatch<PatchOut, 1>, result : out VOut
 ) {
-    VOut v;
+    var v : VOut;
     v.dummy = 1;
 
-    return v;
+    { result = v; return; }
 
     // CHECK: OpFunctionEnd
 }

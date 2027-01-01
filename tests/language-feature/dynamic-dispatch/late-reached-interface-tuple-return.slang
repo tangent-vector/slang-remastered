@@ -12,60 +12,60 @@
 
 interface ILight
 {
-    bool intersect(out float t);
-    float radiance();
+    func intersect(t : out float) -> bool;
+    func radiance() -> float;
 }
 
 struct LightData
 {
-    uint type;
-    float value;
+    var type : uint;
+    var value : float;
 }
 
 struct Light : ILight
 {
-    LightData data;
-    bool intersect(out float t)
+    var data : LightData;
+    func intersect(t : out float) -> bool
     {
         t = 0.0;
         return false;
     }
-    float radiance() { return data.value; }
+    func radiance() -> float { return data.value; }
 }
 
 struct SurfaceLight : ILight
 {
-    LightData data;
-    bool intersect(out float t)
+    var data : LightData;
+    func intersect(t : out float) -> bool
     {
         t = data.value;
         return t > 0.0;
     }
-    float radiance() { return data.value * 2.0; }
+    func radiance() -> float { return data.value * 2.0; }
 }
 
 //TEST_INPUT: set lightTypes = ubuffer(data=[0 1 1 0], stride=4)
-StructuredBuffer<uint> lightTypes;
+param lightTypes : StructuredBuffer<uint>;
 //TEST_INPUT: set lightValues = ubuffer(data=[3.0 5.0 7.0 2.0], stride=4)
-StructuredBuffer<float> lightValues;
+param lightValues : StructuredBuffer<float>;
 //TEST_INPUT: set geometryTypes = ubuffer(data=[1 1 0 1], stride=4)
-StructuredBuffer<uint> geometryTypes;
+param geometryTypes : StructuredBuffer<uint>;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-Tuple<ILight, uint> getLight(uint id)
+func getLight(id : uint) -> Tuple<ILight, uint>
 {
-    LightData data = { lightTypes[id], lightValues[id] };
-    Tuple<ILight, uint> result;
+    var data : LightData = LightData(lightTypes[id], lightValues[id]);
+    var result : Tuple<ILight, uint>;
     result._0 = createDynamicObject<ILight>(data.type, data);
     result._1 = id;
     return result;
 }
 
-bool lightIntersect(float3 origin, out float t)
+func lightIntersect(origin : float3, t : out float) -> bool
 {
     var pair = getLight(uint(origin.x));
-    ILight light = pair._0;
+    var light : ILight = pair._0;
     return light.intersect(t);
 }
 
@@ -73,15 +73,15 @@ interface IHandler
 {
     associatedtype State;
     [mutating]
-    void accept(float t, inout State state);
+    func accept(t : float, state : inout State);
 }
 
 interface IGeometry
 {
-    static bool intersect(float3 origin, out float t);
-    static void intersectAndAccept<H : IHandler>(float3 origin, inout H handler, inout H.State state)
+    static func intersect(origin : float3, t : out float) -> bool;
+    static func intersectAndAccept<H : IHandler>(origin : float3, handler : inout H, state : inout H.State)
     {
-        float t;
+        var t : float;
         if (This.intersect(origin, t))
             handler.accept(t, state);
     }
@@ -89,7 +89,7 @@ interface IGeometry
 
 struct A : IGeometry
 {
-    static bool intersect(float3 origin, out float t)
+    static func intersect(origin : float3, t : out float) -> bool
     {
         t = length(origin);
         return t > 0.0;
@@ -98,21 +98,21 @@ struct A : IGeometry
 
 struct B : IGeometry
 {
-    static bool intersect(float3 origin, out float t) { return lightIntersect(origin, t); }
+    static func intersect(origin : float3, t : out float) -> bool { return lightIntersect(origin, t); }
 }
 
 struct Handler : IHandler
 {
     typealias State = float;
     [mutating]
-    void accept(float t, inout State state) { state = t; }
+    func accept(t : float, state : inout State) { state = t; }
 }
 
-bool occluded(uint id, float3 origin)
+func occluded(id : uint, origin : float3) -> bool
 {
-    float state = 0.0;
-    Handler handler = {};
-    IGeometry geometry = createDynamicObject<IGeometry>(geometryTypes[id], 0u);
+    var state : float = 0.0;
+    var handler : Handler = Handler();
+    var geometry : IGeometry = createDynamicObject<IGeometry>(geometryTypes[id], 0u);
     geometry.intersectAndAccept(origin, handler, state);
     return state > 0.0;
 }
@@ -133,11 +133,11 @@ bool occluded(uint id, float3 origin)
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var pair = getLight(tid.x);
-    ILight first = pair._0;
-    float light = first.radiance();
+    var first : ILight = pair._0;
+    var light : float = first.radiance();
     outputBuffer[tid.x] = occluded(tid.x, float3(tid)) ? light : 0.0;
     // CHECK: type: float
     // CHECK-NEXT: 0.0

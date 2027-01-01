@@ -3,15 +3,15 @@
 // Generic value parameters only support integer and enum types.
 // Float, double, and half are all rejected.
 
-void withFloat<let F : float>(int x) {}
+func withFloat<let F : float>(x : int) {}
 //CHECK:           ^ generic value parameter type 'float' is not supported; only integer and enum types are allowed
 
-void withDouble<let D : double>(int x) {}
+func withDouble<let D : double>(x : int) {}
 //CHECK:            ^ generic value parameter type 'double' is not supported; only integer and enum types are allowed
 
-void withHalf<let H : half>(int x) {}
+func withHalf<let H : half>(x : int) {}
 //CHECK:          ^ generic value parameter type 'half' is not supported; only integer and enum types are allowed
 
-void main()
+func main()
 {
 }

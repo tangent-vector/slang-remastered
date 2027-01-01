@@ -14,18 +14,18 @@ import "module-library-pointer-param";
 
 struct Payload
 {
-    int val;
+    var val : int;
 }
 
 struct Attributes
 {
-    float2 bary;
+    var bary : float2;
 }
 
-[vk::push_constant] int* g_int;
+[vk.push_constant] param g_int : int*;
 
 [shader("anyhit")]
-void anyhit(inout Payload payload, Attributes attrib)
+entry_point anyhit(payload : inout Payload, attrib : Attributes)
 {
     payload.val = ptrFunc(g_int);
 }

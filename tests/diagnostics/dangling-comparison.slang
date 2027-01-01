@@ -1,10 +1,11 @@
 //TEST:SIMPLE(diag=diag,exit-code=0):
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(
-    uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main(
+    [SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int a = 1;
+    var a : int = 1;
     a == 2; // warn
 /*diag:
       ^^ result of '==' not used

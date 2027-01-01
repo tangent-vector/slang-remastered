@@ -7,33 +7,32 @@
 
 interface IFoo
 {
-    int get();
+    func get() -> int;
 }
 
 interface IFooUser
 {
     // Associated type whose value type is only known to conform to IFoo.
     associatedtype FooConcrete : IFoo;
-    Optional<FooConcrete> getFoo();
+    func getFoo() -> Optional<FooConcrete>;
 }
 
 // A concrete user that binds FooConcrete to a real struct.
 struct FooImpl : IFoo
 {
-    int x;
-    int get() { return x; }
+    var x : int;
+    func get() -> int { return x; }
 }
 
 struct FooUser : IFooUser
 {
     typealias FooConcrete = FooImpl;
-    Optional<FooConcrete> getFoo() { FooImpl f = { 7 }; return f; }
+    func getFoo() -> Optional<FooConcrete> { var f : FooImpl = FooImpl(7); return f; }
 }
 
 // The coercion under test: Optional<This.FooConcrete> -> Optional<IFoo>,
 // where FooConcrete is an abstract associated type bounded by IFoo.
-__generic<This : IFooUser>
-Optional<IFoo> castAssocType(This user)
+func castAssocType<This : IFooUser>(user : This) -> Optional<IFoo>
 {
     return user.getFoo(); // implicit coercion: Optional<This.FooConcrete> -> Optional<IFoo>
 }
@@ -41,6 +40,6 @@ Optional<IFoo> castAssocType(This user)
 // CHECK-NOT: error[
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
 }

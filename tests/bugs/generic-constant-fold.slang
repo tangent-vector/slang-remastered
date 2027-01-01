@@ -4,42 +4,43 @@
 
 struct AnotherStruct<let SomeValue : int>
 {
-    __init()
+    init()
     {
         value = SomeValue;
     }
-    int value;
-};
+    var value : int;
+}
 
 struct SomeStruct<let SomeValue : bool>
 {
-    __init()
+    init()
     {
         value = SomeValue;
     }
-    bool value;
-};
+    var value : bool;
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    SomeStruct<true> a;
-    SomeStruct<false> b;
-    SomeStruct<bool(1)> c;
-    SomeStruct<bool(0)> d;
+    var a : SomeStruct<true>;
+    var b : SomeStruct<false>;
+    var c : SomeStruct<bool(1)>;
+    var d : SomeStruct<bool(0)>;
 
-    AnotherStruct<true> e;
-    AnotherStruct<false> f;
-    AnotherStruct<2> g;
-    AnotherStruct<-2> h;
+    var e : AnotherStruct<true>;
+    var f : AnotherStruct<false>;
+    var g : AnotherStruct<2>;
+    var h : AnotherStruct<-2>;
 
 
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
-    int outVal;
+    var outVal : int;
     switch (tid)
     {
         default:

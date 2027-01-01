@@ -2,19 +2,19 @@
 
 struct VSInput
 {
-    uint vertexID : SV_VulkanVertexID;
-    uint instanceID : SV_VulkanInstanceID;
-};
+    [SystemValue("VulkanVertexID")] var vertexID : uint;
+    [SystemValue("VulkanInstanceID")] var instanceID : uint;
+}
 
 struct VSOutput
 {
-    float4 position : SV_POSITION;
-};
+    [SystemValue("POSITION")] var position : float4;
+}
 
 [shader("vertex")]
-VSOutput main(VSInput input)
+entry_point main(input : VSInput, result : out VSOutput)
 {
-    VSOutput output;
+    var output : VSOutput;
     output.position = float4(input.vertexID + input.instanceID);
 
     // SPIRV-DAG: BuiltIn InstanceIndex
@@ -34,6 +34,6 @@ VSOutput main(VSInput input)
     // WGSL-DAG: vertex_index
     // WGSL-DAG: instance_index
 
-    return output;
+    { result = output; return; }
 }
 

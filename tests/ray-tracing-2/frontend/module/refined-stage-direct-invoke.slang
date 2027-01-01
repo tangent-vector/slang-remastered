@@ -10,27 +10,27 @@ import refined_miss_library;
 // existing input to the inherited IMissShader implementation.
 extension RefinedMiss
 {
-    static void callDirectly(in rt::MissInput<RefinedMissContext> input)
+    static func callDirectly(input : rt.MissInput<RefinedMissContext>)
     {
-        RefinedMiss::invoke(input);
+        RefinedMiss.invoke(input);
     }
 }
 
 // An extension conformance owns the implementation outside the stage struct declaration.
 extension ExtensionMiss
 {
-    static void callDirectly(in rt::MissInput<RefinedMissContext> input)
+    static func callDirectly(input : rt.MissInput<RefinedMissContext>)
     {
-        ExtensionMiss::invoke(input);
+        ExtensionMiss.invoke(input);
     }
 }
 
 // The stage type and the selected implementation both carry this concrete payload substitution.
 extension GenericMiss<uint>
 {
-    static void callDirectly(in rt::MissInput<GenericMissContext<uint>> input)
+    static func callDirectly(input : rt.MissInput<GenericMissContext<uint>>)
     {
-        GenericMiss<uint>::invoke(input);
+        GenericMiss<uint>.invoke(input);
     }
 }
 
@@ -38,9 +38,9 @@ extension GenericMiss<uint>
 // method lookup must still find it after the provider has been serialized.
 extension DefaultMiss
 {
-    static void callDirectly(in rt::MissInput<RefinedMissContext> input)
+    static func callDirectly(input : rt.MissInput<RefinedMissContext>)
     {
-        DefaultMiss::invoke(input);
+        DefaultMiss.invoke(input);
     }
 }
 
@@ -48,9 +48,9 @@ extension DefaultMiss
 // or not the type also conforms to a stage interface.
 extension OrdinaryInvokeProvider
 {
-    static void callDirectly(in rt::MissInput<RefinedMissContext> input)
+    static func callDirectly(input : rt.MissInput<RefinedMissContext>)
     {
-        OrdinaryInvokeProvider::invoke(input);
+        OrdinaryInvokeProvider.invoke(input);
     }
 }
 
@@ -58,8 +58,8 @@ extension OrdinaryInvokeProvider
 // to implement the stage interface.
 extension SharedDefaultMiss
 {
-    static void callDirectly(in rt::MissInput<RefinedMissContext> input)
+    static func callDirectly(input : rt.MissInput<RefinedMissContext>)
     {
-        SharedDefaultMiss::invoke(input);
+        SharedDefaultMiss.invoke(input);
     }
 }

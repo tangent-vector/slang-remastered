@@ -12,44 +12,44 @@
 
 // Integer add reduction targets
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=uintAddTarget
-RWStructuredBuffer<uint> uintAddTarget;
+param uintAddTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=intAddTarget
-RWStructuredBuffer<int> intAddTarget;
+param intAddTarget : RWStructuredBuffer<int>;
 
 // Integer Min/Max targets
 //TEST_INPUT:ubuffer(data=[1000], stride=4):name=uintMinTarget
-RWStructuredBuffer<uint> uintMinTarget;
+param uintMinTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=uintMaxTarget
-RWStructuredBuffer<uint> uintMaxTarget;
+param uintMaxTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[1000], stride=4):name=intMinTarget
-RWStructuredBuffer<int> intMinTarget;
+param intMinTarget : RWStructuredBuffer<int>;
 //TEST_INPUT:ubuffer(data=[-1000], stride=4):name=intMaxTarget
-RWStructuredBuffer<int> intMaxTarget;
+param intMaxTarget : RWStructuredBuffer<int>;
 
 // Bitwise targets
 //TEST_INPUT:ubuffer(data=[0xFFFFFFFF], stride=4):name=uintAndTarget
-RWStructuredBuffer<uint> uintAndTarget;
+param uintAndTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=uintOrTarget
-RWStructuredBuffer<uint> uintOrTarget;
+param uintOrTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=uintXorTarget
-RWStructuredBuffer<uint> uintXorTarget;
+param uintXorTarget : RWStructuredBuffer<uint>;
 
 // Inc/Dec targets
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=uintIncTarget
-RWStructuredBuffer<uint> uintIncTarget;
+param uintIncTarget : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[100], stride=4):name=intDecTarget
-RWStructuredBuffer<int> intDecTarget;
+param intDecTarget : RWStructuredBuffer<int>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static const int NUM_THREADS = 64;
+@Compile let NUM_THREADS : int = 64;
 
 [numthreads(NUM_THREADS, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
     // === Test __atomic_reduce_add (integers) ===
     // Each of 64 threads adds 1, result should be 64
@@ -91,7 +91,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     // Only thread 0 writes results
     if (tid == 0)
     {
-        int idx = 0;
+        var idx : int = 0;
         outputBuffer[idx++] = int(uintAddTarget[0]);      // Expected: 64
         outputBuffer[idx++] = intAddTarget[0];             // Expected: 64
         outputBuffer[idx++] = int(uintMinTarget[0]);       // Expected: 0

@@ -2,40 +2,40 @@
 
 struct NonCStyle
 {
-  int x = 3;
-  float y = 4.0f;
-  int z[2] = {5, 6};
-  float2 w = {7.0f, 8.0f};
+  var x : int = 3;
+  var y : float = 4.0f;
+  var z : int[2] = int[2](5, 6);
+  var w : float2 = float2(7.0f, 8.0f);
 
-  __init(int x)
+  init(x : int)
   {
     this.x = x;
   }
 
-  __init(int x, float y)
+  init(x : int, y : float)
   {
     this.x = x;
     this.y = y;
   }
 
-  __init(int arr[2])
+  init(arr : int[2])
   {
     this.z[0] = arr[0];
     this.z[1] = arr[1];
   }
 
-  __init(float2 vec)
+  init(vec : float2)
   {
     this.w= vec;
   }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0   0 0 0 0 0 0   0 0 0 0 0 0   0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
-void test()
+param outputBuffer : RWStructuredBuffer<float>;
+func test()
 {
-  int idx = 0;
-  NonCStyle s1 = NonCStyle(1);
+  var idx : int = 0;
+  var s1 : NonCStyle = NonCStyle(1);
   outputBuffer[idx++] = s1.x;
   // BUFFER: 1
   outputBuffer[idx++] = s1.y;
@@ -49,7 +49,7 @@ void test()
   outputBuffer[idx++] = s1.w.y;
   // BUFFER: 8
 
-  NonCStyle s2 = NonCStyle(1, 12.0);
+  var s2 : NonCStyle = NonCStyle(1, 12.0);
   outputBuffer[idx++] = s2.x;
   // BUFFER: 1
   outputBuffer[idx++] = s2.y;
@@ -63,7 +63,7 @@ void test()
   outputBuffer[idx++] = s2.w.y;
   // BUFFER: 8
 
-  NonCStyle s3 = NonCStyle(Array<int, 2>(21u, 22u));
+  var s3 : NonCStyle = NonCStyle(Array<int, 2>(21u, 22u));
   outputBuffer[idx++] = s3.x;
   // BUFFER: 3
   outputBuffer[idx++] = s3.y;
@@ -77,7 +77,7 @@ void test()
   outputBuffer[idx++] = s3.w.y;
   // BUFFER: 8
 
-  NonCStyle s4 = NonCStyle(float2(31, 32));
+  var s4 : NonCStyle = NonCStyle(float2(31, 32));
   outputBuffer[idx++] = s4.x;
   // BUFFER: 3
   outputBuffer[idx++] = s4.y;
@@ -93,7 +93,7 @@ void test()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     test();
 }

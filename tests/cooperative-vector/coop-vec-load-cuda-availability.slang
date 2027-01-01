@@ -4,15 +4,15 @@
 // narrowing of the union into a conjunction shows up here.
 //TEST:SIMPLE: -target spirv -stage compute -entry computeMain -o coop-vec-load-cuda-availability.cuda.cpp
 
-RWByteAddressBuffer rwbab;
-ByteAddressBuffer bab;
-groupshared float gsData[16];
+param rwbab : RWByteAddressBuffer;
+param bab : ByteAddressBuffer;
+@Group var gsData : float[16];
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<float, 16> v0 = coopVecLoad<16, float>(rwbab, 0);
-    CoopVec<float, 16> v1 = coopVecLoad<16, float>(bab, 0);
-    CoopVec<float, 16> v2 = coopVecLoadGroupshared<16, float, 16>(gsData, 0);
+    var v0 : CoopVec<float, 16> = coopVecLoad<16, float>(rwbab, 0);
+    var v1 : CoopVec<float, 16> = coopVecLoad<16, float>(bab, 0);
+    var v2 : CoopVec<float, 16> = coopVecLoadGroupshared<16, float, 16>(gsData, 0);
 }

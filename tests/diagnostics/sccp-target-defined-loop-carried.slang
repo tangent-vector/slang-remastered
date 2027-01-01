@@ -24,15 +24,15 @@
 // In `targetDefinedEveryIteration`, the count is 32 on every iteration, so SCCP proves it constant
 // and reports the shift.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Each loop is in its own function, because the order in which SCCP visits edges depends on the
 // surrounding code.
 
-void skippedFirstIteration(uint3 tid)
+func skippedFirstIteration(tid : uint3)
 {
-    int count = 32;
-    for (uint i = tid.x; i < tid.y; i++)
+    var count : int = 32;
+    for (var i : uint = tid.x; i < tid.y; i++)
     {
         if (i != tid.x)
             outputBuffer[i] = 1 << count;
@@ -40,30 +40,30 @@ void skippedFirstIteration(uint3 tid)
     }
 }
 
-void targetDefinedFirstIteration(uint3 tid)
+func targetDefinedFirstIteration(tid : uint3)
 {
-    int count = 32;
-    for (uint i = 0; i < tid.x; i++)
+    var count : int = 32;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 << count;
         count = 1;
     }
 }
 
-void targetDefinedLaterIterations(uint3 tid)
+func targetDefinedLaterIterations(tid : uint3)
 {
-    int count = 1;
-    for (uint i = 0; i < tid.x; i++)
+    var count : int = 1;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 << count;
         count = 32;
     }
 }
 
-void targetDefinedEveryIteration(uint3 tid)
+func targetDefinedEveryIteration(tid : uint3)
 {
-    int count = 32;
-    for (uint i = 0; i < tid.x; i++)
+    var count : int = 32;
+    for (var i : uint = 0; i < tid.x; i++)
     {
         outputBuffer[i] = 1 << count;
 //CHECK:                    ^^ target-defined value
@@ -72,8 +72,9 @@ void targetDefinedEveryIteration(uint3 tid)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     skippedFirstIteration(tid);
     targetDefinedFirstIteration(tid);

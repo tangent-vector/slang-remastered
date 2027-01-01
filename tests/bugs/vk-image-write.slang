@@ -3,17 +3,18 @@
 
 // Ensure that we can lower to `imageStore` correctly.
 
-RWTexture2D<float4> t;
+param t : RWTexture2D<float4>;
 
-void writeColor(float3 v)
+func writeColor(v : float3)
 {
     t[uint2(0,0)].xyz += v;
 }
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
     // CHECK: OpImageRead
     // CHECK: OpImageWrite
 	writeColor(float3(1.0));
-	return float4(0);
+	{ result = float4(0); return; }
 }

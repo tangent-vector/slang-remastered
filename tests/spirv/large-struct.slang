@@ -6,24 +6,25 @@
 
 struct WorkData
 {
-    float A[2*4];
-    float B[1024];
+    var A : float[2*4];
+    var B : float[1024];
 
-    float Foo(uint i) { return A[i] * B[i]; }
-};
+    func Foo(i : uint) -> float { return A[i] * B[i]; }
+}
 
 //TEST_INPUT:set input = new WorkData{[1.0, 2.0, 3.0, 4.0], [10.0, 20.0, 30.0, 40.0]}
-ConstantBuffer<WorkData> input;
+param input : ConstantBuffer<WorkData>;
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> resultBuffer;
+param resultBuffer : RWStructuredBuffer<float>;
 
 // CHECK-NOT: OpLoopMerge
 // CHECK-NOT: OpCompositeConstruct
 // CHECK-COUNT-1: OpStore
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // BUF: 10.0
     // BUF: 40.0

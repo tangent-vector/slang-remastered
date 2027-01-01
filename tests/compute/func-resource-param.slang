@@ -8,25 +8,26 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 16 32 48], stride=4):name=inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
-int helper(RWStructuredBuffer<int> buffer, int index)
+func helper(buffer : RWStructuredBuffer<int>, index : int) -> int
 {
 	return buffer[index];
 }
 
-int test(int val)
+func test(val : int) -> int
 {
     return helper(inputBuffer, val) + val;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int inVal = (int) dispatchThreadID.x;
-    int outVal = test(inVal);
+    var inVal : int = int(dispatchThreadID.x);
+    var outVal : int = test(inVal);
     outputBuffer[dispatchThreadID.x] = outVal;
 }

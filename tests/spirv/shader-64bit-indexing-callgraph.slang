@@ -7,19 +7,19 @@
 // (attaching it to the callee would be inert, since SPIR-V execution modes are entry-point scoped).
 // The capability, extension, and execution mode must therefore land on the entry point.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [Shader64BitIndexing]
-int helper(int n)
+func helper(n : int) -> int
 {
     return n + 1;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
     outputBuffer[i] = helper(outputBuffer[i]);
 }
 

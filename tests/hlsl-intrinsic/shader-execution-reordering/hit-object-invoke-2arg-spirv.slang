@@ -10,28 +10,28 @@
 // resolves the single-argument optixInvoke wrapper (never instantiated by the payload-carrying form).
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-struct MyPayload { float4 color; };
+struct MyPayload { var color : float4; }
 struct EmptyPayload {}
 
 [shader("raygeneration")]
-void rayGenerationMain()
+entry_point rayGenerationMain()
 {
-    int idx = DispatchRaysIndex().x;
+    var idx : int = DispatchRaysIndex().x;
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    MyPayload payload = { float4(0) };
+    var payload : MyPayload = MyPayload(float4(0));
 
-    HitObject hitFromTrace = HitObject::TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
+    var hitFromTrace : HitObject = HitObject.TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
 
     // The 2-argument Invoke (no AccelerationStructure) must lower on every SER target, emitting
     // the same op the 3-argument form does. The CUDA/PTX checks are anchored to the entry function
@@ -44,31 +44,31 @@ void rayGenerationMain()
     // GLSL_NV: hitObjectExecuteShaderNV
     // CUDA: optixInvoke(&{{.*}}, &{{.*}})
     // PTX: _optix_hitobject_invoke
-    HitObject::Invoke(hitFromTrace, payload);
+    HitObject.Invoke(hitFromTrace, payload);
 
     outputBuffer[idx] = hitFromTrace.IsHit() ? 1 : 0;
 }
 
 [shader("raygeneration")]
-void rayGenEmpty()
+entry_point rayGenEmpty()
 {
-    int idx = DispatchRaysIndex().x;
+    var idx : int = DispatchRaysIndex().x;
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    EmptyPayload payload = {};
+    var payload : EmptyPayload = EmptyPayload();
 
-    HitObject hitFromTrace = HitObject::TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
+    var hitFromTrace : HitObject = HitObject.TraceRay(scene, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
 
     // With an empty payload the CUDA case resolves the single-argument optixInvoke wrapper.
     // EMPTYCUDA: __raygen__rayGenEmpty
     // EMPTYCUDA: optixInvoke(&{{.*}})
     // EMPTYPTX: _optix_hitobject_invoke
-    HitObject::Invoke(hitFromTrace, payload);
+    HitObject.Invoke(hitFromTrace, payload);
 
     outputBuffer[idx] = hitFromTrace.IsHit() ? 1 : 0;
 }

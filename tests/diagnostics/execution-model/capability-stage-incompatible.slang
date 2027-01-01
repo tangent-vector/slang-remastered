@@ -19,16 +19,16 @@
 // `[require(fragment)]` restricts this function to the fragment
 // stage.
 [require(fragment)]
-float fragmentOnlyHelper(float x)
+func fragmentOnlyHelper(x : float) -> float
 {
     return x * 2.0;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Calling a fragment-only helper from compute exercises the
     // capability-set-incompatibility path in slang-capability.cpp.
-    float v = fragmentOnlyHelper(1.0);
+    var v : float = fragmentOnlyHelper(1.0);
 }

@@ -2,28 +2,27 @@
 
 interface IValue
 {
-    int get();
+    func get() -> int;
 }
 
 struct ConcreteValue : IValue
 {
-    int x;
-    int get() { return x; }
+    var x : int;
+    func get() -> int { return x; }
 }
 
 // Generic function that returns Optional<IValue> from Optional<T : IValue>
-__generic<T : IValue>
-Optional<IValue> wrap(Optional<T> v)
+func wrap<T : IValue>(v : Optional<T>) -> Optional<IValue>
 {
     return v; // implicit coercion: Optional<T> -> Optional<IValue>
 }
 
-void main()
+func main()
 {
     // Test coercion with a value — function call works for the some case
-    ConcreteValue cv = { 42 };
-    Optional<ConcreteValue> optCv = cv;
-    Optional<IValue> iv = wrap(optCv);
+    var cv : ConcreteValue = ConcreteValue(42);
+    var optCv : Optional<ConcreteValue> = cv;
+    var iv : Optional<IValue> = wrap(optCv);
 
     // CHECK: 42
     if (iv.hasValue)
@@ -31,8 +30,8 @@ void main()
 
     // Test none path inline — avoid the pre-existing interpreter limitation
     // with Optional<interface> returned from conditional-return functions
-    Optional<ConcreteValue> empty = none;
-    Optional<IValue> emptyIV = empty; // inline implicit coercion
+    var empty : Optional<ConcreteValue> = none;
+    var emptyIV : Optional<IValue> = empty; // inline implicit coercion
 
     // CHECK: empty
     if (!emptyIV.hasValue)

@@ -7,12 +7,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: Texture2D(size=1, content=gradient, format=RGBA32Float):name tf
-Texture2D<float4> tf;
+param tf : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=1, content=gradient, format=RGBA32Uint):name tu
-Texture2D<uint4> tu;
+param tu : Texture2D<uint4>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // The float texel is (0, 0, 0, 1) and the uint texel is (0, 0, 0, 1).
 // CHECK: 0
@@ -24,11 +24,12 @@ RWStructuredBuffer<uint> outputBuffer;
 // CHECK-NEXT: 0
 // CHECK-NEXT: 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float4 f = tf.Load(int3(0, 0, 0));
-    uint4 u = tu.Load(int3(0, 0, 0));
+    var f : float4 = tf.Load(int3(0, 0, 0));
+    var u : uint4 = tu.Load(int3(0, 0, 0));
     outputBuffer[0] = uint(f.x);
     outputBuffer[1] = uint(f.y);
     outputBuffer[2] = uint(f.z);

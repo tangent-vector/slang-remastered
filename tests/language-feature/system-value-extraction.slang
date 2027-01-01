@@ -5,13 +5,14 @@
 // valid and refers to the first element in the underlying uint3 vector.
 
 // TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(2, 4, 1)]
-void computeMain(
-    uint ind : SV_GroupIndex,
-    vector<uint, 2> tid: SV_DispatchThreadID,
-    int localTid : SV_GroupThreadID
+entry_point computeMain(
+    [SystemValue("GroupIndex")] ind : uint,
+    [SystemValue("DispatchThreadID")] tid : vector<uint, 2>,
+    [SystemValue("GroupThreadID")] localTid : int
 ){
     // CHECK: 0
     // CHECK-NEXT: 5

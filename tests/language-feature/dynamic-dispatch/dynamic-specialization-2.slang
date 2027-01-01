@@ -1,48 +1,48 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IInterface
 {
-    static float calc(float x);
+    static func calc(x : float) -> float;
 }
 
 struct A : IInterface
 {
-    static float calc(float x) { return x * x * x; }
-};
+    static func calc(x : float) -> float { return x * x * x; }
+}
 
 struct B : IInterface
 {
-    static float calc(float x) { return x * x; }
-};
+    static func calc(x : float) -> float { return x * x; }
+}
 
 struct C : IInterface
 {
-    static float calc(float x) { return x; }
-};
+    static func calc(x : float) -> float { return x; }
+}
 
 struct D : IInterface
 {
-    static float calc(float x) { return x * x * x * x; }
-};
+    static func calc(x : float) -> float { return x * x * x * x; }
+}
 
 struct E : IInterface
 {
-    static float calc(float x) { return x * x * x * x; }
-};
+    static func calc(x : float) -> float { return x * x * x * x; }
+}
 
-float calc<T : IInterface>(T obj, float y)
+func calc<T : IInterface>(obj : T, y : float) -> float
 {
-    return T::calc(y);
+    return T.calc(y);
     // REPORT-DAG: note[E50102]: generated dynamic dispatch code
     // REPORT-DAG: note[E50102]: generated dynamic dispatch code
 }
 
-float f(uint id, float x)
+func f(id : uint, x : float) -> float
 {
-    IInterface obj;
+    var obj : IInterface;
 
     if (id == 0)
         obj = A();
@@ -52,9 +52,9 @@ float f(uint id, float x)
     return calc(obj, x); // Specialized for A & B.
 }
 
-float g(uint id, float x)
+func g(id : uint, x : float) -> float
 {
-    IInterface obj;
+    var obj : IInterface;
 
     if (id == 0)
         obj = C();
@@ -65,8 +65,9 @@ float g(uint id, float x)
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[0] = f(0, 2); // CHECK: 8
     outputBuffer[1] = f(1, 2); // CHECK: 4

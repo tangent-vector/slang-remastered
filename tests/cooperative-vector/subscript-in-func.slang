@@ -7,20 +7,22 @@
 // CHECK-NEXT: 16.000000
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-void squareCoopVecElements(CoopVec<float, 4> vec)
+func squareCoopVecElements(vec : CoopVec<float, 4>)
 {
-    for (int i = 0; i < 4; ++i)
+    var vec : CoopVec<float, 4> = vec;
+    for (var i : int = 0; i < 4; ++i)
     {
         vec[i] = vec[i] * vec[i];
     }
     vec.store(outputBuffer, 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<float, 4> vec = CoopVec<float, 4>(1.0, 2.0, 3.0, 4.0);
+    var vec : CoopVec<float, 4> = CoopVec<float, 4>(1.0, 2.0, 3.0, 4.0);
     squareCoopVecElements(vec);
 }

@@ -4,37 +4,38 @@
 // Provisional __Sized names alias the existing public buffer types. Conversion discards the
 // count only on pointer targets and preserves the same resource on native buffer targets.
 //TEST_INPUT:ubuffer(data=[10 20], stride=4):name=inputValues
-StructuredBuffer<uint> inputValues;
+param inputValues : StructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputValues
-RWStructuredBuffer<uint> outputValues;
+param outputValues : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[100 200], stride=4):name=inputBytes
-ByteAddressBuffer inputBytes;
+param inputBytes : ByteAddressBuffer;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):name=outputBytes
-RWByteAddressBuffer outputBytes;
+param outputBytes : RWByteAddressBuffer;
 
 [noinline]
-void update(
-    __UnsizedStructuredBuffer<uint> readValues,
-    __UnsizedRWStructuredBuffer<uint> writeValues,
-    __UnsizedByteAddressBuffer readBytes,
-    __UnsizedRWByteAddressBuffer writeBytes,
-    uint index)
+func update(
+    readValues : __UnsizedStructuredBuffer<uint>,
+    writeValues : __UnsizedRWStructuredBuffer<uint>,
+    readBytes : __UnsizedByteAddressBuffer,
+    writeBytes : __UnsizedRWByteAddressBuffer,
+    index : uint)
 {
-    uint value = readValues[index] + readBytes.Load(index * 4) + 1;
+    var value : uint = readValues[index] + readBytes.Load(index * 4) + 1;
     writeValues[index] = value;
     writeBytes.Store(index * 4, value);
-    uint original = writeBytes.Load(index * 4);
+    var original : uint = writeBytes.Load(index * 4);
     writeBytes.Store(index * 4, original + 3);
     writeValues[index] = writeBytes.Load(index * 4) + original;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    __SizedStructuredBuffer<uint> sizedRead = inputValues;
-    __SizedRWStructuredBuffer<uint> sizedWrite = outputValues;
-    __SizedByteAddressBuffer sizedReadBytes = inputBytes;
-    __SizedRWByteAddressBuffer sizedWriteBytes = outputBytes;
+    var sizedRead : __SizedStructuredBuffer<uint> = inputValues;
+    var sizedWrite : __SizedRWStructuredBuffer<uint> = outputValues;
+    var sizedReadBytes : __SizedByteAddressBuffer = inputBytes;
+    var sizedWriteBytes : __SizedRWByteAddressBuffer = outputBytes;
 
     // Implicit conversions at the call boundary cover all four buffer types.
     update(sizedRead, sizedWrite, sizedReadBytes, sizedWriteBytes, 0);

@@ -1,25 +1,25 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4, count=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Test __floatAsInt with half, float, and double types
 // Each returns the appropriate integer type based on input
 
 // Half (16-bit float) -> int16_t
 // half 1.0 = 0x3C00 = 15360
-static const int16_t halfOne = __floatAsInt(1.0h);
+@Compile let halfOne : int16_t = __floatAsInt(1.0h);
 
 // Float (32-bit) -> int32_t
 // float 1.0 = 0x3F800000 = 1065353216
-static const int floatOne = __floatAsInt(1.0f);
+@Compile let floatOne : int = __floatAsInt(1.0f);
 
 // Double (64-bit) -> int64_t
 // double 1.0 = 0x3FF0000000000000 = 4607182418800017408
-static const int64_t doubleOne = __floatAsInt(1.0lf);
+@Compile let doubleOne : int64_t = __floatAsInt(1.0lf);
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Half 1.0h bit pattern: 0x3C00 = 15360
     // BUF: 15360

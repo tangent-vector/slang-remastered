@@ -6,14 +6,14 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-output-using-type
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 struct Vec
 {
-    float data[5];
+    var data : float[5];
 
     [ForceInline]
-    __init(float[5] values)
+    init(values : float[5])
     {
         data = values;
     }
@@ -21,11 +21,11 @@ struct Vec
 }
 
 [ForceInline]
-Vec make()
+func make() -> Vec
 {
-    Vec output;
+    var output : Vec;
 
-    for (int mg = 0; mg < 1; mg++)
+    for (var mg : int = 0; mg < 1; mg++)
     {
         output.data[0] = 30.0f;
         output.data[1] = 70.0f;
@@ -36,11 +36,11 @@ Vec make()
 
 [shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
     let output = make();
 
-    bool passed = output.data[0] == 30.0f && output.data[1] == 70.0f;
+    var passed : bool = output.data[0] == 30.0f && output.data[1] == 70.0f;
     if (tid == 0)
         outputBuffer[0] = passed ? 1 : 0;
 }

@@ -7,14 +7,14 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -matrix-layout-row-major
 
 //TEST_INPUT:cbuffer(data=[1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0 0.0 10.0 20.0 30.0 1.0]):name matrixBuffer
-ConstantBuffer<float4x4> matrixBuffer;
+param matrixBuffer : ConstantBuffer<float4x4>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0  0 0 0 0  0 0 0 0  0 0 0 0], stride=4):out,name rowOrderMatrixOutput
-RWStructuredBuffer<float> rowOrderMatrixOutput;
+param rowOrderMatrixOutput : RWStructuredBuffer<float>;
 
-void writeRow2(float4 v, int rowIndex)
+func writeRow2(v : float4, rowIndex : int)
 {
-    int baseIndex = rowIndex * 4;
+    var baseIndex : int = rowIndex * 4;
 
     rowOrderMatrixOutput[baseIndex + 0] = v.x;
     rowOrderMatrixOutput[baseIndex + 1] = v.y;
@@ -23,19 +23,20 @@ void writeRow2(float4 v, int rowIndex)
 }
 
 // Just to test threading works through multiple levels of functions.
-void writeRow(float4 v, int rowIndex)
+func writeRow(v : float4, rowIndex : int)
 {
     writeRow2(v, rowIndex);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float4 v = float4(1, 2, 3, 1);
+    var v : float4 = float4(1, 2, 3, 1);
 
-    float4x4 M = matrixBuffer;
+    var M : float4x4 = matrixBuffer;
 
-    float4 r = mul(v, M);
+    var r : float4 = mul(v, M);
 
     writeRow(M[0], 0);
     writeRow(M[1], 1);

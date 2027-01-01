@@ -15,15 +15,16 @@ enum IntegerLiteralType
     UINTPTR
 }
 
-[ForceInline] IntegerLiteralType getType(int       i) { return IntegerLiteralType.INT32;   }
-[ForceInline] IntegerLiteralType getType(uint      i) { return IntegerLiteralType.UINT32;  }
-[ForceInline] IntegerLiteralType getType(int64_t   i) { return IntegerLiteralType.INT64;   }
-[ForceInline] IntegerLiteralType getType(uint64_t  i) { return IntegerLiteralType.UINT64;  }
-[ForceInline] IntegerLiteralType getType(intptr_t  i) { return IntegerLiteralType.INTPTR;  }
-[ForceInline] IntegerLiteralType getType(uintptr_t i) { return IntegerLiteralType.UINTPTR; }
+[ForceInline] func getType(i : int) -> IntegerLiteralType { return IntegerLiteralType.INT32;   }
+[ForceInline] func getType(i : uint) -> IntegerLiteralType { return IntegerLiteralType.UINT32;  }
+[ForceInline] func getType(i : int64_t) -> IntegerLiteralType { return IntegerLiteralType.INT64;   }
+[ForceInline] func getType(i : uint64_t) -> IntegerLiteralType { return IntegerLiteralType.UINT64;  }
+[ForceInline] func getType(i : intptr_t) -> IntegerLiteralType { return IntegerLiteralType.INTPTR;  }
+[ForceInline] func getType(i : uintptr_t) -> IntegerLiteralType { return IntegerLiteralType.UINTPTR; }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     //
     // Warnings: decimal value in [INT64_MAX + 1, UINT64_MAX] with signed-style

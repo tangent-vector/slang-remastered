@@ -1,48 +1,46 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IVertexInterpolant
 {
-    float2 getUV();
+    func getUV() -> float2;
 }
 
 interface IBRDFPattern
 {
-    __generic<TVertexInterpolant:IVertexInterpolant>
-    float evalPattern(TVertexInterpolant interpolants);
+    func evalPattern<TVertexInterpolant:IVertexInterpolant>(interpolants : TVertexInterpolant) -> float;
 }
 
 struct StandardVertexInterpolant : IVertexInterpolant
 {
-    float2 getUV() { return float2(0.5); }
-};
+    func getUV() -> float2 { return float2(0.5); }
+}
 
 struct MaterialPattern1 : IBRDFPattern
 {
-    float base;
-    __generic<TVertexInterpolant:IVertexInterpolant>
-    float evalPattern(TVertexInterpolant interpolants)
+    var base : float;
+    func evalPattern<TVertexInterpolant:IVertexInterpolant>(interpolants : TVertexInterpolant) -> float
     {
-        float rs = base + interpolants.getUV().x;
+        var rs : float = base + interpolants.getUV().x;
         return rs;
     }
-};
+}
 
-__generic<TPattern : IBRDFPattern, TInterpolant: IVertexInterpolant>
-float test(TPattern pattern, TInterpolant vertInterps)
+func test<TPattern : IBRDFPattern, TInterpolant: IVertexInterpolant>(pattern : TPattern, vertInterps : TInterpolant) -> float
 {
-    float rs = pattern.evalPattern<TInterpolant>(vertInterps);
+    var rs : float = pattern.evalPattern<TInterpolant>(vertInterps);
     return rs;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    StandardVertexInterpolant vertInterp;
-    MaterialPattern1 mp1;
+    var vertInterp : StandardVertexInterpolant;
+    var mp1 : MaterialPattern1;
     mp1.base = 0.5;
-	float outVal = test<MaterialPattern1, StandardVertexInterpolant>(mp1, vertInterp);
+	var outVal : float = test<MaterialPattern1, StandardVertexInterpolant>(mp1, vertInterp);
 	outputBuffer[dispatchThreadID.x] = outVal;
 }

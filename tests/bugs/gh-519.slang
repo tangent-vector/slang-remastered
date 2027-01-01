@@ -3,9 +3,9 @@
 // This bug involved incorrect computation of the successor
 // blocks for a `switch`, which led to incorrect SSA form.
 
-int test(int val)
+func test(val : int) -> int
 {
-    int tmp = 0;
+    var tmp : int = 0;
     switch(val)
     {
     case 0:
@@ -28,13 +28,14 @@ int test(int val)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int val = int(tid);
+    var tid : uint = dispatchThreadID.x;
+    var val : int = int(tid);
     val = test(val);
     gBuffer[tid] = val;
 }

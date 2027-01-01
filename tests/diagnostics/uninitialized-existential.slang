@@ -2,12 +2,12 @@
 
 interface IFoo
 {
-	float get();
+	func get() -> float;
 }
 
-void foo()
+func foo()
 {
-	IFoo obj;
+	var obj : IFoo;
 	obj.get();
 //CHECK:^ cannot dispatch on uninitialized interface
 //CHECK:^ Cannot dynamically dispatch on potentially uninitialized interface object 'IFoo'.
@@ -15,8 +15,9 @@ void foo()
 //CHECK:^ Cannot dynamically dispatch on potentially uninitialized interface object 'IFoo'.
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     foo();
 }

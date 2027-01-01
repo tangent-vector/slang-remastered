@@ -11,4 +11,4 @@ module source1;
 import A;
 
 [shader("compute")]
-void computeMain1() { int a = test(); }
+entry_point computeMain1() { var a : int = test(); }

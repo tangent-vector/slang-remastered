@@ -12,22 +12,23 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage fragment -entry fragMain -trace-coverage
 //TEST:SIMPLE(filecheck=BOOLEAN):-target spirv-asm -stage fragment -entry fragMain -trace-coverage -trace-coverage-boolean
 
-void maybeKill(float v)
+func maybeKill(v : float)
 {
     if (v < 0.5f)
         discard;
 }
 
-float4 fragMain(float2 uv : TEXCOORD) : SV_Target
+[shader("fragment")]
+entry_point fragMain(uv : float2, [SystemValue("Target")] result : out float4)
 {
     // One region up to and including the call...
-    float a = uv.x + 1.0f;
-    float b = a * 2.0f;
+    var a : float = uv.x + 1.0f;
+    var b : float = a * 2.0f;
     maybeKill(b);
     // ...and a second region after it, because `maybeKill` may not
     // return.
-    float c = b + 3.0f;
-    return float4(c, c, c, 1.0f);
+    var c : float = b + 3.0f;
+    { result = float4(c, c, c, 1.0f); return; }
 }
 
 // Four regions total: `maybeKill`'s `if` and its `discard` arm, then

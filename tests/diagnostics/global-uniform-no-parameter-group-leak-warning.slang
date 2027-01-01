@@ -15,13 +15,13 @@
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry mainGlobal
 
-Texture2D<float4> gTexture;
-RWTexture2D<float4> gRwTexture;
-uniform int2 gDim;
+param gTexture : Texture2D<float4>;
+param gRwTexture : RWTexture2D<float4>;
+param gDim : int2;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainGlobal(uint3 tid : SV_DispatchThreadID)
+entry_point mainGlobal([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (all(tid.xy < gDim))
         gRwTexture[tid.xy] = gTexture[tid.xy];

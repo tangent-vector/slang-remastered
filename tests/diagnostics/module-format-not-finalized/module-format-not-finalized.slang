@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK):-o tests/diagnostics/command-line/module-format-not-finalized.slang-module
 
 // A library function gives the module something to serialize; no entry point is needed here.
-public int add(int a, int b)
+public func add(a : int, b : int) -> int
 {
     return a + b;
 }

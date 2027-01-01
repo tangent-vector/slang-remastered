@@ -3,17 +3,17 @@
 // Minimal reproduction: any function with at least one parameter
 // triggers the bug where DebugDeclare appears between DebugScope and DebugLine.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [noinline]
-void funcWithParam(int x)
+func funcWithParam(x : int)
 {
     outputBuffer[0] = x;
 }
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     funcWithParam(42);
 }

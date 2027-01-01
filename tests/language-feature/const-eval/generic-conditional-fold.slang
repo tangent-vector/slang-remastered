@@ -11,15 +11,15 @@
 
 struct S<let B : bool, let N : int>
 {
-    float a[B ? 1 : (1 << N)];
+    var a : float[B ? 1 : (1 << N)];
 }
 
-void selectsTrueArm(S<true, 32> s)
+func selectsTrueArm(s : S<true, 32>)
 {
-    float x[1] = s.a;
+    var x : float[1] = s.a;
 }
 
-void selectsFalseArm(S<false, 3> s)
+func selectsFalseArm(s : S<false, 3>)
 {
-    float x[8] = s.a;
+    var x : float[8] = s.a;
 }

@@ -6,7 +6,7 @@
 module diff_library_module;
 
 [ForwardDifferentiable]
-public float libSquare(float x)
+public func libSquare(x : float) -> float
 {
     return x * x;
 }

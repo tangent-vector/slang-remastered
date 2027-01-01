@@ -4,19 +4,19 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 [ForwardDifferentiable]
-T genericPow4<T : IDifferentiable & IFloat>(T x)
+func genericPow4<T : IDifferentiable & IFloat>(x : T) -> T
 {
     return x * x * x * x;
 }
 
 // First derivative wrapper.
 [ForwardDifferentiable]
-float dGenericPow4(float x)
+func dGenericPow4(x : float) -> float
 {
     return fwd_diff(genericPow4<float>)(DifferentialPair<float>(x, 1.0)).d;
 }
 
-void main()
+func main()
 {
     // f(x) = x^4
     // f'(x) = 4*x^3

@@ -6,38 +6,38 @@
 
 struct Inner
 {
-    Optional<int> limit = none;
-    int count = 0;
+    var limit : Optional<int> = none;
+    var count : int = 0;
 }
 
 struct Outer
 {
-    Optional<Inner> inner = none;
-    int tag = 0;
+    var inner : Optional<Inner> = none;
+    var tag : int = 0;
 }
 
-Optional<Inner> findInner(int count)
+func findInner(count : int) -> Optional<Inner>
 {
     if (count < 0)
         return none;
-    Inner inner = Inner();
+    var inner : Inner = Inner();
     inner.count = count;
     if (count > 1)
         inner.limit = count * 10;
     return inner;
 }
 
-Optional<Outer> findOuter(int tag)
+func findOuter(tag : int) -> Optional<Outer>
 {
     if (tag < 0)
         return none;
-    Outer outer = Outer();
+    var outer : Outer = Outer();
     outer.tag = tag;
     outer.inner = findInner(tag - 1);
     return outer;
 }
 
-int describe(Optional<Outer> outer)
+func describe(outer : Optional<Outer>) -> int
 {
     // 0: no outer value; 1: no inner value; 2: no limit; otherwise the limit.
     if (let outerValue = outer)
@@ -53,17 +53,18 @@ int describe(Optional<Outer> outer)
     return 0;
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // HLSL-NOT: {{[Mm]akeOptionalNone}}
 // HLSL: computeMain
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     outputBuffer[0] = describe(findOuter(int(threadId.x) - 1));
 }
 
-void main()
+func main()
 {
     // CHECK: 0 1 2 20 30
     printf("%d %d %d %d %d\n", describe(findOuter(-1)), describe(findOuter(0)),

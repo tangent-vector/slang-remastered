@@ -3,48 +3,49 @@
 import glsl;
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-bool Test_unpackUnorm4x8()
+func Test_unpackUnorm4x8() -> bool
 {
-    vector<float,4> val;
-    val[0] = 1.f / 1.f;
-    val[1] = 1.f / 2.f;
-    val[2] = 1.f / 4.f;
-    val[3] = 1.f / 8.f;
+    var val : vector<float,4>;
+    val[0] = 1.0f / 1.0f;
+    val[1] = 1.0f / 2.0f;
+    val[2] = 1.0f / 4.0f;
+    val[3] = 1.0f / 8.0f;
 
-    const uint32_t packed = packUnorm4x8(val);
-    const vector<float,4> unpacked = unpackUnorm4x8(packed);
+    let packed : uint32_t = packUnorm4x8(val);
+    let unpacked : vector<float,4> = unpackUnorm4x8(packed);
 
     return true
-        && int(unpacked[0] * 1.f) == 1
-        && int(unpacked[1] * 2.f) == 1
-        && int(unpacked[2] * 4.f) == 1
-        && int(unpacked[3] * 8.f) == 1
+        && int(unpacked[0] * 1.0f) == 1
+        && int(unpacked[1] * 2.0f) == 1
+        && int(unpacked[2] * 4.0f) == 1
+        && int(unpacked[3] * 8.0f) == 1
         ;
 }
 
-bool Test_unpackSnorm4x8()
+func Test_unpackSnorm4x8() -> bool
 {
-    vector<float,4> val;
-    val[0] = 1.f / 1.f;
-    val[1] = 1.f / 2.f;
-    val[2] = 1.f / 4.f;
-    val[3] = 1.f / 8.f;
+    var val : vector<float,4>;
+    val[0] = 1.0f / 1.0f;
+    val[1] = 1.0f / 2.0f;
+    val[2] = 1.0f / 4.0f;
+    val[3] = 1.0f / 8.0f;
 
-    const uint32_t packed = packSnorm4x8(val);
-    const vector<float,4> unpacked = unpackSnorm4x8(packed);
+    let packed : uint32_t = packSnorm4x8(val);
+    let unpacked : vector<float,4> = unpackSnorm4x8(packed);
 
     return true
-        && int(unpacked[0] * 1.f) == 1
-        && int(unpacked[1] * 2.f) == 1
-        && int(unpacked[2] * 4.f) == 1
-        && int(unpacked[3] * 8.f) == 1
+        && int(unpacked[0] * 1.0f) == 1
+        && int(unpacked[1] * 2.0f) == 1
+        && int(unpacked[2] * 4.0f) == 1
+        && int(unpacked[3] * 8.0f) == 1
         ;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     //BUF:1
     outputBuffer[0] = int(true

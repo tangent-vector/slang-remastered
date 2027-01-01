@@ -10,7 +10,8 @@
 // SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn ViewIndex
 // SPIRV-DAG: OpDecorate %{{[A-Za-z0-9_]+}} BuiltIn Position
 
-void main(uint viewId : SV_ViewID, out float4 p : SV_Position)
+[shader("vertex")]
+entry_point main([SystemValue("ViewID")] viewId : uint, [SystemValue("Position")] p : out float4)
 {
   p = float4(viewId, 0, 0, 0);
 }

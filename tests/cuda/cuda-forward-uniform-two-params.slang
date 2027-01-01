@@ -10,28 +10,28 @@
 
 struct Big
 {
-    float v[4];
+    var v : float[4];
 }
 
 [noinline]
-float readA(Big x, uint i)
+func readA(x : Big, i : uint) -> float
 {
     return x.v[i];
 }
 
 [noinline]
-float readB(Big x, uint i)
+func readB(x : Big, i : uint) -> float
 {
     return x.v[i] * 10.0f;
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big a,
-    uniform Big b,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform a : Big,
+    @Uniform b : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
     // out[i] = a.v[i] + 10*b.v[i] + a.v[0] + b.v[1]
     //   i0: 1 + 1000 + 1 + 200 = 1202

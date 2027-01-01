@@ -6,48 +6,48 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature int16,half,double
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 1], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 interface IMixed
 {
-    float getSum();
-    float getDoubleVal();
-    float getByteFields();
+    func getSum() -> float;
+    func getDoubleVal() -> float;
+    func getByteFields() -> float;
 }
 
 struct MixedImpl : IMixed
 {
-    int8_t a;
-    half b;
-    float c;
-    double d;
-    uint8_t e;
+    var a : int8_t;
+    var b : half;
+    var c : float;
+    var d : double;
+    var e : uint8_t;
 
-    float getSum()
+    func getSum() -> float
     {
         return float(a) + float(b) + c + float(d) + float(e);
     }
-    float getDoubleVal() { return float(d); }
-    float getByteFields() { return float(a) * 1000.0 + float(e); }
+    func getDoubleVal() -> float { return float(d); }
+    func getByteFields() -> float { return float(a) * 1000.0 + float(e); }
 }
 
 struct SimpleImpl : IMixed
 {
-    float val;
+    var val : float;
 
-    float getSum() { return val; }
-    float getDoubleVal() { return val; }
-    float getByteFields() { return val; }
+    func getSum() -> float { return val; }
+    func getDoubleVal() -> float { return val; }
+    func getByteFields() -> float { return val; }
 }
 
-IMixed makeMixed(int kind)
+func makeMixed(kind : int) -> IMixed
 {
     if (kind == 0)
     {
-        MixedImpl m;
+        var m : MixedImpl;
         m.a = 1;
         m.b = half(2.0);
         m.c = 3.0;
@@ -55,15 +55,16 @@ IMixed makeMixed(int kind)
         m.e = 5;
         return m;
     }
-    SimpleImpl s;
+    var s : SimpleImpl;
     s.val = 77.0;
     return s;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IMixed mixed = makeMixed(kindBuffer[0]);
+    var mixed : IMixed = makeMixed(kindBuffer[0]);
     // 1 + 2 + 3 + 4 + 5 = 15
     // CHECK: 15.0
     outputBuffer[0] = mixed.getSum();
@@ -73,7 +74,7 @@ void computeMain()
     // CHECK: 1005.0
     outputBuffer[2] = mixed.getByteFields();
 
-    IMixed simple = makeMixed(kindBuffer[1]);
+    var simple : IMixed = makeMixed(kindBuffer[1]);
     // CHECK: 77.0
     outputBuffer[3] = simple.getSum();
     // CHECK: 77.0

@@ -3,13 +3,13 @@
 
 
 [shader("raygeneration")]
-void main1() {}
+entry_point main1() {}
 
 [shader("raygeneration")]
-void main2() {}
+entry_point main2() {}
 
 [shader("raygeneration")]
-void main3() {}
+entry_point main3() {}
 
 // CHECK1: OpEntryPoint
 // CHECK1: OpEntryPoint

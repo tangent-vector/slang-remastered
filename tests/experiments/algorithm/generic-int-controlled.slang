@@ -1,9 +1,10 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int reduce<let Clustering : int, let DupTest : int = 1>( int a)
+func reduce<let Clustering : int, let DupTest : int = 1>( a : int) -> int
 {
+    var a : int = a;
     if (Clustering != 0)
     {
         a = a + a;
@@ -15,12 +16,13 @@ int reduce<let Clustering : int, let DupTest : int = 1>( int a)
     return a;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = dispatchThreadID.x;
+    var index : int = dispatchThreadID.x;
 
-    int r = reduce<1>(index);
+    var r : int = reduce<1>(index);
 
     // CHECK: 0
     // CHECK: 4

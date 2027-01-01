@@ -16,30 +16,31 @@
 
 struct Foo<T>
 {
-    T* t;
+    var t : T*;
 }
 
 interface IQuux
 {
-    void discombobulate();
+    func discombobulate();
 }
 
 struct Bar : IQuux
 {
-    Foo<Bar> b;
-    void discombobulate() { printf("%p\n", b.t); }
+    var b : Foo<Bar>;
+    func discombobulate() { printf("%p\n", b.t); }
 }
 
 struct ThirdThing<T : IQuux>
 {
-    T t;
-    void dosomething() { t.discombobulate(); }
+    var t : T;
+    func dosomething() { t.discombobulate(); }
 }
 
 // CHECK-NOT: error[E
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    ThirdThing<Bar> c;
+    var c : ThirdThing<Bar>;
     c.dosomething();
 }

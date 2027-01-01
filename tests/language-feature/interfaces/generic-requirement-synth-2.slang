@@ -4,30 +4,31 @@
 
 interface IStack<let D : int>
 {
-    IStack<D - N> popN<let N : int>();
+    func popN<let N : int>() -> IStack<D - N>;
 
-    int get();
+    func get() -> int;
 }
 struct StackImpl<let D : int> : IStack<D>
 {
     // member 'popN' does not match interface requirement.
-    StackImpl<D - N> popN<int N>() { return StackImpl<D - N>(); }
+    func popN<let N : int>() -> StackImpl<D - N> { return StackImpl<D - N>(); }
 
-    int get() { return D; }
+    func get() -> int { return D; }
 }
 
-int helper<int n, T : IStack<n>>(T stack)
+func helper<let n : int, T : IStack<n>>(stack : T) -> int
 {
     return stack.popN<2>().get();
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    StackImpl<5> obj = StackImpl<5>();
+    var obj : StackImpl<5> = StackImpl<5>();
 
     // CHECK: 3
     outputBuffer[0] = helper(obj);

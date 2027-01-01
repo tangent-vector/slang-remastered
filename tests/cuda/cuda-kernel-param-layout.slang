@@ -16,18 +16,18 @@
 
 struct Padding
 {
-    uint64_t big;
-    uint16_t little;
+    var big : uint64_t;
+    var little : uint16_t;
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Padding padding,
-    uniform StructuredBuffer<float> input,
-    uniform RWStructuredBuffer<float> output,
-    uniform uint count)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform padding : Padding,
+    @Uniform input : StructuredBuffer<float>,
+    @Uniform output : RWStructuredBuffer<float>,
+    @Uniform count : uint)
 {
     if (tid >= count)
         return;

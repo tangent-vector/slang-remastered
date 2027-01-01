@@ -5,24 +5,25 @@
 
 struct C
 {
-    int a;
+    var a : int;
     [mutating]
-    void set(int val)
+    func set(val : int)
     {
         a = val;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out, name outputBuffer
-RWStructuredBuffer<C> outputBuffer;
-void writeOutput(int tid)
+param outputBuffer : RWStructuredBuffer<C>;
+func writeOutput(tid : int)
 {
     outputBuffer[tid].set(1);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
+    var tid : int = dispatchThreadID.x;
     writeOutput(tid);
 }

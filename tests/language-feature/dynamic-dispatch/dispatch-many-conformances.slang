@@ -3,23 +3,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface ICalc
 {
-    int calc(int x);
+    func calc(x : int) -> int;
 }
 
-struct Impl0 : ICalc { int calc(int x) { return x; } }
-struct Impl1 : ICalc { int calc(int x) { return x + 1; } }
-struct Impl2 : ICalc { int calc(int x) { return x + 2; } }
-struct Impl3 : ICalc { int calc(int x) { return x + 3; } }
-struct Impl4 : ICalc { int calc(int x) { return x + 4; } }
-struct Impl5 : ICalc { int calc(int x) { return x + 5; } }
-struct Impl6 : ICalc { int calc(int x) { return x + 6; } }
-struct Impl7 : ICalc { int calc(int x) { return x + 7; } }
+struct Impl0 : ICalc { func calc(x : int) -> int { return x; } }
+struct Impl1 : ICalc { func calc(x : int) -> int { return x + 1; } }
+struct Impl2 : ICalc { func calc(x : int) -> int { return x + 2; } }
+struct Impl3 : ICalc { func calc(x : int) -> int { return x + 3; } }
+struct Impl4 : ICalc { func calc(x : int) -> int { return x + 4; } }
+struct Impl5 : ICalc { func calc(x : int) -> int { return x + 5; } }
+struct Impl6 : ICalc { func calc(x : int) -> int { return x + 6; } }
+struct Impl7 : ICalc { func calc(x : int) -> int { return x + 7; } }
 
-ICalc makeCalc(int id)
+func makeCalc(id : int) -> ICalc
 {
     switch (id)
     {
@@ -34,12 +34,13 @@ ICalc makeCalc(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    for (int i = 0; i < 8; i++)
+    for (var i : int = 0; i < 8; i++)
     {
-        ICalc obj = makeCalc(i);
+        var obj : ICalc = makeCalc(i);
         outputBuffer[i] = obj.calc(10);
     }
     // CHECK: 10

@@ -5,42 +5,42 @@
 // METAL-DAG: {{.*}}{{\[\[}}raster_order_group(0){{\]\]}} {{\[\[}}buffer(1)
 
 
-RasterizerOrderedByteAddressBuffer buffer;
+param buffer : RasterizerOrderedByteAddressBuffer;
 
 [shader("fragment")]
-float4 fragMain() : SV_Target
+entry_point fragMain([SystemValue("Target")] result : out float4)
 {
     // SPIRV: %fragMain{{.*}} = OpFunction
     // SPIRV: OpBeginInvocationInterlockEXT
     // SPIRV: OpEndInvocationInterlockEXT
 
     buffer.Store(0, 0x12345678);
-    return float4(1, 0, 0, 1);
+    { result = float4(1, 0, 0, 1); return; }
 }
 
-RasterizerOrderedTexture2D tex;
+param tex : RasterizerOrderedTexture2D;
 
 [shader("fragment")]
-float4 fragMain2() : SV_Target
+entry_point fragMain2([SystemValue("Target")] result : out float4)
 {
     // SPIRV: %fragMain2{{.*}} = OpFunction
     // SPIRV: OpBeginInvocationInterlockEXT
     // SPIRV: OpEndInvocationInterlockEXT
 
     tex[uint2(0, 0)] = float4(1, 0, 0, 1);
-    return float4(1, 0, 0, 1);
+    { result = float4(1, 0, 0, 1); return; }
 }
 
-RasterizerOrderedStructuredBuffer<float> buffer2;
+param buffer2 : RasterizerOrderedStructuredBuffer<float>;
 
 [shader("fragment")]
-float4 fragMain3() : SV_Target
+entry_point fragMain3([SystemValue("Target")] result : out float4)
 {
     // SPIRV: %fragMain3{{.*}} = OpFunction
     // SPIRV: OpBeginInvocationInterlockEXT
     // SPIRV: OpEndInvocationInterlockEXT
 
     buffer2[0] = 1;
-    return float4(1, 0, 0, 1);
+    { result = float4(1, 0, 0, 1); return; }
 }
 

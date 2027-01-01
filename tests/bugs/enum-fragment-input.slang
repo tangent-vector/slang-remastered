@@ -7,19 +7,19 @@ public enum VertexLayout : uint {
 }
 
 struct FragmentInput {
-    float4 position : SV_Position;
-    VertexLayout layout : TEXCOORD0;
-};
+    [SystemValue("Position")] var position : float4;
+    var layout : VertexLayout;
+}
 
 struct FragmentOutput {
-    float4 color : SV_Target;
-};
+    [SystemValue("Target")] var color : float4;
+}
 
 [shader("fragment")]
-FragmentOutput main(in FragmentInput input) {
-    FragmentOutput output;
+entry_point main(input : FragmentInput, result : out FragmentOutput) {
+    var output : FragmentOutput;
     output.color = float4(float(input.layout), 0, 0, 1);
-    return output;
+    { result = output; return; }
 }
 
 //CHECK: main

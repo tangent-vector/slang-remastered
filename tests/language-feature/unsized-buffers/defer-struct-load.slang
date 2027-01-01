@@ -6,29 +6,29 @@
 
 struct Element
 {
-    float4 values[4];
+    var values : float4[4];
 }
 
-StructuredBuffer<Element> input;
-RWStructuredBuffer<Element> writable;
-RWStructuredBuffer<float> output;
+param input : StructuredBuffer<Element>;
+param writable : RWStructuredBuffer<Element>;
+param output : RWStructuredBuffer<float>;
 
-float readFields(Element element)
+func readFields(element : Element) -> float
 {
     return element.values[0].x + element.values[1].y;
 }
 
-float readBuffer(__UnsizedStructuredBuffer<Element> buffer, uint count)
+func readBuffer(buffer : __UnsizedStructuredBuffer<Element>, count : uint) -> float
 {
-    float sum = 0.0;
-    for (uint i = 0; i < count; ++i)
+    var sum : float = 0.0;
+    for (var i : uint = 0; i < count; ++i)
         sum += readFields(buffer[i]);
     return sum;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void readOnly(uint3 tid : SV_DispatchThreadID)
+entry_point readOnly([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[0] = readBuffer(input, tid.x);
 }
@@ -44,16 +44,16 @@ void readOnly(uint3 tid : SV_DispatchThreadID)
 // READ-NOT: OpLoad %Element
 // READ-NOT: OpCopyLogical
 
-float readBeforeWrite(__UnsizedRWStructuredBuffer<Element> buffer, uint i)
+func readBeforeWrite(buffer : __UnsizedRWStructuredBuffer<Element>, i : uint) -> float
 {
-    Element saved = buffer[i];
+    var saved : Element = buffer[i];
     buffer[i].values[0].x = 17.0;
     return readFields(saved);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void snapshot(uint3 tid : SV_DispatchThreadID)
+entry_point snapshot([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[0] = readBeforeWrite(writable, tid.x);
 }
@@ -68,9 +68,9 @@ void snapshot(uint3 tid : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mixed(uint3 tid : SV_DispatchThreadID)
+entry_point mixed([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    __UnsizedStructuredBuffer<Element> view = input;
+    var view : __UnsizedStructuredBuffer<Element> = input;
     output[tid.x] = readFields(input[tid.y]) + readFields(view[tid.z]);
 }
 

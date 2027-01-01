@@ -7,31 +7,31 @@
 
 struct Data
 {
-	int a;
-	int b;
+	var a : int;
+	var b : int;
 }
 
-int test(int val, int a, int b)
+func test(val : int, a : int, b : int) -> int
 {
 	return a*(val+1) + b*(val+2);
 }
 
 [numthreads(4, 1, 1)]
 [shader("compute")]
-void computeMain(
+entry_point computeMain(
 
 //TEST_INPUT:uniform(data=[256 1]):name=d
 // WARNING: warning[E38040]
-	Data d,
+	d : Data,
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-	uniform RWStructuredBuffer<int> outputBuffer,
+	@Uniform outputBuffer : RWStructuredBuffer<int>,
 
-	int3 dispatchThreadID : SV_DispatchThreadID)
+	[SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inVal = tid;
-    int outVal = test(inVal, d.a, d.b);
+    var tid : int = dispatchThreadID.x;
+    var inVal : int = tid;
+    var outVal : int = test(inVal, d.a, d.b);
     outputBuffer[tid] = outVal;
 
     // CHECK: 102

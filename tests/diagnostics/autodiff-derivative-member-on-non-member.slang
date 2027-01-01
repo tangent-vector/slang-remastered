@@ -5,11 +5,11 @@
 struct DiffTarget : IDifferentiable
 {
     typealias Differential = DiffTarget;
-    float y;
+    var y : float;
 }
 
 [DerivativeMember(DiffTarget.y)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^ [DerivativeMember] is allowed on members only.
 */
-float globalVar;
+param globalVar : float;

@@ -11,9 +11,10 @@ enum Color
 }
 
 
-int test(int val)
+func test(val : int) -> int
 {
-    Color c = Color.Red;
+    var val : int = val;
+    var c : Color = Color.Red;
 
     if(val > 1)
     {
@@ -51,14 +52,15 @@ int test(int val)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
+    var tid : int = dispatchThreadID.x;
 
-    int val = int(tid);
+    var val : int = int(tid);
     val = test(val);
 
     outputBuffer[tid] = val;

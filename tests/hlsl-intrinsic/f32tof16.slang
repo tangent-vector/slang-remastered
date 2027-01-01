@@ -1,15 +1,16 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
     // We want to test 0
-    float value = 0.0f;
+    var value : float = 0.0f;
     // Produces some somewhat interesting numbers
     if (idx != 0)
     {
@@ -27,7 +28,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         }
     }
 
-    uint r = f32tof16(value);
+    var r : uint = f32tof16(value);
 
     outputBuffer[idx] = r;
 }

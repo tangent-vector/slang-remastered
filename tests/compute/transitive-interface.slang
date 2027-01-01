@@ -2,16 +2,16 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IAdd
 {
-    int addf(int u, int v);
+    func addf(u : int, v : int) -> int;
 }
 
 interface ISub
 {
-    int subf(int u, int v);
+    func subf(u : int, v : int) -> int;
 }
 
 interface IAddAndSub : IAdd, ISub
@@ -20,17 +20,17 @@ interface IAddAndSub : IAdd, ISub
 
 struct Simple : IAddAndSub
 {
-    int addf(int u, int v)
+    func addf(u : int, v : int) -> int
     {
         return u+v;
     }
-    int subf(int u, int v)
+    func subf(u : int, v : int) -> int
     {
         return u-v;
     }
-};
+}
 
-int testAdd<T:IAdd>(T t)
+func testAdd<T:IAdd>(t : T) -> int
 {
     return t.addf(1, 1);
 }
@@ -42,28 +42,29 @@ interface IAssoc
 
 struct AssocImpl : IAssoc
 {
-    typedef Simple AT;
-};
+    typealias AT = Simple;
+}
 
-int testAdd2<T:IAssoc>(T assoc)
+func testAdd2<T:IAssoc>(assoc : T) -> int
 {
-    T.AT obj = T.AT();
+    var obj : T.AT = T.AT();
     return obj.addf(1, 1);
 }
 
-int testSub<T:ISub>(T t, int base)
+func testSub<T:ISub>(t : T, base : int) -> int
 {
     return t.subf(base, 1);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    AssocImpl s;
+    var s : AssocImpl;
 
     // expected value: 1 + 1 = 2
-	int outVal = testAdd2(s);
-    Simple s1;
+	var outVal : int = testAdd2(s);
+    var s1 : Simple;
 
     // expected value: 2 + (2-1) = 3
     outVal += testSub(s1, outVal);

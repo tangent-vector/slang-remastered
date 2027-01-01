@@ -12,19 +12,19 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
 
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Promise 8 covers a `float2` (8 bytes) but not the whole 16-byte `float4`, so the access is
     // grouped into two `float2` loads — even though the constant location 16 is itself 16-aligned,
     // it must not be widened to a single `float4` load on the strength of the offset.
-    float4 a = buffer.LoadAligned<float4>(16, 8);
+    var a : float4 = buffer.LoadAligned<float4>(16, 8);
 
     // A runtime location with the same promise must lower identically — two `float2` loads.
-    float4 b = buffer.LoadAligned<float4>(tid.x * 16, 8);
+    var b : float4 = buffer.LoadAligned<float4>(tid.x * 16, 8);
 
     buffer.Store<float4>(0, a + b, 16);
 }

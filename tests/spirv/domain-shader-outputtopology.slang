@@ -10,43 +10,40 @@
 
 struct ControlPoint
 {
-    float3 position : POSITION;
-};
+    var position : float3;
+}
 
 struct PatchConst
 {
-    float EdgeTessFactor[3] : SV_TessFactor;
-    float InsideTessFactor : SV_InsideTessFactor;
-};
+    [SystemValue("TessFactor")] var EdgeTessFactor : float[3];
+    [SystemValue("InsideTessFactor")] var InsideTessFactor : float;
+}
 
 [shader("domain")]
 [domain("tri")]
 [outputtopology("triangle_cw")]
-float4 domainMain_triangle_cw(
-    PatchConst patchConstants,
-    OutputPatch<ControlPoint, 3> patch,
-    float3 bary : SV_DomainLocation)
-    : SV_Position
+entry_point domainMain_triangle_cw(
+    patchConstants : PatchConst,
+    patch : OutputPatch<ControlPoint, 3>,
+    [SystemValue("DomainLocation")] bary : float3, [SystemValue("Position")] result : out float4)
 {
-    float3 p =
-        patch[0].position * bary.x + patch[1].position * bary.y + patch[2].position * bary.z;
-    return float4(p, patchConstants.InsideTessFactor);
+    var p : float3 = patch[0].position * bary.x + patch[1].position * bary.y + patch[2].position * bary.z;
+    { result = float4(p, patchConstants.InsideTessFactor); return; }
 }
 
 struct LinePatchConst
 {
-    float EdgeTessFactor[2] : SV_TessFactor;
-};
+    [SystemValue("TessFactor")] var EdgeTessFactor : float[2];
+}
 
 [shader("domain")]
 [domain("isoline")]
 [outputtopology("line")]
-float4 domainMain_isoline_line(
-    LinePatchConst patchConstants,
-    OutputPatch<ControlPoint, 2> patch,
-    float2 uv : SV_DomainLocation)
-    : SV_Position
+entry_point domainMain_isoline_line(
+    patchConstants : LinePatchConst,
+    patch : OutputPatch<ControlPoint, 2>,
+    [SystemValue("DomainLocation")] uv : float2, [SystemValue("Position")] result : out float4)
 {
-    float3 p = patch[0].position * (1.0 - uv.x) + patch[1].position * uv.x;
-    return float4(p, patchConstants.EdgeTessFactor[0]);
+    var p : float3 = patch[0].position * (1.0 - uv.x) + patch[1].position * uv.x;
+    { result = float4(p, patchConstants.EdgeTessFactor[0]); return; }
 }

@@ -5,31 +5,32 @@
 
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 // SPIRV: OpHitObjectRecordMissNV
 // SPIRV: OpHitObjectIsMissNV
 
-void rayGenerationMain()
+[shader("raygeneration")]
+entry_point rayGenerationMain()
 {
-    int2 launchID = int2(DispatchRaysIndex().xy);
-    int2 launchSize = int2(DispatchRaysDimensions().xy);
+    var launchID : int2 = int2(DispatchRaysIndex().xy);
+    var launchSize : int2 = int2(DispatchRaysDimensions().xy);
 
-    int idx = int(launchID.x);
+    var idx : int = int(launchID.x);
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    HitObject hit = HitObject::MakeMiss(idx, ray);
+    var hit : HitObject = HitObject.MakeMiss(idx, ray);
 
     // Let's try assigning. This should work on VK
     // because it will SSA out such there isn't an assignment in GLSL output.
-    hit = HitObject::MakeMiss(idx + 1, ray);
+    hit = HitObject.MakeMiss(idx + 1, ray);
 
-    int r = int(hit.IsMiss());
+    var r : int = int(hit.IsMiss());
 
     outputBuffer[idx] = r;
 }

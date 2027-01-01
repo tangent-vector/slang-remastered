@@ -1,54 +1,55 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 typealias RowMajorFloat2x2 = matrix<float, 2, 2, MatrixLayoutMode.RowMajor>;
 typealias ColumnMajorFloat2x3 = matrix<float, 2, 3, MatrixLayoutMode.ColumnMajor>;
 
 [Differentiable]
-matrix<T, R, C, L> genericMatrixMinimum<
+func genericMatrixMinimum<
     T : __BuiltinFloatingPointType,
     let R : int,
     let C : int,
-    let L : MatrixLayoutMode>(matrix<T, R, C, L> left, matrix<T, R, C, L> right)
+    let L : MatrixLayoutMode>(left : matrix<T, R, C, L>, right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return min(left, right);
 }
 
 [Differentiable]
-matrix<T, R, C, L> genericMatrixMaximum<
+func genericMatrixMaximum<
     T : __BuiltinFloatingPointType,
     let R : int,
     let C : int,
-    let L : MatrixLayoutMode>(matrix<T, R, C, L> left, matrix<T, R, C, L> right)
+    let L : MatrixLayoutMode>(left : matrix<T, R, C, L>, right : matrix<T, R, C, L>) -> matrix<T, R, C, L>
 {
     return max(left, right);
 }
 
 [Differentiable]
-vector<T, N> genericVectorMinimum<T : __BuiltinFloatingPointType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericVectorMinimum<T : __BuiltinFloatingPointType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return min(left, right);
 }
 
 [Differentiable]
-vector<T, N> genericVectorMaximum<T : __BuiltinFloatingPointType, let N : int>(
-    vector<T, N> left,
-    vector<T, N> right)
+func genericVectorMaximum<T : __BuiltinFloatingPointType, let N : int>(
+    left : vector<T, N>,
+    right : vector<T, N>) -> vector<T, N>
 {
     return max(left, right);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    RowMajorFloat2x2 left = RowMajorFloat2x2(1.0, 4.0, 5.0, 2.0);
-    RowMajorFloat2x2 right = RowMajorFloat2x2(3.0, 2.0, 4.0, 2.0);
-    RowMajorFloat2x2 leftTangent = RowMajorFloat2x2(10.0, 20.0, 30.0, 40.0);
-    RowMajorFloat2x2 rightTangent = RowMajorFloat2x2(1.0, 2.0, 3.0, 4.0);
+    var left : RowMajorFloat2x2 = RowMajorFloat2x2(1.0, 4.0, 5.0, 2.0);
+    var right : RowMajorFloat2x2 = RowMajorFloat2x2(3.0, 2.0, 4.0, 2.0);
+    var leftTangent : RowMajorFloat2x2 = RowMajorFloat2x2(10.0, 20.0, 30.0, 40.0);
+    var rightTangent : RowMajorFloat2x2 = RowMajorFloat2x2(1.0, 2.0, 3.0, 4.0);
 
     let minimumForward = fwd_diff(
         genericMatrixMinimum<float, 2, 2, MatrixLayoutMode.RowMajor>)(
@@ -118,12 +119,10 @@ void computeMain()
     outputBuffer[38] = vectorMaximumRight.d.x;  // CHECK: 1.0
     outputBuffer[39] = vectorMaximumRight.d.y;  // CHECK: 0.0
 
-    ColumnMajorFloat2x3 columnLeft = ColumnMajorFloat2x3(1.0, 4.0, 5.0, 8.0, 3.0, 6.0);
-    ColumnMajorFloat2x3 columnRight = ColumnMajorFloat2x3(2.0, 3.0, 7.0, 6.0, 9.0, 0.0);
-    ColumnMajorFloat2x3 columnLeftTangent =
-        ColumnMajorFloat2x3(10.0, 20.0, 30.0, 40.0, 50.0, 60.0);
-    ColumnMajorFloat2x3 columnRightTangent =
-        ColumnMajorFloat2x3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+    var columnLeft : ColumnMajorFloat2x3 = ColumnMajorFloat2x3(1.0, 4.0, 5.0, 8.0, 3.0, 6.0);
+    var columnRight : ColumnMajorFloat2x3 = ColumnMajorFloat2x3(2.0, 3.0, 7.0, 6.0, 9.0, 0.0);
+    var columnLeftTangent : ColumnMajorFloat2x3 = ColumnMajorFloat2x3(10.0, 20.0, 30.0, 40.0, 50.0, 60.0);
+    var columnRightTangent : ColumnMajorFloat2x3 = ColumnMajorFloat2x3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
 
     let columnMinimumForward = fwd_diff(
         genericMatrixMinimum<float, 2, 3, MatrixLayoutMode.ColumnMajor>)(

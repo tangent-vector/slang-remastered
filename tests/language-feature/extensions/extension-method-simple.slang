@@ -6,24 +6,25 @@
 
 struct MyType
 {
-    int v;
+    var v : int;
 }
 
 extension MyType
 {
-    int foo()
+    func foo() -> int
     {
         return v;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    MyType t;
+    var t : MyType;
     t.v = 1;
     // CHECK: 1
     outputBuffer[dispatchThreadID.x] = t.foo();

@@ -2,11 +2,11 @@
 
 struct MyStruct<T> where T: __BuiltinFloatingPointType
 {
-    float a;
-    __init(float a) { this.a = a;}
+    var a : float;
+    init(a : float) { this.a = a;}
 
     [Differentiable]
-    T eval(T x)
+    func eval(x : T) -> T
     {
         return exp(x * T(a) * T(a));
 //diag:                  ^ no derivative for member on non-differentiable struct
@@ -17,24 +17,24 @@ struct MyStruct<T> where T: __BuiltinFloatingPointType
 
     [Differentiable]
     [NoDiffThis]
-    T eval1(T x)
+    func eval1(x : T) -> T
     {
         return exp(x * T(a) * T(a));
     }
-};
+}
 
 [Differentiable]
-float evalFunc(float x)
+func evalFunc(x : float) -> float
 {
-    MyStruct<float> s = {x};
+    var s : MyStruct<float> = MyStruct<float>(x);
     return s.eval(x) + s.eval1(x);
 }
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint)
 {
     var x = diffPair(2.0f);
     bwd_diff(evalFunc)(x, 1.0f);

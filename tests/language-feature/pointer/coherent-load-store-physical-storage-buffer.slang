@@ -8,17 +8,17 @@
 // CHECK: 2
 
 //TEST_INPUT:ubuffer(data=[1 2 3], stride=4):name=inputBuffer
-uniform int* inputBuffer;
+param inputBuffer : int*;
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-uniform int* outputBuffer;
+param outputBuffer : int*;
 
 [shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Ptr<int> ptrIn = inputBuffer;
-    Ptr<int> secondPtrIn = ptrIn;
-    Ptr<int> ptrOut = outputBuffer;
-    storeCoherent<4, MemoryScope::Device>(ptrOut, loadCoherent<4, MemoryScope::Device>(__getAddress(secondPtrIn[1])));
+    var ptrIn : Ptr<int> = inputBuffer;
+    var secondPtrIn : Ptr<int> = ptrIn;
+    var ptrOut : Ptr<int> = outputBuffer;
+    storeCoherent<4, MemoryScope.Device>(ptrOut, loadCoherent<4, MemoryScope.Device>(__getAddress(secondPtrIn[1])));
 }

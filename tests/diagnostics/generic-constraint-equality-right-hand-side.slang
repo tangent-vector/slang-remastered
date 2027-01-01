@@ -2,7 +2,7 @@
 interface IGen<A>
 {
     associatedtype TB;
-    int getVal();
+    func getVal() -> int;
 }
 
 interface Wrapper<A>
@@ -11,8 +11,8 @@ interface Wrapper<A>
 struct Foo1<A> : IGen<A>
 {
     typealias TB = Wrapper<A>; // `Wrapper<int>` also fails.
-    int val = 0;
-    int getVal()
+    var val : int = 0;
+    func getVal() -> int
     {
        return val;
     }
@@ -20,7 +20,7 @@ struct Foo1<A> : IGen<A>
 
 struct Logic<A1, C1 : IGen<A1>>
 {
-    int val = 0;
+    var val : int = 0;
 }
 
 extension<A, C1> Logic<A, C1>
@@ -29,7 +29,7 @@ extension<A, C1> Logic<A, C1>
 //diag:            ^^^^^^^ type 'Wrapper<int>' is not a proper type to use in a generic equality constraint
 {
     [mutating]
-    void setVal(int dataIn)
+    func setVal(dataIn : int)
     {
         val = dataIn;
     }

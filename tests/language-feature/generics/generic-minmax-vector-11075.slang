@@ -8,50 +8,51 @@
 // parity gate. `double` is not a Metal type, so double vectors are covered by
 // generic-minmax-double-vector-11075.slang, which omits `-mtl`.
 
-T genMin<T : IFloat>(T a, T b)
+func genMin<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T genMax<T : IFloat>(T a, T b)
+func genMax<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
-T genMinI<T : IInteger>(T a, T b)
+func genMinI<T : IInteger>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T genMaxI<T : IInteger>(T a, T b)
+func genMaxI<T : IInteger>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float2 a2 = float2(1, 5), b2 = float2(4, 2);
-    float3 a3 = float3(1, 5, 3), b3 = float3(4, 2, 6);
-    float4 a4 = float4(8, 5, 3, 1), b4 = float4(7, 2, 6, 4);
+    var a2 : float2 = float2(1, 5); var b2 : float2 = float2(4, 2);
+    var a3 : float3 = float3(1, 5, 3); var b3 : float3 = float3(4, 2, 6);
+    var a4 : float4 = float4(8, 5, 3, 1); var b4 : float4 = float4(7, 2, 6, 4);
 
-    float2 mn2 = genMin(a2, b2);
-    float3 mx3 = genMax(a3, b3);
-    float4 mn4 = genMin(a4, b4);
-    float4 mx4 = genMax(a4, b4);
+    var mn2 : float2 = genMin(a2, b2);
+    var mx3 : float3 = genMax(a3, b3);
+    var mn4 : float4 = genMin(a4, b4);
+    var mx4 : float4 = genMax(a4, b4);
 
-    int3 ai = int3(9, 2, 5), bi = int3(3, 8, 5);
-    int3 mniC = genMinI(ai, bi);
-    int3 mxiC = genMaxI(ai, bi);
+    var ai : int3 = int3(9, 2, 5); var bi : int3 = int3(3, 8, 5);
+    var mniC : int3 = genMinI(ai, bi);
+    var mxiC : int3 = genMaxI(ai, bi);
 
-    uint4 au = uint4(9, 2, 5, 1), bu = uint4(3, 8, 5, 7);
-    uint4 mxu = genMaxI(au, bu);
+    var au : uint4 = uint4(9, 2, 5, 1); var bu : uint4 = uint4(3, 8, 5, 7);
+    var mxu : uint4 = genMaxI(au, bu);
 
-    uint64_t2 al = uint64_t2(9, 2), bl = uint64_t2(3, 8);
-    uint64_t2 mnl = genMinI(al, bl);
+    var al : uint64_t2 = uint64_t2(9, 2); var bl : uint64_t2 = uint64_t2(3, 8);
+    var mnl : uint64_t2 = genMinI(al, bl);
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = mn2.x; // CHECK: 1.0
     outputBuffer[i++] = mn2.y; // CHECK: 2.0
 

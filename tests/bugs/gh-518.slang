@@ -10,28 +10,29 @@
 // being passed to a function.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: Texture2D(size=4, content=one):name gTextures[0]
 //TEST_INPUT: Texture2D(size=4, content=one):name gTextures[1]
-Texture2D gTextures[2];
+param gTextures : Texture2D[2];
 
-float broken(Texture2D t[2])
+func broken(t : Texture2D[2]) -> float
 {
     return t[0].Load(int3(0)).x + t[1].Load(int3(0)).x;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
     return val*int(broken(gTextures));
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int val = int(tid);
+    var tid : uint = dispatchThreadID.x;
+    var val : int = int(tid);
     val = test(val);
     gBuffer[tid] = val;
 }

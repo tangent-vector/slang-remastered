@@ -1,15 +1,16 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint idx = dispatchThreadID.x;
-    uint laneId = WaveGetLaneIndex();
+    var idx : uint = dispatchThreadID.x;
+    var laneId : uint = WaveGetLaneIndex();
     // The laneCount will be dependent on target hardware. It seems a count of 1 is valid in spec.
     // For now we'll just check it's not 0.
-    uint laneCount = WaveGetLaneCount();
+    var laneCount : uint = WaveGetLaneCount();
     outputBuffer[idx] = int(((laneCount > 0) ? 0x100 : 0) + laneId);
 }

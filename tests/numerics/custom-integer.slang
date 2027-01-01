@@ -11,261 +11,257 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct WrappedInt : IScalarSignedIntegerType
 {
-    int value;
+    var value : int;
 
     typealias Scalar = WrappedInt;
     typealias Mask = bool;
     typealias ShiftAmount = int;
 
-    __init<TSource : IBuiltinScalarIntegerType>(TSource value)
+    init<TSource : IBuiltinScalarIntegerType>(value : TSource)
     {
         this.value = __intCast<int>(value);
     }
 
-    static This fromScalar(Scalar value)
+    static func fromScalar(value : Scalar) -> This
     {
         return value;
     }
 
-    static This selectComponents(Mask condition, This ifTrue, This ifFalse)
+    static func selectComponents(condition : Mask, ifTrue : This, ifFalse : This) -> This
     {
         return condition ? ifTrue : ifFalse;
     }
 
-    static This zero()
+    static func zero() -> This
     {
-        return {0};
+        return This(0);
     }
 
-    static This one()
+    static func one() -> This
     {
-        return {1};
+        return This(1);
     }
 
-    bool isEqualTo(This other)
+    func isEqualTo(other : This) -> bool
     {
         return value == other.value;
     }
 
-    bool isLessThan(This other)
+    func isLessThan(other : This) -> bool
     {
         return value < other.value;
     }
 
-    bool isLessThanOrEqualTo(This other)
+    func isLessThanOrEqualTo(other : This) -> bool
     {
         return value <= other.value;
     }
 
-    This plus(This other)
+    func plus(other : This) -> This
     {
-        return {value + other.value};
+        return This(value + other.value);
     }
 
-    This minus(This other)
+    func minus(other : This) -> This
     {
-        return {value - other.value};
+        return This(value - other.value);
     }
 
-    This multipliedBy(This other)
+    func multipliedBy(other : This) -> This
     {
-        return {value * other.value};
+        return This(value * other.value);
     }
 
-    This negated()
+    func negated() -> This
     {
-        return {-value};
+        return This(-value);
     }
 
-    This absoluteValue()
+    func absoluteValue() -> This
     {
-        return {abs(value)};
+        return This(abs(value));
     }
 
-    This quotientWhenDividedBy(This divisor)
+    func quotientWhenDividedBy(divisor : This) -> This
     {
-        return {value / divisor.value};
+        return This(value / divisor.value);
     }
 
-    This remainderWhenDividedBy(This divisor)
+    func remainderWhenDividedBy(divisor : This) -> This
     {
-        return {value % divisor.value};
+        return This(value % divisor.value);
     }
 
-    This bitwiseAnd(This other)
+    func bitwiseAnd(other : This) -> This
     {
-        return {value & other.value};
+        return This(value & other.value);
     }
 
-    This bitwiseOr(This other)
+    func bitwiseOr(other : This) -> This
     {
-        return {value | other.value};
+        return This(value | other.value);
     }
 
-    This bitwiseXor(This other)
+    func bitwiseXor(other : This) -> This
     {
-        return {value ^ other.value};
+        return This(value ^ other.value);
     }
 
-    This bitwiseNot()
+    func bitwiseNot() -> This
     {
-        return {~value};
+        return This(~value);
     }
 
-    This shiftedLeftBy(ShiftAmount amount)
+    func shiftedLeftBy(amount : ShiftAmount) -> This
     {
-        return {value << amount};
+        return This(value << amount);
     }
 
-    This shiftedRightBy(ShiftAmount amount)
+    func shiftedRightBy(amount : ShiftAmount) -> This
     {
-        return {value >> amount};
+        return This(value >> amount);
     }
 }
 
 struct SignedIntegerPair<T : IScalarSignedIntegerType> : ISignedIntegerType
 {
-    T x;
-    T y;
+    var x : T;
+    var y : T;
 
     typealias Scalar = T;
     typealias Mask = vector<bool, 2>;
     typealias ShiftAmount = vector<int, 2>;
 
-    __init<TSource : IBuiltinScalarIntegerType>(TSource value)
+    init<TSource : IBuiltinScalarIntegerType>(value : TSource)
     {
         let scalar = T(value);
         x = scalar;
         y = scalar;
     }
 
-    __init(T x, T y)
+    init(x : T, y : T)
     {
         this.x = x;
         this.y = y;
     }
 
-    static This fromScalar(Scalar value)
+    static func fromScalar(value : Scalar) -> This
     {
-        return {value, value};
+        return This(value, value);
     }
 
-    static This selectComponents(Mask condition, This ifTrue, This ifFalse)
+    static func selectComponents(condition : Mask, ifTrue : This, ifFalse : This) -> This
     {
-        return {
-            condition.x ? ifTrue.x : ifFalse.x,
-            condition.y ? ifTrue.y : ifFalse.y};
+        return This(condition.x ? ifTrue.x : ifFalse.x,
+            condition.y ? ifTrue.y : ifFalse.y);
     }
 
-    static This zero()
+    static func zero() -> This
     {
         return fromScalar(Scalar.zero());
     }
 
-    static This one()
+    static func one() -> This
     {
         return fromScalar(Scalar.one());
     }
 
-    Mask isEqualTo(This other)
+    func isEqualTo(other : This) -> Mask
     {
         return Mask(x == other.x, y == other.y);
     }
 
-    Mask isLessThan(This other)
+    func isLessThan(other : This) -> Mask
     {
         return Mask(x < other.x, y < other.y);
     }
 
-    Mask isLessThanOrEqualTo(This other)
+    func isLessThanOrEqualTo(other : This) -> Mask
     {
         return Mask(x <= other.x, y <= other.y);
     }
 
-    This plus(This other)
+    func plus(other : This) -> This
     {
-        return {x + other.x, y + other.y};
+        return This(x + other.x, y + other.y);
     }
 
-    This minus(This other)
+    func minus(other : This) -> This
     {
-        return {x - other.x, y - other.y};
+        return This(x - other.x, y - other.y);
     }
 
-    This multipliedBy(This other)
+    func multipliedBy(other : This) -> This
     {
-        return {x * other.x, y * other.y};
+        return This(x * other.x, y * other.y);
     }
 
-    This negated()
+    func negated() -> This
     {
-        return {-x, -y};
+        return This(-x, -y);
     }
 
-    This absoluteValue()
+    func absoluteValue() -> This
     {
-        return {abs(x), abs(y)};
+        return This(abs(x), abs(y));
     }
 
-    This quotientWhenDividedBy(This divisor)
+    func quotientWhenDividedBy(divisor : This) -> This
     {
-        return {x / divisor.x, y / divisor.y};
+        return This(x / divisor.x, y / divisor.y);
     }
 
-    This remainderWhenDividedBy(This divisor)
+    func remainderWhenDividedBy(divisor : This) -> This
     {
-        return {x % divisor.x, y % divisor.y};
+        return This(x % divisor.x, y % divisor.y);
     }
 
-    This bitwiseAnd(This other)
+    func bitwiseAnd(other : This) -> This
     {
-        return {x & other.x, y & other.y};
+        return This(x & other.x, y & other.y);
     }
 
-    This bitwiseOr(This other)
+    func bitwiseOr(other : This) -> This
     {
-        return {x | other.x, y | other.y};
+        return This(x | other.x, y | other.y);
     }
 
-    This bitwiseXor(This other)
+    func bitwiseXor(other : This) -> This
     {
-        return {x ^ other.x, y ^ other.y};
+        return This(x ^ other.x, y ^ other.y);
     }
 
-    This bitwiseNot()
+    func bitwiseNot() -> This
     {
-        return {~x, ~y};
+        return This(~x, ~y);
     }
 
-    This shiftedLeftBy(ShiftAmount amount)
+    func shiftedLeftBy(amount : ShiftAmount) -> This
     {
-        return {
-            x.shiftedLeftBy(T.ShiftAmount(amount.x)),
-            y.shiftedLeftBy(T.ShiftAmount(amount.y)),
-        };
+        return This(x.shiftedLeftBy(T.ShiftAmount(amount.x)),
+            y.shiftedLeftBy(T.ShiftAmount(amount.y)),);
     }
 
-    This shiftedRightBy(ShiftAmount amount)
+    func shiftedRightBy(amount : ShiftAmount) -> This
     {
-        return {
-            x.shiftedRightBy(T.ShiftAmount(amount.x)),
-            y.shiftedRightBy(T.ShiftAmount(amount.y)),
-        };
+        return This(x.shiftedRightBy(T.ShiftAmount(amount.x)),
+            y.shiftedRightBy(T.ShiftAmount(amount.y)),);
     }
 }
 
-T integerCurve<T : IIntegerType>(T left, T right)
+func integerCurve<T : IIntegerType>(left : T, right : T) -> T
 {
-    T one = T.one();
+    var one : T = T.one();
     return (left / right + left % right) ^ ((left & right) | ~one);
 }
 
-T integerCompoundCurve<T : IIntegerType>(T left, T right)
+func integerCompoundCurve<T : IIntegerType>(left : T, right : T) -> T
 {
+    var left : T = left;
     left += right;
     left -= right;
     left *= right;
@@ -277,9 +273,10 @@ T integerCompoundCurve<T : IIntegerType>(T left, T right)
     return left;
 }
 
-T integerIncrementCurve<T : IIntegerType>(T value)
+func integerIncrementCurve<T : IIntegerType>(value : T) -> T
 {
-    T result = +value;
+    var value : T = value;
+    var result : T = +value;
     result += ++value;
     result += value++;
     result += --value;
@@ -287,41 +284,42 @@ T integerIncrementCurve<T : IIntegerType>(T value)
     return result;
 }
 
-T integerShiftCurve<T : IIntegerType>(T value, T.ShiftAmount left, T.ShiftAmount right)
+func integerShiftCurve<T : IIntegerType>(value : T, left : T.ShiftAmount, right : T.ShiftAmount) -> T
 {
+    var value : T = value;
     value <<= left;
     return value >> right;
 }
 
-T constructFromBuiltinInteger<T : INumeric, TSource : IBuiltinScalarIntegerType>(TSource value)
+func constructFromBuiltinInteger<T : INumeric, TSource : IBuiltinScalarIntegerType>(value : TSource) -> T
 {
     return T(value);
 }
 
-T.Mask orderedMask<T : IIntegerType>(T left, T right)
+func orderedMask<T : IIntegerType>(left : T, right : T) -> T.Mask
 {
     return left <= right;
 }
 
-T absoluteInteger<T : ISignedIntegerType>(T value)
+func absoluteInteger<T : ISignedIntegerType>(value : T) -> T
 {
     return abs(value);
 }
 
-T scalarIdentity<T : IScalarSignedIntegerType>(T value)
+func scalarIdentity<T : IScalarSignedIntegerType>(value : T) -> T
 {
     return value;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    WrappedInt scalar = scalarIdentity(integerCurve(
+    var scalar : WrappedInt = scalarIdentity(integerCurve(
         constructFromBuiltinInteger<WrappedInt>(int8_t(7)), WrappedInt(3)));
 
-    SignedIntegerPair<WrappedInt> left = {WrappedInt(-7), WrappedInt(10)};
-    SignedIntegerPair<WrappedInt> right = {WrappedInt(3), WrappedInt(4)};
+    var left : SignedIntegerPair<WrappedInt> = SignedIntegerPair<WrappedInt>(WrappedInt(-7), WrappedInt(10));
+    var right : SignedIntegerPair<WrappedInt> = SignedIntegerPair<WrappedInt>(WrappedInt(3), WrappedInt(4));
     let shaped = integerCurve(left, right);
     let compound = integerCompoundCurve(left, right);
     let incremented = integerIncrementCurve(left);

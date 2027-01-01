@@ -4,19 +4,19 @@
 // eliminated), causing a crash during SPIR-V emission.
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
 
-struct Empty {};
+struct Empty {}
 
 [__NoInline]
-uint compute(uint x, Empty e)
+func compute(x : uint, e : Empty) -> uint
 {
     return x * 2u;   // line 12
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    Empty e;
+    var e : Empty;
     output[0] = compute(input[0], e);   // line 20
 }
 

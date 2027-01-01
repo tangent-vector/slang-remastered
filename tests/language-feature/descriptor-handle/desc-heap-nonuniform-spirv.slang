@@ -10,15 +10,15 @@
 //TEST:SIMPLE(filecheck=SPVCAP): -target spirv-asm -stage compute -entry main -capability spvDescriptorHeapEXT
 //TEST:SIMPLE(filecheck=SPVCAPHANDLE): -target spirv-asm -stage compute -entry mainHandle -capability spvDescriptorHeapEXT
 
-RWStructuredBuffer<float> outputBuffer;
-SamplerState samp;
+param outputBuffer : RWStructuredBuffer<float>;
+param samp : SamplerState;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D tex = ResourceDescriptorHeap[NonUniformResourceIndex(tid.x)];
-    SamplerState s = SamplerDescriptorHeap[NonUniformResourceIndex(tid.y)];
+    var tex : Texture2D = ResourceDescriptorHeap[NonUniformResourceIndex(tid.x)];
+    var s : SamplerState = SamplerDescriptorHeap[NonUniformResourceIndex(tid.y)];
     outputBuffer[0] = tex.SampleLevel(s, float2(0, 0), 0).x;
 }
 
@@ -35,10 +35,10 @@ void main(uint3 tid : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainHandle(uint3 tid : SV_DispatchThreadID)
+entry_point mainHandle([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D.Handle th = { uint2(NonUniformResourceIndex(tid.x), 0) };
-    Texture2D tex = th;
+    var th : Texture2D.Handle = Texture2D.Handle(uint2(NonUniformResourceIndex(tid.x), 0));
+    var tex : Texture2D = th;
     outputBuffer[0] = tex.SampleLevel(samp, float2(0, 0), 0).x;
 }
 
@@ -54,10 +54,10 @@ void mainHandle(uint3 tid : SV_DispatchThreadID)
 // Only the first lane of the handle indexes the heap, so the decoration must follow that lane.
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainNonConstSibling(uint3 tid : SV_DispatchThreadID)
+entry_point mainNonConstSibling([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D.Handle th = { uint2(NonUniformResourceIndex(tid.x), tid.y) };
-    Texture2D tex = th;
+    var th : Texture2D.Handle = Texture2D.Handle(uint2(NonUniformResourceIndex(tid.x), tid.y));
+    var tex : Texture2D = th;
     outputBuffer[0] = tex.SampleLevel(samp, float2(0, 0), 0).x;
 }
 
@@ -67,9 +67,9 @@ void mainNonConstSibling(uint3 tid : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainUniform(uint3 tid : SV_DispatchThreadID)
+entry_point mainUniform([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Texture2D tex = ResourceDescriptorHeap[0];
+    var tex : Texture2D = ResourceDescriptorHeap[0];
     outputBuffer[0] = tex.SampleLevel(samp, float2(0, 0), 0).x;
 }
 

@@ -7,7 +7,7 @@
 struct RasterVertex
 {
   // location 0
-	float4 c : COLOR;
+	var c : float4;
 
   // Make sure that the input value in location 1 is decorated as Flat
   // SPV-DAG: OpDecorate [[VAL:%[_A-Za-z0-9]+]] Location 1
@@ -19,13 +19,14 @@ struct RasterVertex
   // GLSL-NEXT: in uint {{[[:alnum:]_]+}};
   //
   // location 1
-	uint u : FLAGS;
-};
+	var u : uint;
+}
 
-float4 main(RasterVertex v) : SV_Target
+[shader("fragment")]
+entry_point main(v : RasterVertex, [SystemValue("Target")] entryPointResult : out float4)
 {
-	float4 result = v.c;
+	var result : float4 = v.c;
 	if((v.u & 1) != 0)
 	    result += 1.0;
-   return result;
+   { entryPointResult = result; return; }
 }

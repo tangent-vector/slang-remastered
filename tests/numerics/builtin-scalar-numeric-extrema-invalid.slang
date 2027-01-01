@@ -7,70 +7,70 @@
 
 import slang.numerics;
 
-void requireBuiltinScalarNumeric<T : IBuiltinScalarNumeric>()
+func requireBuiltinScalarNumeric<T : IBuiltinScalarNumeric>()
 {}
 
 struct CustomNumeric : IScalarNumeric, INumericExtrema
 {
-    int value;
+    var value : int;
 
     typealias Scalar = This;
     typealias Mask = bool;
 
-    __init<TSource : IBuiltinScalarIntegerType>(TSource value)
+    init<TSource : IBuiltinScalarIntegerType>(value : TSource)
     {
         this.value = __intCast<int>(value);
     }
 
-    static This fromScalar(This value)
+    static func fromScalar(value : This) -> This
     {
         return value;
     }
 
-    static This selectComponents(Mask condition, This ifTrue, This ifFalse)
+    static func selectComponents(condition : Mask, ifTrue : This, ifFalse : This) -> This
     {
         return condition ? ifTrue : ifFalse;
     }
 
-    static This zero()
+    static func zero() -> This
     {
-        return {0};
+        return This(0);
     }
 
-    static This one()
+    static func one() -> This
     {
-        return {1};
+        return This(1);
     }
 
-    This plus(This other)
+    func plus(other : This) -> This
     {
-        return {value + other.value};
+        return This(value + other.value);
     }
 
-    This minus(This other)
+    func minus(other : This) -> This
     {
-        return {value - other.value};
+        return This(value - other.value);
     }
 
-    This multipliedBy(This other)
+    func multipliedBy(other : This) -> This
     {
-        return {value * other.value};
+        return This(value * other.value);
     }
 
-    This minimum(This other)
+    func minimum(other : This) -> This
     {
-        return {min(value, other.value)};
+        return This(min(value, other.value));
     }
 
-    This maximum(This other)
+    func maximum(other : This) -> This
     {
-        return {max(value, other.value)};
+        return This(max(value, other.value));
     }
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     requireBuiltinScalarNumeric<bool>();
     requireBuiltinScalarNumeric<CustomNumeric>();

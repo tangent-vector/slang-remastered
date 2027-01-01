@@ -1,12 +1,12 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
-void invalidQueries(
-    __UnsizedStructuredBuffer<uint> values,
-    __UnsizedRWStructuredBuffer<uint> writableValues,
-    __UnsizedByteAddressBuffer bytes,
-    __UnsizedRWByteAddressBuffer writableBytes)
+func invalidQueries(
+    values : __UnsizedStructuredBuffer<uint>,
+    writableValues : __UnsizedRWStructuredBuffer<uint>,
+    bytes : __UnsizedByteAddressBuffer,
+    writableBytes : __UnsizedRWByteAddressBuffer)
 {
-    uint count, stride;
+    var count : uint; var stride : uint;
     values.GetDimensions(count, stride);
     writableValues.GetDimensions(count, stride);
     bytes.GetDimensions(count);

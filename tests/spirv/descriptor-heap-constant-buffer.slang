@@ -11,28 +11,28 @@
 //TEST:SIMPLE(filecheck=SHARED_STRUCT): -target spirv-asm -entry mainSharedStruct -stage compute -capability spvDescriptorHeapEXT
 
 struct Uniforms {
-    uint x;
+    var x : uint;
 }
 
 struct SharedUniforms {
-    uint v;
+    var v : uint;
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main(
-    uniform DescriptorHandle<ConstantBuffer<Uniforms>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<uint>> output)
+entry_point main(
+    @Uniform input : DescriptorHandle<ConstantBuffer<Uniforms>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<uint>>)
 {
     output[0] = getDescriptorFromHandle(input).x;
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void mainSharedStruct(
-    uniform DescriptorHandle<ConstantBuffer<SharedUniforms>> input,
-    uniform DescriptorHandle<StructuredBuffer<SharedUniforms>> values,
-    uniform DescriptorHandle<RWStructuredBuffer<uint>> output)
+entry_point mainSharedStruct(
+    @Uniform input : DescriptorHandle<ConstantBuffer<SharedUniforms>>,
+    @Uniform values : DescriptorHandle<StructuredBuffer<SharedUniforms>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<uint>>)
 {
     output[0] = getDescriptorFromHandle(input).v + getDescriptorFromHandle(values)[0].v;
 }

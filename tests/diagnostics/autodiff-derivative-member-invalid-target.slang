@@ -5,7 +5,7 @@
 struct Bar : IDifferentiable
 {
     typealias Differential = Bar;
-    float y;
+    var y : float;
 }
 
 struct Foo : IDifferentiable
@@ -17,5 +17,5 @@ struct Foo : IDifferentiable
                                    ^^^^^^^^^^^ 'nonexistent' is not a member of
      ^^^^^^^^^^^^^^^^ [DerivativeMember] must reference to a member in the associated differential type 'Bar'.
 */
-    float x;
+    var x : float;
 }

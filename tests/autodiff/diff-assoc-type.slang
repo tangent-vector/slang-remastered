@@ -3,27 +3,28 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct B : IDifferentiable
 {
-    float x;
+    var x : float;
 }
 
-float myFunc(DifferentialPair<B.Differential> d)
+func myFunc(d : DifferentialPair<B.Differential>) -> float
 {
     return d.p.x + d.d.x;
 }
 
-float myFunc2(DifferentialPair<B>.Differential d)
+func myFunc2(d : DifferentialPair<B>.Differential) -> float
 {
     return d.p.x + d.d.x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    B.Differential bd;
+    var bd : B.Differential;
     bd.x = 1.0;
     outputBuffer[0] = myFunc(diffPair(bd, bd)) + myFunc2(diffPair(bd, bd));
 }

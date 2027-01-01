@@ -4,9 +4,9 @@
 
 struct Bottom
 {
-    float bigArray[1024];
+    var bigArray : float[1024];
 
-    float bottomGetValue(int index)
+    func bottomGetValue(index : int) -> float
     {
         // this write may cause data stored at gRoot to be modified,
         // thus bigArray[index] may be different from what it was before the call to
@@ -20,18 +20,18 @@ struct Bottom
 
 struct Root
 {
-    Bottom bottom1;
-    Bottom bottom2;
+    var bottom1 : Bottom;
+    var bottom2 : Bottom;
 }
 
-uniform Root* gRoot;
-uniform int* gOther;
+param gRoot : Root*;
+param gOther : int*;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // SPV: OpLoad %Bottom_natural
     outputBuffer[0] = gRoot.bottom1.bottomGetValue(0);

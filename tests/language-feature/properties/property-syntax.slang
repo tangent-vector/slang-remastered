@@ -6,14 +6,14 @@
 
 struct Data
 {
-    int _a;
-    int _b;
+    var _a : int;
+    var _b : int;
 
     // Traditional syntax
-	property int a
+	property a : int
 	{
 		get { return _a; }
-		set(int newValue) { _a = newValue; }
+		set(newValue : int) { _a = newValue; }
 	}
 
 	// "Modern" syntax
@@ -24,7 +24,7 @@ struct Data
 	}
 }
 
-int test(Data d)
+func test(d : Data) -> int
 {
 	return d.a + d.b;
 }

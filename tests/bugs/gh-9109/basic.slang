@@ -7,15 +7,15 @@
 import "basic-module-a.slang";
 import "basic-module-b.slang";
 
-void main()
+func main()
 {
     // These functions use pragma warning(disable: 41018) and pragma warning(default: 41018)
     // If the pragma warnings weren't working correctly, we'd get warning 15615 errors
     // during compilation. A successful compile means the pragmas were accepted.
-    float out1 = 0.0f;
+    var out1 : float = 0.0f;
     foo(5.0f, out1);
 
-    float out2 = 0.0f;
+    var out2 : float = 0.0f;
     bar(10.0f, out2);
 }
 

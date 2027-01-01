@@ -11,8 +11,9 @@
 // If the user specified an explicit spirv version, we will use it.
 // SPIRV14: Version: 1.4
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
 
 }

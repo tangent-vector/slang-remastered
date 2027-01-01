@@ -8,32 +8,33 @@
 
 interface IShape
 {
-    float area();
+    func area() -> float;
 }
 
 struct Circle : IShape
 {
-    float area() { return 3.0; }
+    func area() -> float { return 3.0; }
 }
 
 struct Square : IShape
 {
-    float area() { return 5.0; }
+    func area() -> float { return 5.0; }
 }
 
 //TEST_INPUT: type_conformance Circle:IShape = 0
 //TEST_INPUT: type_conformance Square:IShape = 1
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-IShape makeShape(uint id)
+func makeShape(id : uint) -> IShape
 {
     return createDynamicObject<IShape>(id);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = makeShape(0).area();
     // CHECK: 3.0

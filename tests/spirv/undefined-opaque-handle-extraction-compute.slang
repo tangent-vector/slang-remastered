@@ -8,33 +8,34 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -xslang -g -xslang -Wno-41016
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):name=flags
-RWStructuredBuffer<uint> flags;
+param flags : RWStructuredBuffer<uint>;
 //TEST_INPUT: Texture2D(size=4, content = one):name gTexture
-Texture2D<float4> gTexture;
+param gTexture : Texture2D<float4>;
 //TEST_INPUT: Sampler:name gSampler
-SamplerState gSampler;
+param gSampler : SamplerState;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
-float4 readTextureAndWrite(Sampler2D<float4> combined)
+func readTextureAndWrite(combined : Sampler2D<float4>) -> float4
 {
     outputBuffer[2] = float4(1, 2, 3, 4);
-    float4 result = combined.__getTexture().Load(int3(0));
+    var result : float4 = combined.__getTexture().Load(int3(0));
     if (flags[0] != 0)
         result += combined.SampleLevel(float2(0), 0);
     return result;
 }
 
-float4 useSampler(Sampler2D<float4> combined)
+func useSampler(combined : Sampler2D<float4>) -> float4
 {
     return gTexture.SampleLevel(combined.__getSampler(), float2(0), 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    SamplerState s;
-    Texture2D<float4> t;
+    var s : SamplerState;
+    var t : Texture2D<float4>;
     outputBuffer[0] = readTextureAndWrite(__makeCombinedTextureSampler(gTexture, s));
     outputBuffer[1] = useSampler(__makeCombinedTextureSampler(t, gSampler));
     // CHECK: 1.0

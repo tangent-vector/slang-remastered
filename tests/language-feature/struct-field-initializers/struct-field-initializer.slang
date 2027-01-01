@@ -1,45 +1,46 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static int myTwo = 2;
-static int myThree = 1+2;
+@Strand var myTwo : int = 2;
+@Strand var myThree : int = 1+2;
 
 struct DefaultStructNoInit
 {
-    int data0 = 0;
-    int data1 = myTwo;
-    int data2 = 2;
-};
+    var data0 : int = 0;
+    var data1 : int = myTwo;
+    var data2 : int = 2;
+}
 struct DefaultStructWithInit
 {
-    int data0 = 3;
-    int data1 = myThree;
-    int data2;
-    __init()
+    var data0 : int = 3;
+    var data1 : int = myThree;
+    var data2 : int;
+    init()
     {
         data2 = 3;
     }
-};
+}
 struct DefaultStructWithInit2
 {
-    int data0 = 4;
-    int data1 = 1;
-    int data2 = 1;
-    __init()
+    var data0 : int = 4;
+    var data1 : int = 1;
+    var data2 : int = 1;
+    init()
     {
         data1 = 4;
         data2 = 4;
     }
-};
+}
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DefaultStructNoInit noInit = DefaultStructNoInit();
+    var noInit : DefaultStructNoInit = DefaultStructNoInit();
     noInit.data0 = 2;
-    DefaultStructWithInit withInit = DefaultStructWithInit();
-    DefaultStructWithInit2 withInit2 = DefaultStructWithInit2();
+    var withInit : DefaultStructWithInit = DefaultStructWithInit();
+    var withInit2 : DefaultStructWithInit2 = DefaultStructWithInit2();
     // BUF: 1
     outputBuffer[0] = true
         && noInit.data0 == 2

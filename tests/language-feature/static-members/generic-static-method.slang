@@ -7,24 +7,24 @@
 
 interface IFrobnicator
 {
-    float frobnicate(float value);
+    func frobnicate(value : float) -> float;
 }
 
 struct Doubler : IFrobnicator
 {
-    float frobnicate(float value) { return 2.0f * value; }
+    func frobnicate(value : float) -> float { return 2.0f * value; }
 }
 
 struct FrobnicateHelpers
 {
-    static float doubleFrobnicate<F : IFrobnicator>(F f, float value)
+    static func doubleFrobnicate<F : IFrobnicator>(f : F, value : float) -> float
     {
         return f.frobnicate(f.frobnicate(value));
     }
 }
 
-float test(float value)
+func test(value : float) -> float
 {
-    Doubler d;
+    var d : Doubler;
     return FrobnicateHelpers.doubleFrobnicate(d, value);
 }

@@ -1,43 +1,44 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef DifferentialPair<float2> dpfloat2;
-typedef DifferentialPair<float3> dpfloat3;
+typealias dpfloat = DifferentialPair<float>;
+typealias dpfloat2 = DifferentialPair<float2>;
+typealias dpfloat3 = DifferentialPair<float3>;
 
 [BackwardDifferentiable]
-float diffDetach(float x)
+func diffDetach(x : float) -> float
 {
     return detach(x);
 }
 
 [BackwardDifferentiable]
-float2 diffDetach(float2 x)
+func diffDetach(x : float2) -> float2
 {
     return detach(x);
 }
 
 [BackwardDifferentiable]
-float3 diffDetach(float3 x)
+func diffDetach(x : float3) -> float3
 {
     return detach(x);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpx = dpfloat(-5.0, 1.0);
-        dpfloat res = __fwd_diff(diffDetach)(dpx);
+        var dpx : dpfloat = dpfloat(-5.0, 1.0);
+        var res : dpfloat = __fwd_diff(diffDetach)(dpx);
         outputBuffer[0] = res.p;               // Expect: -5.000000
         outputBuffer[1] = res.d;               // Expect: 0.000000
     }
 
     {
-        dpfloat3 dpx = dpfloat3(float3(2.f, -3.f, -1.f), float3(-2.f, 3.f, -1.f));
-        dpfloat3 res = __fwd_diff(diffDetach)(dpx);
+        var dpx : dpfloat3 = dpfloat3(float3(2.0f, -3.0f, -1.0f), float3(-2.0f, 3.0f, -1.0f));
+        var res : dpfloat3 = __fwd_diff(diffDetach)(dpx);
         outputBuffer[2] = res.p[0];            // Expect: 2.000000
         outputBuffer[3] = res.d[0];            // Expect: 0.000000
         outputBuffer[4] = res.p[1];            // Expect: -3.000000
@@ -47,13 +48,13 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     }
 
     {
-        dpfloat dpx = dpfloat(-5.0, 1.0);
+        var dpx : dpfloat = dpfloat(-5.0, 1.0);
         __bwd_diff(diffDetach)(dpx, 1.0);
         outputBuffer[8] = dpx.d; // Expect: 0.000000
     }
 
     {
-        dpfloat2 dpx = dpfloat2(float2(1.0, -2.0), float2(1.0, 1.0));
+        var dpx : dpfloat2 = dpfloat2(float2(1.0, -2.0), float2(1.0, 1.0));
         __bwd_diff(diffDetach)(dpx, float2(2.0, -3.0));
         outputBuffer[9] = dpx.d[0]; // Expect: 0.000000
         outputBuffer[10] = dpx.d[1]; // Expect: 0.000000

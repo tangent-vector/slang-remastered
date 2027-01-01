@@ -14,27 +14,28 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint idx = tid.x;
+    var idx : uint = tid.x;
 
     // Slot 0: every thread atomically adds 1. Final value = 32.
-    uint old0;
+    var old0 : uint;
     InterlockedAdd(outputBuffer[0], 1u, old0);
 
     // Slot 1: every thread atomically adds its index. Final value =
     // 0 + 1 + 2 + ... + 31 = 496.
-    uint old1;
+    var old1 : uint;
     InterlockedAdd(outputBuffer[1], idx, old1);
 
     // Slot 2: only odd threads atomically add their index. Final
     // value = 1 + 3 + 5 + ... + 31 = 256.
     if ((idx & 1u) == 1u)
     {
-        uint old2;
+        var old2 : uint;
         InterlockedAdd(outputBuffer[2], idx, old2);
     }
 

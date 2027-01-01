@@ -6,35 +6,36 @@
 
 interface ISimple
 {
-	int getVal();
+	func getVal() -> int;
 }
 
 struct Simple : ISimple
 {
-	int val;
+	var val : int;
 
-	int getVal() { return val; }
-};
+	func getVal() -> int { return val; }
+}
 
-int doIt<T : ISimple>(T obj)
+func doIt<T : ISimple>(obj : T) -> int
 {
 	return obj.getVal();
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-	Simple simple;
+	var simple : Simple;
 	simple.val = val;
 	return doIt(simple);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	int tid = (int) dispatchThreadID.x;
-	int outVal = test(tid);
+	var tid : int = int(dispatchThreadID.x);
+	var outVal : int = test(tid);
 	outputBuffer[tid] = outVal;
 }

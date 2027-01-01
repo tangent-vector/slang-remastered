@@ -17,38 +17,38 @@
 //CHECK: OpUntypedAccessChainKHR {{.*}} %slang_resourceHeap %[[INDEX]]
 //CHECK: OpImageFetch %v4float {{.*}} Lod
 
-static Texture2D<float4> selectedTexture;
+@Strand var selectedTexture : Texture2D<float4>;
 
-void selectTexture(out Texture2D<float4> result, uint index)
+func selectTexture(result : out Texture2D<float4>, index : uint)
 {
     result = ResourceDescriptorHeap[index];
 }
 
 [noinline]
-void selectGlobalTexture(uint index)
+func selectGlobalTexture(index : uint)
 {
     selectTexture(selectedTexture, index);
 }
 
 [noinline]
-float4 loadGlobalTexture()
+func loadGlobalTexture() -> float4
 {
     return selectedTexture.Load(int3(0, 0, 0));
 }
 
 [noinline]
-float4 loadThenSelectGlobalTexture(uint index)
+func loadThenSelectGlobalTexture(index : uint) -> float4
 {
-    float4 result = loadGlobalTexture();
+    var result : float4 = loadGlobalTexture();
     selectGlobalTexture(index);
     return result;
 }
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
     selectGlobalTexture(0);
-    float4 before = loadThenSelectGlobalTexture(1);
-    float4 after = loadGlobalTexture();
-    return before + after;
+    var before : float4 = loadThenSelectGlobalTexture(1);
+    var after : float4 = loadGlobalTexture();
+    { result = before + after; return; }
 }

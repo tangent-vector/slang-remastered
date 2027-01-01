@@ -1,38 +1,39 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -stage compute -entry computeMain
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //CHECK: error[E30851]
 
 struct DefaultStructNoInit
 {
-    int data0 = 2;
-    int data1 = 2;
+    var data0 : int = 2;
+    var data1 : int = 2;
 
-};
+}
 extension DefaultStructNoInit
 {
 }
 
 struct DefaultStructWithInit
 {
-    int data0;
-    int data1 = 3;
-    int data2;
-};
+    var data0 : int;
+    var data1 : int = 3;
+    var data2 : int;
+}
 extension DefaultStructWithInit
 {
-    __init()
+    init()
     {
         data0 = 3;
         data2 = 3;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DefaultStructNoInit noInit = DefaultStructNoInit();
-    DefaultStructWithInit withInit = DefaultStructWithInit();
+    var noInit : DefaultStructNoInit = DefaultStructNoInit();
+    var withInit : DefaultStructWithInit = DefaultStructWithInit();
     // BUF: 1
     outputBuffer[0] = true
         && noInit.data0 == 2

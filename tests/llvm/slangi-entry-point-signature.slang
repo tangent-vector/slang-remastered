@@ -15,40 +15,40 @@
 // CHECK-NOT: unreachable
 
 // The result type is neither `void` nor `int`.
-float main()
+func main() -> float
 {
     printf("unreachable\n");
     return 1.0;
 }
 
 // The entry point declares one parameter, and not two or none.
-void mainWithOneParameter(int count)
+func mainWithOneParameter(count : int)
 {
     printf("unreachable\n");
 }
 
 // The first parameter is not an `int`.
-void mainWithFloatCount(float count, NativeString* arguments)
+func mainWithFloatCount(count : float, arguments : NativeString*)
 {
     printf("unreachable\n");
 }
 
 // The second parameter is not a pointer.
-void mainWithIntArguments(int count, int arguments)
+func mainWithIntArguments(count : int, arguments : int)
 {
     printf("unreachable\n");
 }
 
 // The first parameter is an `out` parameter. The machine code of the entry point receives
 // such a parameter as a pointer, where `slangi` would pass the count of the arguments.
-void mainWithOutCount(out int count, NativeString* arguments)
+func mainWithOutCount(count : out int, arguments : NativeString*)
 {
     count = 0;
     printf("unreachable\n");
 }
 
 // The second parameter is an `inout` parameter.
-void mainWithInOutArguments(int count, inout NativeString* arguments)
+func mainWithInOutArguments(count : int, arguments : inout NativeString*)
 {
     printf("unreachable\n");
 }
@@ -57,7 +57,7 @@ void mainWithInOutArguments(int count, inout NativeString* arguments)
 // test line expects the exit code 0.
 
 // RESULT: called
-int mainWithIntResult()
+func mainWithIntResult() -> int
 {
     printf("called\n");
     return 3;

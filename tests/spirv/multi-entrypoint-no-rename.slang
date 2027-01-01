@@ -4,9 +4,9 @@
 // CHECK: OpEntryPoint MissKHR %missShader "missShader"
 // CHECK: OpEntryPoint MissKHR %missShader2 "missShader2"
 
-struct RayPayload{};
+struct RayPayload{}
 [shader("miss")]
-void missShader(inout RayPayload payload) { }
+entry_point missShader(payload : inout RayPayload) { }
 
 [shader("miss")]
-void missShader2(inout RayPayload payload)  { }
+entry_point missShader2(payload : inout RayPayload)  { }

@@ -2,37 +2,36 @@
 
 struct Wrapper<let N : uint>
 {
-    int value;
+    var value : int;
 }
 
 interface IWrapperRequirement
 {
-    static const uint kWidth;
+    static @Compile let kWidth : uint;
 
-    Wrapper<kWidth> make();
+    func make() -> Wrapper<kWidth>;
 }
 
 struct WrapperRequirementImpl<let TWidth : uint> : IWrapperRequirement
 {
-    static const uint kWidth = TWidth;
+    static @Compile let kWidth : uint = TWidth;
 
-    Wrapper<kWidth> make()
+    func make() -> Wrapper<kWidth>
     {
-        Wrapper<kWidth> result = { int(kWidth) };
+        var result : Wrapper<kWidth> = Wrapper<kWidth>(int(kWidth));
         return result;
     }
 }
 
-__generic<T : IWrapperRequirement>
-int readIndirect(T value)
+func readIndirect<T : IWrapperRequirement>(value : T) -> int
 {
     let result = value.make();
     return result.value;
 }
 
-void main()
+func main()
 {
-    WrapperRequirementImpl<7> value = {};
+    var value : WrapperRequirementImpl<7> = WrapperRequirementImpl<7>();
     let result = value.make();
     printf("%d\n", result.value);
     // CHECK: 7

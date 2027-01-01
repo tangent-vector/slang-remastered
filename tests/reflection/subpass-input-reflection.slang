@@ -8,13 +8,13 @@
 
 //TEST:REFLECTION(filecheck=CHECK):-target spirv -no-codegen
 
-[[vk::input_attachment_index(0)]] SubpassInput<float4> subpassinput_0;
+[vk.input_attachment_index(0)] param subpassinput_0 : SubpassInput<float4>;
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    float4 color = subpassinput_0.SubpassLoad();
-    return float4(color.rgb, 1);
+    var color : float4 = subpassinput_0.SubpassLoad();
+    { result = float4(color.rgb, 1); return; }
 }
 
 // CHECK: "name": "subpassinput_0"

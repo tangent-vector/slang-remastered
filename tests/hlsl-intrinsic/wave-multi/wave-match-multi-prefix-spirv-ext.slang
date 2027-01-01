@@ -33,16 +33,17 @@
 // EXT: OpGroupNonUniformIAdd {{.*}} PartitionedReduceEXT
 // EXT: OpGroupNonUniformIAdd {{.*}} PartitionedExclusiveScanEXT
 
-RWStructuredBuffer<uint4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint4>;
 
+[shader("compute")]
 [numthreads(32, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const uint index = dispatchThreadID.x;
-    const uint4 partition = WaveMatch(index & 3);
-    const uint sum = WaveMultiSum(index, partition);
-    const uint prefix = WaveMultiPrefixSum(index, partition);
-    const uint4 vectorPartition = WaveMatch(float2(index & 1, 1.0));
+    let index : uint = dispatchThreadID.x;
+    let partition : uint4 = WaveMatch(index & 3);
+    let sum : uint = WaveMultiSum(index, partition);
+    let prefix : uint = WaveMultiPrefixSum(index, partition);
+    let vectorPartition : uint4 = WaveMatch(float2(index & 1, 1.0));
     outputBuffer[index] = partition + vectorPartition +
                           uint4(sum, prefix, WaveMaskMatch(0, index), WaveMaskMatch(0, float2(index, 1.0)));
 }

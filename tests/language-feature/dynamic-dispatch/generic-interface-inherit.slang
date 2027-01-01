@@ -6,37 +6,38 @@
 
 interface IBase<T : IArithmetic>
 {
-    T getValue();
+    func getValue() -> T;
 }
 
 interface IDerived<T : IArithmetic> : IBase<T>
 {
-    T transform(T input);
+    func transform(input : T) -> T;
 }
 
 struct Adder : IDerived<float>
 {
-    float v;
-    float getValue() { return v; }
-    float transform(float input) { return input + v; }
+    var v : float;
+    func getValue() -> float { return v; }
+    func transform(input : float) -> float { return input + v; }
 }
 
 struct Scaler : IDerived<float>
 {
-    float v;
-    float getValue() { return v * 2.0; }
-    float transform(float input) { return input * v; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
+    func transform(input : float) -> float { return input * v; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int id = tid.x;
+    var id : int = tid.x;
 
-    IDerived<float> obj;
+    var obj : IDerived<float>;
     if (id == 0)
         obj = Adder(10.0);
     else

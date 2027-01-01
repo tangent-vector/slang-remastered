@@ -3,27 +3,27 @@
 [Specialize]
 interface IAssoc
 {
-    int getInner();
+    func getInner() -> int;
 }
 
 interface IFoo
 {
     associatedtype Assoc : IAssoc;
-    Assoc getValue();
+    func getValue() -> Assoc;
 }
 
 struct Impl : IFoo
 {
-    struct Assoc : IAssoc { int getInner() { return 1; } }
-    Assoc getValue() { Assoc r; return r; }
+    struct Assoc : IAssoc { func getInner() -> int { return 1; } }
+    func getValue() -> Assoc { var r : Assoc; return r; }
 }
 
 struct GenType<T : IFoo> : IDefaultInitializable
 {
-    T obj;
-    int doThing()
+    var obj : T;
+    func doThing() -> int
     {
-        IAssoc soc = obj.getValue(); // "boxing" into an existential
+        var soc : IAssoc = obj.getValue(); // "boxing" into an existential
 
         // a specialized version of this function should call specialized method instead of going through dynamic dispatch.
         return soc.getInner();
@@ -31,12 +31,13 @@ struct GenType<T : IFoo> : IDefaultInitializable
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    GenType<Impl> val;
+    var tid : int = dispatchThreadID.x;
+    var val : GenType<Impl>;
     gOutputBuffer[tid] = val.doThing();
 }

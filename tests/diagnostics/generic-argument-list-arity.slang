@@ -12,9 +12,9 @@ struct Foo<T, U>
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Foo<int> b;
+    var b : Foo<int>;
 /*CHECK: generic 'Foo' expects 2 generic argument(s) but 1 were provided
 */
 //CHECK-NOT: cannot specialize generic

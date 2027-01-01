@@ -8,80 +8,80 @@
 
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float x;
-    float getValue() { return x; }
+    var x : float;
+    func getValue() -> float { return x; }
 }
 
 // Scenario 1: Struct containing an interface field used as varying.
 struct VaryingData
 {
-    float3 normal;
-    IFoo material;
+    var normal : float3;
+    var material : IFoo;
 }
 
 struct VertexOutputStruct
 {
-    VaryingData data : TEXCOORD0;
+    var data : VaryingData;
     // CHK1: error[E39028]
     // CHK1: parameter 'material' is not a valid varying parameter
-    float4 pos : SV_Position;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("vertex")]
-VertexOutputStruct vertexStructMain(float3 position : POSITION)
+entry_point vertexStructMain(position : float3, result : out VertexOutputStruct)
 {
-    VertexOutputStruct output;
-    ImplA a;
+    var output : VertexOutputStruct;
+    var a : ImplA;
     a.x = 1.0;
     output.data.normal = float3(0, 1, 0);
     output.data.material = a;
     output.pos = float4(position, 1.0);
-    return output;
+    { result = output; return; }
 }
 
 // Scenario 2: Array of interface type as varying field.
 struct VertexOutputArray
 {
-    IFoo foos[2] : TEXCOORD0;
+    var foos : IFoo[2];
     // CHK2: error[E39028]
     // CHK2: parameter 'foos' is not a valid varying parameter
-    float4 pos : SV_Position;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("vertex")]
-VertexOutputArray vertexArrayMain(float3 position : POSITION)
+entry_point vertexArrayMain(position : float3, result : out VertexOutputArray)
 {
-    VertexOutputArray output;
-    ImplA a, b;
+    var output : VertexOutputArray;
+    var a : ImplA; var b : ImplA;
     a.x = 1.0;
     b.x = 2.0;
     output.foos[0] = a;
     output.foos[1] = b;
     output.pos = float4(position, 1.0);
-    return output;
+    { result = output; return; }
 }
 
 // Scenario 3: Optional<IFoo> as varying field.
 struct VertexOutputOptional
 {
-    Optional<IFoo> foo : TEXCOORD0;
+    var foo : Optional<IFoo>;
     // CHK3: error[E39028]
     // CHK3: parameter 'foo' is not a valid varying parameter
-    float4 pos : SV_Position;
+    [SystemValue("Position")] var pos : float4;
 }
 
 [shader("vertex")]
-VertexOutputOptional vertexOptionalMain(float3 position : POSITION)
+entry_point vertexOptionalMain(position : float3, result : out VertexOutputOptional)
 {
-    VertexOutputOptional output;
-    ImplA a;
+    var output : VertexOutputOptional;
+    var a : ImplA;
     a.x = 1.0;
     output.foo = Optional<IFoo>(a);
     output.pos = float4(position, 1.0);
-    return output;
+    { result = output; return; }
 }

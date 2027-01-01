@@ -2,17 +2,18 @@
 
 interface IOrdinaryStage
 {
-    void invoke();
+    func invoke();
 }
 
 struct OrdinaryStage : IOrdinaryStage
 {
-    void invoke() {}
+    func invoke() {}
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    OrdinaryStage stage;
+    var stage : OrdinaryStage;
     stage.invoke();
 }

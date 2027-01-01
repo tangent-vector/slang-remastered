@@ -6,13 +6,14 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -O1
 
-StructuredBuffer<float3> input;
-RWStructuredBuffer<float3> output;
+param input : StructuredBuffer<float3>;
+param output : RWStructuredBuffer<float3>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    float3 value = input[0];
+    var value : float3 = input[0];
     // The `{{$}}` anchor pins the vec3 ones-constant to exactly three
     // constituents; the bug emitted a fourth.
     // CHECK: OpConstantComposite %v3float %float_1 %float_1 %float_1{{$}}

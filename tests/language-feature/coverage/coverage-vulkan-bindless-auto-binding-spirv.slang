@@ -7,14 +7,15 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage
 
 [allow("overlapping-bindings")]
-[[vk::binding(0, 0)]]
-RWStructuredBuffer<uint> bindlessBuffers[];
+[vk.binding(0, 0)]
+param bindlessBuffers : RWStructuredBuffer<uint>[];
 
-[[vk::binding(0, 1)]]
-RWStructuredBuffer<uint> outputBuffer;
+[vk.binding(0, 1)]
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
     {

@@ -11,20 +11,21 @@ struct Type
        ^^^^ see definition of 'Type'
 */
 {
-    int member;
+    var member : int;
     [require(glsl)]
     [mutating]
-    void f()
+    func f()
 //CHECK: ^ dependencies not compatible on target
 //CHECK: ^ 'f' has dependencies that are not compatible on the required compilation target 'glsl'.
     {
     }
 
     [require(glsl)]
-    static void f1()
+    static func f1()
     {
     }
 }
 
-void main()
+[shader("compute")]
+entry_point main()
 {}

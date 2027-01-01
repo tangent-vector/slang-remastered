@@ -8,20 +8,20 @@
 //TEST:SIMPLE(diag=IN_OUT,non-exhaustive):-target spirv -entry inAndOutParam -stage fragment
 
 [shader("fragment")]
-void outParam(out DifferentialPair<float> dp : SV_Target0)
+entry_point outParam([SystemValue("Target", 0)] dp : out DifferentialPair<float>)
 //OUT: used as output
 {
 }
 
 [shader("fragment")]
-void inoutParam(inout DifferentialPair<float> dp : SV_Target0)
+entry_point inoutParam([SystemValue("Target", 0)] dp : inout DifferentialPair<float>)
 //INOUT: used as input/output
 {
 }
 
 // The two-keyword spelling `in out` declares the same passing mode as `inout`.
 [shader("fragment")]
-void inAndOutParam(in out DifferentialPair<float> dp : SV_Target0)
+entry_point inAndOutParam([SystemValue("Target", 0)] dp : inout DifferentialPair<float>)
 //IN_OUT: used as input/output
 {
 }

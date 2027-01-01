@@ -5,38 +5,39 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IConverter<T, U>
 {
-    U convert(T input);
+    func convert(input : T) -> U;
 }
 
 struct IntToFloatScale : IConverter<int, float>
 {
-    float convert(int input) { return float(input) * 2.5; }
+    func convert(input : int) -> float { return float(input) * 2.5; }
 }
 
 struct IntToFloatNegate : IConverter<int, float>
 {
-    float convert(int input) { return float(-input); }
+    func convert(input : int) -> float { return float(-input); }
 }
 
-IConverter<int, float> makeConverter(int id)
+func makeConverter(id : int) -> IConverter<int, float>
 {
     if (id == 0) return IntToFloatScale();
     else return IntToFloatNegate();
 }
 
-float test(int id, int input)
+func test(id : int, input : int) -> float
 {
     let conv = makeConverter(id);
     return conv.convert(input);
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // IntToFloatScale: 4 * 2.5 = 10.0
     outputBuffer[0] = test(0, 4); // CHECK: 10.0

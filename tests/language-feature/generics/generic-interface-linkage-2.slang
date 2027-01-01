@@ -1,9 +1,9 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float testBool<let doStuff : bool>()
+func testBool<let doStuff : bool>() -> float
 {
     if (doStuff)
     {
@@ -20,9 +20,9 @@ enum Color {
     GREEN
 }
 
-float testEnum<let e : Color>()
+func testEnum<let e : Color>() -> float
 {
-    if (e == Color::RED)
+    if (e == Color.RED)
     {
         return 3.0;
     }
@@ -33,7 +33,7 @@ float testEnum<let e : Color>()
 }
 
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: 1.0
     outputBuffer[0] = testBool<true>();
@@ -41,7 +41,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     outputBuffer[1] = testBool<false>();
 
     // CHECK: 3.0
-    outputBuffer[2] = testEnum<Color::RED>();
+    outputBuffer[2] = testEnum<Color.RED>();
     // CHECK: 4.0
-    outputBuffer[3] = testEnum<Color::GREEN>();
+    outputBuffer[3] = testEnum<Color.GREEN>();
 }

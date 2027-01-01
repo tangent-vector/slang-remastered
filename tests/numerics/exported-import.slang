@@ -2,12 +2,12 @@
 
 import exported_import_lib;
 
-RWStructuredBuffer<float3> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float3>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3 result = exportedWave(float3(1.0));
+    var result : float3 = exportedWave(float3(1.0));
     outputBuffer[0] = result;
 }

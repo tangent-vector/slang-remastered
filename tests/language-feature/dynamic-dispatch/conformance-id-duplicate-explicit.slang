@@ -5,26 +5,27 @@
 
 interface IHit
 {
-    int tag();
+    func tag() -> int;
 }
 
 struct TriHit : IHit
 {
-    int d;
-    int tag() { return 100; }
+    var d : int;
+    func tag() -> int { return 100; }
 }
 
 struct CurveHit : IHit
 {
-    int d;
-    int tag() { return 200; }
+    var d : int;
+    func tag() -> int { return 200; }
 }
 
-uniform uint hitID;
-RWStructuredBuffer<int> outputBuffer;
+param hitID : uint;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = createDynamicObject<IHit, int>(hitID, 0).tag();
     //CHECK: error E50105

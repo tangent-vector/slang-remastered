@@ -3,18 +3,19 @@
 
 struct AtomicCounter
 {
-    Atomic<uint> sharedNumber;
-    property uint value { [constref] get { return sharedNumber.load(); } }
+    var sharedNumber : Atomic<uint>;
+    property value : uint { [constref] get { return sharedNumber.load(); } }
 }
 
 //TEST_INPUT: set gBuffer = ubuffer(data=[10 0 0 0], stride=4)
-RWStructuredBuffer<AtomicCounter> gBuffer;
+param gBuffer : RWStructuredBuffer<AtomicCounter>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 10
     outputBuffer[0] = gBuffer[0].value;

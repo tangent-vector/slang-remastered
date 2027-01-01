@@ -4,11 +4,11 @@
 // The parser allows VarDecl in ExtensionDecl, but the semantic nesting
 // validation rejects non-static fields.
 
-struct ForExt { int a; }
+struct ForExt { var a : int; }
 
 extension ForExt
 {
-    int bad_field;
+    var bad_field : int;
 //CHECK:^^^^^^^^^ declaration not allowed in this context
 //CHECK:^^^^^^^^^ non-static member variable declaration is not allowed inside extension.
 }

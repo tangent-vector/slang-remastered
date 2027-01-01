@@ -5,13 +5,14 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool p = (outputBuffer[0] + 7) > (outputBuffer[1] + 3); // 7 > 3  -> true
-    bool q = (outputBuffer[2] + 1) == (outputBuffer[3] + 2); // 1 == 2 -> false
+    var p : bool = (outputBuffer[0] + 7) > (outputBuffer[1] + 3); // 7 > 3  -> true
+    var q : bool = (outputBuffer[2] + 1) == (outputBuffer[3] + 2); // 1 == 2 -> false
 
     outputBuffer[0] = (p == q) ? 1 : 0; // true == false -> false -> 0
     outputBuffer[1] = (p != q) ? 1 : 0; // true != false -> true  -> 1
@@ -19,9 +20,9 @@ void computeMain()
     outputBuffer[3] = (!q) ? 1 : 0;     // !false -> 1
 
     // Bool vector equality (component-wise -> vector<bool,4> in non-GLSL mode).
-    bool4 bp = bool4(p, q, p, q); // (T,F,T,F)
-    bool4 bq = bool4(q, q, p, p); // (F,F,T,T)
-    bool4 beq = bp == bq;         // (F,T,T,F)
+    var bp : bool4 = bool4(p, q, p, q); // (T,F,T,F)
+    var bq : bool4 = bool4(q, q, p, p); // (F,F,T,T)
+    var beq : bool4 = bp == bq;         // (F,T,T,F)
     outputBuffer[4] = beq.x ? 1 : 0; // 0
     outputBuffer[5] = beq.y ? 1 : 0; // 1
     outputBuffer[6] = beq.z ? 1 : 0; // 1

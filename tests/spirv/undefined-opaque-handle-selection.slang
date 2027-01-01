@@ -19,11 +19,11 @@
 // NO-UNDEF-NOT: OpUndef %[[IMG]]
 // NO-UNDEF-NOT: OpUndef %[[SMP]]
 
-Texture2D<float4> textureA;
-Texture2D<float4> textureB;
-SamplerState samplerA;
-SamplerState samplerB;
-RWStructuredBuffer<float4> outputBuffer;
+param textureA : Texture2D<float4>;
+param textureB : Texture2D<float4>;
+param samplerA : SamplerState;
+param samplerB : SamplerState;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 // The sampler is chosen and used for a sample through `textureA` and a sample through a texture
 // that was never written. Only the sample through `textureA` remains, executed with each sampler on
@@ -35,14 +35,15 @@ RWStructuredBuffer<float4> outputBuffer;
 // SAMPLER-DAG: OpImageSampleExplicitLod
 // SAMPLER-DAG: OpImageSampleExplicitLod
 // SAMPLER: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void selectedSampler(uint3 id: SV_DispatchThreadID)
+entry_point selectedSampler([SystemValue("DispatchThreadID")] id : uint3)
 {
-    float2 uv = float2(id.xy) * 0.5;
-    Texture2D<float4> missingTexture;
-    SamplerState s = id.x != 0 ? samplerA : samplerB;
-    float4 good = textureA.SampleLevel(s, uv, 0);
-    float4 bad = missingTexture.SampleLevel(s, uv, 0);
+    var uv : float2 = float2(id.xy) * 0.5;
+    var missingTexture : Texture2D<float4>;
+    var s : SamplerState = id.x != 0 ? samplerA : samplerB;
+    var good : float4 = textureA.SampleLevel(s, uv, 0);
+    var bad : float4 = missingTexture.SampleLevel(s, uv, 0);
     outputBuffer[0] = good + bad;
 }
 
@@ -55,14 +56,15 @@ void selectedSampler(uint3 id: SV_DispatchThreadID)
 // TEXTURE-DAG: OpImageSampleExplicitLod
 // TEXTURE-DAG: OpImageSampleExplicitLod
 // TEXTURE: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void selectedTexture(uint3 id: SV_DispatchThreadID)
+entry_point selectedTexture([SystemValue("DispatchThreadID")] id : uint3)
 {
-    float2 uv = float2(id.xy) * 0.5;
-    SamplerState missingSampler;
-    Texture2D<float4> t = id.x != 0 ? textureA : textureB;
-    float4 good = t.SampleLevel(samplerA, uv, 0);
-    float4 bad = t.SampleLevel(missingSampler, uv, 0);
+    var uv : float2 = float2(id.xy) * 0.5;
+    var missingSampler : SamplerState;
+    var t : Texture2D<float4> = id.x != 0 ? textureA : textureB;
+    var good : float4 = t.SampleLevel(samplerA, uv, 0);
+    var bad : float4 = t.SampleLevel(missingSampler, uv, 0);
     outputBuffer[0] = good + bad;
 }
 
@@ -74,13 +76,14 @@ void selectedTexture(uint3 id: SV_DispatchThreadID)
 // PAIR: OpImageSampleExplicitLod
 // PAIR-NOT: OpImageSampleExplicitLod
 // PAIR: OpFunctionEnd
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void selectedPairInBranch(uint3 id: SV_DispatchThreadID)
+entry_point selectedPairInBranch([SystemValue("DispatchThreadID")] id : uint3)
 {
-    Sampler2D<float4> pair;
+    var pair : Sampler2D<float4>;
     if (id.x != 0)
     {
-        Texture2D<float4> missingTexture;
+        var missingTexture : Texture2D<float4>;
         pair = __makeCombinedTextureSampler(missingTexture, samplerA);
     }
     else

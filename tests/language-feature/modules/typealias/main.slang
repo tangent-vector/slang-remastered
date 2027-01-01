@@ -8,16 +8,17 @@
 import lib;
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<i32> output;
+param output : RWStructuredBuffer<i32>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 0
     // CHECK: 1
     // CHECK: 2
     // CHECK: 3
-    for (i32 i = 0; i < 4; i++)
+    for (var i : i32 = 0; i < 4; i++)
     {
         output[i] = i;
     }

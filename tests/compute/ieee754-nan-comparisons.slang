@@ -5,20 +5,21 @@
 // - Any comparison with NaN (except !=) should return false
 // - The != comparison with NaN should return true
 
-static const float fNAN = 0.0f / 0.0f;
-static const float fPOSITIVE_INFINITY = 1.0f / 0.0f;
-static const float fNEGATIVE_INFINITY = -1.0f / 0.0f;
-static const float fZERO = 0.0f;
-static const float fONE = 1.0f;
-static const float fNEG_ONE = -1.0f;
+@Compile let fNAN : float = 0.0f / 0.0f;
+@Compile let fPOSITIVE_INFINITY : float = 1.0f / 0.0f;
+@Compile let fNEGATIVE_INFINITY : float = -1.0f / 0.0f;
+@Compile let fZERO : float = 0.0f;
+@Compile let fONE : float = 1.0f;
+@Compile let fNEG_ONE : float = -1.0f;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint testIndex = 0;
+    var testIndex : uint = 0;
 
     // Test 1: NaN == NaN should be false
     // CHECK: 0

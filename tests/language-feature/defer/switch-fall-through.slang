@@ -9,12 +9,12 @@
 // pending `defer`. The second test compiles the function in that form.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Returns the digits of the statements that ran, in the order in which they ran.
-int fallThrough(int which)
+func fallThrough(which : int) -> int
 {
-    int trace = 0;
+    var trace : int = 0;
     switch (which)
     {
     case 0:
@@ -35,7 +35,7 @@ int fallThrough(int which)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK: 21435
     outputBuffer[0] = fallThrough(0);

@@ -4,38 +4,39 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // `The input lane index must be uniform across the wave.`.
 // The same restriction applies to glsl/SPIR-V 1.5
 // So we are going to use the input buffer to achieve this.
 
 //TEST_INPUT:ubuffer(data=[1 2 3 0], stride=4):name inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    WaveMask mask = 0xf;
+    var mask : WaveMask = 0xf;
 
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    int value = 0;
+    var value : int = 0;
 
-    for (int i = 0; i < 4; ++i)
+    for (var i : int = 0; i < 4; ++i)
     {
         // Scalar
 
         // The landId is 'dynamic' but it also uniform across the wave (as required by spec)
-        const int laneId = inputBuffer[i];
+        let laneId : int = inputBuffer[i];
 
         value += WaveMaskReadLaneAt(mask, idx, laneId);
 
         // vector
 
         {
-            float2 v = float2(idx + 1, idx + 2);
-            float2 readValue = WaveMaskReadLaneAt(mask, v, (laneId + 1) & 3);
+            var v : float2 = float2(idx + 1, idx + 2);
+            var readValue : float2 = WaveMaskReadLaneAt(mask, v, (laneId + 1) & 3);
 
             value += int(readValue[0] + readValue[1]);
         }

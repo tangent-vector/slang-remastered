@@ -3,24 +3,24 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 [Differentiable]
-float square(float x)
+func square(x : float) -> float
 {
     return x * x;
 }
 
 [Differentiable]
-float twice(float x)
+func twice(x : float) -> float
 {
     return x + x;
 }
 
 [Differentiable]
-float mulAdd(float x, float y)
+func mulAdd(x : float, y : float) -> float
 {
     return x * y + x;
 }
 
-int main()
+func main() -> int
 {
     var dp = diffPair(3.0, 0.0);
     bwd_diff(square)(dp, 1.0f);

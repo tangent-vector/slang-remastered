@@ -11,36 +11,36 @@
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main1(
-    uniform DescriptorHandle<ConstantBuffer<float2>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<float2>> output)
+entry_point main1(
+    @Uniform input : DescriptorHandle<ConstantBuffer<float2>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float2>>)
 {
     output[0] = getDescriptorFromHandle(input);
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main2(
-    uniform DescriptorHandle<ConstantBuffer<float>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<float>> output)
+entry_point main2(
+    @Uniform input : DescriptorHandle<ConstantBuffer<float>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float>>)
 {
     output[0] = getDescriptorFromHandle(input);
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main3(
-    uniform DescriptorHandle<ConstantBuffer<float4x4>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<float4x4>> output)
+entry_point main3(
+    @Uniform input : DescriptorHandle<ConstantBuffer<float4x4>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float4x4>>)
 {
     output[0] = getDescriptorFromHandle(input);
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main4(
-    uniform DescriptorHandle<ConstantBuffer<float[4]>> input,
-    uniform DescriptorHandle<RWStructuredBuffer<float>> output)
+entry_point main4(
+    @Uniform input : DescriptorHandle<ConstantBuffer<float[4]>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float>>)
 {
     output[0] = getDescriptorFromHandle(input)[2];
 }
@@ -49,22 +49,22 @@ void main4(
 // wrap the type once and rewrite both value users.
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void mainShared(
-    uniform DescriptorHandle<ConstantBuffer<float>> left,
-    uniform DescriptorHandle<ConstantBuffer<float>> right,
-    uniform DescriptorHandle<RWStructuredBuffer<float>> output)
+entry_point mainShared(
+    @Uniform left : DescriptorHandle<ConstantBuffer<float>>,
+    @Uniform right : DescriptorHandle<ConstantBuffer<float>>,
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float>>)
 {
     output[0] = getDescriptorFromHandle(left) + getDescriptorFromHandle(right);
 }
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void mainHandleArray(
-    uniform ConstantBuffer<float>.Handle inputs[4],
-    uniform DescriptorHandle<RWStructuredBuffer<float>> output,
-    uint3 tid : SV_DispatchThreadID)
+entry_point mainHandleArray(
+    @Uniform inputs : ConstantBuffer<float>.Handle[4],
+    @Uniform output : DescriptorHandle<RWStructuredBuffer<float>>,
+    [SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint index = tid.x & 3;
+    var index : uint = tid.x & 3;
     output[0] = getDescriptorFromHandle(inputs[index]);
 }
 

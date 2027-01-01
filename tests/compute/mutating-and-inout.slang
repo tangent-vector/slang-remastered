@@ -5,34 +5,35 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct A
 {
-	int x;
+	var x : int;
 
-	[mutating] void doThings(inout int y)
+	[mutating] func doThings(y : inout int)
 	{
-		int tmp = x;
+		var tmp : int = x;
 		x = y;
 		y = tmp;
 	}
 }
 
-int doThings(inout A a, int val)
+func doThings(a : inout A, val : int) -> int
 {
+	var val : int = val;
 	a.doThings(val);
 	return val;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-	A a = { val };
-	int b = val ^ 3;
+	var a : A = A(val);
+	var b : int = val ^ 3;
 
-	int c = doThings(a, b);
+	var c : int = doThings(a, b);
 
-	int result = 0;
+	var result : int = 0;
 	result = result*16 + a.x;
 	result = result*16 + b;
 	result = result*16 + c;
@@ -40,10 +41,11 @@ int test(int val)
 	return result;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-	int val = tid.x;
+	var val : int = tid.x;
 	val = test(val);
 	outputBuffer[tid.x] = val;
 }

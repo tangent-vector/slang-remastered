@@ -12,16 +12,16 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage compute -entry computeMain -warnings-as-errors all
 
-[[vk::binding(0)]] RWStructuredBuffer<uint> outputBuffer;
+[vk.binding(0)] param outputBuffer : RWStructuredBuffer<uint>;
 
 // Encodable texture handles: comparing them instantiates `usesNativeSpirvDescriptorHandle<T>()` (via
 // lessThan/lessThanOrEquals), whose capability scoping this test exercises.
-uniform Texture2D<float>.Handle a;
-uniform Texture2D<float>.Handle b;
+param a : Texture2D<float>.Handle;
+param b : Texture2D<float>.Handle;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // A successful compile (no implicit spvBindlessTextureNV upgrade) is the assertion.
     //CHECK: OpEntryPoint

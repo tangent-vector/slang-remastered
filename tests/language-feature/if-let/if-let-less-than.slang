@@ -1,19 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Foo
 {
-    uint id;
+    var id : uint;
 }
 
 struct Bar
 {
-    uint value;
+    var value : uint;
 }
 
-int testLessThan(Optional<Foo> opt, uint threshold)
+func testLessThan(opt : Optional<Foo>, threshold : uint) -> int
 {
     if (let foo = opt)
     {
@@ -25,7 +25,7 @@ int testLessThan(Optional<Foo> opt, uint threshold)
     return 0;
 }
 
-int testLessThanEqual(Optional<Foo> opt, uint threshold)
+func testLessThanEqual(opt : Optional<Foo>, threshold : uint) -> int
 {
     if (let foo = opt)
     {
@@ -37,7 +37,7 @@ int testLessThanEqual(Optional<Foo> opt, uint threshold)
     return 0;
 }
 
-int testGreaterThan(Optional<Foo> opt, uint threshold)
+func testGreaterThan(opt : Optional<Foo>, threshold : uint) -> int
 {
     if (let foo = opt)
     {
@@ -49,7 +49,7 @@ int testGreaterThan(Optional<Foo> opt, uint threshold)
     return 0;
 }
 
-int testParenthesizedLessThan(Optional<Foo> opt, uint threshold)
+func testParenthesizedLessThan(opt : Optional<Foo>, threshold : uint) -> int
 {
     if (let foo = opt)
     {
@@ -61,7 +61,7 @@ int testParenthesizedLessThan(Optional<Foo> opt, uint threshold)
     return 0;
 }
 
-int testNestedIfLet(Optional<Foo> optFoo, Optional<Bar> optBar)
+func testNestedIfLet(optFoo : Optional<Foo>, optBar : Optional<Bar>) -> int
 {
     if (let foo = optFoo)
     {
@@ -80,7 +80,7 @@ int testNestedIfLet(Optional<Foo> optFoo, Optional<Bar> optBar)
     return 0;
 }
 
-int testNestedIfLetChained(Optional<Foo> opt1, Optional<Foo> opt2, uint threshold)
+func testNestedIfLetChained(opt1 : Optional<Foo>, opt2 : Optional<Foo>, threshold : uint) -> int
 {
     if (let a = opt1)
     {
@@ -96,13 +96,14 @@ int testNestedIfLetChained(Optional<Foo> opt1, Optional<Foo> opt2, uint threshol
     return 0;
 }
 
+[shader("compute")]
 [numthreads(6, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Optional<Foo> opt;
+    var opt : Optional<Foo>;
     opt = Foo(5);
 
-    int result = 0;
+    var result : int = 0;
     switch (dispatchThreadID.x)
     {
     case 0:
@@ -129,7 +130,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
         // Nested if-let: foo.id (5) < bar.value (10), should return 1
         // CHECK: 1
         {
-            Optional<Bar> optBar;
+            var optBar : Optional<Bar>;
             optBar = Bar(10);
             result = testNestedIfLet(opt, optBar);
         }
@@ -138,7 +139,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
         // Nested if-let chained: a.id (5) < 10 && b.id (3) < 10, should return 1
         // CHECK: 1
         {
-            Optional<Foo> opt2;
+            var opt2 : Optional<Foo>;
             opt2 = Foo(3);
             result = testNestedIfLetChained(opt, opt2, 10);
         }

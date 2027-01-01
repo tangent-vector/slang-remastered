@@ -3,18 +3,17 @@ import experimental.workgraph;
 
 struct Record
 {
-    int value;
-};
+    var value : int;
+}
 
-__generic<let N : int>
 [shader("node")]
 [NodeLaunch("broadcasting")]
 [NodeDispatchGrid(1, 1, 1)]
 [numthreads(1, 1, 1)]
-void main(
+entry_point main<let N : int>(
     [MaxRecords(1)]
     [NodeID("TargetNode", N)]
 //CHECK_GENERIC: could not extract value from integer constant
-    NodeOutput<Record> output)
+    output : NodeOutput<Record>)
 {
 }

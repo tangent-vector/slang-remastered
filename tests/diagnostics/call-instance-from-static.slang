@@ -6,10 +6,10 @@
 
 struct Test
 {
-	void instanceMethod()
+	func instanceMethod()
 	{}
 
-	static void staticMethod()
+	static func staticMethod()
 	{
 		instanceMethod();
 /*diag:
@@ -19,7 +19,8 @@ struct Test
 	}
 }
 
-void main()
+[shader("compute")]
+entry_point main()
 {
 	Test.staticMethod();
 }

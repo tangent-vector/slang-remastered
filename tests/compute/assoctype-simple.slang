@@ -4,33 +4,33 @@
 // code and generates valid output.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ISimple
 {
     associatedtype U;
-    U addt(U v0, U v1);
+    func addt(v0 : U, v1 : U) -> U;
 }
 
 struct Simple : ISimple
 {
-    typedef float U;
-    U addt(U v0, float v1)
+    typealias U = float;
+    func addt(v0 : U, v1 : float) -> U
     {
         return v0 + v1;
     }
-};
+}
 
-__generic<T:ISimple>
-T.U test(T simple, T.U v0, T.U v1)
+func test<T:ISimple>(simple : T, v0 : T.U, v1 : T.U) -> T.U
 {
     return simple.addt(v0, v1);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Simple s;
-	float outVal = test<Simple>(s, 2.0, 1.0); // == 3.0
+    var s : Simple;
+	var outVal : float = test<Simple>(s, 2.0, 1.0); // == 3.0
 	outputBuffer[dispatchThreadID.x] = outVal;
 }

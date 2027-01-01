@@ -3,45 +3,45 @@
 interface IAddressLike : IDifferentiablePtrType
 {
     [ForwardDifferentiable]
-    This getOffset(int elements);
+    func getOffset(elements : int) -> This;
 
-    uint asIndex();
+    func asIndex() -> uint;
 }
 
 struct MyAddress : IAddressLike
 {
     typealias Differential = MyAddress;
 
-    RWStructuredBuffer<float>.Handle handle;
-    uint baseIndex;
+    var handle : RWStructuredBuffer<float>.Handle;
+    var baseIndex : uint;
 
-    __init(RWStructuredBuffer<float>.Handle h)
+    init(h : RWStructuredBuffer<float>.Handle)
     {
         handle = h;
         baseIndex = 0;
     }
 
-    __subscript(uint index) -> float
+    subscript(index : uint) -> float
     {
         [nonmutating]
         get { return handle[baseIndex + index]; }
     }
 
-    uint asIndex()
+    func asIndex() -> uint
     {
         return uint(baseIndex);
     }
 
     [ForwardDerivative(fwd_getOffset)]
-    This getOffset(int elements)
+    func getOffset(elements : int) -> This
     {
-        This addr = This(handle);
+        var addr : This = This(handle);
         addr.baseIndex = baseIndex + uint(elements);
         return addr;
     }
 
     [Differentiable]
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static func fwd_getOffset(self : DifferentialPtrPair<This>, elements : int) -> DifferentialPtrPair<This>
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),
@@ -50,29 +50,29 @@ struct MyAddress : IAddressLike
 }
 
 //TEST_INPUT: set buf = ubuffer(data=[1.0 2.0 3.0 4.0], stride=4)
-uniform RWStructuredBuffer<float>.Handle buf;
+param buf : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: set gradBuf = ubuffer(data=[0.0 0.0 0.0 0.0], stride=4)
-uniform RWStructuredBuffer<float>.Handle gradBuf;
+param gradBuf : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: ubuffer(data=[0 0 0], stride=4):out,name=result
-RWStructuredBuffer<float> result;
+param result : RWStructuredBuffer<float>;
 
 [BackwardDerivative(load_bwd)]
-float load<Addr : IAddressLike>(Addr addr)
+func load<Addr : IAddressLike>(addr : Addr) -> float
     where Addr.Differential : IAddressLike
 {
     return buf[addr.asIndex()];
 }
 
-void load_bwd<Addr: IAddressLike>(DifferentialPtrPair<Addr> dpAddr, float inp)
+func load_bwd<Addr: IAddressLike>(dpAddr : DifferentialPtrPair<Addr>, inp : float)
     where Addr.Differential : IAddressLike
 {
     gradBuf[dpAddr.d.asIndex()] += inp;
 }
 
 [Differentiable]
-float compute<Addr : IAddressLike>(Addr addr, float x)
+func compute<Addr : IAddressLike>(addr : Addr, x : float) -> float
     where Addr.Differential : IAddressLike
 {
     let addr2 = addr.getOffset(2);
@@ -81,7 +81,7 @@ float compute<Addr : IAddressLike>(Addr addr, float x)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let addr = MyAddress(buf);
     let gradAddr = MyAddress(gradBuf);

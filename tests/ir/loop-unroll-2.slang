@@ -1,17 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int sum = 0;
+    var sum : int = 0;
     [ForceUnroll]
-    for (int i = 0; i < 2; i++)
+    for (var i : int = 0; i < 2; i++)
     {
         [ForceUnroll(2)]
-        for (int j = 1; j < 3; j++)
+        for (var j : int = 1; j < 3; j++)
         {
             if (i == 1 && j == 1)
                 continue;

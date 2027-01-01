@@ -5,19 +5,19 @@
 // This test should produce an error because numthreads(3,1,1) violates the requirement
 // that the product of dimensions must be a multiple of 4
 
-[[vk::binding(0, 0)]]
-RWStructuredBuffer<float4> g_ssbo;
+[vk.binding(0, 0)]
+param g_ssbo : RWStructuredBuffer<float4>;
 
-[[vk::binding(0, 1)]]
-Texture2D g_textures[];
-[[vk::binding(0, 2)]]
-SamplerState g_samplers[];
+[vk.binding(0, 1)]
+param g_textures : Texture2D[];
+[vk.binding(0, 2)]
+param g_samplers : SamplerState[];
 
 [shader("compute")]
 [DerivativeGroupLinear]
 [numthreads(3, 1, 1)]  // Invalid: 3*1*1 = 3, not multiple of 4
-void main() {
-    float4 texture_color = g_textures[0].Sample(
+entry_point main() {
+    var texture_color : float4 = g_textures[0].Sample(
         g_samplers[0],
         float2(0.0f, 0.0f)
     );

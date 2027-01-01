@@ -14,10 +14,11 @@
 
 import "func-type-unsupported-imported-module-lib";
 
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[0] = applyIt(gModFn, 41);
 }

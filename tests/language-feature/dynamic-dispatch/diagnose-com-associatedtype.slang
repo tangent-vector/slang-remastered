@@ -10,5 +10,5 @@ interface ICOMWithAssocType
     associatedtype Element;
 //CHECK:           ^^^^^^^ E31122
 //CHECK:           ^^^^^^^ associatedtype not allowed in a [COM] interface
-    float getValue();
+    func getValue() -> float;
 }

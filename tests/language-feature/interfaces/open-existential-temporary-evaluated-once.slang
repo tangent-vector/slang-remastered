@@ -7,71 +7,72 @@
 
 interface IHandle
 {
-    int getId();
+    func getId() -> int;
 }
 
 struct File : IHandle
 {
-    int id;
-    int getId() { return id; }
+    var id : int;
+    func getId() -> int { return id; }
 }
 
 interface IMaker
 {
     associatedtype Product : IHandle;
-    Product make(int id);
-    Optional<Product> find(int id);
-    Ref<Product> shared();
+    func make(id : int) -> Product;
+    func find(id : int) -> Optional<Product>;
+    func shared() -> Ref<Product>;
 }
 
 // The file that `FileMaker.shared` refers to.
-static File gSharedFile;
+@Strand var gSharedFile : File;
 
 struct FileMaker : IMaker
 {
     typealias Product = File;
 
-    File make(int id)
+    func make(id : int) -> File
     {
-        File file;
+        var file : File;
         file.id = id;
         return file;
     }
 
-    Optional<File> find(int id)
+    func find(id : int) -> Optional<File>
     {
         if (id < 0)
             return none;
         return make(id);
     }
 
-    Ref<File> shared() { return gSharedFile; }
+    func shared() -> Ref<File> { return gSharedFile; }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // The first element of the buffer counts the calls of `getMaker`.
-IMaker getMaker()
+func getMaker() -> IMaker
 {
     outputBuffer[0]++;
-    FileMaker maker;
+    var maker : FileMaker;
     return maker;
 }
 
 // Store the number of `getMaker` calls so far, followed by the last digit `id`.
-void record(int index, int id)
+func record(index : int, id : int)
 {
     outputBuffer[index] = outputBuffer[0] * 10 + id;
 }
 
-int getIdOf<T : IHandle>(T handle)
+func getIdOf<T : IHandle>(handle : T) -> int
 {
     return handle.getId();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // BUF: 9
 

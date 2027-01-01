@@ -1,21 +1,22 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    int value = 0;
+    var value : int = 0;
 
     value |= WaveActiveAllTrue(idx < 4 ) ? 1 : 0;
     value |= WaveActiveAnyTrue(idx == 2) ? 2 : 0;
     value |= WaveActiveAnyTrue(idx == -1) ? 4 : 0;
     value |= WaveActiveAllTrue(idx == 3) ? 8 : 0;
 
-    int sum = WaveActiveSum(idx);
+    var sum : int = WaveActiveSum(idx);
     value |= (sum << 4);
 
     // TODO(JS):
@@ -25,7 +26,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // TODO(JS): NOTE! This only works with uint, *NOT* int on HLSL/DXC.
     // We need to update the core module to reflect this.
-    uint xor = WaveActiveBitXor(uint(idx + 1));
+    var xor : uint = WaveActiveBitXor(uint(idx + 1));
     value |= int(xor << 12);
 
     outputBuffer[idx] = value;

@@ -11,31 +11,31 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IVertex
 {
-    float3 getPosition();
-    float getNormalLength();
-    float getColorSum();
+    func getPosition() -> float3;
+    func getNormalLength() -> float;
+    func getColorSum() -> float;
 }
 
 struct Vertex<let hasNormal : bool, let hasColor : bool> : IVertex
 {
-    float3 position;
-    Conditional<float3, hasNormal> normal;
-    Conditional<float3, hasColor> color;
+    var position : float3;
+    var normal : Conditional<float3, hasNormal>;
+    var color : Conditional<float3, hasColor>;
 
-    float3 getPosition() { return position; }
+    func getPosition() -> float3 { return position; }
 
-    float getNormalLength()
+    func getNormalLength() -> float
     {
         if (let n = normal.get())
             return length(n);
         return -1.0;
     }
 
-    float getColorSum()
+    func getColorSum() -> float
     {
         if (let c = color.get())
             return c.x + c.y + c.z;
@@ -43,13 +43,13 @@ struct Vertex<let hasNormal : bool, let hasColor : bool> : IVertex
     }
 }
 
-IVertex makeVertex(int id)
+func makeVertex(id : int) -> IVertex
 {
     switch (id)
     {
     case 0:
     {
-        Vertex<true, true> v;
+        var v : Vertex<true, true>;
         v.position = float3(1.0, 2.0, 3.0);
         v.normal = float3(0.0, 1.0, 0.0);
         v.color = float3(0.2, 0.4, 0.6);
@@ -57,29 +57,30 @@ IVertex makeVertex(int id)
     }
     case 1:
     {
-        Vertex<true, false> v;
+        var v : Vertex<true, false>;
         v.position = float3(4.0, 5.0, 6.0);
         v.normal = float3(0.0, 0.0, 1.0);
         return v;
     }
     case 2:
     {
-        Vertex<false, true> v;
+        var v : Vertex<false, true>;
         v.position = float3(10.0, 11.0, 12.0);
         v.color = float3(0.1, 0.3, 0.5);
         return v;
     }
     default:
     {
-        Vertex<false, false> v;
+        var v : Vertex<false, false>;
         v.position = float3(7.0, 8.0, 9.0);
         return v;
     }
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // Vertex<true, true>: has normal (0,1,0) and color (0.2, 0.4, 0.6)
     var a = makeVertex(id);

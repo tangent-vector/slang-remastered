@@ -6,42 +6,43 @@
 
 interface IFrobable
 {
-	This frob();
-	int getValue();
+	func frob() -> This;
+	func getValue() -> int;
 }
 
 struct Thing : IFrobable
 {
-	int value;
+	var value : int;
 
-	Thing frob()
+	func frob() -> Thing
 	{
-		Thing result = { value * 16 };
+		var result : Thing = Thing(value * 16);
 		return result;
 	}
 
-	int getValue() { return value; }
+	func getValue() -> int { return value; }
 }
 
-int frobnicate<F:IFrobable>(F f)
+func frobnicate<F:IFrobable>(f : F) -> int
 {
 	return f.frob().getValue();
 }
 
-int test(int value)
+func test(value : int) -> int
 {
-	Thing t = { value };
+	var t : Thing = Thing(value);
 	return frobnicate(t) + value;
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

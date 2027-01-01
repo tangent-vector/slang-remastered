@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // This test checks to ensure that expressions of the form FieldExtract(MakeStruct(...))
 // are handled correctly in the presence of differentiation.
@@ -9,31 +9,32 @@ RWStructuredBuffer<float> outputBuffer;
 // type can be accidentally overlooked.
 //
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 struct Data
 {
     [PreferRecompute]
-    __init(float tin)
+    init(tin : float)
     {
         this.t = tin;
     }
-    float t;
-};
+    var t : float;
+}
 
 [BackwardDifferentiable]
-float test_make_struct(float y)
+func test_make_struct(y : float) -> float
 {
-    Data d = { y };
+    var d : Data = Data(y);
     return d.t;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         bwd_diff(test_make_struct)(dpa, 1.0f);
         outputBuffer[0] = dpa.d; // Expect: 0.0

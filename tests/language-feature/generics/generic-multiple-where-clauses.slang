@@ -7,16 +7,16 @@
 interface IContainer
 {
     associatedtype ElementType;
-    ElementType getElement();
+    func getElement() -> ElementType;
 }
 
 interface IScalable
 {
-    int getScale();
+    func getScale() -> int;
 }
 
 // Multiple where clauses: two conformance constraints + equality on associated type
-int scaledElement<T, U>(T container, U scaler)
+func scaledElement<T, U>(container : T, scaler : U) -> int
     where T : IContainer
     where U : IScalable
     where T.ElementType == int
@@ -27,26 +27,27 @@ int scaledElement<T, U>(T container, U scaler)
 struct IntBox : IContainer
 {
     typealias ElementType = int;
-    int val;
-    int getElement() { return val; }
+    var val : int;
+    func getElement() -> int { return val; }
 }
 
 struct Multiplier : IScalable
 {
-    int factor;
-    int getScale() { return factor; }
+    var factor : int;
+    func getScale() -> int { return factor; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IntBox box;
+    var box : IntBox;
     box.val = 7;
 
-    Multiplier mul;
+    var mul : Multiplier;
     mul.factor = 3;
 
     outputBuffer[0] = scaledElement(box, mul);

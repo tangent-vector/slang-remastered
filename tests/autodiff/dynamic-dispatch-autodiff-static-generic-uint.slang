@@ -4,23 +4,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IInterface
 {
     [Differentiable]
-    static float calc<let N : uint>(vector<float, N> v);
+    static func calc<let N : uint>(v : vector<float, N>) -> float;
 }
 
 struct A : IInterface
 {
     [Differentiable]
-    static float calc<let N : uint>(vector<float, N> v)
+    static func calc<let N : uint>(v : vector<float, N>) -> float
     {
-        float sum = 0.0f;
+        var sum : float = 0.0f;
         [ForceUnroll]
-        for (uint i = 0; i < N; i++)
+        for (var i : uint = 0; i < N; i++)
             sum += v[int(i)];
         return sum;
     }
@@ -29,18 +29,18 @@ struct A : IInterface
 struct B : IInterface
 {
     [Differentiable]
-    static float calc<let N : uint>(vector<float, N> v)
+    static func calc<let N : uint>(v : vector<float, N>) -> float
     {
-        float sum = 0.0f;
+        var sum : float = 0.0f;
         [ForceUnroll]
-        for (uint i = 0; i < N; i++)
+        for (var i : uint = 0; i < N; i++)
             sum += 2.0f * v[int(i)];
         return sum;
     }
 }
 
 [Differentiable]
-float run(IInterface obj, vector<float, 4> v)
+func run(obj : IInterface, v : vector<float, 4>) -> float
 {
     return obj.calc(v);
 }
@@ -48,8 +48,9 @@ float run(IInterface obj, vector<float, 4> v)
 //TEST_INPUT: type_conformance A:IInterface = 0
 //TEST_INPUT: type_conformance B:IInterface = 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var dp = diffPair(
         vector<float, 4>(1.0f, 2.0f, 3.0f, 4.0f),

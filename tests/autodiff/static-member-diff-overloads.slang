@@ -1,36 +1,37 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct Mixed
 {
     [Differentiable]
-    static float eval(float x) { return x * x; }
+    static func eval(x : float) -> float { return x * x; }
 
     [Differentiable]
     [NoDiffThis]
-    float eval(float2 x) { return x.x * x.y; }
+    func eval(x : float2) -> float { return x.x * x.y; }
 
     [Differentiable]
-    static float genericEval<T>(float x) { return x * x; }
+    static func genericEval<T>(x : float) -> float { return x * x; }
 
     [Differentiable]
     [NoDiffThis]
-    float genericEval<T>(float2 x) { return x.x * x.y; }
+    func genericEval<T>(x : float2) -> float { return x.x * x.y; }
 }
 
 struct Unbound
 {
     [Differentiable]
     [NoDiffThis]
-    float eval(float x) { return x * x; }
+    func eval(x : float) -> float { return x * x; }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Mixed mixed;
+    var mixed : Mixed;
 
     // Ordinary lookup produces an OverloadedExpr. Filtering the instance method
     // must leave the static method available through the same instance.
@@ -51,7 +52,7 @@ void computeMain()
     outputBuffer[3] = x.d;
 
     // Unbound instance methods accept the receiver as an explicit argument.
-    Unbound instance;
+    var instance : Unbound;
     // CHECK: 6.0
     outputBuffer[4] = fwd_diff(Unbound.eval)(instance, diffPair(3.0, 1.0)).d;
     x = diffPair(3.0);

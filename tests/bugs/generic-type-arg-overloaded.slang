@@ -6,9 +6,9 @@
 // doesn't crash when an overloaded identifier
 // is used as a generic type argument.
 
-interface IThing { int getVal(); }
+interface IThing { func getVal() -> int; }
 
-struct Stuff : IThing { int getVal() { return 1; } }
+struct Stuff : IThing { func getVal() -> int { return 1; } }
 //diag:^^^^^ see previous declaration of 'Stuff'
 //diag:^^^^^ candidate: struct Stuff
 
@@ -18,12 +18,12 @@ struct Stuff {}
 //diag:^^^^^ declaration of 'Stuff' conflicts with existing declaration
 //diag:^^^^^ candidate: struct Stuff
 
-int util<T : IThing>() { return 1; }
+func util<T : IThing>() -> int { return 1; }
 
 struct G {}
-int nonGeneric() { return 2; }
+func nonGeneric() -> int { return 2; }
 
-int test()
+func test() -> int
 {
 	// This call should note the ambiguity,
 	// rather than crash.

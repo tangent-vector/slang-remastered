@@ -6,12 +6,12 @@
 
 import extension_import_helper;
 
-float test<T : IThing>(T value)
+func test<T : IThing>(value : T) -> float
 {
 	return value.getValue();
 }
 
-float id(float x)
+func id(x : float) -> float
 {
 	return test(x);
 }

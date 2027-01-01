@@ -3,18 +3,18 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3]):name=inputBuffer
-RWByteAddressBuffer inputBuffer;
+param inputBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0]):out,name=outputBuffer
-RWByteAddressBuffer outputBuffer;
+param outputBuffer : RWByteAddressBuffer;
 
-void testInt64(uint val)
+func testInt64(val : uint)
 {
     // Load a 32-bit value from the input buffer
-    uint tmp = inputBuffer.Load(uint(val * 4));
+    var tmp : uint = inputBuffer.Load(uint(val * 4));
 
     // Cast to uint64_t
-    uint64_t tmp64 = uint64_t(tmp) + 1;
+    var tmp64 : uint64_t = uint64_t(tmp) + 1;
 
     // Store the result back as uint64_t
     outputBuffer.Store(uint(val * 8), tmp64);
@@ -22,9 +22,9 @@ void testInt64(uint val)
 
 [numthreads(4, 1, 1)]
 [shader("compute")]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
     testInt64(tid);
 }

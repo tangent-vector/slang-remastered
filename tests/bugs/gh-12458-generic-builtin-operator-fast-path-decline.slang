@@ -31,5 +31,5 @@
 
 //TEST:SIMPLE(diag=CHECK, non-exhaustive):
 
-T declineUnconstrainedT<T>(T a, T b) { return a + b; }
+func declineUnconstrainedT<T>(a : T, b : T) -> T { return a + b; }
 //CHECK: no overload for '+' applicable to arguments of type (T, T)

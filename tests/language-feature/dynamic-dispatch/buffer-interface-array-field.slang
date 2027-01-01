@@ -7,19 +7,19 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 //TEST_INPUT: type_conformance ImplA:IFoo = 1
@@ -27,37 +27,38 @@ struct ImplB : IFoo
 
 struct CompoundObject
 {
-    float scale;
-    IFoo elements[2];
+    var scale : float;
+    var elements : IFoo[2];
 }
 
-ImplA createImplA(float v) { ImplA a; a.v = v; return a; }
-ImplB createImplB(float v) { ImplB b; b.v = v; return b; }
+func createImplA(v : float) -> ImplA { var a : ImplA; a.v = v; return a; }
+func createImplB(v : float) -> ImplB { var b : ImplB; b.v = v; return b; }
 
 //TEST_INPUT: ubuffer(data=[2 5 3], stride=4):name=inputParams
-StructuredBuffer<uint> inputParams;
+param inputParams : StructuredBuffer<uint>;
 
 // CompoundObject layout:
 //   float scale (4 bytes, padded to alignment)
 //   IFoo elements[0] (24 bytes: RTTI + WitnessTableID + AnyValue)
 //   IFoo elements[1] (24 bytes)
 //TEST_INPUT: set rwBuffer = ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<CompoundObject> rwBuffer;
+param rwBuffer : RWStructuredBuffer<CompoundObject>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CompoundObject obj;
+    var obj : CompoundObject;
     obj.scale = float(inputParams[0]);
     obj.elements[0] = createImplA(float(inputParams[1]));
     obj.elements[1] = createImplB(float(inputParams[2]));
 
     rwBuffer[0] = obj;
 
-    CompoundObject loaded = rwBuffer[0];
+    var loaded : CompoundObject = rwBuffer[0];
 
     // scale * elements[0].getValue() = 2.0 * 5.0 = 10.0
     outputBuffer[0] = loaded.scale * loaded.elements[0].getValue();

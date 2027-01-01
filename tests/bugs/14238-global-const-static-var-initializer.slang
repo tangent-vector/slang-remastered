@@ -7,15 +7,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 [ForceInline]
-int ceilDivNotReadNone(int a, int b)
+func ceilDivNotReadNone(a : int, b : int) -> int
 {
     return (a + b - 1) / b;
 }
 
 struct S
 {
-    int a, b;
-    __init(int x, int y)
+    var a : int; var b : int;
+    init(x : int, y : int)
     {
         a = x;
         b = y;
@@ -24,15 +24,15 @@ struct S
 
 struct Holder
 {
-    static const int arr[2] = { ceilDivNotReadNone(10, 4), ceilDivNotReadNone(7, 2) };
-    static const S structs[2] = { S(5, 6), S(7, 8) };
+    static @Compile let arr : int[2] = int[2](ceilDivNotReadNone(10, 4), ceilDivNotReadNone(7, 2));
+    static @Compile let structs : S[2] = S[2](S(5, 6), S(7, 8));
 }
 
-static int fromArray = Holder.arr[1];
-static S fromStructs = Holder.structs[1];
+@Strand var fromArray : int = Holder.arr[1];
+@Strand var fromStructs : S = Holder.structs[1];
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // No global constant is initialized by a call.
 // CUDA-NOT: static const {{.*}} = {{[A-Za-z0-9_]+}}_0(
@@ -44,7 +44,7 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = fromArray;
     outputBuffer[1] = Holder.arr[tid.x];

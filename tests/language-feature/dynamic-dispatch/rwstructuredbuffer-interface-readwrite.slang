@@ -8,38 +8,39 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v + 1.0; }
+    var v : float;
+    func getValue() -> float { return v + 1.0; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 3.0; }
+    var v : float;
+    func getValue() -> float { return v * 3.0; }
 }
 
 //TEST_INPUT: type_conformance ImplA:IFoo = 1
 //TEST_INPUT: type_conformance ImplB:IFoo = 2
 
 //TEST_INPUT: set rwBuffer = ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<IFoo> rwBuffer;
+param rwBuffer : RWStructuredBuffer<IFoo>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-ImplA createImplA(float v) { ImplA a; a.v = v; return a; }
-ImplB createImplB(float v) { ImplB b; b.v = v; return b; }
+func createImplA(v : float) -> ImplA { var a : ImplA; a.v = v; return a; }
+func createImplB(v : float) -> ImplB { var b : ImplB; b.v = v; return b; }
 
 //TEST_INPUT: ubuffer(data=[9 4 5], stride=4):name=inputParams
-StructuredBuffer<uint> inputParams;
+param inputParams : StructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Write concrete types into the RW buffer as existentials
     rwBuffer[0] = createImplA(float(inputParams[0]));

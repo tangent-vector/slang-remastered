@@ -4,8 +4,8 @@ import experimental.workgraph;
 
 struct Record
 {
-    uint value;
-};
+    var value : uint;
+}
 
 [shader("node")]
 [NodeLaunch("broadcasting")]
@@ -13,15 +13,15 @@ struct Record
 [NodeID("DispatchNode")]
 [NodeIsProgramEntry]
 [numthreads(4, 1, 1)]
-void dispatchMain(
-    DispatchNodeInputRecord<Record> input,
-    [MaxRecords(1)] NodeOutput<Record> output,
+entry_point dispatchMain(
+    input : DispatchNodeInputRecord<Record>,
+    [MaxRecords(1)] output : NodeOutput<Record>,
     [NodeID("ArrayTarget", 1)]
     [NodeArraySize(2)]
     [AllowSparseNodes]
-    EmptyNodeOutputArray emptyOutputs)
+    emptyOutputs : EmptyNodeOutputArray)
 {
-    GroupNodeOutputRecords<Record> records = output.GetGroupNodeOutputRecords(1);
+    var records : GroupNodeOutputRecords<Record> = output.GetGroupNodeOutputRecords(1);
     records.Get().value = input.Get().value;
     records.OutputComplete();
     if (emptyOutputs[0].IsValid())
@@ -35,19 +35,19 @@ void dispatchMain(
 [NodeLaunch("coalescing")]
 [MaxRecords(4)]
 [numthreads(4, 1, 1)]
-void coalescingMain(GroupNodeInputRecords<Record> input, EmptyNodeInput emptyInput)
+entry_point coalescingMain(input : GroupNodeInputRecords<Record>, emptyInput : EmptyNodeInput)
 {
-    uint count = input.Count() + emptyInput.Count();
+    var count : uint = input.Count() + emptyInput.Count();
 }
 
 [shader("node")]
 [NodeLaunch("thread")]
-void threadMain(
-    ThreadNodeInputRecord<Record> input,
-    [MaxRecords(1)] NodeOutput<Record> output,
-    EmptyNodeOutput emptyOutput)
+entry_point threadMain(
+    input : ThreadNodeInputRecord<Record>,
+    [MaxRecords(1)] output : NodeOutput<Record>,
+    emptyOutput : EmptyNodeOutput)
 {
-    ThreadNodeOutputRecords<Record> records = output.GetThreadNodeOutputRecords(1);
+    var records : ThreadNodeOutputRecords<Record> = output.GetThreadNodeOutputRecords(1);
     records[0].value = input.Get().value;
     records.OutputComplete();
     if (emptyOutput.IsValid())
@@ -58,7 +58,7 @@ void threadMain(
 [NodeLaunch("broadcasting")]
 [NodeMaxDispatchGrid(1, 1, 1)]
 [numthreads(1, 1, 1)]
-void maxGridMain([MaxRecords(1)] NodeOutputArray<Record> outputs)
+entry_point maxGridMain([MaxRecords(1)] outputs : NodeOutputArray<Record>)
 {
 }
 

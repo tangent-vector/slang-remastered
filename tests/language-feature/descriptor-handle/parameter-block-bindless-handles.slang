@@ -11,19 +11,19 @@
 // ParameterBlock containing only resource handles (no uniform data)
 struct Texture2DHandleBuffer
 {
-    StructuredBuffer<Texture2D.Handle> texture2DbufferOfHandles;
-};
+    var texture2DbufferOfHandles : StructuredBuffer<Texture2D.Handle>;
+}
 
-ParameterBlock<Texture2DHandleBuffer> BLOCK;
+param BLOCK : ParameterBlock<Texture2DHandleBuffer>;
 
-RWStructuredBuffer<float4> output;
+param output : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Use the buffer inside the ParameterBlock
-    Texture2D tex = BLOCK.texture2DbufferOfHandles[0];
+    var tex : Texture2D = BLOCK.texture2DbufferOfHandles[0];
     output[0] = tex.Load(int3(0, 0, 0));
 }
 

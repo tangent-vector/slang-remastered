@@ -10,44 +10,44 @@
 //TEST:SIMPLE(filecheck=SIZE):-target spirv-asm -stage compute -entry computeMain -dump-ir-after inferAnyValueSizeWhereNecessary
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // No [anyValueSize] -- the compiler infers from the largest conforming type.
 interface IShape
 {
-    int compute();
+    func compute() -> int;
 }
 
 // Small implementation: 1 int field = 4 bytes
 struct Circle : IShape
 {
-    int radius;
-    int compute() { return radius * radius; }
+    var radius : int;
+    func compute() -> int { return radius * radius; }
 }
 
 // Large implementation: 4 int fields = 16 bytes.
 // The inferred AnyValue size must be at least 16 to fit this type.
 struct Rectangle : IShape
 {
-    int x;
-    int y;
-    int width;
-    int height;
-    int compute() { return width * height; }
+    var x : int;
+    var y : int;
+    var width : int;
+    var height : int;
+    func compute() -> int { return width * height; }
 }
 
-IShape createShape(uint id)
+func createShape(id : uint) -> IShape
 {
-    IShape s;
+    var s : IShape;
     if (id == 0)
     {
-        Circle c;
+        var c : Circle;
         c.radius = 5;
         s = c;
     }
     else
     {
-        Rectangle r;
+        var r : Rectangle;
         r.x = 0;
         r.y = 0;
         r.width = 3;
@@ -57,10 +57,11 @@ IShape createShape(uint id)
     return s;
 }
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    IShape s = createShape(dispatchThreadID.x);
+    var s : IShape = createShape(dispatchThreadID.x);
     outputBuffer[dispatchThreadID.x] = s.compute();
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 }

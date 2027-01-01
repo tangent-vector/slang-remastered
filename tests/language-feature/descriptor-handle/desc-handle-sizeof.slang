@@ -7,16 +7,17 @@
 // or uint64_t (8 bytes, 8-byte aligned) with spvBindlessTextureNV.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct TestStruct
 {
-    float4x4 matrix;
-    DescriptorHandle<Texture2D> tex;
+    var matrix : float4x4;
+    var tex : DescriptorHandle<Texture2D>;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // sizeof tests - DescriptorHandle is always 8 bytes (uint2 or uint64_t)
     outputBuffer[0] = sizeof(DescriptorHandle<Texture2D>);

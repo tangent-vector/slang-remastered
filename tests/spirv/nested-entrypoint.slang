@@ -2,18 +2,18 @@
 
 // CHECK: OpEntryPoint
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void innerMain(int id : SV_DispatchThreadID)
+entry_point innerMain([SystemValue("DispatchThreadID")] id : int)
 {
     output[id] = id;
 }
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void outerMain(int id : SV_DispatchThreadID)
+entry_point outerMain([SystemValue("DispatchThreadID")] id : int)
 {
     innerMain(id);
 }

@@ -8,9 +8,10 @@
 // CHECK-DAG: OpDecorate %SubgroupSize Flat
 // CHECK-DAG: OpDecorate %SubgroupSize BuiltIn SubgroupSize
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    uint laneId = WaveGetLaneIndex();
-    uint laneCount = WaveGetLaneCount();
-    return float4(float(laneId), float(laneCount), 0, 1);
+    var laneId : uint = WaveGetLaneIndex();
+    var laneCount : uint = WaveGetLaneCount();
+    { result = float4(float(laneId), float(laneCount), 0, 1); return; }
 }

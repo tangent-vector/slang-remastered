@@ -6,22 +6,23 @@
 
 struct SSBOData
 {
-    float3 positionShift;
-    float3 colorShift;
-};
+    var positionShift : float3;
+    var colorShift : float3;
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=32):name=ssbo
-StructuredBuffer<SSBOData> ssbo;
+param ssbo : StructuredBuffer<SSBOData>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // SPV: OpString "__member0"
 // SPV: OpMemberName %RWStructuredBuffer 0
 // SPV: OpMemberName %StructuredBuffer 0
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = ssbo[0].positionShift.x;
 }

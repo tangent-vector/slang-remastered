@@ -4,7 +4,7 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry rgen -target spirv -validate-ir
 
-RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 struct Empty
 {
@@ -12,44 +12,44 @@ struct Empty
 
 struct EmptyInner
 {
-    Empty value;
+    var value : Empty;
 }
 
 struct EmptyOuter
 {
-    EmptyInner inner;
+    var inner : EmptyInner;
 }
 
 struct HitAttributes
 {
-    float2 barycentrics;
+    var barycentrics : float2;
 }
 
 [shader("miss")]
-void missMain(inout EmptyOuter payload)
+entry_point missMain(payload : inout EmptyOuter)
 {
 }
 
 [shader("closesthit")]
-void closestHitMain(inout EmptyOuter payload, HitAttributes attributes)
+entry_point closestHitMain(payload : inout EmptyOuter, attributes : HitAttributes)
 {
 }
 
 [shader("anyhit")]
-void anyHitMain(inout EmptyOuter payload, HitAttributes attributes)
+entry_point anyHitMain(payload : inout EmptyOuter, attributes : HitAttributes)
 {
 }
 
 [shader("raygeneration")]
-void rgen()
+entry_point rgen()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1.0;
 
-    EmptyOuter payload;
+    var payload : EmptyOuter;
     TraceRay(scene, RAY_FLAG_NONE, 0xff, 0, 0, 0, ray, payload);
 }
 

@@ -13,16 +13,16 @@ import "export-library-generics";
 
 struct Payload
 {
-    int val;
+    var val : int;
 }
 
 struct Attributes
 {
-    float2 bary;
+    var bary : float2;
 }
 
 [shader("anyhit")]
-void anyhit(inout Payload payload, Attributes attrib)
+entry_point anyhit(payload : inout Payload, attrib : Attributes)
 {
     payload.val = normalFunc(floor(x * y), x) + normalFuncUsesGeneric(y);
 }

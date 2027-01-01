@@ -9,34 +9,34 @@
 
 struct VOut
 {
-    float4 pos : SV_Position;
-};
+    [SystemValue("Position")] var pos : float4;
+}
 
 [shader("vertex")]
-VOut vertMain(uint vid : SV_VertexID)
+entry_point vertMain([SystemValue("VertexID")] vid : uint, result : out VOut)
 {
-    VOut o;
+    var o : VOut;
     o.pos = float4(float(vid), 0, 0, 1);
-    return o;
+    { result = o; return; }
 }
 
 struct MeshVertex
 {
-    float4 pos : SV_Position;
-};
+    [SystemValue("Position")] var pos : float4;
+}
 
 [outputtopology("triangle")]
 [numthreads(3, 1, 1)]
 [shader("mesh")]
-void meshMain(
-    in uint tig : SV_GroupIndex,
-    OutputVertices<MeshVertex, 3> verts,
-    OutputIndices<uint3, 1> triangles)
+entry_point meshMain(
+    [SystemValue("GroupIndex")] tig : uint,
+    verts : OutputVertices<MeshVertex, 3>,
+    triangles : OutputIndices<uint3, 1>)
 {
     SetMeshOutputCounts(3, 1);
     if (tig < 3)
     {
-        MeshVertex v;
+        var v : MeshVertex;
         v.pos = float4(float(tig), 0, 0, 1);
         verts[tig] = v;
     }

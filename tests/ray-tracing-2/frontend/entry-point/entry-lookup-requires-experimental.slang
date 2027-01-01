@@ -18,5 +18,6 @@ struct Plain {}
 ^^^^^^ no function found matching entry point name 'missing'
 */
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain() {}
+entry_point computeMain() {}

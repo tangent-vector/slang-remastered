@@ -5,9 +5,9 @@
 
 struct FSInput
 {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-};
+    [SystemValue("Position")] var position : float4;
+    var uv : float2;
+}
 
 // SPV: OpEntryPoint
 // clip(x) discards exactly when x < 0.
@@ -28,12 +28,12 @@ struct FSInput
 // The matrix overload runs per row, through a helper.
 // WGSL: ddx_fine_{{[0-9]+}}(mat2x2<f32>(
 [shader("fragment")]
-float4 fragMain(FSInput input) : SV_Target
+entry_point fragMain(input : FSInput, [SystemValue("Target")] result : out float4)
 {
     clip(input.uv.x - 0.25);
-    float2 fine = ddx_fine(input.uv) + ddy_fine(input.uv);
-    float2 coarse = ddx_coarse(input.uv) + ddy_coarse(input.uv);
-    float w = fwidth_fine(input.uv.x) + fwidth_coarse(input.uv.y);
-    float m = ddx_fine(float2x2(input.uv, input.uv))[1].y;
-    return float4(fine + coarse, w, m);
+    var fine : float2 = ddx_fine(input.uv) + ddy_fine(input.uv);
+    var coarse : float2 = ddx_coarse(input.uv) + ddy_coarse(input.uv);
+    var w : float = fwidth_fine(input.uv.x) + fwidth_coarse(input.uv.y);
+    var m : float = ddx_fine(float2x2(input.uv, input.uv))[1].y;
+    { result = float4(fine + coarse, w, m); return; }
 }

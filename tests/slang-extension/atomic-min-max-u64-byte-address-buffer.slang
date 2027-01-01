@@ -9,30 +9,31 @@
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D12 path
 //TEST_INPUT:ubuffer(data=[0 0 0 0 ], stride=4):name=nvapiBuffer
-RWStructuredBuffer<int> nvapiBuffer;
+param nvapiBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[2 2 2 2 2 2 2 2], stride=4):out,name=outputBuffer
-RWByteAddressBuffer outputBuffer;
+param outputBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7], stride=4):name=inputBuffer
-RWStructuredBuffer<uint> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(16, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
+    var tid : int = dispatchThreadID.x;
 
     // Produces a different result on CUDA?
 
-    uint64_t value;
+    var value : uint64_t;
     {
-        int idx = tid & 3;
+        var idx : int = tid & 3;
         // Do 64 bit load that works on CUDA
         value = (uint64_t(inputBuffer[idx * 2 + 1]) << 32) | inputBuffer[idx * 2];
     }
 
     {
-        int idx = (tid & 3) ^ (tid >> 2);
+        var idx : int = (tid & 3) ^ (tid >> 2);
         if (bool(idx & 1))
         {
             outputBuffer.InterlockedMaxU64((idx << 3), value);

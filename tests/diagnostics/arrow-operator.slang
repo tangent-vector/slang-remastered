@@ -2,19 +2,20 @@
 
 struct Type
 {
-    int member;
+    var member : int;
 }
 
 struct CB
 {
-    Type* ptr;
+    var ptr : Type*;
 }
-ConstantBuffer<CB> cb;
+param cb : ConstantBuffer<CB>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
-    Type val;
+    var val : Type;
 
     val->member = 2; // Error.
 //diag:^^ cannot dereference type

@@ -6,41 +6,42 @@ import slang.raytracing.portable;
 struct TestPayload {}
 struct TestRecord {}
 
-struct TestTraceContext : rt::ITraceContext
+struct TestTraceContext : rt.ITraceContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
+    typealias AccelerationStructure = rt.AccelerationStructure;
+    typealias Motion = rt.NoMotion;
 }
 
-struct TestHitContext : rt::IHitContext
+struct TestHitContext : rt.IHitContext
 {
     typealias TraceContext = TestTraceContext;
     typealias Payload = TestPayload;
-    typealias Primitive = rt::TrianglePrimitive;
+    typealias Primitive = rt.TrianglePrimitive;
     typealias Record = TestRecord;
 }
 
-struct TestClosestHit : rt::IClosestHitShader
+struct TestClosestHit : rt.IClosestHitShader
 {
     typealias Context = TestHitContext;
-    static void invoke(rt::ClosestHitInput<TestHitContext> input) {}
+    static func invoke(input : rt.ClosestHitInput<TestHitContext>) {}
 }
 
-struct TestHitGroup : rt::IHitGroup
+struct TestHitGroup : rt.IHitGroup
 {
     typealias Context = TestHitContext;
     typealias ClosestHit = TestClosestHit;
-    typealias AnyHit = rt::NoAnyHit<TestHitContext>;
-    typealias Intersection = rt::NoIntersection<TestHitContext>;
+    typealias AnyHit = rt.NoAnyHit<TestHitContext>;
+    typealias Intersection = rt.NoIntersection<TestHitContext>;
 }
 
-struct TestSchema : rt::ITraceProgramSchema
+struct TestSchema : rt.ITraceProgramSchema
 {
     typealias TraceContext = TestTraceContext;
-    typealias HitGroups = rt::HitGroupList<TestHitGroup>;
-    typealias MissShaders = rt::EmptyMissShaderList;
-    typealias CallableShaders = rt::EmptyCallableShaderList;
+    typealias HitGroups = rt.HitGroupList<TestHitGroup>;
+    typealias MissShaders = rt.EmptyMissShaderList;
+    typealias CallableShaders = rt.EmptyCallableShaderList;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main() {}
+entry_point main() {}

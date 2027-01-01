@@ -12,12 +12,13 @@
 
 struct PS_OUTPUT
 {
-    float4 vColor : SV_Target0 ;
-} ;
+    [SystemValue("Target", 0)] var vColor : float4;
+} 
 
-PS_OUTPUT MainPs ( )
+[shader("fragment")]
+entry_point MainPs(result : out PS_OUTPUT )
 {
-    PS_OUTPUT o ;
+    var o : PS_OUTPUT;
     o . vColor = float4 ( 0 , 0 , 0 , 0 ) ;
-    return o ;
+    { result = o; return; }
 }

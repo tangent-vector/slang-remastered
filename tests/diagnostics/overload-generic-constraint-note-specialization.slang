@@ -7,14 +7,14 @@
 
 interface IBase<T>
 {
-    void doThing<U : IBase<T>>(U u);
+    func doThing<U : IBase<T>>(u : U);
 }
 
 interface IDerived : IBase<int>, IBase<float> {}
 
 struct W {}
 
-void call<D : IDerived>(D d)
+func call<D : IDerived>(d : D)
 {
     // `W` conforms to neither `IBase<int>` nor `IBase<float>`, so `doThing` fails for both
     // inherited specializations.

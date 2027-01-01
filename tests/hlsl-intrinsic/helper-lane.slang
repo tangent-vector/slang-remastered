@@ -4,7 +4,8 @@
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -target spirv -stage fragment
 //TEST:SIMPLE(filecheck=SPIRV): -entry main -target spirv-asm -stage fragment
 
-float4 main() : SV_Target
+[shader("fragment")]
+entry_point main([SystemValue("Target")] result : out float4)
 {
     //HLSL: IsHelperLane()
 
@@ -16,5 +17,5 @@ float4 main() : SV_Target
     //SPIRV: DemoteToHelperInvocation
     //SPIRV: SPV_EXT_demote_to_helper_invocation
     //SPIRV: OpIsHelperInvocationEXT
-    return float4(IsHelperLane());
+    { result = float4(IsHelperLane()); return; }
 }

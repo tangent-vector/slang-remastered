@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 [Differentiable]
-Optional<float> sumSquare(Optional<float> a, Optional<float> b)
+func sumSquare(a : Optional<float>, b : Optional<float>) -> Optional<float>
 {
     if (let x = a)
     {
@@ -22,10 +22,11 @@ Optional<float> sumSquare(Optional<float> a, Optional<float> b)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     var dpa = diffPair<Optional<float>>(3.0f, none);
     var dpb = diffPair<Optional<float>>(4.0f, none);

@@ -5,7 +5,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature int16
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 enum TinyEnum : uint8_t
 {
@@ -30,39 +30,39 @@ enum DefaultEnum
 
 interface IConfig
 {
-    int getTiny();
-    int getSmall();
-    int getDefault();
-    int total();
+    func getTiny() -> int;
+    func getSmall() -> int;
+    func getDefault() -> int;
+    func total() -> int;
 }
 
 struct FullConfig : IConfig
 {
-    TinyEnum tiny;
-    SmallEnum small;
-    DefaultEnum def;
+    var tiny : TinyEnum;
+    var small : SmallEnum;
+    var def : DefaultEnum;
 
-    int getTiny() { return int(tiny); }
-    int getSmall() { return int(small); }
-    int getDefault() { return int(def); }
-    int total() { return int(tiny) + int(small) + int(def); }
+    func getTiny() -> int { return int(tiny); }
+    func getSmall() -> int { return int(small); }
+    func getDefault() -> int { return int(def); }
+    func total() -> int { return int(tiny) + int(small) + int(def); }
 }
 
 struct MinimalConfig : IConfig
 {
-    TinyEnum tiny;
+    var tiny : TinyEnum;
 
-    int getTiny() { return int(tiny); }
-    int getSmall() { return 0; }
-    int getDefault() { return 0; }
-    int total() { return int(tiny); }
+    func getTiny() -> int { return int(tiny); }
+    func getSmall() -> int { return 0; }
+    func getDefault() -> int { return 0; }
+    func total() -> int { return int(tiny); }
 }
 
-IConfig makeConfig(int id)
+func makeConfig(id : int) -> IConfig
 {
     if (id == 0)
     {
-        FullConfig c;
+        var c : FullConfig;
         c.tiny = TinyEnum.High;
         c.small = SmallEnum.Full;
         c.def = DefaultEnum.Gamma;
@@ -70,14 +70,15 @@ IConfig makeConfig(int id)
     }
     else
     {
-        MinimalConfig c;
+        var c : MinimalConfig;
         c.tiny = TinyEnum.Low;
         return c;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // FullConfig: tiny=High(2), small=Full(200), def=Gamma(3000)
     var a = makeConfig(id);

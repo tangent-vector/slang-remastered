@@ -3,41 +3,42 @@
 // test specialization of nested generic functions
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IBRDF
 {
-    float getF();
+    func getF() -> float;
 }
 
 interface ILight
 {
-    float illum<B:IBRDF>(B b);
-};
+    func illum<B:IBRDF>(b : B) -> float;
+}
 
 struct B0 : IBRDF
 {
-    float getF() { return 1.0; }
-};
+    func getF() -> float { return 1.0; }
+}
 
 struct L0 : ILight
 {
-    float illum<B:IBRDF>(B b) { return b.getF(); }
-};
+    func illum<B:IBRDF>(b : B) -> float { return b.getF(); }
+}
 
 struct L1<L:ILight> : ILight
 {
-    L l;
-    float illum<BXX:IBRDF>(BXX bxx) { return l.illum<BXX>(bxx); }
-};
+    var l : L;
+    func illum<BXX:IBRDF>(bxx : BXX) -> float { return l.illum<BXX>(bxx); }
+}
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-    L1<L0> light;
-    B0 b0;
-	float outVal = light.illum<B0>(b0);
+	var tid : uint = dispatchThreadID.x;
+    var light : L1<L0>;
+    var b0 : B0;
+	var outVal : float = light.illum<B0>(b0);
 	outputBuffer[tid] = int(outVal);
 }

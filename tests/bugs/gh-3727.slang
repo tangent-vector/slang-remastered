@@ -4,7 +4,7 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dtid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dtid : uint3)
 {
-    const uint index = does_not_exist();
+    let index : uint = does_not_exist();
 }

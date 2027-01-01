@@ -3,16 +3,16 @@
 // This is a minimal repro for issue 8802
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: Texture2D(format=D32Float, size=4, content = zero):name texHandle
-DepthTexture2D texHandle;
+param texHandle : DepthTexture2D;
 
 //TEST_INPUT: Sampler(depthCompare):name samplerComparisonState
-SamplerComparisonState samplerComparisonState;
+param samplerComparisonState : SamplerComparisonState;
 
 [shader("fragment")]
-void fragMain()
+entry_point fragMain()
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-NOT: {{(error|warning).*}}:
@@ -23,15 +23,16 @@ void fragMain()
 // POSITIVE: textureLod(sampler2DShadow(texHandle{{[^,]*}},samplerComparisonState{{[^,)]*}}),
 // POSITIVE-NOT: {{(error|warning).*}}:
 
-    int ret = 0;
+    var ret : int = 0;
     ret = int((texHandle.SampleCmpLevelZero(samplerComparisonState, float2(0, 0), float(0))).x);
     outputBuffer[0] = 0x12345 + ret;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int ret = 0;
+    var ret : int = 0;
     ret = int((texHandle.SampleCmpLevelZero(samplerComparisonState, float2(0, 0), float(0))).x);
     outputBuffer[0] = 0x12345 + ret;
 }

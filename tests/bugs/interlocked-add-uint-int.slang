@@ -2,14 +2,15 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -profile glsl_450 -stage compute -entry MainCs -line-directive-mode none -minimum-slang-optimization
 
 //CHECK: {{.*}} OpAtomicIAdd
-RWBuffer<uint> g_InterlockTest;
+param g_InterlockTest : RWBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void MainCs( uint2 dispatchThreadID : SV_DispatchThreadID, uint2 groupThreadID : SV_GroupThreadID )
+entry_point MainCs( [SystemValue("DispatchThreadID")] dispatchThreadID : uint2, [SystemValue("GroupThreadID")] groupThreadID : uint2 )
 {
-	uint nVertexCount = 41;
-	uint nVertexBufferSize = 40;
-	uint nVertex = 3;
+	var nVertexCount : uint = 41;
+	var nVertexBufferSize : uint = 40;
+	var nVertex : uint = 3;
 
 	InterlockedAdd( g_InterlockTest[ 0 ], nVertexCount, nVertex );
 

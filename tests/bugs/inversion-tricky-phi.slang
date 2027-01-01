@@ -8,20 +8,21 @@
 // CHECK: computeMain
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    float x = 0;
+    var x : float = 0;
     f(x);
     outputBuffer[i] = x;
 }
 
-void f(inout float r)
+func f(r : inout float)
 {
     r = 0;
-    float a = 0;
+    var a : float = 0;
     do {
         do {
             a = a + 1;

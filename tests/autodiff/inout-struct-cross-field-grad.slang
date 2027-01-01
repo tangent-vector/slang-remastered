@@ -7,41 +7,41 @@
 
 struct S : IDifferentiable
 {
-    float a;
-    float b;
+    var a : float;
+    var b : float;
 }
 
 [Differentiable]
-void just_copy_field(inout S s)
+func just_copy_field(s : inout S)
 {
     s.a = s.b;
 }
 
 [Differentiable]
-float test(float a, float b)
+func test(a : float, b : float) -> float
 {
-    S s = { a, b };
+    var s : S = S(a, b);
     just_copy_field(s);
     return s.a;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // d(test)/d(b) should be 1.0 since test returns s.a which equals s.b
-    DifferentialPair<float> dpA = diffPair(1.0, 0.0);
-    DifferentialPair<float> dpB = diffPair(3.0, 0.0);
+    var dpA : DifferentialPair<float> = diffPair(1.0, 0.0);
+    var dpB : DifferentialPair<float> = diffPair(3.0, 0.0);
     bwd_diff(test)(dpA, dpB, 1.0);
     outputBuffer[0] = dpB.d;
     // CHECK: 1.0
 
     // d(test)/d(a) should be 0.0 since a is overwritten
-    DifferentialPair<float> dpA2 = diffPair(1.0, 0.0);
-    DifferentialPair<float> dpB2 = diffPair(3.0, 0.0);
+    var dpA2 : DifferentialPair<float> = diffPair(1.0, 0.0);
+    var dpB2 : DifferentialPair<float> = diffPair(3.0, 0.0);
     bwd_diff(test)(dpA2, dpB2, 1.0);
     outputBuffer[1] = dpA2.d;
     // CHECK: 0.0

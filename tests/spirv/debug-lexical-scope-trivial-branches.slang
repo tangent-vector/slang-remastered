@@ -16,9 +16,10 @@
 // CHECK-NOT: OpSwitch
 // CHECK: OpFunctionEnd
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x != 0)
     {

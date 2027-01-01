@@ -6,34 +6,34 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface ICounter
 {
-    int get();
-    [mutating] void increment();
-    [mutating] void add(int n);
+    func get() -> int;
+    [mutating] func increment();
+    [mutating] func add(n : int);
 }
 
 struct Counter : ICounter
 {
-    int value;
+    var value : int;
 
-    int get() { return value; }
-    [mutating] void increment() { value++; }
-    [mutating] void add(int n) { value += n; }
+    func get() -> int { return value; }
+    [mutating] func increment() { value++; }
+    [mutating] func add(n : int) { value += n; }
 }
 
 struct DoubleCounter : ICounter
 {
-    int value;
+    var value : int;
 
-    int get() { return value; }
-    [mutating] void increment() { value += 2; }
-    [mutating] void add(int n) { value += n * 2; }
+    func get() -> int { return value; }
+    [mutating] func increment() { value += 2; }
+    [mutating] func add(n : int) { value += n * 2; }
 }
 
-ICounter makeCounter(int id)
+func makeCounter(id : int) -> ICounter
 {
     if (id == 0)
         return Counter(0);
@@ -46,40 +46,40 @@ ICounter makeCounter(int id)
 // exercises [mutating] dynamic dispatch inside another dispatched method.
 interface IContainer
 {
-    [mutating] void updateItem(ICounter counter);
-    int getCached();
+    [mutating] func updateItem(counter : ICounter);
+    func getCached() -> int;
 }
 
 struct MyContainer : IContainer
 {
-    int cached;
+    var cached : int;
 
-    [mutating] void updateItem(ICounter counter)
+    [mutating] func updateItem(counter : ICounter)
     {
         var local = counter;
         local.increment();
         cached = local.get();
     }
 
-    int getCached() { return cached; }
+    func getCached() -> int { return cached; }
 }
 
 struct OffsetContainer : IContainer
 {
-    int cached;
-    int offset;
+    var cached : int;
+    var offset : int;
 
-    [mutating] void updateItem(ICounter counter)
+    [mutating] func updateItem(counter : ICounter)
     {
         var local = counter;
         local.increment();
         cached = local.get() + offset;
     }
 
-    int getCached() { return cached; }
+    func getCached() -> int { return cached; }
 }
 
-IContainer makeContainer(int id)
+func makeContainer(id : int) -> IContainer
 {
     if (id == 0)
         return MyContainer(0);
@@ -87,14 +87,15 @@ IContainer makeContainer(int id)
         return OffsetContainer(0, 100);
 }
 
-void mutateViaInout(inout ICounter counter)
+func mutateViaInout(counter : inout ICounter)
 {
     counter.add(7);
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // --- Test 1: Direct [mutating] calls on interface-typed local (Counter) ---
     // id == 0 at runtime with [numthreads(1,1,1)], but compiler doesn't know that.

@@ -9,17 +9,17 @@
 // In particular, autodiff must not try to differentiate the HLSL intrinsic bodies.
 typealias V = CoopVec<SCALAR, 4>;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-V arithmetic(V x, V y)
+func arithmetic(x : V, y : V) -> V
 {
     return (x * y + x - y) / (-y);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     let x = V(SCALAR(outputBuffer[0]));
     let y = V(SCALAR(outputBuffer[1]));

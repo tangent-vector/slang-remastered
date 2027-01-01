@@ -5,11 +5,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint val = input[0];
-    uint result;
+    var val : uint = input[0];
+    var result : uint;
     if (val > 5u)
     {
         result = val * 2u;   // line 15: taken when val=7

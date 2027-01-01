@@ -3,12 +3,13 @@
 //CHECK: OpEntryPoint
 //CHECK-NOT: error
 
-int* processMemory;
-int* output;
+param processMemory : int*;
+param output : int*;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
-    Ptr<int, Access::ReadWrite, AddressSpace::Device> ptr1 = processMemory + id.x + 5;
-    Ptr<int> ptr2 = processMemory + id.x + 4;
+    var ptr1 : Ptr<int, Access.ReadWrite, AddressSpace.Device> = processMemory + id.x + 5;
+    var ptr2 : Ptr<int> = processMemory + id.x + 4;
 }

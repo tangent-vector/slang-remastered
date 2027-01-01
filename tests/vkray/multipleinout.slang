@@ -5,18 +5,18 @@
 
 struct ReflectionRay
 {
-    float4 color;
-};
+    var color : float4;
+}
 
-StructuredBuffer<float4> colors;
+param colors : StructuredBuffer<float4>;
 
 [shader("closesthit")]
-void main(
-    BuiltInTriangleIntersectionAttributes attributes,
-    inout ReflectionRay ioPayload,
-    out float3 dummy)
+entry_point main(
+    attributes : BuiltInTriangleIntersectionAttributes,
+    ioPayload : inout ReflectionRay,
+    dummy : out float3)
 {
-    uint materialID = (InstanceIndex() << 1)
+    var materialID : uint = (InstanceIndex() << 1)
         + InstanceID()
         + PrimitiveIndex()
         + HitKind();

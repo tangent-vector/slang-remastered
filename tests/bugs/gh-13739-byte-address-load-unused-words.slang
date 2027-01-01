@@ -9,33 +9,34 @@
 // 17 words.
 struct M
 {
-    float4 a;
-    float3 b;
-    uint c;
-    float d[8];
-    uint e;
-};
+    var a : float4;
+    var b : float3;
+    var c : uint;
+    var d : float[8];
+    var e : uint;
+}
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63], stride=4):name=pool
-ByteAddressBuffer pool;
+param pool : ByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint base = tid.x * 68;
+    var base : uint = tid.x * 68;
 
     // Word 5 of the four loaded.
-    uint4 q = pool.Load4(base + 16);
+    var q : uint4 = pool.Load4(base + 16);
     outputBuffer[0] = q.y;
 
     // Field d[3] (word 11) of a struct that starts at word 17: word 28.
     outputBuffer[1] = asuint(pool.Load<M>(base + 68).d[3]);
 
     // Field c (word 7) of a struct that starts at word 39: word 46. The other fields are unused.
-    M m = pool.Load<M>(base + 156);
+    var m : M = pool.Load<M>(base + 156);
     outputBuffer[2] = m.c;
 }
 

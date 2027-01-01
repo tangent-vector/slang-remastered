@@ -1,38 +1,39 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IA
 {
-    int doThing(int a);
-};
+    func doThing(a : int) -> int;
+}
 
 interface IB : IA
 {
-    int anotherThing(int a);
-};
+    func anotherThing(a : int) -> int;
+}
 
 struct Struct : IB
 {
-    int doThing(int a) { return a + 1; }
-    int anotherThing(int a) { return a * a; }
-};
+    func doThing(a : int) -> int { return a + 1; }
+    func anotherThing(a : int) -> int { return a * a; }
+}
 
-int doThing<B : IB>(B b, int c)
+func doThing<B : IB>(b : B, c : int) -> int
 {
     return b.doThing(c) + b.anotherThing(c);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-    Struct s;
-    int v = doThing(s, int(tid));
+    var s : Struct;
+    var v : int = doThing(s, int(tid));
 
-	float inVal = float(tid + v);
+	var inVal : float = float(tid + v);
 
 	outputBuffer[tid] = inVal;
 }

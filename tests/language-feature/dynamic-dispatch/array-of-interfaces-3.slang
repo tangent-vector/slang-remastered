@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -Wno-41020
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //
 // Test struct fields with array of optional interface types, with multiple
@@ -10,33 +10,33 @@ RWStructuredBuffer<float> outputBuffer;
 
 public interface Term
 {
-    float4 evaluate(float4 u);
+    func evaluate(u : float4) -> float4;
 }
 
 public struct Sum
 {
-    Optional<Term> terms[16];
-    uint count;
+    var terms : Optional<Term>[16];
+    var count : uint;
 
-    public __init()
+    public init()
     {
         count = 0;
-        for (uint i = 0; i < 16; i++)
+        for (var i : uint = 0; i < 16; i++)
             terms[i] = none;
     }
 
     [mutating]
-    public void add(Term term)
+    public func add(term : Term)
     {
         terms[count] = term;
         count += 1;
     }
 
-    public float4 evaluate(float4 u)
+    public func evaluate(u : float4) -> float4
     {
-        float4 val = 0.f;
+        var val : float4 = 0.0f;
 
-        for (uint i = 0; i < count; i++)
+        for (var i : uint = 0; i < count; i++)
         {
             if (let termOpt = terms[i])
                 val += termOpt.evaluate(u);
@@ -48,25 +48,25 @@ public struct Sum
 
 public struct Multiply : Term
 {
-    float factor;
-    public __init(float factor) { this.factor = factor; }
-    public float4 evaluate(float4 u) { return u * factor; }
+    var factor : float;
+    public init(factor : float) { this.factor = factor; }
+    public func evaluate(u : float4) -> float4 { return u * factor; }
 }
 
 public struct Pow : Term
 {
-    int exponent;
-    public __init(int exponent) { this.exponent = exponent; }
-    public float4 evaluate(float4 u) { return pow(u.x, exponent); }
+    var exponent : int;
+    public init(exponent : int) { this.exponent = exponent; }
+    public func evaluate(u : float4) -> float4 { return pow(u.x, exponent); }
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     {
-        Sum terms;
-        terms.add(Multiply(3.f));
+        var terms : Sum;
+        terms.add(Multiply(3.0f));
         terms.add(Pow(2));
 
         // 0.5 * 3 + (0.5 ^ 2) = 1.5 + 0.25 = 1.75
@@ -74,8 +74,8 @@ void computeMain(uint3 threadId: SV_DispatchThreadID)
     }
 
     {
-        Sum terms;
-        terms.add(Multiply(4.f));
+        var terms : Sum;
+        terms.add(Multiply(4.0f));
         terms.add(Pow(3));
         terms.add(Pow(4));
 

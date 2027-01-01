@@ -11,15 +11,16 @@
 // fallback at all.
 
 //TEST_INPUT:ubuffer(data=[0x80000000 0x80000000 0x3F800000 0x3F800000], stride=4):name=inputBuffer
-RWStructuredBuffer<float> inputBuffer;
+param inputBuffer : RWStructuredBuffer<float>;
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float2 a = float2(inputBuffer[0], inputBuffer[1]);
-    float2 b = float2(inputBuffer[2], inputBuffer[3]);
+    var a : float2 = float2(inputBuffer[0], inputBuffer[1]);
+    var b : float2 = float2(inputBuffer[2], inputBuffer[3]);
     // CHECK: 80000000
     outputBuffer[0] = asuint(dot(a, b));
 }

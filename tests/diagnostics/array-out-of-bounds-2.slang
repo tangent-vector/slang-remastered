@@ -6,18 +6,19 @@
 
 struct SH3_t
 {
-    float coeffs[4];
-};
+    var coeffs : float[4];
+}
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    SH3_t a[3];
-    SH3_t b;
+    var a : SH3_t[3];
+    var b : SH3_t;
 
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
     {
         // The index is in bounds, but `a` is never initialized, so reading it
         // is a use of an uninitialized variable.

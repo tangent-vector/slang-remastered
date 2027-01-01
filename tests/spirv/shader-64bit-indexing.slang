@@ -7,12 +7,12 @@
 // SPIR-V back-end emits as the capability, extension, and execution mode checked below. No 64-bit
 // index needs to appear in the body — the attribute alone is the opt-in marker.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [Shader64BitIndexing]
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
 }

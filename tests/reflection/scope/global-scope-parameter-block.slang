@@ -10,14 +10,15 @@
 
 struct Material
 {
-    float4    albedo;
-    Texture2D tex;
+    var albedo : float4;
+    var tex : Texture2D;
 }
 
-ParameterBlock<Material> gMaterial;
+param gMaterial : ParameterBlock<Material>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

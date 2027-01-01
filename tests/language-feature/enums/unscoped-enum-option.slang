@@ -7,9 +7,10 @@ enum Color
     Red,Green,Blue
 }
 
-RWStructuredBuffer<int> buffer;
+param buffer : RWStructuredBuffer<int>;
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(int id: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] id : int)
 {
     if (id == Red)
     {

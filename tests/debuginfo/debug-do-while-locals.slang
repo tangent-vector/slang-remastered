@@ -8,11 +8,11 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint step = input[0];
-    uint pos = 0u;
-    uint iter = 0u;
+    var step : uint = input[0];
+    var pos : uint = 0u;
+    var iter : uint = 0u;
     do
     {
         output[iter] = pos;   // line 18 — break here

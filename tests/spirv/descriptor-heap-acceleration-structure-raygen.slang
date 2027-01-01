@@ -7,17 +7,17 @@
 
 struct PushConstants
 {
-    DescriptorHandle<RaytracingAccelerationStructure> accelerationStructure;
-    DescriptorHandle<RWTexture2D<float4>> outputTexture;
+    var accelerationStructure : DescriptorHandle<RaytracingAccelerationStructure>;
+    var outputTexture : DescriptorHandle<RWTexture2D<float4>>;
 }
 
 struct RayPayload
 {
-    float t;
+    var t : float;
 }
 
 [shader("raygeneration")]
-void rayGenMain(uniform PushConstants pushConstants)
+entry_point rayGenMain(@Uniform pushConstants : PushConstants)
 {
     // CHECK-DAG: %[[AS_TYPE:[A-Za-z0-9_]+]] = OpTypeAccelerationStructureKHR
     // CHECK-DAG: %[[AS_HEAP_ARRAY:[A-Za-z0-9_]+]] = OpTypeRuntimeArray %[[AS_TYPE]]
@@ -30,17 +30,16 @@ void rayGenMain(uniform PushConstants pushConstants)
     // CHECK-NEXT: OpLoad %[[AS_TYPE]]
     // CHECK-NOT: OpConvertUToAccelerationStructureKHR
     // CHECK: OpTraceRayKHR
-    RaytracingAccelerationStructure scene =
-        RaytracingAccelerationStructure(pushConstants.accelerationStructure);
+    var scene : RaytracingAccelerationStructure = RaytracingAccelerationStructure(pushConstants.accelerationStructure);
 
-    RayPayload payload = { 0.0 };
-    RayDesc ray;
+    var payload : RayPayload = RayPayload(0.0);
+    var ray : RayDesc;
     ray.Origin = float3(0.1, 0.1, 0.0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMax = 1e4f;
     TraceRay(scene, RAY_FLAG_NONE, 0xff, 0, 1, 0, ray, payload);
 
-    RWTexture2D<float4> outputTexture = pushConstants.outputTexture;
+    var outputTexture : RWTexture2D<float4> = pushConstants.outputTexture;
     outputTexture[uint2(0, 0)] = float4(payload.t, 0, 0, 1);
 }

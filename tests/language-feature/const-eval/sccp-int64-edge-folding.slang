@@ -12,19 +12,20 @@
 // `uint64_t`. The sanitizer CI job reports any remaining undefined behavior on these paths.
 
 //TEST_INPUT:ubuffer(stride=8, count=4):out,name=outBuf
-RWStructuredBuffer<uint64_t> outBuf;
+param outBuf : RWStructuredBuffer<uint64_t>;
 
-static const uint64_t kTopBitFromFloat = (uint64_t)9223372036854775808.0;
-static const int64_t kNegatedMin = -int64_t(0x8000000000000000ull);
+@Compile let kTopBitFromFloat : uint64_t = uint64_t(9223372036854775808.0);
+@Compile let kNegatedMin : int64_t = -int64_t(0x8000000000000000ull);
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outBuf[0] = kTopBitFromFloat;
     outBuf[1] = uint64_t(kNegatedMin);
 
-    uint64_t topBit = (uint64_t)9223372036854775808.0;
-    int64_t minValue = int64_t(0x8000000000000000ull);
+    var topBit : uint64_t = uint64_t(9223372036854775808.0);
+    var minValue : int64_t = int64_t(0x8000000000000000ull);
     outBuf[2] = topBit;
     outBuf[3] = uint64_t(-minValue);
 }

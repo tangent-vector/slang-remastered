@@ -13,20 +13,21 @@
 // it will generate a warning output from fxc, and the
 // test will fail to match the expected output.
 
-RWStructuredBuffer<int> buffers[3];
+param buffers : RWStructuredBuffer<int>[3];
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
 	// Note: using `unroll` as a variable name to validate that
 	// the lookup process for attribute names doesn't run into
 	// problems because of local declarations with the same name.
-	int unroll = buffers[2][tid];
+	var unroll : int = buffers[2][tid];
 
 	[unroll]
-	for(int ii = 0; ii < 2; ii++)
+	for(var ii : int = 0; ii < 2; ii++)
 	{
 		unroll = buffers[ii + 1][unroll];
 	}

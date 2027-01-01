@@ -16,41 +16,41 @@
 // F1: INT32_MAX - 1 iterations.
 // CHECK-LABEL: func %belowLimit
 // CHECK: [loopMaxIters(2147483646 : Int)]
-void belowLimit()
+func belowLimit()
 {
-    for (uint i = 0; i < 0x7FFFFFFEu; i++) {}
+    for (var i : uint = 0; i < 0x7FFFFFFEu; i++) {}
 }
 
 // F3: INT32_MAX iterations, counting the bound with `<=`.
 // CHECK-LABEL: func %atLimitInclusive
 // CHECK: [loopMaxIters(2147483647 : Int)]
-void atLimitInclusive()
+func atLimitInclusive()
 {
-    for (uint i = 0; i <= 0x7FFFFFFEu; i++) {}
+    for (var i : uint = 0; i <= 0x7FFFFFFEu; i++) {}
 }
 
 // F4: INT32_MAX iterations, counting the bound with `<`.
 // CHECK-LABEL: func %atLimitExclusive
 // CHECK: [loopMaxIters(2147483647 : Int)]
-void atLimitExclusive()
+func atLimitExclusive()
 {
-    for (uint i = 0; i < 0x7FFFFFFFu; i++) {}
+    for (var i : uint = 0; i < 0x7FFFFFFFu; i++) {}
 }
 
 // F2: 2^31 iterations do not fit in `int`, so nothing is inferred.
 // CHECK-LABEL: func %overLimitExclusive
 // CHECK-NOT: loopMaxIters
 // CHECK: loop(
-void overLimitExclusive()
+func overLimitExclusive()
 {
-    for (uint i = 0; i < 0x80000000u; i++) {}
+    for (var i : uint = 0; i < 0x80000000u; i++) {}
 }
 
 // F5: 2^31 iterations, counting the bound with `<=`.
 // CHECK-LABEL: func %overLimitInclusive
 // CHECK-NOT: loopMaxIters
 // CHECK: loop(
-void overLimitInclusive()
+func overLimitInclusive()
 {
-    for (uint i = 0; i <= 0x7FFFFFFFu; i++) {}
+    for (var i : uint = 0; i <= 0x7FFFFFFFu; i++) {}
 }

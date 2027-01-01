@@ -4,26 +4,27 @@
 // code and generates valid output.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct GenStruct<T>
 {
-    T x;
-};
+    var x : T;
+}
 
-GenStruct<T> test<T>(T val)
+func test<T>(val : T) -> GenStruct<T>
 {
-    GenStruct<T> rs;
+    var rs : GenStruct<T>;
     rs.x = val;
     return rs;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    float inVal = float(tid);
-    GenStruct<float> outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : float = float(tid);
+    var outVal : GenStruct<float> = test(inVal);
     outputBuffer[tid] = outVal.x;
 }

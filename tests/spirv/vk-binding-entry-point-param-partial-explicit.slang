@@ -7,14 +7,14 @@
 // (binding 3, set 2); the implicit parameter and the global parameter are
 // allocated into the default space 0 without colliding.
 
-RWStructuredBuffer<float> gData;
+param gData : RWStructuredBuffer<float>;
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(3, 2)]]
-    RWStructuredBuffer<float> explicitB,
-    RWStructuredBuffer<float> implicitC)
+entry_point main(
+    [vk.binding(3, 2)]
+    explicitB : RWStructuredBuffer<float>,
+    implicitC : RWStructuredBuffer<float>)
 {
     gData[0] = explicitB[0] + implicitC[0];
 }

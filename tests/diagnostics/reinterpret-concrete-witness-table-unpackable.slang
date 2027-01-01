@@ -7,21 +7,22 @@
 
 interface IHasValue
 {
-    int get();
+    func get() -> int;
 }
 
 struct GenericImpl<T> : IHasValue
 {
-    T payload;
-    int get() { return 0; }
+    var payload : T;
+    func get() -> int { return 0; }
 }
 
-RWStructuredBuffer<int> outBuffer;
+param outBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    GenericImpl<String> value;
+    var value : GenericImpl<String>;
     value.payload = "hello";
     outBuffer[0] = reinterpret<int>(value);
 //CHECK:                           ^ type cannot be packed for dynamic dispatch

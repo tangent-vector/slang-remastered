@@ -1,12 +1,13 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -validate-ir
 
-StructuredBuffer<uint> values;
-RWStructuredBuffer<uint> writableValues;
-ByteAddressBuffer bytes;
-RWByteAddressBuffer writableBytes;
+param values : StructuredBuffer<uint>;
+param writableValues : RWStructuredBuffer<uint>;
+param bytes : ByteAddressBuffer;
+param writableBytes : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let unusedValues = __UnsizedStructuredBuffer<uint>(values);
     let unusedWritableValues = __UnsizedRWStructuredBuffer<uint>(writableValues);

@@ -15,17 +15,18 @@
 
 struct Params
 {
-    float3 dir;
-    float4 color;
+    var dir : float3;
+    var color : float4;
 }
 
 //TEST_INPUT: ubuffer(data=[0.0], stride=4):out,name o
-RWStructuredBuffer<float> o;
+param o : RWStructuredBuffer<float>;
 //TEST_INPUT: set gParams = new Params{{3.0, 4.0, 5.0}, {6.0, 7.0 ,8.0, 9.0}}
-ParameterBlock<Params> gParams;
+param gParams : ParameterBlock<Params>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // BUF: 3.0
     o[0] = gParams.dir.x;

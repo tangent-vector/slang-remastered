@@ -6,10 +6,10 @@
 // Unsigned vectors have no unary '-' in WGSL and keep the subtraction.
 
 //TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 1.5], stride=4):name=inputs
-RWStructuredBuffer<float> inputs;
+param inputs : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputs
-RWStructuredBuffer<uint> outputs;
+param outputs : RWStructuredBuffer<uint>;
 
 // CHECK-NOT: vec3<f32>(0) -
 // CHECK-NOT: vec2<i32>(0) -
@@ -17,17 +17,17 @@ RWStructuredBuffer<uint> outputs;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float3 v = float3(inputs[0], inputs[1], inputs[2] + inputs[3]);
-    float3 n = -v;
-    float s = -inputs[0];
+    var v : float3 = float3(inputs[0], inputs[1], inputs[2] + inputs[3]);
+    var n : float3 = -v;
+    var s : float = -inputs[0];
 
-    int2 iv = int2(int(tid.x) + 5, int(inputs[3]));
-    int2 ni = -iv;
+    var iv : int2 = int2(int(tid.x) + 5, int(inputs[3]));
+    var ni : int2 = -iv;
 
-    uint2 uv = uint2(tid.x + 1, tid.x + 2);
-    uint2 nu = -uv;
+    var uv : uint2 = uint2(tid.x + 1, tid.x + 2);
+    var nu : uint2 = -uv;
 
     outputs[0] = asuint(n.x);
     outputs[1] = asuint(n.y);

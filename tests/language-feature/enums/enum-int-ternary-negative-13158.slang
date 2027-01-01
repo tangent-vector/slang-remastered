@@ -12,14 +12,15 @@ enum E : int
     B = 2,
 }
 
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool cond = true;
-    output[0] = cond ? E::A : 0u;
-    output[1] = select(cond, E::B, 0u);
+    var cond : bool = true;
+    output[0] = cond ? E.A : 0u;
+    output[1] = select(cond, E.B, 0u);
 }
 
 //CHECK-NOT: 30056

@@ -6,41 +6,41 @@
 // therefore not visible to the statements that follow. See
 // shader-slang/slang#12266 and shader-slang/slang#14118.
 
-int afterIf(bool c)
+func afterIf(c : bool) -> int
 {
-    if (c) int i = 1;
+    if (c) var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterElse(bool c)
+func afterElse(c : bool) -> int
 {
-    if (c) {} else int i = 1;
+    if (c) {} else var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterWhile(bool c)
+func afterWhile(c : bool) -> int
 {
-    while (c) int i = 1;
+    while (c) var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterDoWhile(bool c)
+func afterDoWhile(c : bool) -> int
 {
-    do int i = 1; while (c);
+    do var i : int = 1; while (c);
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterFor()
+func afterFor() -> int
 {
-    for (int k = 0; k < 2; ++k) int i = k;
+    for (var k : int = 0; k < 2; ++k) var i : int = k;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
@@ -50,33 +50,33 @@ int afterFor()
 // into the enclosing scope, and the reference to it was lowered outside the
 // deferred statement that owns the variable.
 
-int afterDefer()
+func afterDefer() -> int
 {
-    defer int i = 1;
+    defer var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterDeferIf(bool c)
+func afterDeferIf(c : bool) -> int
 {
-    defer if (c) int i = 1;
+    defer if (c) var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterDeferWhile(bool c)
+func afterDeferWhile(c : bool) -> int
 {
-    defer while (c) int i = 1;
+    defer while (c) var i : int = 1;
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.
 }
 
-int afterDeferDoWhile(bool c)
+func afterDeferDoWhile(c : bool) -> int
 {
-    defer do int i = 1; while (c);
+    defer do var i : int = 1; while (c);
     return i;
 //CHECK:   ^ error E30015
 //CHECK:   ^ undefined identifier 'i'.

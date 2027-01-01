@@ -7,12 +7,12 @@
 
 struct CSInput
 {
-    uint8_t* output;
-};
+    var output : uint8_t*;
+}
 
 [shader("compute")]
 [numthreads(32, 1, 1)]
-void main(uint DTid: SV_DispatchThreadID, uniform CSInput consts)
+entry_point main([SystemValue("DispatchThreadID")] DTid : uint, @Uniform consts : CSInput)
 {
     consts.output[DTid] = 1;
 }

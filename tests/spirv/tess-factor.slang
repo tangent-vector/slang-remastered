@@ -4,28 +4,28 @@
 
 struct HS_CONTROL_POINT_OUTPUT
 {
-    float4 Position : POSITION;
-    float2 TexCoord : TEXCOORD;
-};
+    var Position : float4;
+    var TexCoord : float2;
+}
 
 struct HS_CONSTANT_DATA_OUTPUT
 {
-    float EdgeTessFactor[4] : SV_TessFactor;
-    float InsideTessFactor[2] : SV_InsideTessFactor;
-};
+    [SystemValue("TessFactor")] var EdgeTessFactor : float[4];
+    [SystemValue("InsideTessFactor")] var InsideTessFactor : float[2];
+}
 
 
 struct DS_OUTPUT
 {
-    float4 Position : SV_Position;
-    float2 TexCoord : TEXCOORD;
-};
+    [SystemValue("Position")] var Position : float4;
+    var TexCoord : float2;
+}
 
 // Domain Shader (DS)
 [domain("quad")]
-DS_OUTPUT main(HS_CONSTANT_DATA_OUTPUT input, const OutputPatch<HS_CONTROL_POINT_OUTPUT, 4> patch, float2 uv : SV_DomainLocation)
+func main(input : HS_CONSTANT_DATA_OUTPUT, patch : OutputPatch<HS_CONTROL_POINT_OUTPUT, 4>, [SystemValue("DomainLocation")] uv : float2) -> DS_OUTPUT
 {
-    DS_OUTPUT output;
+    var output : DS_OUTPUT;
     output.Position = input.EdgeTessFactor[0];
     output.TexCoord = input.InsideTessFactor[0];
     return output;

@@ -1,18 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float3 crossImpl(float3 x, float3 y)
+func crossImpl(x : float3, y : float3) -> float3
 {
     return float3(x.y * y.z - y.y * x.z,
                   x.z * y.x - y.z * x.x,
                   x.x * y.y - y.x * x.y);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
         let x = float3(-0.51, 0.74, 0.86);

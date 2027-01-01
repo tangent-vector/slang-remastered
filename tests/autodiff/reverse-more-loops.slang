@@ -2,35 +2,35 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float bsdf()
+func bsdf() -> float
 {
     return 0.5;
 }
 
 [ForwardDerivativeOf(bsdf)]
-DifferentialPair<float> d_bsdf()
+func d_bsdf() -> DifferentialPair<float>
 {
     return diffPair(0.5f, 1.0f);
 }
 
 [BackwardDerivativeOf(bsdf)]
-void d_bsdf(float dOut)
+func d_bsdf(dOut : float)
 {
     outputBuffer[0] += dOut;
 }
 
 [BackwardDifferentiable]
-float tracePath()
+func tracePath() -> float
 {
-    float thp = 1.0;
-    float L = 0.0;
+    var thp : float = 1.0;
+    var L : float = 0.0;
 
-    uint depth = 0;
+    var depth : uint = 0;
 
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
     {
         if (depth <= 2)
         {
@@ -51,8 +51,9 @@ float tracePath()
     return L;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
         __bwd_diff(tracePath)(1.0); // Expect: 1.0 in outputBuffer[0]

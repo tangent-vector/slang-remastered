@@ -14,7 +14,7 @@
 //TEST:SIMPLE(filecheck=CHECK_METAL):-target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK_CUDA):-target spirv -entry computeMain -stage compute
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK_GLSL-NOT: for{{[[:space:]]*}}(
 // CHECK_GLSL: void main
@@ -26,14 +26,15 @@ RWStructuredBuffer<int> outputBuffer;
 // CHECK_CUDA: computeMain
 // CHECK_CUDA-NOT: for{{[[:space:]]*}}(
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int2 a2 = int2(int(tid.x), int(tid.y));
-    int2 b2 = int2(int(tid.y), int(tid.x));
-    int3 a3 = int3(int(tid.x), int(tid.y), int(tid.z));
-    int3 b3 = int3(int(tid.z), int(tid.x), int(tid.y));
-    int4 a4 = int4(int(tid.x), int(tid.y), int(tid.z), int(tid.x));
-    int4 b4 = int4(int(tid.z), int(tid.y), int(tid.x), int(tid.z));
+    var a2 : int2 = int2(int(tid.x), int(tid.y));
+    var b2 : int2 = int2(int(tid.y), int(tid.x));
+    var a3 : int3 = int3(int(tid.x), int(tid.y), int(tid.z));
+    var b3 : int3 = int3(int(tid.z), int(tid.x), int(tid.y));
+    var a4 : int4 = int4(int(tid.x), int(tid.y), int(tid.z), int(tid.x));
+    var b4 : int4 = int4(int(tid.z), int(tid.y), int(tid.x), int(tid.z));
     outputBuffer[0] = dot(a2, b2) + dot(a3, b3) + dot(a4, b4);
 }

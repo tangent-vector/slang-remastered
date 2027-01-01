@@ -4,41 +4,41 @@
 
 interface Helper
 {
-	float getHelp();
+	func getHelp() -> float;
 }
 
 struct A : Helper
 {
-	float a;
+	var a : float;
 
-	float getHelp()
+	func getHelp() -> float
 	{
 		// TODO: we should be able to reference a member variable here,
 		// but the front-end isn't handling references through `this`
 		// properly yet.
 		return a;
 	}
-};
+}
 
-__generic<T : Helper>
-float testHelp(T helper)
+func testHelp<T : Helper>(helper : T) -> float
 {
 	return helper.getHelp();
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	float inVal = float(tid);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : float = float(tid);
 
-	A a;
+	var a : A;
 	a.a = inVal;
-	float outVal = testHelp<A>(a);
+	var outVal : float = testHelp<A>(a);
 
 	outputBuffer[tid] = outVal;
 }

@@ -2,28 +2,28 @@
 
 // Both out and inout parameters
 // should have this treated as writes
-void out_test(int tmp, out int x)
+func out_test(tmp : int, x : out int)
 {
     x = tmp;
 }
 
 // Permuting arguments to ensure that
 // the correct argument is checked
-void inout_test(inout int x, int tmp)
+func inout_test(x : inout int, tmp : int)
 {
     x = tmp;
 }
 
 // __ref parameters should also be fine
-void ref_test(__ref int x, int tmp)
+func ref_test(x : ref int, tmp : int)
 {
     x = tmp;
 }
 
-void undefined_function_use()
+func undefined_function_use()
 {
-    int x;
-    int tmp = 1;
+    var x : int;
+    var tmp : int = 1;
 
     out_test(x, tmp);
 //CHK:      ^ use of uninitialized variable
@@ -34,10 +34,10 @@ void undefined_function_use()
 //CHK:        ^ use of uninitialized variable 'x'
 }
 
-void out_function_use()
+func out_function_use()
 {
-    int x;
-    int tmp = 1;
+    var x : int;
+    var tmp : int = 1;
 
     // Acts as a write
     out_test(tmp, x);
@@ -47,10 +47,10 @@ void out_function_use()
     inout_test(tmp, x);
 }
 
-void inout_function_use()
+func inout_function_use()
 {
-    int x;
-    int tmp = 1;
+    var x : int;
+    var tmp : int = 1;
 
     // Acts as a write
     inout_test(x, tmp);
@@ -60,10 +60,10 @@ void inout_function_use()
     inout_test(tmp, x);
 }
 
-void ref_function_use()
+func ref_function_use()
 {
-    int x;
-    int tmp = 1;
+    var x : int;
+    var tmp : int = 1;
 
     // Acts as a write
     ref_test(x, tmp);
@@ -74,32 +74,30 @@ void ref_function_use()
 }
 
 // Likewise for generic functions
-static int ord_gen_result;
+@Strand var ord_gen_result : int;
 
-__generic<T>
-void ordinary_generic(T x)
+func ordinary_generic<T>(x : T)
 {
     ord_gen_result = __slang_noop_cast<int, T>(x);
 }
 
-__generic<T>
-void unordinary_generic(out T x)
+func unordinary_generic<T>(x : out T)
 {
     x = __slang_noop_cast<T, int>(1);
 }
 
-void undefined_generic_use()
+func undefined_generic_use()
 {
-    int x;
+    var x : int;
 
     ordinary_generic(x);
 //CHK:              ^ use of uninitialized variable
 //CHK:              ^ use of uninitialized variable 'x'
 }
 
-void ok_generic_use()
+func ok_generic_use()
 {
-    int x;
+    var x : int;
     unordinary_generic(x);
     ordinary_generic(x);
 }
@@ -110,41 +108,37 @@ void ok_generic_use()
 // without requiring a concrete method body.
 interface IGenericWriter
 {
-    __generic<T>
-    void writeOut(out int value, T tag);
+    func writeOut<T>(value : out int, tag : T);
 
-    __generic<T>
-    void writeInOut(inout int value, T tag);
+    func writeInOut<T>(value : inout int, tag : T);
 
-    __generic<T>
-    void writeRef(__ref int value, T tag);
+    func writeRef<T>(value : ref int, tag : T);
 }
 
 // Exercise by-value reads and writable-argument warning suppression on generic interface calls.
 //
 // The first case diagnoses the uninitialized tag. The remaining cases exercise the heuristic's
 // possible-write classification without claiming that it proves definite initialization.
-__generic<TWriter : IGenericWriter>
-int useGenericInterfaceWriter(TWriter writer)
+func useGenericInterfaceWriter<TWriter : IGenericWriter>(writer : TWriter) -> int
 {
-    float initializedInput = 0.0;
+    var initializedInput : float = 0.0;
 
     // A by-value tag is read even when the other argument is an output destination.
-    float uninitializedInput;
-    int valueFromUninitializedInput;
+    var uninitializedInput : float;
+    var valueFromUninitializedInput : int;
     writer.writeOut(valueFromUninitializedInput, uninitializedInput);
 //CHK:             ^ use of uninitialized variable
 //CHK:             ^ use of uninitialized variable 'uninitializedInput'
 
     // The single-category heuristic treats each writable first argument as a possible write,
     // including `inout` and `__ref`; it does not separately record their incoming reads.
-    int outValue;
+    var outValue : int;
     writer.writeOut(outValue, initializedInput);
 
-    int inOutValue;
+    var inOutValue : int;
     writer.writeInOut(inOutValue, initializedInput);
 
-    int refValue;
+    var refValue : int;
     writer.writeRef(refValue, initializedInput);
 
     // Later reads do not produce warnings after these possible writes. This checks suppression,
@@ -153,9 +147,9 @@ int useGenericInterfaceWriter(TWriter writer)
 }
 
 // Check proper handling of aliases passed
-void f()
+func f()
 {
-    int3 dim;
+    var dim : int3;
 
     // Should have no warnings
     out_test(1, dim.x);
@@ -163,6 +157,6 @@ void f()
 
 [Shader("compute")]
 [NumThreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+func computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
 }

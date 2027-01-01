@@ -17,17 +17,18 @@
 // SPIRV: OpEntryPoint
 // SPIRV-NOT: OpTypeSampledImage
 
-RWStructuredBuffer<float4> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float4>;
 
 [noinline]
-float4 sampleWith(Sampler2D<float4> combined)
+func sampleWith(combined : Sampler2D<float4>) -> float4
 {
     return combined.SampleLevel(float2(0), 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Sampler2D<float4> combined;
+    var combined : Sampler2D<float4>;
     outputBuffer[0] = sampleWith(combined);
 }

@@ -5,12 +5,12 @@
 // The lowering is straight-line code: no loop anywhere in the module.
 // Metal's read() takes no offset either, so it gets the same coordinate arithmetic.
 
-RWStructuredBuffer<float4> outputBuffer;
-Texture1D<float4> t1D;
-Texture2D<float4> t2D;
-Texture2DArray<float4> t2DArray;
-Texture3D<float4> t3D;
-Texture2DMS<float4> t2DMS;
+param outputBuffer : RWStructuredBuffer<float4>;
+param t1D : Texture1D<float4>;
+param t2D : Texture2D<float4>;
+param t2DArray : Texture2DArray<float4>;
+param t3D : Texture3D<float4>;
+param t2DMS : Texture2DMS<float4>;
 
 // SPV: OpEntryPoint
 // NOLOOP-NOT: loop
@@ -58,11 +58,12 @@ Texture2DMS<float4> t2DMS;
 // METAL: [[M5]].x = [[M5]].x + int(-1);
 // METAL: [[M5]].y = [[M5]].y + int(1);
 // METAL: (t2DMS_{{[0-9]+}}).read(vec<uint,2>(([[M5]])), uint((int(3))))
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int i = tid.x;
-    float4 r = t1D.Load(int2(i, 0), 1);
+    var i : int = tid.x;
+    var r : float4 = t1D.Load(int2(i, 0), 1);
     r += t2D.Load(int3(i, 1, 2), int2(1, -1));
     r += t2DArray.Load(int4(i, 1, 1, 0), int2(1, 0));
     r += t3D.Load(int4(i, 1, 2, 1), int3(1, 0, -1));

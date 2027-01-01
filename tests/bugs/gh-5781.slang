@@ -3,54 +3,54 @@
 
 module test;
 
-public enum class MaterialID : uint { invalid = 0xffffffff };
+public enum MaterialID : uint { invalid = 0xffffffff }
 
 public struct Material : IDifferentiable
 {
-    float x;
+    var x : float;
 }
 
 public struct Hit
 {
-    MaterialID material;
+    var material : MaterialID;
 }
 
 public struct Scene
 {
-    StructuredBuffer<Material> materials;
-    RWStructuredBuffer<Material> grads;
+    var materials : StructuredBuffer<Material>;
+    var grads : RWStructuredBuffer<Material>;
 
     [Differentiable]
-    Material load(MaterialID id) { return materials[uint(id)]; }
+    func load(id : MaterialID) -> Material { return materials[uint(id)]; }
 
-    void accumulate(MaterialID id, Material d) { grads[uint(id)].x += d.x; }
+    func accumulate(id : MaterialID, d : Material) { grads[uint(id)].x += d.x; }
 
-    [Differentiable, BackwardDerivative(_get_material_bwd)]
-    public Material get_material(MaterialID id) { return load(id); }
+    [Differentiable] [BackwardDerivative(_get_material_bwd)]
+    public func get_material(id : MaterialID) -> Material { return load(id); }
 
-    public void _get_material_bwd(MaterialID id, Material d) { accumulate(id, d); }
+    public func _get_material_bwd(id : MaterialID, d : Material) { accumulate(id, d); }
 
     [Differentiable]
-    public Material get_material(Hit hit) { return get_material(hit.material); }
+    public func get_material(hit : Hit) -> Material { return get_material(hit.material); }
 }
 
 [Differentiable]
-float trace(const Scene scene, Hit hit)
+func trace(scene : Scene, hit : Hit) -> float
 {
-    Material m = scene.get_material(hit);
+    var m : Material = scene.get_material(hit);
     return m.x;
 }
 
 
 [shader("compute")]
-void main(
-    uniform Scene scene,
-    uniform StructuredBuffer<uint> input,
-    uniform RWStructuredBuffer<float> output,
-    uniform RWStructuredBuffer<float> grads
+entry_point main(
+    @Uniform scene : Scene,
+    @Uniform input : StructuredBuffer<uint>,
+    @Uniform output : RWStructuredBuffer<float>,
+    @Uniform grads : RWStructuredBuffer<float>
 )
 {
-    Hit hit;
+    var hit : Hit;
     hit.material = MaterialID(input[0]);
     output[0] = trace(scene, hit);
     bwd_diff(trace)(scene, hit, grads[0]);

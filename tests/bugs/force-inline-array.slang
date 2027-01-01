@@ -2,14 +2,14 @@
 
 struct Coord
 {
-    uint coords[8];
-    __subscript(int index) -> uint
+    var coords : uint[8];
+    subscript(index : int) -> uint
     {
         get { return coords[index]; }
         set { coords[index] = newValue; }
     }
 
-    __init(int c0, int c1)
+    init(c0 : int, c1 : int)
     {
         coords[0] = c0;
         coords[1] = c1;
@@ -18,15 +18,15 @@ struct Coord
 
 struct BufferSink
 {
-    int* data;
-    int rank;
-    int strides[8];
+    var data : int*;
+    var rank : int;
+    var strides : int[8];
 
-    void store(Coord coord, int value)
+    func store(coord : Coord, value : int)
     {
-        uint offset = 0;
+        var offset : uint = 0;
         [ForceUnroll]
-        for (int i = 0; i < 3; i++)
+        for (var i : int = 0; i < 3; i++)
         {
             if (i >= rank)
                 break;
@@ -34,15 +34,16 @@ struct BufferSink
         }
         data[offset] = value;
     }
-};
+}
 
 //TEST_INPUT: set output = out ubuffer(data=[0 0 0 0], stride=4)
-uniform int* output;
+param output : int*;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    BufferSink sink;
+    var sink : BufferSink;
     sink.data = output;
     sink.rank= 2;
     sink.strides[0] = 2;

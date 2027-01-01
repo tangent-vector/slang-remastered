@@ -5,10 +5,11 @@
 //TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly
 //TEST:SIMPLE(filecheck=CHECK): -profile ps_5_0 -entry main -target spirv-assembly
 
-RWBuffer<float> buffer;
-Buffer<float> inBuffer;
+param buffer : RWBuffer<float>;
+param inBuffer : Buffer<float>;
 
-float4 main(float u : U, int idx : IDX) : SV_Target
+[shader("fragment")]
+entry_point main(u : float, idx : int, [SystemValue("Target")] result : out float4)
 {
     // CHECK-DAG: OpImageQuerySize
 
@@ -18,10 +19,10 @@ float4 main(float u : U, int idx : IDX) : SV_Target
 
     // CHECK-DAG: OpImageWrite
 
-    uint s1, s2;
+    var s1 : uint; var s2 : uint;
     buffer.GetDimensions(s1);
     buffer.GetDimensions(s2);
 
 	buffer[idx] = buffer[idx] + inBuffer[idx] + s1 + s2;
-	return u;
+	{ result = u; return; }
 }

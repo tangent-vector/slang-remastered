@@ -1,39 +1,39 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 
 struct SpatialVertex : IDifferentiable
 {
-    float x;
-};
+    var x : float;
+}
 
 struct MaterialVertex
 {
-    float x;
-};
+    var x : float;
+}
 
 //TEST_INPUT:ubuffer(data=[2.0 2.0 2.0 2.0 2.0], stride=4):name=pathVertices
-RWStructuredBuffer<MaterialVertex> pathVertices;
+param pathVertices : RWStructuredBuffer<MaterialVertex>;
 
 [Differentiable]
-SpatialVertex transform(float p, MaterialVertex m)
+func transform(p : float, m : MaterialVertex) -> SpatialVertex
 {
-    return { p * m.x };
+    return SpatialVertex(p * m.x);
 }
 
 [Differentiable]
-float test_simple_loop(float y)
+func test_simple_loop(y : float) -> float
 {
-    SpatialVertex vShade[2];
-    int pathLength = 1;
+    var vShade : SpatialVertex[2];
+    var pathLength : int = 1;
 
     [ForceUnroll]
-    for (int i = 0; i < 2; i++)
+    for (var i : int = 0; i < 2; i++)
     {
         if (!(pathVertices[i].x > 1.4))
         {
@@ -47,11 +47,12 @@ float test_simple_loop(float y)
     return vShade[0].x + vShade[1].x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpy = dpfloat(1.0, 1.0);
+        var dpy : dpfloat = dpfloat(1.0, 1.0);
 
         var dpresult = fwd_diff(test_simple_loop)(dpy);
         outputBuffer[0] = pathVertices[0].x; // CHECK: 2.0

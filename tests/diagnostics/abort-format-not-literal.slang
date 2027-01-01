@@ -7,13 +7,14 @@
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -capability abort
 
-void doAbort(NativeString s)
+func doAbort(s : NativeString)
 {
     abort(s);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x > 100)
     {

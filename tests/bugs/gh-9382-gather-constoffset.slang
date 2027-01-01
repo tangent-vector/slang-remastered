@@ -12,34 +12,37 @@
 //TEST:SIMPLE(filecheck=SPLAT): -target spirv-asm -entry constSplat -stage fragment -O0
 //TEST:SIMPLE(filecheck=RUNTIME): -target spirv-asm -entry runtimeOffset -stage fragment -O0
 
-uniform Texture2D<float> tex;
-uniform SamplerState samp;
+param tex : Texture2D<float>;
+param samp : SamplerState;
 
-uniform float2 coord;
-uniform int2 rtOffset;
+param coord : float2;
+param rtOffset : int2;
 
 // A constant vector offset -> ConstOffset, and no ImageGatherExtended capability. The -NOT is placed
 // before the OpImageGather match, so its scope covers the capabilities section at the top of the
 // module where an over-declared capability would appear.
 // CONST-NOT: OpCapability ImageGatherExtended
 // CONST: OpImageGather{{.*}} ConstOffset
-float4 constOffset() : SV_Target
+[shader("fragment")]
+entry_point constOffset([SystemValue("Target")] result : out float4)
 {
-    return tex.Gather(samp, coord, int2(2, 1));
+    { result = tex.Gather(samp, coord, int2(2, 1)); return; }
 }
 
 // A constant splat offset (MakeVectorFromScalar) -> ConstOffset, still no capability.
 // SPLAT-NOT: OpCapability ImageGatherExtended
 // SPLAT: OpImageGather{{.*}} ConstOffset
-float4 constSplat() : SV_Target
+[shader("fragment")]
+entry_point constSplat([SystemValue("Target")] result : out float4)
 {
-    return tex.Gather(samp, coord, int2(1));
+    { result = tex.Gather(samp, coord, int2(1)); return; }
 }
 
 // A runtime offset (from a uniform) -> Offset, which requires ImageGatherExtended.
 // RUNTIME: OpCapability ImageGatherExtended
 // RUNTIME: OpImageGather{{.*}} Offset %
-float4 runtimeOffset() : SV_Target
+[shader("fragment")]
+entry_point runtimeOffset([SystemValue("Target")] result : out float4)
 {
-    return tex.Gather(samp, coord, rtOffset);
+    { result = tex.Gather(samp, coord, rtOffset); return; }
 }

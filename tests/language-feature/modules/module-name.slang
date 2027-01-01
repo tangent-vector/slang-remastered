@@ -6,18 +6,19 @@ module MyModule;
 
 struct MyModule
 {
-    int doThing()
+    func doThing() -> int
     {
         return 1;
     }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=output
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
-void computeMain()
+[shader("compute")]
+entry_point computeMain()
 {
-    MyModule m;
+    var m : MyModule;
     output[0] = m.doThing();
     // CHECK: 1
 }

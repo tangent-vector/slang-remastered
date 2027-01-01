@@ -5,12 +5,12 @@
 
 struct VertexIn
 {
-    float3 position;
-    int drawIndex : SV_DrawIndex;
+    var position : float3;
+    [SystemValue("DrawIndex")] var drawIndex : int;
 }
 
 [shader("vertex")]
-float4 vsMain(VertexIn vin) : SV_Position
+entry_point vsMain(vin : VertexIn, [SystemValue("Position")] result : out float4)
 {
-    return float4(vin.position, vin.drawIndex);
+    { result = float4(vin.position, vin.drawIndex); return; }
 }

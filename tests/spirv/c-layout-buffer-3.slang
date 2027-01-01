@@ -1,37 +1,37 @@
 //TEST:SIMPLE(filecheck=SPIRV): -stage fragment -entry fragmentMain -target spirv -fvk-use-c-layout
 struct A {
-    int64_t i;
-    float f;
-};
+    var i : int64_t;
+    var f : float;
+}
 
 struct B {
-    A a;
-    float b;
-};
+    var a : A;
+    var b : float;
+}
 
 struct FIn
 {
-    Ptr<B> i0;
-    Ptr<B> i1[2][3];
-    float c;
-    float d;
+    var i0 : Ptr<B>;
+    var i1 : Ptr<B>[2][3];
+    var c : float;
+    var d : float;
 }
 
 struct FOut
 {
-	float4 outputColor : SV_Target0;
+	[SystemValue("Target", 0)] var outputColor : float4;
 }
 
-StructuredBuffer<Ptr<B>, Std430DataLayout> testBuffer;
+param testBuffer : StructuredBuffer<Ptr<B>, Std430DataLayout>;
 
 [shader("fragment")]
-FOut fragmentMain(FIn input)
+entry_point fragmentMain(input : FIn, result : out FOut)
 {
 
-	FOut output;
+	var output : FOut;
 	output.outputColor = float4(input.i0.a.f, input.i0.b, input.i1[0][1].a.f, input.i1[0][1].b)+input.c-input.d;
     output.outputColor += testBuffer[0].b;
-	return output;
+	{ result = output; return; }
 }
 
 // SPIRV: OpDecorate %input_i0 Location 0

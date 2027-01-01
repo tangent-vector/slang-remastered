@@ -10,13 +10,13 @@
 
 struct RWTensor<T, let D : int>
 {
-    int dims[D];
-    RWStructuredBuffer<T> buffer;
-    T getv(vector<uint, D> index)
+    var dims : int[D];
+    var buffer : RWStructuredBuffer<T>;
+    func getv(index : vector<uint, D>) -> T
     {
-        int flat_index = 0;
-        int stride = 1;
-        for (int i = D - 1; i >= 0; --i)
+        var flat_index : int = 0;
+        var stride : int = 1;
+        for (var i : int = D - 1; i >= 0; --i)
         {
             flat_index += index[i] * stride;
             stride *= dims[i];
@@ -26,31 +26,32 @@ struct RWTensor<T, let D : int>
 }
 struct TensorList<let N : int>
 {
-    RWTensor<float, 2> tensors[N];
+    var tensors : RWTensor<float, 2>[N];
 
-    float fetch(int tensor_index, uint2 index)
+    func fetch(tensor_index : int, index : uint2) -> float
     {
         return tensors[tensor_index].getv(index);
     }
 }
 
-float sum_indirect<let N : int>(uint2 tid, TensorList<N> tensor_list, uint tensor_indices[N])
+func sum_indirect<let N : int>(tid : uint2, tensor_list : TensorList<N>, tensor_indices : uint[N]) -> float
 {
-    float result = 0.0;
-    for (int i = 0; i < N; i++)
+    var result : float = 0.0;
+    for (var i : int = 0; i < N; i++)
     {
         result += tensor_list.fetch(tensor_indices[i], tid);
     }
     return result;
 }
 
-uniform TensorList<32> gTensors;
-uniform uint gTensorIndices[32];
+param gTensors : TensorList<32>;
+param gTensorIndices : uint[32];
 
-uniform float* result;
+param result : float*;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint2 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint2)
 {
     *result = sum_indirect(tid, gTensors, gTensorIndices);
 }

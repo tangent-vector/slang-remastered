@@ -2,11 +2,12 @@
 
 struct TestType
 {
-    float4 color;
-    float3 normal;
-};
+    var color : float4;
+    var normal : float3;
+}
 
-void main(inout TestType t)
+[shader("miss")]
+entry_point main(t : inout TestType)
 {
     t.color = float4(1, 1, 1, 1);
     t.normal = float3(1, 0, 0);

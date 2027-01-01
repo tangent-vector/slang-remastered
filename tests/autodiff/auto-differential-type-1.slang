@@ -3,50 +3,51 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct A : IDifferentiable
 {
-    float x;
-    float y;
+    var x : float;
+    var y : float;
 
     [__unsafeForceInlineEarly]
     [Differentiable]
-    static Differential dzero()
+    static func dzero() -> Differential
     {
-        Differential b = {0.0, float.dzero()};
+        var b : Differential = Differential(0.0, float.dzero());
         return b;
     }
 
     [__unsafeForceInlineEarly]
     [Differentiable]
-    static Differential dadd(Differential a, Differential b)
+    static func dadd(a : Differential, b : Differential) -> Differential
     {
-        Differential o = {a.x + b.x, 0.0};
+        var o : Differential = Differential(a.x + b.x, 0.0);
         return o;
     }
-};
+}
 
-typedef DifferentialPair<A> dpA;
+typealias dpA = DifferentialPair<A>;
 
 [ForwardDifferentiable]
-A f(A a)
+func f(a : A) -> A
 {
-    A aout;
+    var aout : A;
     aout.y = 2 * a.x;
     aout.x = 5 * a.x;
 
     return aout;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        A a = {1.0, 2.0};
-        A.Differential b = {0.2};
+        var a : A = A(1.0, 2.0);
+        var b : A.Differential = A.Differential(0.2);
 
-        dpA dpa = dpA(a, b);
+        var dpa : dpA = dpA(a, b);
 
         outputBuffer[0] = __fwd_diff(f)(dpa).d.x;                    // Expect: 1
     }

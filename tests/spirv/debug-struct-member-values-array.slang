@@ -7,17 +7,17 @@
 
 struct WithArray
 {
-    float a;
-    float values[3];
-};
+    var a : float;
+    var values : float[3];
+}
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    WithArray s;
+    var s : WithArray;
     s.a = 1.0;
     s.values[0] = 2.0;
     s.values[1] = 3.0;

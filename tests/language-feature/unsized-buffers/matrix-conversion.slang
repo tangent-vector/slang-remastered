@@ -4,30 +4,31 @@
 // input and comparing both off-diagonal elements catches an accidental transpose on conversion.
 struct Element
 {
-    float2x2 matrix;
+    var matrix : float2x2;
 }
 
 //TEST_INPUT:ubuffer(data=[1.0 2.0 3.0 4.0], stride=16):name=source
-StructuredBuffer<Element> source;
+param source : StructuredBuffer<Element>;
 //TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 0.0], stride=16):name=destination
-RWStructuredBuffer<Element> destination;
+param destination : RWStructuredBuffer<Element>;
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 [noinline]
-__UnsizedStructuredBuffer<T> makeView<T>(StructuredBuffer<T> buffer)
+func makeView<T>(buffer : StructuredBuffer<T>) -> __UnsizedStructuredBuffer<T>
 {
     return buffer;
 }
 
 [noinline]
-__UnsizedRWStructuredBuffer<T> makeWritableView<T>(RWStructuredBuffer<T> buffer)
+func makeWritableView<T>(buffer : RWStructuredBuffer<T>) -> __UnsizedRWStructuredBuffer<T>
 {
     return buffer;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let view = makeView(source);
     output[0] = source[0].matrix[0][1] == view[0].matrix[0][1];

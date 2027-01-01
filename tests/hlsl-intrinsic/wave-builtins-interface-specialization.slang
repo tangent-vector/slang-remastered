@@ -10,16 +10,16 @@
 // interface specialization after the early global-varying translation pass.
 
 //TEST_INPUT:ubuffer(stride=4, count=64):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 interface IWaveValue
 {
-    uint getValue();
+    func getValue() -> uint;
 }
 
 struct WaveValue : IWaveValue
 {
-    uint getValue()
+    func getValue() -> uint
     {
         return WaveGetLaneIndex() + WaveGetWaveIndex() * WaveGetLaneCount();
     }
@@ -29,17 +29,17 @@ struct WaveValue : IWaveValue
 // WGSL-DAG: @builtin(subgroup_invocation_id)
 // WGSL-DAG: @builtin(subgroup_id)
 
-uint getGenericWaveValue<T: IWaveValue>(T value)
+func getGenericWaveValue<T: IWaveValue>(value : T) -> uint
 {
     return value.getValue();
 }
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    WaveValue value;
-    uint expected = dispatchThreadID.x;
+    var value : WaveValue;
+    var expected : uint = dispatchThreadID.x;
     outputBuffer[expected] = getGenericWaveValue<WaveValue>(value) == expected ? 1 : 0;
     // CHECK-COUNT-64: 1
 }

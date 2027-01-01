@@ -2,16 +2,14 @@
 
 //TEST:COMPARE_COMPUTE(targets=all):
 
-static const int gData[4] =
-{
-    0xA, 0xB, 0xC, 0xD,
-};
+@Compile let gData : int[4] = int[4](0xA, 0xB, 0xC, 0xD,);
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     gBuffer[tid.x] = gData[tid.x];
 }

@@ -6,21 +6,21 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -entry computeMain -stage compute -g3
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -entry computeMain -stage compute -g2
 
-uniform int divisor;
-RWStructuredBuffer<int> outputBuffer;
+param divisor : int;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [ForceInline]
-int doubledPlusOne(int a)
+func doubledPlusOne(a : int) -> int
 {
-    int doubledValue = a * 2;
+    var doubledValue : int = a * 2;
     return doubledValue + 1;
 }
 
-static int gGlobal = doubledPlusOne(divisor);
+@Strand var gGlobal : int = doubledPlusOne(divisor);
 
 struct Holder
 {
-    static int gMember = doubledPlusOne(divisor + 1);
+    static @Strand var gMember : int = doubledPlusOne(divisor + 1);
 }
 
 // SPV: [[NAME:%[0-9]+]] = OpString "doubledValue"
@@ -28,7 +28,7 @@ struct Holder
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = gGlobal + Holder.gMember;
 }

@@ -3,11 +3,11 @@
 // round to nearest, ties to even.
 
 //TEST:INTERPRET(filecheck=CHECK):
-void main()
+func main()
 {
     ////// regular positive floats -- round to nearest, ties to even //////
 
-    float f;
+    var f : float;
 
     printf("0x%08x\n", bit_cast<uint32_t>(8388608.4999999999999999999f));
     //CHECK: 0x4b000000
@@ -30,23 +30,23 @@ void main()
 
     ////// regular positive half-floats -- round to nearest, ties to even //////
 
-    half h;
+    var h : half;
 
-    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61440.hf)));
+    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61440.0hf)));
     //CHECK: 0x7b80
 
-    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61456.hf))); // round to even = towards zero
+    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61456.0hf))); // round to even = towards zero
     //CHECK: 0x7b80
 
     printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61456.0001hf)));
     //CHECK: 0x7b81
 
-    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61472.hf)));
+    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61472.0hf)));
     //CHECK: 0x7b81
 
-    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61488.hf))); // round to even = away from zero
+    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61488.0hf))); // round to even = away from zero
     //CHECK: 0x7b82
 
-    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61504.hf)));
+    printf("0x%04x\n", uint32_t(bit_cast<uint16_t>(61504.0hf)));
     //CHECK: 0x7b82
 }

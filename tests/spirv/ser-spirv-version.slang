@@ -37,33 +37,33 @@
 // EXT15: Version: 1.5
 // EXT15-NOT: OpExtension "SPV_KHR_physical_storage_buffer"
 
-RaytracingAccelerationStructure tlas;
-RWTexture2D<float> outImage;
+param tlas : RaytracingAccelerationStructure;
+param outImage : RWTexture2D<float>;
 
 struct Payload
 {
-    uint foo;
-};
+    var foo : uint;
+}
 
 struct Attributes
 {
-    float2 barycentrics;
-};
+    var barycentrics : float2;
+}
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(1.0);
     ray.TMin = 0.0;
     ray.TMax = 1e30;
 
-    Payload payload;
-    HitObject hitObj = HitObject::TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
+    var payload : Payload;
+    var hitObj : HitObject = HitObject.TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
     if (hitObj.IsHit())
     {
-        Attributes attributes = hitObj.GetAttributes<Attributes>();
+        var attributes : Attributes = hitObj.GetAttributes<Attributes>();
         outImage[DispatchRaysIndex().xy] = 1.0f + attributes.barycentrics.x;
     }
 }

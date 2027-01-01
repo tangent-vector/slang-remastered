@@ -17,16 +17,17 @@
 // CHECK-NEXT: FEDCB568
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14], stride=4):out,name=u32Buffer
-RWStructuredBuffer<uint> u32Buffer;
+param u32Buffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // 32-bit tests
     {
         // Simple hex insertion to test, varying the offset.
-        uint base = 0x87654321;
-        uint value = 0xABCDEF;
+        var base : uint = 0x87654321;
+        var value : uint = 0xABCDEF;
         u32Buffer[0] = bitfieldInsert(base, value, 4 * 0, 4); // 0x8765432F
         u32Buffer[1] = bitfieldInsert(base, value, 4 * 1, 4); // 0x876543F1
         u32Buffer[2] = bitfieldInsert(base, value, 4 * 2, 4); // 0x8765F321
@@ -43,18 +44,18 @@ void computeMain()
         u32Buffer[6] = bitfieldInsert(0b10100000, 0b1111, 0, 4);  // 0b10101111
 
         // Test with a vector
-        uint4 base4 = uint4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
-        uint4 value4 = uint4(0xABCDEF, 0x123456, 0x876543, 0x123456);
-        uint4 output4 = bitfieldInsert(base4, value4, 4, 4);
+        var base4 : uint4 = uint4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
+        var value4 : uint4 = uint4(0xABCDEF, 0x123456, 0x876543, 0x123456);
+        var output4 : uint4 = bitfieldInsert(base4, value4, 4, 4);
         u32Buffer[7] = output4.x;
         u32Buffer[8] = output4.y;
         u32Buffer[9] = output4.z;
         u32Buffer[10] = output4.w;
 
         // Test with a int vector
-        int4 ibase4 = int4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
-        int4 ivalue4 = int4(0xABCDEF, 0x123456, 0x876543, 0x123456);
-        int4 ioutput4 = bitfieldInsert(ibase4, ivalue4, 4, 8);
+        var ibase4 : int4 = int4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
+        var ivalue4 : int4 = int4(0xABCDEF, 0x123456, 0x876543, 0x123456);
+        var ioutput4 : int4 = bitfieldInsert(ibase4, ivalue4, 4, 8);
         u32Buffer[11] = ioutput4.x;
         u32Buffer[12] = ioutput4.y;
         u32Buffer[13] = ioutput4.z;

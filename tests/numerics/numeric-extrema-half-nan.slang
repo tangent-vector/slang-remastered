@@ -18,23 +18,24 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
-StructuredBuffer<uint> inputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
+param inputBuffer : StructuredBuffer<uint>;
 
-T numericMinimum<T : INumericExtrema>(T left, T right)
+func numericMinimum<T : INumericExtrema>(left : T, right : T) -> T
 {
     return min(left, right);
 }
 
-T numericMaximum<T : INumericExtrema>(T left, T right)
+func numericMaximum<T : INumericExtrema>(left : T, right : T) -> T
 {
     return max(left, right);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    half nanValue = half(asfloat(inputBuffer[0]));
+    var nanValue : half = half(asfloat(inputBuffer[0]));
     outputBuffer[0] = int(isnan(numericMinimum(nanValue, nanValue)));
     outputBuffer[1] = int(isnan(numericMaximum(nanValue, nanValue)));
 }

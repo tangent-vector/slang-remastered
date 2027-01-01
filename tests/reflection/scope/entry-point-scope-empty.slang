@@ -7,8 +7,9 @@
 
 //TEST:REFLECTION(filecheck=CHECK):-target spirv -profile sm_5_0 -entry main -stage compute -no-codegen
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }
 

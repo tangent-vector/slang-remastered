@@ -4,7 +4,7 @@
 // (vector condition) is used in a differentiable function.
 
 [Differentiable]
-float2 f(float2 x)
+func f(x : float2) -> float2
 {
     return (x > float2(0)) ? x : -x;
 //CHECK:                   ^ non-short-circuiting `?:` not allowed in differentiable function

@@ -9,29 +9,29 @@
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry computeMain -stage compute
 
-RWByteAddressBuffer buffer;
+param buffer : RWByteAddressBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // A non-power-of-two alignment is rejected.
     // CHECK-DAG: error[E41301]
-    float4 b = buffer.LoadAligned<float4>(0, 12);
+    var b : float4 = buffer.LoadAligned<float4>(0, 12);
 
     // A compile-time-constant location that is not a multiple of the alignment is a
     // self-contradictory call.
     // CHECK-DAG: error[E41303]
-    float4 c = buffer.LoadAligned<float4>(20, 16);
+    var c : float4 = buffer.LoadAligned<float4>(20, 16);
 
     // An alignment smaller than the scalar component (a `float` requires 4 bytes, 2 was given).
     // CHECK-DAG: error[E41300]
-    float4 d = buffer.LoadAligned<float4>(0, 2);
+    var d : float4 = buffer.LoadAligned<float4>(0, 2);
 
     // The scalar-component check also applies to already-legal scalar accesses that do not need
     // legalization (a `float` load/store): an alignment of 2 is still below the 4-byte requirement.
     // CHECK-DAG: error[E41300]
-    float e = buffer.LoadAligned<float>(0, 2);
+    var e : float = buffer.LoadAligned<float>(0, 2);
     // CHECK-DAG: error[E41300]
     buffer.Store<float>(0, e, 2);
 

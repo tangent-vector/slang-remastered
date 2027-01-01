@@ -9,23 +9,22 @@
 
 struct PartlyDiffable : IDifferentiable
 {
-    int i;
-    float q;
+    var i : int;
+    var q : float;
 }
 
 
-func breaker(x:PartlyDiffable.Differential) {
+func breaker(x : PartlyDiffable.Differential) {
     return;
 }
 
 
 [shader("fragment")]
-float4 fragment(float4 in: SV_Position)
-    : SV_Target
+entry_point fragment([SystemValue("Position")] in : float4, [SystemValue("Target")] result : out float4)
 {
     if (PartlyDiffable.Differential(0).q == 0) {
-        return float4(0);
+        { result = float4(0); return; }
     } else {
-        return float4(1);
+        { result = float4(1); return; }
     }
 }

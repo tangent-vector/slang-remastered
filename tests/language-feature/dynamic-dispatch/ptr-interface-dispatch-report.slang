@@ -4,43 +4,44 @@
 
 //TEST:SIMPLE(filecheck=REPORT):-target spirv -stage compute -entry computeMain -report-dynamic-dispatch-sites
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 struct Impl1 : IFoo
 {
-    int val;
-    int getVal() { return val; }
+    var val : int;
+    func getVal() -> int { return val; }
 }
 
 struct Impl2 : IFoo
 {
-    int val;
-    int getVal() { return val * 2; }
+    var val : int;
+    func getVal() -> int { return val * 2; }
 }
 
-IFoo make(int id)
+func make(id : int) -> IFoo
 {
     if (id == 0)
     {
-        Impl1 a;
+        var a : Impl1;
         a.val = 1;
         return a;
     }
     else
     {
-        Impl2 b;
+        var b : Impl2;
         b.val = 2;
         return b;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var obj = make(0);
     // REPORT: note[E50102]: generated {{.*}} dispatch code

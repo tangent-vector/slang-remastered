@@ -1,19 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-bool doWork(float x, out float y)
+func doWork(x : float, y : out float) -> bool
 {
-    bool retVal = false;
+    var retVal : bool = false;
     y = 0;
     for (;;)
     {
         if (x == 0.0)
             break;
 
-        bool exited = (x == 1.0);
+        var exited : bool = (x == 1.0);
 
         y += x;
 
@@ -21,7 +21,7 @@ bool doWork(float x, out float y)
         {
             if (x < 1.0)
             {
-                float b = x * 2.0f;
+                var b : float = x * 2.0f;
                 y += b;
                 exited = true;
             }
@@ -33,14 +33,14 @@ bool doWork(float x, out float y)
 }
 
 [BackwardDifferentiable]
-bool doWork2(float x, out float y)
+func doWork2(x : float, y : out float) -> bool
 {
     y = 0;
 
     if (x == 0.0) return false;
 
     [ForceUnroll]
-    for (int i = 0; i < 2; ++i)
+    for (var i : int = 0; i < 2; ++i)
     {
         if (x > 0.0)
         {
@@ -58,8 +58,9 @@ bool doWork2(float x, out float y)
     return true;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
         var dpx = diffPair(0.5f, 1.0f);

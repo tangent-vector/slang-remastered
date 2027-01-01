@@ -8,35 +8,36 @@
 
 struct Pair
 {
-    float3 a;
-    float b;
+    var a : float3;
+    var b : float;
 }
 
 // CHECK: note: checkpointing context of 20 bytes associated with: 'f'
 [Differentiable]
-float f(float x, Pair p)
+func f(x : float, p : Pair) -> float
 {
-    float3 v = p.a * x;
+    var v : float3 = p.a * x;
 
     // The report points at the declaration of `y`, the variable that the loop updates,
     // for the values that the derivative stores.
     //
     // CHECK: 20 bytes (array<float,5>)
-    float y = x * x;
-    for (int i = 0; i < 3; i++)
+    var y : float = x * x;
+    for (var i : int = 0; i < 3; i++)
     {
         y = y * sin(y) + v.x * p.b;
     }
     return y;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    DifferentialPair<float> dp = diffPair(1.0f, 0.0f);
-    Pair p;
+    var dp : DifferentialPair<float> = diffPair(1.0f, 0.0f);
+    var p : Pair;
     p.a = float3(1, 2, 3);
     p.b = 2;
     bwd_diff(f)(dp, p, 1.0f);

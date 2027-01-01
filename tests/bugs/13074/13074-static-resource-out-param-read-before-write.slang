@@ -1,21 +1,22 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -O0 -target spirv -entry testMain -stage compute -validate-ir
 
-Texture2D<float4> inputTexture;
-RWStructuredBuffer<float4> output;
-static Texture2D<float4> cachedTexture;
+param inputTexture : Texture2D<float4>;
+param output : RWStructuredBuffer<float4>;
+@Strand var cachedTexture : Texture2D<float4>;
 
 [noinline]
-void readThenReplace(out Texture2D<float4> value)
+func readThenReplace(value : out Texture2D<float4>)
 {
-    Texture2D<float4>* address = (Texture2D<float4>*)&value;
+    var address : Texture2D<float4>* = (Texture2D<float4>*)&value;
     output[0] = (*address).Load(int3(0, 0, 0));
 //CHECK:                       ^ use of uninitialized out parameter
 //CHECK:                       ^ use of uninitialized out parameter 'value'
     value = inputTexture;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void testMain()
+entry_point testMain()
 {
     readThenReplace(cachedTexture);
 

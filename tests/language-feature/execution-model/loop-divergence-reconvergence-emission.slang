@@ -8,21 +8,22 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveSum'
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 // CHECK_HLSL: [numthreads(128, 1, 1)]
 // CHECK_GLSL: layout(local_size_x = 128
 
+[shader("compute")]
 [numthreads(128, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
+    var idx : int = int(tid.x);
 
     // Each thread iterates a different number of times based on its index.
     // This causes divergence within the loop.
-    int numLoops = 10 + (idx & 3);  // 10, 11, 12, or 13 iterations
-    int acc = 0;
-    for (int i = 0; i < numLoops; ++i)
+    var numLoops : int = 10 + (idx & 3);  // 10, 11, 12, or 13 iterations
+    var acc : int = 0;
+    for (var i : int = 0; i < numLoops; ++i)
     {
         acc += i;
     }
@@ -32,12 +33,12 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // CHECK_HLSL: WaveActiveSum
     // CHECK_GLSL: subgroupAdd
     // CHECK_SPIRV: OpGroupNonUniformIAdd
-    int waveTotal = WaveActiveSum(acc);
+    var waveTotal : int = WaveActiveSum(acc);
 
     // CHECK_HLSL: WaveActiveMax
     // CHECK_GLSL: subgroupMax
     // CHECK_SPIRV: OpGroupNonUniformSMax
-    int waveMax = WaveActiveMax(acc);
+    var waveMax : int = WaveActiveMax(acc);
 
     output[idx] = waveTotal + waveMax;
 }

@@ -6,7 +6,7 @@
 interface IBase
 {
     associatedtype Element;
-    void requiredMethod();
+    func requiredMethod();
 //CHECK: ^^^^^^^^^^^^^^ see declaration of 'requiredMethod'
 }
 
@@ -23,4 +23,4 @@ struct RequiresIntElement<T : IDerived>
     where T.Element == int
 {}
 
-RequiresIntElement<Container> value;
+param value : RequiresIntElement<Container>;

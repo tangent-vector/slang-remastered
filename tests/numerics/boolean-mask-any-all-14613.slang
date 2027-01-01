@@ -20,22 +20,22 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Resolves `any`/`all` in a generic context constrained only by IBooleanMask, where the
 // interface-generic wrapper is the sole candidate.
-bool reduceMask<M : IBooleanMask>(M mask)
+func reduceMask<M : IBooleanMask>(mask : M) -> bool
 {
     return any(mask) && all(mask);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool scalar = true;
-    bool3 mixed = bool3(true, false, true);
-    bool2x2 mixedMatrix = bool2x2(true, false, false, true);
+    var scalar : bool = true;
+    var mixed : bool3 = bool3(true, false, true);
+    var mixedMatrix : bool2x2 = bool2x2(true, false, false, true);
 
     outputBuffer[0] = int(any(scalar) == scalar);
     outputBuffer[1] = int(all(scalar) == scalar);

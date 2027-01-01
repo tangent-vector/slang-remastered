@@ -7,13 +7,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-profile cs_6_6 -render-feature double
 
 //TEST_INPUT:ubuffer(data=[0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA], stride=4):out,name=output
-RWByteAddressBuffer output;
+param output : RWByteAddressBuffer;
 
-static const double kScale = -0.6473313946860445l;
+@Compile let kScale : double = -0.6473313946860445l;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // HLSL-LABEL: void computeMain
     // HLSL: output_0.Store(0U,42.0L);

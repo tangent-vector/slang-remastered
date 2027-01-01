@@ -7,19 +7,20 @@
 [COM("00000000-0000-0000-0000-000000000001")]
 interface ICOMBase
 {
-    float getValue();
-    void setValue(float v);
+    func getValue() -> float;
+    func setValue(v : float);
 }
 
 [COM("00000000-0000-0000-0000-000000000002")]
 interface ICOMDerived : ICOMBase
 {
-    float compute(float x);
+    func compute(x : float) -> float;
 }
 
 // CHECK: result code = 0
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
 }

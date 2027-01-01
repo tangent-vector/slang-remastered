@@ -7,62 +7,63 @@
 
 interface IMultiSource
 {
-    float getA(int index);
-    float getB(int index);
+    func getA(index : int) -> float;
+    func getB(index : int) -> float;
 }
 
 struct DualBufferSource : IMultiSource
 {
-    StructuredBuffer<float>.Handle bufA;
-    StructuredBuffer<float>.Handle bufB;
+    var bufA : StructuredBuffer<float>.Handle;
+    var bufB : StructuredBuffer<float>.Handle;
 
-    float getA(int index) { return bufA[index]; }
-    float getB(int index) { return bufB[index]; }
+    func getA(index : int) -> float { return bufA[index]; }
+    func getB(index : int) -> float { return bufB[index]; }
 }
 
 struct ConstSource : IMultiSource
 {
-    float valueA;
-    float valueB;
+    var valueA : float;
+    var valueB : float;
 
-    float getA(int index) { return valueA; }
-    float getB(int index) { return valueB; }
+    func getA(index : int) -> float { return valueA; }
+    func getB(index : int) -> float { return valueB; }
 }
 
-IMultiSource makeMultiSource(
-    int kind,
-    StructuredBuffer<float>.Handle a,
-    StructuredBuffer<float>.Handle b)
+func makeMultiSource(
+    kind : int,
+    a : StructuredBuffer<float>.Handle,
+    b : StructuredBuffer<float>.Handle) -> IMultiSource
 {
     if (kind == 0)
     {
-        DualBufferSource dbs;
+        var dbs : DualBufferSource;
         dbs.bufA = a;
         dbs.bufB = b;
         return dbs;
     }
-    ConstSource cs;
+    var cs : ConstSource;
     cs.valueA = 99.0;
     cs.valueB = 77.0;
     return cs;
 }
 
 //TEST_INPUT:ubuffer(data=[1.0 2.0 3.0], stride=4):name=bufferA
-uniform StructuredBuffer<float>.Handle bufferA;
+param bufferA : StructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(data=[10.0 20.0 30.0], stride=4):name=bufferB
-uniform StructuredBuffer<float>.Handle bufferB;
+param bufferB : StructuredBuffer<float>.Handle;
 
 //TEST_INPUT:ubuffer(data=[0 1], stride=4):name=kindBuffer
-StructuredBuffer<int> kindBuffer;
+param kindBuffer : StructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IMultiSource dualSrc = makeMultiSource(kindBuffer[0], bufferA, bufferB);
+    var dualSrc : IMultiSource = makeMultiSource(kindBuffer[0], bufferA, bufferB);
 
     // CHECK: 1.0
     outputBuffer[0] = dualSrc.getA(0);
@@ -71,7 +72,7 @@ void computeMain()
     // CHECK: 3.0
     outputBuffer[2] = dualSrc.getA(2);
 
-    IMultiSource constSrc = makeMultiSource(kindBuffer[1], bufferA, bufferB);
+    var constSrc : IMultiSource = makeMultiSource(kindBuffer[1], bufferA, bufferB);
 
     // CHECK: 99.0
     outputBuffer[3] = constSrc.getA(0);

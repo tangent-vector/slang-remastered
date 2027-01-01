@@ -12,12 +12,12 @@
 // such as `return ...` within a condition for early exit or not,
 // It automatically gets resolved as
 // `return this` if it returns the struct type, else `return`
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [__NonCopyableType] struct Impl
 {
-    float x;
-    __init(float v)
+    var x : float;
+    init(v : float)
     {
         if (v > 0)
             {
@@ -31,22 +31,23 @@ RWStructuredBuffer<float> outputBuffer;
         }
     }
 
-    __init(int ival)
+    init(ival : int)
     {
-        float val = ival;
-        Impl v = Impl(val);
+        var val : float = ival;
+        var v : Impl = Impl(val);
         return v;
     }
 
-    __init()
+    init()
     {
-        float val = 2.0;
+        var val : float = 2.0;
         return Impl(val);
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint)
 {
     // CHECK: 4.000000
     // CHECK: 2.000000

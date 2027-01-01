@@ -1,19 +1,20 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // HLSL: [branch]
 // HLSL: [flatten]
 // SPIRV: OpSelectionMerge {{.*}} DontFlatten
 // SPIRV: OpSelectionMerge {{.*}} Flatten
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
     
-    int v = idx;
+    var v : int = idx;
     
     [branch]
     if (idx != 0)

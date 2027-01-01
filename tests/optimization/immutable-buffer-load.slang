@@ -2,17 +2,18 @@
 // in SPIR-V and CUDA.
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv
-uniform ImmutablePtr<float4> data;
+param data : ImmutablePtr<float4>;
 
-uniform float4* result;
+param result : float4*;
 
-float4 work(ImmutablePtr<float4> ptr)
+func work(ptr : ImmutablePtr<float4>) -> float4
 {
     return *ptr;
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // SPV: Restrict
     // PTX: ld.global.nc.v4.f32

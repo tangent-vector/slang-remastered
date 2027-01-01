@@ -14,18 +14,19 @@
 
 struct Param
 {
-    float4 a, b;
-};
-ParameterBlock<Param> params;
-float4 main() : SV_Target
+    var a : float4; var b : float4;
+}
+param params : ParameterBlock<Param>;
+[shader("fragment")]
+entry_point main([SystemValue("Target")] entryPointResult : out float4)
 {
-    float4 v0 = params.a;
-    float4 v1 = params.b;
-    float4 result = v0 == v1 ? float4(2.0f) : float4(3.0f);
+    var v0 : float4 = params.a;
+    var v1 : float4 = params.b;
+    var result : float4 = v0 == v1 ? float4(2.0f) : float4(3.0f);
     result += v0 < v1 ? float4(2.0f) : float4(3.0f);
     result += v0 > v1 ? float4(2.0f) : float4(3.0f);
     result += v0 <= v1 ? float4(2.0f) : float4(3.0f);
     result += v0 >= v1 ? float4(2.0f) : float4(3.0f);
     result += v0 != v1 ? float4(2.0f) : float4(3.0f);
-    return result;
+    { entryPointResult = result; return; }
 }

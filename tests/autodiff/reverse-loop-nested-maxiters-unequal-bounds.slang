@@ -25,7 +25,7 @@
 
 // Differentiable accessor: its per-iteration result is a checkpointed primal.
 [Differentiable]
-float getW(float W[21], int idx)
+func getW(W : float[21], idx : int) -> float
 {
     return W[idx];
 }
@@ -36,15 +36,15 @@ float getW(float W[21], int idx)
 //
 
 [Differentiable]
-float forwardA_maxIters(float x[3], float W[21])
+func forwardA_maxIters(x : float[3], W : float[21]) -> float
 {
-    float loss = 0.0;
+    var loss : float = 0.0;
     [MaxIters(7)]
-    for (int row = 0; row < 7; ++row)
+    for (var row : int = 0; row < 7; ++row)
     {
-        float y = 0.0;
+        var y : float = 0.0;
         [MaxIters(3)]
-        for (int col = 0; col < 3; ++col)
+        for (var col : int = 0; col < 3; ++col)
             y += getW(W, row * 3 + col) * x[col];
         loss += y;
     }
@@ -52,15 +52,15 @@ float forwardA_maxIters(float x[3], float W[21])
 }
 
 [Differentiable]
-float forwardA_unroll(float x[3], float W[21])
+func forwardA_unroll(x : float[3], W : float[21]) -> float
 {
-    float loss = 0.0;
+    var loss : float = 0.0;
     [ForceUnroll]
-    for (int row = 0; row < 7; ++row)
+    for (var row : int = 0; row < 7; ++row)
     {
-        float y = 0.0;
+        var y : float = 0.0;
         [ForceUnroll]
-        for (int col = 0; col < 3; ++col)
+        for (var col : int = 0; col < 3; ++col)
             y += getW(W, row * 3 + col) * x[col];
         loss += y;
     }
@@ -73,15 +73,15 @@ float forwardA_unroll(float x[3], float W[21])
 //
 
 [Differentiable]
-float forwardB_maxIters(float x[7], float W[21])
+func forwardB_maxIters(x : float[7], W : float[21]) -> float
 {
-    float loss = 0.0;
+    var loss : float = 0.0;
     [MaxIters(3)]
-    for (int row = 0; row < 3; ++row)
+    for (var row : int = 0; row < 3; ++row)
     {
-        float y = 0.0;
+        var y : float = 0.0;
         [MaxIters(7)]
-        for (int col = 0; col < 7; ++col)
+        for (var col : int = 0; col < 7; ++col)
             y += getW(W, row * 7 + col) * x[col];
         loss += y;
     }
@@ -89,15 +89,15 @@ float forwardB_maxIters(float x[7], float W[21])
 }
 
 [Differentiable]
-float forwardB_unroll(float x[7], float W[21])
+func forwardB_unroll(x : float[7], W : float[21]) -> float
 {
-    float loss = 0.0;
+    var loss : float = 0.0;
     [ForceUnroll]
-    for (int row = 0; row < 3; ++row)
+    for (var row : int = 0; row < 3; ++row)
     {
-        float y = 0.0;
+        var y : float = 0.0;
         [ForceUnroll]
-        for (int col = 0; col < 7; ++col)
+        for (var col : int = 0; col < 7; ++col)
             y += getW(W, row * 7 + col) * x[col];
         loss += y;
     }
@@ -105,26 +105,26 @@ float forwardB_unroll(float x[7], float W[21])
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float W[21];
+    var W : float[21];
     [ForceUnroll]
-    for (int i = 0; i < 21; ++i)
+    for (var i : int = 0; i < 21; ++i)
         W[i] = float(i + 1);
 
     // dx is the column-sum of W and is independent of x, so x is arbitrary.
-    float xA[3];
+    var xA : float[3];
     [ForceUnroll]
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
         xA[i] = 1.0;
 
-    float xB[7];
+    var xB : float[7];
     [ForceUnroll]
-    for (int i = 0; i < 7; ++i)
+    for (var i : int = 0; i < 7; ++i)
         xB[i] = 1.0;
 
     var dpA = diffPair(xA);

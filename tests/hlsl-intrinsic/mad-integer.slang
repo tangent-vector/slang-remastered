@@ -45,21 +45,22 @@
 
 // Every `mad` call has an operand loaded from a buffer, so none of them is constant-folded.
 //TEST_INPUT:ubuffer(data=[0xFFFFFFFF 3 5 0xFFFFFFF9 6 2 10 7], stride=4):name=inBuf
-RWStructuredBuffer<uint> inBuf;
+param inBuf : RWStructuredBuffer<uint>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint allOnes = inBuf[0];
-    uint three = inBuf[1];
-    uint five = inBuf[2];
-    int minusSeven = int(inBuf[3]);
-    int six = int(inBuf[4]);
-    uint two = inBuf[5];
-    uint ten = inBuf[6];
-    uint seven = inBuf[7];
+    var allOnes : uint = inBuf[0];
+    var three : uint = inBuf[1];
+    var five : uint = inBuf[2];
+    var minusSeven : int = int(inBuf[3]);
+    var six : int = int(inBuf[4]);
+    var two : uint = inBuf[5];
+    var ten : uint = inBuf[6];
+    var seven : uint = inBuf[7];
 
     // 0xFFFFFFFF * 3 + 5 wraps to 2. The explicit `mad<uint>` also covers overload selection
     // with an explicit generic argument.
@@ -68,7 +69,7 @@ void computeMain()
     outBuf[1] = mad(minusSeven, six, int(five));
     // CHECK-NEXT: {{^}}-37{{$}}
 
-    uint3 u3 = mad(uint3(allOnes, two, seven), uint3(three, allOnes, 1), uint3(five, ten, 0));
+    var u3 : uint3 = mad(uint3(allOnes, two, seven), uint3(three, allOnes, 1), uint3(five, ten, 0));
     outBuf[2] = int(u3.x);
     // CHECK-NEXT: {{^}}2{{$}}
     outBuf[3] = int(u3.y);
@@ -76,7 +77,7 @@ void computeMain()
     outBuf[4] = int(u3.z);
     // CHECK-NEXT: {{^}}7{{$}}
 
-    int4 i4 = mad(
+    var i4 : int4 = mad(
         int4(minusSeven, six, -1, 100),
         int4(int(three), -8, -1, 3),
         int4(int(five), int(five), 0, -1));
@@ -90,21 +91,21 @@ void computeMain()
     // CHECK-NEXT: {{^}}299{{$}}
 
     // 2^32 * (2^32 + 1) + 7 wraps to 2^32 + 7, which needs a full 64-bit product.
-    uint64_t twoPow32 = uint64_t(allOnes) + 1;
-    uint64_t u64 = mad(twoPow32, twoPow32 + 1, uint64_t(seven));
+    var twoPow32 : uint64_t = uint64_t(allOnes) + 1;
+    var u64 : uint64_t = mad(twoPow32, twoPow32 + 1, uint64_t(seven));
     outBuf[9] = int(u64 >> 32);
     // CHECK-NEXT: {{^}}1{{$}}
     outBuf[10] = int(uint(u64));
     // CHECK-NEXT: {{^}}7{{$}}
 
-    int64_t i64 = mad(-int64_t(twoPow32), int64_t(three), int64_t(minusSeven));
+    var i64 : int64_t = mad(-int64_t(twoPow32), int64_t(three), int64_t(minusSeven));
     outBuf[11] = int(i64 >> 32);
     // CHECK-NEXT: {{^}}-4{{$}}
     outBuf[12] = int(uint(i64));
     // CHECK-NEXT: {{^}}-7{{$}}
 
-    uint64_t wideAllOnes = (uint64_t(allOnes) << 32) | allOnes;
-    vector<uint64_t, 2> u64v = mad(
+    var wideAllOnes : uint64_t = (uint64_t(allOnes) << 32) | allOnes;
+    var u64v : vector<uint64_t, 2> = mad(
         vector<uint64_t, 2>(twoPow32, wideAllOnes),
         vector<uint64_t, 2>(twoPow32 + 1, uint64_t(three)),
         vector<uint64_t, 2>(uint64_t(seven), uint64_t(five)));
@@ -115,7 +116,7 @@ void computeMain()
     outBuf[14] = int(uint(u64v.y));
     // CHECK-NEXT: {{^}}2{{$}}
 
-    int2x2 i22 = mad(
+    var i22 : int2x2 = mad(
         int2x2(minusSeven, int(two), int(three), 4),
         int2x2(six, int(five), -2, 1),
         int2x2(int(five), 0, 1, -10));
@@ -128,7 +129,7 @@ void computeMain()
     outBuf[18] = i22[1][1];
     // CHECK-NEXT: {{^}}-6{{$}}
 
-    uint2x2 u22 = mad(
+    var u22 : uint2x2 = mad(
         uint2x2(allOnes, two, seven, allOnes),
         uint2x2(three, allOnes, 1, allOnes),
         uint2x2(five, ten, 0, 0));
@@ -142,7 +143,7 @@ void computeMain()
     // 0xFFFF * 3 + 5 wraps to 2 in 16 bits.
     outBuf[21] = int(mad(uint16_t(allOnes), uint16_t(three), uint16_t(five)));
     // CHECK-NEXT: {{^}}2{{$}}
-    vector<int16_t, 2> i16v = mad(
+    var i16v : vector<int16_t, 2> = mad(
         vector<int16_t, 2>(int16_t(minusSeven), int16_t(six)),
         vector<int16_t, 2>(int16_t(six), int16_t(-9)),
         vector<int16_t, 2>(int16_t(five), int16_t(ten)));

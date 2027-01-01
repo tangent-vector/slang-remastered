@@ -11,30 +11,30 @@
 
 struct VOut
 {
-    half3 color : COLOR;
-    float4 position : SV_Position;
-};
+    var color : half3;
+    [SystemValue("Position")] var position : float4;
+}
 
 [shader("vertex")]
-VOut vertMain(float3 pos : POSITION, half3 inColor : COLOR)
+entry_point vertMain(pos : float3, inColor : half3, result : out VOut)
 {
-    VOut o;
+    var o : VOut;
     o.color = inColor;
     o.position = float4(pos, 1.0);
-    return o;
+    { result = o; return; }
 }
 
 struct FOut
 {
-    float4 color : SV_Target0;
-};
+    [SystemValue("Target", 0)] var color : float4;
+}
 
 [shader("fragment")]
-FOut fragMain(half3 c : COLOR)
+entry_point fragMain(c : half3, result : out FOut)
 {
-    FOut o;
+    var o : FOut;
     o.color = float4(float3(c), 1.0);
-    return o;
+    { result = o; return; }
 }
 
 // SPIRV must declare the Float16 capability and use the OpTypeFloat

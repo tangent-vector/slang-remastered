@@ -5,7 +5,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 enum Status
 {
@@ -17,40 +17,40 @@ enum Status
 
 interface ITask
 {
-    Status getStatus();
-    int getProgress();
+    func getStatus() -> Status;
+    func getProgress() -> int;
 }
 
 struct PendingTask : ITask
 {
-    int progress;
+    var progress : int;
 
-    Status getStatus()
+    func getStatus() -> Status
     {
         if (progress == 0) return Status.Idle;
         return Status.Running;
     }
 
-    int getProgress() { return progress; }
+    func getProgress() -> int { return progress; }
 }
 
 struct CompletedTask : ITask
 {
-    int result;
+    var result : int;
 
-    Status getStatus() { return Status.Done; }
-    int getProgress() { return 100; }
+    func getStatus() -> Status { return Status.Done; }
+    func getProgress() -> int { return 100; }
 }
 
 struct FailedTask : ITask
 {
-    int errorCode;
+    var errorCode : int;
 
-    Status getStatus() { return Status.Error; }
-    int getProgress() { return -1; }
+    func getStatus() -> Status { return Status.Error; }
+    func getProgress() -> int { return -1; }
 }
 
-ITask makeTask(int id)
+func makeTask(id : int) -> ITask
 {
     switch (id)
     {
@@ -61,8 +61,9 @@ ITask makeTask(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // PendingTask(0): status=Idle(0), progress=0
     var t0 = makeTask(id);

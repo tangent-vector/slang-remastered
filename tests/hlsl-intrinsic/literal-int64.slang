@@ -14,14 +14,15 @@
 //     - `uint64_t`
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint64_t>;
 
+[shader("compute")]
 [numthreads(10, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(int64_t(dispatchThreadID.x));
+    var idx : int = int(int64_t(dispatchThreadID.x));
 
-    uint64_t v = 0;
+    var v : uint64_t = 0;
 
     if (idx == 0)
     {
@@ -41,7 +42,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     else if (idx == 3)
     {
         // Should be 0x0000000080000000
-        int64_t v0 = 0x80000000;
+        var v0 : int64_t = 0x80000000;
         v = v0;
     }
     else if (idx == 4)

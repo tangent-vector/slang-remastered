@@ -9,24 +9,24 @@
 // Simple interface
 public interface IROTensor<T, let D : int>
 {
-    T read_buffer(int idx);
+    func read_buffer(idx : int) -> T;
 }
 
 // Concrete type implementing the interface
 public struct ROTensor<T, let D : int> : IROTensor<T, D>
 {
-    public StructuredBuffer<T> _data;
-    public uint[D] _strides;
-    public uint _offset;
+    public var _data : StructuredBuffer<T>;
+    public var _strides : uint[D];
+    public var _offset : uint;
 
-    public T read_buffer(int idx)
+    public func read_buffer(idx : int) -> T
     {
         return _data[idx];
     }
 }
 
 // Helper function
-int _idx(int i0, uint stride[1], uint offset)
+func _idx(i0 : int, stride : uint[1], offset : uint) -> int
 {
     return i0 * stride[0] + offset;
 }
@@ -34,9 +34,9 @@ int _idx(int i0, uint stride[1], uint offset)
 // This concrete extension works fine - it has a function body
 public extension<T> ROTensor<T, 1>
 {
-    public T load(int i0)
+    public func load(i0 : int) -> T
     {
-        int idx = _idx(i0, this._strides, this._offset);
+        var idx : int = _idx(i0, this._strides, this._offset);
         return this.read_buffer(idx);
     }
 }
@@ -46,15 +46,15 @@ public extension<T> ROTensor<T, 1>
 public extension<T, TensorType : IROTensor<T, 1>> TensorType
 {
     // CHECK: error[E45001]: unresolved external symbol
-    public T loadGeneric(int i0);  // Error: function declaration without definition
+    public func loadGeneric(i0 : int) -> T;  // Error: function declaration without definition
 }
 
 // Test entry point
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    ROTensor<float, 1> tensor;
-    float value = tensor.load(0);
-    float value2 = tensor.loadGeneric(0);  // Uses the extension method
+    var tensor : ROTensor<float, 1>;
+    var value : float = tensor.load(0);
+    var value2 : float = tensor.loadGeneric(0);  // Uses the extension method
 }

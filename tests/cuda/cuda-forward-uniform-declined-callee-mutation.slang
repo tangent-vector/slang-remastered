@@ -9,29 +9,31 @@
 
 struct Big
 {
-    float v[4];
+    var v : float[4];
 }
 
 [noinline]
-float normal_read(Big b, uint i)
+func normal_read(b : Big, i : uint) -> float
 {
     return b.v[i];
 }
 
 [CudaDeviceExport]
-float exported_mutate(Big b, uint i)
+func exported_mutate(b : Big, i : uint) -> float
 {
+    var b : Big = b;
     b.v[0] = 999.0f;
     return b.v[i];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big big,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform big : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
+    var output : RWStructuredBuffer<float> = output;
     // The trailing `big.v[0]` re-read is the discriminator. `exported_mutate` writes v[0]=999 to
     // whatever storage it receives; if that storage were the shared kernel parameter rather than a
     // private copy, this re-read would return 999 instead of the original 10.

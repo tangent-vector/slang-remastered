@@ -6,30 +6,30 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):name=typeSelector
-RWStructuredBuffer<uint> typeSelector;
+param typeSelector : RWStructuredBuffer<uint>;
 
 [anyValueSize(8)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v + 100.0; }
+    var v : float;
+    func getValue() -> float { return v + 100.0; }
 }
 
 struct ImplC : IFoo
 {
-    float v;
-    float getValue() { return v * 10.0; }
+    var v : float;
+    func getValue() -> float { return v * 10.0; }
 }
 
 //TEST_INPUT: type_conformance ImplA:IFoo = 0
@@ -38,41 +38,42 @@ struct ImplC : IFoo
 
 // 4 elements, each 24 bytes = 6 uint32s, total 24 uint32s
 //TEST_INPUT: set rwBuffer = ubuffer(data=[0 0 0 0 0 0  0 0 0 0 0 0  0 0 0 0 0 0  0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<IFoo> rwBuffer;
+param rwBuffer : RWStructuredBuffer<IFoo>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-IFoo makeObject(uint typeId, float val)
+func makeObject(typeId : uint, val : float) -> IFoo
 {
     switch (typeId % 3)
     {
     case 0:
-        ImplA a;
+        var a : ImplA;
         a.v = val;
         return a;
     case 1:
-        ImplB b;
+        var b : ImplB;
         b.v = val;
         return b;
     default:
-        ImplC c;
+        var c : ImplC;
         c.v = val;
         return c;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Populate buffer with alternating types based on typeSelector
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
     {
         rwBuffer[i] = makeObject(typeSelector[i], float(i + 1));
     }
 
     // Read back and dispatch each element independently
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
     {
         outputBuffer[i] = rwBuffer[i].getValue();
     }

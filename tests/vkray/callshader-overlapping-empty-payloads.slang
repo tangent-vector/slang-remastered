@@ -11,33 +11,33 @@ struct Inner
 
 struct Outer
 {
-    Inner inner;
+    var inner : Inner;
 }
 
 [shader("callable")]
-void innerCallee(inout Inner payload)
+entry_point innerCallee(payload : inout Inner)
 {
 }
 
 [shader("callable")]
-void outerCallee(inout Outer payload)
+entry_point outerCallee(payload : inout Outer)
 {
 }
 
 [shader("raygeneration")]
-void rgen()
+entry_point rgen()
 {
-    Inner inner;
-    Outer outer;
+    var inner : Inner;
+    var outer : Outer;
     CallShader(0, inner);
     CallShader(1, outer);
 }
 
 [shader("raygeneration")]
-void rgenReversed()
+entry_point rgenReversed()
 {
-    Outer outer;
-    Inner inner;
+    var outer : Outer;
+    var inner : Inner;
     CallShader(1, outer);
     CallShader(0, inner);
 }

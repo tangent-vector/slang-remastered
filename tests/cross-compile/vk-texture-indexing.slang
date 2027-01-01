@@ -5,23 +5,23 @@
 
 struct Params
 {
-    Texture2D<float> textures[10];
-    SamplerState sampler;
-};
+    var textures : Texture2D<float>[10];
+    var sampler : SamplerState;
+}
 
-ParameterBlock<Params> gParams;
+param gParams : ParameterBlock<Params>;
 
-float fetchData(uint2 coords, uint index)
+func fetchData(coords : uint2, index : uint) -> float
 {
     return gParams.textures[NonUniformResourceIndex(index)][coords];
 }
 
-float4 main(
-	uint3 uv : UV)
-    : SV_Target
+[shader("fragment")]
+entry_point main(
+	uv : uint3, [SystemValue("Target")] result : out float4)
 {
     // CHECK: OpDecorate %{{.*}} NonUniform
     // CHECK: OpImageFetch
-    float v = fetchData(uv.xy, uv.z);
-    return v;
+    var v : float = fetchData(uv.xy, uv.z);
+    { result = v; return; }
 }

@@ -15,33 +15,34 @@
 
 interface IHelper
 {
-	int getVal();
+	func getVal() -> int;
 }
 
 struct HelperImpl : IHelper
 {
-	int storedVal;
+	var storedVal : int;
 
-	int getVal() { return storedVal; }
+	func getVal() -> int { return storedVal; }
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    HelperImpl helperImpl = { val };
+    var helperImpl : HelperImpl = HelperImpl(val);
 
-    IHelper existentialHelper = helperImpl;
+    var existentialHelper : IHelper = helperImpl;
 
     return existentialHelper.getVal();
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inputVal = int(tid);
-	int outputVal = test(inputVal);
+	var tid : uint = dispatchThreadID.x;
+	var inputVal : int = int(tid);
+	var outputVal : int = test(inputVal);
 	gOutputBuffer[tid] = outputVal;
 }

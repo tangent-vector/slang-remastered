@@ -3,28 +3,29 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[3 7 8 10], stride=4):name=inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    int amount = 1;
+    var amount : int = 1;
 
     outputBuffer[0] = inputBuffer[0] >> amount;
 
-    int2 v2 = int2(inputBuffer[0], inputBuffer[1]) >> amount;
+    var v2 : int2 = int2(inputBuffer[0], inputBuffer[1]) >> amount;
     outputBuffer[1] = v2[0];
     outputBuffer[2] = v2[1];
 
-    int3 v3 = int3(inputBuffer[0], inputBuffer[1], inputBuffer[2]) >> amount;
+    var v3 : int3 = int3(inputBuffer[0], inputBuffer[1], inputBuffer[2]) >> amount;
     outputBuffer[3] = v3[0];
     outputBuffer[4] = v3[1];
     outputBuffer[5] = v3[2];
 
-    int4 v4 = int4(inputBuffer[0], inputBuffer[1], inputBuffer[2], inputBuffer[3]) >> amount;
+    var v4 : int4 = int4(inputBuffer[0], inputBuffer[1], inputBuffer[2], inputBuffer[3]) >> amount;
     outputBuffer[6] = v4[0];
     outputBuffer[7] = v4[1];
     outputBuffer[8] = v4[2];

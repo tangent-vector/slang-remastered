@@ -19,12 +19,12 @@ enum CustomEnum
     value,
 }
 
-void requireBuiltinScalar<T : IBuiltinScalarTypeDispatchMarker>()
+func requireBuiltinScalar<T : IBuiltinScalarTypeDispatchMarker>()
 {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     requireBuiltinScalar<void>();
     requireBuiltinScalar<CustomScalar>();

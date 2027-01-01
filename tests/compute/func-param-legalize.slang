@@ -3,31 +3,32 @@
 
 struct Param
 {
-    Texture2D tex;
-    SamplerState samplerState;
-    float base;
-};
+    var tex : Texture2D;
+    var samplerState : SamplerState;
+    var base : float;
+}
 
 //TEST_INPUT:Texture2D(size=4, content = one):name=diffuseMap
-Texture2D diffuseMap;
+param diffuseMap : Texture2D;
 //TEST_INPUT: Sampler:name=samplerState
-SamplerState samplerState;
+param samplerState : SamplerState;
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float4 run(Param p)
+func run(p : Param) -> float4
 {
     return p.tex.SampleLevel(p.samplerState, float2(0.0), 0) + p.base;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Param p;
+    var p : Param;
     p.tex = diffuseMap;
     p.samplerState = samplerState;
     p.base = -0.5;
-	float4 outVal = run(p);
+	var outVal : float4 = run(p);
 
     outputBuffer[0] = outVal.x;
 	outputBuffer[1] = outVal.y;

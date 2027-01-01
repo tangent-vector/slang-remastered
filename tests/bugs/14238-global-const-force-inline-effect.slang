@@ -10,39 +10,39 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: set counters = out ubuffer(data=[5 10], stride=4)
-RWStructuredBuffer<Atomic<int>> counters;
+param counters : RWStructuredBuffer<Atomic<int>>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Pair
 {
-    int a;
-    int b;
+    var a : int;
+    var b : int;
 }
 
 [ForceInline]
-Pair snapshot()
+func snapshot() -> Pair
 {
-    Pair p = { counters[0].add(1), 2 };
+    var p : Pair = Pair(counters[0].add(1), 2);
     return p;
 }
 
 [ForceInline]
-int bump()
+func bump() -> int
 {
     return counters[1].add(1);
 }
 
 struct Holder
 {
-    static const Pair kPair = snapshot();
-    static const int arr[2] = { bump(), bump() };
+    static @Compile let kPair : Pair = snapshot();
+    static @Compile let arr : int[2] = int[2](bump(), bump());
 }
 
 struct Unused
 {
-    static const int kUnused = bump();
+    static @Compile let kUnused : int = bump();
 }
 
 // GLSL-NOT: atomicAdd
@@ -63,7 +63,7 @@ struct Unused
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = Holder.kPair.a;
     outputBuffer[tid.x + 1] = Holder.arr[tid.x];

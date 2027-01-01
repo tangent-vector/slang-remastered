@@ -1,193 +1,193 @@
 implementing fcpw;
-__include bounding_volumes;
+include bounding_volumes;
 
 public interface IBvhNode
 {
     // returns the bounding box of the node
-    BoundingBox getBoundingBox();
+    func getBoundingBox() -> BoundingBox;
 
     // sets the bounding box of the node
     [mutating]
-    void setBoundingBox(BoundingBox box_);
+    func setBoundingBox(box_ : BoundingBox);
 
     // checks if the node has a bounding cone
-    bool hasBoundingCone();
+    func hasBoundingCone() -> bool;
 
     // returns the bounding cone of the node
-    BoundingCone getBoundingCone();
+    func getBoundingCone() -> BoundingCone;
 
     // sets the bounding cone of the node
     [mutating]
-    void setBoundingCone(BoundingCone cone_);
+    func setBoundingCone(cone_ : BoundingCone);
 
     // checks if the node is a leaf node
-    bool isLeaf();
+    func isLeaf() -> bool;
 
     // returns the offset to the right child of the interior node
-    uint getRightChildOffset();
+    func getRightChildOffset() -> uint;
 
     // returns the number of primitives in the node
-    uint getNumPrimitives();
+    func getNumPrimitives() -> uint;
 
     // returns the offset to the first primitive of the leaf node
-    uint getPrimitiveOffset();
+    func getPrimitiveOffset() -> uint;
 
     // returns the number of silhouettes in the node
-    uint getNumSilhouettes();
+    func getNumSilhouettes() -> uint;
 
     // returns the offset to the first silhouette of the leaf node
-    uint getSilhouetteOffset();
-};
+    func getSilhouetteOffset() -> uint;
+}
 
 public struct BvhNode : IBvhNode
 {
-    public BoundingBox box;
-    public uint nPrimitives;
-    public uint offset;
+    public var box : BoundingBox;
+    public var nPrimitives : uint;
+    public var offset : uint;
 
     // returns the bounding box of the node
-    public BoundingBox getBoundingBox()
+    public func getBoundingBox() -> BoundingBox
     {
         return box;
     }
 
     // sets the bounding box of the node
     [mutating]
-    public void setBoundingBox(BoundingBox box_)
+    public func setBoundingBox(box_ : BoundingBox)
     {
         box = box_;
     }
 
     // checks if the node has a bounding cone
-    public bool hasBoundingCone()
+    public func hasBoundingCone() -> bool
     {
         return false;
     }
 
     // returns the bounding cone of the node
-    public BoundingCone getBoundingCone()
+    public func getBoundingCone() -> BoundingCone
     {
         return BoundingCone();
     }
 
     // sets the bounding cone of the node
     [mutating]
-    public void setBoundingCone(BoundingCone cone_)
+    public func setBoundingCone(cone_ : BoundingCone)
     {
         // do nothing
     }
 
     // checks if the node is a leaf node
-    public bool isLeaf()
+    public func isLeaf() -> bool
     {
         return nPrimitives > 0;
     }
 
     // returns the offset to the right child of the interior node
-    public uint getRightChildOffset()
+    public func getRightChildOffset() -> uint
     {
         return offset;
     }
 
     // returns the number of primitives in the node
-    public uint getNumPrimitives()
+    public func getNumPrimitives() -> uint
     {
         return nPrimitives;
     }
 
     // returns the offset to the first primitive of the leaf node
-    public uint getPrimitiveOffset()
+    public func getPrimitiveOffset() -> uint
     {
         return offset;
     }
 
     // returns the number of silhouettes in the node
-    public uint getNumSilhouettes()
+    public func getNumSilhouettes() -> uint
     {
         return 0;
     }
 
     // returns the offset to the first silhouette of the leaf node
-    public uint getSilhouetteOffset()
+    public func getSilhouetteOffset() -> uint
     {
         return 0;
     }
-};
+}
 
 public struct SnchNode : IBvhNode
 {
-    public BoundingBox box;
-    public BoundingCone cone;
-    public uint nPrimitives;
-    public uint offset;
-    public uint nSilhouettes;
-    public uint silhouetteOffset;
+    public var box : BoundingBox;
+    public var cone : BoundingCone;
+    public var nPrimitives : uint;
+    public var offset : uint;
+    public var nSilhouettes : uint;
+    public var silhouetteOffset : uint;
 
     // returns the bounding box of the node
-    public BoundingBox getBoundingBox()
+    public func getBoundingBox() -> BoundingBox
     {
         return box;
     }
 
     // sets the bounding box of the node
     [mutating]
-    public void setBoundingBox(BoundingBox box_)
+    public func setBoundingBox(box_ : BoundingBox)
     {
         box = box_;
     }
 
     // checks if the node has a bounding cone
-    public bool hasBoundingCone()
+    public func hasBoundingCone() -> bool
     {
         return true;
     }
 
     // returns the bounding cone of the node
-    public BoundingCone getBoundingCone()
+    public func getBoundingCone() -> BoundingCone
     {
         return cone;
     }
 
     // sets the bounding cone of the node
     [mutating]
-    public void setBoundingCone(BoundingCone cone_)
+    public func setBoundingCone(cone_ : BoundingCone)
     {
         cone = cone_;
     }
 
     // checks if the node is a leaf node
-    public bool isLeaf()
+    public func isLeaf() -> bool
     {
         return nPrimitives > 0;
     }
 
     // returns the offset to the right child of the interior node
-    public uint getRightChildOffset()
+    public func getRightChildOffset() -> uint
     {
         return offset;
     }
 
     // returns the number of primitives in the node
-    public uint getNumPrimitives()
+    public func getNumPrimitives() -> uint
     {
         return nPrimitives;
     }
 
     // returns the offset to the first primitive of the leaf node
-    public uint getPrimitiveOffset()
+    public func getPrimitiveOffset() -> uint
     {
         return offset;
     }
 
     // returns the number of silhouettes in the node
-    public uint getNumSilhouettes()
+    public func getNumSilhouettes() -> uint
     {
         return nSilhouettes;
     }
 
     // returns the offset to the first silhouette of the leaf node
-    public uint getSilhouetteOffset()
+    public func getSilhouetteOffset() -> uint
     {
         return silhouetteOffset;
     }
-};
+}

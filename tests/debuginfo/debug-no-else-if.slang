@@ -7,12 +7,12 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint v = input[0];                           // line 12
+    var v : uint = input[0];                           // line 12
     if (v > 100u)                                // line 13 — no else; false with input=1
         v = 999u;                                // line 14 — never taken
-    uint ok = (v > 0u && v < 50u) ? 1u : 0u;   // line 15 — step must land here, not :0
+    var ok : uint = (v > 0u && v < 50u) ? 1u : 0u;   // line 15 — step must land here, not :0
     output[0] = ok;                              // line 16
 }
 

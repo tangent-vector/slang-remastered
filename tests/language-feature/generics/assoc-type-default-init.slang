@@ -11,17 +11,17 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IWeights
 {
-    float get_value();
+    func get_value() -> float;
 }
 
 struct Weights : IWeights
 {
-    float value;
-    float get_value() { return value; }
+    var value : float;
+    func get_value() -> float { return value; }
 }
 
 interface IMaterialData
@@ -36,9 +36,9 @@ struct MaterialData : IMaterialData
 
 struct MaterialInstance<T : IMaterialData>
 {
-    float sample()
+    func sample() -> float
     {
-        T.WeightType weights = {};
+        var weights : T.WeightType = T.WeightType();
         return weights.get_value();
     }
 }
@@ -46,20 +46,21 @@ struct MaterialInstance<T : IMaterialData>
 [anyValueSize(16)]
 interface IMaterial
 {
-    float sample();
+    func sample() -> float;
 }
 
 //TEST_INPUT: type_conformance Material:IMaterial = 0
 struct Material : IMaterial
 {
-    float payload;
-    float sample() { return MaterialInstance<MaterialData>().sample(); }
+    var payload : float;
+    func sample() -> float { return MaterialInstance<MaterialData>().sample(); }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 thread_id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] thread_id : uint3)
 {
-    IMaterial material = createDynamicObject<IMaterial>(thread_id.x, 0.0);
+    var material : IMaterial = createDynamicObject<IMaterial>(thread_id.x, 0.0);
     outputBuffer[0] = material.sample();
     // CHECK: 0.0
 }

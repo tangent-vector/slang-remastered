@@ -8,29 +8,29 @@
 //CHECK-NOT: OpCompositeConstruct %Data
 struct Data
 {
-    uint data0;
-    uint data1;
-    uint data2;
-};
+    var data0 : uint;
+    var data1 : uint;
+    var data2 : uint;
+}
 
-static Data globalVar;
-ByteAddressBuffer bab;
-RWStructuredBuffer<uint> outputBuffer;
+@Strand var globalVar : Data;
+param bab : ByteAddressBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 struct Payload_t
 {
-    uint dataOut;
-};
+    var dataOut : uint;
+}
 
 [shader("anyhit")]
-void main1(inout Payload_t payload)
+entry_point main1(payload : inout Payload_t)
 {
     globalVar = bab.Load<Data>(0);
     payload.dataOut = globalVar.data0;
 }
 
 [shader("anyhit")]
-void main2(inout Payload_t payload)
+entry_point main2(payload : inout Payload_t)
 {
     globalVar = bab.Load<Data>(0);
     payload.dataOut = globalVar.data0;

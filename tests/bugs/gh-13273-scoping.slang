@@ -13,13 +13,13 @@
 // buf[0..3] fill the arrays, and buf[4] = 1 is the branch condition, index and stack top,
 // read from the buffer so that the branches are not folded away.
 //TEST_INPUT:ubuffer(data=[16 83 5 9 1 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=buf
-RWStructuredBuffer<uint> buf;
+param buf : RWStructuredBuffer<uint>;
 
 struct S
 {
-    uint a[4];
-    uint b[4];
-    int top;
+    var a : uint[4];
+    var b : uint[4];
+    var top : int;
 }
 
 // In the optimized IR, the index `t * 2` has a single use, in the element address inside the
@@ -31,9 +31,9 @@ struct S
 // SRC: [[VAR]] = [[IDX]];
 // SRC: a_0{{\[}}[[IDX]]{{\]}}
 // SRC: a_0{{\[}}[[VAR]]{{\]}} =
-uint branchIndex(inout S s, bool c, int t)
+func branchIndex(s : inout S, c : bool, t : int) -> uint
 {
-    uint x;
+    var x : uint;
     if (c)
         x = s.a[t * 2];
     else
@@ -43,9 +43,9 @@ uint branchIndex(inout S s, bool c, int t)
 }
 
 // Both reads share a branch-local index; the later store must not reference it out of scope.
-uint branchIndexTwoUses(inout S s, bool c, int t)
+func branchIndexTwoUses(s : inout S, c : bool, t : int) -> uint
 {
-    uint x;
+    var x : uint;
     if (c)
         x = s.a[t * 2] + s.b[t * 2];
     else
@@ -62,10 +62,10 @@ uint branchIndexTwoUses(inout S s, bool c, int t)
 // SRC: [[SVAR]] = [[SIDX]];
 // SRC: top_0 = {{.*}}top_0 -
 // SRC: a_0{{\[}}[[SVAR]]{{\]}} =
-uint branchIndexAfterStore(inout S s, bool c)
+func branchIndexAfterStore(s : inout S, c : bool) -> uint
 {
-    uint x;
-    int i;
+    var x : uint;
+    var i : int;
     if (c)
     {
         i = s.top;
@@ -79,9 +79,9 @@ uint branchIndexAfterStore(inout S s, bool c)
 }
 
 // A case-local index reused by the store after the switch must remain in scope.
-uint switchIndex(inout S s, int c, int t)
+func switchIndex(s : inout S, c : int, t : int) -> uint
 {
-    uint x;
+    var x : uint;
     switch (c)
     {
     case 1:
@@ -94,12 +94,12 @@ uint switchIndex(inout S s, int c, int t)
     return x;
 }
 
-groupshared uint gs[4];
+@Group var gs : uint[4];
 
 // The same shape with a groupshared array instead of an `inout` parameter.
-uint groupsharedIndex(bool c, int t)
+func groupsharedIndex(c : bool, t : int) -> uint
 {
-    uint x;
+    var x : uint;
     if (c)
         x = gs[t * 2];
     else
@@ -110,13 +110,13 @@ uint groupsharedIndex(bool c, int t)
 
 struct Entry
 {
-    uint node;
-    uint pad;
+    var node : uint;
+    var pad : uint;
 }
 
 struct EntryArray
 {
-    Entry e[4];
+    var e : Entry[4];
 }
 
 // Two always-folded instructions, a `FieldAddress` of a `getElementPtr`, are copied to the
@@ -128,9 +128,9 @@ struct EntryArray
 // SRC: [[FVAR]] = [[FIDX]];
 // SRC: e_0{{\[}}[[FIDX]]{{\]}}{{.*}}node_0
 // SRC: e_0{{\[}}[[FVAR]]{{\]}}{{.*}}node_0 =
-uint branchField(inout EntryArray s, bool c, int t)
+func branchField(s : inout EntryArray, c : bool, t : int) -> uint
 {
-    uint x;
+    var x : uint;
     if (c)
         x = s.e[t * 2].node;
     else
@@ -139,10 +139,10 @@ uint branchField(inout EntryArray s, bool c, int t)
     return x;
 }
 
-S makeS()
+func makeS() -> S
 {
-    S s;
-    for (int i = 0; i < 4; i++)
+    var s : S;
+    for (var i : int = 0; i < 4; i++)
     {
         s.a[i] = buf[i];
         s.b[i] = buf[i] * 2;
@@ -151,35 +151,36 @@ S makeS()
     return s;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int one = int(buf[4]);
+    var one : int = int(buf[4]);
 
-    S s0 = makeS();
+    var s0 : S = makeS();
     buf[5] = branchIndex(s0, one != 0, one);
     buf[6] = s0.a[2];
 
-    S s1 = makeS();
+    var s1 : S = makeS();
     buf[7] = branchIndexTwoUses(s1, one != 0, one);
     buf[8] = s1.a[2];
 
-    S s2 = makeS();
+    var s2 : S = makeS();
     buf[9] = branchIndexAfterStore(s2, one != 0);
     buf[10] = s2.a[0];
     buf[11] = s2.a[1];
 
-    S s3 = makeS();
+    var s3 : S = makeS();
     buf[12] = switchIndex(s3, one, one);
     buf[13] = s3.a[2];
 
-    for (int i = 0; i < 4; i++)
+    for (var i : int = 0; i < 4; i++)
         gs[i] = buf[i];
     buf[14] = groupsharedIndex(one != 0, one);
     buf[15] = gs[2];
 
-    EntryArray ea;
-    for (int i = 0; i < 4; i++)
+    var ea : EntryArray;
+    for (var i : int = 0; i < 4; i++)
     {
         ea.e[i].node = buf[i];
         ea.e[i].pad = 0;

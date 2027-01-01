@@ -5,15 +5,16 @@
 // CHECK: OpEntryPoint
 // CHECK-NOT: error
 
-int* processMemory;
-int* output;
+param processMemory : int*;
+param output : int*;
 
-typealias ReadPtr = Ptr<int, Access::Read, AddressSpace::Device>;
+typealias ReadPtr = Ptr<int, Access.Read, AddressSpace.Device>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
-    ReadPtr ptr1 = ReadPtr(processMemory + id.x);
+    var ptr1 : ReadPtr = ReadPtr(processMemory + id.x);
 
     output[id] = ptr1[id];
 }

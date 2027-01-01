@@ -6,20 +6,21 @@
 
 struct Counter
 {
-    Atomic<int> count;
+    var count : Atomic<int>;
 }
 
 struct Bits
 {
-    int bits;
+    var bits : int;
 }
 
-RWStructuredBuffer<int> outBuffer;
+param outBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Counter counter;
+    var counter : Counter;
     counter.count.store(3);
     outBuffer[0] = reinterpret<Bits>(counter).bits;
 //CHECK:                            ^ type cannot be packed for dynamic dispatch

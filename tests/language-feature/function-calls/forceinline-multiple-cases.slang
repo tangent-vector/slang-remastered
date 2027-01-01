@@ -1,10 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -g3 -O0
 //TEST:SIMPLE(filecheck=NOSCOPE): -target spirv -g3 -O0
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Function with a single basic block
 [ForceInline]
-int basicBlockFunc(int value1, int value2)
+func basicBlockFunc(value1 : int, value2 : int) -> int
 {
     // Simple operation that should be inlined
     return value1 * 2 + value2;
@@ -12,9 +12,9 @@ int basicBlockFunc(int value1, int value2)
 
 // Function with multiple basic blocks
 [ForceInline]
-int multipleBlockFunc(int value1, int value2)
+func multipleBlockFunc(value1 : int, value2 : int) -> int
 {
-    int result = value1 * 2;
+    var result : int = value1 * 2;
 
     // Add a condition to create multiple basic blocks
     if (value1 > value2)
@@ -30,27 +30,27 @@ int multipleBlockFunc(int value1, int value2)
 }
 
 // Test case a: Multiple calls to basic block function
-int testMultipleBasicBlockCalls()
+func testMultipleBasicBlockCalls() -> int
 {
-    int result = basicBlockFunc(10, 5);
+    var result : int = basicBlockFunc(10, 5);
     result += basicBlockFunc(20, 15);
     result += basicBlockFunc(30, 25);
     return result;
 }
 
 // Test case b: Multiple calls to multiple block function
-int testMultipleBlockCalls()
+func testMultipleBlockCalls() -> int
 {
-    int result = multipleBlockFunc(10, 5);
+    var result : int = multipleBlockFunc(10, 5);
     result += multipleBlockFunc(20, 25);
     result += multipleBlockFunc(30, 25);
     return result;
 }
 
 // Test case c: One call to basic block, other instructions, another call to basic block
-int testBasicBlockWithInstructions()
+func testBasicBlockWithInstructions() -> int
 {
-    int result = basicBlockFunc(10, 5);
+    var result : int = basicBlockFunc(10, 5);
 
     // Some other instructions
     result *= 2;
@@ -61,9 +61,9 @@ int testBasicBlockWithInstructions()
 }
 
 // Test case d: One call to multiple block func, other instructions, another call to multiple block func
-int testMultipleBlockWithInstructions()
+func testMultipleBlockWithInstructions() -> int
 {
-    int result = multipleBlockFunc(10, 5);
+    var result : int = multipleBlockFunc(10, 5);
 
     // Some other instructions
     result *= 2;
@@ -74,9 +74,9 @@ int testMultipleBlockWithInstructions()
 }
 
 // Test case e: One call to basic block, other instructions, call to multiple block
-int testBasicToMultipleBlock()
+func testBasicToMultipleBlock() -> int
 {
-    int result = basicBlockFunc(10, 5);
+    var result : int = basicBlockFunc(10, 5);
 
     // Some other instructions
     result *= 2;
@@ -87,9 +87,9 @@ int testBasicToMultipleBlock()
 }
 
 // Additional test case: Mixed calls with condition
-int testMixedCallsWithCondition()
+func testMixedCallsWithCondition() -> int
 {
-    int result = basicBlockFunc(15, 7);
+    var result : int = basicBlockFunc(15, 7);
     if (result > 30)
     {
         result += multipleBlockFunc(8, 3);
@@ -102,7 +102,7 @@ int testMixedCallsWithCondition()
 }
 [shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Call all test functions directly and store results in different indices
 

@@ -19,27 +19,28 @@
 
 module nested_reopen_ns;
 
-__include nested_reopen_ns_types;
-__include nested_reopen_ns_ext;
+include nested_reopen_ns_types;
+include nested_reopen_ns_ext;
 
 // A concrete leaf conforming to outer::repro::ICollector so the conditional
 // conformance added by the extension (Add<In1,In2> : ICollector) is satisfied.
-struct Leaf : outer::repro::ICollector
+struct Leaf : outer.repro.ICollector
 {
-    int v;
-    int base_value() { return v; }
-    int collect() { return v; }
+    var v : int;
+    func base_value() -> int { return v; }
+    func collect() -> int { return v; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    Leaf a = {3};
-    Leaf b = {4};
-    outer::repro::Add<Leaf, Leaf> sum = {a, b};
+    var a : Leaf = Leaf(3);
+    var b : Leaf = Leaf(4);
+    var sum : outer.repro.Add<Leaf, Leaf> = outer.repro.Add<Leaf, Leaf>(a, b);
     // base_value() comes from the fragment-1 struct; collect() from the
     // fragment-2 extension. Both must type-check and run.
     outputBuffer[dispatchThreadID.x] = sum.base_value() + sum.collect();

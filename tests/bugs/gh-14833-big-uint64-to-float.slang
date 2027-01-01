@@ -10,19 +10,20 @@
 // constants, which take the signed branch of the fold.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-static const float kFromConst = float(0xFFFFFFFFFFFFFFFFull);
+@Compile let kFromConst : float = float(0xFFFFFFFFFFFFFFFFull);
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float zero = outputBuffer[0];
-    uint64_t x = 0xFFFFFFFFFFFFFFFFull;
-    uint64_t y = x + uint64_t(zero); // not a compile-time constant
-    uint64_t topBit = 0x8000000000000000ull;
-    int64_t negative = -5000000000ll;
-    int64_t signedTopBit = 0x8000000000000000ull;
+    var zero : float = outputBuffer[0];
+    var x : uint64_t = 0xFFFFFFFFFFFFFFFFull;
+    var y : uint64_t = x + uint64_t(zero); // not a compile-time constant
+    var topBit : uint64_t = 0x8000000000000000ull;
+    var negative : int64_t = -5000000000ll;
+    var signedTopBit : int64_t = 0x8000000000000000ull;
 
     outputBuffer[0] = float(x);                 // folded by SCCP
     outputBuffer[1] = float(double(x) / 1e19L); // folded by SCCP, through double

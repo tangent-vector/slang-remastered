@@ -3,14 +3,14 @@ import experimental.workgraph;
 
 struct GridData
 {
-    uint3 grid : SV_DispatchGrid;
-};
+    [SystemValue("DispatchGrid")] var grid : uint3;
+}
 
 [shader("node")]
 [NodeLaunch("broadcasting")]
 [NodeDispatchGrid(1, 1, 1)]
 [numthreads(1, 1, 1)]
-void main(DispatchNodeInputRecord<GridData> input)
+entry_point main(input : DispatchNodeInputRecord<GridData>)
 {
 }
 

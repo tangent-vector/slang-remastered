@@ -6,25 +6,25 @@
 // identical selections.) This pins that the hard-coded promotion table does not diverge.
 //TEST:INTERPRET(filecheck=CHECK):
 
-int which(half v)
+func which(v : half) -> int
 {
     return 1;
 }
-int which(float v)
+func which(v : float) -> int
 {
     return 2;
 }
-int which(double v)
+func which(v : double) -> int
 {
     return 3;
 }
 
-void main()
+func main()
 {
-    int i = 5;
-    half h = 2.0h;
-    int64_t i64 = 5;
-    uint u = 3u;
+    var i : int = 5;
+    var h : half = 2.0h;
+    var i64 : int64_t = 5;
+    var u : uint = 3u;
     printf("%d\n", which(i + h)); // int   + half -> half
     //CHECK: 1
     printf("%d\n", which(i64 + h)); // int64 + half -> half

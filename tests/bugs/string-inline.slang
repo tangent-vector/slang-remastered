@@ -4,28 +4,29 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IPrintable
 {
-    int getHash();
-};
+    func getHash() -> int;
+}
 
 extension String : IPrintable
 {
-    int getHash() { return getStringHash(this); }
+    func getHash() -> int { return getStringHash(this); }
 }
 
-int getHash(IPrintable p) { return p.getHash(); }
+func getHash(p : IPrintable) -> int { return p.getHash(); }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-    int hash = getHash("Hello World!");
+    var hash : int = getHash("Hello World!");
 
-	float inVal = float(tid) + hash;
+	var inVal : float = float(tid) + hash;
 
 	outputBuffer[tid] = inVal;
 }

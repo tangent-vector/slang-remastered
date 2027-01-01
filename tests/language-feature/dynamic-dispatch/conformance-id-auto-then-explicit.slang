@@ -13,10 +13,10 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set hitIDs = ubuffer(data=[0 1 2 10], stride=4)
-StructuredBuffer<uint> hitIDs;
+param hitIDs : StructuredBuffer<uint>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: type_conformance AutoHit:IHit
 //TEST_INPUT: type_conformance CurveHit:IHit = 1
@@ -25,35 +25,36 @@ RWStructuredBuffer<int> outputBuffer;
 
 interface IHit
 {
-    int tag();
+    func tag() -> int;
 }
 
 struct TriHit : IHit
 {
-    int d;
-    int tag() { return 100; }
+    var d : int;
+    func tag() -> int { return 100; }
 }
 
 struct CurveHit : IHit
 {
-    int d;
-    int tag() { return 200; }
+    var d : int;
+    func tag() -> int { return 200; }
 }
 
 struct FarHit : IHit
 {
-    int d;
-    int tag() { return 300; }
+    var d : int;
+    func tag() -> int { return 300; }
 }
 
 struct AutoHit : IHit
 {
-    int d;
-    int tag() { return -1; }
+    var d : int;
+    func tag() -> int { return -1; }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 100
     outputBuffer[0] = createDynamicObject<IHit, int>(hitIDs[0], 0).tag();

@@ -5,27 +5,27 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IPoint
 {
-    float3 getPosition();
-    float getWeight();
-    int hasNormal();
-    float getNormalY();
+    func getPosition() -> float3;
+    func getWeight() -> float;
+    func hasNormal() -> int;
+    func getNormalY() -> float;
 }
 
 struct WeightedPoint : IPoint
 {
-    float3 position;
-    Optional<float3> normal;
-    float weight;
+    var position : float3;
+    var normal : Optional<float3>;
+    var weight : float;
 
-    float3 getPosition() { return position; }
-    float getWeight() { return weight; }
-    int hasNormal() { return normal.hasValue ? 1 : 0; }
+    func getPosition() -> float3 { return position; }
+    func getWeight() -> float { return weight; }
+    func hasNormal() -> int { return normal.hasValue ? 1 : 0; }
 
-    float getNormalY()
+    func getNormalY() -> float
     {
         if (normal.hasValue)
             return normal.value.y;
@@ -35,22 +35,22 @@ struct WeightedPoint : IPoint
 
 struct SimplePoint : IPoint
 {
-    float3 position;
-    Optional<float> scale;
+    var position : float3;
+    var scale : Optional<float>;
 
-    float3 getPosition() { return position; }
-    float getWeight() { return scale.hasValue ? scale.value : 1.0; }
-    int hasNormal() { return 0; }
-    float getNormalY() { return 0.0; }
+    func getPosition() -> float3 { return position; }
+    func getWeight() -> float { return scale.hasValue ? scale.value : 1.0; }
+    func hasNormal() -> int { return 0; }
+    func getNormalY() -> float { return 0.0; }
 }
 
-IPoint makePoint(int id)
+func makePoint(id : int) -> IPoint
 {
     switch (id)
     {
     case 0:
     {
-        WeightedPoint p;
+        var p : WeightedPoint;
         p.position = float3(1.0, 2.0, 3.0);
         p.normal = float3(0.0, 1.0, 0.0);
         p.weight = 0.5;
@@ -58,7 +58,7 @@ IPoint makePoint(int id)
     }
     case 1:
     {
-        WeightedPoint p;
+        var p : WeightedPoint;
         p.position = float3(4.0, 5.0, 6.0);
         p.normal = none;
         p.weight = 0.75;
@@ -66,7 +66,7 @@ IPoint makePoint(int id)
     }
     default:
     {
-        SimplePoint p;
+        var p : SimplePoint;
         p.position = float3(7.0, 8.0, 9.0);
         p.scale = 2.0;
         return p;
@@ -74,8 +74,9 @@ IPoint makePoint(int id)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // WeightedPoint with normal: pos=(1,2,3), normal=(0,1,0), weight=0.5
     var a = makePoint(id);

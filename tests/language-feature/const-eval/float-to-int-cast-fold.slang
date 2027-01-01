@@ -15,20 +15,19 @@
 // The narrow results are widened before the comparison, because a comparison in the narrow
 // type would narrow both operands first.
 
-static const int int_truncates_positive = ((int)7.9f == 7) ? 1 : 0;
-static const int int_truncates_negative = ((int)-7.9f == -7) ? 1 : 0;
-static const int int8_min_edge = (int((int8_t)-128.9f) == -128) ? 1 : 0;
-static const int int8_max_edge = (int((int8_t)127.9f) == 127) ? 1 : 0;
-static const int uint8_max_edge = (uint((uint8_t)255.5f) == 255u) ? 1 : 0;
-static const int uint8_negative_fraction = (uint((uint8_t)-0.5f) == 0u) ? 1 : 0;
-static const int uint_max_edge = ((uint)4294967295.0l == 0xFFFFFFFFu) ? 1 : 0;
+@Compile let int_truncates_positive : int = (int(7.9f) == 7) ? 1 : 0;
+@Compile let int_truncates_negative : int = (int(-7.9f) == -7) ? 1 : 0;
+@Compile let int8_min_edge : int = (int(int8_t(-128.9f)) == -128) ? 1 : 0;
+@Compile let int8_max_edge : int = (int(int8_t(127.9f)) == 127) ? 1 : 0;
+@Compile let uint8_max_edge : int = (uint(uint8_t(255.5f)) == 255u) ? 1 : 0;
+@Compile let uint8_negative_fraction : int = (uint(uint8_t(-0.5f)) == 0u) ? 1 : 0;
+@Compile let uint_max_edge : int = (uint(4294967295.0l) == 0xFFFFFFFFu) ? 1 : 0;
 
 // 2^63 fits in `uint64_t`, and -2^63 fits in `int64_t`.
-static const int uint64_top_bit = ((uint64_t)9223372036854775808.0 == 0x8000000000000000ull) ? 1 : 0;
-static const int int64_min_edge =
-    ((int64_t)-9223372036854775808.0 == int64_t(0x8000000000000000ull)) ? 1 : 0;
+@Compile let uint64_top_bit : int = (uint64_t(9223372036854775808.0) == 0x8000000000000000ull) ? 1 : 0;
+@Compile let int64_min_edge : int = (int64_t(-9223372036854775808.0) == int64_t(0x8000000000000000ull)) ? 1 : 0;
 
-void use()
+func use()
 {
     switch (0) { case 0: case int_truncates_positive: break; }
     switch (0) { case 0: case int_truncates_negative: break; }

@@ -6,12 +6,12 @@
 
 struct Shifted<let N : int>
 {
-    int values[1 << N];
+    var values : int[1 << N];
 }
 
-void main()
+func main()
 {
-    Shifted<32> shifted;
+    var shifted : Shifted<32>;
     // CHECK-NOT: error[E99999]
     // CHECK-NOT: error[E99997]
     // CHECK: error[E40012]

@@ -1,15 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -entry computeMain -output-using-type
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Note, it appears that -2 works fine.
-static const uint32_t u32Const = uint(0xffffffff); // -1 or max
-static const int32_t i32Const = 1;
-static const uint64_t u64Const = 0xffffffffffffffffULL; // -1 or max
-static const int64_t i64Const = 1;
+@Compile let u32Const : uint32_t = uint(0xffffffff); // -1 or max
+@Compile let i32Const : int32_t = 1;
+@Compile let u64Const : uint64_t = 0xffffffffffffffffULL; // -1 or max
+@Compile let i64Const : int64_t = 1;
 
-bool Test_CompileTimeDiv()
+func Test_CompileTimeDiv() -> bool
 {
     // SOURCE-LABEL: Test_CompileTimeDiv
     // SOURCE-NOT: % {{.*}}-
@@ -28,8 +28,9 @@ bool Test_CompileTimeDiv()
         ;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // BUF:1
     // SOURCE-LABEL: Test_CompileTimeDiv

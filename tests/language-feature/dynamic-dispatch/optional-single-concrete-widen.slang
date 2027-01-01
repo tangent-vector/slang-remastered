@@ -4,47 +4,47 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [anyValueSize(4)]
 interface IFoo
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int value;
-    int getValue() { return value; }
+    var value : int;
+    func getValue() -> int { return value; }
 }
 
 struct BarImpl : IFoo
 {
-    int value;
-    int getValue() { return value * 10; }
+    var value : int;
+    func getValue() -> int { return value * 10; }
 }
 
-Optional<IFoo> makeFooOrNone(bool hasValue)
+func makeFooOrNone(hasValue : bool) -> Optional<IFoo>
 {
     if (hasValue)
     {
-        FooImpl result = {7};
-        return {result};
+        var result : FooImpl = FooImpl(7);
+        return Optional<IFoo>(result);
     }
     return none;
 }
 
-Optional<IFoo> makeWider(int choice)
+func makeWider(choice : int) -> Optional<IFoo>
 {
     if (choice == 2)
     {
-        BarImpl result = {9};
-        return {result};
+        var result : BarImpl = BarImpl(9);
+        return Optional<IFoo>(result);
     }
     return makeFooOrNone(choice == 1);
 }
 
-int readValue(int choice)
+func readValue(choice : int) -> int
 {
     let value = makeWider(choice);
     if (value.hasValue)
@@ -52,8 +52,9 @@ int readValue(int choice)
     return -1;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = readValue(0); // CHECK: -1
     outputBuffer[1] = readValue(1); // CHECK-NEXT: 7

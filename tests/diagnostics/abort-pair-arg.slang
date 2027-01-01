@@ -10,14 +10,15 @@
 
 struct Mixed
 {
-    uint x;
-    Texture2D tex;
+    var x : uint;
+    var tex : Texture2D;
 }
 
-Mixed gMixed;
+param gMixed : Mixed;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x > 100)
     {

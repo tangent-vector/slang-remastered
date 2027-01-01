@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target spirv -O0 -g3
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Regression test for shader-slang/slang#11616.
 //
@@ -8,23 +8,24 @@ RWStructuredBuffer<int> outputBuffer;
 // the caller-local `result` DebugValue lands under no enclosing scope.
 
 [ForceInline]
-int inlineSingleBasicBlock1(int value1, int value2)
+func inlineSingleBasicBlock1(value1 : int, value2 : int) -> int
 {
     return value1 * 2 + value2;
 }
 
 [ForceInline]
-int inlineSingleBasicBlock2(int value1, int value2)
+func inlineSingleBasicBlock2(value1 : int, value2 : int) -> int
 {
-    int result1 = inlineSingleBasicBlock1(10, 20);
+    var result1 : int = inlineSingleBasicBlock1(10, 20);
     return value1 * 2 + value2 + result1;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
-    int result = inlineSingleBasicBlock2(16, 10);
+    var i : int = dispatchThreadID.x;
+    var result : int = inlineSingleBasicBlock2(16, 10);
     outputBuffer[i] = result;
 }
 

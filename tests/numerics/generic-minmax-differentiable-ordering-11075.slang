@@ -7,26 +7,27 @@
 
 import slang.numerics.differentiable;
 
-T maxComparableOrdering<T : IComparable & IDifferentiableRealOrderingFunctions>(T a, T b)
+func maxComparableOrdering<T : IComparable & IDifferentiableRealOrderingFunctions>(a : T, b : T) -> T
 {
     return max(a, b);
 }
-T minFloatOrdering<T : IFloat & IDifferentiableRealOrderingFunctions>(T a, T b)
+func minFloatOrdering<T : IFloat & IDifferentiableRealOrderingFunctions>(a : T, b : T) -> T
 {
     return min(a, b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float3 a = float3(1, 5, 3), b = float3(4, 2, 6);
-    float3 mx = maxComparableOrdering(a, b);
-    float3 mn = minFloatOrdering(a, b);
+    var a : float3 = float3(1, 5, 3); var b : float3 = float3(4, 2, 6);
+    var mx : float3 = maxComparableOrdering(a, b);
+    var mn : float3 = minFloatOrdering(a, b);
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = mx.x; // CHECK: 4.0
     outputBuffer[i++] = mx.y; // CHECK-NEXT: 5.0
     outputBuffer[i++] = mx.z; // CHECK-NEXT: 6.0

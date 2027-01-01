@@ -5,14 +5,15 @@
 
 struct PSOut
 {
-    float4 color : SV_Target;
+    [SystemValue("Target")] var color : float4;
 }
 // CHECK-NOT: OpExecutionMode {{.*}} DepthReplacing
 
 // Using SV_Position does not cause us generate DepthReplacing.
-PSOut main(float4 pos : SV_Position)
+[shader("fragment")]
+entry_point main([SystemValue("Position")] pos : float4, result : out PSOut)
 {
-    PSOut psout;
+    var psout : PSOut;
     psout.color = pos;
-    return psout;
+    { result = psout; return; }
 }

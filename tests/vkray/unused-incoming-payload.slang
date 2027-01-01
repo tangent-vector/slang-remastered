@@ -14,26 +14,26 @@ struct EmptyPayload
 
 struct NonemptyPayload
 {
-    uint value;
+    var value : uint;
 }
 
 [shader("miss")]
-void emptyMiss(inout EmptyPayload payload)
+entry_point emptyMiss(payload : inout EmptyPayload)
 {
 }
 
 [shader("miss")]
-void nonemptyMiss(inout NonemptyPayload payload)
+entry_point nonemptyMiss(payload : inout NonemptyPayload)
 {
 }
 
 [shader("callable")]
-void emptyCallable(inout EmptyPayload payload)
+entry_point emptyCallable(payload : inout EmptyPayload)
 {
 }
 
 [shader("callable")]
-void nonemptyCallable(inout NonemptyPayload payload)
+entry_point nonemptyCallable(payload : inout NonemptyPayload)
 {
 }
 

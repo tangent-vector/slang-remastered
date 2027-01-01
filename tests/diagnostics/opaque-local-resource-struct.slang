@@ -46,26 +46,26 @@
 //OPT: OpBranch %[[MERGE]]{{( |$)}}
 //OPT: %[[MERGE]] = OpLabel
 
-Texture2D<float> t0, t1;
-SamplerState samp;
+param t0 : Texture2D<float>; param t1 : Texture2D<float>;
+param samp : SamplerState;
 
 struct Pair
 {
-    Texture2D<float> a;
-    Texture2D<float> b;
-};
+    var a : Texture2D<float>;
+    var b : Texture2D<float>;
+}
 
 [noinline]
-Pair selStruct(bool b)
+func selStruct(b : bool) -> Pair
 {
-    Pair p0 = {t0, t0};
-    Pair p1 = {t1, t1};
+    var p0 : Pair = Pair(t0, t0);
+    var p1 : Pair = Pair(t1, t1);
     return b ? p1 : p0;
 }
 
 [shader("fragment")]
-float main(bool b) : SV_Target
+entry_point main(b : bool, [SystemValue("Target")] result : out float)
 {
-    Pair p = selStruct(b);
-    return p.a.Sample(samp, float2(0, 0));
+    var p : Pair = selStruct(b);
+    { result = p.a.Sample(samp, float2(0, 0)); return; }
 }

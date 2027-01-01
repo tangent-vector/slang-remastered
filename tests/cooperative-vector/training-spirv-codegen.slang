@@ -4,20 +4,20 @@
 // CHECK: OpCooperativeVectorOuterProductAccumulateNV
 // CHECK: OpCooperativeVectorReduceSumAccumulateNV
 
-RWByteAddressBuffer outerProductOutput;
-RWByteAddressBuffer reduceSumOutput;
+param outerProductOutput : RWByteAddressBuffer;
+param reduceSumOutput : RWByteAddressBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<half, 4> vecA;
-    CoopVec<half, 8> vecB;
+    var vecA : CoopVec<half, 4>;
+    var vecB : CoopVec<half, 8>;
 
-    for (int i = 0; i < vecA.getCount(); ++i)
+    for (var i : int = 0; i < vecA.getCount(); ++i)
         vecA[i] = half(i + 1);
 
-    for (int i = 0; i < vecB.getCount(); ++i)
+    for (var i : int = 0; i < vecB.getCount(); ++i)
         vecB[i] = half(i + 1);
 
     coopVecOuterProductAccumulate(
@@ -26,8 +26,8 @@ void computeMain()
         outerProductOutput,
         0,
         32,
-        CoopVecMatrixLayout::TrainingOptimal,
-        CoopVecComponentType::Float16,
+        CoopVecMatrixLayout.TrainingOptimal,
+        CoopVecComponentType.Float16,
     );
 
     coopVecReduceSumAccumulate(

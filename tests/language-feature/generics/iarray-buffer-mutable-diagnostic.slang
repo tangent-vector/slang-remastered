@@ -1,13 +1,13 @@
 //TEST:SIMPLE(diag=CHECK):
 
-T readAt<T, TArray : IArray<T>>(TArray values, int index)
+func readAt<T, TArray : IArray<T>>(values : TArray, index : int) -> T
 {
     return values[index];
 }
 
-RWBuffer<float> values;
+param values : RWBuffer<float>;
 
-float test()
+func test() -> float
 {
     return readAt<float, RWBuffer<float>>(values, 0);
 //CHECK:   ^^^^^^ type argument doesn't conform to interface

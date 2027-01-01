@@ -5,38 +5,37 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-T realCurve<T : IReal>(T value, T other)
+func realCurve<T : IReal>(value : T, other : T) -> T
 {
     return min(sin(value) + exp(value) + sqrt(value), other);
 }
 
-T chooseComponents<T : INumericShapedType>(T.Mask condition, T ifTrue, T ifFalse)
+func chooseComponents<T : INumericShapedType>(condition : T.Mask, ifTrue : T, ifFalse : T) -> T
 {
     return select(condition, ifTrue, ifFalse);
 }
 
-bool allLessThan<T : IComponentwiseOrdered>(T left, T right)
+func allLessThan<T : IComponentwiseOrdered>(left : T, right : T) -> bool
 {
     return all(left < right);
 }
 
-T constructFromBuiltinFloatingPoint<
+func constructFromBuiltinFloatingPoint<
     T : IFractional,
-    TSource : IBuiltinScalarFloatingPointType>(TSource value)
+    TSource : IBuiltinScalarFloatingPointType>(value : TSource) -> T
 {
     return T(value);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<float, 4> value =
-        constructFromBuiltinFloatingPoint<CoopVec<float, 4>>(half(0.5));
-    CoopVec<float, 4> result = realCurve(value, CoopVec<float, 4>(4.0));
-    bool ordered = allLessThan(value, CoopVec<float, 4>(1.0));
+    var value : CoopVec<float, 4> = constructFromBuiltinFloatingPoint<CoopVec<float, 4>>(half(0.5));
+    var result : CoopVec<float, 4> = realCurve(value, CoopVec<float, 4>(4.0));
+    var ordered : bool = allLessThan(value, CoopVec<float, 4>(1.0));
 
     // The compilation test uses one component from each input so both mask choices reach the store.
     let selected = chooseComponents(bool4(true, false, true, false), result, value);

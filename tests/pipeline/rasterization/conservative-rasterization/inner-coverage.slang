@@ -9,9 +9,9 @@
 // CHECK: OpDecorate %{{.*}} BuiltIn FullyCoveredEXT
 
 [shader("fragment")]
-void main(
-    uint innerCoverage : SV_InnerCoverage,
-    out float4 result : SV_Target)
+entry_point main(
+    [SystemValue("InnerCoverage")] innerCoverage : uint,
+    [SystemValue("Target")] result : out float4)
 {
     result = innerCoverage;
 }

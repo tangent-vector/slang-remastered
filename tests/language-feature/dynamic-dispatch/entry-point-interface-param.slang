@@ -10,43 +10,44 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 [anyValueSize(16)]
 interface IBar
 {
-    float weight();
+    func weight() -> float;
 }
 
 struct ImplA : IFoo
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct ImplB : IFoo
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 struct BarImplA : IBar
 {
-    float w;
-    float weight() { return w; }
+    var w : float;
+    func weight() -> float { return w; }
 }
 
 struct BarImplB : IBar
 {
-    float w;
-    float weight() { return w * 0.5; }
+    var w : float;
+    func weight() -> float { return w * 0.5; }
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform IFoo foo, uniform IBar bar)
+entry_point computeMain(@Uniform foo : IFoo, @Uniform bar : IBar)
 {
     // REPORT-DAG: generated {{.*}} dispatch code{{.*}} 2 possible types:
     // REPORT-DAG: :[[# @LINE+1]]:

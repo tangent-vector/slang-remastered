@@ -18,9 +18,9 @@
 
 [shader("compute")]  
 [numthreads(1, 1, 1)]
-__generic<T : __BuiltinArithmeticType> void genericEntry()
+entry_point genericEntry<T : __BuiltinArithmeticType>()
 {
-    T a = T(1);
-    T b = T(2);  
-    T result = a + b;
+    var a : T = T(1);
+    var b : T = T(2);  
+    var result : T = a + b;
 }

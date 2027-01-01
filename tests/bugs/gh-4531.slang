@@ -6,11 +6,12 @@
 // CHECK-NEXT: 1
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint tid : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 {
-    vector<bool,4> k = true;
+    var k : vector<bool,4> = true;
     outputBuffer[tid] = all(k);
 }

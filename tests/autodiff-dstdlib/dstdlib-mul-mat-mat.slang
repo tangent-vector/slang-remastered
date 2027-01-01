@@ -1,22 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float2x2> dpmat2;
+typealias dpmat2 = DifferentialPair<float2x2>;
 
 [BackwardDifferentiable]
-float2x2 diffMul(float2x2 a, float2x2 b)
+func diffMul(a : float2x2, b : float2x2) -> float2x2
 {
     return mul(a, b);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    dpmat2 dpa = dpmat2(float2x2(1.0, 2.0, 3.0, 4.0), float2x2(0.0, 0.0, 0.0, 0.0));
-    dpmat2 dpb = dpmat2(float2x2(5.0, 6.0, 7.0, 8.0), float2x2(0.0, 0.0, 0.0, 0.0));
-    float2x2 dOut = float2x2(1.0, -2.0, -3.0, 4.0);
+    var dpa : dpmat2 = dpmat2(float2x2(1.0, 2.0, 3.0, 4.0), float2x2(0.0, 0.0, 0.0, 0.0));
+    var dpb : dpmat2 = dpmat2(float2x2(5.0, 6.0, 7.0, 8.0), float2x2(0.0, 0.0, 0.0, 0.0));
+    var dOut : float2x2 = float2x2(1.0, -2.0, -3.0, 4.0);
     __bwd_diff(diffMul)(dpa, dpb, dOut);
     outputBuffer[0] = dpa.d[0][0]; // Expect: -7.000000
     outputBuffer[1] = dpa.d[0][1]; // Expect: -9.000000

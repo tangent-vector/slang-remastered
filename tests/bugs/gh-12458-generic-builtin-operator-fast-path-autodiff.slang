@@ -14,15 +14,15 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 [Differentiable]
-T addT<T : __BuiltinFloatingPointType>(T a, T b) { return a + b; }
+func addT<T : __BuiltinFloatingPointType>(a : T, b : T) -> T { return a + b; }
 
 [Differentiable]
-T mulT<T : __BuiltinFloatingPointType>(T a, T b) { return a * b; }
+func mulT<T : __BuiltinFloatingPointType>(a : T, b : T) -> T { return a * b; }
 
-void main()
+func main()
 {
-    DifferentialPair<float> a = diffPair(3.0, 1.0);
-    DifferentialPair<float> b = diffPair(4.0, 0.5);
+    var a : DifferentialPair<float> = diffPair(3.0, 1.0);
+    var b : DifferentialPair<float> = diffPair(4.0, 0.5);
 
     // d(a + b) = da + db = 1.0 + 0.5
     var addResult = fwd_diff(addT<float>)(a, b);
@@ -35,8 +35,8 @@ void main()
     printf("%f %f\n", mulResult.p, mulResult.d);
 
     // dL/da = b, dL/db = a, for output gradient 1.0
-    DifferentialPair<float> pa = diffPair(3.0, 0.0);
-    DifferentialPair<float> pb = diffPair(4.0, 0.0);
+    var pa : DifferentialPair<float> = diffPair(3.0, 0.0);
+    var pb : DifferentialPair<float> = diffPair(4.0, 0.0);
     bwd_diff(mulT<float>)(pa, pb, 1.0);
     // CHECK-NEXT: 4.000000 3.000000
     printf("%f %f\n", pa.d, pb.d);

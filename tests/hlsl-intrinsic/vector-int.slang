@@ -1,17 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    int3 a = { idx + 10, idx - 9, idx + 3};
-    int3 b = { idx * 2, idx * 3, idx * 10};
+    var a : int3 = int3(idx + 10, idx - 9, idx + 3);
+    var b : int3 = int3(idx * 2, idx * 3, idx * 10);
 
-    int3 t = { 0, 0, 0};
+    var t : int3 = int3(0, 0, 0);
 
     t += max(a, b);
     t += min(a, b);

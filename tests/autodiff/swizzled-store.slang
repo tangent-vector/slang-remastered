@@ -1,32 +1,33 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float2> dpfloat2;
-typedef DifferentialPair<float3> dpfloat3;
-typedef DifferentialPair<float4> dpfloat4;
+typealias dpfloat2 = DifferentialPair<float2>;
+typealias dpfloat3 = DifferentialPair<float3>;
+typealias dpfloat4 = DifferentialPair<float4>;
 
 [Differentiable]
-float2 f(float3 x)
+func f(x : float3) -> float2
 {
-    float3 u;
+    var u : float3;
     u.zy = x.yx;
     return u.zy;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        float3 a = float3(2.0, 2.0, 2.0);
-        float3 da = float3(1.0, 0.5, 1.0);
+        var a : float3 = float3(2.0, 2.0, 2.0);
+        var da : float3 = float3(1.0, 0.5, 1.0);
 
         outputBuffer[0] = fwd_diff(f)(dpfloat3(a, da)).d.x;
     }
 
     {
-        float3 a = float3(2.0, 2.0, 2.0);
+        var a : float3 = float3(2.0, 2.0, 2.0);
         var dpa = diffPair(a);
 
         bwd_diff(f)(dpa, float2(0.5, 1.0));

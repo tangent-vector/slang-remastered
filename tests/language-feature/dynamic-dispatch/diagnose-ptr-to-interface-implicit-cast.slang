@@ -9,57 +9,58 @@
 
 interface IBase
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 interface IDerived : IBase
 {
-    int getExtra();
+    func getExtra() -> int;
 }
 
 struct Foo : IDerived
 {
-    int val;
-    int getVal() { return val; }
-    int getExtra() { return val + 1; }
+    var val : int;
+    func getVal() -> int { return val; }
+    func getExtra() -> int { return val + 1; }
 }
 
 struct Bar
 {
-    int val;
+    var val : int;
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Foo f;
+    var f : Foo;
     f.val = 5;
-    Foo* pf = &f;
+    var pf : Foo* = &f;
 
     // 1. Ptr<struct> -> Ptr<interface>: rejected (layout mismatch)
     // CHECK: error[E30019]
     // CHECK: not bit equivalent
-    IBase* ip = pf;
+    var ip : IBase* = pf;
 
     // 2. Ptr<interface> -> Ptr<struct>: rejected
     // CHECK: error[E30019]
     // CHECK-NOT: not bit equivalent
-    Foo* pf2 = ip;
+    var pf2 : Foo* = ip;
 
     // 3. Ptr<struct> -> Ptr<another struct>: rejected (no struct inheritance)
-    Bar b;
+    var b : Bar;
     // CHECK: error[E30019]
     // CHECK-NOT: not bit equivalent
-    Foo* pf3 = &b;
+    var pf3 : Foo* = &b;
 
     // 4. Ptr<interface supertype> -> Ptr<interface subtype>: rejected (narrowing)
-    IBase ib;
-    IBase* ibp = &ib;
+    var ib : IBase;
+    var ibp : IBase* = &ib;
     // CHECK: error[E30019]
     // CHECK-NOT: not bit equivalent
-    IDerived* dp = ibp;
+    var dp : IDerived* = ibp;
 
     outputBuffer[0] = 0;
 }

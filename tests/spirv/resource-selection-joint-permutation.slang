@@ -16,22 +16,22 @@
 // the fixture distinguishes the four textures on the test device.
 
 //TEST_INPUT: Texture2D(size=4, content=gradient, format=RGBA8Unorm):name smallTexture
-Texture2D<float4> smallTexture;
+param smallTexture : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=8, content=gradient, format=RGBA8Unorm):name largeTexture
-Texture2D<float4> largeTexture;
+param largeTexture : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=4, content=one):name whiteTexture
-Texture2D<float4> whiteTexture;
+param whiteTexture : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=4, content=zero):name blackTexture
-Texture2D<float4> blackTexture;
+param blackTexture : Texture2D<float4>;
 //TEST_INPUT: Sampler(filteringMode=point):name pointSampler
-SamplerState pointSampler;
+param pointSampler : SamplerState;
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-static const float2 kCoordinate = float2(0.4, 0.6);
+@Compile let kCoordinate : float2 = float2(0.4, 0.6);
 
 // The reference result for a texture named by an ordinary index: no resource is selected here.
-float4 sampleReference(uint index)
+func sampleReference(index : uint) -> float4
 {
     switch (index)
     {
@@ -46,29 +46,30 @@ float4 sampleReference(uint index)
     }
 }
 
-float4 sampleTwo(Texture2D<float4> earlier, Texture2D<float4> later)
+func sampleTwo(earlier : Texture2D<float4>, later : Texture2D<float4>) -> float4
 {
     return earlier.SampleLevel(pointSampler, kCoordinate, 0) +
            2 * later.SampleLevel(pointSampler, kCoordinate, 0);
 }
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 threadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    Texture2D<float4> first = smallTexture;
-    Texture2D<float4> second = largeTexture;
-    Texture2D<float4> third = whiteTexture;
-    Texture2D<float4> fourth = blackTexture;
-    uint firstIndex = 0;
-    uint secondIndex = 1;
-    uint thirdIndex = 2;
-    uint fourthIndex = 3;
-    for (uint turn = 0; turn < 3; turn++)
+    var first : Texture2D<float4> = smallTexture;
+    var second : Texture2D<float4> = largeTexture;
+    var third : Texture2D<float4> = whiteTexture;
+    var fourth : Texture2D<float4> = blackTexture;
+    var firstIndex : uint = 0;
+    var secondIndex : uint = 1;
+    var thirdIndex : uint = 2;
+    var fourthIndex : uint = 3;
+    for (var turn : uint = 0; turn < 3; turn++)
     {
-        Texture2D<float4> previousFirst = first;
-        Texture2D<float4> previousSecond = second;
-        uint previousFirstIndex = firstIndex;
-        uint previousSecondIndex = secondIndex;
+        var previousFirst : Texture2D<float4> = first;
+        var previousSecond : Texture2D<float4> = second;
+        var previousFirstIndex : uint = firstIndex;
+        var previousSecondIndex : uint = secondIndex;
         if (((threadID.x >> turn) & 1) != 0)
         {
             first = second;
@@ -91,7 +92,7 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
         }
     }
 
-    uint passedChecks = 0;
+    var passedChecks : uint = 0;
     passedChecks += all(first.SampleLevel(pointSampler, kCoordinate, 0) ==
                         sampleReference(firstIndex))
                         ? 1
@@ -108,16 +109,16 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
                         sampleReference(fourthIndex))
                         ? 1
                         : 0;
-    float4 expectedTwo = sampleReference(firstIndex) + 2 * sampleReference(thirdIndex);
+    var expectedTwo : float4 = sampleReference(firstIndex) + 2 * sampleReference(thirdIndex);
     passedChecks += all(sampleTwo(first, third) == expectedTwo) ? 1 : 0;
     outputBuffer[threadID.x] = passedChecks;
 
     // Only one invocation writes the fixture check, which compares every pair of textures.
     if (threadID.x == 0)
     {
-        uint distinctPairs = 0;
-        for (uint earlier = 0; earlier < 4; earlier++)
-            for (uint later = earlier + 1; later < 4; later++)
+        var distinctPairs : uint = 0;
+        for (var earlier : uint = 0; earlier < 4; earlier++)
+            for (var later : uint = earlier + 1; later < 4; later++)
                 distinctPairs += any(sampleReference(earlier) != sampleReference(later)) ? 1 : 0;
         outputBuffer[8] = distinctPairs == 6 ? 1 : 0;
     }

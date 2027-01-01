@@ -18,4 +18,4 @@ struct RequiresIntElement<T : IHasElement>
     where ProjectedElement<T> == int
 {}
 
-RequiresIntElement<Container> value;
+param value : RequiresIntElement<Container>;

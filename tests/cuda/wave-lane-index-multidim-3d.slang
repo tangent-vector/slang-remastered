@@ -7,13 +7,13 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 
-uniform RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(4,4,2)]
-void computeMain(uint lane : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] lane : uint)
 {
-    uint i = lane * 2;
+    var i : uint = lane * 2;
     outputBuffer[i + 0] = WaveIsFirstLane() ? 1.0 : 0.0;
     outputBuffer[i + 1] = float(WaveGetLaneIndex());
 }

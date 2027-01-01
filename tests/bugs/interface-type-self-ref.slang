@@ -1,32 +1,33 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int compute(out IFoo param);
+    func compute(param : out IFoo) -> int;
 }
 
 struct Impl : IFoo
 {
-    int compute(out IFoo param)
+    func compute(param : out IFoo) -> int
     {
         param = this;
         return 0;
     }
 }
 
-int f(IFoo p)
+func f(p : IFoo) -> int
 {
-    IFoo r;
+    var r : IFoo;
     return p.compute(r);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int index = dispatchThreadID.x;
-    Impl impl;
+    var index : int = dispatchThreadID.x;
+    var impl : Impl;
     outputBuffer[index] = f(impl);
 }

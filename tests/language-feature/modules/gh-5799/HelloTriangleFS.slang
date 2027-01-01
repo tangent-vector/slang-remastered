@@ -15,23 +15,23 @@ import Scene.Scene;
 // Output of the vertex shader, and input to the fragment shader.
 struct CoarseVertex
 {
-    float3 color;
-};
+    var color : float3;
+}
 
 // Output of the fragment shader
 struct Fragment
 {
-    float4 color;
-};
+    var color : float4;
+}
 
 
 // Fragment Shader
 
 [shader("fragment")]
-float4 main(
-    CoarseVertex coarseVertex : CoarseVertex) : SV_Target
+entry_point main(
+    coarseVertex : CoarseVertex, [SystemValue("Target")] result : out float4)
 {
-    float3 fragColor = coarseVertex.color;
+    var fragColor : float3 = coarseVertex.color;
 
-    return float4(fragColor, 1.0);
+    { result = float4(fragColor, 1.0); return; }
 }

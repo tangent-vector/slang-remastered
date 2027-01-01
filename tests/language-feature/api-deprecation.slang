@@ -13,17 +13,17 @@ struct UserOfDeprecatedInterface : IDeprecated
 //CHECK:                           ^^^^^^^^^^^ IDeprecated has been deprecated: This interface is deprecated
 {
 
-};
+}
 
 [deprecated("This struct is deprecated")]
 struct DeprecatedStruct
 {
 
     [deprecated("This field is deprecated")]
-    int deprecatedField;
+    var deprecatedField : int;
 
 
-    __init(int initialFieldValue)
+    init(initialFieldValue : int)
     {
         deprecatedField = initialFieldValue;
 //CHECK:^^^^^^^^^^^^^^^ use of deprecated declaration
@@ -31,7 +31,7 @@ struct DeprecatedStruct
     }
 
     [mutating]
-    void decrementDeprecatedField()
+    func decrementDeprecatedField()
     {
         --deprecatedField;
 //CHECK:  ^^^^^^^^^^^^^^^ use of deprecated declaration
@@ -44,12 +44,12 @@ extension DeprecatedStruct
 //CHECK:  ^^^^^^^^^^^^^^^^ DeprecatedStruct has been deprecated: This struct is deprecated
 {
     [deprecated("This extension-provided member function is deprecated")]
-    void deprecatedExtendedFunction()
+    func deprecatedExtendedFunction()
     {
     }
 
     [mutating]
-    void incrementDeprecatedField()
+    func incrementDeprecatedField()
     {
         ++deprecatedField;
 //CHECK:  ^^^^^^^^^^^^^^^ use of deprecated declaration
@@ -58,12 +58,12 @@ extension DeprecatedStruct
 }
 
 [deprecated("This function overload is deprecated")]
-void someFunction(int a)
+func someFunction(a : int)
 {
 }
 
 // calling this won't warn
-void someFunction(double a)
+func someFunction(a : double)
 {
 }
 
@@ -74,10 +74,11 @@ typealias DeprecatedTypeDef = int;
 enum DeprecatedEnum
 {
     DeprecatedValue, // note: enum values cannot be decorated with attributes
-};
+}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     var v : DeprecatedTypeDef;
 //CHECK:    ^^^^^^^^^^^^^^^^^ use of deprecated declaration

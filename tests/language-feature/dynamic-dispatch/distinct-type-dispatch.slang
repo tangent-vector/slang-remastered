@@ -18,19 +18,19 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct ImplA : IFoo
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
 struct ImplB : IFoo
 {
-    int v;
-    int getValue() { return v + 1000; }
+    var v : int;
+    func getValue() -> int { return v + 1000; }
 }
 
 //TEST_INPUT: type_conformance ImplA:IFoo = 1
@@ -42,13 +42,14 @@ struct ImplB : IFoo
 //   Element 1: ImplB, witness id = 2, v = 7
 // The byte layout is identical whether the handle carrier is `uint2` or `ulong`.
 //TEST_INPUT: set inputBuffer = ubuffer(data=[0 0 1 0 7 0  0 0 2 0 7 0], stride=4)
-StructuredBuffer<IFoo> inputBuffer;
+param inputBuffer : StructuredBuffer<IFoo>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // ImplA.getValue() = v = 7
     outputBuffer[0] = inputBuffer[0].getValue();

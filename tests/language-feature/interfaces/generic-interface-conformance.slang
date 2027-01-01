@@ -3,26 +3,27 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 public interface ITestInterface<Real : IFloat> {
-    Real sample();
+    func sample() -> Real;
 }
 
 struct TestInterfaceImpl<Real : IFloat> : ITestInterface<Real> {
-    Real sample() {
+    func sample() -> Real {
         return x;
     }
-    Real x;
+    var x : Real;
 }
 
 //TEST_INPUT: set data = new StructuredBuffer<ITestInterface<float> >[new TestInterfaceImpl<float>{1.0}];
-StructuredBuffer<ITestInterface<float>> data;
+param data : StructuredBuffer<ITestInterface<float>>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: type_conformance TestInterfaceImpl<float>:ITestInterface<float> = 3
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let obj = data[0];
     // CHECK: 1

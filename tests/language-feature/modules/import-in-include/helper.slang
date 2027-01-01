@@ -1,6 +1,6 @@
 module helper;
 
-public int helperFunc()
+public func helperFunc() -> int
 {
     return 1;
 }

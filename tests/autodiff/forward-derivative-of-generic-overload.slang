@@ -2,23 +2,21 @@
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [Differentiable]
-vector<T, N> testFunction(vector<T, N> value)
+func testFunction<T : __BuiltinFloatingPointType, let N : int>(value : vector<T, N>) -> vector<T, N>
 {
     return value * value;
 }
 
 [Differentiable]
-T testFunction<T : IFloat>(T value)
+func testFunction<T : IFloat>(value : T) -> T
 {
     return value * value;
 }
 
-__generic<T : __BuiltinFloatingPointType, let N : int>
 [ForwardDerivativeOf(testFunction)]
-DifferentialPair<vector<T, N>> testFunctionForward(
-    DifferentialPair<vector<T, N>> value)
+func testFunctionForward<T : __BuiltinFloatingPointType, let N : int>(
+    value : DifferentialPair<vector<T, N>>) -> DifferentialPair<vector<T, N>>
 {
     // Use an intentionally incorrect factor so the emitted code proves that this custom
     // derivative was selected instead of an automatically generated derivative.
@@ -28,16 +26,16 @@ DifferentialPair<vector<T, N>> testFunctionForward(
 }
 
 [ForwardDifferentiable]
-float3 callTestFunction(float3 value)
+func callTestFunction(value : float3) -> float3
 {
     return testFunction(value);
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let result = fwd_diff(callTestFunction)(
         diffPair(float3(2.0), float3(1.0)));

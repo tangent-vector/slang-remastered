@@ -3,13 +3,13 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 [ForceInline]
-int test(int r)
+func test(r : int) -> int
 {
     return r+2;
 }
 
 [ForceInline]
-void testVoid(int r, out int result)
+func testVoid(r : int, result : out int)
 {
     if (r == 0)
     {
@@ -20,13 +20,14 @@ void testVoid(int r, out int result)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     outputBuffer[0] = test(dispatchThreadID.x);
-    int rs;
+    var rs : int;
     testVoid(dispatchThreadID.x + 2, rs);
     outputBuffer[1] = rs;
 }

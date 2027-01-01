@@ -7,22 +7,23 @@
 
 struct WorkData
 {
-    int B[1024];
-};
+    var B : int[1024];
+}
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4, count=1024)
-RWStructuredBuffer<WorkData> resultBuffer;
+param resultBuffer : RWStructuredBuffer<WorkData>;
 
 // CHECK: OpLoopMerge
 // CHECK: OpLoopMerge
 
 // BUF: 0
 // BUF: 1
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    WorkData wd;
-    for (int i = 0; i < 1024; i++)
+    var wd : WorkData;
+    for (var i : int = 0; i < 1024; i++)
         wd.B[i] = i;
     resultBuffer[0] = wd;
 }

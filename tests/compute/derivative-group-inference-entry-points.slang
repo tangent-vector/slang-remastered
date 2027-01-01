@@ -13,24 +13,24 @@
 // GLSL_QUAD: layout(derivative_group_quadsNV) in;
 // GLSL_QUAD-NOT: derivative_group_
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [noinline]
-float derivative(float value)
+func derivative(value : float) -> float
 {
     return ddx(value);
 }
 
 [shader("compute")]
 [numthreads(16, 1, 1)]
-void linearMain(uint3 tid : SV_DispatchThreadID)
+entry_point linearMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[tid.x] = derivative(float(tid.x));
 }
 
 [shader("compute")]
 [numthreads(2, 2, 1)]
-void quadMain(uint3 tid : SV_DispatchThreadID)
+entry_point quadMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     output[tid.x] = derivative(float(tid.x));
 }

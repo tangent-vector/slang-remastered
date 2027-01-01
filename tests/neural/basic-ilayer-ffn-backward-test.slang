@@ -12,16 +12,16 @@ import slang.neural;
 // Total: 9 parameters
 
 //TEST_INPUT: set parametersFloat = ubuffer(data=[2.0 -1.0 0.5 3.0  1.0 -2.0  -2.0 4.0  0.5], stride=4)
-RWStructuredBuffer<float> parametersFloat;
+param parametersFloat : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set params = ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4)
-uniform RWStructuredBuffer<float>.Handle params;
+param params : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: set gradParams = ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4)
-uniform RWStructuredBuffer<float>.Handle gradParams;
+param gradParams : RWStructuredBuffer<float>.Handle;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=resultBuffer
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
 typealias Address = BindlessAddress<float>;
 typealias V2 = InlineVector<float, 2>;
@@ -30,7 +30,7 @@ typealias Act = IdentityActivation<float>;
 typealias Layer1 = FFLayer<float, V2, V2, LinearLayout, Act, true>;
 typealias Layer2 = FFLayer<float, V2, V1, LinearLayout, Act, true>;
 
-bool approxEqual(float a, float b, float eps = 0.001)
+func approxEqual(a : float, b : float, eps : float = 0.001) -> bool
 {
     return abs(a - b) < eps;
 }
@@ -38,7 +38,7 @@ bool approxEqual(float a, float b, float eps = 0.001)
 // All address arithmetic happens inside the differentiable function,
 // so getOffset's custom derivative propagates the DifferentialPtrPair.
 [Differentiable]
-V1 computeFFN(Address baseAddr, V2 input, Layer1 layer1, Layer2 layer2)
+func computeFFN(baseAddr : Address, input : V2, layer1 : Layer1, layer2 : Layer2) -> V1
 {
     let layer1Addr = baseAddr.getOffset(0);
     let layer2Addr = baseAddr.getOffset(6);
@@ -49,9 +49,9 @@ V1 computeFFN(Address baseAddr, V2 input, Layer1 layer1, Layer2 layer2)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    for (int i = 0; i < 9; i++)
+    for (var i : int = 0; i < 9; i++)
     {
         params[i] = parametersFloat[i];
         gradParams[i] = 0.0;
@@ -60,7 +60,7 @@ void computeMain()
     let baseAddr = Address(params);
     let gradBaseAddr = Address(gradParams);
 
-    float[2] xArr = { 1.5, -2.0 };
+    var xArr : float[2] = float[2](1.5, -2.0);
     let x = V2(xArr);
     let layer1 = Layer1();
     let layer2 = Layer2();
@@ -79,7 +79,7 @@ void computeMain()
     //   dL/db1 = W2^T * dL/dy = [-2, 4]
     //   dL/dW2 = outer(dL/dy, h) = [6, -7.25]
     //   dL/db2 = dL/dy = [1]
-    uint idx = 0;
+    var idx : uint = 0;
     resultBuffer[idx++] = approxEqual(gradParams[0], -3.0);    // dW1[0,0]
     resultBuffer[idx++] = approxEqual(gradParams[1],  4.0);    // dW1[0,1]
     resultBuffer[idx++] = approxEqual(gradParams[2],  6.0);    // dW1[1,0]

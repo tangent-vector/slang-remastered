@@ -1,26 +1,26 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv
 
 //CHECK_SPIRV: OpEntryPoint
-struct Foo { float bar[4]; bool baz; };
+struct Foo { var bar : float[4]; var baz : bool; }
 
-Texture2D tex[2];
-SamplerState sampler; 
-ConstantBuffer<Foo> foo;
-RWStructuredBuffer<float> output;
+param tex : Texture2D[2];
+param sampler : SamplerState; 
+param foo : ConstantBuffer<Foo>;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main() {
+entry_point main() {
     if (foo.baz)
         output[0] = first(foo, sampler, tex[0]);
     else
         output[0] = first(foo, sampler, tex[0]);
 }
 
-float first(Foo view, SamplerState sampler, Texture2D tex) {
+func first(view : Foo, sampler : SamplerState, tex : Texture2D) -> float {
     return second(view, sampler, tex);
 }
 
-float second(Foo view, SamplerState sampler, Texture2D tex) {
+func second(view : Foo, sampler : SamplerState, tex : Texture2D) -> float {
     return tex.SampleLevel(sampler, 0.5f, 0).r;
 }

@@ -7,31 +7,32 @@
 [anyValueSize(8)]
 interface IFoo
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct ImplA : IFoo
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
 struct Params
 {
-    IFoo foo;
-    int scale;
+    var foo : IFoo;
+    var scale : int;
 }
 
-int dispatch(Params p)
+func dispatch(p : Params) -> int
 {
     return p.foo.getValue() * p.scale;
 }
 
-ConstantBuffer<Params> gParams;
-RWStructuredBuffer<int> outputBuffer;
+param gParams : ConstantBuffer<Params>;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = dispatch(gParams);
 }

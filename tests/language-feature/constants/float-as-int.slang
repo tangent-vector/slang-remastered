@@ -1,24 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4, count=10):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Test __floatAsInt with different floating-point types and literals
 
 // Float literals (suffix f)
-static const int floatOne = __floatAsInt(1.0f);          // 0x3F800000 = 1065353216
-static const int floatNegOne = __floatAsInt(-1.0f);      // 0xBF800000 = -1082130432
-static const int floatZero = __floatAsInt(0.0f);         // 0x00000000 = 0
+@Compile let floatOne : int = __floatAsInt(1.0f);          // 0x3F800000 = 1065353216
+@Compile let floatNegOne : int = __floatAsInt(-1.0f);      // 0xBF800000 = -1082130432
+@Compile let floatZero : int = __floatAsInt(0.0f);         // 0x00000000 = 0
 
 // Float with explicit cast
-static const int floatFromInt = __floatAsInt(float(1));  // 0x3F800000 = 1065353216
+@Compile let floatFromInt : int = __floatAsInt(float(1));  // 0x3F800000 = 1065353216
 
 // Test using the constants in array size (proves compile-time evaluation)
-static const int arraySize = (__floatAsInt(2.0f) >> 23) - 126; // extracts exponent, should be 2
-int testArray[arraySize];
+@Compile let arraySize : int = (__floatAsInt(2.0f) >> 23) - 126; // extracts exponent, should be 2
+param testArray : int[arraySize];
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // BUF: 1065353216
     outputBuffer[0] = floatOne;

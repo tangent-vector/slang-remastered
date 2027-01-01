@@ -4,18 +4,18 @@
 // CHECK: const size_t hello64_sizeInBytes =
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Test loop handling, with more complex structure
 
-int calcThing(int offset)
+func calcThing(offset : int) -> int
 {
-    int total = 0;
-    int another[2] = { 1, 2};
+    var total : int = 0;
+    var another : int[2] = int[2](1, 2);
     
-    for (int k = 0; k < 20; ++k)
+    for (var k : int = 0; k < 20; ++k)
     {       
-        for (int i = 0; i < 17; ++i)
+        for (var i : int = 0; i < 17; ++i)
         {
             another[i & 1] += k + i;
         }
@@ -36,10 +36,11 @@ int calcThing(int offset)
     return total;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {    
-    int index = int(dispatchThreadID.x);
+    var index : int = int(dispatchThreadID.x);
 
     outputBuffer[index] = calcThing(index);
 }

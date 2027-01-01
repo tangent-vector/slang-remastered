@@ -6,5 +6,5 @@ extension IFoo
 //CHECK:  ^^^^ error E30852
 //CHECK:  ^^^^ cannot extend interface type 'IFoo'. consider using a generic extension: `extension<T:IFoo> T {...}`
 {
-    int f() { return 0; }
+    func f() -> int { return 0; }
 }

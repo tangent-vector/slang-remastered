@@ -4,8 +4,8 @@
 //TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
 
 [shader("vertex")]
-float4 main(vector<bool, 4> b : A) : SV_Position
+entry_point main(b : vector<bool, 4>, [SystemValue("Position")] result : out float4)
 //CHECK: vector<bool> is not a valid SPIR-V varying type for this stage
 {
-    return float4(0);
+    { result = float4(0); return; }
 }

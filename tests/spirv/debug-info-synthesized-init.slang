@@ -40,40 +40,40 @@
 
 struct Pair
 {
-    float x;
+    var x : float;
     //LINES: DebugLine {{.*}} %uint_[[#@LINE-1]]
     //MINIMAL-NOT: OpLine {{.*}} [[#@LINE-2]] {{[0-9]+}}
-    float y;
+    var y : float;
     //LINES: DebugLine {{.*}} %uint_[[#@LINE-1]]
     //MINIMAL-NOT: OpLine {{.*}} [[#@LINE-2]] {{[0-9]+}}
-};
+}
 
 struct UserMade
 {
-    float v;
-    __init(float a)
+    var v : float;
+    init(a : float)
     {
         v = a;
     }
-};
+}
 
 struct DefaultMade
 {
-    float w;
+    var w : float;
     //MINIMAL-NOT: OpLine {{.*}} [[#@LINE-1]] {{[0-9]+}}
-};
+}
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // Check that caller statements retain their debug lines around constructor calls.
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Pair p = {1.0, 2.0};
+    var p : Pair = Pair(1.0, 2.0);
     //CHECK: DebugLine {{.*}} %uint_[[#@LINE-1]]
-    UserMade u = UserMade(3.0);
-    DefaultMade d = {};
+    var u : UserMade = UserMade(3.0);
+    var d : DefaultMade = DefaultMade();
     outputBuffer[tid.x] = p.x + p.y + u.v + d.w;
     //CHECK: DebugLine {{.*}} %uint_[[#@LINE-1]]
 }

@@ -5,22 +5,22 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -stage raygeneration -entry main -target spirv
 
-RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 struct EmptyPayload
 {
 }
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1.0;
 
-    EmptyPayload payload;
+    var payload : EmptyPayload;
     TraceRay(scene, RAY_FLAG_NONE, 0xff, 0, 0, 0, ray, payload);
 }
 

@@ -5,30 +5,30 @@
 interface IBar
 {
     associatedtype TB;
-    TB get();
+    func get() -> TB;
 }
 
 interface IFoo
 {
     associatedtype TA : IBar where TA.TB == int;
 
-    TA getVal();
+    func getVal() -> TA;
 }
 
 struct BarImpl : IBar
 {
     typealias TB = int;
-    int x;
-    int get() { return x; }
+    var x : int;
+    func get() -> int { return x; }
 }
 
 struct FooImpl : IFoo
 {
     typealias TA = BarImpl;
-    TA getVal() { TA a; a.x = 1; return a; }
+    func getVal() -> TA { var a : TA; a.x = 1; return a; }
 }
 
-int helper<T : IFoo>(T foo)
+func helper<T : IFoo>(foo : T) -> int
 {
     // foo.getVal().get() has type `T.TA.TB`,
     // because there is a type equality constraint defined on
@@ -39,12 +39,13 @@ int helper<T : IFoo>(T foo)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    FooImpl foo;
+    var foo : FooImpl;
 
     outputBuffer[0] = helper(foo);
     // CHECK: 1.0

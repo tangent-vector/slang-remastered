@@ -2,9 +2,9 @@
 
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
     [mutating]
-    void setVal(int v);
+    func setVal(v : int);
 }
 
 interface IFooOuter : IFoo
@@ -13,32 +13,32 @@ interface IFooOuter : IFoo
 
 struct StructForIFoo1 : IFooOuter
 {
-    __init(int v)
+    init(v : int)
     {
         a = v;
     }
-    int a = 0;
-    int getVal()
+    var a : int = 0;
+    func getVal() -> int
     {
         return a;
     }
     [mutating]
-    void setVal(int v)
+    func setVal(v : int)
     {
         a = v;
     }
-};
+}
 
-void logic(inout IFoo v)
+func logic(v : inout IFoo)
 {
     v = StructForIFoo1(1);
 }
-RWStructuredBuffer<int> buffer;
+param buffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
-    IFooOuter data1;
+    var data1 : IFooOuter;
 
     // CHECK: [E30047]: argument must be l-value
     // CHECK: rvalue-cast-to-super.slang:[[# @LINE+1]]:

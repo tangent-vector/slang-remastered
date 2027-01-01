@@ -3,19 +3,19 @@
 // This is a minimal repro for issue 8802
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: TextureCube(format=D32Float, size=4, arrayLength=2, content = zero):name texHandle
-DepthTextureCubeArray texHandle;
+param texHandle : DepthTextureCubeArray;
 
 //TEST_INPUT: Sampler(depthCompare):name samplerComparisonState
-SamplerComparisonState samplerComparisonState;
+param samplerComparisonState : SamplerComparisonState;
 
 //TEST_INPUT: TextureSamplerCube(format=D32Float, size=4, content = zero, arrayLength=2):name sampler
-SamplerCubeArrayShadow sampler;
+param sampler : SamplerCubeArrayShadow;
 
 [shader("fragment")]
-void fragMain()
+entry_point fragMain()
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-NOT: {{(error|warning).*}}:
@@ -23,7 +23,7 @@ void fragMain()
 // POSITIVE-NOT: {{(error|warning).*}}:
 
 
-    int ret = 0;
+    var ret : int = 0;
 
 // POSITIVE: texture(samplerCubeArrayShadow(texHandle{{[^,]*}},samplerComparisonState{{[^,)]*}}),
     ret += int((texHandle.SampleCmp(samplerComparisonState, float4(0, 0, 0, 0), float(0))).x);
@@ -45,10 +45,11 @@ void fragMain()
     outputBuffer[0] = 0x12345 + ret;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int ret = 0;
+    var ret : int = 0;
 
     ret += int((texHandle.SampleCmpLevelZero(samplerComparisonState, float4(0, 0, 0, 0), float(0))).x);
     ret += int((sampler.SampleCmpLevelZero(float4(0, 0, 0, 0), float(0))).x);

@@ -4,10 +4,11 @@
 // the old code to allocate only 35 words (140 bytes), so ASan detects the RHI's two-byte over-read;
 // the shader checks alone cannot observe this host-side allocation bug.
 //TEST_INPUT:ubuffer(data=[0], count=71, stride=2):out,name=outputBuffer
-RWStructuredBuffer<uint16_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint16_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: type: uint16_t
     outputBuffer[0] = 1;

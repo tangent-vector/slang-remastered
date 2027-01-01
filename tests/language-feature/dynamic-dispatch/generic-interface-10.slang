@@ -5,26 +5,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IValue<T>
 {
-    T get();
+    func get() -> T;
 }
 
 struct FloatConst : IValue<float>
 {
-    float val;
-    float get() { return val; }
+    var val : float;
+    func get() -> float { return val; }
 }
 
 struct FloatDouble : IValue<float>
 {
-    float val;
-    float get() { return val * 2.0; }
+    var val : float;
+    func get() -> float { return val * 2.0; }
 }
 
-IValue<float> makeValue(int id, float v)
+func makeValue(id : int, v : float) -> IValue<float>
 {
     if (id == 0) return FloatConst(v);
     else return FloatDouble(v);
@@ -32,12 +32,12 @@ IValue<float> makeValue(int id, float v)
 
 interface IProcessor<T>
 {
-    T process(IValue<T> input);
+    func process(input : IValue<T>) -> T;
 }
 
 struct AddOneProcessor : IProcessor<float>
 {
-    float process(IValue<float> input)
+    func process(input : IValue<float>) -> float
     {
         return input.get() + 1.0;
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
@@ -46,28 +46,29 @@ struct AddOneProcessor : IProcessor<float>
 
 struct SquareProcessor : IProcessor<float>
 {
-    float process(IValue<float> input)
+    func process(input : IValue<float>) -> float
     {
         let x = input.get();
         return x * x;
     }
 }
 
-IProcessor<float> makeProcessor(int id)
+func makeProcessor(id : int) -> IProcessor<float>
 {
     if (id == 0) return AddOneProcessor();
     else return SquareProcessor();
 }
 
-float test(int procId, int valId, float v)
+func test(procId : int, valId : int, v : float) -> float
 {
     let proc = makeProcessor(procId);
     let val = makeValue(valId, v);
     return proc.process(val);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // AddOneProcessor + FloatConst(5.0): 5.0 + 1.0 = 6.0
     outputBuffer[0] = test(0, 0, 5.0); // CHECK: 6.0

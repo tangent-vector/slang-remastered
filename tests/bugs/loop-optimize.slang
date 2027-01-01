@@ -1,10 +1,11 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-void test(inout float v, int i)
+func test(v : inout float, i : int)
 {
+    var i : int = i;
     while (true)
     {
         i--;
@@ -16,10 +17,11 @@ void test(inout float v, int i)
     }
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float v = 2.0;
+    var v : float = 2.0;
     test(v, 3);
     outputBuffer[0] = v; // Expect 3.0
 }

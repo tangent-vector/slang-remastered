@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=IR):-target spirv-asm -stage compute -entry computeMain -dump-ir-after collectMetadata
 
-RWStructuredBuffer<float> gInput;
-RWStructuredBuffer<float> gOutput;
+param gInput : RWStructuredBuffer<float>;
+param gOutput : RWStructuredBuffer<float>;
 
 //IR-LABEL: ### AFTER collectMetadata:
 //IR-NOT: LoadResourceDescriptorFromHeap
@@ -16,15 +16,16 @@ RWStructuredBuffer<float> gOutput;
 
 struct P
 {
-        Texture2D.Handle                t;
-};
+        var t : Texture2D.Handle;
+}
 
-ParameterBlock<P> p1;
+param p1 : ParameterBlock<P>;
 
+[shader("compute")]
 [Shader("compute")]
 [NumThreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     gOutput[tid] = gInput[tid] + p1.t.Load(int3(0,0,0)).x * gOutput[tid];
 }

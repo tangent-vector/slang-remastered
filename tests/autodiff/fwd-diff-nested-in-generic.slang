@@ -13,15 +13,15 @@
 // correct derivative, including the `where T.Differential == T` constraint
 // needed to state it.
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 [ForwardDifferentiable]
-T genericSquare<T : __BuiltinFloatingPointType>(T x)
+func genericSquare<T : __BuiltinFloatingPointType>(x : T) -> T
 {
     return x * x;
 }
 
-T derivInGeneric<T : __BuiltinFloatingPointType>(T x)
+func derivInGeneric<T : __BuiltinFloatingPointType>(x : T) -> T
     where T.Differential == T
 {
     let dp = __fwd_diff(genericSquare)(DifferentialPair<T>(x, T(1)));
@@ -29,10 +29,11 @@ T derivInGeneric<T : __BuiltinFloatingPointType>(T x)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // d/dx (x*x) at x = 3 is 6.
     outputBuffer[0] = derivInGeneric<float>(3.0);

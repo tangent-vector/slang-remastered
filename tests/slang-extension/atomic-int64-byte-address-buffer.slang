@@ -7,21 +7,22 @@
 // The test doesn't directly use this, but having this defined makes the 0 slot available if NVAPI is going to be used
 // Only strictly necessary on the D3D12 path
 //TEST_INPUT:ubuffer(data=[0 0 0 0 ], stride=4):name=nvapiBuffer
-RWStructuredBuffer<int> nvapiBuffer;
+param nvapiBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3 4 5 6 7]):out,name=outputBuffer
-RWByteAddressBuffer outputBuffer;
+param outputBuffer : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(16, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int idx = (tid & 3) ^ (tid >> 2);
+    var tid : int = dispatchThreadID.x;
+    var idx : int = (tid & 3) ^ (tid >> 2);
 
-    int64_t previousValue = 0;
+    var previousValue : int64_t = 0;
     outputBuffer.InterlockedAddI64((idx << 3), 1, previousValue);
 
-    int anotherIdx = tid >> 2;
+    var anotherIdx : int = tid >> 2;
     outputBuffer.InterlockedAddI64(anotherIdx << 3, 3);
 
     // Bit logical

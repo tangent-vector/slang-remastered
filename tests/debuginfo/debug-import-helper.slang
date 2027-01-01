@@ -4,7 +4,7 @@
 // source-file attribution can be tested.
 module debug_import_helper;
 
-public uint scale_val(uint x, uint factor)
+public func scale_val(x : uint, factor : uint) -> uint
 {
     return x * factor;
 }

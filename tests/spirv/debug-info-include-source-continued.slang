@@ -9,11 +9,11 @@
 // (CHECK), and the NonSemantic `DebugSource`/`DebugSourceContinued` path at `-g2` (CHECK_G2),
 // which shares the same UTF-8-safe chunker.
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[0] = 1.0f;
 }

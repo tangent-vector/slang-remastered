@@ -8,16 +8,16 @@
 // SPIRV: OpEntryPoint GLCompute %main "main"
 // SPIRV-DAG: OpExecutionMode %main LocalSize 1 1 1
 
-uniform RaytracingAccelerationStructure gScene;
+param gScene : RaytracingAccelerationStructure;
 
-int helper(RaytracingAccelerationStructure a, int b)
+func helper(a : RaytracingAccelerationStructure, b : int) -> int
 {
     return b;
 }
 
 [shader("compute")]
-void main(
-    uniform RaytracingAccelerationStructure x)
+entry_point main(
+    @Uniform x : RaytracingAccelerationStructure)
 {
     helper(x, 1);
 }

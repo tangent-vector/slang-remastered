@@ -8,8 +8,8 @@
 
 struct A
 {
-    float x;
-    float y;
+    var x : float;
+    var y : float;
 }
 
 struct S
@@ -23,7 +23,7 @@ struct S
     //
     //          0       4       4
     //
-    float z;
+    var z : float;
 
     // The `std140` and D3D constant buffer ruless both
     // ensure a minimum of 16-byte alignment on `struct`
@@ -43,7 +43,7 @@ struct S
     // struct   4       8       4
     // std430   4       8       4
     //
-    A      a;
+    var a : A;
 
     // Now we insert an ordinary `int` field just as
     // a way to probe the offset so far.
@@ -56,7 +56,7 @@ struct S
     // struct   12      4       4
     // std430   12      4       4
     //
-    int    b;
+    var b : int;
 
     // As our next stress-test case, we will insert an
     // array with elements that aren't a multiple of
@@ -83,7 +83,7 @@ struct S
     // struct   16      16      4
     // std430   16      16      8
     //
-    float2 c[2];
+    var c : float2[2];
 
     // Now we put in one more ordinary `int` field
     // just to probe the offset computed so far.
@@ -95,14 +95,15 @@ struct S
     // struct   32      4      4
     // std430   32      4      4
     //
-    int    d;
+    var d : int;
 }
 
-ConstantBuffer<S> cb;
-RWStructuredBuffer<S> sb;
+param cb : ConstantBuffer<S>;
+param sb : RWStructuredBuffer<S>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(
-    uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main(
+    [SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
 }

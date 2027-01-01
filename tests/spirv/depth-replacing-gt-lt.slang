@@ -4,13 +4,13 @@
 // CHECK: OpExecutionMode %FS_WriteDepthLt DepthLess
 
 [shader("fragment")]
-void FS_WriteDepthGt(float a, out float depth: SV_DepthGreaterEqual)
+entry_point FS_WriteDepthGt(a : float, [SystemValue("DepthGreaterEqual")] depth : out float)
 {
     depth = a;
 }
 
 [shader("fragment")]
-void FS_WriteDepthLt(float a, out float depth: SV_DepthLessEqual)
+entry_point FS_WriteDepthLt(a : float, [SystemValue("DepthLessEqual")] depth : out float)
 {
     depth = a;
 }

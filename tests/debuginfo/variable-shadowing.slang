@@ -4,12 +4,12 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint x = input[0];          // outer x = 10
+    var x : uint = input[0];          // outer x = 10
     {
-        uint x = input[0] * 3u; // inner x = 30 (shadows outer)
+        var x : uint = input[0] * 3u; // inner x = 30 (shadows outer)
         output[0] = x;          // line 13: uses inner x
     }
 }

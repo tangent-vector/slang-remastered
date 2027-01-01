@@ -2,17 +2,17 @@ implementing fcpw;
 
 public struct Ray
 {
-    public float3 o;    // ray origin
-    public float3 d;    // ray direction
-    public float3 dInv; // 1 over ray direction (coordinate-wise)
-    public float tMax;  // max ray distance
+    public var o : float3;    // ray origin
+    public var d : float3;    // ray direction
+    public var dInv : float3; // 1 over ray direction (coordinate-wise)
+    public var tMax : float;  // max ray distance
 
     // constructor
-    public __init(float3 o_, float3 d_, float tMax_)
+    public init(o_ : float3, d_ : float3, tMax_ : float)
     {
         o = o_;
         d = d_;
         dInv = float3(1.0, 1.0, 1.0) / d_;
         tMax = tMax_;
     }
-};
+}

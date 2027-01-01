@@ -3,15 +3,16 @@
 
 // Test using a spirv op. 128 is SpvOpIAdd
 
-[[vk::spirv_instruction(128)]]
-uint add(uint a, uint b);
+[vk.spirv_instruction(128)]
+func add(a : uint, b : uint) -> uint;
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint threadId = dispatchThreadID.x;
+    var threadId : uint = dispatchThreadID.x;
     resultBuffer[threadId] = add(threadId, threadId);
 }

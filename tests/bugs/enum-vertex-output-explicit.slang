@@ -7,22 +7,22 @@ public enum VertexLayout : uint {
 }
 
 struct VertexInput {
-    float3 position : POSITION_ATTR;
-    uint color      : COLOR_ATTR;
-    float2 uv       : UV_ATTR;
-};
+    var position : float3;
+    var color : uint;
+    var uv : float2;
+}
 
 public struct VertexOutput {
-    float4 position     : SV_Position;
-    VertexLayout layout : TEXCOORD0;
+    [SystemValue("Position")] var position : float4;
+    var layout : VertexLayout;
 }
 
 [shader("vertex")]
-VertexOutput main(in VertexInput input) {
-    VertexOutput output;
+entry_point main(input : VertexInput, result : out VertexOutput) {
+    var output : VertexOutput;
     output.position = float4(0);
     output.layout = VertexLayout.position;
-    return output;
+    { result = output; return; }
 }
 
 //CHECK: main

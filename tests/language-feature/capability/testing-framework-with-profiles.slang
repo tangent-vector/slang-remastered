@@ -10,10 +10,11 @@
 //CHECK: computeMain
 
 //TEST_INPUT:ubuffer(data=[1], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // BUF: 1
     outputBuffer[0] = WaveActiveSum(1);

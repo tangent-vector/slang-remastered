@@ -10,13 +10,14 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
-    int branchMin = 0;
+    var idx : int = int(tid.x);
+    var branchMin : int = 0;
 
     // Diverge: even vs odd threads
     if ((idx & 1) == 0)
@@ -32,7 +33,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 
     // After reconvergence: sum across all threads
     // branchMin values: {0, 1, 0, 1} → sum = 2
-    int total = WaveActiveSum(branchMin);
+    var total : int = WaveActiveSum(branchMin);
 
     outputBuffer[idx] = total;
 }

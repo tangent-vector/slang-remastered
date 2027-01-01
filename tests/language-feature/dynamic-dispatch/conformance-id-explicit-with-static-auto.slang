@@ -8,38 +8,38 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set hitIDs = ubuffer(data=[0 1 99], stride=4)
-StructuredBuffer<uint> hitIDs;
+param hitIDs : StructuredBuffer<uint>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT: type_conformance TriHit:IHit = 0
 //TEST_INPUT: type_conformance CurveHit:IHit = 1
 
 interface IHit
 {
-    int tag();
+    func tag() -> int;
 }
 
 struct TriHit : IHit
 {
-    int d;
-    int tag() { return 100; }
+    var d : int;
+    func tag() -> int { return 100; }
 }
 
 struct CurveHit : IHit
 {
-    int d;
-    int tag() { return 200; }
+    var d : int;
+    func tag() -> int { return 200; }
 }
 
 struct InvalidHit : IHit
 {
-    int d;
-    int tag() { return -1; }
+    var d : int;
+    func tag() -> int { return -1; }
 }
 
-IHit make(uint id)
+func make(id : uint) -> IHit
 {
     // 99 selects the statically constructed InvalidHit; it matches hitIDs[2] above.
     if (id == 99)
@@ -47,8 +47,9 @@ IHit make(uint id)
     return createDynamicObject<IHit, int>(id, 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 100
     outputBuffer[0] = make(hitIDs[0]).tag();

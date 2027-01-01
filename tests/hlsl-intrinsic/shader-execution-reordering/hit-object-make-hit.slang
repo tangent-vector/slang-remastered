@@ -4,19 +4,19 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry rayGenerationMain -stage raygeneration -capability spvShaderInvocationReorderNV
 
 //TEST_INPUT: set scene = AccelerationStructure
-uniform RaytracingAccelerationStructure scene;
+param scene : RaytracingAccelerationStructure;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0, 0, 0, 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 struct SomeValues
 {
-    int a;
-    float b;
-};
+    var a : int;
+    var b : float;
+}
 
 
-uint calcValue(HitObject hit)
+func calcValue(hit : HitObject) -> uint
 {
     // SPIRV-DAG: OpHitObjectIsHitNV
     // SPIRV-DAG: OpHitObjectGetInstanceCustomIndexNV
@@ -25,15 +25,15 @@ uint calcValue(HitObject hit)
     // SPIRV-DAG: OpHitObjectGetPrimitiveIndexNV
     // SPIRV-DAG: OpHitObjectGetHitKindNV
     // SPIRV-DAG: OpHitObjectIsMissNV
-    uint r = 0;
+    var r : uint = 0;
 
     if (hit.IsHit())
     {
-        uint instanceIndex = hit.GetInstanceIndex();
-        uint instanceID = hit.GetInstanceID();
-        uint geometryIndex = hit.GetGeometryIndex();
-        uint primitiveIndex = hit.GetPrimitiveIndex();
-        uint hitKind = hit.GetHitKind();
+        var instanceIndex : uint = hit.GetInstanceIndex();
+        var instanceID : uint = hit.GetInstanceID();
+        var geometryIndex : uint = hit.GetGeometryIndex();
+        var primitiveIndex : uint = hit.GetPrimitiveIndex();
+        var hitKind : uint = hit.GetHitKind();
 
         r += hitKind;
         r += instanceIndex;
@@ -41,12 +41,12 @@ uint calcValue(HitObject hit)
         r += geometryIndex;
         r += primitiveIndex;
 
-        RayDesc ray = hit.GetRayDesc();
+        var ray : RayDesc = hit.GetRayDesc();
 
         r += uint(ray.TMin > 0);
         r += uint(ray.TMax < ray.TMin);
 
-        SomeValues objSomeValues = hit.GetAttributes<SomeValues>();
+        var objSomeValues : SomeValues = hit.GetAttributes<SomeValues>();
 
         r += objSomeValues.a;
     }
@@ -58,36 +58,37 @@ uint calcValue(HitObject hit)
     return r;
 }
 
-void rayGenerationMain()
+[shader("raygeneration")]
+entry_point rayGenerationMain()
 {
-    int2 launchID = int2(DispatchRaysIndex().xy);
-    int2 launchSize = int2(DispatchRaysDimensions().xy);
+    var launchID : int2 = int2(DispatchRaysIndex().xy);
+    var launchSize : int2 = int2(DispatchRaysDimensions().xy);
 
-    int idx = launchID.x;
+    var idx : int = launchID.x;
 
-    SomeValues someValues = { idx, idx * 2.0f };
+    var someValues : SomeValues = SomeValues(idx, idx * 2.0f);
 
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(idx, 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
 
-    uint hitKind = 0;
+    var hitKind : uint = 0;
 
-    uint r = 0;
+    var r : uint = 0;
     {
         // SPIRV-DAG: OpHitObjectRecordHitNV
-        HitObject hit = HitObject::MakeHit(0, scene, idx, idx * 2, idx * 3, hitKind, ray, someValues);
+        var hit : HitObject = HitObject.MakeHit(0, scene, idx, idx * 2, idx * 3, hitKind, ray, someValues);
 
         r = calcValue(hit);
     }
 
     {
-        int rayContributionToHitGroupIndex = 0;
-        int multiplierForGeometryContributionToHitGroupIndex = 4;
+        var rayContributionToHitGroupIndex : int = 0;
+        var multiplierForGeometryContributionToHitGroupIndex : int = 4;
 
-        HitObject hit = HitObject::MakeHit(scene,
+        var hit : HitObject = HitObject.MakeHit(scene,
             idx,
             idx * 2,
             idx * 3,

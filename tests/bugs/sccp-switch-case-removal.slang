@@ -1,18 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=vk):
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static const uint kConstant = 5;
+@Compile let kConstant : uint = 5;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float x = 1.0;
+    var x : float = 1.0;
     switch(kConstant)
     {
     case 5:
-        int tid = int(dispatchThreadID.x);
+        var tid : int = int(dispatchThreadID.x);
 	    outputBuffer[tid] = 0;
         break;
     case 1:

@@ -1,7 +1,7 @@
 implementing include_debug_function_definition;
 
 [noinline]
-int TestFunctionA(int x)
+func TestFunctionA(x : int) -> int
 {
     return x + 100;
 }

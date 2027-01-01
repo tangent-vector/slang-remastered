@@ -19,25 +19,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
+    var idx : int = int(tid.x);
 
     // Each lane writes the same wave-reduced value, so any one thread's
     // observation is sufficient. Use idx 0 to write the eight values
     // (one per predicate × {All, Any}). Wave operations are still
     // wave-tangled; every thread participates in the reduction.
-    bool allGE0 = WaveActiveAllTrue(idx >= 0);
-    bool anyGE0 = WaveActiveAnyTrue(idx >= 0);
-    bool allGT5 = WaveActiveAllTrue(idx > 5);
-    bool anyGT5 = WaveActiveAnyTrue(idx > 5);
-    bool allEQ0 = WaveActiveAllTrue(idx == 0);
-    bool anyEQ0 = WaveActiveAnyTrue(idx == 0);
-    bool allLT3 = WaveActiveAllTrue(idx < 3);
-    bool anyLT3 = WaveActiveAnyTrue(idx < 3);
+    var allGE0 : bool = WaveActiveAllTrue(idx >= 0);
+    var anyGE0 : bool = WaveActiveAnyTrue(idx >= 0);
+    var allGT5 : bool = WaveActiveAllTrue(idx > 5);
+    var anyGT5 : bool = WaveActiveAnyTrue(idx > 5);
+    var allEQ0 : bool = WaveActiveAllTrue(idx == 0);
+    var anyEQ0 : bool = WaveActiveAnyTrue(idx == 0);
+    var allLT3 : bool = WaveActiveAllTrue(idx < 3);
+    var anyLT3 : bool = WaveActiveAnyTrue(idx < 3);
 
     if (idx == 0)
     {

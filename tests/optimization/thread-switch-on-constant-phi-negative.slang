@@ -57,13 +57,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[7 9 3 5], stride=4):name=selectors
-StructuredBuffer<int> selectors;
+param selectors : StructuredBuffer<int>;
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):name=vals
-StructuredBuffer<float> vals;
+param vals : StructuredBuffer<float>;
 
 // Runtime selector: `selectors[i]` is unknown at compile time, so the switch
 // cannot be threaded and must remain in the output.
-int dispatchRuntime(int sel)
+func dispatchRuntime(sel : int) -> int
 {
     switch (sel & 3)
     {
@@ -76,15 +76,15 @@ int dispatchRuntime(int sel)
 
 // Constant tags flow out of the loop on distinct `break` edges (plus the
 // natural-exit tag), so the switch consumes a phi at the loop boundary.
-int dispatchLoopBreak(int start, int n)
+func dispatchLoopBreak(start : int, n : int) -> int
 {
-    int tag = 2;
-    for (int i = start; i < n; ++i)
+    var tag : int = 2;
+    for (var i : int = start; i < n; ++i)
     {
         if (selectors[i] == 7) { tag = 0; break; }
         if (selectors[i] == 9) { tag = 1; break; }
     }
-    int r = 0;
+    var r : int = 0;
     switch (tag)
     {
     case 0: r = 10; break;
@@ -95,25 +95,25 @@ int dispatchLoopBreak(int start, int n)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Distinct float inputs (not compile-time constant) that select different arms
 // of the three decline shapes, so the CPU correctness checks below exercise more
 // than the first case.
 //TEST_INPUT:ubuffer(data=[0.5 0.9 0.9], stride=4):name=xvals
-StructuredBuffer<float> xvals;
+param xvals : StructuredBuffer<float>;
 
 // A switch with no explicit default that the pass threads: checked for numeric
 // correctness so a rewrite that mis-routed the selected case's result would
 // fail here.
-int dispatchNoDefault(float x)
+func dispatchNoDefault(x : float) -> int
 {
-    int sel;
+    var sel : int;
     if (x < 0.3) sel = 0;
     else if (x < 0.6) sel = 1;
     else sel = 2;
 
-    int r = -1;
+    var r : int = -1;
     switch (sel)
     {
     case 0: r = 100; break;
@@ -124,15 +124,15 @@ int dispatchNoDefault(float x)
 }
 
 // Per-edge-constant selector, but with a store in the switch header block.
-int dispatchHeaderSideEffect(float x)
+func dispatchHeaderSideEffect(x : float) -> int
 {
-    int selected;
+    var selected : int;
     if (x < 0.5) selected = 0;
     else selected = 1;
 
     outputBuffer[100] = 7; // side effect in the switch header block
 
-    int r = 0;
+    var r : int = 0;
     switch (selected)
     {
     case 0: r = 10; break;
@@ -144,14 +144,14 @@ int dispatchHeaderSideEffect(float x)
 // Per-edge-constant selector that is ALSO read after the switch, so the selector
 // phi has a consumer besides the switch condition. Threading would drop that
 // live use, so the escaping-use gate must decline and the switch must survive.
-int dispatchEscapingSelector(float x)
+func dispatchEscapingSelector(x : float) -> int
 {
-    int selected;
+    var selected : int;
     if (x < 0.3) selected = 0;
     else if (x < 0.6) selected = 1;
     else selected = 2;
 
-    int r = 0;
+    var r : int = 0;
     switch (selected)
     {
     case 0: r = 100; break;
@@ -165,14 +165,14 @@ int dispatchEscapingSelector(float x)
 // `default`. Threading needs every reaching value to hit a real case (so the
 // switch becomes fully dead); the default edge keeps it live, so the pass must
 // decline and the switch must survive.
-int dispatchDefaultEdge(float x)
+func dispatchDefaultEdge(x : float) -> int
 {
-    int selected;
+    var selected : int;
     if (x < 0.3) selected = 0;
     else if (x < 0.6) selected = 1;
     else selected = 5; // matches no case -> default
 
-    int r = 0;
+    var r : int = 0;
     switch (selected)
     {
     case 0: r = 100; break;
@@ -186,15 +186,15 @@ int dispatchDefaultEdge(float x)
 // its common merge block carries two phi parameters. The rewrite only retypes
 // and forwards a single result, so the multi-result-merge gate must decline and
 // the switch must survive.
-int dispatchMultiResult(float x)
+func dispatchMultiResult(x : float) -> int
 {
-    int selected;
+    var selected : int;
     if (x < 0.3) selected = 0;
     else if (x < 0.6) selected = 1;
     else selected = 2;
 
-    int a = 0;
-    int b = 0;
+    var a : int = 0;
+    var b : int = 0;
     switch (selected)
     {
     case 0: a = 10; b = 1; break;
@@ -206,56 +206,56 @@ int dispatchMultiResult(float x)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void runtimeSelectorMain(uint3 tid : SV_DispatchThreadID)
+entry_point runtimeSelectorMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchRuntime(selectors[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void headerSideEffectMain(uint3 tid : SV_DispatchThreadID)
+entry_point headerSideEffectMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchHeaderSideEffect(vals[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void loopBreakMain(uint3 tid : SV_DispatchThreadID)
+entry_point loopBreakMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    outputBuffer[tid.x] = dispatchLoopBreak(0, (int)tid.x);
+    outputBuffer[tid.x] = dispatchLoopBreak(0, int(tid.x));
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void noDefaultMain(uint3 tid : SV_DispatchThreadID)
+entry_point noDefaultMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchNoDefault(vals[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void escapingSelectorMain(uint3 tid : SV_DispatchThreadID)
+entry_point escapingSelectorMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchEscapingSelector(vals[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void defaultEdgeMain(uint3 tid : SV_DispatchThreadID)
+entry_point defaultEdgeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchDefaultEdge(vals[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void multiResultMain(uint3 tid : SV_DispatchThreadID)
+entry_point multiResultMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = dispatchMultiResult(vals[tid.x]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // selectors = [7, 9, 3, 5].
     // start=0,n=0: loop body never runs -> tag stays 2 -> r=30.

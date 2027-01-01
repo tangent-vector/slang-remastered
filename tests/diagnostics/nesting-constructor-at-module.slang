@@ -2,6 +2,6 @@
 
 // Constructors are NOT allowed at module scope.
 
-__init() {}
+init() {}
 //CHECK: declaration not allowed here
 //CHECK: __init is not allowed here.

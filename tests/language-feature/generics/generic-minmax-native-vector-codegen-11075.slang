@@ -4,28 +4,29 @@
 // generic `IFloat`/`IInteger` `min`/`max` on a vector lowers to that vector operation, as the
 // concrete vector overload does, not to a loop over scalars.
 
-T minFloat<T : IFloat>(T a, T b)
+func minFloat<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxFloat<T : IFloat>(T a, T b)
+func maxFloat<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
-T minInteger<T : IInteger>(T a, T b)
+func minInteger<T : IInteger>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T maxInteger<T : IInteger>(T a, T b)
+func maxInteger<T : IInteger>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
-RWStructuredBuffer<float3> floatBuffer;
-RWStructuredBuffer<int3> intBuffer;
+param floatBuffer : RWStructuredBuffer<float3>;
+param intBuffer : RWStructuredBuffer<int3>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     floatBuffer[2] = minFloat(floatBuffer[0], floatBuffer[1]);
     floatBuffer[3] = maxFloat(floatBuffer[0], floatBuffer[1]);

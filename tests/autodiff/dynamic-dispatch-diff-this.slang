@@ -5,24 +5,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IFoo : IDifferentiable
 {
     [Differentiable]
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct A : IFoo
 {
-    float a;
+    var a : float;
 
     [Differentiable]
-    __init(float a) { this.a = a; }
+    init(a : float) { this.a = a; }
 
     [Differentiable]
-    float calc(float x)
+    func calc(x : float) -> float
     {
         // f(a, x) = a * x^2
         // df/da = x^2, df/dx = 2*a*x
@@ -31,7 +31,7 @@ struct A : IFoo
 }
 
 [Differentiable]
-float run(IFoo obj, float x)
+func run(obj : IFoo, x : float) -> float
 {
     return obj.calc(x);
 }
@@ -39,16 +39,17 @@ float run(IFoo obj, float x)
 // Construct the object inside [Differentiable] context using differentiable
 // constructor, allowing gradient to flow through `this`.
 [Differentiable]
-float f_with_diff_this(float param, float x)
+func f_with_diff_this(param : float, x : float) -> float
 {
-    IFoo obj = A(param);
+    var obj : IFoo = A(param);
     return run(obj, x);
 }
 
 //TEST_INPUT: type_conformance A:IFoo = 0
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Differentiate w.r.t. both `param` and `x`.
     // f(param, x) = param * x^2

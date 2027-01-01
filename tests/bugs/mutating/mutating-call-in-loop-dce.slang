@@ -5,36 +5,37 @@
 
 struct C
 {
-    int a;
+    var a : int;
     [mutating]
-    int add()
+    func add() -> int
     {
         a++;
         return a;
     }
     [mutating]
-    void init()
+    func init()
     {
         a = 0;
     }
 }
-int doSomething(C d_in)
+func doSomething(d_in : C) -> int
 {
-    C d = d_in;
-    int rs = 0;
-    for (int i = 0; i < 10; i++)
+    var d : C = d_in;
+    var rs : int = 0;
+    for (var i : int = 0; i < 10; i++)
         rs = d.add();
     return rs;
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out, name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    C c;
+    var tid : int = dispatchThreadID.x;
+    var c : C;
     c.init();
     outputBuffer[tid] = doSomething(c);
 }

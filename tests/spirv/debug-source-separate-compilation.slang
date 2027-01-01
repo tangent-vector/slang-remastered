@@ -14,9 +14,9 @@
 import "debug-source-separate-compilation-module";
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return getSeparatelyCompiledValue();
+    { result = getSeparatelyCompiledValue(); return; }
 }
 
 // Every DebugSource here must carry a source-text operand. The positive check ties the module's

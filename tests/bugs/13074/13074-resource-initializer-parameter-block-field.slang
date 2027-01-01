@@ -6,17 +6,18 @@
 
 struct Resources
 {
-    Texture2D<float4> texture;
-    Texture2D<float4> textures[2];
+    var texture : Texture2D<float4>;
+    var textures : Texture2D<float4>[2];
 }
 
-ParameterBlock<Resources> resources;
-static Texture2D<float4> cachedTexture = resources.texture;
-static Texture2D<float4> cachedTextures[2] = resources.textures;
-RWStructuredBuffer<float4> output;
+param resources : ParameterBlock<Resources>;
+@Strand var cachedTexture : Texture2D<float4> = resources.texture;
+@Strand var cachedTextures : Texture2D<float4>[2] = resources.textures;
+param output : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     output[0] = cachedTexture.Load(int3(0, 0, 0)) + cachedTextures[1].Load(int3(0, 0, 0));
 }

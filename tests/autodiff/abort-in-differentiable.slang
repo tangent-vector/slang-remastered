@@ -5,17 +5,18 @@
 // calls abort() must transcribe the call unchanged instead of crashing.
 
 [Differentiable]
-float f(float x)
+func f(x : float) -> float
 {
     if (x > 1.0e6f)
         abort("input too large: %f", x);
     return x * x;
 }
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var p = diffPair(2.0f, 1.0f);
     outBuf[0] = fwd_diff(f)(p).d;

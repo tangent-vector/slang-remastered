@@ -11,18 +11,19 @@
 // `checkForOperatorShiftOverflow` does not report it a second time.
 
 //TEST_INPUT:ubuffer(stride=8, count=32):out,name=outBuf
-RWStructuredBuffer<int64_t> outBuf;
+param outBuf : RWStructuredBuffer<int64_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Reading the buffer keeps the shifted values from being constants.
-    int x = int(outBuf[0]);
-    uint u = uint(outBuf[1]);
-    int64_t l = outBuf[2];
-    uint64_t ul = uint64_t(outBuf[3]);
-    uint8_t u8 = uint8_t(outBuf[4]);
-    int16_t i16 = int16_t(outBuf[5]);
+    var x : int = int(outBuf[0]);
+    var u : uint = uint(outBuf[1]);
+    var l : int64_t = outBuf[2];
+    var ul : uint64_t = uint64_t(outBuf[3]);
+    var u8 : uint8_t = uint8_t(outBuf[4]);
+    var i16 : int16_t = int16_t(outBuf[5]);
 
     // Counts in range.
     outBuf[0] = x << 31;
@@ -83,7 +84,7 @@ void computeMain()
 
     // After SSA construction, `one` is the constant 1, so both operands are constants and only
     // SCCP reports the shift.
-    int one = 1;
+    var one : int = 1;
     outBuf[21] = one << 32;
 //CHECK:             ^^ target-defined value
 //CHECK:             ^^ the value of expression 1 << 32 is target-defined.

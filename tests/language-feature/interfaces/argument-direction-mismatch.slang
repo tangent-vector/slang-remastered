@@ -1,27 +1,27 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
 public interface ITest {
-    public void testIn(int a);
-    public void testOut(out int b);
-};
+    public func testIn(a : int);
+    public func testOut(b : out int);
+}
 
 public struct TestImpl : ITest {
     // CHECK: error[E38108]
-    public void testIn(out int a) {
+    public func testIn(a : out int) {
         a = 5;
     }
     // CHECK: error[E38108]
-    public void testOut(int b) {
+    public func testOut(b : int) {
         b = 6;
     }
 }
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
-void doSomething<T>(T data) where T : ITest {
-    int a = 516;
+func doSomething<T>(data : T) where T : ITest {
+    var a : int = 516;
     data.testIn(a);
-    int b = 687;
+    var b : int = 687;
     data.testOut(b);
 
     output[0] = a;
@@ -30,8 +30,8 @@ void doSomething<T>(T data) where T : ITest {
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    TestImpl data;
+    var data : TestImpl;
     doSomething(data);
 }

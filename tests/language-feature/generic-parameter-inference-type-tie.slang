@@ -10,17 +10,18 @@
 // whose diagnostic-test harness tolerates the implicit-conversion warnings
 // those calls emit.
 
-vector<T, 3> makevec3<T>(T a, T b, T c)
+func makevec3<T>(a : T, b : T, c : T) -> vector<T, 3>
 {
     return vector<T, 3>(a, b, c);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // `uint` converts to `float` more cheaply than the reverse, so both
     // orders infer `T = float`; the fractional elements keep the inferred

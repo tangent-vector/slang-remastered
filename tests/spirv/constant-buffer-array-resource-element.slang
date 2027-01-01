@@ -9,55 +9,55 @@
 
 struct OnlySampler2D
 {
-    Sampler2D tex;
-};
-ConstantBuffer<OnlySampler2D> s2dInputs[1]; // exact issue #9011 shape: literal index
+    var tex : Sampler2D;
+}
+param s2dInputs : ConstantBuffer<OnlySampler2D>[1]; // exact issue #9011 shape: literal index
 
 struct OnlyTexture2D
 {
-    Texture2D t;
-};
-ConstantBuffer<OnlyTexture2D> texInputs[1];
+    var t : Texture2D;
+}
+param texInputs : ConstantBuffer<OnlyTexture2D>[1];
 
 struct OnlySamplerState
 {
-    SamplerState s;
-};
-ConstantBuffer<OnlySamplerState> sampInputs[1];
+    var s : SamplerState;
+}
+param sampInputs : ConstantBuffer<OnlySamplerState>[1];
 
 struct MixedSampler2D
 {
-    float4 tint;
-    Sampler2D tex;
-};
-ConstantBuffer<MixedSampler2D> mixedS2dInputs[1]; // pair(ordinary, implicitDeref(special)) shape
+    var tint : float4;
+    var tex : Sampler2D;
+}
+param mixedS2dInputs : ConstantBuffer<MixedSampler2D>[1]; // pair(ordinary, implicitDeref(special)) shape
 
 struct MixedTexture2D
 {
-    float4 tint;
-    Texture2D t;
-};
-ConstantBuffer<MixedTexture2D> mixedTexInputs[1];
+    var tint : float4;
+    var t : Texture2D;
+}
+param mixedTexInputs : ConstantBuffer<MixedTexture2D>[1];
 
 struct MixedSamplerState
 {
-    float4 tint;
-    SamplerState s;
-};
-ConstantBuffer<MixedSamplerState> mixedSampInputs[1];
+    var tint : float4;
+    var s : SamplerState;
+}
+param mixedSampInputs : ConstantBuffer<MixedSamplerState>[1];
 
 // Multi-element array with a dynamic index (the element address is computed, not constant-folded).
-ConstantBuffer<OnlySampler2D> dynInputs[4];
+param dynInputs : ConstantBuffer<OnlySampler2D>[4];
 
 // `TextureBuffer`, another uniform parameter-group kind.
-TextureBuffer<OnlySampler2D> tbInputs[2];
+param tbInputs : TextureBuffer<OnlySampler2D>[2];
 
-Texture2D g_tex; // for sampling with the sampler-only cases
+param g_tex : Texture2D; // for sampling with the sampler-only cases
 
 [shader("fragment")]
-float4 fragmentMain(float2 uv : UV, uint i : INDEX) : SV_Target
+entry_point fragmentMain(uv : float2, i : uint, [SystemValue("Target")] result : out float4)
 {
-    float4 acc = s2dInputs[0].tex.Sample(uv);
+    var acc : float4 = s2dInputs[0].tex.Sample(uv);
     acc += texInputs[0].t.Load(int3(int2(uv), 0));
     acc += g_tex.Sample(sampInputs[0].s, uv);
 
@@ -70,9 +70,9 @@ float4 fragmentMain(float2 uv : UV, uint i : INDEX) : SV_Target
 
     // By-value copy of a dynamically indexed element (a load of the whole parameter group, then a
     // field access on the copy) — a distinct legalization path from indexing in place.
-    OnlySampler2D copy = dynInputs[i];
+    var copy : OnlySampler2D = dynInputs[i];
     acc += copy.tex.Sample(uv);
-    return acc;
+    { result = acc; return; }
 }
 
 // The `[1]` element count must survive on a split-out resource array (the bug collapsed the

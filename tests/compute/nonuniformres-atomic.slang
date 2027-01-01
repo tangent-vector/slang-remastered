@@ -1,9 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute
 
-RWTexture2D<uint> texArray[2];
+param texArray : RWTexture2D<uint>[2];
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main( uint2 dispatchThreadID : SV_DispatchThreadID, uint2 groupThreadID : SV_GroupThreadID )
+entry_point main( [SystemValue("DispatchThreadID")] dispatchThreadID : uint2, [SystemValue("GroupThreadID")] groupThreadID : uint2 )
 {
 
     // CHECK0: {{.*}}imageAtomicAdd(texArray_{{.*}}[nonuniformEXT({{.*}})]

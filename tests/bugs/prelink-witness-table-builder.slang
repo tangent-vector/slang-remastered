@@ -5,14 +5,14 @@
 // for pre-link cloning. The generic T/N context exercises cloning witness-table
 // dependencies while building generic full types and bodies.
 
-vector<T, N> f<T, int N>(vector<T, N> v) where T : __BuiltinFloatingPointType
+func f<T, let N : int>(v : vector<T, N>) -> vector<T, N> where T : __BuiltinFloatingPointType
 {
     return vector<T, N>(0.0f);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void cs_main()
+entry_point cs_main()
 {
 }
 

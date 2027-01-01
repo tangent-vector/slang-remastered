@@ -3,32 +3,33 @@
 
 // Test that "operator comma" works as expected
 
-static int a = 0;
+@Strand var a : int = 0;
 
-int setA(int val)
+func setA(val : int) -> int
 {
 	a = val;
 	return 0;
 }
 
-int getA()
+func getA() -> int
 {
 	return a;
 }
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-	int x = (setA(inVal), getA());
+	var x : int = (setA(inVal), getA());
 	return x * 16;
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

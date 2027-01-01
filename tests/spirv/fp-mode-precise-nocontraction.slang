@@ -9,13 +9,14 @@
 //TEST:SIMPLE(filecheck=FAST): -target spirv-asm -entry computeMain -stage compute -fp-mode fast
 //TEST:SIMPLE(filecheck=DEFAULT): -target spirv-asm -entry computeMain -stage compute -fp-mode default
 
-StructuredBuffer<float> inputBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param inputBuffer : StructuredBuffer<float>;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float x = inputBuffer[tid.x];
+    var x : float = inputBuffer[tid.x];
     // Two FP adds and two FP multiplies on a value loaded from a buffer, so the
     // arithmetic cannot be constant-folded away.
     x = (x + 1.25f) * 0.8125f;

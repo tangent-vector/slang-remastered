@@ -16,10 +16,10 @@
 //
 //TEST:SIMPLE(diag=CHECK_NOT_SUPP_LANG): -std 202c -entry computeMain -stage compute -target spirv
 
-RWStructuredBuffer<uint> out;
+param out : RWStructuredBuffer<uint>;
 
 //CHECK_SUPP: non-void function does not return in all cases
-uint func()
+func func() -> uint
 /*CHECK_NOT_SUPP_LANG:
      ^^^^ non-void function must return in Slang 202c and later
      ^^^^ non-void function must return in all cases in Slang 202c and later
@@ -28,7 +28,7 @@ uint func()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     out[0] = func();
 }

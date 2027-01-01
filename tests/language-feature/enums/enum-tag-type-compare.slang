@@ -4,7 +4,7 @@
 
 //TEST:COMPARE_COMPUTE(targets=all):
 
-enum class MaterialType : uint32_t
+enum MaterialType : uint32_t
 {
     A,
     B,
@@ -14,34 +14,35 @@ enum class MaterialType : uint32_t
 
 struct Material
 {
-    MaterialType getType() { return MaterialType(_type); }
+    func getType() -> MaterialType { return MaterialType(_type); }
 
-    uint _type;
+    var _type : uint;
 }
 
-uint test(uint val)
+func test(val : uint) -> uint
 {
-    Material m = { val };
+    var m : Material = Material(val);
 
-    MaterialType b = MaterialType.B;
+    var b : MaterialType = MaterialType.B;
 
-    int result = 0x100000;
+    var result : int = 0x100000;
     if(m.getType() == b) result += 0x10;
     if(m.getType() != b) result += 0x100;
-    if((uint)m.getType() == (uint)b) result += 0x1000;
-    if((uint)m.getType() != (uint)b) result += 0x10000;
+    if(uint(m.getType()) == uint(b)) result += 0x1000;
+    if(uint(m.getType()) != uint(b)) result += 0x10000;
 
     return result;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    uint inVal = tid;
-    uint outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : uint = tid;
+    var outVal : uint = test(inVal);
     outputBuffer[tid] = outVal;
 }

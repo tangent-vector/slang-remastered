@@ -3,12 +3,12 @@
 
 struct MyType
 {
-    property float3 prop { get { return float3(1, 2, 3);}}
+    property prop : float3 { get { return float3(1, 2, 3);}}
 }
 
-void test()
+func test()
 {
-    MyType t;
+    var t : MyType;
     t.prop.x += 1.0;
 //CHECK:   ^ argument must be l-value
 //CHECK:   ^ argument passed to parameter '0' must be l-value.

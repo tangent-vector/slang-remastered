@@ -9,11 +9,11 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -profile sm_6_0 -stage compute -entry main
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     outputBuffer[0] = WaveGetLaneIndex();
 }

@@ -4,9 +4,9 @@
 
 struct MyStruct
 {
-    float x;
+    var x : float;
 
-    float compute(float v)
+    func compute(v : float) -> float
     {
         return v * v;
     }
@@ -15,7 +15,7 @@ struct MyStruct
 extension MyStruct
 {
     [ForwardDerivativeOf(compute)]
-    DifferentialPair<float> diff_compute(DifferentialPair<float> v)
+    func diff_compute(v : DifferentialPair<float>) -> DifferentialPair<float>
     {
         // Custom derivative: returns 3*v*dv instead of the real 2*v*dv
         // to prove the custom derivative is being used.
@@ -24,14 +24,14 @@ extension MyStruct
 }
 
 [ForwardDifferentiable]
-float test(MyStruct obj, float v)
+func test(obj : MyStruct, v : float) -> float
 {
     return obj.compute(v);
 }
 
-void main()
+func main()
 {
-    MyStruct s = { 1.0 };
+    var s : MyStruct = MyStruct(1.0);
     // If custom derivative is used: d/dv(v^2) at v=4 with dv=1 => 3*4*1 = 12
     // If real derivative were used: 2*4*1 = 8
     let result = fwd_diff(test)(s, DifferentialPair<float>(4.0, 1.0));

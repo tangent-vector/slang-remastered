@@ -1,43 +1,43 @@
 implementing fcpw;
-__include aggregate;
-__include geometry;
-__include bvh_node;
+include aggregate;
+include geometry;
+include bvh_node;
 
-public static const uint FCPW_BVH_MAX_DEPTH = 64;
+public @Compile let FCPW_BVH_MAX_DEPTH : uint = 64;
 
 public struct TraversalStack
 {
-    public uint node;      // node index
-    public float distance; // minimum distance (parametric, squared, ...) to this node
+    public var node : uint;      // node index
+    public var distance : float; // minimum distance (parametric, squared, ...) to this node
 
     // constructor
-    public __init()
+    public init()
     {
         node = 0;
         distance = 0.0;
     }
-};
+}
 
 public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
 {
-    public RWStructuredBuffer<N> nodes;
-    public StructuredBuffer<P> primitives;
-    public StructuredBuffer<S> silhouettes;
+    public var nodes : RWStructuredBuffer<N>;
+    public var primitives : StructuredBuffer<P>;
+    public var silhouettes : StructuredBuffer<S>;
 
     // updates the bounding volume of an aggregate leaf node
     [mutating]
-    internal void refitLeafNode(uint nodeIndex)
+    internal func refitLeafNode(nodeIndex : uint)
     {
         // update leaf node's bounding box
-        float3 pMin = float3(FLT_MAX, FLT_MAX, FLT_MAX);
-        float3 pMax = float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
-        N node = nodes[nodeIndex];
-        uint nPrimitives = node.getNumPrimitives();
+        var pMin : float3 = float3(FLT_MAX, FLT_MAX, FLT_MAX);
+        var pMax : float3 = float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+        var node : N = nodes[nodeIndex];
+        var nPrimitives : uint = node.getNumPrimitives();
 
-        for (uint p = 0; p < nPrimitives; p++)
+        for (var p : uint = 0; p < nPrimitives; p++)
         {
-            uint primitiveIndex = node.getPrimitiveOffset() + p;
-            BoundingBox primitiveBox = primitives[primitiveIndex].getBoundingBox();
+            var primitiveIndex : uint = node.getPrimitiveOffset() + p;
+            var primitiveBox : BoundingBox = primitives[primitiveIndex].getBoundingBox();
             pMin = min(pMin, primitiveBox.pMin);
             pMax = max(pMax, primitiveBox.pMax);
         }
@@ -47,18 +47,18 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
         if (node.hasBoundingCone())
         {
             // update leaf node's bounding cone
-            float3 axis = float3(0.0, 0.0, 0.0);
-            float3 centroid = 0.5 * (pMin + pMax);
-            float halfAngle = 0.0;
-            float radius = 0.0;
-            bool anySilhouettes = false;
-            bool silhouettesHaveTwoAdjacentFaces = true;
-            uint nSilhouettes = node.getNumSilhouettes();
+            var axis : float3 = float3(0.0, 0.0, 0.0);
+            var centroid : float3 = 0.5 * (pMin + pMax);
+            var halfAngle : float = 0.0;
+            var radius : float = 0.0;
+            var anySilhouettes : bool = false;
+            var silhouettesHaveTwoAdjacentFaces : bool = true;
+            var nSilhouettes : uint = node.getNumSilhouettes();
 
-            for (uint p = 0; p < nSilhouettes; p++)
+            for (var p : uint = 0; p < nSilhouettes; p++)
             {
-                uint silhouetteIndex = node.getSilhouetteOffset() + p;
-                S silhouette = silhouettes[silhouetteIndex];
+                var silhouetteIndex : uint = node.getSilhouetteOffset() + p;
+                var silhouette : S = silhouettes[silhouetteIndex];
                 axis += silhouette.getNormal(0);
                 axis += silhouette.getNormal(1);
                 radius = max(radius, length(silhouette.getCentroid() - centroid));
@@ -77,18 +77,18 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
             }
             else
             {
-                float axisNorm = length(axis);
+                var axisNorm : float = length(axis);
                 if (axisNorm > FLT_EPSILON)
                 {
                     axis /= axisNorm;
 
-                    for (uint p = 0; p < nSilhouettes; p++)
+                    for (var p : uint = 0; p < nSilhouettes; p++)
                     {
-                        uint silhouetteIndex = node.getSilhouetteOffset() + p;
-                        for (uint k = 0; k < 2; k++)
+                        var silhouetteIndex : uint = node.getSilhouetteOffset() + p;
+                        for (var k : uint = 0; k < 2; k++)
                         {
-                            float3 n = silhouettes[silhouetteIndex].getNormal(k);
-                            float angle = acos(max(-1.0, min(1.0, dot(axis, n))));
+                            var n : float3 = silhouettes[silhouetteIndex].getNormal(k);
+                            var angle : float = acos(max(-1.0, min(1.0, dot(axis, n))));
                             halfAngle = max(halfAngle, angle);
                         }
                     }
@@ -101,26 +101,26 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
 
     // updates the bounding volume of an aggregate internal node
     [mutating]
-    internal void refitInternalNode(uint nodeIndex)
+    internal func refitInternalNode(nodeIndex : uint)
     {
         // update internal node's bounding box
-        N node = nodes[nodeIndex];
-        uint leftNodeIndex = nodeIndex + 1;
-        uint rightNodeIndex = nodeIndex + node.getRightChildOffset();
-        N leftNode = nodes[leftNodeIndex];
-        N rightNode = nodes[rightNodeIndex];
+        var node : N = nodes[nodeIndex];
+        var leftNodeIndex : uint = nodeIndex + 1;
+        var rightNodeIndex : uint = nodeIndex + node.getRightChildOffset();
+        var leftNode : N = nodes[leftNodeIndex];
+        var rightNode : N = nodes[rightNodeIndex];
 
-        BoundingBox leftBox = leftNode.getBoundingBox();
-        BoundingBox rightBox = rightNode.getBoundingBox();
-        BoundingBox mergedBox = mergeBoundingBoxes(leftBox, rightBox);
+        var leftBox : BoundingBox = leftNode.getBoundingBox();
+        var rightBox : BoundingBox = rightNode.getBoundingBox();
+        var mergedBox : BoundingBox = mergeBoundingBoxes(leftBox, rightBox);
         node.setBoundingBox(mergedBox);
 
         if (node.hasBoundingCone())
         {
             // update internal node's bounding cone
-            BoundingCone leftCone = leftNode.getBoundingCone();
-            BoundingCone rightCone = rightNode.getBoundingCone();
-            BoundingCone mergedCone = mergeBoundingCones(leftCone, rightCone,
+            var leftCone : BoundingCone = leftNode.getBoundingCone();
+            var rightCone : BoundingCone = rightNode.getBoundingCone();
+            var mergedCone : BoundingCone = mergeBoundingCones(leftCone, rightCone,
                                                          leftBox.getCentroid(),
                                                          rightBox.getCentroid(),
                                                          mergedBox.getCentroid());
@@ -131,7 +131,7 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
     // updates the bounding volume of an aggregate node
     // NOTE: assumes node indices are provided in bottom-up order
     [mutating]
-    public void refit(uint nodeIndex)
+    public func refit(nodeIndex : uint)
     {
         if (nodes[nodeIndex].isLeaf())
         {
@@ -144,24 +144,24 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
     }
 
     // intersects aggregate geometry with ray
-    public bool intersect(inout Ray r, bool checkForOcclusion, inout Interaction i)
+    public func intersect(r : inout Ray, checkForOcclusion : bool, i : inout Interaction) -> bool
     {
-        TraversalStack traversalStack[FCPW_BVH_MAX_DEPTH];
-        float4 distToChildNodes = float4(0.0, 0.0, 0.0, 0.0);
-        BoundingBox rootBox = nodes[0].getBoundingBox();
-        bool didIntersect = false;
+        var traversalStack : TraversalStack[FCPW_BVH_MAX_DEPTH];
+        var distToChildNodes : float4 = float4(0.0, 0.0, 0.0, 0.0);
+        var rootBox : BoundingBox = nodes[0].getBoundingBox();
+        var didIntersect : bool = false;
 
         if (rootBox.intersect(r, distToChildNodes[0], distToChildNodes[1]))
         {
             traversalStack[0].node = 0;
             traversalStack[0].distance = distToChildNodes[0];
-            int stackPtr = 0;
+            var stackPtr : int = 0;
 
             while (stackPtr >= 0)
             {
                 // pop off the next node to work on
-                uint currentNodeIndex = traversalStack[stackPtr].node;
-                float currentDist = traversalStack[stackPtr].distance;
+                var currentNodeIndex : uint = traversalStack[stackPtr].node;
+                var currentDist : float = traversalStack[stackPtr].distance;
                 stackPtr--;
 
                 // if this node is further than the closest found intersection, continue
@@ -170,16 +170,16 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                     continue;
                 }
 
-                N node = nodes[currentNodeIndex];
+                var node : N = nodes[currentNodeIndex];
                 if (node.isLeaf())
                 {
                     // intersect primitives in leaf node
-                    uint nPrimitives = node.getNumPrimitives();
-                    for (uint p = 0; p < nPrimitives; p++)
+                    var nPrimitives : uint = node.getNumPrimitives();
+                    for (var p : uint = 0; p < nPrimitives; p++)
                     {
-                        Interaction c;
-                        uint primitiveIndex = node.getPrimitiveOffset() + p;
-                        bool didIntersectPrimitive = primitives[primitiveIndex].intersect(r, checkForOcclusion, c);
+                        var c : Interaction;
+                        var primitiveIndex : uint = node.getPrimitiveOffset() + p;
+                        var didIntersectPrimitive : bool = primitives[primitiveIndex].intersect(r, checkForOcclusion, c);
 
                         if (didIntersectPrimitive)
                         {
@@ -198,29 +198,29 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                 else
                 {
                     // intersect child nodes
-                    uint leftNodeIndex = currentNodeIndex + 1;
-                    BoundingBox leftBox = nodes[leftNodeIndex].getBoundingBox();
-                    bool didIntersectLeft = leftBox.intersect(r, distToChildNodes[0], distToChildNodes[1]);
+                    var leftNodeIndex : uint = currentNodeIndex + 1;
+                    var leftBox : BoundingBox = nodes[leftNodeIndex].getBoundingBox();
+                    var didIntersectLeft : bool = leftBox.intersect(r, distToChildNodes[0], distToChildNodes[1]);
 
-                    uint rightNodeIndex = currentNodeIndex + node.getRightChildOffset();
-                    BoundingBox rightBox = nodes[rightNodeIndex].getBoundingBox();
-                    bool didIntersectRight = rightBox.intersect(r, distToChildNodes[2], distToChildNodes[3]);
+                    var rightNodeIndex : uint = currentNodeIndex + node.getRightChildOffset();
+                    var rightBox : BoundingBox = nodes[rightNodeIndex].getBoundingBox();
+                    var didIntersectRight : bool = rightBox.intersect(r, distToChildNodes[2], distToChildNodes[3]);
 
                     // which nodes did we intersect?
                     if (didIntersectLeft && didIntersectRight)
                     {
                         // assume that the left child is closer
-                        uint closer = leftNodeIndex;
-                        uint other = rightNodeIndex;
+                        var closer : uint = leftNodeIndex;
+                        var other : uint = rightNodeIndex;
 
                         // ... if the right child was actually closer, swap the relavent values
                         if (distToChildNodes[2] < distToChildNodes[0])
                         {
-                            float tmpDist = distToChildNodes[0];
+                            var tmpDist : float = distToChildNodes[0];
                             distToChildNodes[0] = distToChildNodes[2];
                             distToChildNodes[2] = tmpDist;
 
-                            uint tmpNodeIndex = closer;
+                            var tmpNodeIndex : uint = closer;
                             closer = other;
                             other = tmpNodeIndex;
                         }
@@ -257,40 +257,40 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
     }
 
     // intersects aggregate geometry with sphere
-    public bool intersect<T : IBranchTraversalWeight>(BoundingSphere s, float3 randNums,
-                                                      T branchTraversalWeight,
-                                                      inout Interaction i)
+    public func intersect<T : IBranchTraversalWeight>(s : BoundingSphere, randNums : float3,
+                                                      branchTraversalWeight : T,
+                                                      i : inout Interaction) -> bool
     {
-        float4 distToChildNodes = float4(0.0, 0.0, 0.0, 0.0);
-        BoundingBox rootBox = nodes[0].getBoundingBox();
-        uint currentNodeIndex = 0;
-        uint selectedPrimitiveIndex = UINT_MAX;
-        bool didIntersect = false;
+        var distToChildNodes : float4 = float4(0.0, 0.0, 0.0, 0.0);
+        var rootBox : BoundingBox = nodes[0].getBoundingBox();
+        var currentNodeIndex : uint = 0;
+        var selectedPrimitiveIndex : uint = UINT_MAX;
+        var didIntersect : bool = false;
 
         if (rootBox.overlap(s, distToChildNodes[0], distToChildNodes[1]))
         {
-            float maxDistToChildNode = distToChildNodes[1];
-            float traversalPdf = 1.0;
-            float u = randNums[0];
-            int stackPtr = 0;
+            var maxDistToChildNode : float = distToChildNodes[1];
+            var traversalPdf : float = 1.0;
+            var u : float = randNums[0];
+            var stackPtr : int = 0;
 
             while (stackPtr >= 0)
             {
                 // pop off the next node to work on
                 stackPtr--;
 
-                N node = nodes[currentNodeIndex];
+                var node : N = nodes[currentNodeIndex];
                 if (node.isLeaf())
                 {
                     // probabilistically select a primitive
-                    float totalPrimitiveWeight = 0.0;
-                    uint nPrimitives = node.getNumPrimitives();
-                    for (uint p = 0; p < nPrimitives; p++)
+                    var totalPrimitiveWeight : float = 0.0;
+                    var nPrimitives : uint = node.getNumPrimitives();
+                    for (var p : uint = 0; p < nPrimitives; p++)
                     {
-                        Interaction c;
-                        bool didIntersectPrimitive = false;
-                        uint primitiveIndex = node.getPrimitiveOffset() + p;
-                        P primitive = primitives[primitiveIndex];
+                        var c : Interaction;
+                        var didIntersectPrimitive : bool = false;
+                        var primitiveIndex : uint = node.getPrimitiveOffset() + p;
+                        var primitive : P = primitives[primitiveIndex];
 
                         if (maxDistToChildNode <= s.r2)
                         {
@@ -307,7 +307,7 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                         {
                             didIntersect = true;
                             totalPrimitiveWeight += c.d;
-                            float selectionProb = c.d / totalPrimitiveWeight;
+                            var selectionProb : float = c.d / totalPrimitiveWeight;
 
                             if (u < selectionProb)
                             {
@@ -331,32 +331,32 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                 else
                 {
                     // probabilistically select one child node to traverse
-                    uint leftNodeIndex = currentNodeIndex + 1;
-                    BoundingBox leftBox = nodes[leftNodeIndex].getBoundingBox();
-                    bool overlapsLeft = leftBox.overlap(s, distToChildNodes[0], distToChildNodes[1]);
-                    float weightLeft = overlapsLeft ? 1.0 : 0.0;
+                    var leftNodeIndex : uint = currentNodeIndex + 1;
+                    var leftBox : BoundingBox = nodes[leftNodeIndex].getBoundingBox();
+                    var overlapsLeft : bool = leftBox.overlap(s, distToChildNodes[0], distToChildNodes[1]);
+                    var weightLeft : float = overlapsLeft ? 1.0 : 0.0;
                     if (weightLeft > 0.0)
                     {
-                        float3 u = s.c - leftBox.getCentroid();
+                        var u : float3 = s.c - leftBox.getCentroid();
                         weightLeft *= branchTraversalWeight.compute(dot(u, u));
                     }
 
-                    uint rightNodeIndex = currentNodeIndex + node.getRightChildOffset();
-                    BoundingBox rightBox = nodes[rightNodeIndex].getBoundingBox();
-                    bool overlapsRight = rightBox.overlap(s, distToChildNodes[2], distToChildNodes[3]);
-                    float weightRight = overlapsRight ? 1.0 : 0.0;
+                    var rightNodeIndex : uint = currentNodeIndex + node.getRightChildOffset();
+                    var rightBox : BoundingBox = nodes[rightNodeIndex].getBoundingBox();
+                    var overlapsRight : bool = rightBox.overlap(s, distToChildNodes[2], distToChildNodes[3]);
+                    var weightRight : float = overlapsRight ? 1.0 : 0.0;
                     if (weightRight > 0.0)
                     {
-                        float3 u = s.c - rightBox.getCentroid();
+                        var u : float3 = s.c - rightBox.getCentroid();
                         weightRight *= branchTraversalWeight.compute(dot(u, u));
                     }
 
-                    float totalTraversalWeight = weightLeft + weightRight;
+                    var totalTraversalWeight : float = weightLeft + weightRight;
                     if (totalTraversalWeight > 0.0)
                     {
                         stackPtr++;
-                        float traversalProbLeft = weightLeft / totalTraversalWeight;
-                        float traversalProbRight = 1.0 - traversalProbLeft;
+                        var traversalProbLeft : float = weightLeft / totalTraversalWeight;
+                        var traversalProbRight : float = 1.0 - traversalProbLeft;
 
                         if (u < traversalProbLeft)
                         {
@@ -386,7 +386,7 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
             else
             {
                 // sample a point on the selected geometric primitive
-                float samplingPdf = primitives[selectedPrimitiveIndex].samplePoint(randNums.yz, i.uv, i.p, i.n);
+                var samplingPdf : float = primitives[selectedPrimitiveIndex].samplePoint(randNums.yz, i.uv, i.p, i.n);
                 i.d *= samplingPdf;
             }
         }
@@ -395,26 +395,26 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
     }
 
     // finds closest point on aggregate geometry from sphere center
-    public bool findClosestPoint(inout BoundingSphere s, inout Interaction i,
-                                 bool recordNormal = false)
+    public func findClosestPoint(s : inout BoundingSphere, i : inout Interaction,
+                                 recordNormal : bool = false) -> bool
     {
-        TraversalStack traversalStack[FCPW_BVH_MAX_DEPTH];
-        float4 distToChildNodes = float4(0.0, 0.0, 0.0, 0.0);
-        BoundingBox rootBox = nodes[0].getBoundingBox();
-        bool notFound = true;
+        var traversalStack : TraversalStack[FCPW_BVH_MAX_DEPTH];
+        var distToChildNodes : float4 = float4(0.0, 0.0, 0.0, 0.0);
+        var rootBox : BoundingBox = nodes[0].getBoundingBox();
+        var notFound : bool = true;
 
         if (rootBox.overlap(s, distToChildNodes[0], distToChildNodes[1]))
         {
             s.r2 = min(s.r2, distToChildNodes[1]);
             traversalStack[0].node = 0;
             traversalStack[0].distance = distToChildNodes[0];
-            int stackPtr = 0;
+            var stackPtr : int = 0;
 
             while (stackPtr >= 0)
             {
                 // pop off the next node to work on
-                uint currentNodeIndex = traversalStack[stackPtr].node;
-                float currentDist = traversalStack[stackPtr].distance;
+                var currentNodeIndex : uint = traversalStack[stackPtr].node;
+                var currentDist : float = traversalStack[stackPtr].distance;
                 stackPtr--;
 
                 // if this node is further than the closest found primitive, continue
@@ -423,16 +423,16 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                     continue;
                 }
 
-                N node = nodes[currentNodeIndex];
+                var node : N = nodes[currentNodeIndex];
                 if (node.isLeaf())
                 {
                     // compute distance to primitives in leaf node
-                    uint nPrimitives = node.getNumPrimitives();
-                    for (uint p = 0; p < nPrimitives; p++)
+                    var nPrimitives : uint = node.getNumPrimitives();
+                    for (var p : uint = 0; p < nPrimitives; p++)
                     {
-                        Interaction c;
-                        uint primitiveIndex = node.getPrimitiveOffset() + p;
-                        bool found = primitives[primitiveIndex].findClosestPoint(s, c);
+                        var c : Interaction;
+                        var primitiveIndex : uint = node.getPrimitiveOffset() + p;
+                        var found : bool = primitives[primitiveIndex].findClosestPoint(s, c);
 
                         // keep the closest point only
                         if (found)
@@ -446,40 +446,40 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                 else
                 {
                     // find distance to child nodes
-                    uint leftNodeIndex = currentNodeIndex + 1;
-                    BoundingBox leftBox = nodes[leftNodeIndex].getBoundingBox();
-                    bool overlapsLeft = leftBox.overlap(s, distToChildNodes[0], distToChildNodes[1]);
+                    var leftNodeIndex : uint = currentNodeIndex + 1;
+                    var leftBox : BoundingBox = nodes[leftNodeIndex].getBoundingBox();
+                    var overlapsLeft : bool = leftBox.overlap(s, distToChildNodes[0], distToChildNodes[1]);
                     s.r2 = min(s.r2, distToChildNodes[1]);
 
-                    uint rightNodeIndex = currentNodeIndex + node.getRightChildOffset();
-                    BoundingBox rightBox = nodes[rightNodeIndex].getBoundingBox();
-                    bool overlapsRight = rightBox.overlap(s, distToChildNodes[2], distToChildNodes[3]);
+                    var rightNodeIndex : uint = currentNodeIndex + node.getRightChildOffset();
+                    var rightBox : BoundingBox = nodes[rightNodeIndex].getBoundingBox();
+                    var overlapsRight : bool = rightBox.overlap(s, distToChildNodes[2], distToChildNodes[3]);
                     s.r2 = min(s.r2, distToChildNodes[3]);
 
                     // which nodes do we overlap?
                     if (overlapsLeft && overlapsRight)
                     {
                         // assume that the left child is closer
-                        uint closer = leftNodeIndex;
-                        uint other = rightNodeIndex;
+                        var closer : uint = leftNodeIndex;
+                        var other : uint = rightNodeIndex;
 
                         // ... if the right child was actually closer, swap the relavent values
                         if (distToChildNodes[0] == 0.0 && distToChildNodes[2] == 0.0)
                         {
                             if (distToChildNodes[3] < distToChildNodes[1])
                             {
-                                uint tmpNodeIndex = closer;
+                                var tmpNodeIndex : uint = closer;
                                 closer = other;
                                 other = tmpNodeIndex;
                             }
                         }
                         else if (distToChildNodes[2] < distToChildNodes[0])
                         {
-                            float tmpDist = distToChildNodes[0];
+                            var tmpDist : float = distToChildNodes[0];
                             distToChildNodes[0] = distToChildNodes[2];
                             distToChildNodes[2] = tmpDist;
 
-                            uint tmpNodeIndex = closer;
+                            var tmpNodeIndex : uint = closer;
                             closer = other;
                             other = tmpNodeIndex;
                         }
@@ -521,31 +521,31 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
     }
 
     // finds closest silhouette point on aggregate geometry from sphere center
-    public bool findClosestSilhouettePoint(inout BoundingSphere s, bool flipNormalOrientation,
-                                           float squaredMinRadius, float precision,
-                                           inout Interaction i)
+    public func findClosestSilhouettePoint(s : inout BoundingSphere, flipNormalOrientation : bool,
+                                           squaredMinRadius : float, precision : float,
+                                           i : inout Interaction) -> bool
     {
         if (squaredMinRadius >= s.r2)
         {
             return false;
         }
 
-        TraversalStack traversalStack[FCPW_BVH_MAX_DEPTH];
-        float2 distToChildNodes = float2(0.0, 0.0);
-        BoundingBox rootBox = nodes[0].getBoundingBox();
-        bool notFound = true;
+        var traversalStack : TraversalStack[FCPW_BVH_MAX_DEPTH];
+        var distToChildNodes : float2 = float2(0.0, 0.0);
+        var rootBox : BoundingBox = nodes[0].getBoundingBox();
+        var notFound : bool = true;
 
         if (rootBox.overlap(s, distToChildNodes[0]))
         {
             traversalStack[0].node = 0;
             traversalStack[0].distance = distToChildNodes[0];
-            int stackPtr = 0;
+            var stackPtr : int = 0;
 
             while (stackPtr >= 0)
             {
                 // pop off the next node to work on
-                uint currentNodeIndex = traversalStack[stackPtr].node;
-                float currentDist = traversalStack[stackPtr].distance;
+                var currentNodeIndex : uint = traversalStack[stackPtr].node;
+                var currentDist : float = traversalStack[stackPtr].distance;
                 stackPtr--;
 
                 // if this node is further than the closest found primitive, continue
@@ -554,23 +554,23 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                     continue;
                 }
 
-                N node = nodes[currentNodeIndex];
+                var node : N = nodes[currentNodeIndex];
                 if (node.isLeaf())
                 {
                     // compute distance to silhouettes in leaf node
-                    uint nSilhouettes = node.getNumSilhouettes();
-                    for (uint p = 0; p < nSilhouettes; p++)
+                    var nSilhouettes : uint = node.getNumSilhouettes();
+                    for (var p : uint = 0; p < nSilhouettes; p++)
                     {
-                        uint silhouetteIndex = node.getSilhouetteOffset() + p;
-                        S silhouette = silhouettes[silhouetteIndex];
+                        var silhouetteIndex : uint = node.getSilhouetteOffset() + p;
+                        var silhouette : S = silhouettes[silhouetteIndex];
                         if (silhouette.getIndex() == i.index)
                         {
                             // silhouette has already been checked
                             continue;
                         }
 
-                        Interaction c;
-                        bool found = silhouette.findClosestSilhouettePoint(
+                        var c : Interaction;
+                        var found : bool = silhouette.findClosestSilhouettePoint(
                             s, flipNormalOrientation, squaredMinRadius, precision, c);
 
                         // keep the closest silhouette point
@@ -591,33 +591,33 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                 {
                     // find distance to child nodes
                     // NOTE: Slang does not support short-circuiting with the && operator, hence the clunky code
-                    uint leftNodeIndex = currentNodeIndex + 1;
-                    N leftNode = nodes[leftNodeIndex];
-                    BoundingCone leftCone = leftNode.getBoundingCone();
-                    bool overlapsLeft = leftCone.isValid();
+                    var leftNodeIndex : uint = currentNodeIndex + 1;
+                    var leftNode : N = nodes[leftNodeIndex];
+                    var leftCone : BoundingCone = leftNode.getBoundingCone();
+                    var overlapsLeft : bool = leftCone.isValid();
                     if (overlapsLeft)
                     {
-                        BoundingBox leftBox = leftNode.getBoundingBox();
+                        var leftBox : BoundingBox = leftNode.getBoundingBox();
                         overlapsLeft = leftBox.overlap(s, distToChildNodes[0]);
                         if (overlapsLeft)
                         {
-                            float minAngleRange, maxAngleRange;
+                            var minAngleRange : float; var maxAngleRange : float;
                             overlapsLeft = leftCone.overlap(s.c, leftBox, distToChildNodes[0],
                                                             minAngleRange, maxAngleRange);
                         }
                     }
 
-                    uint rightNodeIndex = currentNodeIndex + node.getRightChildOffset();
-                    N rightNode = nodes[rightNodeIndex];
-                    BoundingCone rightCone = rightNode.getBoundingCone();
-                    bool overlapsRight = rightCone.isValid();
+                    var rightNodeIndex : uint = currentNodeIndex + node.getRightChildOffset();
+                    var rightNode : N = nodes[rightNodeIndex];
+                    var rightCone : BoundingCone = rightNode.getBoundingCone();
+                    var overlapsRight : bool = rightCone.isValid();
                     if (overlapsRight)
                     {
-                        BoundingBox rightBox = rightNode.getBoundingBox();
+                        var rightBox : BoundingBox = rightNode.getBoundingBox();
                         overlapsRight = rightBox.overlap(s, distToChildNodes[1]);
                         if (overlapsRight)
                         {
-                            float minAngleRange, maxAngleRange;
+                            var minAngleRange : float; var maxAngleRange : float;
                             overlapsRight = rightCone.overlap(s.c, rightBox, distToChildNodes[1],
                                                               minAngleRange, maxAngleRange);
                         }
@@ -627,17 +627,17 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
                     if (overlapsLeft && overlapsRight)
                     {
                         // assume that the left child is closer
-                        uint closer = leftNodeIndex;
-                        uint other = rightNodeIndex;
+                        var closer : uint = leftNodeIndex;
+                        var other : uint = rightNodeIndex;
 
                         // ... if the right child was actually closer, swap the relavent values
                         if (distToChildNodes[1] < distToChildNodes[0])
                         {
-                            float tmpDist = distToChildNodes[0];
+                            var tmpDist : float = distToChildNodes[0];
                             distToChildNodes[0] = distToChildNodes[1];
                             distToChildNodes[1] = tmpDist;
 
-                            uint tmpNodeIndex = closer;
+                            var tmpNodeIndex : uint = closer;
                             closer = other;
                             other = tmpNodeIndex;
                         }
@@ -672,4 +672,4 @@ public struct Bvh<N : IBvhNode, P : IPrimitive, S : ISilhouette> : IAggregate
 
         return !notFound;
     }
-};
+}

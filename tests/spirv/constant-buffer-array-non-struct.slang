@@ -3,16 +3,16 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -capability spvDescriptorHeapEXT
 
-[[vk::binding(0, 0)]]
-ConstantBuffer<float> inputs[4];
+[vk.binding(0, 0)]
+param inputs : ConstantBuffer<float>[4];
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [NumThreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint index = tid.x & 3;
+    var index : uint = tid.x & 3;
     output[0] = inputs[index];
 }
 

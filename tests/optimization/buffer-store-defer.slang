@@ -2,23 +2,23 @@
 
 struct Bottom
 {
-    float bigArray[1024];
+    var bigArray : float[1024];
 
     [mutating]
-    void setVal(int index, float value) { bigArray[index] = value; }
+    func setVal(index : int, value : float) { bigArray[index] = value; }
 }
 
 struct Root
 {
-    Bottom top[2];
+    var top : Bottom[2];
     [mutating]
-    void setTopVal(int x, int y, float value)
+    func setTopVal(x : int, y : int, value : float)
     {
         top[x].setVal(y, value);
     }
 }
 
-RWStructuredBuffer<Root> sb;
+param sb : RWStructuredBuffer<Root>;
 
 // Check that we don't load the entire `Root` struct, modify it, and then write it back.
 // Instead we should generate a single store instruction to write the single float value
@@ -40,7 +40,7 @@ RWStructuredBuffer<Root> sb;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     sb[0].setTopVal(1, 2, 100.0f);
 

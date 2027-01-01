@@ -6,8 +6,8 @@
 // SPV: OpINotEqual
 struct MyStruct
 {
-    float4 position;
-    float4x4 transform;
+    var position : float4;
+    var transform : float4x4;
 }
 
 // CHECK: layout(buffer_reference, std430, buffer_reference_align = 4) buffer BufferPointer_MyStruct
@@ -22,21 +22,22 @@ struct MyStruct
 
 struct Globals
 {
-    ConstBufferPointer<MyStruct> pStruct;
+    var pStruct : ConstBufferPointer<MyStruct>;
 }
 
-ConstantBuffer<Globals> gGlobals;
+param gGlobals : ConstantBuffer<Globals>;
 
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main(int3 tid: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : int3)
 {
     if (gGlobals.pStruct.isValid())
     {
-        MyStruct s = gGlobals.pStruct.get();
+        var s : MyStruct = gGlobals.pStruct.get();
         outputBuffer[tid.x] = uint(s.position.x);
-        MyStruct s1 = gGlobals.pStruct[3];
+        var s1 : MyStruct = gGlobals.pStruct[3];
         outputBuffer[tid.x + 1] = uint(s1.position.x);
     }
 }

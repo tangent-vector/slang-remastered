@@ -24,19 +24,19 @@
 //CPP: [[CACHED]][int(0)].Load
 //CPP: [[CACHED]][int(1)].Load
 
-Texture2D<float4> textures[3];
-RWStructuredBuffer<float4> output;
-static Texture2D<float4> cachedTextures[2] = {textures[0], textures[1]};
+param textures : Texture2D<float4>[3];
+param output : RWStructuredBuffer<float4>;
+@Strand var cachedTextures : Texture2D<float4>[2] = Texture2D<float4>[2](textures[0], textures[1]);
 
 [noinline]
-void updateCachedTexture()
+func updateCachedTexture()
 {
     cachedTextures[1] = textures[2];
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     updateCachedTexture();
     output[0] = cachedTextures[0].Load(int3(0, 0, 0)) +

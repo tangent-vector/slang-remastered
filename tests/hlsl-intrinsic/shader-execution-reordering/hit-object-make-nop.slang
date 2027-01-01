@@ -5,18 +5,19 @@
 
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0, 0, 0, 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void rayGenerationMain()
+[shader("raygeneration")]
+entry_point rayGenerationMain()
 {
-    int2 launchID = int2(DispatchRaysIndex().xy);
-    int2 launchSize = int2(DispatchRaysDimensions().xy);
+    var launchID : int2 = int2(DispatchRaysIndex().xy);
+    var launchSize : int2 = int2(DispatchRaysDimensions().xy);
 
-    int idx = launchID.x;
+    var idx : int = launchID.x;
 
     // SPIRV: OpHitObjectRecordEmptyNV
     // GLSL: hitObjectRecordEmptyEXT
-    HitObject hit = HitObject::MakeNop();
+    var hit : HitObject = HitObject.MakeNop();
 
     // GLSL: hitObjectIsEmptyEXT
     outputBuffer[idx] = uint(hit.IsNop());

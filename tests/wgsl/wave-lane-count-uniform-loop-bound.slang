@@ -18,22 +18,22 @@
 // CHECK: u32(256) / [[LC]];
 // CHECK: subgroupAdd(
 
-static const uint32_t kWgSize = 256;
+@Compile let kWgSize : uint32_t = 256;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 [shader("compute")]
 [numthreads(kWgSize, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     let subgroupSize = WaveGetLaneCount();
     let numSubgroups = kWgSize / subgroupSize;
 
     // Each iteration adds the full subgroup's lane count, so the total is kWgSize whatever
     // the subgroup size is.
-    uint total = 0;
-    for (uint i = 0; i < numSubgroups; ++i)
+    var total : uint = 0;
+    for (var i : uint = 0; i < numSubgroups; ++i)
     {
         total += WaveActiveSum(1u);
     }

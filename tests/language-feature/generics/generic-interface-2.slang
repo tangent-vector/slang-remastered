@@ -2,40 +2,41 @@
 
 interface IFoo<let n: uint>
 {
-    static int sum(int arr[n]);
+    static func sum(arr : int[n]) -> int;
 }
 
 struct MyType<let n:uint> : IFoo<n>
 {
-    static int sum(int arr[n])
+    static func sum(arr : int[n]) -> int
     {
-        int rs = 0;
-        for (int i = 0; i < n; i++)
+        var rs : int = 0;
+        for (var i : int = 0; i < n; i++)
             rs += arr[i];
         return rs;
     }
 }
 
-int test<let n:uint>(IFoo<n> foo)
+func test<let n:uint>(foo : IFoo<n>) -> int
 {
-    int arr[n];
-    for (int i =0; i < n; i++)
+    var arr : int[n];
+    for (var i : int = 0; i < n; i++)
         arr[i] = i;
     return foo.sum(arr);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    MyType<3> t;
+    var t : MyType<3>;
     test(t);
     // CHECK: 3
     outputBuffer[0] = test(t);
 
-    int arr[3] = {1,2,3};
+    var arr : int[3] = int[3](1,2,3);
     // CHECK: 3
     outputBuffer[1] = MyType<3>.sum(arr);
 }

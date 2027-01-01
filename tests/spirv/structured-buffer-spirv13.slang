@@ -16,12 +16,13 @@
 // CHECK-NOT: OpPtrAccessChain
 // CHECK: OpFunctionEnd
 
-StructuredBuffer<float3> input;
-RWStructuredBuffer<float3> output;
+param input : StructuredBuffer<float3>;
+param output : RWStructuredBuffer<float3>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint index = dispatchThreadID.x;
+    var index : uint = dispatchThreadID.x;
     output[index] = input[index] + float3(1.0f);
 }

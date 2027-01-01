@@ -11,9 +11,9 @@
 
 struct Wrapper<T>
 {
-    T value;
+    var value : T;
 
-    Optional<T> getMaybe()
+    func getMaybe() -> Optional<T>
     {
         // CHECK: error[E56004]
         // CHECK: 'SamplerState'
@@ -21,12 +21,12 @@ struct Wrapper<T>
     }
 }
 
-[vk::binding(0, 1)]
-Wrapper<SamplerState> wrapper;
-Texture2D tex;
+[vk.binding(0, 1)]
+param wrapper : Wrapper<SamplerState>;
+param tex : Texture2D;
 
 [shader("fragment")]
-float4 fs_main() : SV_Target
+entry_point fs_main([SystemValue("Target")] result : out float4)
 {
-    return tex.Sample(wrapper.getMaybe().value, float2(0));
+    { result = tex.Sample(wrapper.getMaybe().value, float2(0)); return; }
 }

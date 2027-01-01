@@ -2,9 +2,9 @@
 // Using non-exhaustive because there are many "candidate: static X x" notes
 import lib;
 
-static X x;
+@Strand var x : X;
 
-void test()
+func test()
 {
     x.m = 2;
 //CHECK: ambiguous reference to 'x'

@@ -4,13 +4,13 @@
 
 struct MyParams
 {
-    TensorView<float> tensor;
-    int count;
+    var tensor : TensorView<float>;
+    var count : int;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform MyParams params)
+entry_point computeMain(@Uniform params : MyParams)
 {
 }
 

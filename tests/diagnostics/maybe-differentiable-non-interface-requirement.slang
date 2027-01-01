@@ -6,7 +6,7 @@ interface IFoo
 {
     // OK: [MaybeDifferentiable] on an interface requirement is fine.
     [MaybeDifferentiable]
-    float compute(float x);
+    func compute(x : float) -> float;
 }
 
 [MaybeDifferentiable]
@@ -14,7 +14,7 @@ interface IFoo
  ^^^^^^^^^^^^^^^^^^^ [MaybeDifferentiable] cannot be applied to non-interface requirement
  ^^^^^^^^^^^^^^^^^^^ '[MaybeDifferentiable]' cannot be applied to non-interface requirement; it can only be applied to interface requirements.
 */
-float bar(float x)
+func bar(x : float) -> float
 {
     return x * x;
 }
@@ -26,7 +26,7 @@ struct MyType
  ^^^^^^^^^^^^^^^^^^^ [MaybeDifferentiable] cannot be applied to non-interface requirement
  ^^^^^^^^^^^^^^^^^^^ '[MaybeDifferentiable]' cannot be applied to non-interface requirement; it can only be applied to interface requirements.
 */
-    float compute(float x)
+    func compute(x : float) -> float
     {
         return x;
     }
@@ -36,7 +36,7 @@ interface IBar
 {
     // OK: [MaybeDifferentiable] on a generic interface requirement is fine.
     [MaybeDifferentiable]
-    float genericReq<T : IFloat>(T x);
+    func genericReq<T : IFloat>(x : T) -> float;
 }
 
 [MaybeDifferentiable]
@@ -44,7 +44,7 @@ interface IBar
  ^^^^^^^^^^^^^^^^^^^ [MaybeDifferentiable] cannot be applied to non-interface requirement
  ^^^^^^^^^^^^^^^^^^^ '[MaybeDifferentiable]' cannot be applied to non-interface requirement; it can only be applied to interface requirements.
 */
-T genericBar<T : IFloat>(T x)
+func genericBar<T : IFloat>(x : T) -> T
 {
     return T(x);
 }
@@ -56,7 +56,7 @@ struct MyType2
  ^^^^^^^^^^^^^^^^^^^ [MaybeDifferentiable] cannot be applied to non-interface requirement
  ^^^^^^^^^^^^^^^^^^^ '[MaybeDifferentiable]' cannot be applied to non-interface requirement; it can only be applied to interface requirements.
 */
-    T genericMethod<T : IFloat>(T x)
+    func genericMethod<T : IFloat>(x : T) -> T
     {
         return T(x);
     }

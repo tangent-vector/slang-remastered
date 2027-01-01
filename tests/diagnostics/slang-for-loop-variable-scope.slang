@@ -3,26 +3,26 @@
 // Slang loop variables stay scoped to their own loops. Sibling loop declarations and an
 // ordinary declaration after a loop are valid, but a post-loop read needs an outer declaration.
 
-void siblingLoopsAndLaterDeclaration()
+func siblingLoopsAndLaterDeclaration()
 {
-    for (int i = 0; i < 2; ++i)
+    for (var i : int = 0; i < 2; ++i)
     {}
-    for (int i = 0; i < 3; ++i)
+    for (var i : int = 0; i < 3; ++i)
     {}
-    int i = 4;
+    var i : int = 4;
 }
 
-int outerVariable()
+func outerVariable() -> int
 {
-    int i = 7;
-    for (int i = 0; i < 2; ++i)
+    var i : int = 7;
+    for (var i : int = 0; i < 2; ++i)
     {}
     return i;
 }
 
-int readAfterLoop()
+func readAfterLoop() -> int
 {
-    for (int i = 0; i < 2; ++i)
+    for (var i : int = 0; i < 2; ++i)
     {}
     return i;
 /*CHECK:

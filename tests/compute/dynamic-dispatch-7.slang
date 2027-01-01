@@ -6,7 +6,7 @@
 [anyValueSize(8)]
 interface IAssoc
 {
-    int Compute();
+    func Compute() -> int;
 }
 [anyValueSize(16)]
 interface IInterface
@@ -14,26 +14,26 @@ interface IInterface
     associatedtype TAssoc : IAssoc;
 
     [mutating]
-    void SetVal(int inVal);
+    func SetVal(inVal : int);
 
-    TAssoc GetAssoc();
-};
+    func GetAssoc() -> TAssoc;
+}
 
-T.TAssoc CreateT_Assoc_Inner<T:IInterface>(int inVal)
+func CreateT_Assoc_Inner<T:IInterface>(inVal : int) -> T.TAssoc
 {
-    T obj;
+    var obj : T;
     obj.SetVal(inVal);
     return obj.GetAssoc();
 }
 
-T.TAssoc CreateT_Assoc<T:IInterface>(int inVal)
+func CreateT_Assoc<T:IInterface>(inVal : int) -> T.TAssoc
 {
     return CreateT_Assoc_Inner<T>(inVal);
 }
 
-T CreateT<T:IInterface>(int inVal)
+func CreateT<T:IInterface>(inVal : int) -> T
 {
-    T obj;
+    var obj : T;
     obj.SetVal(inVal);
     return obj;
 }
@@ -42,27 +42,27 @@ struct Impl : IInterface
 {
     struct TAssoc : IAssoc
     {
-        int base;
-        int Compute()
+        var base : int;
+        func Compute() -> int
         {
             return base;
         }
-    };
+    }
 
-    TAssoc assoc;
+    var assoc : TAssoc;
     [mutating]
-    void SetVal(int inVal)
+    func SetVal(inVal : int)
     {
         assoc.base = inVal;
     }
 
-    TAssoc GetAssoc()
+    func GetAssoc() -> TAssoc
     {
         return assoc;
     }
-};
+}
 
-int test()
+func test() -> int
 {
     var obj = CreateT<Impl>(2);
     var obj2 = CreateT_Assoc<Impl>(1);
@@ -73,12 +73,13 @@ int test()
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int outVal = test();
+    var tid : uint = dispatchThreadID.x;
+    var outVal : int = test();
     outputBuffer[tid] = outVal;
 }

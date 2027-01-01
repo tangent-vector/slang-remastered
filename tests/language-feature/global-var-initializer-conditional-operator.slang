@@ -4,37 +4,38 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Each evaluated operand sets its own bit, so the mask shows exactly which operands ran.
-static int gEvaluated = 0;
+@Strand var gEvaluated : int = 0;
 
-int evaluate(int bit, int value)
+func evaluate(bit : int, value : int) -> int
 {
     gEvaluated |= 1 << bit;
     return value;
 }
 
-static bool gTrue = true;
-static bool gFalse = false;
+@Strand var gTrue : bool = true;
+@Strand var gFalse : bool = false;
 
-static int gFirst = gTrue ? evaluate(0, 10) : evaluate(1, 11);
-static int gSecond = gFalse ? evaluate(2, 20) : evaluate(3, 21);
+@Strand var gFirst : int = gTrue ? evaluate(0, 10) : evaluate(1, 11);
+@Strand var gSecond : int = gFalse ? evaluate(2, 20) : evaluate(3, 21);
 
 // The selected operand of the outer `?:` is itself a `?:`.
-static int gNested = gTrue ? (gFalse ? evaluate(4, 30) : evaluate(5, 31)) : evaluate(6, 32);
+@Strand var gNested : int = gTrue ? (gFalse ? evaluate(4, 30) : evaluate(5, 31)) : evaluate(6, 32);
 
 // A condition that calls a function is evaluated as well, and selects one operand.
-static int gCondition = evaluate(7, 1) > 0 ? evaluate(8, 40) : evaluate(9, 41);
+@Strand var gCondition : int = evaluate(7, 1) > 0 ? evaluate(8, 40) : evaluate(9, 41);
 
 struct Settings
 {
     // A static member is a global variable as well.
-    static int gMember = gFalse ? evaluate(10, 50) : evaluate(11, 51);
+    static @Strand var gMember : int = gFalse ? evaluate(10, 50) : evaluate(11, 51);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 10
     outputBuffer[0] = gFirst;

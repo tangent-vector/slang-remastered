@@ -5,13 +5,14 @@
 
 //TEST_INPUT: RWTexture2D(format=RG16Float, size=4, content = one, mipMaps = 1):name g_test
 [format("rg16f")]
-RWTexture2D<float2> g_test;
+param g_test : RWTexture2D<float2>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain( uint2 dispatchThreadID : SV_DispatchThreadID )
+entry_point computeMain( [SystemValue("DispatchThreadID")] dispatchThreadID : uint2 )
 {
     g_test[dispatchThreadID].xy = float2(0.0, 1.0);
     outputBuffer[dispatchThreadID.x] = g_test[dispatchThreadID].y;

@@ -5,31 +5,31 @@
 
 interface IGenerator
 {
-    [mutating] int generate();
+    [mutating] func generate() -> int;
 }
 
 struct SimpleGenerator : IGenerator
 {
-    int state = 0;
+    var state : int = 0;
 
-    [mutating] int generate() { return state++; }
+    [mutating] func generate() -> int { return state++; }
 }
 
 
 struct Reducer
 {
-    int state = 0;
-    [mutating] void update<S : IGenerator>(inout S g)
+    var state : int = 0;
+    [mutating] func update<S : IGenerator>(g : inout S)
     {
         state = (state << 8) | state;
         state = state + g.generate();
     }
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    SimpleGenerator g = { 0 };
-    Reducer r = { val+1 };
+    var g : SimpleGenerator = SimpleGenerator(0);
+    var r : Reducer = Reducer(val+1);
 
     r.update(g);
     r.update(g);
@@ -38,12 +38,13 @@ int test(int val)
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out, name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int val = test(tid);
+    var tid : int = dispatchThreadID.x;
+    var val : int = test(tid);
     outputBuffer[tid] = val;
 }

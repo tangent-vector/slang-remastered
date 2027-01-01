@@ -26,23 +26,23 @@
 import slang.numerics;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct NotificationKind : IPartiallyOrdered
 {
-    int interruptionPriority;
+    var interruptionPriority : int;
 
-    bool isEqualTo(This other)
+    func isEqualTo(other : This) -> bool
     {
         return interruptionPriority == other.interruptionPriority;
     }
 
-    bool isLessThan(This other)
+    func isLessThan(other : This) -> bool
     {
         return interruptionPriority < other.interruptionPriority;
     }
 
-    bool isLessThanOrEqualTo(This other)
+    func isLessThanOrEqualTo(other : This) -> bool
     {
         return interruptionPriority <= other.interruptionPriority;
     }
@@ -50,73 +50,73 @@ struct NotificationKind : IPartiallyOrdered
 
 struct ExtremaOnly : INumericExtrema
 {
-    int value;
+    var value : int;
 
-    This minimum(This other)
+    func minimum(other : This) -> This
     {
-        return {value < other.value ? value : other.value};
+        return This(value < other.value ? value : other.value);
     }
 
-    This maximum(This other)
+    func maximum(other : This) -> This
     {
-        return {value > other.value ? value : other.value};
+        return This(value > other.value ? value : other.value);
     }
 }
 
-bool canInterrupt<T : IPartiallyOrdered>(T incoming, T active)
+func canInterrupt<T : IPartiallyOrdered>(incoming : T, active : T) -> bool
 {
     return incoming >= active;
 }
 
-bool representsSameKind<T : IEquatable>(T left, T right)
+func representsSameKind<T : IEquatable>(left : T, right : T) -> bool
 {
     return left == right;
 }
 
-T boundedMedian<T : INumericExtrema>(T x, T y, T z)
+func boundedMedian<T : INumericExtrema>(x : T, y : T, z : T) -> T
 {
     return clamp(median3(x, y, z), min(x, y), max(y, z));
 }
 
-T bound<T : INumericExtrema>(T value, T lower, T upper)
+func bound<T : INumericExtrema>(value : T, lower : T, upper : T) -> T
 {
     return clamp(value, lower, upper);
 }
 
-T threeWayMinimum<T : INumericExtrema>(T x, T y, T z)
+func threeWayMinimum<T : INumericExtrema>(x : T, y : T, z : T) -> T
 {
     return min3(x, y, z);
 }
 
-T threeWayMaximum<T : INumericExtrema>(T x, T y, T z)
+func threeWayMaximum<T : INumericExtrema>(x : T, y : T, z : T) -> T
 {
     return max3(x, y, z);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    NotificationKind ordinary = {1};
-    NotificationKind urgent = {3};
+    var ordinary : NotificationKind = NotificationKind(1);
+    var urgent : NotificationKind = NotificationKind(3);
     outputBuffer[0] = int(canInterrupt(urgent, ordinary));
     outputBuffer[1] = int(representsSameKind(ordinary, ordinary));
-    ExtremaOnly bounded = boundedMedian(ExtremaOnly(1), ExtremaOnly(3), ExtremaOnly(2));
+    var bounded : ExtremaOnly = boundedMedian(ExtremaOnly(1), ExtremaOnly(3), ExtremaOnly(2));
     outputBuffer[2] = bounded.value;
     outputBuffer[3] = bound(8, 0, 5);
-    int3 boundedInteger = bound(int3(-2, 4, 9), int3(0, 1, 2), int3(3, 5, 7));
+    var boundedInteger : int3 = bound(int3(-2, 4, 9), int3(0, 1, 2), int3(3, 5, 7));
     outputBuffer[4] = boundedInteger.x;
     outputBuffer[5] = boundedInteger.y;
     outputBuffer[6] = boundedInteger.z;
 
-    uint3 boundedUnsigned = bound(uint3(10, 1, 0), uint3(2, 2, 2), uint3(8, 8, 8));
+    var boundedUnsigned : uint3 = bound(uint3(10, 1, 0), uint3(2, 2, 2), uint3(8, 8, 8));
     outputBuffer[7] = int(boundedUnsigned.x);
     outputBuffer[8] = int(boundedUnsigned.y);
     outputBuffer[9] = int(boundedUnsigned.z);
     outputBuffer[10] = threeWayMinimum(7, -2, 4);
     outputBuffer[11] = threeWayMaximum(7, -2, 4);
 
-    matrix<int, 2, 2, MatrixLayoutMode.RowMajor> boundedIntegerMatrix = bound(
+    var boundedIntegerMatrix : matrix<int, 2, 2, MatrixLayoutMode.RowMajor> = bound(
         matrix<int, 2, 2, MatrixLayoutMode.RowMajor>(-2, 4, 9, 1),
         matrix<int, 2, 2, MatrixLayoutMode.RowMajor>(0, 1, 2, 2),
         matrix<int, 2, 2, MatrixLayoutMode.RowMajor>(3, 5, 7, 6));

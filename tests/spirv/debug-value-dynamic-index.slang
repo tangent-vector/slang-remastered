@@ -2,19 +2,20 @@
 
 struct TestType
 {
-    float memberA;
-    float3 memberB;
-    float arrayVal[10];
-    RWStructuredBuffer<float> memberC;
-    float getValue()
+    var memberA : float;
+    var memberB : float3;
+    var arrayVal : float[10];
+    var memberC : RWStructuredBuffer<float>;
+    func getValue() -> float
     {
         return memberA;
     }
 }
-RWStructuredBuffer<float> result;
-void main(int id : SV_DispatchThreadID)
+param result : RWStructuredBuffer<float>;
+[shader("compute")]
+entry_point main([SystemValue("DispatchThreadID")] id : int)
 {
-    TestType t;
+    var t : TestType;
     t.memberA = 1.0;
     t.arrayVal[id] = 2;
     result[0] = t.arrayVal[id];

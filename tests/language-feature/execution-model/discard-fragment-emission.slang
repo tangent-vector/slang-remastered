@@ -8,18 +8,18 @@
 
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -entry fragmentMain -stage fragment -profile spirv_1_6
 
-uniform float threshold;
+param threshold : float;
 
 // CHECK_HLSL: discard
 // CHECK_GLSL: discard
 // CHECK_SPIRV: OpDemoteToHelperInvocation
 
 [shader("fragment")]
-float4 fragmentMain(float4 color : COLOR) : SV_Target
+entry_point fragmentMain(color : float4, [SystemValue("Target")] result : out float4)
 {
     // Conditional discard based on alpha
     if (color.a < threshold)
         discard;
 
-    return color;
+    { result = color; return; }
 }

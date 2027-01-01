@@ -5,7 +5,7 @@
 
 interface IData
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 interface IElement
@@ -15,14 +15,14 @@ interface IElement
 
 struct Box<T : IData>
 {
-    T value;
+    var value : T;
 
-    __init()
+    init()
     {
         value = T();
     }
 
-    int read()
+    func read() -> int
     {
         return value.getValue();
     }
@@ -32,12 +32,12 @@ typealias DefaultedBox<T : IElement, U : IData = T.DataType> = Box<U>;
 
 struct UsesDefault<T : IElement>
 {
-    DefaultedBox<T> value;
+    var value : DefaultedBox<T>;
 }
 
 struct FloatData : IData
 {
-    int getValue()
+    func getValue() -> int
     {
         return 31;
     }
@@ -48,11 +48,11 @@ struct FloatElement : IElement
     typealias DataType = FloatData;
 }
 
-UsesDefault<FloatElement> gValue;
+param gValue : UsesDefault<FloatElement>;
 
-void main()
+func main()
 {
-    DefaultedBox<FloatElement> box;
+    var box : DefaultedBox<FloatElement>;
     printf("%d\n", box.read());
     // CHECK: 31
 }

@@ -7,84 +7,85 @@
 // shader-slang/slang#12266.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int readBeforeIf(int i, bool c)
+func readBeforeIf(i : int, c : bool) -> int
 {
-    int value = 0;
+    var value : int = 0;
     {
         value = i;
-        if (c) int i = 1;
+        if (c) var i : int = 1;
     }
     return value;
 }
 
-int readBeforeElse(int i, bool c)
+func readBeforeElse(i : int, c : bool) -> int
 {
-    int value = 0;
+    var value : int = 0;
     {
         value = i;
-        if (c) {} else int i = 1;
+        if (c) {} else var i : int = 1;
     }
     return value;
 }
 
-int readBeforeWhile(int i, bool c)
+func readBeforeWhile(i : int, c : bool) -> int
 {
-    int value = 0;
+    var value : int = 0;
     {
         value = i;
-        while (c) int i = 1;
+        while (c) var i : int = 1;
     }
     return value;
 }
 
-int readBeforeDoWhile(int i, bool c)
+func readBeforeDoWhile(i : int, c : bool) -> int
 {
-    int value = 0;
+    var value : int = 0;
     {
         value = i;
-        do int i = 1; while (c);
+        do var i : int = 1; while (c);
     }
     return value;
 }
 
-int readAfterIf(int i, bool c)
+func readAfterIf(i : int, c : bool) -> int
 {
-    if (c) int i = 1;
+    if (c) var i : int = 1;
     return i;
 }
 
-int readAfterElse(int i, bool c)
+func readAfterElse(i : int, c : bool) -> int
 {
-    if (c) {} else int i = 1;
+    if (c) {} else var i : int = 1;
     return i;
 }
 
-int readAfterDoWhile(int i, bool c)
+func readAfterDoWhile(i : int, c : bool) -> int
 {
-    do int i = 1; while (c);
+    do var i : int = 1; while (c);
     return i;
 }
 
-int readAfterFor(int i)
+func readAfterFor(i : int) -> int
 {
-    for (int k = 0; k < 2; ++k) int i = k;
+    for (var k : int = 0; k < 2; ++k) var i : int = k;
     return i;
 }
 
-int readAfterDefer(int i)
+func readAfterDefer(i : int) -> int
 {
-    int value = 0;
+    var value : int = 0;
     {
-        defer int i = 1;
+        defer var i : int = 1;
         value = i;
     }
     return value;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = readBeforeIf(10, true);
     outputBuffer[1] = readBeforeElse(11, false);

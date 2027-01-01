@@ -12,41 +12,42 @@
 [anyValueSize(16)]
 interface INode
 {
-    float get();
+    func get() -> float;
 }
 
 struct PtrNode : INode
 {
-    INode* child;
-    float get() { return 0; }
+    var child : INode*;
+    func get() -> float { return 0; }
 }
 
 struct LeafNode : INode
 {
-    float value;
-    float get() { return value; }
+    var value : float;
+    func get() -> float { return value; }
 }
 
-INode createPtrNode()
+func createPtrNode() -> INode
 {
-    PtrNode p;
+    var p : PtrNode;
     return p;
 }
 
-INode createLeaf()
+func createLeaf() -> INode
 {
-    LeafNode leaf;
+    var leaf : LeafNode;
     leaf.value = 42.0;
     return leaf;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // CHECK-NOT: error[E
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    INode n = createPtrNode();
-    INode m = createLeaf();
+    var n : INode = createPtrNode();
+    var m : INode = createLeaf();
     outputBuffer[0] = n.get() + m.get();
 }

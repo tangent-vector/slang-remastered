@@ -5,13 +5,14 @@
 // Test runinng a shader generated from direct SPIR-V emit.
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint threadId = dispatchThreadID.x;
-    uint result = threadId + 1;
+    var threadId : uint = dispatchThreadID.x;
+    var result : uint = threadId + 1;
     result = result - 1;
     result = result * 2;
     result = result / 2;

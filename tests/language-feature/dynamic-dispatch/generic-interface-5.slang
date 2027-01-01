@@ -5,44 +5,45 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface ICalculator<T>
 {
-    T compute(T a, T b);
+    func compute(a : T, b : T) -> T;
 }
 
 struct IntAdder : ICalculator<int>
 {
-    int compute(int a, int b) { return a + b; }
+    func compute(a : int, b : int) -> int { return a + b; }
 }
 
 struct IntMultiplier : ICalculator<int>
 {
-    int compute(int a, int b) { return a * b; }
+    func compute(a : int, b : int) -> int { return a * b; }
 }
 
 struct IntSubtractor : ICalculator<int>
 {
-    int compute(int a, int b) { return a - b; }
+    func compute(a : int, b : int) -> int { return a - b; }
 }
 
-ICalculator<int> makeCalc(int id)
+func makeCalc(id : int) -> ICalculator<int>
 {
     if (id == 0) return IntAdder();
     else if (id == 1) return IntMultiplier();
     else return IntSubtractor();
 }
 
-int test(int id, int a, int b)
+func test(id : int, a : int, b : int) -> int
 {
     let calc = makeCalc(id);
     return calc.compute(a, b);
 //REPORT: generated dynamic dispatch code for this site. 3 possible types
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = test(0, 10, 3); // CHECK: 13
     outputBuffer[1] = test(1, 10, 3); // CHECK: 30

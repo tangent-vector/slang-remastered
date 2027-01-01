@@ -5,19 +5,19 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage compute -entry computeMain
 
-RWStructuredBuffer<float> floatBuffer;
-RWStructuredBuffer<Atomic<float>> accumulator;
+param floatBuffer : RWStructuredBuffer<float>;
+param accumulator : RWStructuredBuffer<Atomic<float>>;
 
 [Differentiable]
-float f(float x)
+func f(x : float) -> float
 {
-    float original = accumulator[0].add(x * 2.0f);
+    var original : float = accumulator[0].add(x * 2.0f);
     return x * x + original;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let forward = fwd_diff(f)(diffPair(floatBuffer[0], 1.0f));
     var backward = diffPair(floatBuffer[1], 0.0f);

@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -g3 -O0
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // This tests the following use cases:
 // Inline single block function in multiple places.
@@ -10,15 +10,15 @@ RWStructuredBuffer<int> outputBuffer;
 // Recursive inlining use case.
 
 [ForceInline]
-int calculateAdjustment(int value)
+func calculateAdjustment(value : int) -> int
 {
     return value * 3 / 2;
 }
 
 [ForceInline]
-int inlineMultipleBasicBlocks(int value)
+func inlineMultipleBasicBlocks(value : int) -> int
 {
-    int result = 0;
+    var result : int = 0;
 
     result = value * 2;
     result = calculateAdjustment(result);
@@ -54,16 +54,16 @@ int inlineMultipleBasicBlocks(int value)
 }
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
 
     // Call the forceinline function
-    int result1 = inlineMultipleBasicBlocks(16);
+    var result1 : int = inlineMultipleBasicBlocks(16);
 
-    int result2 = inlineMultipleBasicBlocks(22);
+    var result2 : int = inlineMultipleBasicBlocks(22);
 
-    int result3 = calculateAdjustment(2);
+    var result3 : int = calculateAdjustment(2);
 
     outputBuffer[i] = result1 + result2 + result3;
 }

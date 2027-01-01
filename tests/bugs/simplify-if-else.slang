@@ -2,13 +2,14 @@
 //CHECK: computeMain
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    vector<float32_t, 4> vvv = vector<float32_t, 4>(0);
-    float32_t ret = 0.0f;
+    var vvv : vector<float32_t, 4> = vector<float32_t, 4>(0);
+    var ret : float32_t = 0.0f;
     if (vvv.y < 1.0f)
     {
         ret = 1.0f;

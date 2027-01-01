@@ -1,29 +1,30 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int g(int arr[])
+func g(arr : int[]) -> int
 {
-    int tmp[] = arr;
+    var tmp : int[] = arr;
     return tmp.getCount();
 }
 
-int test(int arr[])
+func test(arr : int[]) -> int
 {
     return arr[0] + g(arr);
 }
 
-int test2<T>(inout T arr[])
+func test2<T>(arr : inout T[]) -> int
 {
     unmodified(arr);
     return arr.getCount();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int arr[3] = {1, 2, 3};
+    var arr : int[3] = int[3](1, 2, 3);
 
     // CHECK: 4
     outputBuffer[0] = test(arr);
@@ -31,7 +32,7 @@ void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
     // CHECK: 3
     outputBuffer[1] = test2(arr);
 
-    int arr2[2] = { 1, 2 };
+    var arr2 : int[2] = int[2](1, 2);
 
     // CHECK: 3
     outputBuffer[2] = test(arr2);

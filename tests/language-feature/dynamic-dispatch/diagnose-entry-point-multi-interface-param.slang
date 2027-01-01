@@ -9,19 +9,20 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 [anyValueSize(16)]
 interface IBar
 {
-    float weight();
+    func weight() -> float;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uniform IFoo foo, uniform IBar bar)
+entry_point computeMain(@Uniform foo : IFoo, @Uniform bar : IBar)
 {
     // CHECK-COUNT-2: error[E50100]
     outputBuffer[0] = foo.getValue() + bar.weight();

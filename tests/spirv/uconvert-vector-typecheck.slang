@@ -3,18 +3,18 @@
 // CHECK: %[[PTR:[0-9a-zA-Z_]+]] = OpVectorShuffle %v2uint %{{.*}} %{{.*}} 0 1
 // CHECK: %{{.*}} = OpUConvert %v2ushort %[[PTR]]
 
-RWTexture2D<uint> tex;
+param tex : RWTexture2D<uint>;
 
-void writeFlags(int2 position, RWTexture2D<uint> flagsTexture, uint flags)
+func writeFlags(position : int2, flagsTexture : RWTexture2D<uint>, flags : uint)
 {
     flagsTexture[position] = flags;
 }
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
-    uint16_t2 position = uint16_t2(threadId.xy);
-    uint flags = 1;
+    var position : uint16_t2 = uint16_t2(threadId.xy);
+    var flags : uint = 1;
     writeFlags(position, tex, flags);
 }

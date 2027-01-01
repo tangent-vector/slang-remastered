@@ -8,23 +8,23 @@
 
 struct Inner
 {
-    float x;
-    int y;
-};
+    var x : float;
+    var y : int;
+}
 
 struct Outer
 {
-    Inner inner;
-    float z;
-};
+    var inner : Inner;
+    var z : float;
+}
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    Outer o;
+    var o : Outer;
     o.inner.x = 1.0;
     o.inner.y = int(tid);
     o.z = 3.0;

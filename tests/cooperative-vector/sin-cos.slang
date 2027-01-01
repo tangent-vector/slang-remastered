@@ -22,22 +22,23 @@
 // CHECK-NEXT: -0.989992
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0.0 1.0 2.0 3.0], stride=4),name=input
-ByteAddressBuffer input;
+param input : ByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    CoopVec<float, 4> vec = coopVecLoad<4, float>(input);
+    var vec : CoopVec<float, 4> = coopVecLoad<4, float>(input);
 
     // SPV_NV_cooperative_vector does not allow the GLSL.std.450 Sin and Cos instructions on
     // cooperative vectors. The SPIR-V target must compute them one element at a time.
-    CoopVec<float, 4> s = sin(vec);
-    CoopVec<float, 4> c = cos(vec);
+    var s : CoopVec<float, 4> = sin(vec);
+    var c : CoopVec<float, 4> = cos(vec);
 
-    for (int i = 0; i < 4; ++i)
+    for (var i : int = 0; i < 4; ++i)
     {
         outputBuffer[i] = s[i];
         outputBuffer[4 + i] = c[i];

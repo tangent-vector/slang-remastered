@@ -3,30 +3,30 @@
 // `do`/`while` loop. See https://github.com/shader-slang/slang/issues/10745.
 //TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct A : IDifferentiable
 {
-    float x;
-    int nx;
+    var x : float;
+    var nx : int;
 }
 
 [BackwardDifferentiable]
-float f(A x)
+func f(x : A) -> float
 {
-    A rs;
+    var rs : A;
     rs.x = 1.0;
-    for (int i = 0; i < 2; i++)
+    for (var i : int = 0; i < 2; i++)
         rs.x = rs.x * x.x;
     return rs.x;
 }
 
 [BackwardDifferentiable]
-float outerF(A x)
+func outerF(x : A) -> float
 {
-    A nx;
+    var nx : A;
     nx.x = 1.0;
-    int i = 0;
+    var i : int = 0;
     [MaxIters(3)]
     do
     {
@@ -39,9 +39,9 @@ float outerF(A x)
 }
 
 [BackwardDifferentiable]
-float df(A x)
+func df(x : A) -> float
 {
-    A.Differential ad;
+    var ad : A.Differential;
     ad.x = 0.0;
     var p = diffPair(x, ad);
     __bwd_diff(outerF)(p, 1.0);
@@ -50,16 +50,17 @@ float df(A x)
     return p.d.x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Given f(x) = x^4,
     // f''(x) = 12 * x^2
     // Expect f''(4) = 192
-    A a;
+    var a : A;
     a.x = 4.0;
     a.nx = 54;
-    A.Differential ad;
+    var ad : A.Differential;
     ad.x = 1.0;
     var p = diffPair(a, ad);
     outputBuffer[0] = __fwd_diff(df)(p).d;

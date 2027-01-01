@@ -3,18 +3,19 @@
 // Test doing vector comparisons
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-bool assignFunc(int index)
+func assignFunc(index : int) -> bool
 {
     outputBuffer[index] = 1;
     return true;
 }
 
+[shader("compute")]
 [numthreads(16, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int index = dispatchThreadID.x;
+    var index : int = dispatchThreadID.x;
 
     // Only the first 4 elements will be 1
     (index < 4) && assignFunc(index);

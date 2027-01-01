@@ -5,22 +5,22 @@
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry main -stage fragment
 
-Texture2D<float> t0, t1;
-SamplerState s0, s1;
-SubpassInput<float4> sp0, sp1;
+param t0 : Texture2D<float>; param t1 : Texture2D<float>;
+param s0 : SamplerState; param s1 : SamplerState;
+param sp0 : SubpassInput<float4>; param sp1 : SubpassInput<float4>;
 
 // SamplerState selected via `?:`.
 [noinline]
-SamplerState selSampler(bool b)
+func selSampler(b : bool) -> SamplerState
 {
     return b ? s1 : s0;
 }
 
 // The texture is chosen by assignments in the two arms of an `if`/`else`.
 [noinline]
-Texture2D<float> selIfElse(bool b)
+func selIfElse(b : bool) -> Texture2D<float>
 {
-    Texture2D<float> r;
+    var r : Texture2D<float>;
     if (b)
         r = t1;
     else
@@ -30,7 +30,7 @@ Texture2D<float> selIfElse(bool b)
 
 // SubpassInput selected via `?:` (Vulkan-only, fragment-stage opaque handle).
 [noinline]
-SubpassInput<float4> selSubpass(bool b)
+func selSubpass(b : bool) -> SubpassInput<float4>
 {
     return b ? sp1 : sp0;
 }
@@ -41,10 +41,10 @@ SubpassInput<float4> selSubpass(bool b)
 //CHECK-NOT: opaque-typed value ('Texture2D')
 
 [shader("fragment")]
-float main(bool b) : SV_Target
+entry_point main(b : bool, [SystemValue("Target")] result : out float)
 {
-    float v = t0.Sample(selSampler(b), float2(0, 0));
+    var v : float = t0.Sample(selSampler(b), float2(0, 0));
     v += selIfElse(b).Sample(s0, float2(0, 0));
     v += selSubpass(b).SubpassLoad().x;
-    return v;
+    { result = v; return; }
 }

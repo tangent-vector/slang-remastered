@@ -1,25 +1,26 @@
 //TEST:SIMPLE(diag=CHECK):
 
 [__AttributeUsage(_AttributeTargets.Function)]
-struct uint8ProbeAttribute { uint8_t value; };
+struct uint8ProbeAttribute { var value : uint8_t; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct int8ProbeAttribute { int8_t value; };
+struct int8ProbeAttribute { var value : int8_t; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct uint16ProbeAttribute { uint16_t value; };
+struct uint16ProbeAttribute { var value : uint16_t; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct int16ProbeAttribute { int16_t value; };
+struct int16ProbeAttribute { var value : int16_t; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct uint32ProbeAttribute { uint value; };
+struct uint32ProbeAttribute { var value : uint; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct int32ProbeAttribute { int value; };
+struct int32ProbeAttribute { var value : int; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct uint64ProbeAttribute { uint64_t value; };
+struct uint64ProbeAttribute { var value : uint64_t; }
 [__AttributeUsage(_AttributeTargets.Function)]
-struct int64ProbeAttribute { int64_t value; };
+struct int64ProbeAttribute { var value : int64_t; }
 
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
 // these don't trigger diagnostics
+[shader("compute")]
 [uint32Probe(operator/(0x80000000u, 0xFFFFFFFFu))]
 [uint64Probe(operator/(0x8000000000000000ull, 0xFFFFFFFFFFFFFFFFull))]
 [uint8Probe(uint8_t(0x80u) / uint16_t(0xFFu))]
@@ -60,6 +61,6 @@ RWStructuredBuffer<int> outBuf;
 //CHECK:             ^ expression does not evaluate to a compile-time constant
 
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
 }

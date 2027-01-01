@@ -4,26 +4,25 @@
 struct Test
 {
 //SPIRV: Offset 0
-    uint v0;
+    var v0 : uint;
 
 //SPIRV: Offset 4
 // matrix always start on a new register
 //SPIRV: MatrixStride 12
-    float3x3 v1;
+    var v1 : float3x3;
 //SPIRV: Offset 40
 // Non-matrix can pack with a partially filled register
-    uint v2;
-};
+    var v2 : uint;
+}
 
-ConstantBuffer<Test, ScalarDataLayout> buffer;
+param buffer : ConstantBuffer<Test, ScalarDataLayout>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-__generic<T : IArithmetic, let N : int>
-bool comp(vector<T,N> v1, vector<T,N> v2)
+func comp<T : IArithmetic, let N : int>(v1 : vector<T,N>, v2 : vector<T,N>) -> bool
 {
-    for (uint i = 0; i < N; i++)
+    for (var i : uint = 0; i < N; i++)
         if (v1[i] != v2[i])
             return false;
 
@@ -32,7 +31,7 @@ bool comp(vector<T,N> v1, vector<T,N> v2)
 
 [shader("compute")]
 [numthreads(2, 2, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 64
     outputBuffer[0] = (true

@@ -1,4 +1,4 @@
-public int SomeLocalFunc(int i)
+public func SomeLocalFunc(i : int) -> int
 {
     return i;
 }

@@ -1,23 +1,24 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage raygeneration -g2
 
-RaytracingAccelerationStructure rtas;
+param rtas : RaytracingAccelerationStructure;
 
 struct HitPayload
 {
-    float3 hitValue;
-};
+    var hitValue : float3;
+}
 
-void main()
+[shader("raygeneration")]
+entry_point main()
 {
-    uint rayFlags = RAY_FLAG_FORCE_OPAQUE;
+    var rayFlags : uint = RAY_FLAG_FORCE_OPAQUE;
 
-    RayDesc desc;
+    var desc : RayDesc;
     desc.Origin = float3(0, 0, 0);
     desc.Direction = float3(1, 0, 0);
     desc.TMin = 0.0;
     desc.TMax = 1.0;
 
-    HitPayload payload;
+    var payload : HitPayload;
 
     TraceRay(rtas,
              rayFlags,

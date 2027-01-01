@@ -12,13 +12,13 @@
 
 struct V
 {
-    int x;
+    var x : int;
 }
 
 // Sentinel multiplier (`* 1000`) makes a user-overload result distinguishable from any builtin add.
-V operator+(V a, int b)
+func +(a : V, b : int) -> V
 {
-    V r;
+    var r : V;
     r.x = a.x + b * 1000;
     return r;
 }
@@ -26,32 +26,32 @@ V operator+(V a, int b)
 // A user-defined `operator|` with a builtin-float / user-type mix. The float-bitwise fast-path
 // rejection (#11648) only fires when BOTH operands are builtin, so this overload must still be
 // selected for `float | V` rather than the operands being diagnosed as a float bitwise op.
-V operator|(float a, V b)
+func |(a : float, b : V) -> V
 {
-    V r;
+    var r : V;
     r.x = int(a) * 10 + b.x;
     return r;
 }
 
-bool sideEffect()
+func sideEffect() -> bool
 {
     printf("called\n");
     return true;
 }
 
-void main()
+func main()
 {
-    V v;
+    var v : V;
     v.x = 3;
-    V r = v + 5; // must select the user operator+: 3 + 5*1000 = 5003
+    var r : V = v + 5; // must select the user operator+: 3 + 5*1000 = 5003
     printf("user=%d\n", r.x);
     //CHECK: user=5003
 
-    V r2 = 2.0f | v; // must select user operator|(float, V): int(2.0)*10 + 3 = 23
+    var r2 : V = 2.0f | v; // must select user operator|(float, V): int(2.0)*10 + 3 = 23
     printf("userOr=%d\n", r2.x);
     //CHECK: userOr=23
 
-    bool b = false && sideEffect(); // must short-circuit: sideEffect() not evaluated
+    var b : bool = false && sideEffect(); // must short-circuit: sideEffect() not evaluated
     //CHECK-NOT: called
     printf("sc=%d\n", b ? 1 : 0);
     //CHECK: sc=0

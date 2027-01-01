@@ -12,29 +12,30 @@
 // Each case is seven values: `reference`, `source.x`, `source.y` and the four lanes of `accum`.
 // The inputs come from a buffer so that no compiler folds the calls into constants.
 //TEST_INPUT:ubuffer(data=[0xA100B2C3 0xD7B0C372 0x4F57C2A3 1 2 3 4  0x04030201 0 0 0 0 0 0  0 0x12345678 0x9ABCDEF0 5 6 7 8  0xFFFE8180 0x7F0001FF 0x80FF7F00 1000 2000 3000 4000  0x00000001 0x40302010 0x80706050 0 0 0 0  0x01000000 0x40302010 0x80706050 0 0 0 0], stride=4):name=inputBuffer
-RWStructuredBuffer<uint> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0  0 0 0 0  0 0 0 0  0 0 0 0  0 0 0 0  0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-static const uint kCaseCount = 6;
-static const uint kValuesPerCase = 7;
+@Compile let kCaseCount : uint = 6;
+@Compile let kValuesPerCase : uint = 7;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    for (uint caseIndex = 0; caseIndex < kCaseCount; caseIndex++)
+    for (var caseIndex : uint = 0; caseIndex < kCaseCount; caseIndex++)
     {
-        uint first = caseIndex * kValuesPerCase;
-        uint reference = inputBuffer[first];
-        uint2 source = uint2(inputBuffer[first + 1], inputBuffer[first + 2]);
-        uint4 accum = uint4(
+        var first : uint = caseIndex * kValuesPerCase;
+        var reference : uint = inputBuffer[first];
+        var source : uint2 = uint2(inputBuffer[first + 1], inputBuffer[first + 2]);
+        var accum : uint4 = uint4(
             inputBuffer[first + 3],
             inputBuffer[first + 4],
             inputBuffer[first + 5],
             inputBuffer[first + 6]);
 
-        uint4 result = msad4(reference, source, accum);
+        var result : uint4 = msad4(reference, source, accum);
 
         outputBuffer[caseIndex * 4 + 0] = result.x;
         outputBuffer[caseIndex * 4 + 1] = result.y;

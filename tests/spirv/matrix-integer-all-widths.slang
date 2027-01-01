@@ -15,27 +15,28 @@
 // GLSL: main
 
 //TEST_INPUT:ubuffer(data=[3 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint seed = outputBuffer[0];
+    var seed : uint = outputBuffer[0];
 
     // Arithmetic on a 16-bit integer matrix.
-    matrix<uint16_t, 2, 3> a = matrix<uint16_t, 2, 3>(uint16_t(seed));
+    var a : matrix<uint16_t, 2, 3> = matrix<uint16_t, 2, 3>(uint16_t(seed));
     a = a + a;
     a[1][2] = uint16_t(seed + 4);
 
     // Conversion between 16-bit integer matrix types, and the core-module path that uses it.
-    matrix<int16_t, 2, 3> b = a;
-    matrix<half, 2, 2> h = matrix<half, 2, 2>(half(seed));
-    matrix<int16_t, 2, 2> hb = asint16(h);
+    var b : matrix<int16_t, 2, 3> = a;
+    var h : matrix<half, 2, 2> = matrix<half, 2, 2>(half(seed));
+    var hb : matrix<int16_t, 2, 2> = asint16(h);
 
     // 64-bit and 8-bit integer matrices.
-    matrix<int64_t, 2, 2> c = matrix<int64_t, 2, 2>(int64_t(seed));
+    var c : matrix<int64_t, 2, 2> = matrix<int64_t, 2, 2>(int64_t(seed));
     c = c * int64_t(1000000000);
-    matrix<uint8_t, 2, 2> d = matrix<uint8_t, 2, 2>(uint8_t(seed));
+    var d : matrix<uint8_t, 2, 2> = matrix<uint8_t, 2, 2>(uint8_t(seed));
     d = d + d;
 
     // BUF: type: uint32_t

@@ -10,20 +10,21 @@ enum RoseColors
     Red = 16u,
 }
 
-int test(int val)
+func test(val : int) -> int
 {
 	return val + int(RoseColors.Red);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
-    int val = int(tid);
+    var val : int = int(tid);
     val = test(val);
 
     outputBuffer[tid] = val;

@@ -13,7 +13,7 @@ import slang.neural;
 import "permuto-encoder-precomputed-constants";
 import "permuto-reference-data";
 
-static const float EPSILON = 0.1f;  // Allow for floating-point precision differences
+@Compile let EPSILON : float = 0.1f;  // Allow for floating-point precision differences
 
 // Type aliases using precomputed constants
 typealias InArray = InlineVector<float, lc_nPosDims>;
@@ -24,13 +24,13 @@ typealias Encoder = PermutoEncoder<float, lc_nPosDims, lc_featureDimPerEntry, lc
 // Build HyperParameters from precomputed flat arrays
 // ============================================================================
 
-Encoder.HyperParameters buildHyperParameters()
+func buildHyperParameters() -> Encoder.HyperParameters
 {
-    Encoder.HyperParameters params;
+    var params : Encoder.HyperParameters;
     params.maxLevel = lc_maxLevel;
 
     [ForceUnroll]
-    for (uint level = 0; level < lc_nLevels; ++level)
+    for (var level : uint = 0; level < lc_nLevels; ++level)
     {
         params.levelInfo[level].currentLevelIndex = lc_levelIndices[level];
         params.levelInfo[level].offsetOfFeatureTable = lc_offsets[level];
@@ -38,7 +38,7 @@ Encoder.HyperParameters buildHyperParameters()
         params.levelInfo[level].scale = lc_scales[level];
 
         [ForceUnroll]
-        for (uint dim = 0; dim < lc_nPosDims; ++dim)
+        for (var dim : uint = 0; dim < lc_nPosDims; ++dim)
         {
             params.levelInfo[level].scalesPerDim[dim] = lc_scalesPerDim[level * lc_nPosDims + dim];
             params.levelInfo[level].shiftsPerDim[dim] = lc_shiftsPerDim[level * lc_nPosDims + dim];
@@ -55,31 +55,31 @@ Encoder.HyperParameters buildHyperParameters()
 // Feature table buffer: will be initialized by threads with value[i] = i
 // Total size: 1024 * 2 = 2048 floats
 //TEST_INPUT: set gFeatureTable = ubuffer(count=2048, stride=4)
-uniform RWStructuredBuffer<float>.Handle gFeatureTable;
+param gFeatureTable : RWStructuredBuffer<float>.Handle;
 
 // Output buffer: store all results (N_POSITIONS * N_FEATURES = 2048 floats)
 //TEST_INPUT:ubuffer(count=2048, stride=4):name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 // Verification result buffer: pass count
 //TEST_INPUT:ubuffer(count=1, stride=4):out,name=gVerifyBuffer
-RWStructuredBuffer<uint> gVerifyBuffer;
+param gVerifyBuffer : RWStructuredBuffer<uint>;
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
 /// Verify a position's output features against expected values
-bool verifyPosition(uint verifyIdx, uint posIdx)
+func verifyPosition(verifyIdx : uint, posIdx : uint) -> bool
 {
     [ForceUnroll]
-    for (uint f = 0; f < lc_nFeatures; ++f)
+    for (var f : uint = 0; f < lc_nFeatures; ++f)
     {
-        uint outIdx = posIdx * lc_nFeatures + f;
-        uint expectedIdx = verifyIdx * lc_nFeatures + f;
-        float expected = EXPECTED_FORWARD_VALUES[expectedIdx];
-        float actual = gOutputBuffer[outIdx];
-        float diff = abs(actual - expected);
+        var outIdx : uint = posIdx * lc_nFeatures + f;
+        var expectedIdx : uint = verifyIdx * lc_nFeatures + f;
+        var expected : float = EXPECTED_FORWARD_VALUES[expectedIdx];
+        var actual : float = gOutputBuffer[outIdx];
+        var diff : float = abs(actual - expected);
         if (diff > EPSILON)
         {
             return false;
@@ -94,18 +94,18 @@ bool verifyPosition(uint verifyIdx, uint posIdx)
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint posIdx = dispatchThreadID.x;
+    var posIdx : uint = dispatchThreadID.x;
     if (posIdx >= lc_nPositions) return;
 
     // Initialize feature table: value[i] = i
     // Each thread handles 8 values
-    uint baseIdx = posIdx * 8;
+    var baseIdx : uint = posIdx * 8;
     [ForceUnroll]
-    for (uint i = 0; i < 8; ++i)
+    for (var i : uint = 0; i < 8; ++i)
     {
-        uint idx = baseIdx + i;
+        var idx : uint = baseIdx + i;
         if (idx < lc_featureTableSize)
         {
             gFeatureTable[idx] = idx;
@@ -116,25 +116,25 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     AllMemoryBarrierWithGroupSync();
 
     // Compute position: center of grid cell in [0, 1]
-    uint x = posIdx % lc_gridSize;
-    uint y = posIdx / lc_gridSize;
-    InArray position;
+    var x : uint = posIdx % lc_gridSize;
+    var y : uint = posIdx / lc_gridSize;
+    var position : InArray;
     position[0] = (float(x) + 0.5f) / float(lc_gridSize);
     position[1] = (float(y) + 0.5f) / float(lc_gridSize);
 
     // Create address for feature table
-    BindlessAddress<float> featureAddress = BindlessAddress<float>(gFeatureTable);
+    var featureAddress : BindlessAddress<float> = BindlessAddress<float>(gFeatureTable);
 
     // Build HyperParameters from precomputed flat arrays
-    Encoder.HyperParameters hyperParams = buildHyperParameters();
+    var hyperParams : Encoder.HyperParameters = buildHyperParameters();
 
     // Encode using the interface with precomputed HyperParameters
-    Encoder encoder = Encoder(hyperParams);
-    OutArray output = encoder.encode<BindlessAddress<float>>(position, featureAddress);
+    var encoder : Encoder = Encoder(hyperParams);
+    var output : OutArray = encoder.encode<BindlessAddress<float>>(position, featureAddress);
 
     // Write output to buffer
     [ForceUnroll]
-    for (uint f = 0; f < lc_nFeatures; ++f)
+    for (var f : uint = 0; f < lc_nFeatures; ++f)
     {
         gOutputBuffer[posIdx * lc_nFeatures + f] = output[f];
     }
@@ -146,9 +146,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     if (posIdx != 0) return;
 
     // Verify 16 selected positions
-    uint passCount = 0;
+    var passCount : uint = 0;
     [ForceUnroll]
-    for (uint i = 0; i < NUM_VERIFY_POSITIONS; ++i)
+    for (var i : uint = 0; i < NUM_VERIFY_POSITIONS; ++i)
     {
         if (verifyPosition(i, VERIFY_POSITIONS[i]))
         {

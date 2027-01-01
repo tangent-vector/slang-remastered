@@ -9,15 +9,15 @@
 
 struct Foo
 {
-    uint x;
-    uint y;
-};
+    var x : uint;
+    var y : uint;
+}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    Foo f = {input[0], input[1]};   // line 20 — synthesized init; break here
+    var f : Foo = Foo(input[0], input[1]);   // line 20 — synthesized init; break here
     output[0] = f.x + f.y;          // line 21 — ordinary caller statement
 }
 

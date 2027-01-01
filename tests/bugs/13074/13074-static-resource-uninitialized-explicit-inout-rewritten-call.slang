@@ -1,13 +1,13 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -O0 -target spirv -entry main -stage compute -validate-ir
 
-Texture2D<float4> textures[1];
-RWStructuredBuffer<float4> output;
-uniform bool initializeTexture;
-static Texture2D<float4> cachedTexture;
-static Texture2D<float4> fallbackTexture = textures[0];
+param textures : Texture2D<float4>[1];
+param output : RWStructuredBuffer<float4>;
+param initializeTexture : bool;
+@Strand var cachedTexture : Texture2D<float4>;
+@Strand var fallbackTexture : Texture2D<float4> = textures[0];
 
 [noinline]
-void maybeInitialize(inout Texture2D<float4> value)
+func maybeInitialize(value : inout Texture2D<float4>)
 {
     if (initializeTexture)
         value = textures[0];
@@ -18,8 +18,9 @@ void maybeInitialize(inout Texture2D<float4> value)
     output[0] = fallbackTexture.Load(int3(0, 0, 0));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     maybeInitialize(cachedTexture);
 //CHECK:           ^ use of uninitialized variable

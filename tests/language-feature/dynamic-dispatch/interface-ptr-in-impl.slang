@@ -23,31 +23,31 @@
 // Input buffer to control which type is selected at runtime
 // This forces TRUE dynamic dispatch - compiler cannot optimize it away
 //TEST_INPUT:ubuffer(data=[1 2 1 2], stride=4):name=typeSelector
-RWStructuredBuffer<uint> typeSelector;
+param typeSelector : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface IFoo
 {
-    float foo();
+    func foo() -> float;
 }
 
 // Implementation with pointer to interface - this is the key test case
 // The pointer has fixed size (8 bytes) regardless of pointee type
 struct GoodImpl : IFoo
 {
-    IFoo* next;  // OK: pointer to interface - fixed size
-    float value;
+    var next : IFoo*;  // OK: pointer to interface - fixed size
+    var value : float;
 
-    float foo() { return value; }
+    func foo() -> float { return value; }
 }
 
 // Simple implementation without pointer for comparison
 struct SimpleImpl : IFoo
 {
-    float value;
-    float foo() { return value * 2.0; }
+    var value : float;
+    func foo() -> float { return value * 2.0; }
 }
 
 // Register type conformances - these IDs are used for runtime dispatch
@@ -56,21 +56,21 @@ struct SimpleImpl : IFoo
 
 // Helper function that forces dynamic dispatch
 // The concrete type depends on runtime value 'typeId'
-float callThroughInterface(uint typeId, float inputValue)
+func callThroughInterface(typeId : uint, inputValue : float) -> float
 {
-    IFoo obj;
+    var obj : IFoo;
 
     // Runtime type selection - compiler CANNOT know which branch is taken
     if (typeId == 1)
     {
-        GoodImpl g;
+        var g : GoodImpl;
         g.value = inputValue;
         g.next = nullptr;  // Initialize pointer (not dereferenced in this test)
         obj = g;
     }
     else
     {
-        SimpleImpl s;
+        var s : SimpleImpl;
         s.value = inputValue;
         obj = s;
     }
@@ -81,8 +81,9 @@ float callThroughInterface(uint typeId, float inputValue)
     // DISPATCH-DAG: {{.*}}:[[# @LINE-2]]:
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Test 1: GoodImpl (with IFoo* field) through dynamic dispatch
     // typeSelector[0] = 1 → GoodImpl, value = 42.0

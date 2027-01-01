@@ -1,25 +1,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutput
-RWStructuredBuffer<int> gOutput;
+param gOutput : RWStructuredBuffer<int>;
 
 struct DomeLight
 {
-    DescriptorHandle<Texture2D<float4>> hdrTexture;
-    DescriptorHandle<SamplerState> linearSampler;
+    var hdrTexture : DescriptorHandle<Texture2D<float4>>;
+    var linearSampler : DescriptorHandle<SamplerState>;
 
-    int eval(int x) { return x + 1; }
+    func eval(x : int) -> int { return x + 1; }
 }
 
-Optional<DomeLight> getDomeLight()
+func getDomeLight() -> Optional<DomeLight>
 {
     return none;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
     let light = getDomeLight();
     if (light.hasValue == false)

@@ -11,13 +11,13 @@
 [anyValueSize(32)]
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 [anyValueSize(32)]
 interface IBar
 {
-    float process();
+    func process() -> float;
 }
 
 // CHECK-DAG: error[E41003]
@@ -26,8 +26,8 @@ interface IBar
 // CHECK-DAG: IBar
 struct BarImpl : IBar
 {
-    IFoo foo;
-    float process() { return foo.getValue(); }
+    var foo : IFoo;
+    func process() -> float { return foo.getValue(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -36,29 +36,30 @@ struct BarImpl : IBar
 // CHECK-DAG: IFoo
 struct FooImpl : IFoo
 {
-    IBar bar;
-    float getValue() { return bar.process(); }
+    var bar : IBar;
+    func getValue() -> float { return bar.process(); }
 }
 
-IFoo createFoo()
+func createFoo() -> IFoo
 {
-    FooImpl f;
+    var f : FooImpl;
     return f;
 }
 
-IBar createBar()
+func createBar() -> IBar
 {
-    BarImpl b;
+    var b : BarImpl;
     return b;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IFoo f = createFoo();
-    IBar b = createBar();
+    var f : IFoo = createFoo();
+    var b : IBar = createBar();
     // NEG-NOT: error[E41011]
     outputBuffer[0] = f.getValue() + b.process();
 }

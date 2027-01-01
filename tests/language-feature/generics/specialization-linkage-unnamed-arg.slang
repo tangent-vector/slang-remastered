@@ -16,12 +16,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [anyValueSize(16)]
 interface IValue
 {
-    int get();
+    func get() -> int;
 }
 
 // `get` returns the size of `T`. The three tuples of three `int`s have the same size, so the output
@@ -29,56 +29,57 @@ interface IValue
 // as the "duplicate type conformance sequential ID" error instead.
 struct Wrapper<T> : IValue
 {
-    T value;
-    int get() { return sizeof(T); }
+    var value : T;
+    func get() -> int { return sizeof(T); }
 }
 
 // `get` depends on the number of types in the pack, which tells the specializations of `Pack`
 // apart at run time.
 struct Pack<each T> : IValue
 {
-    int get() { return 100 * countof(T); }
+    func get() -> int { return 100 * countof(T); }
 }
 
-IValue make(int kind)
+func make(kind : int) -> IValue
 {
     switch (kind)
     {
     case 0:
         {
-            Wrapper<Tuple<int, int>> pair = {};
+            var pair : Wrapper<Tuple<int, int>> = Wrapper<Tuple<int, int>>();
             return pair;
         }
     case 1:
         {
-            Wrapper<Tuple<int, int, int>> triple = {};
+            var triple : Wrapper<Tuple<int, int, int>> = Wrapper<Tuple<int, int, int>>();
             return triple;
         }
     case 2:
         {
-            Wrapper<Tuple<Tuple<int, int>, int>> pairAndOne = {};
+            var pairAndOne : Wrapper<Tuple<Tuple<int, int>, int>> = Wrapper<Tuple<Tuple<int, int>, int>>();
             return pairAndOne;
         }
     case 3:
         {
-            Wrapper<Tuple<Tuple<int, int, int>>> nestedTriple = {};
+            var nestedTriple : Wrapper<Tuple<Tuple<int, int, int>>> = Wrapper<Tuple<Tuple<int, int, int>>>();
             return nestedTriple;
         }
     case 4:
         {
-            Pack<int> one = {};
+            var one : Pack<int> = Pack<int>();
             return one;
         }
     default:
         {
-            Pack<int, int> two = {};
+            var two : Pack<int, int> = Pack<int, int>();
             return two;
         }
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 8
     outputBuffer[0] = make(0).get();
@@ -95,10 +96,10 @@ void computeMain()
 
     // The compiler chooses the ID of each conformance, so we add up what the six IDs give. The
     // total is 344 when each ID selects a different conformance.
-    int total = 0;
-    for (int id = 0; id < 6; id++)
+    var total : int = 0;
+    for (var id : int = 0; id < 6; id++)
     {
-        IValue value = createDynamicObject<IValue, int>(id, 0);
+        var value : IValue = createDynamicObject<IValue, int>(id, 0);
         total += value.get();
     }
     // CHECK-NEXT: 344

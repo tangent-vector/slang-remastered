@@ -4,16 +4,17 @@
 // structured buffer and then has no uses. The unused-buffer translation skips it, so the
 // buffer is declared once, not also as a `uint` structured buffer at the same binding (#14039).
 
-ByteAddressBuffer floatOnlyBuffer;
-RWStructuredBuffer<float> outputBuffer;
+param floatOnlyBuffer : ByteAddressBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // CHECK: OpName %floatOnlyBuffer "floatOnlyBuffer"
 // CHECK-NOT: "floatOnlyBuffer"
 // CHECK: %floatOnlyBuffer = OpVariable
 // CHECK-NOT: %floatOnlyBuffer_{{[0-9]+}} = OpVariable
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = floatOnlyBuffer.Load<float>(0);
 }

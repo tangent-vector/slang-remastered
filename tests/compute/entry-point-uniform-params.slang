@@ -7,40 +7,41 @@
 
 struct Signs
 {
-	int a;
+	var a : int;
 }
 
 struct Stuff
 {
-	int b;
+	var b : int;
 }
 
 struct Things
 {
-	int c;
+	var c : int;
 }
 
 // A shader parameter at global scope should be assigned
 // a register/binding before any related to the entry point.
 
 //TEST_INPUT:cbuffer(data=[1 0 0 0]):name=signs
-ConstantBuffer<Signs> signs;
+param signs : ConstantBuffer<Signs>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
+entry_point computeMain(
 //TEST_INPUT:uniform(data=[2]):name=stuff
-	uniform Stuff  stuff,
+	@Uniform stuff : Stuff,
 //TEST_INPUT:uniform(data=[3]):name=things
-	uniform Things things,
+	@Uniform things : Things,
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-	uniform RWStructuredBuffer<int> outputBuffer,
+	@Uniform outputBuffer : RWStructuredBuffer<int>,
 
-	int3 dispatchThreadID : SV_DispatchThreadID)
+	[SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-	int tid = dispatchThreadID.x;
+	var tid : int = dispatchThreadID.x;
 
-	int val = 0;
+	var val : int = 0;
 	val = val*16 + signs.a;
 	val = val*16 + stuff.b;
 	val = val*16 + things.c;

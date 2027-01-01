@@ -1,22 +1,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct NestedStruct
 {
-    int data;
-};
+    var data : int;
+}
 
 struct TopStruct
 {
-    NestedStruct nestedStruct = {};
+    var nestedStruct : NestedStruct = NestedStruct();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    TopStruct val = {};
+    var val : TopStruct = TopStruct();
 // BUF: 1
     outputBuffer[0] = val.nestedStruct.data == 0;
 }

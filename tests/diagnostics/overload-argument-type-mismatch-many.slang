@@ -13,20 +13,20 @@ struct Other {}
 
 // Twelve distinct overloads, all of which fail to match because argument 0 is a
 // `Test` and every candidate's first parameter is `Other`.
-float many(Other x, float a) { return 0; }
-float many(Other x, float2 a) { return 0; }
-float many(Other x, float3 a) { return 0; }
-float many(Other x, float4 a) { return 0; }
-float many(Other x, int a) { return 0; }
-float many(Other x, int2 a) { return 0; }
-float many(Other x, int3 a) { return 0; }
-float many(Other x, int4 a) { return 0; }
-float many(Other x, uint a) { return 0; }
-float many(Other x, uint2 a) { return 0; }
-float many(Other x, uint3 a) { return 0; }
-float many(Other x, uint4 a) { return 0; }
+func many(x : Other, a : float) -> float { return 0; }
+func many(x : Other, a : float2) -> float { return 0; }
+func many(x : Other, a : float3) -> float { return 0; }
+func many(x : Other, a : float4) -> float { return 0; }
+func many(x : Other, a : int) -> float { return 0; }
+func many(x : Other, a : int2) -> float { return 0; }
+func many(x : Other, a : int3) -> float { return 0; }
+func many(x : Other, a : int4) -> float { return 0; }
+func many(x : Other, a : uint) -> float { return 0; }
+func many(x : Other, a : uint2) -> float { return 0; }
+func many(x : Other, a : uint3) -> float { return 0; }
+func many(x : Other, a : uint4) -> float { return 0; }
 
-float test()
+func test() -> float
 {
     return many(Test(), 0.0);
 //CHECK: no overload for 'many' applicable to arguments of type (Test, float)

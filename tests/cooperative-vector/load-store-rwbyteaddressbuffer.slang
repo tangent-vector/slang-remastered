@@ -9,13 +9,14 @@
 // CHECK-NEXT: 5
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5]):name=input
-RWByteAddressBuffer input;
+param input : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0]):out,name=outputBuffer
-RWByteAddressBuffer outputBuffer;
+param outputBuffer : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let result = coopVecLoad<5, uint32_t>(input);
     result.store(outputBuffer);

@@ -5,11 +5,11 @@
 
 //SPIRV: OpCapability ShaderClockKHR
 //SPIRV: OpExtension "SPV_KHR_shader_clock"
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 id: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
     //GLSL: clock2x32ARB
     //SPIRV: OpReadClockKHR %v2uint %uint_3
@@ -17,6 +17,6 @@ void computeMain(uint3 id: SV_DispatchThreadID)
 
     //GLSL: clockARB
     //SPIRV: OpReadClockKHR %ulong %uint_3
-    uint64_t c = clockARB();
+    var c : uint64_t = clockARB();
     output[1] = c;
 }

@@ -23,13 +23,14 @@
 
 // SPIRV: OpEntryPoint
 
-RWStructuredBuffer<int64_t2> outBuf;
+param outBuf : RWStructuredBuffer<int64_t2>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    int64_t2 a = int64_t2(-9223372036854775807ll - 1ll, 4ll);
-    int64_t2 b = int64_t2(-1ll, 2ll);
+    var a : int64_t2 = int64_t2(-9223372036854775807ll - 1ll, 4ll);
+    var b : int64_t2 = int64_t2(-1ll, 2ll);
     outBuf[0] = a / b;
     outBuf[1] = a % b;
 }

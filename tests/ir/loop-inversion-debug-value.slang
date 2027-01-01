@@ -32,13 +32,13 @@
 // CHECK: OpExtInst %void {{%[A-Za-z0-9_]+}} DebugValue [[STATE]] [[SEVEN]]
 // CHECK: OpFunctionEnd
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // This loop has a trivial break branch, so it should be inverted.
-int sumWithoutDebugUpdate()
+func sumWithoutDebugUpdate() -> int
 {
-    int j = 0;
-    int i = 0;
+    var j : int = 0;
+    var i : int = 0;
     do
     {
         if (i < 10)
@@ -51,11 +51,11 @@ int sumWithoutDebugUpdate()
     return j;
 }
 
-int sumWithDebugUpdate()
+func sumWithDebugUpdate() -> int
 {
-    int j = 0;
-    int i = 0;
-    int debugState = 0;
+    var j : int = 0;
+    var i : int = 0;
+    var debugState : int = 0;
     do
     {
         if (i < 10)
@@ -71,8 +71,9 @@ int sumWithDebugUpdate()
     return j;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = sumWithoutDebugUpdate() + sumWithDebugUpdate();
 }

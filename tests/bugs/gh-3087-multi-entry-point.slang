@@ -20,27 +20,27 @@
 
 struct VIn
 {
-    uint instanceID : SV_InstanceID;
+    [SystemValue("InstanceID")] var instanceID : uint;
 }
 
 struct VSOutput
 {
-    float4 pos : SV_Position;
-    uint instanceID : SV_InstanceID;
-	float4 color : COLOR;
-};
+    [SystemValue("Position")] var pos : float4;
+    [SystemValue("InstanceID")] var instanceID : uint;
+	var color : float4;
+}
 
 [shader("vertex")]
-VSOutput vmain(VIn vin) {
-    VSOutput t;
+entry_point vmain(vin : VIn, result : out VSOutput) {
+    var t : VSOutput;
     t.pos = float4(0);
     t.instanceID = vin.instanceID;
     t.color = float4(0, 0, 0, 0);
-    return t;
+    { result = t; return; }
 }
 
 [shader("pixel")]
-float4 pmain(VSOutput input) : SV_TARGET
+entry_point pmain(input : VSOutput, [SystemValue("TARGET")] result : out float4)
 {
-	return float4(float(input.instanceID), input.color.xyz);
+	{ result = float4(float(input.instanceID), input.color.xyz); return; }
 }

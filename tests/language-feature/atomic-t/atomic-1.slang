@@ -1,12 +1,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<Atomic<uint>> outputBuffer;
+param outputBuffer : RWStructuredBuffer<Atomic<uint>>;
 
+[shader("compute")]
 [NumThreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool result = true;
+    var result : bool = true;
     if ((outputBuffer[0]+=1) != 1)
         result = false;
     if ((outputBuffer[0]-=1) != 0)
@@ -24,7 +25,7 @@ void computeMain()
     if (outputBuffer[0].exchange(4) != 1)
         result = false;
     if (outputBuffer[0].compareExchange(4, 5) != 4)
-    {}; // result = false;  // for some reason this fails on Metal Github CI, so disabling.
+    {} // result = false;  // for some reason this fails on Metal Github CI, so disabling.
     if (outputBuffer[0].load() != 5)
         result = false;
     if ((outputBuffer[0]++) != 5)

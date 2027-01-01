@@ -8,9 +8,9 @@ struct A
     {
         struct C
         {
-            int x;
+            var x : int;
         }
-        C c;
+        var c : C;
     }
-    B b;
+    var b : B;
 }

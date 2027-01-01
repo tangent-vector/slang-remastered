@@ -1,25 +1,26 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
-static const uint X_SIZE = 32;
+@Compile let X_SIZE : uint = 32;
 
-uint y<int x> (int y){return 0;}
+func y<let x : int>(y : int) -> uint{return 0;}
 
-uint test(uint x)
+func test(x : uint) -> uint
 {
-    uint y = 0;
+    var y : uint = 0;
     // With two stage parsing, we should be able to disambiguate this
     // from a generic function call.
-    uint surround_mask = x +
+    var surround_mask : uint = x +
         y<3?1:x>(X_SIZE) // generic call or comparison?
         ? 5 : 0;
     return surround_mask;
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 1
     outputBuffer[0] = test(1);

@@ -18,40 +18,40 @@
 
 interface IShadingFunction
 {
-    float eval(float wi, float wo);
-    float sample(float wi);
-    float pdf(float wi, float wo);
+    func eval(wi : float, wo : float) -> float;
+    func sample(wi : float) -> float;
+    func pdf(wi : float, wo : float) -> float;
 
     // Default method on the BASE interface, dispatching to sibling `this` methods.
-    float sample_eval(float wi)
+    func sample_eval(wi : float) -> float
     {
-        float wo = sample(wi);
+        var wo : float = sample(wi);
         return eval(wi, wo) / pdf(wi, wo);
     }
 }
 
 interface IBSDF : IShadingFunction
 {
-    float albedo(float wi);
+    func albedo(wi : float) -> float;
 }
 
 struct Lambert : IBSDF
 {
-    float eval(float wi, float wo) { return wo; }
-    float sample(float wi) { return wi; }
-    float pdf(float wi, float wo) { return 1.0; }
-    float albedo(float wi) { return 0.5; }
+    func eval(wi : float, wo : float) -> float { return wo; }
+    func sample(wi : float) -> float { return wi; }
+    func pdf(wi : float, wo : float) -> float { return 1.0; }
+    func albedo(wi : float) -> float { return 0.5; }
 }
 
 struct Ggx : IBSDF
 {
-    float eval(float wi, float wo) { return -wo; }
-    float sample(float wi) { return -wi; }
-    float pdf(float wi, float wo) { return 2.0; }
-    float albedo(float wi) { return 0.8; }
+    func eval(wi : float, wo : float) -> float { return -wo; }
+    func sample(wi : float) -> float { return -wi; }
+    func pdf(wi : float, wo : float) -> float { return 2.0; }
+    func albedo(wi : float) -> float { return 0.8; }
 }
 
-IBSDF makeBSDF(int id)
+func makeBSDF(id : int) -> IBSDF
 {
     if (id == 0)
         return Lambert();
@@ -63,13 +63,14 @@ IBSDF makeBSDF(int id)
 // GLSL: void {{.*}}main
 
 //TEST_INPUT: set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> resultBuffer;
+param resultBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    IBSDF lambert = makeBSDF(0);
-    IBSDF ggx = makeBSDF(1);
+    var lambert : IBSDF = makeBSDF(0);
+    var ggx : IBSDF = makeBSDF(1);
 
     // Lambert: sample(1)=1, eval(1,1)=1, pdf(1,1)=1 -> sample_eval = 1.0.
     resultBuffer[0] = lambert.sample_eval(1.0);  // CHECK: 1.0

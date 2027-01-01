@@ -2,16 +2,16 @@
 
 //TEST:COMPARE_COMPUTE(targets=all):
 
-int test(int t, int r)
+func test(t : int, r : int) -> int
 {
-    int result = 0;
+    var result : int = 0;
 outter:
     switch (t)
     {
     case 0:
     case 1:
     jLoop:
-        for (int j = 0; j < 3; j++)
+        for (var j : int = 0; j < 3; j++)
         {
             switch (r)
             {
@@ -35,10 +35,11 @@ outter:
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     outputBuffer[0] = test(dispatchThreadID.x, 0);
     outputBuffer[1] = test(dispatchThreadID.x, 1);

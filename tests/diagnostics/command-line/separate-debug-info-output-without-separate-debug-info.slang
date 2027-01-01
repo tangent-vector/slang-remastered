@@ -4,7 +4,8 @@
 
 // CHECK: error[E00110]: `-separate-debug-info-output` requires `-separate-debug-info`
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }

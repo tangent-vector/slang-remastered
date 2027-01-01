@@ -2,12 +2,12 @@
 
 interface IFoo : IDifferentiable
 {
-    float myFunc();
+    func myFunc() -> float;
 }
 
 struct Bar: IDifferentiable
 {
-    float y;
+    var y : float;
 }
 
 struct Foo :  IFoo
@@ -15,26 +15,26 @@ struct Foo :  IFoo
     typealias Differential = Bar;
 
     [DerivativeMember(Differential.y)]
-    float x;
+    var x : float;
 
     [BackwardDifferentiable]
-    float myFunc()
+    func myFunc() -> float
     {
         return x * x;
-    };
+    }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=g_output
-RWStructuredBuffer<float> g_output;
+param g_output : RWStructuredBuffer<float>;
 
 [BackwardDifferentiable]
-float wrapper(Foo f)
+func wrapper(f : Foo) -> float
 {
     return f.myFunc();
 }
 
 [shader("compute")]
-void computeMain(uint3 thread_id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] thread_id : uint3)
 {
     var di = diffPair(Foo(1.0f), Bar(0.0f));
     bwd_diff(wrapper)(di, 1.0f);

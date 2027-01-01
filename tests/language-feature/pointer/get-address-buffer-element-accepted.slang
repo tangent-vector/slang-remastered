@@ -13,31 +13,32 @@
 
 struct Elem
 {
-    int a;
-    int b;
+    var a : int;
+    var b : int;
 }
 
-RWStructuredBuffer<int> rwBuffer;
-RasterizerOrderedStructuredBuffer<int> rovBuffer;
-RWStructuredBuffer<Elem> rwStructBuffer;
-RWStructuredBuffer<int, Std140DataLayout> rwBuffer140;
-RWStructuredBuffer<int, Std430DataLayout> rwBuffer430;
+param rwBuffer : RWStructuredBuffer<int>;
+param rovBuffer : RasterizerOrderedStructuredBuffer<int>;
+param rwStructBuffer : RWStructuredBuffer<Elem>;
+param rwBuffer140 : RWStructuredBuffer<int, Std140DataLayout>;
+param rwBuffer430 : RWStructuredBuffer<int, Std430DataLayout>;
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
 {
-    int* p1 = __getAddress(rwBuffer[id.x]);
-    int* p2 = __getAddress(rovBuffer[id.x]);
+    var p1 : int* = __getAddress(rwBuffer[id.x]);
+    var p2 : int* = __getAddress(rovBuffer[id.x]);
 
     // A member of a mutable-buffer element chains through the element.
-    int* p3 = __getAddress(rwStructBuffer[id.x].b);
+    var p3 : int* = __getAddress(rwStructBuffer[id.x].b);
 
     // Regardless of the buffer's layout argument, the pointer has the default layout,
     // so it assigns into a plain `int*`.
-    int* p4 = __getAddress(rwBuffer140[id.x]);
-    int* p5 = __getAddress(rwBuffer430[id.x]);
+    var p4 : int* = __getAddress(rwBuffer140[id.x]);
+    var p5 : int* = __getAddress(rwBuffer430[id.x]);
 
     output[0] = *p1 + *p2 + *p3 + *p4 + *p5;
 }

@@ -8,34 +8,34 @@
 
 interface IFoo
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct FooImpl : IFoo
 {
-    float x;
-    float getValue() { return x; }
+    var x : float;
+    func getValue() -> float { return x; }
 }
 
 struct VertexOutput
 {
-    FooImpl foo : TEXCOORD0;
-    float4 pos : SV_Position;
+    var foo : FooImpl;
+    [SystemValue("Position")] var pos : float4;
 }
 
 // CHECK: vertexMain
 [shader("vertex")]
-VertexOutput vertexMain(float3 position : POSITION)
+entry_point vertexMain(position : float3, result : out VertexOutput)
 {
-    VertexOutput output;
+    var output : VertexOutput;
     output.foo.x = 1.0;
     output.pos = float4(position, 1.0);
-    return output;
+    { result = output; return; }
 }
 
 // FRAG: fragmentMain
 [shader("fragment")]
-float4 fragmentMain(VertexOutput input) : SV_Target
+entry_point fragmentMain(input : VertexOutput, [SystemValue("Target")] result : out float4)
 {
-    return float4(input.foo.getValue(), 0, 0, 1);
+    { result = float4(input.foo.getValue(), 0, 0, 1); return; }
 }

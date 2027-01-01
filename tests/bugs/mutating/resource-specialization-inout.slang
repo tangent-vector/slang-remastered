@@ -4,34 +4,35 @@
 // LLVM disabled due to missing texture support.
 
 //TEST_INPUT: Texture2D(size=4, content = one):name t2D
-Texture2D t2D;
+param t2D : Texture2D;
 
 struct MyType
 {
-    Texture2D tex;
-    int data;
+    var tex : Texture2D;
+    var data : int;
     [mutating]
-    void f(int val)
+    func f(val : int)
     {
         data += val;
     }
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-    MyType t = {t2D, 0};
+    var t : MyType = MyType(t2D, 0);
     t.f(val);
     return t.data;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int tid = dispatchThreadID.x;
-    int inputVal = tid;
-    int outputVal = test(inputVal);
+    var tid : int = dispatchThreadID.x;
+    var inputVal : int = tid;
+    var outputVal : int = test(inputVal);
     gOutputBuffer[tid] = outputVal;
 }

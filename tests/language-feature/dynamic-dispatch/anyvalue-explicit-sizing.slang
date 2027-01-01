@@ -7,82 +7,83 @@
 //TEST:SIMPLE(filecheck=SIZE):-target spirv-asm -stage compute -entry computeMain -dump-ir-after inferAnyValueSizeWhereNecessary
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [anyValueSize(8)]
 interface IExact
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct ExactSmall : IExact
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
 struct ExactFull : IExact
 {
-    int a;
-    int b;
-    int getValue() { return a + b; }
+    var a : int;
+    var b : int;
+    func getValue() -> int { return a + b; }
 }
 
 [anyValueSize(32)]
 interface IOversized
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct OversizedSmall : IOversized
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
 struct OversizedFull : IOversized
 {
-    int a;
-    int b;
-    int getValue() { return a + b; }
+    var a : int;
+    var b : int;
+    func getValue() -> int { return a + b; }
 }
 
-IExact makeExact(int id)
+func makeExact(id : int) -> IExact
 {
     if (id == 0)
     {
-        ExactSmall s;
+        var s : ExactSmall;
         s.v = 10;
         return s;
     }
     else
     {
-        ExactFull f;
+        var f : ExactFull;
         f.a = 20;
         f.b = 30;
         return f;
     }
 }
 
-IOversized makeOversized(int id)
+func makeOversized(id : int) -> IOversized
 {
     if (id == 0)
     {
-        OversizedSmall s;
+        var s : OversizedSmall;
         s.v = 100;
         return s;
     }
     else
     {
-        OversizedFull f;
+        var f : OversizedFull;
         f.a = 200;
         f.b = 300;
         return f;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Exact-fit interface: small impl returns 10
     var a = makeExact(0);

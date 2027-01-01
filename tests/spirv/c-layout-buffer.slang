@@ -2,34 +2,35 @@
 //TEST:SIMPLE(filecheck=SPIRV): -stage compute -entry computeMain -target spirv -fvk-use-c-layout
 struct A
 {
-    uint64_t f0;
-    uint32_t f1;
+    var f0 : uint64_t;
+    var f1 : uint32_t;
     // Padding of 4 bytes must exist in CPU layout, but not in scalar layout.
-};
+}
 
 struct B
 {
-    float3 f;
-};
+    var f : float3;
+}
 
 struct C // Total size should be 40 bytes.
 {
-    A a;            // 16 bytes, alignment 8
-    uint32_t test1; // 4 bytes, alignment 4
-    B b;            // 12 bytes, alignment 4
-    uint32_t test2; // 4 bytes, alignment 4
-    bool c; // 1 bytes, alignment 1
-    bool d; // 1 bytes, alignment 1
-};
+    var a : A;            // 16 bytes, alignment 8
+    var test1 : uint32_t; // 4 bytes, alignment 4
+    var b : B;            // 12 bytes, alignment 4
+    var test2 : uint32_t; // 4 bytes, alignment 4
+    var c : bool; // 1 bytes, alignment 1
+    var d : bool; // 1 bytes, alignment 1
+}
 
 //TEST_INPUT:set cpuBuffer = ubuffer(data=[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20], stride=4)
-StructuredBuffer<C, CDataLayout> cpuBuffer;
+param cpuBuffer : StructuredBuffer<C, CDataLayout>;
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // The CPU layout should be the same as ScalarDataLayout, except that the
     // size of structs is rounded up to their alignment.

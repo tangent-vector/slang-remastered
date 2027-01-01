@@ -18,5 +18,5 @@ struct RequiresElement<T : IHasElement, U>
     where T.Element == U
 {}
 
-RequiresElement<Container<int>, int> intValue;
-RequiresElement<Container<float>, float> floatValue;
+param intValue : RequiresElement<Container<int>, int>;
+param floatValue : RequiresElement<Container<float>, float>;

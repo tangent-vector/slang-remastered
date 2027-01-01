@@ -7,15 +7,16 @@
 struct Empty
 {}
 
-StructuredBuffer<Empty> inputBuffer;
-RWStructuredBuffer<uint> output;
-static StructuredBuffer<Empty> cachedBuffer = inputBuffer;
+param inputBuffer : StructuredBuffer<Empty>;
+param output : RWStructuredBuffer<uint>;
+@Strand var cachedBuffer : StructuredBuffer<Empty> = inputBuffer;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void testMain()
+entry_point testMain()
 {
-    uint elementCount;
-    uint elementStride;
+    var elementCount : uint;
+    var elementStride : uint;
     cachedBuffer.GetDimensions(elementCount, elementStride);
     output[0] = elementCount + elementStride;
 }

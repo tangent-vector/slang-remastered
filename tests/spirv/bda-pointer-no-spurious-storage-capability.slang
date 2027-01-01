@@ -8,14 +8,14 @@
 
 [shader("compute")]
 [numthreads(512, 1, 1)]
-void main(
-    uint* param1,
-    uint16_t* param2,
-    uniform int iteration,
-    uint3 groupThreadID : SV_GroupThreadID,
-    uint3 groupId : SV_GroupID)
+entry_point main(
+    param1 : uint*,
+    param2 : uint16_t*,
+    @Uniform iteration : int,
+    [SystemValue("GroupThreadID")] groupThreadID : uint3,
+    [SystemValue("GroupID")] groupId : uint3)
 {
-    param1[groupId.x] = (uint)param2[groupThreadID.x] + iteration;
+    param1[groupId.x] = uint(param2[groupThreadID.x]) + iteration;
 }
 
 // The push-constant block contains BDA addresses and a plain int32 only --

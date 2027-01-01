@@ -5,38 +5,40 @@
 // invocation. `IRPatchConstantFuncDecoration` causes an additional invocation without an `IRCall`
 // argument list that the pass can extend.
 
-Texture2D<float4> texture;
-static Texture2D<float4> cachedTexture = texture;
+param texture : Texture2D<float4>;
+@Strand var cachedTexture : Texture2D<float4> = texture;
 
 struct HullOutput
 {
-    float2 position;
-};
+    var position : float2;
+}
 
 struct PatchOutput
 {
-    float edgeFactors[4] : SV_TessFactor;
-    float insideFactors[2] : SV_InsideTessFactor;
-    uint value;
-};
+    [SystemValue("TessFactor")] var edgeFactors : float[4];
+    [SystemValue("InsideTessFactor")] var insideFactors : float[2];
+    var value : uint;
+}
 
+[shader("hull")]
 [domain("quad")]
 [partitioning("integer")]
 [outputtopology("triangle_ccw")]
 [outputcontrolpoints(4)]
 [patchconstantfunc("constants")]
-HullOutput hullMain()
+entry_point hullMain(entryPointResult : out HullOutput)
 {
-    HullOutput result;
+    var result : HullOutput;
     result.position = 1;
-    return result;
+    { entryPointResult = result; return; }
 }
 
-PatchOutput constants()
+[shader("hull")]
+entry_point constants(entryPointResult : out PatchOutput)
 //CHECK:    ^^^^^^^^^ entry point may be invoked through a path that cannot receive mutable resource state
 //CHECK:    ^^^^^^^^^ entry point 'constants' accesses mutable resource state and may be invoked through another path for which Slang cannot add generated resource arguments; move the shared implementation to an ordinary function and pass the resource explicitly
 {
-    PatchOutput result;
+    var result : PatchOutput;
     result.edgeFactors[0] = 1;
     result.edgeFactors[1] = 2;
     result.edgeFactors[2] = 3;
@@ -44,5 +46,5 @@ PatchOutput constants()
     result.insideFactors[0] = 0.5;
     result.insideFactors[1] = 0.5;
     result.value = uint(cachedTexture.Load(int3(0, 0, 0)).x);
-    return result;
+    { entryPointResult = result; return; }
 }

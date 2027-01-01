@@ -14,26 +14,26 @@ struct B
 {
 }
 
-void foo<T>(T a, T b)
+func foo<T>(a : T, b : T)
 {
 }
 
-void bar<let N : int>(int a[N], int b[N])
+func bar<let N : int>(a : int[N], b : int[N])
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    A a;
-    B b;
+    var a : A;
+    var b : B;
     foo(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'A' and 'B'
 */
 
-    int x[3];
-    int y[4];
+    var x : int[3];
+    var y : int[4];
     bar(x, y);
 /*CHECK: cannot deduce generic argument for 'N': conflicting requirements '3' and '4'
 */

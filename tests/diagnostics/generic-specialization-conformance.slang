@@ -8,18 +8,18 @@
 
 interface IFoo
 {
-    int get();
+    func get() -> int;
 }
 
-void f<T : IFoo>(T x) {}
+func f<T : IFoo>(x : T) {}
 
 struct Bar {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Bar b;
+    var b : Bar;
     f(b);
 /*CHECK:
      ^ type argument doesn't conform to interface

@@ -1,11 +1,12 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4);
-RWStructuredBuffer<Atomic<int>> outputBuffer;
+param outputBuffer : RWStructuredBuffer<Atomic<int>>;
 
+[shader("compute")]
 [NumThreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    bool result = true;
+    var result : bool = true;
     if (outputBuffer[0].add(1) != 0)
         result = false;
     if (outputBuffer[0].sub(1) != 1)

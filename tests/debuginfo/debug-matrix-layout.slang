@@ -12,9 +12,9 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<float> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<float>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    float2x2 m = float2x2(input[0], input[1], input[2], input[3]);
+    var m : float2x2 = float2x2(input[0], input[1], input[2], input[3]);
     output[0] = uint(m[0][0] + m[0][1] + m[1][0] + m[1][1]);   // line 18 — break here
 }
 

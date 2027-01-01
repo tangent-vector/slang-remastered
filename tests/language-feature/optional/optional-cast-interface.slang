@@ -2,29 +2,29 @@
 
 interface IShape
 {
-    int area();
+    func area() -> int;
 }
 
 struct Square : IShape
 {
-    int side;
-    int area() { return side * side; }
+    var side : int;
+    func area() -> int { return side * side; }
 }
 
-void main()
+func main()
 {
     // Coerce Optional<Square> with a value to Optional<IShape>
-    Square sq = { 3 };
-    Optional<Square> optSq = sq;
-    Optional<IShape> sh = optSq; // implicit coercion: Optional<Square> -> Optional<IShape>
+    var sq : Square = Square(3);
+    var optSq : Optional<Square> = sq;
+    var sh : Optional<IShape> = optSq; // implicit coercion: Optional<Square> -> Optional<IShape>
 
     // CHECK: 9
     if (sh.hasValue)
         printf("%d\n", sh.value.area());
 
     // Coerce Optional<Square>(none) to Optional<IShape> — must preserve hasValue=false
-    Optional<Square> noSq = none;
-    Optional<IShape> noSh = noSq; // implicit coercion: Optional<Square>(none) -> Optional<IShape>
+    var noSq : Optional<Square> = none;
+    var noSh : Optional<IShape> = noSq; // implicit coercion: Optional<Square>(none) -> Optional<IShape>
 
     // CHECK: none
     if (!noSh.hasValue)

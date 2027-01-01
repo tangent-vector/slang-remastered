@@ -4,14 +4,14 @@
 // local resource storage, so the expected analysis diagnostic is not replaced by a target-legality
 // error.
 
-Texture2D<float4> textures[1];
-RWStructuredBuffer<float4> output;
-uniform bool selectTexture;
-static Texture2D<float4> selectedTexture;
+param textures : Texture2D<float4>[1];
+param output : RWStructuredBuffer<float4>;
+param selectTexture : bool;
+@Strand var selectedTexture : Texture2D<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     if (selectTexture)
         selectedTexture = textures[0];

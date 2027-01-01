@@ -8,29 +8,29 @@
 // This test tests that the 1-vector legalization works correctly.
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // This struct helps test that nested access through 1-vectors works
 struct V
 {
     // 1-vector of 1-vector
-    vector<vector<float, 1>, 1> oo;
+    var oo : vector<vector<float, 1>, 1>;
 
     // 1-vector of n-vector
-    vector<vector<float, 4>, 1> on;
+    var on : vector<vector<float, 4>, 1>;
 
     // n-vector of 1-vector
-    vector<vector<float, 1>, 4> no;
-};
+    var no : vector<vector<float, 1>, 4>;
+}
 
-vector<int, 1> get1Vec(int x)
+func get1Vec(x : int) -> vector<int, 1>
 {
     return x;
 }
 
-V getV()
+func getV() -> V
 {
-    V v;
+    var v : V;
 
     // Test swizzle store
     v.oo.x.x = 1;
@@ -50,7 +50,7 @@ V getV()
     return v;
 }
 
-float sumV(V v)
+func sumV(v : V) -> float
 {
     return v.oo[0][0]
         + v.on.x.x
@@ -61,7 +61,7 @@ float sumV(V v)
         + (v.no.x + v.no.y + v.no.z + v.no.w).x;
 }
 
-float3 splat(vector<float, 1> v)
+func splat(v : vector<float, 1>) -> float3
 {
     // Test swizzle
     return v.xxx;
@@ -69,22 +69,23 @@ float3 splat(vector<float, 1> v)
 
 // This function helps test that this legalization happens with generic length
 // vectors specialized to 1
-float triangle<let N : int>()
+func triangle<let N : int>() -> float
 {
-    vector<float, N> v;
-    for(int i = 0; i < N; ++i)
+    var v : vector<float, N>;
+    for(var i : int = 0; i < N; ++i)
         v[i] = i+1;
 
-    float ret = 0;
-    for(int i = 0; i < N; ++i)
+    var ret : float = 0;
+    for(var i : int = 0; i < N; ++i)
         ret += v[i];
     return ret;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    const V v = getV();
+    let v : V = getV();
     outputBuffer[dispatchThreadID.x]
         = sumV(v)
         + triangle<1>()

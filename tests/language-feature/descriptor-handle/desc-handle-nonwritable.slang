@@ -6,11 +6,12 @@
 // SPVDH-DAG: OpDecorate {{.*}} BuiltIn ResourceHeapEXT
 // SPVDH-DAG: OpBufferPointerEXT {{.*}}; NonWritable 
 
-uniform StructuredBuffer<int>.Handle t;
-RWStructuredBuffer<int> output;
+param t : StructuredBuffer<int>.Handle;
+param output : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     output[0] = t[0];
 }

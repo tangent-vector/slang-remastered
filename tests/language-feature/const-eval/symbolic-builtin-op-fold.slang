@@ -5,16 +5,16 @@
 // elsewhere.)
 //TEST:INTERPRET(filecheck=CHECK):
 
-int sizes<int N>()
+func sizes<let N : int>() -> int
 {
-    int a[N << 1];        // Lsh   (symbolic BuiltinOperationIntVal)
-    int b[N % 7];         // Mod
-    int c[(N & 6) + 1];   // BitAnd (+1 keeps the array size positive)
-    int d[N >> 1];        // Rsh
+    var a : int[N << 1];        // Lsh   (symbolic BuiltinOperationIntVal)
+    var b : int[N % 7];         // Mod
+    var c : int[(N & 6) + 1];   // BitAnd (+1 keeps the array size positive)
+    var d : int[N >> 1];        // Rsh
     return a.getCount() * 1000 + b.getCount() * 100 + c.getCount() * 10 + d.getCount();
 }
 
-void main()
+func main()
 {
     // sizes<5>: a=5<<1=10; b=5%7=5; c=(5&6)+1=4+1=5; d=5>>1=2  => 10*1000+5*100+5*10+2 = 10552
     printf("%d\n", sizes<5>());

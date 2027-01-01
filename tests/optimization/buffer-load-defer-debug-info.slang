@@ -8,39 +8,39 @@
 // instruction uses the loaded value.
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Table<T>
 {
-    T values[16];
+    var values : T[16];
 
     [ForceInline]
-    T get(int index) { return values[index]; }
+    func get(index : int) -> T { return values[index]; }
 }
 
 // CHECK-LABEL: sumThroughLet_0(
 // CHECK-NOT: Table_{{[0-9]+}} _S
-int sumThroughLet(int first)
+func sumThroughLet(first : int) -> int
 {
-    Table<int> table;
-    for (int i = 0; i < 16; i++)
+    var table : Table<int>;
+    for (var i : int = 0; i < 16; i++)
         table.values[i] = first + i;
     let bound = table;
-    int total = 0;
-    for (int i = 0; i < 16; i++)
+    var total : int = 0;
+    for (var i : int = 0; i < 16; i++)
         total += bound.values[i];
     return total;
 }
 
 // CHECK-LABEL: sumThroughInlinedMethod_0(
 // CHECK-NOT: Table_{{[0-9]+}} _S
-int sumThroughInlinedMethod(int first)
+func sumThroughInlinedMethod(first : int) -> int
 {
-    Table<int> table;
-    for (int i = 0; i < 16; i++)
+    var table : Table<int>;
+    for (var i : int = 0; i < 16; i++)
         table.values[i] = first + i;
-    int total = 0;
-    for (int i = 0; i < 16; i++)
+    var total : int = 0;
+    for (var i : int = 0; i < 16; i++)
         total += table.get(i);
     return total;
 }
@@ -50,15 +50,15 @@ int sumThroughInlinedMethod(int first)
 //
 // CHECK-LABEL: sumAfterModification_0(
 // CHECK: Table_{{[0-9]+}} _S{{[0-9]+}} = table_{{[0-9]+}};
-int sumAfterModification(int first)
+func sumAfterModification(first : int) -> int
 {
-    Table<int> table;
-    for (int i = 0; i < 16; i++)
+    var table : Table<int>;
+    for (var i : int = 0; i < 16; i++)
         table.values[i] = first + i;
     let bound = table;
     table.values[3] = 100;
-    int total = table.values[3];
-    for (int i = 0; i < 16; i++)
+    var total : int = table.values[3];
+    for (var i : int = 0; i < 16; i++)
         total += bound.values[i];
     return total;
 }
@@ -66,9 +66,9 @@ int sumAfterModification(int first)
 // CHECK-LABEL: computeMain(
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int first = int(dispatchThreadID.x);
+    var first : int = int(dispatchThreadID.x);
 
     // BUF: {{^}}120{{$}}
     outputBuffer[0] = sumThroughLet(first);

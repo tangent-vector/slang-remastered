@@ -9,7 +9,7 @@ struct EmptyData
 }
 
 [shader("callable")]
-void callableMain(inout EmptyData data)
+entry_point callableMain(data : inout EmptyData)
 {
 }
 

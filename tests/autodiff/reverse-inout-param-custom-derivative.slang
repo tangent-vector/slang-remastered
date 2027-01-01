@@ -1,21 +1,22 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float rng(int state, float x)
+func rng(state : int, x : float) -> float
 {
     return state + x;
 }
 
 [BackwardDerivativeOf(rng)]
-void rng_bwd(int inState, inout DifferentialPair<float> x, float dOut)
+func rng_bwd(inState : int, x : inout DifferentialPair<float>, dOut : float)
 {
-    x = diffPair(x.p, (float)inState + dOut - 1.0);
+    x = diffPair(x.p, float(inState) + dOut - 1.0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var x = diffPair(2.0, 1.0);
 

@@ -1,12 +1,13 @@
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -target spirv -entry main
 
-RWStructuredBuffer<float> output;
-static const int vmin = min(1,2);
+param output : RWStructuredBuffer<float>;
+@Compile let vmin : int = min(1,2);
 
 // CHECK: OpEntryPoint
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
     output[0] = vmin;
 }

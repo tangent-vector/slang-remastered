@@ -5,13 +5,13 @@
 
 struct LoopField<each T>
 {
-    LoopField<T, int> next;
+    var next : LoopField<T, int>;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    LoopField<int> value = {};
+    var value : LoopField<int> = LoopField<int>();
 }
 //CHECK: maximum type nesting level exceeded

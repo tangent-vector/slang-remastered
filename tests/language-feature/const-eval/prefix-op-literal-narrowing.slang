@@ -12,17 +12,17 @@
 // The checks widen the literal to `uint64_t` before comparing it. A comparison in the literal's
 // own type would narrow both operands first and hide high bits that the parser left behind.
 
-static const int bitnot_uint = (uint64_t(~0xffffffffu) == 0ull) ? 1 : 0;
-static const int neg_uint = (uint64_t(-1u) == 0xffffffffull) ? 1 : 0;
-static const int neg_uint_top_bit = (uint64_t(-0x80000000u) == 0x80000000ull) ? 1 : 0;
-static const int bitnot_int = (int64_t(~0x7fffffff) == int64_t(-2147483648)) ? 1 : 0;
+@Compile let bitnot_uint : int = (uint64_t(~0xffffffffu) == 0ull) ? 1 : 0;
+@Compile let neg_uint : int = (uint64_t(-1u) == 0xffffffffull) ? 1 : 0;
+@Compile let neg_uint_top_bit : int = (uint64_t(-0x80000000u) == 0x80000000ull) ? 1 : 0;
+@Compile let bitnot_int : int = (int64_t(~0x7fffffff) == int64_t(-2147483648)) ? 1 : 0;
 
 // A literal initializer is folded when the declaration header is checked, before the
 // initializer itself is checked, so it takes a separate path from the cases above.
-static const uint64_t bitnot_uint_initializer = ~0xffffffffu;
-static const int bitnot_uint_initializer_is_zero = (bitnot_uint_initializer == 0ull) ? 1 : 0;
+@Compile let bitnot_uint_initializer : uint64_t = ~0xffffffffu;
+@Compile let bitnot_uint_initializer_is_zero : int = (bitnot_uint_initializer == 0ull) ? 1 : 0;
 
-void use()
+func use()
 {
     switch (0) { case 0: case bitnot_uint: break; }
     switch (0) { case 0: case neg_uint: break; }

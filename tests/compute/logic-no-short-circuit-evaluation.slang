@@ -4,20 +4,21 @@
 // Testnig logical-AND, logical-OR and ternary operator with non-scalar operands
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-static int result = 0;
+@Strand var result : int = 0;
 
-bool2 assignFunc(int index)
+func assignFunc(index : int) -> bool2
 {
     result += 10;
     return bool2(true);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int index = dispatchThreadID.x;
+    var index : int = dispatchThreadID.x;
 
     // No short-circuiting for vector types
 

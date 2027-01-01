@@ -7,16 +7,17 @@
 // SPIRV: OpEntryPoint
 
 //TEST_INPUT:set buffer1 = ubuffer(data=[1.0], stride=4)
-StructuredBuffer<float> buffer1;
+param buffer1 : StructuredBuffer<float>;
 //TEST_INPUT:set buffer2 = ubuffer(data=[2.0], stride=4)
-StructuredBuffer<float> buffer2;
+param buffer2 : StructuredBuffer<float>;
 //TEST_INPUT:set output = out ubuffer(data=[0.0 0.0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(2,1,1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
-    StructuredBuffer<float> buffer;
+    var buffer : StructuredBuffer<float>;
     if (id == 0)
         buffer = buffer1;
     else

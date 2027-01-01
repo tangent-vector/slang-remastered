@@ -5,25 +5,26 @@
 
 struct Sub
 {
-    int x;
+    var x : int;
 }
 struct Root
 {
-    Sub sub1;
-    Sub sub2;
+    var sub1 : Sub;
+    var sub2 : Sub;
 }
 
-void modify(inout Sub s)
+func modify(s : inout Sub)
 {
     s.x = 1;
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    Root root;
+    var root : Root;
 
     // SPIR-V has a debatable rule that OpFunctionCall arguments must be a direct reference to
     // a local/global variable, instead of an access chain. So we need to make sure that for the

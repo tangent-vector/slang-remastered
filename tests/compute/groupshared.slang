@@ -5,15 +5,16 @@
 // Not supported in LLVM: barriers are not currently available
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out, name=gBuffer
-RWStructuredBuffer<int> gBuffer;
+param gBuffer : RWStructuredBuffer<int>;
 
-static const int A = 4;
-static const int B = 1;
-static const int THREAD_COUNT = A * B;
+@Compile let A : int = 4;
+@Compile let B : int = 1;
+@Compile let THREAD_COUNT : int = A * B;
 
-groupshared int gA[THREAD_COUNT];
-int test(int val)
+@Group var gA : int[THREAD_COUNT];
+func test(val : int) -> int
 {
+	var val : int = val;
 	gA[val] = val;
 	GroupMemoryBarrierWithGroupSync();
 	val = gA[val ^ 1];
@@ -29,12 +30,13 @@ int test(int val)
 	return val;
 }
 
+[shader("compute")]
 [numthreads(THREAD_COUNT, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	int val = int(tid);
+	var val : int = int(tid);
 	val = test(val);
 	gBuffer[tid] = val;
 }

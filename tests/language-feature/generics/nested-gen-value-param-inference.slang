@@ -5,26 +5,27 @@ struct ValGenericImpl<let D : int> : IValueGeneric<D> {}
 
 struct NestedValueGeneric<let D : int, S : IValueGeneric<D>>
 {
-    int x;
+    var x : int;
 }
 
-void acceptor<let D : int, S : IValueGeneric<D>>(NestedValueGeneric<D, S> x)
+func acceptor<let D : int, S : IValueGeneric<D>>(x : NestedValueGeneric<D, S>)
 {
     outputBuffer[0] = D + x.x;
 }
-void test(NestedValueGeneric<2, ValGenericImpl<2>> x)
+func test(x : NestedValueGeneric<2, ValGenericImpl<2>>)
 {
     // Test that we can correctly infer acceptor.D and acceptor.S from `x`.
     acceptor(x);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    NestedValueGeneric<2, ValGenericImpl<2>> x;
+    var x : NestedValueGeneric<2, ValGenericImpl<2>>;
     x.x = 1;
     test(x);
     // CHECK: 3

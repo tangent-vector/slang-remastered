@@ -5,23 +5,24 @@
 
 struct P
 {
-	RWStructuredBuffer<int> buffer;
-};
+	var buffer : RWStructuredBuffer<int>;
+}
 
 //TEST_INPUT: set block0 = new{ out ubuffer(data=[0 0 0 0], stride=4) }
-ParameterBlock<P> block0;
+param block0 : ParameterBlock<P>;
 
 //TEST_INPUT: set block1 = new{ ubuffer(data=[0 1 2 3], stride=4) }
-ParameterBlock<P> block1;
+param block1 : ParameterBlock<P>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	int inVal = block1.buffer[tid];
+	var inVal : int = block1.buffer[tid];
 
-	int outVal = inVal;
+	var outVal : int = inVal;
 
 	block0.buffer[tid] = outVal;
 }

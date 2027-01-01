@@ -5,20 +5,20 @@
 // variables of `x` and `y` are its second and third arguments. The parameter of the entry point
 // becomes a global input, so its debug variable is a local variable, with no argument number.
 
-RWStructuredBuffer<float> outBuf;
-Texture2D<float> gTex;
-SamplerState gSamp;
+param outBuf : RWStructuredBuffer<float>;
+param gTex : Texture2D<float>;
+param gSamp : SamplerState;
 
 [noinline]
-float f(Texture2D<float> t, SamplerState s, float x, float y)
+func f(t : Texture2D<float>, s : SamplerState, x : float, y : float) -> float
 {
-    float r = t.SampleLevel(s, float2(x, y), 0) + x * y;
+    var r : float = t.SampleLevel(s, float2(x, y), 0) + x * y;
     return r;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outBuf[tid.x] = f(gTex, gSamp, 1.0, 2.0);
 }

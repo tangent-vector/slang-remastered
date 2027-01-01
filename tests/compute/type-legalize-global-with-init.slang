@@ -7,30 +7,31 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 //
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4 5 6 7 8], stride=4):name=inputBuffer
-RWStructuredBuffer<uint> inputBuffer;
+param inputBuffer : RWStructuredBuffer<uint>;
 
-static const RWStructuredBuffer<uint> gBuffer = inputBuffer;
+@Compile let gBuffer : RWStructuredBuffer<uint> = inputBuffer;
 
 struct Stuff
 {
-    RWStructuredBuffer<uint> a;
-    RWStructuredBuffer<uint> b;
+    var a : RWStructuredBuffer<uint>;
+    var b : RWStructuredBuffer<uint>;
 }
 
-static const Stuff gStuff = { inputBuffer, inputBuffer };
+@Compile let gStuff : Stuff = Stuff(inputBuffer, inputBuffer);
 
-uint test(uint x)
+func test(x : uint) -> uint
 {
     return gBuffer[x]
         + gStuff.a[x + 1] * 16
         + gStuff.b[x + 2] * 256;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let tid = dispatchThreadID.x;
     let inVal = tid;

@@ -18,12 +18,12 @@
 
 struct PSInput
 {
-    uint vInstance : SV_InstanceID;
-	float4 color : COLOR;
-};
+    [SystemValue("InstanceID")] var vInstance : uint;
+	var color : float4;
+}
 
 [shader("pixel")]
-float4 main(PSInput input) : SV_TARGET
+entry_point main(input : PSInput, [SystemValue("TARGET")] result : out float4)
 {
-	return input.color + float(input.vInstance).xxxx;
+	{ result = input.color + float(input.vInstance).xxxx; return; }
 }

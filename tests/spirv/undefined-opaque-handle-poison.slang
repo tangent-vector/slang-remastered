@@ -7,12 +7,13 @@
 // CHECK: %[[IMG:[A-Za-z0-9_]+]] = OpTypeImage %float 2D 2 0 0 1
 // CHECK-NOT: OpUndef %[[IMG]]
 
-Texture2D<float4> gTexture;
-Texture2D<float4> gNoTextures[0];
-RWStructuredBuffer<float4> outputBuffer;
+param gTexture : Texture2D<float4>;
+param gNoTextures : Texture2D<float4>[0];
+param outputBuffer : RWStructuredBuffer<float4>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 id: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] id : uint3)
 {
     outputBuffer[0] = gNoTextures[id.x].Load(int3(0)) + gTexture.Load(int3(0));
 }

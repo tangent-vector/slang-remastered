@@ -1,28 +1,29 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 
-void silly<T : __BuiltinIntegerType>(T a, inout T b)
+func silly<T : __BuiltinIntegerType>(a : T, b : inout T)
 {
     b *= a;
 }
 
-void silly2<T : __BuiltinIntegerType>(T a, out T b)
+func silly2<T : __BuiltinIntegerType>(a : T, b : out T)
 {
     b = a;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int v = 0;
-    uint u = 0;
+    var v : int = 0;
+    var u : uint = 0;
 
-    int idx = int(dispatchThreadID.x);
-    uint uidx = uint(idx);
+    var idx : int = int(dispatchThreadID.x);
+    var uidx : uint = uint(idx);
 
     v += uidx;
     u += idx;
@@ -32,7 +33,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // Check that detects issues with undefined variables.
 
-    int undef1, undef2;          // undefined
+    var undef1 : int; var undef2 : int;          // undefined
 
     // Downstream compilers detect this...
     //silly(u, undef1);

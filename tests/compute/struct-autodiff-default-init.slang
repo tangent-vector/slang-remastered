@@ -11,13 +11,14 @@
 
 struct PowActivationEx : IDifferentiable
 {
-	float power;
+	var power : float;
 }
-RWStructuredBuffer<float> return_value;
+param return_value : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(256, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    PowActivationEx args;
+    var args : PowActivationEx;
 	return_value[0] = args.power;
 }

@@ -4,23 +4,25 @@
 // specialize correctly for double.
 
 [Differentiable]
-double readElement(CoopVec<double, 3> value)
+func readElement(value : CoopVec<double, 3>) -> double
 {
     return value[1];
 }
 
 [Differentiable]
-CoopVec<double, 3> writeElement(CoopVec<double, 3> value, double newValue)
+func writeElement(value : CoopVec<double, 3>, newValue : double) -> CoopVec<double, 3>
 {
+    var value : CoopVec<double, 3> = value;
     value[1] = newValue;
     return value;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let value = CoopVec<double, 3>(1.0, 2.0, 3.0);
     let valueDiff = CoopVec<double, 3>(2.0, 3.0, 5.0);
@@ -35,8 +37,7 @@ void computeMain()
                       getterBackwardValue.d[1] == 1.0 &&
                       getterBackwardValue.d[2] == 0.0;
 
-    let setterForward =
-        fwd_diff(writeElement)(diffPair(value, valueDiff), diffPair(double(4), double(7)));
+    let setterForward = fwd_diff(writeElement)(diffPair(value, valueDiff), diffPair(double(4), double(7)));
     outputBuffer[2] = setterForward.p[1] == 4.0 && setterForward.d[1] == 7.0;
 
     var setterBackwardValue = diffPair(value);

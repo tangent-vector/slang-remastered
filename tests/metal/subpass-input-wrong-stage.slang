@@ -6,16 +6,18 @@
 // CHECK: error[E36107]
 // CHECK: SubpassLoad
 
-RWStructuredBuffer<float4> outputBuffer;
-[[vk::input_attachment_index(0)]] SubpassInput<float4> input0;
+param outputBuffer : RWStructuredBuffer<float4>;
+[vk.input_attachment_index(0)] param input0 : SubpassInput<float4>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = input0.SubpassLoad();
 }
 
-float4 vertexMain() : SV_Position
+[shader("vertex")]
+entry_point vertexMain([SystemValue("Position")] result : out float4)
 {
-    return input0.SubpassLoad();
+    { result = input0.SubpassLoad(); return; }
 }

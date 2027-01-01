@@ -22,14 +22,14 @@
 // value that is tested; the scope of the variable that the statement binds; and the block of
 // the body.
 
-RWStructuredBuffer<int> result;
+param result : RWStructuredBuffer<int>;
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Optional<int> first = int(tid.x) + 1;
-    Optional<int> second = int(tid.x) + 2;
-    int value = 0;
+    var first : Optional<int> = int(tid.x) + 1;
+    var second : Optional<int> = int(tid.x) + 2;
+    var value : int = 0;
 
     if (let item = first)
     {

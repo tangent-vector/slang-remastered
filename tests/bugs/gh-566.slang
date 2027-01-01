@@ -5,30 +5,31 @@
 //TEST_INPUT:ubuffer(data=[4 3 2 1], stride=4):name inputBuffer
 
 
-RWStructuredBuffer<uint> outputBuffer;
-RWStructuredBuffer<uint> inputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
+param inputBuffer : RWStructuredBuffer<uint>;
 
 struct Helper
 {
-    RWStructuredBuffer<uint> o;
-    RWStructuredBuffer<uint> i;
-    uint                    t;
-};
+    var o : RWStructuredBuffer<uint>;
+    var i : RWStructuredBuffer<uint>;
+    var t : uint;
+}
 
-void test(Helper h)
+func test(h : Helper)
 {
     h.o[h.t] = h.i[h.t] * 16 + h.t;
 }
 
-void test(uint t)
+func test(t : uint)
 {
-    Helper h = { outputBuffer, inputBuffer, t };
+    var h : Helper = Helper(outputBuffer, inputBuffer, t);
     test(h);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     test(tid);
 }

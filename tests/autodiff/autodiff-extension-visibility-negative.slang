@@ -2,7 +2,7 @@
 
 import "autodiff-extension-visibility-lib";
 
-void test()
+func test()
 {
     fwd_diff(VisibilityCase.internalCube)(diffPair(2.0, 1.0));
     //CHECK: declaration not accessible

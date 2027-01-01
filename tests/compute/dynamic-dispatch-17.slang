@@ -4,38 +4,39 @@
 
 interface IReturnsZero
 {
-    float get();
+    func get() -> float;
 }
 
 [anyValueSize(16)]
 interface IInterface
 {
-    float run<Z:IReturnsZero>();
+    func run<Z:IReturnsZero>() -> float;
 }
 
 struct UserDefinedPackedType
 {
-    float3 val;
-    uint flags;
-};
+    var val : float3;
+    var flags : uint;
+}
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set gObj = new StructuredBuffer<UserDefinedPackedType>[new UserDefinedPackedType{[1.0, 2.0, 3.0], 3}, new UserDefinedPackedType{[2.0, 3.0, 4.0], 4}];
-RWStructuredBuffer<UserDefinedPackedType> gObj;
+param gObj : RWStructuredBuffer<UserDefinedPackedType>;
 
 //TEST_INPUT: type_conformance FloatVal:IInterface = 3
 //TEST_INPUT: type_conformance Float4Val:IInterface = 4
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float result = 0.0;
-    for (int i = 0; i < 2; i++)
+    var result : float = 0.0;
+    for (var i : int = 0; i < 2; i++)
     {
         var rawObj = gObj.Load(i);
-        IInterface dynamicObj = createDynamicObject<IInterface, UserDefinedPackedType>(rawObj.flags, rawObj);
+        var dynamicObj : IInterface = createDynamicObject<IInterface, UserDefinedPackedType>(rawObj.flags, rawObj);
         result += dynamicObj.run<ReturnsZero>();
     }
     gOutputBuffer[0] = result;
@@ -43,24 +44,24 @@ void computeMain(uint3       dispatchThreadID : SV_DispatchThreadID)
 
 struct ReturnsZero : IReturnsZero
 {
-    float get() { return 0.0; }
+    func get() -> float { return 0.0; }
 }
 struct FloatVal : IInterface
 {
-    float val;
-    float run<Z:IReturnsZero>()
+    var val : float;
+    func run<Z:IReturnsZero>() -> float
     {
-        Z z = Z();
+        var z : Z = Z();
         return val + z.get();
     }
-};
-struct Float4Struct { float4 val; }
+}
+struct Float4Struct { var val : float4; }
 struct Float4Val : IInterface
 {
-    Float4Struct val;
-    float run<Z:IReturnsZero>()
+    var val : Float4Struct;
+    func run<Z:IReturnsZero>() -> float
     {
-        Z z = Z();
+        var z : Z = Z();
         return val.val.x + val.val.y + z.get();
     }
-};
+}

@@ -5,18 +5,19 @@
 // CHECK: OpEntryPoint Fragment %main "main"
 struct PS_IN
 {
-    float4 pos : SV_Position;
-    float4 color : COLOR;
+    [SystemValue("Position")] var pos : float4;
+    var color : float4;
 }
 
-void test(inout PS_IN v)
+func test(v : inout PS_IN)
 {
     v.color = v.color + v.pos.x;
 }
 
 [shader("fragment")]
-float4 main(PS_IN psIn):SV_Target
+entry_point main(psIn : PS_IN, [SystemValue("Target")] result : out float4)
 {
+    var psIn : PS_IN = psIn;
     test(psIn);
-    return psIn.color;
+    { result = psIn.color; return; }
 }

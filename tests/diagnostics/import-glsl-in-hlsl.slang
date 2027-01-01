@@ -9,7 +9,7 @@ import glsl;
        ^^^^ the module exposes GLSL declarations and operator rules without enabling GLSL syntax
 */
 
-float useGlslIntrinsic(float value)
+func useGlslIntrinsic(value : float) -> float
 {
     return sin(value);
 }

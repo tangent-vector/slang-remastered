@@ -10,14 +10,14 @@
 
 struct Bundle
 {
-    Texture2D tex;
+    var tex : Texture2D;
 }
 
 struct Wrapper<T>
 {
-    T value;
+    var value : T;
 
-    Optional<T> getMaybe()
+    func getMaybe() -> Optional<T>
     {
         return none;
 //CHECK:       ^^^^ opaque type in local variable is not supported for Khronos targets
@@ -25,11 +25,11 @@ struct Wrapper<T>
     }
 }
 
-[vk::binding(0, 1)]
-Wrapper<Bundle> wrapper;
+[vk.binding(0, 1)]
+param wrapper : Wrapper<Bundle>;
 
 [shader("fragment")]
-float4 fs_main() : SV_Target
+entry_point fs_main([SystemValue("Target")] result : out float4)
 {
-    return wrapper.getMaybe().value.tex.Load(int3(0));
+    { result = wrapper.getMaybe().value.tex.Load(int3(0)); return; }
 }

@@ -3,28 +3,29 @@
 // Not supported in WGSL: Integer matrices
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void silly<T : __BuiltinIntegerType, let ROWS : int, let COLS : int>(matrix<T, ROWS, COLS> a, inout matrix<T, ROWS, COLS> b)
+func silly<T : __BuiltinIntegerType, let ROWS : int, let COLS : int>(a : matrix<T, ROWS, COLS>, b : inout matrix<T, ROWS, COLS>)
 {
     b *= a;
 }
 
-void silly2<T : __BuiltinIntegerType, let ROWS : int, let COLS : int>(matrix<T, ROWS, COLS> a, out matrix<T, ROWS, COLS> b)
+func silly2<T : __BuiltinIntegerType, let ROWS : int, let COLS : int>(a : matrix<T, ROWS, COLS>, b : out matrix<T, ROWS, COLS>)
 {
     b = a;
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    matrix<int, 2, 2> v = { 1, 2, 3, 4};
-    matrix<uint, 2, 2> u = { 5, 6, 7, 8};
+    var v : matrix<int, 2, 2> = matrix<int, 2, 2>(1, 2, 3, 4);
+    var u : matrix<uint, 2, 2> = matrix<uint, 2, 2>(5, 6, 7, 8);
 
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    matrix<uint, 2, 2> uidx = { idx, idx * idx, idx + idx, idx + 2 };
+    var uidx : matrix<uint, 2, 2> = matrix<uint, 2, 2>(idx, idx * idx, idx + idx, idx + 2);
 
     v += uidx;
     u += idx;
@@ -34,13 +35,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     // Check that detects issues with undefined variables.
 
-    matrix<int, 2, 2> undef1, undef2;          // undefined
+    var undef1 : matrix<int, 2, 2>; var undef2 : matrix<int, 2, 2>;          // undefined
     // Downstream compilers detect this
     //silly(u, undef1);
     silly2(u, undef2);
 
-    matrix<uint, 2, 2> added = (u + v + undef2);
-    uint2 added2 = added[0] + added[1];
+    var added : matrix<uint, 2, 2> = (u + v + undef2);
+    var added2 : uint2 = added[0] + added[1];
 
     outputBuffer[idx] = added2.x + added2.y;
 }

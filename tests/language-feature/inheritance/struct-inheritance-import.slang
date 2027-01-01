@@ -7,22 +7,23 @@
 
 import struct_inheritance_imported;
 
-int test(int val)
+func test(val : int) -> int
 {
-    Derived d;
+    var d : Derived;
     d.a = val;
 
     return 0x100 + d.a*0x10 + getA(d);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int inVal = int(tid);
-    int outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : int = int(tid);
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

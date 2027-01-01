@@ -14,7 +14,8 @@
 
 //CHECK5: 00109
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 }

@@ -8,43 +8,44 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[5], stride=4):name=counters
-RWStructuredBuffer<uint> counters;
+param counters : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[0 7], stride=4):name=counterBytes
-RWByteAddressBuffer counterBytes;
+param counterBytes : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 struct Counter
 {
-    uint n;
+    var n : uint;
 
     [mutating]
-    void bump()
+    func bump()
     {
         n += 10;
     }
 }
 
-groupshared uint gOffset;
-groupshared uint gOffsets[2];
-groupshared int gValue;
-groupshared int gConverted[2];
-groupshared Counter gCounter;
+@Group var gOffset : uint;
+@Group var gOffsets : uint[2];
+@Group var gValue : int;
+@Group var gConverted : int[2];
+@Group var gCounter : Counter;
 
-void writeOut(out int v)
+func writeOut(v : out int)
 {
     v = 3;
 }
 
-void addTwo(inout uint v)
+func addTwo(v : inout uint)
 {
     v += 2;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     if (i == 0)
     {

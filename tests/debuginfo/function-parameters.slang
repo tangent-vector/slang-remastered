@@ -4,18 +4,18 @@
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
 
 [__NoInline]
-uint clamp_add(uint a, uint b, uint limit)
+func clamp_add(a : uint, b : uint, limit : uint) -> uint
 {
-    uint sum = a + b;          // line 9
+    var sum : uint = a + b;          // line 9
     return (sum < limit) ? sum : limit;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> inputA,
-          uniform RWStructuredBuffer<uint> inputB,
-          uniform RWStructuredBuffer<uint> inputC,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform inputA : RWStructuredBuffer<uint>,
+          @Uniform inputB : RWStructuredBuffer<uint>,
+          @Uniform inputC : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
     output[0] = clamp_add(inputA[0], inputB[0], inputC[0]);
 }

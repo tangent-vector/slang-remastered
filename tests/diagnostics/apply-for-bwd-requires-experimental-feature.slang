@@ -1,12 +1,13 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -stage compute -entry computeMain
 
-float foo(float x)
+func foo(x : float) -> float
 {
     return x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     __apply(foo);
 /*CHECK:

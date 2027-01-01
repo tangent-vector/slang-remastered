@@ -25,15 +25,16 @@
 // test therefore exercises only the direct buffer path, which is the real-world 64-bit-indexing
 // case.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [Shader64BitIndexing]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // 0x100000000 = 2^32: a value that requires more than 32 bits, so a 32-bit
     // truncation of the index would drop the high bit and corrupt the access.
-    uint64_t index = (uint64_t)dispatchThreadID.x + 0x100000000ull;
+    var index : uint64_t = uint64_t(dispatchThreadID.x) + 0x100000000ull;
     outputBuffer[index] = 1;
 }
 

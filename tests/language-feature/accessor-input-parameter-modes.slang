@@ -7,21 +7,21 @@
 
 struct Storage
 {
-    int value;
+    var value : int;
 
-    property int item
+    property item : int
     {
         get
         {
             return value;
         }
-        set(__constref int replacement)
+        set(replacement : borrow int)
         {
             value = replacement;
         }
     }
 
-    __subscript(__constref int offset = 0) -> int
+    subscript(offset : borrow int = 0) -> int
     {
         get
         {
@@ -35,32 +35,32 @@ struct Storage
 [__NonCopyableType]
 struct NonCopyableInput
 {
-    int value;
+    var value : int;
 }
 
 struct NonCopyableStorage
 {
-    property NonCopyableInput item
+    property item : NonCopyableInput
     {
-        set(NonCopyableInput replacement) {}
+        set(replacement : NonCopyableInput) {}
     }
 
-    __subscript(NonCopyableInput index) -> int
+    subscript(index : NonCopyableInput) -> int
     {
         get { return index.value; }
     }
 }
 
-int exerciseAccessorInputModes()
+func exerciseAccessorInputModes() -> int
 {
-    Storage storage = {41};
+    var storage : Storage = Storage(41);
     storage.item = 42;
     return storage[];
 }
 
-void exerciseNonCopyableSetter(
-    inout NonCopyableStorage storage,
-    NonCopyableInput replacement)
+func exerciseNonCopyableSetter(
+    storage : inout NonCopyableStorage,
+    replacement : NonCopyableInput)
 {
     storage.item = replacement;
 }

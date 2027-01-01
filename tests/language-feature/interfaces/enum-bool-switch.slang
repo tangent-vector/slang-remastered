@@ -19,13 +19,13 @@ enum Mode : bool
     Deferred = true,
 }
 
-int classify(Mode m)
+func classify(m : Mode) -> int
 {
     switch (m)
     {
-    case Mode::Immediate:
+    case Mode.Immediate:
         return 10;
-    case Mode::Deferred:
+    case Mode.Deferred:
         return 20;
     }
     return -1;
@@ -65,18 +65,19 @@ int classify(Mode m)
 // METAL: case true:
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // A constant cast to bool folds by comparing against zero, so any nonzero
     // value is `true`. These share the fold path exercised by the enum switch.
-    static_assert((bool)2 == true, "cast of 2 to bool folds to true");
-    static_assert((bool)4 == true, "cast of 4 to bool folds to true");
-    static_assert((bool)0 == false, "cast of 0 to bool folds to false");
+    static_assert(bool(2) == true, "cast of 2 to bool folds to true");
+    static_assert(bool(4) == true, "cast of 4 to bool folds to true");
+    static_assert(bool(0) == false, "cast of 0 to bool folds to false");
 
-    Mode m = (tid.x % 2 == 0) ? Mode::Immediate : Mode::Deferred;
+    var m : Mode = (tid.x % 2 == 0) ? Mode.Immediate : Mode.Deferred;
     outputBuffer[tid.x] = classify(m);
     // CHECK: 10
     // CHECK: 20

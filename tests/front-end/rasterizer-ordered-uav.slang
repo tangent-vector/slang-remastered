@@ -3,20 +3,21 @@
 
 // Confirm that the `RasterizerOrdered*` types are supported
 
-struct S { float4 a; }
+struct S { var a : float4; }
 
-RasterizerOrderedBuffer<float4> 		b0;
-RasterizerOrderedByteAddressBuffer 		b1;
-RasterizerOrderedStructuredBuffer<S>	b2;
-RasterizerOrderedTexture1D<float4>		b3;
-RasterizerOrderedTexture1DArray			b4;
-RasterizerOrderedTexture2D 				b5;
-RasterizerOrderedTexture2DArray<float4>	b6;
-RasterizerOrderedTexture3D<int>			b7;
+param b0 : RasterizerOrderedBuffer<float4>;
+param b1 : RasterizerOrderedByteAddressBuffer;
+param b2 : RasterizerOrderedStructuredBuffer<S>;
+param b3 : RasterizerOrderedTexture1D<float4>;
+param b4 : RasterizerOrderedTexture1DArray;
+param b5 : RasterizerOrderedTexture2D;
+param b6 : RasterizerOrderedTexture2DArray<float4>;
+param b7 : RasterizerOrderedTexture3D<int>;
 
 
-float4 test(uint4 coord, float4 value)
+func test(coord : uint4, value : float4) -> float4
 {
+	var value : float4 = value;
 	value += b0[coord.x];
 
 	// TODO: use the rest of the `b*`

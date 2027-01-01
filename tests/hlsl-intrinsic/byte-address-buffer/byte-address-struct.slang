@@ -13,35 +13,36 @@
 // those limitations get fixed, we should switch this code.
 //
 //TEST_INPUT:ubuffer(data=[0x5 0x3f800000 0x6 0x40000000 0x7 0x40400000 0x8 0x40800000]):name=inputBuffer
-RWByteAddressBuffer inputBuffer;
+param inputBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef 0xdeadbeef]):name=tmpBuffer
-RWByteAddressBuffer tmpBuffer;
+param tmpBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Data
 {
-	int a;
-	float b;
+	var a : int;
+	var b : float;
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-	int offsetX = val*8;
-	int offsetY = offsetX & 0xFF;
+	var offsetX : int = val*8;
+	var offsetY : int = offsetX & 0xFF;
 
-	Data x = inputBuffer.Load<Data>(offsetX);
+	var x : Data = inputBuffer.Load<Data>(offsetX);
 	tmpBuffer.Store<Data>(offsetY, x);
 
-	Data y = tmpBuffer.Load<Data>(offsetX);
+	var y : Data = tmpBuffer.Load<Data>(offsetX);
 	return y.a*256*16 + int(y.b);
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-	int tid = dispatchThreadID.x;
+	var tid : int = dispatchThreadID.x;
 	outputBuffer[tid] = test(tid);
 }

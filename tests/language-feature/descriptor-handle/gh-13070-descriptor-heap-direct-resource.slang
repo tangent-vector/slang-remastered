@@ -15,25 +15,25 @@
 //TEST:SIMPLE(filecheck=IMGCNT): -target spirv-asm -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=SMPCNT): -target spirv-asm -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
 
-[[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
+[vk.binding(0)] param outputBuffer : RWStructuredBuffer<float>;
 
 // Directly-bound native bindless handles — stay native.
-uniform Texture2D<float>.Handle nativeTex;
-uniform SamplerState.Handle nativeSampler;
+param nativeTex : Texture2D<float>.Handle;
+param nativeSampler : SamplerState.Handle;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint i = tid.x;
+    var i : uint = tid.x;
 
     // Explicit heap indices -> load from the EXT resource/sampler heaps.
-    Texture2D<float> t = ResourceDescriptorHeap[i];
-    SamplerState s = SamplerDescriptorHeap[i];
-    float fromHeap = t.SampleLevel(s, float2(0, 0), 0);
+    var t : Texture2D<float> = ResourceDescriptorHeap[i];
+    var s : SamplerState = SamplerDescriptorHeap[i];
+    var fromHeap : float = t.SampleLevel(s, float2(0, 0), 0);
 
     // Native handles -> native NV conversion, in the same module.
-    float fromNative = nativeTex.SampleLevel(nativeSampler, float2(0, 0), 0);
+    var fromNative : float = nativeTex.SampleLevel(nativeSampler, float2(0, 0), 0);
 
     outputBuffer[0] = fromHeap + fromNative;
 }

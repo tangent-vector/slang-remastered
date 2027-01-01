@@ -4,12 +4,12 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint x = input[0];
+    var x : uint = input[0];
     {
-        uint inner = x * 2u;   // line 12: inner is in scope here
+        var inner : uint = x * 2u;   // line 12: inner is in scope here
         x = inner + 1u;
     }                           // line 14: inner goes out of scope
     output[0] = x;             // line 15: only x is in scope

@@ -7,18 +7,18 @@
 
 interface IFoo
 {
-    int f();
+    func f() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int v;
-    int f() { return v + 1; }
+    var v : int;
+    func f() -> int { return v + 1; }
 }
 
-IFoo makeFoo(int v)
+func makeFoo(v : int) -> IFoo
 {
-    FooImpl r;
+    var r : FooImpl;
     r.v = v;
     return r;
 }
@@ -31,49 +31,50 @@ IFoo makeFoo(int v)
 // HLSL-NEXT: };
 struct Simple
 {
-    int a = 1;
-    int x = makeFoo(3).f();
-    int b = 2;
+    var a : int = 1;
+    var x : int = makeFoo(3).f();
+    var b : int = 2;
 }
 
 struct WithExplicitInit
 {
-    int x = makeFoo(10).f();
-    int y;
-    __init(int v) { y = v; }
+    var x : int = makeFoo(10).f();
+    var y : int;
+    init(v : int) { y = v; }
 }
 
 struct Generic<T>
 {
-    T t;
-    int x = makeFoo(20).f();
+    var t : T;
+    var x : int = makeFoo(20).f();
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Simple s = Simple();
+    var s : Simple = Simple();
     // BUF: 4
     outputBuffer[0] = s.x;
     // BUF-NEXT: 3
     outputBuffer[1] = s.a + s.b;
 
     // The synthesized constructor takes one argument per declared field.
-    Simple s2 = Simple(5, 6, 7);
+    var s2 : Simple = Simple(5, 6, 7);
     // BUF-NEXT: 18
     outputBuffer[2] = s2.a + s2.x + s2.b;
 
     // BUF-NEXT: 12
     outputBuffer[3] = sizeof(Simple);
 
-    WithExplicitInit e = WithExplicitInit(100);
+    var e : WithExplicitInit = WithExplicitInit(100);
     // BUF-NEXT: 111
     outputBuffer[4] = e.x + e.y;
 
-    Generic<int> g = Generic<int>(1000);
+    var g : Generic<int> = Generic<int>(1000);
     // BUF-NEXT: 1021
     outputBuffer[5] = g.x + g.t;
 

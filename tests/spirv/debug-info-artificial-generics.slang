@@ -12,16 +12,16 @@
 
 struct Box<T>
 {
-    T value;
-};
+    var value : T;
+}
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Box<float> first = {float(tid.x)};
-    Box<uint> second = {2u};
+    var first : Box<float> = Box<float>(float(tid.x));
+    var second : Box<uint> = Box<uint>(2u);
     outputBuffer[tid.x] = first.value + float(second.value);
 }

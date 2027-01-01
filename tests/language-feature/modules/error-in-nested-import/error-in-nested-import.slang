@@ -5,5 +5,5 @@
 // CHECK: error[E39999]: import failed due to compilation error
 import a;
 
-int main()
+func main() -> int
 {}

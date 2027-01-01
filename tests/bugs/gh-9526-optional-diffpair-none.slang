@@ -10,29 +10,29 @@
 
 struct MyStruct : IDifferentiable
 {
-    int a;
-    int b;
+    var a : int;
+    var b : int;
 }
 
-int processOptionalDiffPair(Optional<DifferentialPair<MyStruct>> s)
+func processOptionalDiffPair(s : Optional<DifferentialPair<MyStruct>>) -> int
 {
     if (s.hasValue)
     {
-        int x = s.value.p.a + s.value.p.b;
+        var x : int = s.value.p.a + s.value.p.b;
         return x;
     }
     return 0;
 }
 
-RWStructuredBuffer<int> outBuffer;
+param outBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     // "Has value" case (idiomatic): assign a `T` into `Optional<T>` to construct an optional-with-value.
     // Here `T` is `DifferentialPair<MyStruct>`.
-    DifferentialPair<MyStruct> dp = diffPair(MyStruct(1, 2));
-    Optional<DifferentialPair<MyStruct>> optWithValue = dp;
+    var dp : DifferentialPair<MyStruct> = diffPair(MyStruct(1, 2));
+    var optWithValue : Optional<DifferentialPair<MyStruct>> = dp;
     outBuffer[0] = processOptionalDiffPair(optWithValue);
 
     // This used to crash during specialization.

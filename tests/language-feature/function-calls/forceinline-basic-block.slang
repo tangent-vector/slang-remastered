@@ -1,29 +1,29 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -g3 -O0
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [ForceInline]
-int inlineSingleBasicBlock1(int value1, int value2)
+func inlineSingleBasicBlock1(value1 : int, value2 : int) -> int
 {
     // Simple operation that should be inlined
     return value1 * 2 + value2;
 }
 
 [ForceInline]
-int inlineSingleBasicBlock2(int value1, int value2)
+func inlineSingleBasicBlock2(value1 : int, value2 : int) -> int
 {
-    int result1 = inlineSingleBasicBlock1(10, 20);
+    var result1 : int = inlineSingleBasicBlock1(10, 20);
     // Simple operation that should be inlined
     return value1 * 2 + value2 + result1;
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
 
     // Call the forceinline function
-    int result = inlineSingleBasicBlock2(16, 10);
+    var result : int = inlineSingleBasicBlock2(16, 10);
 
     outputBuffer[i] = result;
 }

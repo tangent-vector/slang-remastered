@@ -2,17 +2,17 @@
 
 interface IFoo
 {
-    float getVal();
+    func getVal() -> float;
 }
 interface IElement
 {
-    float getElementVal();
+    func getElementVal() -> float;
 }
 
 struct Elem : IElement
 {
-    float x;
-    float getElementVal()
+    var x : float;
+    func getElementVal() -> float
     {
         return x;
     }
@@ -20,10 +20,10 @@ struct Elem : IElement
 
 struct Impl<T1:IElement, T2:IElement> : IFoo
 {
-    RWStructuredBuffer<T1> buffer0;
-    RWStructuredBuffer<T2> buffer1;
+    var buffer0 : RWStructuredBuffer<T1>;
+    var buffer1 : RWStructuredBuffer<T2>;
 
-    float getVal()
+    func getVal() -> float
     {
         return buffer0[0].getElementVal() + buffer1[0].getElementVal();
     }
@@ -33,11 +33,12 @@ struct Impl<T1:IElement, T2:IElement> : IFoo
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 //TEST_INPUT:set v = 1.0;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(
-    uniform ParameterBlock<Impl<Elem, Elem>> gFoo,
-    uniform float v,
-    uniform RWStructuredBuffer<float> outputBuffer
+entry_point computeMain(
+    @Uniform gFoo : ParameterBlock<Impl<Elem, Elem>>,
+    @Uniform v : float,
+    @Uniform outputBuffer : RWStructuredBuffer<float>
 )
 {
     // CHECK: 4.0

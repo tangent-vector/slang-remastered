@@ -7,14 +7,15 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Runtime operands (value-dependent so nothing constant-folds away).
-    int a = outputBuffer[0] + 7; // 7
-    int b = outputBuffer[1] + 3; // 3
+    var a : int = outputBuffer[0] + 7; // 7
+    var b : int = outputBuffer[1] + 3; // 3
 
     outputBuffer[0] = a + b;          // 10
     outputBuffer[1] = a - b;          // 4
@@ -32,11 +33,11 @@ void computeMain()
     outputBuffer[13] = ~a;            // -8
 
     // Vector operators.
-    int4 va = int4(a, b, a + b, a - b); // (7,3,10,4)
-    int4 vb = va * 2 - 1;               // (13,5,19,7)
-    int4 vs = va + vb;                  // (20,8,29,11)
+    var va : int4 = int4(a, b, a + b, a - b); // (7,3,10,4)
+    var vb : int4 = va * 2 - 1;               // (13,5,19,7)
+    var vs : int4 = va + vb;                  // (20,8,29,11)
     outputBuffer[14] = vs.x + vs.y;     // 28
-    bool4 cmp = va < vb;                // (true,true,true,true)
+    var cmp : bool4 = va < vb;                // (true,true,true,true)
     outputBuffer[15] = (cmp.x && cmp.w) ? 1 : 0; // 1
 
     // CHECK: 10

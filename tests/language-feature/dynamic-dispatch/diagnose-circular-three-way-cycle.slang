@@ -9,19 +9,19 @@
 [anyValueSize(32)]
 interface IA
 {
-    float a();
+    func a() -> float;
 }
 
 [anyValueSize(32)]
 interface IB
 {
-    float b();
+    func b() -> float;
 }
 
 [anyValueSize(32)]
 interface IC
 {
-    float c();
+    func c() -> float;
 }
 
 // CHECK-DAG: error[E41003]
@@ -30,8 +30,8 @@ interface IC
 // CHECK-DAG: IA
 struct AImpl : IA
 {
-    IB bField;
-    float a() { return bField.b(); }
+    var bField : IB;
+    func a() -> float { return bField.b(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -40,8 +40,8 @@ struct AImpl : IA
 // CHECK-DAG: IB
 struct BImpl : IB
 {
-    IC cField;
-    float b() { return cField.c(); }
+    var cField : IC;
+    func b() -> float { return cField.c(); }
 }
 
 // CHECK-DAG: error[E41003]
@@ -50,36 +50,37 @@ struct BImpl : IB
 // CHECK-DAG: IC
 struct CImpl : IC
 {
-    IA aField;
-    float c() { return aField.a(); }
+    var aField : IA;
+    func c() -> float { return aField.a(); }
 }
 
-IA makeA()
+func makeA() -> IA
 {
-    AImpl x;
+    var x : AImpl;
     return x;
 }
 
-IB makeB()
+func makeB() -> IB
 {
-    BImpl x;
+    var x : BImpl;
     return x;
 }
 
-IC makeC()
+func makeC() -> IC
 {
-    CImpl x;
+    var x : CImpl;
     return x;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    IA a = makeA();
-    IB b = makeB();
-    IC c = makeC();
+    var a : IA = makeA();
+    var b : IB = makeB();
+    var c : IC = makeC();
     // NEG-NOT: error[E41011]
     outputBuffer[0] = a.a() + b.b() + c.c();
 }

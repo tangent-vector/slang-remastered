@@ -22,18 +22,18 @@
 // CHECK-NEXT: FFFFFFFF
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
-    int result = 0;
-    int sum = 0;
+    var result : int = 0;
+    var sum : int = 0;
 
     switch(val)
     {
     case 0:
         // Sum 1+2+3+4+5 = 15
-        for (int i = 1; i <= 5; i++)
+        for (var i : int = 1; i <= 5; i++)
             sum += i;
         // Fall through with sum = 15
     case 1:
@@ -56,9 +56,9 @@ int test(int val)
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Expected results:
     // tid=0: sum=15, result = 15 + 100 = 115
     // tid=1: sum=0, result = 0 + 100 = 100

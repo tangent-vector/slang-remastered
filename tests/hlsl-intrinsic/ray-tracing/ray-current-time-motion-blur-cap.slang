@@ -17,11 +17,11 @@
 
 struct Payload
 {
-    float4 color;
-};
+    var color : float4;
+}
 
 [shader("closesthit")]
-void main(inout Payload payload, BuiltInTriangleIntersectionAttributes attr)
+entry_point main(payload : inout Payload, attr : BuiltInTriangleIntersectionAttributes)
 {
     payload.color = float4(RayCurrentTime(), 0, 0, 1);
 }

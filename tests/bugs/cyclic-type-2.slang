@@ -7,20 +7,21 @@ struct TA<T:IFoo> : IFoo
        ^^ type 'TA' contains cyclic reference to itself.
 */
 {
-    TB<T> tb;
+    var tb : TB<T>;
 }
 
 struct TB<T:IFoo>
 {
-    TA<T> ta[2];
+    var ta : TA<T>[2];
 }
 
 struct TC : IFoo {}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main()
+entry_point main()
 {
-    TA<TC> ta;
+    var ta : TA<TC>;
     ta.tb.ta[0] = ta;
 //CHECK:        ^ use of uninitialized variable
 //CHECK:        ^ use of uninitialized variable 'ta'

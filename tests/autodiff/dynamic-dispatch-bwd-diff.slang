@@ -3,48 +3,48 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [anyValueSize(16)]
 interface IInterface
 {
     [BackwardDifferentiable]
-    float calc(float x);
+    func calc(x : float) -> float;
 }
 
 struct A : IInterface
 {
-    float a;
+    var a : float;
     [BackwardDifferentiable]
     [NoDiffThis]
-    float calc(float x) { return a*x*x; }
-};
+    func calc(x : float) -> float { return a*x*x; }
+}
 
 struct B : IInterface
 {
-    float a;
+    var a : float;
     [BackwardDifferentiable]
     [NoDiffThis]
-    float calc(float x) { return a*x*x*x; }
-};
+    func calc(x : float) -> float { return a*x*x*x; }
+}
 
 [BackwardDifferentiable]
-float run(IInterface obj, float x)
+func run(obj : IInterface, x : float) -> float
 {
     return obj.calc(x);
 }
 
-IInterface getDynObject(uint id, float a)
+func getDynObject(id : uint, a : float) -> IInterface
 {
     if (id == 0)
     {
-        A obj;
+        var obj : A;
         obj.a = a;
         return obj;
     }
     else
     {
-        B obj;
+        var obj : B;
         obj.a = a;
         return obj;
     }
@@ -53,8 +53,9 @@ IInterface getDynObject(uint id, float a)
 //TEST_INPUT: type_conformance A:IInterface = 0
 //TEST_INPUT: type_conformance B:IInterface = 1
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var obj = createDynamicObject<IInterface>(dispatchThreadID.x, 0.5f); // A
     var p = diffPair(3.0);

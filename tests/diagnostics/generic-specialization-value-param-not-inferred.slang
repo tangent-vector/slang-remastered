@@ -4,11 +4,11 @@
 // parameter cannot be inferred from the call arguments, so the call should
 // report which parameter could not be inferred.
 
-void h<let N : int>(int x) {}
+func h<let N : int>(x : int) {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     h(3);
 /*CHECK:

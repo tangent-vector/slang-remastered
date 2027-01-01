@@ -10,4 +10,4 @@
    /*
 */
 
-float f(float f) { return f; }
+func f(f : float) -> float { return f; }

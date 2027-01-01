@@ -5,10 +5,10 @@
 
 //TEST:COMPARE_COMPUTE(targets=all):
 
-int test(float a)
+func test(a : float) -> int
 {
 	// This line performs a cast from a scalar result to a vector
-	float3 b = pow(a, 2.0);
+	var b : float3 = pow(a, 2.0);
 
 	// If the computation of `b` above gets folded into this
 	// line of code (and we expect it to) we need to correctly
@@ -20,15 +20,16 @@ int test(float a)
 
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
+	var tid : uint = dispatchThreadID.x;
 
-	uint inVal = tid;
-	uint outVal = test(inVal);
+	var inVal : uint = tid;
+	var outVal : uint = test(inVal);
 
 	outputBuffer[tid] = outVal;
 }

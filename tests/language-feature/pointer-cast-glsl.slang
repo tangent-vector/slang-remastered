@@ -4,11 +4,11 @@
 // This addresses issue https://github.com/shader-slang/slang/issues/7838
 
 //TEST_INPUT: set address = ubuffer(data=[1 2 3 4 5 6 7 8], stride=4);
-uniform uint64_t address;
+param address : uint64_t;
 //TEST_INPUT: set pointer = ubuffer(data=[1 2 3 4 5 6 7 8], stride=4);
-uniform int* pointer;
+param pointer : int*;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4);
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Ensure we have a proper GLSL supported ctor call for BDA
 //GLSL: BufferPointer__{{[a-zA-Z0-9_]+}}({{[a-zA-Z0-9_]+}})
@@ -18,7 +18,7 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // This should generate BufferPointer(address) instead of (BufferPointer)address in GLSL
     let buffer1 = ConstBufferPointer<int>(address);

@@ -2,33 +2,33 @@
 
 interface IGenericThisSizedArray<T>
 {
-    static const int Size;
+    static @Compile let Size : int;
 
-    __init(T[This.Size] data);
-    T get(int index);
+    init(data : T[This.Size]);
+    func get(index : int) -> T;
 }
 
 struct GenericThisSizedArrayImpl<T, let N : int> : IGenericThisSizedArray<T>
 {
-    static const int Size = N;
-    T data[N];
+    static @Compile let Size : int = N;
+    var data : T[N];
 
-    __init(T[Size] input)
+    init(input : T[Size])
     {
-        for (int i = 0; i < Size; ++i)
+        for (var i : int = 0; i < Size; ++i)
             data[i] = input[i];
     }
 
-    T get(int index)
+    func get(index : int) -> T
     {
         return data[index];
     }
 }
 
-void main()
+func main()
 {
-    int input[3] = { 4, 5, 6 };
-    GenericThisSizedArrayImpl<int, 3> value = GenericThisSizedArrayImpl<int, 3>(input);
+    var input : int[3] = int[3](4, 5, 6);
+    var value : GenericThisSizedArrayImpl<int, 3> = GenericThisSizedArrayImpl<int, 3>(input);
     printf("%d %d\n", value.get(0), value.get(2));
     // CHECK: 4 6
 }

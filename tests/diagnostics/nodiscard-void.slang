@@ -5,10 +5,10 @@
 
 struct MyType
 {
-    int val;
+    var val : int;
 
     [NoDiscard]
-    void touch() {}
+    func touch() {}
 /*DIAG:
          ^^^^^ '[NoDiscard]' applied to a function returning 'void'
          ^^^^^ '[NoDiscard]' is not allowed on a function that returns 'void'; there is no result to discard.
@@ -16,16 +16,17 @@ struct MyType
 }
 
 [NoDiscard]
-void freeVoid() {}
+func freeVoid() {}
 /*DIAG:
      ^^^^^^^^ '[NoDiscard]' applied to a function returning 'void'
      ^^^^^^^^ '[NoDiscard]' is not allowed on a function that returns 'void'; there is no result to discard.
 */
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    MyType t;
+    var t : MyType;
     t.val = 0;
 
     // Calling a `[NoDiscard]` void function adds no discard error at the call site: only the

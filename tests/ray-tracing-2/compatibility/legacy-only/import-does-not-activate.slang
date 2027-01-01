@@ -5,4 +5,4 @@
 import slang.raytracing.portable;
 
 [shader("miss")]
-void legacyMiss() {}
+entry_point legacyMiss() {}

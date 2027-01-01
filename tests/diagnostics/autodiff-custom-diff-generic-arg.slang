@@ -10,11 +10,11 @@
  ^^^^^^^^^^^^^^^^^^ cannot deduce generic arguments for derivative
  ^^^^^^^^^^^^^^^^^^ The generic arguments to the derivative function cannot be deduced
 */
-float original(float x)
+func original(x : float) -> float
 {
     return x * x;
 }
 
-void bwd_generic<T : IDifferentiable>(inout DifferentialPair<float> x, float dout)
+func bwd_generic<T : IDifferentiable>(x : inout DifferentialPair<float>, dout : float)
 {
 }

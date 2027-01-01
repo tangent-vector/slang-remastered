@@ -8,13 +8,13 @@
 [anyValueSize(7)]
 interface IFoo
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 struct SmallImpl : IFoo
 {
-    int v;
-    int getValue() { return v; }
+    var v : int;
+    func getValue() -> int { return v; }
 }
 
 struct LargeImpl : IFoo
@@ -24,32 +24,33 @@ struct LargeImpl : IFoo
        ^^^^^^^^^ sizeof(LargeImpl) is 8, limit is 7
 */
 {
-    int a;
-    int b;
-    int getValue() { return a + b; }
+    var a : int;
+    var b : int;
+    func getValue() -> int { return a + b; }
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-IFoo makeFoo(int id)
+func makeFoo(id : int) -> IFoo
 {
     if (id == 0)
     {
-        SmallImpl s;
+        var s : SmallImpl;
         s.v = 1;
         return s;
     }
     else
     {
-        LargeImpl l;
+        var l : LargeImpl;
         l.a = 2;
         l.b = 3;
         return l;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var f = makeFoo(0);
     outputBuffer[0] = f.getValue();

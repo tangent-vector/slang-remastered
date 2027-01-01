@@ -11,52 +11,53 @@
 [anyValueSize(16)]
 interface IFoo
 {
-    float eval();
+    func eval() -> float;
 }
 
 struct FooA : IFoo
 {
-    float x;
-    float eval() { return x; }
+    var x : float;
+    func eval() -> float { return x; }
 }
 
 struct FooB : IFoo
 {
-    float x;
-    float eval() { return x * 2.0; }
+    var x : float;
+    func eval() -> float { return x * 2.0; }
 }
 
-static const int kRawUints = 8;
+@Compile let kRawUints : int = 8;
 
 struct RawExistential
 {
-    uint data[kRawUints];
+    var data : uint[kRawUints];
 }
 
-void serialize(IFoo foo, RWStructuredBuffer<uint> buf, int baseSlot)
+func serialize(foo : IFoo, buf : RWStructuredBuffer<uint>, baseSlot : int)
 {
-    RawExistential raw = bit_cast<RawExistential>(foo);
-    for (int i = 0; i < kRawUints; i++)
+    var raw : RawExistential = bit_cast<RawExistential>(foo);
+    for (var i : int = 0; i < kRawUints; i++)
         buf[baseSlot + i] = raw.data[i];
 }
 
-IFoo deserialize(RWStructuredBuffer<uint> buf, int baseSlot)
+func deserialize(buf : RWStructuredBuffer<uint>, baseSlot : int) -> IFoo
 {
-    RawExistential raw;
-    for (int i = 0; i < kRawUints; i++)
+    var raw : RawExistential;
+    for (var i : int = 0; i < kRawUints; i++)
         raw.data[i] = buf[baseSlot + i];
     return bit_cast<IFoo>(raw);
 //CHECK:                 ^ cannot bit-cast to existential (non-concrete) type
 }
 
-RWStructuredBuffer<float> outputBuffer;
-RWStructuredBuffer<uint> storageBuf;
+param outputBuffer : RWStructuredBuffer<float>;
+param storageBuf : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
-    IFoo fooA = createDynamicObject<IFoo>(id, 3.0);
+    var fooA : IFoo = createDynamicObject<IFoo>(id, 3.0);
     serialize(fooA, storageBuf, 0);
-    IFoo restored = deserialize(storageBuf, 0);
+    var restored : IFoo = deserialize(storageBuf, 0);
     outputBuffer[0] = restored.eval();
 }

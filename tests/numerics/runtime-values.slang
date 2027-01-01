@@ -23,76 +23,76 @@
 
 import slang.numerics;
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-bool approximatelyEqual<T : IFractional & IComponentwiseOrdered>(T actual, T expected)
+func approximatelyEqual<T : IFractional & IComponentwiseOrdered>(actual : T, expected : T) -> bool
 {
     return all(abs(actual - expected) < T(0.001));
 }
 
-T arithmeticCurve<T : IFractional>(T left, T right)
+func arithmeticCurve<T : IFractional>(left : T, right : T) -> T
 {
     return (left + right) * right + left / right;
 }
 
-T exponentialCurve<T : IFractional & IExponentialFunctions>()
+func exponentialCurve<T : IFractional & IExponentialFunctions>() -> T
 {
     return exp(T(0.0)) + exp2(T(3.0)) + exp10(T(2.0)) + log(T(1.0)) +
         log2(T(8.0)) + log10(T(100.0)) + pow(T(2.0), T(3.0));
 }
 
-T trigonometricCurve<T : IFractional & ITrigonometricFunctions>()
+func trigonometricCurve<T : IFractional & ITrigonometricFunctions>() -> T
 {
-    T sine;
-    T cosine;
+    var sine : T;
+    var cosine : T;
     sincos(T(0.0), sine, cosine);
     return sin(T(0.0)) + cos(T(0.0)) + tan(T(0.0)) + sine + cosine;
 }
 
-T inverseTrigonometricCurve<T : IFractional & IInverseTrigonometricFunctions>()
+func inverseTrigonometricCurve<T : IFractional & IInverseTrigonometricFunctions>() -> T
 {
     return asin(T(0.0)) + acos(T(1.0)) + atan(T(0.0)) + atan2(T(0.0), T(1.0));
 }
 
-T hyperbolicCurve<T : IFractional & IHyperbolicFunctions>()
+func hyperbolicCurve<T : IFractional & IHyperbolicFunctions>() -> T
 {
     return sinh(T(0.0)) + cosh(T(0.0)) + tanh(T(0.0)) + asinh(T(0.0)) +
         acosh(T(1.0)) + atanh(T(0.0));
 }
 
-T rootCurve<T : IFractional & IRootFunctions>()
+func rootCurve<T : IFractional & IRootFunctions>() -> T
 {
     return sqrt(T(9.0)) + rsqrt(T(4.0));
 }
 
-T.Mask notEqual<T : IComponentwiseEquatable>(T left, T right)
+func notEqual<T : IComponentwiseEquatable>(left : T, right : T) -> T.Mask
 {
     return left != right;
 }
 
-bool scalarNotEqual<T : IEquatable>(T left, T right)
+func scalarNotEqual<T : IEquatable>(left : T, right : T) -> bool
 {
     return left != right;
 }
 
-T.Mask greaterThan<T : IComponentwiseOrdered>(T left, T right)
+func greaterThan<T : IComponentwiseOrdered>(left : T, right : T) -> T.Mask
 {
     return left > right;
 }
 
-T.Mask greaterThanOrEqual<T : IComponentwiseOrdered>(T left, T right)
+func greaterThanOrEqual<T : IComponentwiseOrdered>(left : T, right : T) -> T.Mask
 {
     return left >= right;
 }
 
-M composeMasks<M : IBooleanMask>(M left, M right)
+func composeMasks<M : IBooleanMask>(left : M, right : M) -> M
 {
     return left.logicalAnd(right).logicalOr(left.logicalNot());
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = int(approximatelyEqual(arithmeticCurve(2.0, 4.0), 24.5));
     outputBuffer[1] = int(approximatelyEqual(

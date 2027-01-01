@@ -1,29 +1,30 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct NonDiff
 {
-    float a;
+    var a : float;
 }
 
-void getCode(uint2 x, out Array<float, 2> v)
+func getCode(x : uint2, v : out Array<float, 2>)
 {
-    for (int i = 0; i < 8; i++)
-        v[i] = (float)i;
+    for (var i : int = 0; i < 8; i++)
+        v[i] = float(i);
 }
 
 [BackwardDerivativeOf(getCode)]
-void getCode_bwd(uint2 x, Array<float, 2> dout)
+func getCode_bwd(x : uint2, dout : Array<float, 2>)
 {
     outputBuffer[0] = dout[0];
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float a = 10.0;
-    float inArray[2] = { 1, 2 };
+    var a : float = 10.0;
+    var inArray : float[2] = float[2](1, 2);
     __bwd_diff(getCode)(uint2(1,2), inArray);
 }

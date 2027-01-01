@@ -7,9 +7,9 @@
 
 struct TextureArray<T>
 {
-    T textures[];
+    var textures : T[];
 
-    __subscript() -> Optional<T>
+    subscript() -> Optional<T>
     {
         get { return none; }
 //CHECK:             ^^^^ opaque type in local variable is not supported for Khronos targets
@@ -17,11 +17,11 @@ struct TextureArray<T>
     }
 }
 
-[vk::binding(0, 1)]
-TextureArray<Texture2D> textures;
+[vk.binding(0, 1)]
+param textures : TextureArray<Texture2D>;
 
 [shader("fragment")]
-float4 fs_main() : SV_Target
+entry_point fs_main([SystemValue("Target")] result : out float4)
 {
-    return textures[].value.Load(int3(0));
+    { result = textures[].value.Load(int3(0)); return; }
 }

@@ -9,7 +9,7 @@
 // been moved to the end of the loop.
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // A standard loop
 // CHECK-LABEL: int a_{{.*}}()
@@ -19,10 +19,10 @@ RWStructuredBuffer<int> outputBuffer;
 // CHECK: if(
 // CHECK: break;
 // CHECK: return
-int a()
+func a() -> int
 {
-    int j = 0;
-    for(int i = 0; i < 10; ++i)
+    var j : int = 0;
+    for(var i : int = 0; i < 10; ++i)
         j += i;
     return j;
 }
@@ -35,10 +35,10 @@ int a()
 // CHECK: if(
 // CHECK: break;
 // CHECK: return
-int b()
+func b() -> int
 {
-    int j = 0;
-    int i = 0;
+    var j : int = 0;
+    var i : int = 0;
     while(i < 10)
     {
         j += i;
@@ -55,10 +55,10 @@ int b()
 // CHECK: if(
 // CHECK: break;
 // CHECK: return
-int c()
+func c() -> int
 {
-    int j = 0;
-    int i = 0;
+    var j : int = 0;
+    var i : int = 0;
     do
     {
         if(i < 10)
@@ -79,10 +79,10 @@ int c()
 // CHECK: if(
 // CHECK: break;
 // CHECK: return
-int d()
+func d() -> int
 {
-    int j = 0;
-    int i = 0;
+    var j : int = 0;
+    var i : int = 0;
     do
     {
         if(i >= 10)
@@ -95,8 +95,9 @@ int d()
     return j;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[dispatchThreadID.x] = a() + b() + c() + d();
 }

@@ -4,4 +4,5 @@ import refined_miss_library;
 
 // The imported module defines structural stages. Its declarations must not prevent selecting
 // this native entry, whose signature has no structural stage-input view.
-void legacyMiss() {}
+[shader("miss")]
+entry_point legacyMiss() {}

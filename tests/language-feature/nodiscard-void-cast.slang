@@ -15,7 +15,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK_BUF):-output-using-type -xslang -warnings-as-errors -xslang all
 
 //TEST_INPUT:ubuffer(data=[12345678], count=1, stride=4):out,name=output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
 enum StatusCode
 {
@@ -23,9 +23,9 @@ enum StatusCode
     Overflow = 1
 }
 
-[NoDiscard] StatusCode incrementValue(inout uint val)
+[NoDiscard] func incrementValue(val : inout uint) -> StatusCode
 {
-    uint prevVal = val;
+    var prevVal : uint = val;
 
     ++val;
 
@@ -40,9 +40,10 @@ enum StatusCode
 // Side effect check
 // CHECK_BUF: 12345679
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // ignore overflow status code
-    (void)incrementValue(output[0]);
+    void(incrementValue(output[0]));
 }

@@ -6,17 +6,17 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [Differentiable]
-float test_let_without_type(float3 q)
+func test_let_without_type(q : float3) -> float
 {
     let x = dot(q, q);
     return x;
 }
 
 [Differentiable]
-float test_var_without_type(float3 q)
+func test_var_without_type(q : float3) -> float
 {
     var x = dot(q, q);
     if (x < 0) {
@@ -26,24 +26,25 @@ float test_var_without_type(float3 q)
 }
 
 [Differentiable]
-float test_let_with_type(float3 q)
+func test_let_with_type(q : float3) -> float
 {
-    float x = dot(q, q);
+    var x : float = dot(q, q);
     return x;
 }
 
 [Differentiable]
-float test_var_with_type(float3 q)
+func test_var_with_type(q : float3) -> float
 {
-    const float x = dot(q, q);
+    let x : float = dot(q, q);
     return x;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Use dispatchThreadID.x to make q a runtime value and prevent constant folding
-    float3 q = float3(float(dispatchThreadID.x) + 1.0, 2.0, 3.0);
+    var q : float3 = float3(float(dispatchThreadID.x) + 1.0, 2.0, 3.0);
 
     // Test that all variants compile and can be differentiated
     // Expected: q·q = 1² + 2² + 3² = 1 + 4 + 9 = 14

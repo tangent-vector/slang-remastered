@@ -7,14 +7,14 @@
 
 interface IReadable
 {
-    int read();
+    func read() -> int;
 }
 
 struct CopyableValue : IReadable
 {
-    int value;
+    var value : int;
 
-    int read()
+    func read() -> int
     {
         return value;
     }
@@ -23,9 +23,9 @@ struct CopyableValue : IReadable
 [__NonCopyableType]
 struct NonCopyableValue : IReadable
 {
-    int value;
+    var value : int;
 
-    int read()
+    func read() -> int
     {
         return value;
     }
@@ -33,7 +33,7 @@ struct NonCopyableValue : IReadable
 
 extension<T : IReadable> T
 {
-    int readTwice()
+    func readTwice() -> int
     {
         return this.read() * 2;
     }
@@ -41,17 +41,17 @@ extension<T : IReadable> T
 
 // The same declaration-only rule applies to ordinary parameters. Specializing `T` to a
 // non-copyable type must not re-default this declaration's `In` parameter to `BorrowIn`.
-void consumeByValue<T>(T value)
+func consumeByValue<T>(value : T)
 {}
 
-void exerciseSpecializations()
+func exerciseSpecializations()
 {
-    CopyableValue copyable = {2};
-    NonCopyableValue nonCopyable;
+    var copyable : CopyableValue = CopyableValue(2);
+    var nonCopyable : NonCopyableValue;
     nonCopyable.value = 3;
 
-    int a = copyable.readTwice();
-    int b = nonCopyable.readTwice();
+    var a : int = copyable.readTwice();
+    var b : int = nonCopyable.readTwice();
     consumeByValue(nonCopyable);
 }
 

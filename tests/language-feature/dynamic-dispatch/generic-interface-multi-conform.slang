@@ -6,35 +6,36 @@
 
 interface IProcessor<T : IArithmetic>
 {
-    T process(T input);
+    func process(input : T) -> T;
 }
 
 struct Universal : IProcessor<float>, IProcessor<int>
 {
-    float process(float input) { return input * 2.0; }
-    int process(int input) { return input * 3; }
+    func process(input : float) -> float { return input * 2.0; }
+    func process(input : int) -> int { return input * 3; }
 }
 
 struct FloatOnly : IProcessor<float>
 {
-    float process(float input) { return -input; }
+    func process(input : float) -> float { return -input; }
 }
 
 struct IntOnly : IProcessor<int>
 {
-    int process(int input) { return -input; }
+    func process(input : int) -> int { return -input; }
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    int id = tid.x;
+    var id : int = tid.x;
 
     // Universal as IProcessor<float>, dispatched against FloatOnly
-    IProcessor<float> floatOp;
+    var floatOp : IProcessor<float>;
     if (id == 0)
         floatOp = Universal();
     else
@@ -46,7 +47,7 @@ void computeMain(int3 tid : SV_DispatchThreadID)
     // REPORT: {{.*}} generated {{.*}} dispatch code{{.*}} 2 possible types:
 
     // Universal as IProcessor<int>, dispatched against IntOnly
-    IProcessor<int> intOp;
+    var intOp : IProcessor<int>;
     if (id == 0)
         intOp = Universal();
     else
@@ -59,8 +60,8 @@ void computeMain(int3 tid : SV_DispatchThreadID)
 
     // Verify the two specializations are independent: using Universal
     // through IProcessor<float> does not affect IProcessor<int>
-    IProcessor<float> f = Universal();
-    IProcessor<int> i = Universal();
+    var f : IProcessor<float> = Universal();
+    var i : IProcessor<int> = Universal();
     outputBuffer[2] = f.process(7.0);
     // CHECK: 14.0
     outputBuffer[3] = float(i.process(7));

@@ -1,6 +1,6 @@
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-float helper(float value)
+func helper(value : float) -> float
 {
 	{
 		return value;
@@ -9,7 +9,7 @@ float helper(float value)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
 	outputBuffer[0] = helper(1.0);
 }

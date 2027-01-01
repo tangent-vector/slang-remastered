@@ -40,35 +40,36 @@ But _S1 is never intialized (in HLSL it becomes a Global in a constant buffer). 
 */
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-enum class Enum
+enum Enum
 {
     A, B
-};
+}
 
 interface IGetE
 {
-	static Enum getE();
-};
+	static func getE() -> Enum;
+}
 
 struct A : IGetE
 {
-    static Enum getE() { return Enum::A; }
-};
+    static func getE() -> Enum { return Enum.A; }
+}
 
 struct B : IGetE
 {
-    static Enum getE() { return Enum::B; }
-};
+    static func getE() -> Enum { return Enum.B; }
+}
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
 
     // Err.. even though IGetE doesn't require an instanciation, not clear how to set it. So lets try with instanciation
-    B b;
-    IGetE g = b;
+    var b : B;
+    var g : IGetE = b;
 
     let e = g.getE();
 

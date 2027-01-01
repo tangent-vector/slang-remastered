@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target spirv -O0 -g3
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // Regression test for shader-slang/slang#11616: two sibling [ForceInline] calls in one caller.
 //
@@ -8,23 +8,24 @@ RWStructuredBuffer<int> outputBuffer;
 // inherit the first call's site.
 
 [ForceInline]
-int firstInline(int a, int b)
+func firstInline(a : int, b : int) -> int
 {
     return a * 2 + b;
 }
 
 [ForceInline]
-int secondInline(int a, int b)
+func secondInline(a : int, b : int) -> int
 {
     return a + b * 3;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
-    int r0 = firstInline(16, 10);
-    int r1 = secondInline(7, 5);
+    var i : int = dispatchThreadID.x;
+    var r0 : int = firstInline(16, 10);
+    var r1 : int = secondInline(7, 5);
     outputBuffer[i] = r0 + r1;
 }
 

@@ -5,27 +5,27 @@
 
 struct Bottom
 {
-    float bigArray[1024];
-    float bottomGetValue(int index) { return bigArray[index]; }
+    var bigArray : float[1024];
+    func bottomGetValue(index : int) -> float { return bigArray[index]; }
 }
 
 struct Middle
 {
-    Bottom bottom;
-    float middleGetValue(int index) { return bottom.bottomGetValue(index); }
+    var bottom : Bottom;
+    func middleGetValue(index : int) -> float { return bottom.bottomGetValue(index); }
 }
 
-uniform Middle* cb;
+param cb : Middle*;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // SPV: OpEntryPoint
 // SPV13: OpEntryPoint
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    Middle v = *cb;
+    var v : Middle = *cb;
     // SPV: OpCopyLogical
     // SPV13-NOT: OpCopyLogical
     outputBuffer[0] = v.middleGetValue(0);

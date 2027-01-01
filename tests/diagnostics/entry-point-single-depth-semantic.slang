@@ -15,36 +15,36 @@
 
 struct FSOut
 {
-    float color : SV_Target;
-};
+    [SystemValue("Target")] var color : float;
+}
 
 // Single depth output on an `out` parameter, alongside a non-depth return-struct field.
 [shader("fragment")]
-FSOut main(float x, out float depth : SV_DepthGreaterEqual)
+entry_point main(x : float, [SystemValue("DepthGreaterEqual")] depth : out float, result : out FSOut)
 {
     depth = x + 1.0;
-    FSOut o;
+    var o : FSOut;
     o.color = x;
-    return o;
+    { result = o; return; }
 }
 //CHECK-NOT: E30705
 //CHECK: OpEntryPoint
 
 struct DepthOnly
 {
-    float d : SV_Depth;
-    float color : SV_Target;
-};
+    [SystemValue("Depth")] var d : float;
+    [SystemValue("Target")] var color : float;
+}
 
 // Single depth output living solely in a return-struct field must also compile clean: the
 // collector recurses into the struct but finds exactly one depth output.
 [shader("fragment")]
-DepthOnly retOnly(float x)
+entry_point retOnly(x : float, result : out DepthOnly)
 {
-    DepthOnly o;
+    var o : DepthOnly;
     o.d = x + 1.0;
     o.color = x;
-    return o;
+    { result = o; return; }
 }
 //RETONLY-NOT: E30705
 //RETONLY: OpEntryPoint

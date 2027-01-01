@@ -7,34 +7,34 @@
 interface ICurve
 {
     [Differentiable]
-    float eval(float t);
+    func eval(t : float) -> float;
 }
 
 struct Foo
 {
-    float x;
+    var x : float;
 
     [Differentiable]
     [NoDiffThis]
-    float compute(float t) { return x * t; }
+    func compute(t : float) -> float { return x * t; }
 
     [Differentiable]
     [NoDiffThis]
-    float compute(float2 t) { return x * t.x; }
+    func compute(t : float2) -> float { return x * t.x; }
 
     [Differentiable]
-    static float scale(float t) { return 2.0 * t; }
+    static func scale(t : float) -> float { return 2.0 * t; }
 
     // A derivative attribute names a method of the same type.
     [ForwardDerivativeOf(scale)]
-    static DifferentialPair<float> scaleFwd(DifferentialPair<float> t)
+    static func scaleFwd(t : DifferentialPair<float>) -> DifferentialPair<float>
     {
         return diffPair(2.0 * t.p, 2.0 * t.d);
     }
 
     [Differentiable]
     [NoDiffThis]
-    float useImplicitThis(float t)
+    func useImplicitThis(t : float) -> float
     {
         return __fwd_diff(compute)(diffPair(t, 1.0)).d;
 //CHECK:                  ^^^^^^^ non-static function reference not allowed
@@ -43,7 +43,7 @@ struct Foo
 
     [Differentiable]
     [NoDiffThis]
-    float useThis(float t)
+    func useThis(t : float) -> float
     {
         return __fwd_diff(this.compute)(diffPair(t, 1.0)).d;
 //CHECK:                       ^^^^^^^ non-static function reference not allowed
@@ -54,14 +54,14 @@ struct Foo
 // A derivative attribute names a method, so an explicit `this` is accepted.
 struct Scaled
 {
-    float scale;
+    var scale : float;
 
     [NoDiffThis]
-    float eval(float x) { return scale * x * x; }
+    func eval(x : float) -> float { return scale * x * x; }
 
     [NoDiffThis]
     [ForwardDerivativeOf(this.eval)]
-    DifferentialPair<float> evalForward(DifferentialPair<float> x)
+    func evalForward(x : DifferentialPair<float>) -> DifferentialPair<float>
     {
         return diffPair(scale * x.p * x.p, scale * 2.0 * x.p * x.d);
     }
@@ -71,21 +71,21 @@ struct Scaled
 struct Mixed
 {
     [Differentiable]
-    static float compute(float t) { return t * t; }
+    static func compute(t : float) -> float { return t * t; }
 
     [Differentiable]
     [NoDiffThis]
-    float compute(float2 t) { return t.x; }
+    func compute(t : float2) -> float { return t.x; }
 }
 
-float testMixed(Mixed mixed)
+func testMixed(mixed : Mixed) -> float
 {
     return __fwd_diff(mixed.compute)(diffPair(3.0, 1.0)).d;
 }
 
-void test()
+func test()
 {
-    Foo foo;
+    var foo : Foo;
     foo.x = 1.0;
     __fwd_diff(foo.compute)(DifferentialPair<float>(1.0, 1.0));
 //CHECK:           ^^^^^^^ non-static function reference not allowed
@@ -99,7 +99,7 @@ void test()
     __fwd_diff(foo.scale)(DifferentialPair<float>(1.0, 1.0));
 }
 
-float testGeneric<C : ICurve>(C c, float t)
+func testGeneric<C : ICurve>(c : C, t : float) -> float
 {
     var p = diffPair(t);
     __bwd_diff(c.eval)(p, 1.0);
@@ -110,7 +110,7 @@ float testGeneric<C : ICurve>(C c, float t)
 //CHECK:                ^^^^ non-static function reference 'eval' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead.
 }
 
-float testExistential(ICurve c, float t)
+func testExistential(c : ICurve, t : float) -> float
 {
     return __fwd_diff(c.eval)(diffPair(t, 1.0)).d;
 //CHECK:                ^^^^ non-static function reference not allowed
@@ -121,14 +121,14 @@ struct GenericOverloads
 {
     [Differentiable]
     [NoDiffThis]
-    float eval<T>(float x) { return x * x; }
+    func eval<T>(x : float) -> float { return x * x; }
 
     [Differentiable]
     [NoDiffThis]
-    float eval<T>(float2 x) { return x.x * x.y; }
+    func eval<T>(x : float2) -> float { return x.x * x.y; }
 }
 
-float testUnspecializedGenericOverloads(GenericOverloads s)
+func testUnspecializedGenericOverloads(s : GenericOverloads) -> float
 {
     return __fwd_diff(s.eval)(diffPair(1.0, 1.0)).d;
 //CHECK:                ^^^^ non-static function reference not allowed
@@ -137,14 +137,14 @@ float testUnspecializedGenericOverloads(GenericOverloads s)
 
 // Explicit generic arguments specialize both overloads. Ordinary parameter types
 // still need overload resolution, so the operand is an OverloadedExpr2.
-float testSpecializedOverloads(GenericOverloads s)
+func testSpecializedOverloads(s : GenericOverloads) -> float
 {
     return __fwd_diff(s.eval<float>)(diffPair(1.0, 1.0)).d;
 //CHECK:                ^^^^ non-static function reference not allowed
 //CHECK:                ^^^^ non-static function reference 'eval' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead.
 }
 
-void testSpecializedBackwardOverloads(GenericOverloads s)
+func testSpecializedBackwardOverloads(s : GenericOverloads)
 {
     var x = diffPair(1.0);
     __bwd_diff(s.eval<float>)(x, 1.0);
@@ -152,7 +152,7 @@ void testSpecializedBackwardOverloads(GenericOverloads s)
 //CHECK:         ^^^^ non-static function reference 'eval' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead.
 }
 
-float testNestedSpecializedOverloads(GenericOverloads s)
+func testNestedSpecializedOverloads(s : GenericOverloads) -> float
 {
     var x = diffPair(diffPair(1.0, 1.0), diffPair(1.0, 0.0));
     return __fwd_diff(__fwd_diff(s.eval<float>))(x).d.d;

@@ -7,8 +7,9 @@
 
 import "atomic-counter-separate-compilation-module";
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     // Pull the separately compiled function and its atomic-counter global into the final link.
     incrementSeparatelyCompiledCounter();

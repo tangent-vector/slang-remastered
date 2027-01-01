@@ -2,28 +2,28 @@
 
 // Both the entry and the restoration of an early-inlined generic must use the
 // DebugFunction already specialized by the generic clone environment.
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [__unsafeForceInlineEarly]
-T leaf<T : IArithmetic>(T value)
+func leaf<T : IArithmetic>(value : T) -> T
 {
     return value + T(1);
 }
 
 [__unsafeForceInlineEarly]
-T outer<T : IArithmetic>(T value)
+func outer<T : IArithmetic>(value : T) -> T
 {
-    T nested = leaf<T>(value);
-    T result = nested + T(2);
+    var nested : T = leaf<T>(value);
+    var result : T = nested + T(2);
     return result;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int callerResult = outer<int>(int(tid.x));
-    float otherResult = outer<float>(float(tid.x));
+    var callerResult : int = outer<int>(int(tid.x));
+    var otherResult : float = outer<float>(float(tid.x));
     outputBuffer[tid.x] = callerResult + int(otherResult);
 }
 

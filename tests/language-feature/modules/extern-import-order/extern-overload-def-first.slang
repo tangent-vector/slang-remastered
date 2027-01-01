@@ -16,16 +16,16 @@
 import overloaddef;
 import overloadext;
 
-T requireInteger<T : IInteger>(T value)
+func requireInteger<T : IInteger>(value : T) -> T
 {
     return value;
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = f(1.5f);
     outputBuffer[1] = float(requireInteger(f(1)));

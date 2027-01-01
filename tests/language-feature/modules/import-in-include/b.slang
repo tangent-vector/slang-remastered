@@ -1,14 +1,15 @@
 implementing c;
 
-int f()
+func f() -> int
 {
     return helperFunc();
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = f();
 }

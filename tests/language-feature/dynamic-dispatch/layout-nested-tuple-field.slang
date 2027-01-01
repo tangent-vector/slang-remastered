@@ -4,44 +4,44 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ICompute
 {
-    float first();
-    float second();
-    float third();
+    func first() -> float;
+    func second() -> float;
+    func third() -> float;
 }
 
 struct NestedPair : ICompute
 {
-    Tuple<Tuple<int, float>, float> data;
+    var data : Tuple<Tuple<int, float>, float>;
 
-    __init(int a, float b, float c)
+    init(a : int, b : float, c : float)
     {
         data = makeTuple(makeTuple(a, b), c);
     }
 
-    float first() { return float(data._0._0); }
-    float second() { return data._0._1; }
-    float third() { return data._1; }
+    func first() -> float { return float(data._0._0); }
+    func second() -> float { return data._0._1; }
+    func third() -> float { return data._1; }
 }
 
 struct FlatTriple : ICompute
 {
-    Tuple<float, float, float> data;
+    var data : Tuple<float, float, float>;
 
-    __init(float a, float b, float c)
+    init(a : float, b : float, c : float)
     {
         data = makeTuple(a, b, c);
     }
 
-    float first() { return data._0; }
-    float second() { return data._1; }
-    float third() { return data._2; }
+    func first() -> float { return data._0; }
+    func second() -> float { return data._1; }
+    func third() -> float { return data._2; }
 }
 
-ICompute makeCompute(int id)
+func makeCompute(id : int) -> ICompute
 {
     if (id == 0)
         return NestedPair(10, 20.0, 30.0);
@@ -49,8 +49,9 @@ ICompute makeCompute(int id)
         return FlatTriple(1.5, 2.5, 3.5);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : int)
 {
     // NestedPair: (10, 20.0), 30.0
     var a = makeCompute(id);

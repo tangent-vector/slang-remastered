@@ -23,21 +23,22 @@
 // chain), so a test of those arms would pass with or without the fix. They are
 // exercised by the same `requireVariableBufferCapabilityIfNeeded` forwarding.
 
-groupshared float gs;
+@Group var gs : float;
 
 // `outputBuffer` and the write below exist only to keep `gs` and the
 // `readScalar` call (and thus its non-inlined signature) from being
 // dead-code-eliminated.
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [noinline]
-float readScalar(Ptr<float, Access::ReadWrite, AddressSpace::GroupShared> p)
+func readScalar(p : Ptr<float, Access.ReadWrite, AddressSpace.GroupShared>) -> float
 {
     return *p;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
     gs = float(i);
     outputBuffer[0] = readScalar(__getAddress(gs));

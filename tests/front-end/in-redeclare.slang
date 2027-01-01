@@ -2,10 +2,10 @@
 
 // CHECK: OpEntryPoint
 
-struct Foo{ float4 v; }
+struct Foo{ var v : float4; }
 
 [shader("vertex")]
-float4 vert(in Foo in, in Foo o) : SV_Position
+entry_point vert(in : Foo, o : Foo, [SystemValue("Position")] result : out float4)
 {
-    return in.v;
+    { result = in.v; return; }
 }

@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 
-float getData<L:IBufferDataLayout>(StructuredBuffer<float3, L> p, int index)
+func getData<L:IBufferDataLayout>(p : StructuredBuffer<float3, L>, index : int) -> float
 {
     return p[index].x;
 }
@@ -8,12 +8,13 @@ float getData<L:IBufferDataLayout>(StructuredBuffer<float3, L> p, int index)
 // GLSL: layout({{.*}}scalar{{.*}})
 
 //TEST_INPUT:set scalarBuffer = ubuffer(data=[1 2 3 4 5 6], stride=12)
-StructuredBuffer<float3, ScalarDataLayout> scalarBuffer;
+param scalarBuffer : StructuredBuffer<float3, ScalarDataLayout>;
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0 0 0], stride=12)
-RWStructuredBuffer<float3, ScalarDataLayout> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float3, ScalarDataLayout>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     // CHECK: 1
     // CHECK: 1

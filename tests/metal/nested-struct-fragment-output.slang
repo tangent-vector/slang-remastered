@@ -20,44 +20,45 @@
 
 //WGSLSPIRV: %fragmentMain = OpFunction %void None
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct BottomFragment1
 {
-    float p1;
-};
+    var p1 : float;
+}
 struct BottomFragment2
 {
-    float p1;
-};
+    var p1 : float;
+}
 
 struct MiddleFragment1
 {
-    float p1;
-    BottomFragment1 p2;
-    BottomFragment2 p3;
-};
+    var p1 : float;
+    var p2 : BottomFragment1;
+    var p3 : BottomFragment2;
+}
 struct TopFragment
 {
-    float p1;
-    MiddleFragment1 p2;
-    MiddleFragment1 p3;
-};
+    var p1 : float;
+    var p2 : MiddleFragment1;
+    var p3 : MiddleFragment1;
+}
 
 struct FragmentStageInput
 {
-	float4	coarseVertex	: CoarseVertex;
-};
+	var coarseVertex : float4;
+}
 
 struct FragmentStageOutput
 {
-	TopFragment fragment	: SV_Target;
-};
+	[SystemValue("Target")] var fragment : TopFragment;
+}
 
 //WGSL: fn fragmentMain{{.*}}-> [[ReturnType:FragmentStageOutput[_0-9]+]]
-FragmentStageOutput fragmentMain(FragmentStageInput input)
+[shader("fragment")]
+entry_point fragmentMain(input : FragmentStageInput, result : out FragmentStageOutput)
 {
-    FragmentStageOutput output;
+    var output : FragmentStageOutput;
     output.fragment.p1 = 1;
 
     output.fragment.p2.p1 = 3;
@@ -88,5 +89,5 @@ FragmentStageOutput fragmentMain(FragmentStageInput input)
     // WGSL-DAG: [[ReturnVar]].[[VAR6]]{{.*}} = {{.*}};
 
     outputBuffer[0] = 1;
-    return output;
+    { result = output; return; }
 }

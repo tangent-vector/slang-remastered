@@ -7,16 +7,16 @@
 
 struct SmallData
 {
-    half a;
-    uint16_t b;
+    var a : half;
+    var b : uint16_t;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    ConstantBuffer<SmallData> uniforms = ResourceDescriptorHeap[0];
-    RWStructuredBuffer<float> output = ResourceDescriptorHeap[1];
+    var uniforms : ConstantBuffer<SmallData> = ResourceDescriptorHeap[0];
+    var output : RWStructuredBuffer<float> = ResourceDescriptorHeap[1];
     output[tid.x] = float(uniforms.a) + float(uniforms.b);
 }
 

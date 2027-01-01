@@ -12,59 +12,59 @@
 // --- Struct field recursion: DifferentialPair ---
 struct BadFields
 {
-    float a;
-    DifferentialPair<float> bad;
+    var a : float;
+    var bad : DifferentialPair<float>;
 }
 
 [shader("vertex")]
-float4 structParam(BadFields b : A) : SV_Position
+entry_point structParam(b : BadFields, [SystemValue("Position")] result : out float4)
 //DIFFSTRUCT: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // --- Struct field recursion: Atomic (different predicate shape) ---
 struct AtomicField
 {
-    float a;
-    Atomic<int> count;
+    var a : float;
+    var count : Atomic<int>;
 }
 
 [shader("vertex")]
-float4 atomicStructParam(AtomicField b : A) : SV_Position
+entry_point atomicStructParam(b : AtomicField, [SystemValue("Position")] result : out float4)
 //ATOMICSTRUCT: Atomic is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // --- Generic struct with substitution ---
 struct Wrapper<T>
 {
-    T x;
+    var x : T;
 }
 
 // Invalid type hidden behind a generic struct parameter substitution.
 // This previously escaped validation because field types were taken from the
 // declaration without applying substitutions.
 [shader("vertex")]
-float4 genericStructParam(Wrapper<DifferentialPair<float>> w : A) : SV_Position
+entry_point genericStructParam(w : Wrapper<DifferentialPair<float>>, [SystemValue("Position")] result : out float4)
 //GENERIC: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // --- Array element recursion: DifferentialPair ---
 [shader("vertex")]
-float4 arrayParam(DifferentialPair<float> arr[4] : A) : SV_Position
+entry_point arrayParam(arr : DifferentialPair<float>[4], [SystemValue("Position")] result : out float4)
 //DIFFARRAY: DifferentialPair/DifferentialPtrPair is not a valid varying type
 {
-    return float4(0);
+    { result = float4(0); return; }
 }
 
 // --- Array element recursion: out-of-range matrix (different predicate) ---
 [shader("vertex")]
-float4 matrixArrayParam(matrix<float, 5, 5> arr[2] : A) : SV_Position
+entry_point matrixArrayParam(arr : matrix<float, 5, 5>[2], [SystemValue("Position")] result : out float4)
 //MATARRAY: matrix row and column counts must be between 1 and 4
 {
-    return float4(0);
+    { result = float4(0); return; }
 }

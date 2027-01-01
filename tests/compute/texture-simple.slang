@@ -10,34 +10,35 @@
 // Not supported in LLVM: textures are not currently available
 
 //TEST_INPUT: Texture1D(size=4, content = one):name t1D
-Texture1D<float> t1D;
+param t1D : Texture1D<float>;
 //TEST_INPUT: Texture2D(size=4, content = one):name t2D
-Texture2D<float> t2D;
+param t2D : Texture2D<float>;
 //TEST_INPUT: Texture3D(size=4, content = one):name t3D
-Texture3D<float> t3D;
+param t3D : Texture3D<float>;
 //TEST_INPUT: TextureCube(size=4, content = one):name tCube
-TextureCube<float> tCube;
+param tCube : TextureCube<float>;
 
 //TEST_INPUT: Texture1D(size=4, content = one, arrayLength=2):name t1DArray
-Texture1DArray<float> t1DArray;
+param t1DArray : Texture1DArray<float>;
 //TEST_INPUT: Texture2D(size=4, content = one, arrayLength=2):name t2DArray
-Texture2DArray<float> t2DArray;
+param t2DArray : Texture2DArray<float>;
 //TEST_INPUT: TextureCube(size=4, content = one, arrayLength=2):name tCubeArray
-TextureCubeArray<float> tCubeArray;
+param tCubeArray : TextureCubeArray<float>;
 
 //TEST_INPUT: Sampler:name samplerState
-SamplerState samplerState;
+param samplerState : SamplerState;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
-    float u = idx * (1.0f / 4);
+    var idx : int = dispatchThreadID.x;
+    var u : float = idx * (1.0f / 4);
 
-    float val = 0.0f;
+    var val : float = 0.0f;
 
     val += t1D.SampleLevel(samplerState, u, 0);
     val += t2D.SampleLevel(samplerState, float2(u, u), 0);

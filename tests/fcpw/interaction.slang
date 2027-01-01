@@ -1,16 +1,16 @@
 implementing fcpw;
-__include math_constants;
+include math_constants;
 
 public struct Interaction
 {
-    public float3 p;   // interaction point associated with query
-    public float3 n;   // normal at interaction point
-    public float2 uv;  // uv coordinates of interaction point
-    public float d;    // distance to interaction point
-    public uint index; // index of primitive/silhouette associated with interaction point
+    public var p : float3;   // interaction point associated with query
+    public var n : float3;   // normal at interaction point
+    public var uv : float2;  // uv coordinates of interaction point
+    public var d : float;    // distance to interaction point
+    public var index : uint; // index of primitive/silhouette associated with interaction point
 
     // constructor
-    public __init()
+    public init()
     {
         p = float3(0.0, 0.0, 0.0);
         n = float3(0.0, 0.0, 0.0);
@@ -18,4 +18,4 @@ public struct Interaction
         d = FLT_MAX;
         index = UINT_MAX;
     }
-};
+}

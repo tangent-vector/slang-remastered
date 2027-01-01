@@ -7,11 +7,11 @@
 
 [numthreads(1, 1, 1)]
 [shader("compute")]
-void main(
-    [[vk::binding(2, 0)]]
-    Texture2D tex[3],
-    [[vk::binding(5, 0)]]
-    RWStructuredBuffer<float> after)
+entry_point main(
+    [vk.binding(2, 0)]
+    tex : Texture2D[3],
+    [vk.binding(5, 0)]
+    after : RWStructuredBuffer<float>)
 {
     after[0] = tex[0].Load(int3(0, 0, 0)).x;
 }

@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -Wno-41020
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //
 // Test struct fields with array of optional interface types.
@@ -9,29 +9,29 @@ RWStructuredBuffer<float> outputBuffer;
 
 public interface Term
 {
-    float evaluate(float4 u);
+    func evaluate(u : float4) -> float;
 }
 
 public struct Sum
 {
-    Optional<Term> terms[16];
-    uint count;
+    var terms : Optional<Term>[16];
+    var count : uint;
 
-    public __init()
+    public init()
     {
         count = 0;
-        for (uint i = 0; i < 16; i++)
+        for (var i : uint = 0; i < 16; i++)
             terms[i] = none;
     }
 
     [mutating]
-    public void add(Term term, float weight)
+    public func add(term : Term, weight : float)
     {
         terms[count] = term;
         count += 1;
     }
 
-    public float evaluate(float4 u)
+    public func evaluate(u : float4) -> float
     {
         if (let termOpt = terms[0])
         {
@@ -46,15 +46,15 @@ public struct Sum
 
 public struct Multiply : Term
 {
-  public float evaluate(float4 u) { return u.x * u.y; }
+  public func evaluate(u : float4) -> float { return u.x * u.y; }
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 threadId: SV_DispatchThreadID) {
+entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3) {
 
   let pixel = uint2(threadId.x, threadId.y);
-  Sum terms;
+  var terms : Sum;
   terms.add(Multiply(), 1.0);
   outputBuffer[0] = terms.evaluate(float4(0.5)); // CHECK: 0.25
 }

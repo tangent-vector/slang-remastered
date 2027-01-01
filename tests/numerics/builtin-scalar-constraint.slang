@@ -10,22 +10,22 @@ struct CustomScalar : IScalarShapedType
     typealias Scalar = This;
     typealias Mask = bool;
 
-    static This fromScalar(This value)
+    static func fromScalar(value : This) -> This
     {
         return value;
     }
 
-    static This selectComponents(Mask condition, This ifTrue, This ifFalse)
+    static func selectComponents(condition : Mask, ifTrue : This, ifFalse : This) -> This
     {
         return condition ? ifTrue : ifFalse;
     }
 }
 
-void requiresBuiltinScalar<T : IBuiltinScalarShapedType>(T value) {}
+func requiresBuiltinScalar<T : IBuiltinScalarShapedType>(value : T) {}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     requiresBuiltinScalar(CustomScalar());
 /*CHECK:

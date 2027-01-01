@@ -20,13 +20,13 @@ import "parameter-group-special-type-leak-location-helper";
 // falls back to the first use, which is the `cb` declaration below.
 //CHECK: warning{{.*}}E31106
 //CHECK-NEXT: parameter-group-special-type-leak-location-cross-module.slang:23:
-ConstantBuffer<Mixed> cb;
+param cb : ConstantBuffer<Mixed>;
 
-RWStructuredBuffer<float4> buf;
+param buf : RWStructuredBuffer<float4>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     buf[0] = cb.color;
 }

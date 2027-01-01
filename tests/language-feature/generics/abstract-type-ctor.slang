@@ -5,44 +5,44 @@
 
 interface IFoo
 {
-    __init(int x);
-    __init(float x, float y);
-    int eval();
+    init(x : int);
+    init(x : float, y : float);
+    func eval() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int value;
+    var value : int;
 
-    __init(int x)
+    init(x : int)
     {
         value = x + 1;
     }
 
-    __init(float x, float y)
+    init(x : float, y : float)
     {
         value = int(x * 10.0f + y * 10.0f);
     }
 
-    int eval()
+    func eval() -> int
     {
         return value;
     }
 }
 
-int fromIntCtor<T : IFoo>()
+func fromIntCtor<T : IFoo>() -> int
 {
-    T value = {41};
+    var value : T = T(41);
     return value.eval();
 }
 
-int fromFloatCtor<T : IFoo>()
+func fromFloatCtor<T : IFoo>() -> int
 {
-    T value = {1.0f, 2.0f};
+    var value : T = T(1.0f, 2.0f);
     return value.eval();
 }
 
-void main()
+func main()
 {
     printf("%d\n", fromIntCtor<FooImpl>());
     // CHECK: 42

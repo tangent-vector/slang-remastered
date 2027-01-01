@@ -7,13 +7,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: set counters = ubuffer(data=[0 0 4 0 0 0 0], stride=4)
-RWStructuredBuffer<Atomic<uint>> counters;
+param counters : RWStructuredBuffer<Atomic<uint>>;
 
 [Differentiable]
-float square(float x)
+func square(x : float) -> float
 {
     counters[0].add(1u);
     return x * x;
@@ -22,10 +22,10 @@ float square(float x)
 // The atomic sits inside a loop, which backward differentiation reverses
 // through its loop state.
 [Differentiable]
-float cube(float x)
+func cube(x : float) -> float
 {
-    float y = 1.0f;
-    for (uint i = 0; i < 3; i++)
+    var y : float = 1.0f;
+    for (var i : uint = 0; i < 3; i++)
     {
         counters[1].add(1u);
         y = y * x;
@@ -37,15 +37,15 @@ float cube(float x)
 // zero leaves counters[2] at its initial 4 however many times the derivative
 // code runs the atomic, so the derivative is exactly 4 + 1.
 [Differentiable]
-float scaledByCounter(float x)
+func scaledByCounter(x : float) -> float
 {
-    uint original = counters[2].add(0u);
+    var original : uint = counters[2].add(0u);
     return x * float(original + 1u);
 }
 
 // An atomic wrapped in `no_diff`.
 [Differentiable]
-float squareNoDiff(float x)
+func squareNoDiff(x : float) -> float
 {
     no_diff(counters[3].add(1u));
     return x * x;
@@ -53,7 +53,7 @@ float squareNoDiff(float x)
 
 // Atomic operations other than `add` take the same path.
 [Differentiable]
-float tripleWithOtherAtomics(float x)
+func tripleWithOtherAtomics(x : float) -> float
 {
     counters[4].max(7u);
     counters[5].exchange(3u);
@@ -62,8 +62,9 @@ float tripleWithOtherAtomics(float x)
     return x * 3.0f;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = fwd_diff(square)(diffPair(3.0f, 1.0f)).d;
     var squarePair = diffPair(3.0f, 0.0f);

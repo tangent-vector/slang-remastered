@@ -11,30 +11,31 @@
 
 struct Params
 {
-    RWStructuredBuffer<int> buffer;
-    int a[2];
-};
+    var buffer : RWStructuredBuffer<int>;
+    var a : int[2];
+}
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):name=anotherBuffer
-RWStructuredBuffer<int> anotherBuffer;
+param anotherBuffer : RWStructuredBuffer<int>;
 //
-int doSomething(Params params, int v)
+func doSomething(params : Params, v : int) -> int
 {
     return params.a[v & 1] - v;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    Params params;
+    var params : Params;
     params.buffer = anotherBuffer;
     params.a[0] = 1;
     params.a[1] = 2;
 
-	int tid = int(dispatchThreadID.x);
+	var tid : int = int(dispatchThreadID.x);
 
 	outputBuffer[tid] = doSomething(params, tid);
 }

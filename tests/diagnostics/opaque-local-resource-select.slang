@@ -34,17 +34,17 @@
 //OPT: OpBranch %[[MERGE]]{{( |$)}}
 //OPT: %[[MERGE]] = OpLabel
 
-Texture1D<float> tex0, tex1;
+param tex0 : Texture1D<float>; param tex1 : Texture1D<float>;
 
 [noinline]
-Texture1D<float> returnHelper(Texture1D<float> a, Texture1D<float> b, bool useSecond)
+func returnHelper(a : Texture1D<float>, b : Texture1D<float>, useSecond : bool) -> Texture1D<float>
 {
     return useSecond ? b : a;
 }
 
 [shader("fragment")]
-float main(bool useSecond) : SV_Target
+entry_point main(useSecond : bool, [SystemValue("Target")] result : out float)
 {
-    Texture1D<float> returned = returnHelper(tex0, tex1, useSecond);
-    return returned[0];
+    var returned : Texture1D<float> = returnHelper(tex0, tex1, useSecond);
+    { result = returned[0]; return; }
 }

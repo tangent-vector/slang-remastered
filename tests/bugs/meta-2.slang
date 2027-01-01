@@ -1,18 +1,19 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct GetValue<let N : int>
 {
-    static const int Value = N;
-};
+    static @Compile let Value : int = N;
+}
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = int(dispatchThreadID.x);
+    var index : int = int(dispatchThreadID.x);
 
-	outputBuffer[index] = GetValue<10>::Value;
+	outputBuffer[index] = GetValue<10>.Value;
 }
 

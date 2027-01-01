@@ -7,34 +7,35 @@
 // Debug builds assert that every constant is narrowed to its type.
 
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outBuf
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
 // With `N = 0xFFFFFFFFu`, `N + 1u` wraps to 0 in `uint`, so the size is 0 * 2 + 1 = 1. In 64 bits
 // it would be 0x200000001.
 struct WrapAfterMul<let N : uint>
 {
-    float data[(N + 1u) * 2u + 1u];
+    var data : float[(N + 1u) * 2u + 1u];
 }
 
 // With `N = 0xFFFFFFFFu`, `N + 2u` wraps to 1 in `uint`. In 64 bits it would be 0x100000001.
 struct WrapAfterAdd<let N : uint>
 {
-    float data[N + 2u];
+    var data : float[N + 2u];
 }
 
 // With `N = 1u`, the term `N * 65536u * 65536u` is 2^32, which wraps to 0 in `uint`, so the size
 // is 3. In 64 bits it would be 0x100000003.
 struct WrapHighTerm<let N : uint>
 {
-    float data[N * 65536u * 65536u + 3u];
+    var data : float[N * 65536u * 65536u + 3u];
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    WrapAfterMul<0xFFFFFFFFu> a;
-    WrapAfterAdd<0xFFFFFFFFu> b;
-    WrapHighTerm<1u> c;
+    var a : WrapAfterMul<0xFFFFFFFFu>;
+    var b : WrapAfterAdd<0xFFFFFFFFu>;
+    var c : WrapHighTerm<1u>;
     outBuf[0] = a.data.getCount();
     outBuf[1] = b.data.getCount();
     outBuf[2] = c.data.getCount();

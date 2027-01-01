@@ -27,4 +27,4 @@ struct RequiresIntValue<T : IOuter>
     where T.Element.Value == int
 {}
 
-RequiresIntValue<Outer> value;
+param value : RequiresIntValue<Outer>;

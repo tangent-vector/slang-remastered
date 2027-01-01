@@ -10,10 +10,11 @@
 // Runtime nearest-even coverage lives in half-runtime-rounding.slang. Vulkan may use
 // a different runtime rounding mode, so this test checks compiler constants only.
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Midpoint ties around 1.0 choose the even encoding, for either sign.
     outputBuffer[0] = uint(bit_cast<uint16_t>(half(bit_cast<float>(0x3f801000u))));

@@ -6,17 +6,17 @@
 
 struct WithMatrix
 {
-    float2x3 m;
-    float a;
-};
+    var m : float2x3;
+    var a : float;
+}
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    WithMatrix s;
+    var s : WithMatrix;
     s.m[0][0] = 1.0;
     s.m[0][1] = 2.0;
     s.m[0][2] = 3.0;

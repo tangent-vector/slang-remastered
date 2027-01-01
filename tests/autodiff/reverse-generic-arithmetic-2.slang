@@ -1,26 +1,27 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float3> dpfloat3;
-typedef float3.Differential dfloat3;
+typealias dpfloat3 = DifferentialPair<float3>;
+typealias dfloat3 = float3.Differential;
 
-typedef DifferentialPair<float2> dpfloat2;
-typedef float2.Differential dfloat2;
+typealias dpfloat2 = DifferentialPair<float2>;
+typealias dfloat2 = float2.Differential;
 
 [BackwardDifferentiable]
-T simple<T : IFloat>(T x, T y)
+func simple<T : IFloat>(x : T, y : T) -> T
 {
     return x + y;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat3 dpx = dpfloat3(float3(2.0, 3.0, 4.0), float3(0.0, 0.0, 0.0));
-        dpfloat3 dpy = dpfloat3(float3(1.5, 2.5, 3.5), float3(0.0, 0.0, 0.0));
+        var dpx : dpfloat3 = dpfloat3(float3(2.0, 3.0, 4.0), float3(0.0, 0.0, 0.0));
+        var dpy : dpfloat3 = dpfloat3(float3(1.5, 2.5, 3.5), float3(0.0, 0.0, 0.0));
 
         bwd_diff(simple)(dpx, dpy, dfloat3(1.0, 1.0, 1.0));
 

@@ -6,16 +6,16 @@
 
 interface IRandomGenerator
 {
-	[mutating] int generateVal();
+	[mutating] func generateVal() -> int;
 }
 
 interface IRandomStrategy
 {
 	associatedtype Generator : IRandomGenerator;
-	Generator makeGenerator(int seed);
+	func makeGenerator(seed : int) -> Generator;
 }
 
-int helper<T:IRandomStrategy>(T strategy, int seed)
+func helper<T:IRandomStrategy>(strategy : T, seed : int) -> int
 {
 	var generator = strategy.makeGenerator(seed);
 	let val = generator.generateVal();
@@ -26,34 +26,35 @@ struct CounterStrategy : IRandomStrategy
 {
 	struct Generator : IRandomGenerator
 	{
-		int state;
-		[mutating] int generateVal()
+		var state : int;
+		[mutating] func generateVal() -> int
 		{
 			return state++;
 		}
 	}
 
-	Generator makeGenerator(int seed)
+	func makeGenerator(seed : int) -> Generator
 	{
-		Generator generator = { seed };
+		var generator : Generator = Generator(seed);
 		return generator;
 	}
 }
 
-int test(int val)
+func test(val : int) -> int
 {
-	CounterStrategy strategy;
+	var strategy : CounterStrategy;
 	return helper(strategy, val);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<int> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-	int tid = dispatchThreadID.x;
-	int inputVal = tid;
-	int outputVal = test(inputVal);
+	var tid : int = dispatchThreadID.x;
+	var inputVal : int = tid;
+	var outputVal : int = test(inputVal);
 	gOutputBuffer[tid] = outputVal;
 }

@@ -6,12 +6,12 @@
 // Test direct SPIR-V emit on control flows.
 
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> resultBuffer;
+param resultBuffer : RWStructuredBuffer<uint>;
 
-uint test(uint p)
+func test(p : uint) -> uint
 {
-    int result = 0;
-    for (int i = 0; i < 5; i++)
+    var result : int = 0;
+    for (var i : int = 0; i < 5; i++)
     {
         result += i*2;
     }
@@ -39,10 +39,11 @@ uint test(uint p)
     return result;
 }
 
+[shader("compute")]
 [numthreads(4,1,1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint threadId = dispatchThreadID.x;
-    uint result = test(threadId);
+    var threadId : uint = dispatchThreadID.x;
+    var result : uint = test(threadId);
     resultBuffer[threadId] = result;
 }

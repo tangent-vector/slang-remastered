@@ -6,14 +6,14 @@
 
 struct FragInput
 {
-    float4 pos : SV_Position;
-    float4 color : COLOR;
+    [SystemValue("Position")] var pos : float4;
+    var color : float4;
 }
 
 [shader("fragment")]
-float4 main(FragInput input) : SV_Target
+entry_point main(input : FragInput, [SystemValue("Target")] result : out float4)
 {
-    return input.color;
+    { result = input.color; return; }
 }
 
 // CHECK: DebugCompilationUnit

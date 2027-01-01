@@ -20,22 +20,23 @@
 // PTX: .entry computeMain
 
 // A vector times a scalar.
-static const float3 kVectorTimesScalar = float3(1.0, 2.0, 3.0) * 2.0;
+@Compile let kVectorTimesScalar : float3 = float3(1.0, 2.0, 3.0) * 2.0;
 // A scalar times a vector, and a scalar operand inside an array element.
-static const float3 kScalarTimesVector = 3.0 * float3(1.0, 2.0, 3.0);
-static const float3 kArray[2] = {float3(1.0, 2.0, 3.0) * 2.0, float3(4.0) + 1.0};
+@Compile let kScalarTimesVector : float3 = 3.0 * float3(1.0, 2.0, 3.0);
+@Compile let kArray : float3[2] = float3[2](float3(1.0, 2.0, 3.0) * 2.0, float3(4.0) + 1.0);
 // A matrix times a scalar.
-static const float2x2 kMatrix = float2x2(1, 2, 3, 4) * 2.0;
+@Compile let kMatrix : float2x2 = float2x2(1, 2, 3, 4) * 2.0;
 // A comparison has a `bool` vector as its result, but still splats the scalar.
-static const bool2 kCompare = float2(1.0, 2.0) < 1.5;
+@Compile let kCompare : bool2 = float2(1.0, 2.0) < 1.5;
 // A shift splats the scalar to a vector of its own type.
-static const int3 kShift = 8 >> int3(1, 2, 3);
+@Compile let kShift : int3 = 8 >> int3(1, 2, 3);
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = kVectorTimesScalar.y;
     outputBuffer[1] = kScalarTimesVector.z;

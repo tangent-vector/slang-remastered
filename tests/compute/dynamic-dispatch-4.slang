@@ -6,41 +6,42 @@
 interface IInterface
 {
     [mutating]
-    int Compute(int inVal);
-};
+    func Compute(inVal : int) -> int;
+}
 
-int GenericCompute<T:IInterface>(int inVal)
+func GenericCompute<T:IInterface>(inVal : int) -> int
 {
-    T obj;
+    var obj : T;
     obj.Compute(3);
     return obj.Compute(inVal); // 3 + inVal
 }
 
 struct Impl : IInterface
 {
-    int base;
+    var base : int;
     [mutating]
-    int Compute(int inVal)
+    func Compute(inVal : int) -> int
     {
-        int result = base + inVal;
+        var result : int = base + inVal;
         base = inVal;
         return result;
     }
-};
+}
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
     return GenericCompute<Impl>(1);
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int inVal = outputBuffer[tid];
-    int outVal = test(inVal);
+    var tid : uint = dispatchThreadID.x;
+    var inVal : int = outputBuffer[tid];
+    var outVal : int = test(inVal);
     outputBuffer[tid] = outVal;
 }

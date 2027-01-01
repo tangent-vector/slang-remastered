@@ -8,11 +8,11 @@
 import overloaddef;
 import overloadext;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     let g = f;
 //CHECK: ambiguous reference to 'f'

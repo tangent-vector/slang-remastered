@@ -23,27 +23,27 @@
 
 // Each scalar/vector pair belongs to its declaration scope, including after
 // leaving the two inner scopes. Store every pair so the values stay observable.
-RWStructuredBuffer<int2> results;
+param results : RWStructuredBuffer<int2>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int scalar = int(tid.x);
-    int2 vector = int2(scalar, scalar + 1);
+    var scalar : int = int(tid.x);
+    var vector : int2 = int2(scalar, scalar + 1);
     results[0] = vector + scalar;
 
     if (tid.y != 0)
     {
-        int scalar = int(tid.y) + 2;
-        int2 vector = int2(scalar + 3, scalar + 4);
+        var scalar : int = int(tid.y) + 2;
+        var vector : int2 = int2(scalar + 3, scalar + 4);
         results[1] = vector + scalar;
     }
 
     results[2] = vector + scalar;
     {
-        int scalar = int(tid.z) + 5;
-        int2 vector = int2(scalar + 6, scalar + 7);
+        var scalar : int = int(tid.z) + 5;
+        var vector : int2 = int2(scalar + 6, scalar + 7);
         results[3] = vector + scalar;
     }
     results[4] = vector + scalar;

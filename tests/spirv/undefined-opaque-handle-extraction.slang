@@ -32,56 +32,60 @@
 // DIMENSIONS-DAG: OpImageQueryLevels
 // DIMENSIONS: OpStore
 
-Texture2D<float4> gTexture;
-SamplerState gSampler;
-RWStructuredBuffer<float4> outputBuffer;
+param gTexture : Texture2D<float4>;
+param gSampler : SamplerState;
+param outputBuffer : RWStructuredBuffer<float4>;
 
-float4 readTexture(Sampler2D<float4> combined)
+func readTexture(combined : Sampler2D<float4>) -> float4
 {
     return combined.__getTexture().Load(int3(0));
 }
 
-float4 useSampler(Sampler2D<float4> combined)
+func useSampler(combined : Sampler2D<float4>) -> float4
 {
     return gTexture.SampleLevel(combined.__getSampler(), float2(0), 0);
 }
 
-float4 forwardTexture(Sampler2D<float4> combined)
+func forwardTexture(combined : Sampler2D<float4>) -> float4
 {
     return readTexture(combined);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void textureInHelper()
+entry_point textureInHelper()
 {
-    SamplerState s;
+    var s : SamplerState;
     outputBuffer[0] = readTexture(__makeCombinedTextureSampler(gTexture, s));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void samplerInHelper()
+entry_point samplerInHelper()
 {
-    Texture2D<float4> t;
+    var t : Texture2D<float4>;
     outputBuffer[0] = useSampler(__makeCombinedTextureSampler(t, gSampler));
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void textureThroughTwoHelpers()
+entry_point textureThroughTwoHelpers()
 {
-    SamplerState s;
+    var s : SamplerState;
     outputBuffer[0] = forwardTexture(__makeCombinedTextureSampler(gTexture, s));
 }
 
-float4 queryDimensions(Sampler2D<float4> combined)
+func queryDimensions(combined : Sampler2D<float4>) -> float4
 {
-    uint width, height, levels;
+    var width : uint; var height : uint; var levels : uint;
     combined.GetDimensions(0, width, height, levels);
     return float4(width, height, levels, 0);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void dimensionsInHelper()
+entry_point dimensionsInHelper()
 {
-    SamplerState s;
+    var s : SamplerState;
     outputBuffer[0] = queryDimensions(__makeCombinedTextureSampler(gTexture, s));
 }

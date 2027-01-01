@@ -17,11 +17,11 @@
 
 [numthreads(2, 1, 1)]
 [shader("compute")]
-void computeMain(
-    uint tid: SV_GroupIndex,
-    uniform StructuredBuffer<float> extra,
-    uniform ByteAddressBuffer extraRaw,
-    uniform RWStructuredBuffer<float> result)
+entry_point computeMain(
+    [SystemValue("GroupIndex")] tid : uint,
+    @Uniform extra : StructuredBuffer<float>,
+    @Uniform extraRaw : ByteAddressBuffer,
+    @Uniform result : RWStructuredBuffer<float>)
 {
     result[tid] = extra[tid] + float(extraRaw.Load(tid * 4));
 }

@@ -11,12 +11,13 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float3 v = float3(2.0f, 3.0f, 4.0f);
+    var v : float3 = float3(2.0f, 3.0f, 4.0f);
     // CHECK: 9.0
     outputBuffer[0] = v.x + v.y + v.z;
 }

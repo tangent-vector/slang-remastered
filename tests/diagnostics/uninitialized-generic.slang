@@ -1,28 +1,26 @@
 //TEST:SIMPLE(filecheck=CHK): -target spirv -entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-groupshared float4 gsVar;
+@Group var gsVar : float4;
 
-__generic<TYPE1 : __BuiltinArithmeticType>
-struct MyContainer
+struct MyContainer<TYPE1 : __BuiltinArithmeticType>
 {
-    __generic<TYPE2 : __BuiltinArithmeticType>
-    void store(__ref vector<TYPE2,4> v)
+    func store<TYPE2 : __BuiltinArithmeticType>(v : ref vector<TYPE2,4>)
     {
         v[0] = TYPE2(0);
         v[1] = TYPE2(1);
         v[2] = TYPE2(2);
         v[3] = TYPE2(3);
     }
-};
+}
 
 [Shader("compute")]
 [NumThreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+func computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    MyContainer<float> obj;
+    var obj : MyContainer<float>;
     obj.store(gsVar);
 
     // CHK-NOT:warning 41017:

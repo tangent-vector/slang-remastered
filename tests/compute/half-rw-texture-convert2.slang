@@ -5,25 +5,26 @@
 
 //TEST_INPUT: RWTexture2D(format=R16Float, size=4, content = one, mipMaps = 1):name rwt2D
 [format("r16f")]
-RWTexture2D<float> rwt2D;
+param rwt2D : RWTexture2D<float>;
 
 //TEST_INPUT: RWTexture2D(format=RG16Float, size=4, content = one, mipMaps = 1):name rwt2D_2
 [format("rg16f")]
-RWTexture2D<float2> rwt2D_2;
+param rwt2D_2 : RWTexture2D<float2>;
 
 //TEST_INPUT: RWTexture2D(format=RGBA16Float, size=4, content = one, mipMaps = 1):name rwt2D_4
 [format("rgba16f")]
-RWTexture2D<float4> rwt2D_4;
+param rwt2D_4 : RWTexture2D<float4>;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    int idx = dispatchThreadID.x;
+    var idx : int = dispatchThreadID.x;
 
-    float val = 0;
+    var val : float = 0;
 
     // Do a format converting write2!
     rwt2D[uint2(idx, idx)] = idx - 1;
@@ -36,9 +37,9 @@ void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
     // Do read converting
     // There is *only* CUDA support for half/float *converting* reads for 1d, 2d, 3d shapes for RWTexture/surface
 
-    float4 v4 = rwt2D_4[uint2(idx, idx)];
-    float2 v2 = rwt2D_2[uint2(idx, idx)];
-    float v = rwt2D[uint2(idx, idx)];
+    var v4 : float4 = rwt2D_4[uint2(idx, idx)];
+    var v2 : float2 = rwt2D_2[uint2(idx, idx)];
+    var v : float = rwt2D[uint2(idx, idx)];
 
     val += v4.x + v2.x + v;
 

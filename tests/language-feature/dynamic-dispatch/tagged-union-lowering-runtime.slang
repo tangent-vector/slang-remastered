@@ -14,20 +14,20 @@
 [anyValueSize(16)]
 interface IShape
 {
-    int area();
+    func area() -> int;
 }
 
 struct Square : IShape
 {
-    int side;
-    int area() { return side * side; }
+    var side : int;
+    func area() -> int { return side * side; }
 }
 
 struct Rect : IShape
 {
-    int w;
-    int h;
-    int area() { return w * h; }
+    var w : int;
+    var h : int;
+    func area() -> int { return w * h; }
 }
 
 //TEST_INPUT: type_conformance Square:IShape = 0
@@ -35,28 +35,29 @@ struct Rect : IShape
 
 // Passing through an `IShape`-typed local defeats static specialization at the call site, so the
 // compiler must build a dynamic (tagged-union) representation that can hold either concrete type.
-int areaOf(IShape s)
+func areaOf(s : IShape) -> int
 {
     return s.area();
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint i : SV_GroupIndex)
+entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    IShape s;
+    var s : IShape;
     // Even threads take a Square, odd threads take a Rect: both concrete types flow through the
     // same `IShape` local, forcing the tagged-union representation and runtime dispatch.
     if ((i & 1) == 0)
     {
-        Square sq = { 3 };   // area = 9
+        var sq : Square = Square(3);   // area = 9
         s = sq;
     }
     else
     {
-        Rect r = { 2, 4 };   // area = 8
+        var r : Rect = Rect(2, 4);   // area = 8
         s = r;
     }
     outputBuffer[i] = areaOf(s);

@@ -6,13 +6,13 @@ public interface IAtomicAddable_Error1
 {
     [require(sm_5_0, glsl)]
     [require(sm_5_0, hlsl)]
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value);
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int64_t);
 //CHECK:        ^^^^^^^^^ see declaration of 'atomicAdd'
 }
 public struct AtomicAddable_Error1 : IAtomicAddable_Error1
 {
     [require(sm_5_0, glsl)]
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value) { }
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int64_t) { }
 //CHECK:        ^^^^^^^^^ requirement missing target/stage support
 //CHECK:        ^^^^^^^^^ requirement 'atomicAdd' must have the same target/stage support as the implementation; 'atomicAdd' is missing 'hlsl'
 }
@@ -20,14 +20,14 @@ public struct AtomicAddable_Error1 : IAtomicAddable_Error1
 public interface IAtomicAddable_Error2
 {
     [require(sm_5_0, glsl)]
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value);
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int64_t);
 //CHECK:        ^^^^^^^^^ see declaration of 'atomicAdd'
 }
 public struct AtomicAddable_Error2 : IAtomicAddable_Error2
 {
     [require(sm_5_0, glsl)]
     [require(sm_5_0, hlsl)]
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value) { }
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int64_t) { }
 //CHECK:        ^^^^^^^^^ dependencies not compatible on target
 //CHECK:        ^^^^^^^^^ 'atomicAdd' has dependencies that are not compatible on the required compilation target 'hlsl'.
 }
@@ -37,20 +37,21 @@ public struct AtomicAddable_Error2 : IAtomicAddable_Error2
 
 public interface IAtomicAddable3
 {
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int value);
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int);
 }
 
 public struct AtomicAddable_Error4 : IAtomicAddable3
 {
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int value) { buf.InterlockedAdd(addr, value); }
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int) { buf.InterlockedAdd(addr, value); }
 }
 
 public struct AtomicAddable_Error5 : IAtomicAddable3
 {
-    public void atomicAdd(RWByteAddressBuffer buf, uint addr, int value) { buf.InterlockedAddI64(addr, value); }
+    public func atomicAdd(buf : RWByteAddressBuffer, addr : uint, value : int) { buf.InterlockedAddI64(addr, value); }
 }
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
 }

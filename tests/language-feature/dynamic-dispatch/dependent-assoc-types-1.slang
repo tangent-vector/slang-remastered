@@ -1,81 +1,81 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 interface ISerializer<T>
 {
-    static void serialize(T data, RWStructuredBuffer<float> buffer);
-    static T deserialize(RWStructuredBuffer<float> buffer);
+    static func serialize(data : T, buffer : RWStructuredBuffer<float>);
+    static func deserialize(buffer : RWStructuredBuffer<float>) -> T;
 }
 
 interface ICalculation
 {
     associatedtype Data;
     associatedtype DataSerializer : ISerializer<Data>;
-    float calc(Data d, float x);
-    Data make(float q);
+    func calc(d : Data, x : float) -> float;
+    func make(q : float) -> Data;
 }
 
 struct StandardSerializer<T : __BuiltinFloatingPointType> : ISerializer<T>
 {
-    static void serialize(T data, RWStructuredBuffer<float> buffer)
+    static func serialize(data : T, buffer : RWStructuredBuffer<float>)
     {
         // Note: just for testing.. don't ever serialize this way
         buffer[0] = __realCast<float>(data);
     }
 
-    static T deserialize(RWStructuredBuffer<float> buffer)
+    static func deserialize(buffer : RWStructuredBuffer<float>) -> T
     {
         return __realCast<T>(buffer[0]);
     }
-};
+}
 
 struct A : ICalculation
 {
     typealias Data = float;
     typealias DataSerializer = StandardSerializer<float>;
-    float calc(Data d, float x) { return d * x * x; }
-    Data make(float q) { return q; }
-};
+    func calc(d : Data, x : float) -> float { return d * x * x; }
+    func make(q : float) -> Data { return q; }
+}
 
 struct BData
 {
-    float x;
-    float y;
-};
+    var x : float;
+    var y : float;
+}
 
 struct BDataSerializer : ISerializer<BData>
 {
-    static void serialize(BData data, RWStructuredBuffer<float> buffer)
+    static func serialize(data : BData, buffer : RWStructuredBuffer<float>)
     {
         buffer[0] = data.x;
         buffer[1] = data.y;
     }
 
-    static BData deserialize(RWStructuredBuffer<float> buffer)
+    static func deserialize(buffer : RWStructuredBuffer<float>) -> BData
     {
-        return {buffer[0], buffer[1]};
+        return BData(buffer[0], buffer[1]);
     }
-};
+}
 
 struct B : ICalculation
 {
     typealias Data = BData;
     typealias DataSerializer = BDataSerializer;
-    float calc(Data d, float x) { return d.x * x + d.y; }
-    Data make(float q) { return {q, q * q}; }
-};
+    func calc(d : Data, x : float) -> float { return d.x * x + d.y; }
+    func make(q : float) -> Data { return Data(q, q * q); }
+}
 
 struct C : ICalculation
 {
     typealias Data = float;
     typealias DataSerializer = StandardSerializer<float>;
-    float calc(Data d, float x) { return d * x; }
-    Data make(float q) { return q; }
-};
+    func calc(d : Data, x : float) -> float { return d * x; }
+    func make(q : float) -> Data { return q; }
+}
 
-ICalculation factoryAB(uint id)
+func factoryAB(id : uint) -> ICalculation
 {
     if (id == 0)
         return A();
@@ -83,36 +83,37 @@ ICalculation factoryAB(uint id)
         return B();
 }
 
-float f(uint id, float q)
+func f(id : uint, q : float) -> float
 {
     let obj = factoryAB(id);
-    obj.Data d = obj.make(q);
-    obj.DataSerializer::serialize(d, outputBuffer);
+    var d : obj.Data = obj.make(q);
+    obj.DataSerializer.serialize(d, outputBuffer);
     outputBuffer[2] = id;
     return 0;
 }
 
-float g(float x)
+func g(x : float) -> float
 {
-    uint id = (uint)outputBuffer[2];
+    var id : uint = uint(outputBuffer[2]);
     let obj = factoryAB(id);
-    obj.Data d = obj.DataSerializer::deserialize(outputBuffer);
+    var d : obj.Data = obj.DataSerializer.deserialize(outputBuffer);
     return obj.calc(d, x);
     // REPORT: note[E50102]: generated dynamic dispatch code
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    f(0, 3.f);
-    outputBuffer[3] = g(2.f);
-    f(1, 2.f);
-    outputBuffer[4] = g(2.f);
+    f(0, 3.0f);
+    outputBuffer[3] = g(2.0f);
+    f(1, 2.0f);
+    outputBuffer[4] = g(2.0f);
 
     // Clear the first 3 elements
-    outputBuffer[0] = 0.f;
-    outputBuffer[1] = 0.f;
-    outputBuffer[2] = 0.f;
+    outputBuffer[0] = 0.0f;
+    outputBuffer[1] = 0.0f;
+    outputBuffer[2] = 0.0f;
 
     // CHECK: 0.0
     // CHECK: 0.0

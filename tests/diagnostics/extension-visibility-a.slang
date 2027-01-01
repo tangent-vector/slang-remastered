@@ -2,16 +2,16 @@
 
 public interface IThing
 {
-	public int getValue();
+	public func getValue() -> int;
 }
 
 // Note: not implementing the interface here!
 public struct MyThing
 {
-	public int value;
+	public var value : int;
 }
 
-public int helper<T : IThing>(T thing)
+public func helper<T : IThing>(thing : T) -> int
 {
 	return thing.getValue();
 }

@@ -18,23 +18,23 @@
 [anyValueSize(40)]
 interface IInterface
 {
-    uint Compute(int which);
-};
+    func Compute(which : int) -> uint;
+}
 
 struct Profile
 {
-    float factor;    // natural offset 16 inside Impl
-    uint64_t handle; // natural offset 24 (8-byte aligned)
-    uint value;      // natural offset 32
-};
+    var factor : float;    // natural offset 16 inside Impl
+    var handle : uint64_t; // natural offset 24 (8-byte aligned)
+    var value : uint;      // natural offset 32
+}
 
 struct Impl : IInterface
 {
-    float3 color;    // natural offset 0
-    Profile profile; // natural offset 16: aligned to 8 for `handle`
-    uint extra;      // natural offset 36
+    var color : float3;    // natural offset 0
+    var profile : Profile; // natural offset 16: aligned to 8 for `handle`
+    var extra : uint;      // natural offset 36
 
-    uint Compute(int which)
+    func Compute(which : int) -> uint
     {
         switch (which)
         {
@@ -46,9 +46,9 @@ struct Impl : IInterface
         default: return extra;
         }
     }
-};
+}
 
-uint GenericCompute<T : IInterface>(T obj, int which)
+func GenericCompute<T : IInterface>(obj : T, which : int) -> uint
 {
     return obj.Compute(which);
 }
@@ -56,16 +56,17 @@ uint GenericCompute<T : IInterface>(T obj, int which)
 // One uint per 4 bytes of `Impl`'s natural layout.
 struct Words
 {
-    uint w[10];
-};
+    var w : uint[10];
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Impl obj;
+    var obj : Impl;
     obj.color = float3(10.0, 20.0, 30.0);
     obj.profile.factor = 4.0;
     obj.profile.handle = 0x1111111122222222ULL;
@@ -74,7 +75,7 @@ void computeMain()
 
     // Dynamic dispatch must round-trip every field through the exact-fit
     // AnyValue payload.
-    for (int i = 0; i < 6; i++)
+    for (var i : int = 0; i < 6; i++)
         outputBuffer[i] = GenericCompute<Impl>(obj, i);
     // CHECK: 10
     // CHECK: 4
@@ -86,7 +87,7 @@ void computeMain()
     // `reinterpret` packs into an AnyValue and unpacks the raw words, so it
     // observes the packed byte offsets directly: each field must sit at its
     // natural-layout offset.
-    Words words = reinterpret<Words>(obj);
+    var words : Words = reinterpret<Words>(obj);
     outputBuffer[6] = words.w[4];  // factor at byte 16
     outputBuffer[7] = words.w[6];  // handle low word at byte 24
     outputBuffer[8] = words.w[7];  // handle high word at byte 28

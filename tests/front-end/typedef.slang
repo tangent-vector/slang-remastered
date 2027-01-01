@@ -1,15 +1,15 @@
 //TEST:SIMPLE:
 // test that we can `typedef` a type
 
-typedef float F32;
+typealias F32 = float;
 
-F32 foo()
+func foo() -> F32
 {
-	float x = 123.0;
+	var x : float = 123.0;
 	return x;
 }
 
-float bar()
+func bar() -> float
 {
 	return foo();
 }

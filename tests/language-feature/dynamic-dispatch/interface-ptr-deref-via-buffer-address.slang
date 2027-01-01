@@ -19,38 +19,38 @@
 [anyValueSize(8)]
 interface IValue
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 struct FloatVal : IValue
 {
-    float v;
-    float getValue() { return v; }
+    var v : float;
+    func getValue() -> float { return v; }
 }
 
 struct DoubledVal : IValue
 {
-    float v;
-    float getValue() { return v * 2.0; }
+    var v : float;
+    func getValue() -> float { return v * 2.0; }
 }
 
 [anyValueSize(16)]
 interface IWrapper
 {
-    float evaluate();
+    func evaluate() -> float;
 }
 
 struct DirectWrapper : IWrapper
 {
-    float constant;
-    float evaluate() { return constant; }
+    var constant : float;
+    func evaluate() -> float { return constant; }
 }
 
 struct IndirectWrapper : IWrapper
 {
-    IValue* source;
-    float bias;
-    float evaluate() { return source.getValue() + bias; }
+    var source : IValue*;
+    var bias : float;
+    func evaluate() -> float { return source.getValue() + bias; }
 }
 
 //TEST_INPUT: type_conformance FloatVal:IValue = 1
@@ -62,29 +62,30 @@ struct IndirectWrapper : IWrapper
 // Layout: RTTI(uint2) + WitnessTableID(uint2) + AnyValue(8 bytes)
 // AnyValue: [v=10.0f, pad]
 //TEST_INPUT: set floatValBuf = ubuffer(data=[0 0 1 0 10.0 0], stride=4)
-uniform IValue* floatValBuf;
+param floatValBuf : IValue*;
 
 // Serialized DoubledVal existential for IValue.
 // AnyValue: [v=3.0f, pad]
 //TEST_INPUT: set doubledValBuf = ubuffer(data=[0 0 2 0 3.0 0], stride=4)
-uniform IValue* doubledValBuf;
+param doubledValBuf : IValue*;
 
 // Serialized IndirectWrapper existential for IWrapper.
 // Layout: RTTI(uint2) + WitnessTableID(uint2) + AnyValue(16 bytes)
 // AnyValue: [source.lo, source.hi, bias=100.0f, pad]
 // 'floatValBuf' in data=[] is replaced with the device address of floatValBuf.
 //TEST_INPUT: set indirectWrapperBuf = ubuffer(data=[0 0 2 0 floatValBuf 100.0 0], stride=4)
-uniform IWrapper* indirectWrapperBuf;
+param indirectWrapperBuf : IWrapper*;
 
 // Second IndirectWrapper pointing to doubledValBuf instead.
 //TEST_INPUT: set indirectWrapperBuf2 = ubuffer(data=[0 0 2 0 doubledValBuf 0.5 0], stride=4)
-uniform IWrapper* indirectWrapperBuf2;
+param indirectWrapperBuf2 : IWrapper*;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Direct IValue dereference: FloatVal.getValue() = v = 10.0
     // CHECK: 10.0

@@ -9,24 +9,24 @@
 
 struct PushConstants
 {
-    DescriptorHandle<RaytracingAccelerationStructure> accelerationStructure;
-    DescriptorHandle<RaytracingAccelerationStructure> secondaryAccelerationStructure;
-    DescriptorHandle<RWTexture2D<float4>> outputTexture;
+    var accelerationStructure : DescriptorHandle<RaytracingAccelerationStructure>;
+    var secondaryAccelerationStructure : DescriptorHandle<RaytracingAccelerationStructure>;
+    var outputTexture : DescriptorHandle<RWTexture2D<float4>>;
 }
 
-bool traceRayClosestHit(
-    RaytracingAccelerationStructure scene,
-    float3 rayOrigin,
-    float3 rayDirection,
-    out float t)
+func traceRayClosestHit(
+    scene : RaytracingAccelerationStructure,
+    rayOrigin : float3,
+    rayDirection : float3,
+    t : out float) -> bool
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = rayOrigin;
     ray.TMin = 0.01f;
     ray.Direction = rayDirection;
     ray.TMax = 1e4f;
 
-    RayQuery<RAY_FLAG_NONE> rayQuery;
+    var rayQuery : RayQuery<RAY_FLAG_NONE>;
     rayQuery.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, ray);
     rayQuery.Proceed();
 
@@ -42,7 +42,7 @@ bool traceRayClosestHit(
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID, uniform PushConstants pushConstants)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3, @Uniform pushConstants : PushConstants)
 {
     // CHECK-DAG: %[[AS_TYPE:[A-Za-z0-9_]+]] = OpTypeAccelerationStructureKHR
     // CHECK-DAG: %[[AS_HEAP_ARRAY:[A-Za-z0-9_]+]] = OpTypeRuntimeArray %[[AS_TYPE]]
@@ -55,20 +55,20 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID, uniform PushConsta
     // CHECK-NEXT: OpLoad %[[AS_TYPE]]
     // CHECK-NOT: OpConvertUToAccelerationStructureKHR
     // CHECK: OpRayQueryInitializeKHR
-    float t = 0.0;
+    var t : float = 0.0;
     traceRayClosestHit(
         RaytracingAccelerationStructure(pushConstants.accelerationStructure),
         float3(0.1, 0.1, 0.0),
         float3(0.0, 0.0, 1.0),
         t);
 
-    float secondaryT = 0.0;
+    var secondaryT : float = 0.0;
     traceRayClosestHit(
         RaytracingAccelerationStructure(pushConstants.secondaryAccelerationStructure),
         float3(0.2, 0.2, 0.0),
         float3(0.0, 0.0, 1.0),
         secondaryT);
 
-    RWTexture2D<float4> outputTexture = pushConstants.outputTexture;
+    var outputTexture : RWTexture2D<float4> = pushConstants.outputTexture;
     outputTexture[dispatchThreadID.xy] = t + secondaryT;
 }

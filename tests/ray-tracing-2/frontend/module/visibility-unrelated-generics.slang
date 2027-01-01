@@ -5,8 +5,9 @@
 import slang.raytracing.portable;
 import visibility_unrelated_generics_lib;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     consumeUnrelatedGenericModule();
 }

@@ -5,32 +5,33 @@
 // This is the `double` counterpart of generic-minmax-vector-11075.slang, split into its own file
 // because Metal has no `double` type.
 
-T genMin<T : IFloat>(T a, T b)
+func genMin<T : IFloat>(a : T, b : T) -> T
 {
     return min(a, b);
 }
-T genMax<T : IFloat>(T a, T b)
+func genMax<T : IFloat>(a : T, b : T) -> T
 {
     return max(a, b);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    double2 ad = double2(1.5, 9.0), bd = double2(4.0, 2.5);
-    double2 mnd = genMin(ad, bd);
+    var ad : double2 = double2(1.5, 9.0); var bd : double2 = double2(4.0, 2.5);
+    var mnd : double2 = genMin(ad, bd);
 
-    double3 ce = double3(7.5, 1.0, 4.0), de = double3(2.0, 6.0, 4.0);
-    double3 mxe = genMax(ce, de);
+    var ce : double3 = double3(7.5, 1.0, 4.0); var de : double3 = double3(2.0, 6.0, 4.0);
+    var mxe : double3 = genMax(ce, de);
 
-    double2x2 m1 = double2x2(1.5, 9.0, 4.0, 0.5), m2 = double2x2(4.0, 2.5, 3.0, 8.0);
-    double2x2 mnm = genMin(m1, m2);
-    double2x2 mxm = genMax(m1, m2);
+    var m1 : double2x2 = double2x2(1.5, 9.0, 4.0, 0.5); var m2 : double2x2 = double2x2(4.0, 2.5, 3.0, 8.0);
+    var mnm : double2x2 = genMin(m1, m2);
+    var mxm : double2x2 = genMax(m1, m2);
 
-    int i = 0;
+    var i : int = 0;
     outputBuffer[i++] = float(mnd.x); // CHECK: 1.5
     outputBuffer[i++] = float(mnd.y); // CHECK: 2.5
 

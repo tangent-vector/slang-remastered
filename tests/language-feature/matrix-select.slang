@@ -2,9 +2,9 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHK):-output-using-type -xslang -matrix-layout-row-major
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int selectDims<int N, int M>(bool cond)
+func selectDims<let N : int, let M : int>(cond : bool) -> int
 {
     return select(
         matrix<bool, N, M>(cond),
@@ -13,17 +13,18 @@ int selectDims<int N, int M>(bool cond)
     )[0][0];
 }
 
-int selectDimsDigit<int N, int M, int D>(int x)
+func selectDimsDigit<let N : int, let M : int, let D : int>(x : int) -> int
 {
     return selectDims<N, M>(((x >> D) & 0b1) == 0b1) << D;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int x = 324;
+    var x : int = 324;
 
-    int s = 0;
+    var s : int = 0;
     s += selectDimsDigit<2, 2, 0>(x);
     s += selectDimsDigit<2, 3, 1>(x);
     s += selectDimsDigit<2, 4, 2>(x);

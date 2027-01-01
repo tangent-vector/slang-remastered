@@ -1,16 +1,17 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0]):name=uintBuffer
-RWByteAddressBuffer uintBuffer;
+param uintBuffer : RWByteAddressBuffer;
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
     uintBuffer.InterlockedAdd(0, 1);
-    int oldValue;
+    var oldValue : int;
     //LIB: call {{.*}}.atomic.global.add.u.i32
     uintBuffer.InterlockedAdd(0, 1, oldValue);
     // BUF: 1
@@ -18,11 +19,11 @@ void computeMain()
 
     uintBuffer.InterlockedAdd(0, 1, oldValue);
     // BUF: 2
-    outputBuffer[1] = (int)oldValue;
+    outputBuffer[1] = int(oldValue);
 
     uintBuffer.InterlockedCompareExchange(0, 3, 4, oldValue);
     // BUF: 3
-    outputBuffer[2] = (int)oldValue;
+    outputBuffer[2] = int(oldValue);
 
     uintBuffer.InterlockedOr(0, 3, oldValue);
     // BUF: 4

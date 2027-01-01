@@ -2,12 +2,13 @@
 
 // CHECK: OpDecorate %g_Instance AliasedPointer
 
-static int* g_Instance = nullptr;
+@Strand var g_Instance : int* = nullptr;
 
-[vk::push_constant] int* dest;
+[vk.push_constant] param dest : int*;
 
+[shader("compute")]
 [numthreads(1)]
-void ComputeMain(int tid : SV_DispatchThreadID) {
+entry_point ComputeMain([SystemValue("DispatchThreadID")] tid : int) {
     // int* g_Instance = nullptr;
     if (tid % 2 == 0) g_Instance = dest;
     if (g_Instance) g_Instance[tid] = 123;

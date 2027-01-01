@@ -2,8 +2,8 @@
 
 struct NonCStyle
 {
-  int x;
-  __init(int x)
+  var x : int;
+  init(x : int)
   {
     this.x = x;
   }
@@ -11,26 +11,26 @@ struct NonCStyle
 
 struct CLike
 {
-  NonCStyle nonCStyleMember;
-  int x;
-  int y;
+  var nonCStyleMember : NonCStyle;
+  var x : int;
+  var y : int;
   // compiler synthesizes:
   // __init(NonCStyle nonCStyleMember, int x = {}, int y = {});
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
-void test()
+param outputBuffer : RWStructuredBuffer<int>;
+func test()
 {
   // case 1: initialized with synthesized ctor call, but CLike::x and CLike::y are default initialized
   // and `c1` is now `{1, 0, 0}`.
-  CLike c1 = {NonCStyle(1)};
+  var c1 : CLike = CLike(NonCStyle(1));
 
   // case 2: initialized with synthesized ctor call, CLike::y are default initialized
-  CLike c2 = {NonCStyle(1), 2};
+  var c2 : CLike = CLike(NonCStyle(1), 2);
 
   // case 3: initialized with synthesized ctor call
-  CLike c3 = {NonCStyle(1), 2, 3};
+  var c3 : CLike = CLike(NonCStyle(1), 2, 3);
 
   outputBuffer[0] = c1.nonCStyleMember.x;
   // BUFFER: 1
@@ -55,7 +55,7 @@ void test()
 }
 
 [shader("compute")]
-void computeMain()
+entry_point computeMain()
 {
     test();
 }

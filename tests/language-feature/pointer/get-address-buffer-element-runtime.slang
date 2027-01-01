@@ -8,22 +8,23 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 struct Pair
 {
-    int x;
-    int y;
+    var x : int;
+    var y : int;
 }
 
 //TEST_INPUT:ubuffer(data=[10 11 20 21 30 31], stride=8):name=pairBuffer
-RWStructuredBuffer<Pair> pairBuffer;
+param pairBuffer : RWStructuredBuffer<Pair>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // Member-of-element address: read the second field of element 0.
-    int* py = __getAddress(pairBuffer[0].y);
+    var py : int* = __getAddress(pairBuffer[0].y);
     // CHECK: 11
     outputBuffer[0] = *py;
 
@@ -34,7 +35,7 @@ void computeMain()
 
     // Cross-element arithmetic on a struct-element pointer: (base + 2) must land on
     // element 2, exercising the buffer's element stride.
-    Pair* pp = __getAddress(pairBuffer[0]);
+    var pp : Pair* = __getAddress(pairBuffer[0]);
     // CHECK: 30
     outputBuffer[2] = (pp + 2).x;
     // CHECK: 31

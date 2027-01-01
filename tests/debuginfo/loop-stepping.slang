@@ -5,12 +5,12 @@
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint base = input[0];
-    uint sum = 0u;
-    for (uint i = 0u; i < 3u; i++)
+    var base : uint = input[0];
+    var sum : uint = 0u;
+    for (var i : uint = 0u; i < 3u; i++)
     {
         sum += base;   // line 15
     }

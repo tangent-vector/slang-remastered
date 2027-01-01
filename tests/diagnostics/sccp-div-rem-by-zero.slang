@@ -7,69 +7,70 @@
 // during IR lowering. `tests/ir/sccp-div-rem-folding.slang` and
 // `tests/ir/sccp-div-rem-target-defined.slang` cover division by a nonzero constant.
 
-RWStructuredBuffer<int64_t> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int64_t>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int8_t i8 = int8_t(7);
-    int8_t i8Zero = int8_t(0);
+    var i8 : int8_t = int8_t(7);
+    var i8Zero : int8_t = int8_t(0);
     outputBuffer[0] = int64_t(i8 / i8Zero);
 //CHECK:                         ^ divide by zero
     outputBuffer[1] = int64_t(i8 % i8Zero);
 //CHECK:                         ^ divide by zero
 
-    uint8_t u8 = uint8_t(7);
-    uint8_t u8Zero = uint8_t(0);
+    var u8 : uint8_t = uint8_t(7);
+    var u8Zero : uint8_t = uint8_t(0);
     outputBuffer[2] = int64_t(u8 / u8Zero);
 //CHECK:                         ^ divide by zero
     outputBuffer[3] = int64_t(u8 % u8Zero);
 //CHECK:                         ^ divide by zero
 
-    int16_t i16 = int16_t(7);
-    int16_t i16Zero = int16_t(0);
+    var i16 : int16_t = int16_t(7);
+    var i16Zero : int16_t = int16_t(0);
     outputBuffer[4] = int64_t(i16 / i16Zero);
 //CHECK:                          ^ divide by zero
     outputBuffer[5] = int64_t(i16 % i16Zero);
 //CHECK:                          ^ divide by zero
 
-    uint16_t u16 = uint16_t(7);
-    uint16_t u16Zero = uint16_t(0);
+    var u16 : uint16_t = uint16_t(7);
+    var u16Zero : uint16_t = uint16_t(0);
     outputBuffer[6] = int64_t(u16 / u16Zero);
 //CHECK:                          ^ divide by zero
     outputBuffer[7] = int64_t(u16 % u16Zero);
 //CHECK:                          ^ divide by zero
 
-    int i32 = int(7);
-    int i32Zero = int(0);
+    var i32 : int = int(7);
+    var i32Zero : int = int(0);
     outputBuffer[8] = int64_t(i32 / i32Zero);
 //CHECK:                          ^ divide by zero
     outputBuffer[9] = int64_t(i32 % i32Zero);
 //CHECK:                          ^ divide by zero
 
-    uint u32 = uint(7);
-    uint u32Zero = uint(0);
+    var u32 : uint = uint(7);
+    var u32Zero : uint = uint(0);
     outputBuffer[10] = int64_t(u32 / u32Zero);
 //CHECK:                           ^ divide by zero
     outputBuffer[11] = int64_t(u32 % u32Zero);
 //CHECK:                           ^ divide by zero
 
-    int64_t i64 = int64_t(7);
-    int64_t i64Zero = int64_t(0);
+    var i64 : int64_t = int64_t(7);
+    var i64Zero : int64_t = int64_t(0);
     outputBuffer[12] = int64_t(i64 / i64Zero);
 //CHECK:                           ^ divide by zero
     outputBuffer[13] = int64_t(i64 % i64Zero);
 //CHECK:                           ^ divide by zero
 
-    uint64_t u64 = uint64_t(7);
-    uint64_t u64Zero = uint64_t(0);
+    var u64 : uint64_t = uint64_t(7);
+    var u64Zero : uint64_t = uint64_t(0);
     outputBuffer[14] = int64_t(u64 / u64Zero);
 //CHECK:                           ^ divide by zero
     outputBuffer[15] = int64_t(u64 % u64Zero);
 //CHECK:                           ^ divide by zero
 
-    bool b = true;
-    bool bZero = false;
+    var b : bool = true;
+    var bZero : bool = false;
     outputBuffer[16] = int64_t(b / bZero);
 //CHECK:                         ^ divide by zero
     outputBuffer[17] = int64_t(b % bZero);

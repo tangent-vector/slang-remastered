@@ -4,7 +4,7 @@
 import glsl;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 //
 // Tests GLSL array.length() syntax.
@@ -12,9 +12,9 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int myArray[4] = {4, 3, 2, 1};
+    var myArray : int[4] = int[4](4, 3, 2, 1);
     outputBuffer[0] = myArray[0];
     outputBuffer[1] = myArray[1];
     outputBuffer[2] = myArray[2];

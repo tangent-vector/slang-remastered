@@ -5,16 +5,16 @@
 struct S
 {
     // Valid: accessors inside subscript
-    __subscript(int i) -> int
+    subscript(i : int) -> int
     {
         get { return 0; }
         set {}
     }
 
     // Valid: accessors inside property
-    property int p
+    property p : int
     {
         get { return 0; }
-        set(int v) {}
+        set(v : int) {}
     }
 }

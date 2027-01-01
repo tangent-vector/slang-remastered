@@ -3,47 +3,48 @@
 // Test for doing a calculation using half
 
 //TEST_INPUT:ubuffer(data=[0.2 10.0 12.0 16.0], stride=4):name=inputBuffer
-RWStructuredBuffer<int> inputBuffer;
+param inputBuffer : RWStructuredBuffer<int>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct Values
 {
-    __init(int index)
+    init(index : int)
     {
         m_index = index;
     }
 
-    [mutating] half next()
+    [mutating] func next() -> half
     {
-        float v = inputBuffer[m_index & 3];
+        var v : float = inputBuffer[m_index & 3];
         m_index++;
         return half(v);
     }
 
-    int m_index = 0;
-};
+    var m_index : int = 0;
+}
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
 
-    Values values = Values(int(tid));
+    var values : Values = Values(int(tid));
 
-    int r = 0;
+    var r : int = 0;
 
-    half s0 = values.next();
-    half s1 = values.next();
+    var s0 : half = values.next();
+    var s1 : half = values.next();
 
     if (s0 < s1)
     {
         r += 0x1;
     }
 
-    half2 h2_0 = half2(values.next(), values.next());
-    half2 h2_1 = half2(values.next(), values.next());
+    var h2_0 : half2 = half2(values.next(), values.next());
+    var h2_1 : half2 = half2(values.next(), values.next());
 
     if (any(h2_0 < h2_1))
     {
@@ -55,8 +56,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         r += 0x4;
     }
 
-    half3 h3_0 = half3(values.next(), values.next(), values.next());
-    half3 h3_1 = half3(values.next(), values.next(), values.next());
+    var h3_0 : half3 = half3(values.next(), values.next(), values.next());
+    var h3_1 : half3 = half3(values.next(), values.next(), values.next());
 
     if (any(h3_0 > h3_1))
     {
@@ -68,8 +69,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         r += 0x10;
     }
 
-    half4 h4_0 = half4(values.next(), values.next(), values.next(), values.next());
-    half4 h4_1 = half4(values.next(), values.next(), values.next(), values.next());
+    var h4_0 : half4 = half4(values.next(), values.next(), values.next(), values.next());
+    var h4_1 : half4 = half4(values.next(), values.next(), values.next(), values.next());
 
 
     if (any(h4_0 > h4_1))

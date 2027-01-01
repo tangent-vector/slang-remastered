@@ -4,13 +4,13 @@
 
 import slang.numerics;
 
-void requiresScalar<T : IScalarFloatingPoint>(T value)
+func requiresScalar<T : IScalarFloatingPoint>(value : T)
 {
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     requiresScalar(float3(0.0));
 /*CHECK:

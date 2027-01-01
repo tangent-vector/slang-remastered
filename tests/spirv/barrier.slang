@@ -1,10 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [numthreads(1,1,1)]
 [shader("compute")]
-void main()
+entry_point main()
 {
     output[0] = 0;
     // CHECK: OpControlBarrier %uint_2 %uint_2 %uint_264

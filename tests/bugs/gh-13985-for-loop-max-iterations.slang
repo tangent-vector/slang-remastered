@@ -4,13 +4,14 @@
 // zero times and removed. Each loop below runs until its `break` after 3 iterations.
 
 //TEST_INPUT:ubuffer(data=[3 0 0], stride=4):out,name=outBuf
-RWStructuredBuffer<uint> outBuf;
+param outBuf : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    uint n = 0;
-    for (uint64_t i = 0; i < 0xFFFFFFFFFFFFFFFFull; i++)
+    var n : uint = 0;
+    for (var i : uint64_t = 0; i < 0xFFFFFFFFFFFFFFFFull; i++)
     {
         n++;
         if (n == outBuf[0])
@@ -18,8 +19,8 @@ void computeMain()
     }
     outBuf[1] = n;
 
-    uint m = 0;
-    for (uint64_t j = 5; j < 0x8000000000000000ull; j++)
+    var m : uint = 0;
+    for (var j : uint64_t = 5; j < 0x8000000000000000ull; j++)
     {
         m++;
         if (m == outBuf[0])

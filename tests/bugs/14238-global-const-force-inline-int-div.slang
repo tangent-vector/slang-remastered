@@ -14,58 +14,58 @@
 
 [__readNone]
 [ForceInline]
-int ceilDiv(int a, int b)
+func ceilDiv(a : int, b : int) -> int
 {
     return (a + b - 1) / b;
 }
 
 [__readNone]
 [ForceInline]
-uint wrap(uint a, uint n)
+func wrap(a : uint, n : uint) -> uint
 {
     return a % n;
 }
 
 [ForceInline]
-int ceilDivNotReadNone(int a, int b)
+func ceilDivNotReadNone(a : int, b : int) -> int
 {
     return (a + b - 1) / b;
 }
 
 [__readNone]
 [ForceInline]
-int halve(int a)
+func halve(a : int) -> int
 {
     return a / 2;
 }
 
 [__readNone]
 [ForceInline]
-int ceilDivSafe(int a, int b)
+func ceilDivSafe(a : int, b : int) -> int
 {
     return (a + b - 1) / max(b, 1);
 }
 
-int ceilDivPlain(int a, int b)
+func ceilDivPlain(a : int, b : int) -> int
 {
     return (a + b - 1) / b;
 }
 
-static const int kDiv[2] = { ceilDiv(10, 4), ceilDiv(7, 2) };
-static const uint kRem[3] = { wrap(7, 3), wrap(8, 3), wrap(9, 4) };
-static const int kScalar = ceilDiv(10, 4);
-static const int kLiteralDivisor[2] = { halve(10), halve(7) };
-static const int kSafe = ceilDivSafe(10, 4);
-static const int kHandWritten = 10 / max(4, 1);
+@Compile let kDiv : int[2] = int[2](ceilDiv(10, 4), ceilDiv(7, 2));
+@Compile let kRem : uint[3] = uint[3](wrap(7, 3), wrap(8, 3), wrap(9, 4));
+@Compile let kScalar : int = ceilDiv(10, 4);
+@Compile let kLiteralDivisor : int[2] = int[2](halve(10), halve(7));
+@Compile let kSafe : int = ceilDivSafe(10, 4);
+@Compile let kHandWritten : int = 10 / max(4, 1);
 
 struct Holder
 {
-    static const int arr[2] = { ceilDivNotReadNone(10, 4), ceilDivNotReadNone(7, 2) };
-    static const int plain[2] = { ceilDivPlain(10, 4), ceilDivPlain(7, 2) };
+    static @Compile let arr : int[2] = int[2](ceilDivNotReadNone(10, 4), ceilDivNotReadNone(7, 2));
+    static @Compile let plain : int[2] = int[2](ceilDivPlain(10, 4), ceilDivPlain(7, 2));
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // No global is initialized by a call: before the entry point there is no call with constant
 // arguments, while helper definitions may appear. Folded literals may stay global. The values of
@@ -83,10 +83,10 @@ RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // A dynamic index keeps each array an array rather than one value per read.
-    uint i = tid.x;
+    var i : uint = tid.x;
     outputBuffer[0] = kDiv[i];
     outputBuffer[1] = kDiv[i + 1];
     outputBuffer[2] = int(kRem[i]);

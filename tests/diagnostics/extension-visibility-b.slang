@@ -4,5 +4,5 @@ import extension_visibility_a;
 
 public extension MyThing : IThing
 {
-	public int getValue() { return value; }	
+	public func getValue() -> int { return value; }	
 }

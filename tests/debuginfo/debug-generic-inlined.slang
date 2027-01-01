@@ -5,13 +5,13 @@
 // shader executes correctly.
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
 
-T doubled<T : __BuiltinIntegerType>(T x) { return x + x; }
+func doubled<T : __BuiltinIntegerType>(x : T) -> T { return x + x; }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> input, uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform input : RWStructuredBuffer<uint>, @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint a = doubled<uint>(input[0]);   // line 14 — specialized + inlined generic
+    var a : uint = doubled<uint>(input[0]);   // line 14 — specialized + inlined generic
     output[0] = a;                       // line 15
 }
 

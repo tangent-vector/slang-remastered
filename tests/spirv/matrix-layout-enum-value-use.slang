@@ -6,11 +6,11 @@
 // layout to the target default must leave the case label at 0; it used to become the default
 // layout's value, so the `Unknown` case silently matched the wrong enumerator.
 
-StructuredBuffer<float4x4> a;
-RWStructuredBuffer<int> outBuf;
-uniform int selector;
+param a : StructuredBuffer<float4x4>;
+param outBuf : RWStructuredBuffer<int>;
+param selector : int;
 
-int classify(MatrixLayoutMode m)
+func classify(m : MatrixLayoutMode) -> int
 {
     switch (m)
     {
@@ -23,8 +23,9 @@ int classify(MatrixLayoutMode m)
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     outBuf[0] = classify(MatrixLayoutMode(selector)) + int(a[0][0][0]);
 }

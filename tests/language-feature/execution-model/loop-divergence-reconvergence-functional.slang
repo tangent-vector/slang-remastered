@@ -18,23 +18,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    int idx = int(tid.x);
+    var idx : int = int(tid.x);
 
     // Threads iterate 5 or 6 times depending on parity
-    int numLoops = 5 + (idx & 1);
-    int acc = 0;
-    for (int i = 0; i < numLoops; ++i)
+    var numLoops : int = 5 + (idx & 1);
+    var acc : int = 0;
+    for (var i : int = 0; i < numLoops; ++i)
     {
         acc += i;
     }
 
     // After reconvergence: all threads participate in wave sum
-    int waveSum = WaveActiveSum(acc);
+    var waveSum : int = WaveActiveSum(acc);
 
     outputBuffer[idx] = waveSum;
 }

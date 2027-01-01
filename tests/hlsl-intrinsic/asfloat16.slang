@@ -4,18 +4,19 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature int16,half -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0  0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
     // 1
-    float16_t m = asfloat16(uint16_t(0x3c00));
+    var m : float16_t = asfloat16(uint16_t(0x3c00));
 
-    float16_t v = asfloat16(uint16_t(0x3c00 + (idx << 8))) + m;
-    float f = v;
+    var v : float16_t = asfloat16(uint16_t(0x3c00 + (idx << 8))) + m;
+    var f : float = v;
 
     outputBuffer[idx] = f;
 }

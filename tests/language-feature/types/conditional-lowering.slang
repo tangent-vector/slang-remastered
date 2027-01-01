@@ -1,14 +1,14 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-Conditional<int, true> returnConditionalTrue(int val)
+func returnConditionalTrue(val : int) -> Conditional<int, true>
 {
     return val;
 }
 
-Conditional<int, false> returnConditionalFalse(int unused)
+func returnConditionalFalse(unused : int) -> Conditional<int, false>
 {
     return unused;
 }
@@ -17,28 +17,29 @@ Conditional<int, false> returnConditionalFalse(int unused)
 // CHECK-NEXT: -1
 // CHECK-NEXT: 10
 // CHECK-NEXT: -1
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Conditional<int, true> ct = returnConditionalTrue(42);
+    var ct : Conditional<int, true> = returnConditionalTrue(42);
     if (let v = ct.get())
         outputBuffer[0] = v;
     else
         outputBuffer[0] = -1;
 
-    Conditional<int, false> cf = returnConditionalFalse(99);
+    var cf : Conditional<int, false> = returnConditionalFalse(99);
     if (let v = cf.get())
         outputBuffer[1] = v;
     else
         outputBuffer[1] = -1;
 
-    Conditional<int, true> direct = 10;
+    var direct : Conditional<int, true> = 10;
     if (let v = direct.get())
         outputBuffer[2] = v;
     else
         outputBuffer[2] = -1;
 
-    Conditional<int, false> empty;
+    var empty : Conditional<int, false>;
     if (let v = empty.get())
         outputBuffer[3] = v;
     else

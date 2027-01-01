@@ -11,18 +11,18 @@ struct Empty
 
 struct TransitivelyEmpty
 {
-    Empty value;
+    var value : Empty;
 }
 
 [shader("callable")]
-void callableMain(inout TransitivelyEmpty data)
+entry_point callableMain(data : inout TransitivelyEmpty)
 {
 }
 
 [shader("raygeneration")]
-void rgen()
+entry_point rgen()
 {
-    TransitivelyEmpty data;
+    var data : TransitivelyEmpty;
     CallShader(0, data);
 }
 

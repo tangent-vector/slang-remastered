@@ -5,28 +5,29 @@
 // This data is in column major layout order....
 //TEST_INPUT:cbuffer(data=[1.0 0.0 0.0 10.0  0.0 1.0 0.0 20.0  0.0 0.0 1.0 30.0  0.0 0.0 0.0 1.0]):name matrixBuffer
 
-ConstantBuffer<float4x4> matrixBuffer;
+param matrixBuffer : ConstantBuffer<float4x4>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name output
-RWStructuredBuffer<uint> output;
+param output : RWStructuredBuffer<uint>;
 
-bool floatCheck(float data, float valueToCheckFor)
+func floatCheck(data : float, valueToCheckFor : float) -> bool
 {
     return data < (valueToCheckFor + 0.001) && data > valueToCheckFor - 0.001;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    float4 v = float4(1, 2, 3, 1);
+    var v : float4 = float4(1, 2, 3, 1);
 
-    float4x4 M1 = matrixBuffer;
+    var M1 : float4x4 = matrixBuffer;
 
-    float4 r = mul(v, M1);
+    var r : float4 = mul(v, M1);
 
-    float4x4 M2 = mul(M1, M1);
+    var M2 : float4x4 = mul(M1, M1);
 
-    float4x4 M3 = float4x4(
+    var M3 : float4x4 = float4x4(
             1.0, 0.0, 0.0, 10.0,
             0.0, 1.0, 0.0, 20.0,
             0.0, 0.0, 1.0, 30.0,

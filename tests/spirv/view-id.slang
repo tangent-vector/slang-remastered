@@ -7,13 +7,13 @@
 // CHECK: OpDecorate %{{.*}} BuiltIn ViewIndex
 
 [shader("vertex")]
-float4 vert(int _viewportIndex : SV_ViewID):SV_Position
+entry_point vert([SystemValue("ViewID")] _viewportIndex : int, [SystemValue("Position")] result : out float4)
 {
-    return float4(_viewportIndex);
+    { result = float4(_viewportIndex); return; }
 }
 
 [shader("fragment")]
-float4 frag(int _viewportIndex : SV_ViewID) : SV_Target
+entry_point frag([SystemValue("ViewID")] _viewportIndex : int, [SystemValue("Target")] result : out float4)
 {
-    return float4(_viewportIndex, 0, 0, 1);
+    { result = float4(_viewportIndex, 0, 0, 1); return; }
 }

@@ -4,12 +4,13 @@
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int a[3];
+    var a : int[3];
     a[0] = 10;
     a[1] = 20;
     a[2] = 30;

@@ -22,21 +22,21 @@
 
 interface ILight
 {
-    float getIntensity();
+    func getIntensity() -> float;
 }
 
 struct S
 {
-    float4 color;
-    ILight light;
+    var color : float4;
+    var light : ILight;
 }
 
-ConstantBuffer<S> cb;
-RWStructuredBuffer<float> outp;
+param cb : ConstantBuffer<S>;
+param outp : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     outp[0] = cb.color.x;
 }

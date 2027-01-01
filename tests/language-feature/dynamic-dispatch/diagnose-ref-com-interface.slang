@@ -15,8 +15,8 @@
 [uuid("00000000-0000-0000-0000-000000000001")]
 interface ICOMExample
 {
-    float getValue();
-    void setValue(float v);
+    func getValue() -> float;
+    func setValue(v : float);
 }
 
 // CHECK-NOT: E52010{{.*}}ICOMExample
@@ -24,19 +24,19 @@ interface ICOMExample
 
 // Vtable dispatch: __ref to a COM interface is a direct pointer to
 // the object, so reference semantics work correctly.
-float processCOMRef(__ref ICOMExample obj)
+func processCOMRef(obj : ref ICOMExample) -> float
 {
     return obj.getValue();
 }
 
-float processCOMConstref(__constref ICOMExample obj)
+func processCOMConstref(obj : borrow ICOMExample) -> float
 {
     return obj.getValue();
 }
 
 // Mutation through __ref is also valid for COM interfaces since the
 // reference points to the actual object, not a packed representation.
-void modifyCOMRef(__ref ICOMExample obj)
+func modifyCOMRef(obj : ref ICOMExample)
 {
     obj.setValue(42.0);
 }
@@ -45,18 +45,19 @@ void modifyCOMRef(__ref ICOMExample obj)
 // since no AnyValue packing is involved.
 struct COMContainer
 {
-    ICOMExample comObj;
+    var comObj : ICOMExample;
 }
 
-float processCOMContainerRef(__ref COMContainer c)
+func processCOMContainerRef(c : ref COMContainer) -> float
 {
     return c.comObj.getValue();
 }
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // COM-only code path; no regular interface or MixedContainer here.
     outputBuffer[0] = 0.0;

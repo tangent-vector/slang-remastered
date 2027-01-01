@@ -8,12 +8,13 @@
 import "cross-module-interface-var-default-initialization-helper.slang";
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // Note: The related warning/error about interface-typed field initialization
     // belongs to the defining module
-    StructWithIfaceField ret = { };
+    var ret : StructWithIfaceField = StructWithIfaceField();
 }
 
 // Check that things compile, even if the imported module uses

@@ -6,20 +6,21 @@
 // declares an unused one still runs on Vulkan and reads the right words (#14039).
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 //TEST_INPUT:ubuffer(data=[7 8 9 10], stride=4):name=unusedBuffer
-ByteAddressBuffer unusedBuffer;
+param unusedBuffer : ByteAddressBuffer;
 
 //TEST_INPUT:ubuffer(data=[11 12 13 14], stride=4):name=usedArray[0]
 //TEST_INPUT:ubuffer(data=[21 22 23 24], stride=4):name=usedArray[1]
-ByteAddressBuffer usedArray[2];
+param usedArray : ByteAddressBuffer[2];
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):name=rw
-RWByteAddressBuffer rw;
+param rw : RWByteAddressBuffer;
 
+[shader("compute")]
 [numthreads(2, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     outputBuffer[tid.x] = usedArray[tid.x].Load(4) + usedArray[1].Load<uint>(8);
     if (tid.x == 0)

@@ -1,9 +1,10 @@
 //TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry main -stage compute
 
-RWStructuredBuffer<int> buffer[];
+param buffer : RWStructuredBuffer<int>[];
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void main(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     // CHECK0: buffer_{{.*}}[nonuniformEXT({{.*}})]
 
@@ -30,9 +31,9 @@ void main(uint3 dispatchThreadID: SV_DispatchThreadID)
     // CHECK4: Array<RWStructuredBuffer<int>>  [[BUFFER:buffer[_0-9]*]];
     // CHECK4: [[GLOBALPARAMS:globalParams[_0-9]*]]->[[BUFFER]][_S{{[0-9]+}}]
     // CHECK4: [[GLOBALPARAMS]]->[[BUFFER]][int(_S{{[0-9]+}})]
-    RWStructuredBuffer<int> buffer1 = buffer[NonUniformResourceIndex(NonUniformResourceIndex(NonUniformResourceIndex(dispatchThreadID.x)))];
+    var buffer1 : RWStructuredBuffer<int> = buffer[NonUniformResourceIndex(NonUniformResourceIndex(NonUniformResourceIndex(dispatchThreadID.x)))];
     buffer1[0] = 1;
 
-    RWStructuredBuffer<int> buffer2 = buffer[int(NonUniformResourceIndex(uint(float(dispatchThreadID.x))))];
+    var buffer2 : RWStructuredBuffer<int> = buffer[int(NonUniformResourceIndex(uint(float(dispatchThreadID.x))))];
     buffer2[0] = 1;
 }

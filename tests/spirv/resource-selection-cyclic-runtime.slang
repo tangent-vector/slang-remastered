@@ -12,42 +12,43 @@
 // SPIRV: OpImageSampleExplicitLod
 
 //TEST_INPUT: Texture2D(size=4, content=one):name textureA
-Texture2D<float4> textureA;
+param textureA : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=4, content=zero):name textureB
-Texture2D<float4> textureB;
+param textureB : Texture2D<float4>;
 //TEST_INPUT: Texture2D(size=4, content=gradient):name textureC
-Texture2D<float4> textureC;
+param textureC : Texture2D<float4>;
 //TEST_INPUT: Sampler(filteringMode=linear):name sampler
-SamplerState sampler;
+param sampler : SamplerState;
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(6, 1, 1)]
-void computeMain(uint3 threadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
 {
-    float2 uv = float2(0.4, 0.6);
-    float4 originalA = textureA.SampleLevel(sampler, uv, 0);
-    float4 originalB = textureB.SampleLevel(sampler, uv, 0);
-    float4 originalC = textureC.SampleLevel(sampler, uv, 0);
-    float4 expectedA = originalA;
-    float4 expectedB = originalB;
-    float4 expectedC = originalC;
-    Texture2D<float4> selectedA = textureA;
-    Texture2D<float4> selectedB = textureB;
-    Texture2D<float4> selectedC = textureC;
+    var uv : float2 = float2(0.4, 0.6);
+    var originalA : float4 = textureA.SampleLevel(sampler, uv, 0);
+    var originalB : float4 = textureB.SampleLevel(sampler, uv, 0);
+    var originalC : float4 = textureC.SampleLevel(sampler, uv, 0);
+    var expectedA : float4 = originalA;
+    var expectedB : float4 = originalB;
+    var expectedC : float4 = originalC;
+    var selectedA : Texture2D<float4> = textureA;
+    var selectedB : Texture2D<float4> = textureB;
+    var selectedC : Texture2D<float4> = textureC;
 
     // We save `selectedA` before changing any selected binding. Starting from
     // `(textureA, textureB, textureC)`, one iteration produces `(textureB, textureC, textureA)`.
     // Zero, one, and two iterations distinguish every position; three through five iterations
     // also check that the state survives a complete rotation.
-    for (uint iteration = 0; iteration < threadID.x; iteration++)
+    for (var iteration : uint = 0; iteration < threadID.x; iteration++)
     {
-        Texture2D<float4> previousA = selectedA;
+        var previousA : Texture2D<float4> = selectedA;
         selectedA = selectedB;
         selectedB = selectedC;
         selectedC = previousA;
 
-        float4 previousExpectedA = expectedA;
+        var previousExpectedA : float4 = expectedA;
         expectedA = expectedB;
         expectedB = expectedC;
         expectedC = previousExpectedA;
@@ -55,7 +56,7 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
 
     // A total of six requires every comparison to pass. The initial pairwise comparisons
     // prevent indistinguishable texture contents from hiding an incorrect permutation.
-    uint passedChecks = 0;
+    var passedChecks : uint = 0;
     passedChecks += any(originalA != originalB) ? 1 : 0;
     passedChecks += any(originalA != originalC) ? 1 : 0;
     passedChecks += any(originalB != originalC) ? 1 : 0;

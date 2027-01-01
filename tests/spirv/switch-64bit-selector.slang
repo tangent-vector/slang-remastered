@@ -5,12 +5,13 @@
 // exceed 2^32 to distinguish a correct two-word literal from a truncated one.
 // See https://github.com/shader-slang/slang/issues/12240.
 
-RWStructuredBuffer<int> outBuf;
+param outBuf : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    uint64_t c = tid.x;
+    var c : uint64_t = tid.x;
     switch (c)
     {
     case 0x123456789ABCDEF: outBuf[0] = 1; break;
@@ -19,7 +20,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     }
 
     // A negative case value exercises the sign-extended high word.
-    int64_t s = tid.z;
+    var s : int64_t = tid.z;
     switch (s)
     {
     case -0x100000005:      outBuf[1] = 1; break;
@@ -27,7 +28,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     }
 
     // 32-bit selector control: a single-word literal.
-    uint d = tid.y;
+    var d : uint = tid.y;
     switch (d)
     {
     case 5:  outBuf[2] = 10; break;

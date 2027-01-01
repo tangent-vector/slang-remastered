@@ -2,32 +2,33 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
 interface IA
 {
-    static const int M;
+    static @Compile let M : int;
 }
 struct B : IA
 {
-    static const int M = 2;
+    static @Compile let M : int = 2;
 }
 struct GenType<T : __BuiltinIntegerType, A: IA, let N : int>
 {
-    static const int HalfN = N > 1? N / A.M : 1;
-    T sum(T arr[HalfN])
+    static @Compile let HalfN : int = N > 1? N / A.M : 1;
+    func sum(arr : T[HalfN]) -> T
     {
-        T rs = T(0);
-        for (int i = 0; i < HalfN; i++)
+        var rs : T = T(0);
+        for (var i : int = 0; i < HalfN; i++)
             rs += arr[i];
         return rs;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int arr[2] = { 1, 2 };
-    GenType<int, B, 4> obj;
+    var arr : int[2] = int[2](1, 2);
+    var obj : GenType<int, B, 4>;
     outputBuffer[0] = obj.sum(arr);
 }

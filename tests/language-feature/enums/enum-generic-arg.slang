@@ -9,21 +9,22 @@ enum BitFlags
     One, Two, Three
 }
 
-int test<let F : BitFlags>()
+func test<let F : BitFlags>() -> int
 {
     return F;
 }
 
-int testInt<let f : int>()
+func testInt<let f : int>() -> int
 {
     return f;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
     // CHECK: 3
     outputBuffer[0] = test<BitFlags.One | BitFlags.Two>();

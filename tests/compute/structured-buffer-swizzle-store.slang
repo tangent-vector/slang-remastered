@@ -1,15 +1,16 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4),name=buf
-RWStructuredBuffer<float4> buf;
+param buf : RWStructuredBuffer<float4>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    float sum = 0.0f;
+    var sum : float = 0.0f;
 
     buf[0].wxyz = float4(1.0, 0.0, 0.0, 0.0);
     sum += buf[0].w;

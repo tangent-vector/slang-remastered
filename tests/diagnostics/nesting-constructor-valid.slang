@@ -4,11 +4,11 @@
 
 struct S
 {
-    int x;
-    __init(int v) { x = v; }
+    var x : int;
+    init(v : int) { x = v; }
 }
 
 extension S
 {
-    __init() { x = 0; }
+    init() { x = 0; }
 }

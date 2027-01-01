@@ -8,23 +8,24 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 struct Foo : IFoo
 {
-    int val;
-    int getVal() { return val; }
+    var val : int;
+    func getVal() -> int { return val; }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    IFoo* p = nullptr;
+    var p : IFoo* = nullptr;
 
     // Null comparison on IFoo* must compile and execute correctly.
     if (p != nullptr)

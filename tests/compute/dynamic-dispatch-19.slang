@@ -4,13 +4,13 @@
 
 interface IValueGetter
 {
-    float get();
+    func get() -> float;
 }
 
 struct MyWrapper<T:IValueGetter>
 {
-    T getter;
-    float getVal()
+    var getter : T;
+    func getVal() -> float
     {
         return getter.get();
     }
@@ -18,46 +18,47 @@ struct MyWrapper<T:IValueGetter>
 
 interface IFoo
 {
-    int getIntVal(int x);
+    func getIntVal(x : int) -> int;
 }
 
 [anyValueSize(16)]
 interface IInterface
 {
-    float callGetter<T:IFoo>(T foo);
+    func callGetter<T:IFoo>(foo : T) -> float;
 }
 
 struct Impl : IInterface
 {
-    int data;
-    struct GetterImpl : IValueGetter { float val; float get(){return val;} }
-    float callGetter<T:IFoo>(T foo)
+    var data : int;
+    struct GetterImpl : IValueGetter { var val : float; func get() -> float{return val;} }
+    func callGetter<T:IFoo>(foo : T) -> float
     {
         // We should be able to specialize `wrapper` even if it is
         // used in this dynamically dispatched method.
-        MyWrapper<GetterImpl> wrapper;
+        var wrapper : MyWrapper<GetterImpl>;
         wrapper.getter.val = 2.0f;
         return wrapper.getVal() * foo.getIntVal(1);
     }
-};
+}
 
-struct IdentityFoo : IFoo { int getIntVal(int x) { return x; } }
+struct IdentityFoo : IFoo { func getIntVal(x : int) -> int { return x; } }
 
-float test()
+func test() -> float
 {
-    IInterface obj = createDynamicObject<IInterface, uint4>(3, uint4(1,2,3,4));
-    IdentityFoo foo;
+    var obj : IInterface = createDynamicObject<IInterface, uint4>(3, uint4(1,2,3,4));
+    var foo : IdentityFoo;
     // Call via dynamic dispatch
     return obj.callGetter(foo);
 }
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=gOutputBuffer
-RWStructuredBuffer<float> gOutputBuffer;
+param gOutputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT: type_conformance Impl:IInterface = 3
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     gOutputBuffer[0] = test();
 }

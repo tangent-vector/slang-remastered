@@ -2,13 +2,13 @@
 // CHECK: error[E36116]
 struct RayPayload
 {
-    uint data;
-};
+    var data : uint;
+}
 
-uniform RaytracingAccelerationStructure sceneBVH;
-RWStructuredBuffer<uint> outputBuffer;
+param sceneBVH : RaytracingAccelerationStructure;
+param outputBuffer : RWStructuredBuffer<uint>;
 [shader("compute_fragment")]
-void main()
+entry_point main()
 {
     outputBuffer[0] = 0;
 }

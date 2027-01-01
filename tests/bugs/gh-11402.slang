@@ -9,7 +9,7 @@
 // Complements the return-path coverage in tests/byte-code/bool-lit-return.slang
 // by exercising the argument-passing path.
 
-int fn(bool x)
+func fn(x : bool) -> int
 {
     if (x)
         return 1;
@@ -17,7 +17,7 @@ int fn(bool x)
         return 2;
 }
 
-void main()
+func main()
 {
     // CHECK: a=1 b=2
     printf("a=%d b=%d\n", fn(true), fn(false));

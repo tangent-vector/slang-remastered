@@ -1,28 +1,29 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -entry main -stage vertex -target spirv
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4502: invalid vs_5_1 input semantic 'SV_StartVertexLocation'
 
-StructuredBuffer<float> scales;
+param scales : StructuredBuffer<float>;
 
 struct VSInput
 {
-    uint vertexID : SV_VertexID;
-    uint instanceID : SV_InstanceID;
-};
+    [SystemValue("VertexID")] var vertexID : uint;
+    [SystemValue("InstanceID")] var instanceID : uint;
+}
 
 struct VSOutput
 {
-    float4 position : SV_POSITION;
-};
+    [SystemValue("POSITION")] var position : float4;
+}
 
-VSOutput main(VSInput input,
-              uint startVertexLocation : SV_StartVertexLocation,
-              uint startInstanceLocation : SV_StartInstanceLocation,
-              uint viewIndex : SV_ViewID)
+[shader("vertex")]
+entry_point main(input : VSInput,
+              [SystemValue("StartVertexLocation")] startVertexLocation : uint,
+              [SystemValue("StartInstanceLocation")] startInstanceLocation : uint,
+              [SystemValue("ViewID")] viewIndex : uint, result : out VSOutput)
 {
-    VSOutput output;
+    var output : VSOutput;
 
-    float x = (float)(input.vertexID + startVertexLocation) * 0.1f;
-    float y = (float)(input.instanceID + startInstanceLocation) * 0.2f;
+    var x : float = float((input.vertexID + startVertexLocation)) * 0.1f;
+    var y : float = float((input.instanceID + startInstanceLocation)) * 0.2f;
     output.position = float4(x, y, 0.0f, 1.0f) * scales[viewIndex];
 
     // CHECK_SPIRV: BuiltIn BaseVertex
@@ -40,6 +41,6 @@ VSOutput main(VSInput input,
     // CHECK_HLSL: SV_ViewID
     // CHECK_METAL: amplification_id
 
-    return output;
+    { result = output; return; }
 }
 

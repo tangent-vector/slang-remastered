@@ -2,7 +2,7 @@
 // CHECK: OpEntryPoint
 func breaker()->float {
     var x: float;
-    for (int i = 0; i < 1; ++i) {
+    for (var i : int = 0; i < 1; ++i) {
         if (true) {
         } else {
             x = 0.0;
@@ -12,9 +12,8 @@ func breaker()->float {
 }
 
 [shader("fragment")]
-float4 fragment(float4 in: SV_Position)
-    : SV_Target
+entry_point fragment([SystemValue("Position")] in : float4, [SystemValue("Target")] result : out float4)
 {
     let res = breaker();
-    return float4(0, 0, 0, 0);
+    { result = float4(0, 0, 0, 0); return; }
 }

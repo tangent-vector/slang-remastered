@@ -33,17 +33,17 @@
 
 // Smallest normal fp16
 //TEST_INPUT: set inputBuffer = ubuffer(data=[0x0400], stride=2)
-RWStructuredBuffer<half> inputBuffer;
+param inputBuffer : RWStructuredBuffer<half>;
 
 //TEST_INPUT:ubuffer(data=[0], stride=2):out,name=outputBuffer
-RWStructuredBuffer<half> outputBuffer;
+param outputBuffer : RWStructuredBuffer<half>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    half smallestNormal = inputBuffer[0];
-    half denormal = smallestNormal / 10;
+    var smallestNormal : half = inputBuffer[0];
+    var denormal : half = smallestNormal / 10;
 
     outputBuffer[0] = denormal;
 }

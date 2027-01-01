@@ -6,25 +6,25 @@
 // in flags — are distinguished instead of both rendering the literal "unnamed" that a missing
 // getTypeNameHint case would produce.
 
-RWStructuredBuffer<float> outBuf;
+param outBuf : RWStructuredBuffer<float>;
 
 [noinline]
-float useRayQueryNone(RayQuery<RAY_FLAG_NONE> q, float r)
+func useRayQueryNone(q : RayQuery<RAY_FLAG_NONE>, r : float) -> float
 {
     return r;
 }
 [noinline]
-float useRayQueryForceOpaque(RayQuery<RAY_FLAG_FORCE_OPAQUE> q, float r)
+func useRayQueryForceOpaque(q : RayQuery<RAY_FLAG_FORCE_OPAQUE>, r : float) -> float
 {
     return r;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint3 tid: SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint3)
 {
-    RayQuery<RAY_FLAG_NONE> q0;
-    RayQuery<RAY_FLAG_FORCE_OPAQUE> q1;
+    var q0 : RayQuery<RAY_FLAG_NONE>;
+    var q1 : RayQuery<RAY_FLAG_FORCE_OPAQUE>;
     outBuf[tid.x] = useRayQueryNone(q0, 1.0) + useRayQueryForceOpaque(q1, 1.0);
 }
 

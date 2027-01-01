@@ -4,7 +4,8 @@
 
 import glsl;
 
-float4 main()
+[shader("fragment")]
+entry_point main(result : out float4)
 /*CHECK:
        ^^^^ unavailable features in entry point
        ^^^^ entrypoint 'main' uses features that are not available in 'fragment' stage for 'glsl' compilation target.
@@ -14,5 +15,5 @@ float4 main()
 /*CHECK:
     ^^^^^^^^^^^^^^^^^^^^^^^^^^ see using of 'memoryBarrierAtomicCounter'
 */
-    return float4(1.0f);
+    { result = float4(1.0f); return; }
 }

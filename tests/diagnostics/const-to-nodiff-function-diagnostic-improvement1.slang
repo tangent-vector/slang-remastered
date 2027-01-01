@@ -7,25 +7,25 @@
 // diagnostic no longer needs local stand-ins for those declarations.
 
 [Differentiable]
-CoopVec<T, K> eval<T : __BuiltinFloatingPointType, let K : int>(CoopVec<T, K> x)
+func eval<T : __BuiltinFloatingPointType, let K : int>(x : CoopVec<T, K>) -> CoopVec<T, K>
 {
     // CHECK-NOT: error[E41022]
-    return exp(x) - CoopVec<T, K>(1.);
+    return exp(x) - CoopVec<T, K>(1.0);
 }
 
 [Differentiable]
-CoopVec<T, K> eval1<T : __BuiltinFloatingPointType, let K : int>(CoopVec<T, K> x)
+func eval1<T : __BuiltinFloatingPointType, let K : int>(x : CoopVec<T, K>) -> CoopVec<T, K>
 {
     // CHECK: error[E41022]: derivative cannot be propagated through non-differentiable call
     return exp(x) - CoopVec<T, K>(x[0]);
 }
 
 
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(uint id : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] id : uint)
 {
     var x = diffPair(CoopVec<float, 2>(2.0f), CoopVec<float, 2>(1.0f));
     bwd_diff(eval)(x, CoopVec<float, 2>(1.0f));

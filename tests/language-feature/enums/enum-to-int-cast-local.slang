@@ -18,12 +18,13 @@ enum XYZ : uint
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    XYZ xyz = XYZ.One;
+    var xyz : XYZ = XYZ.One;
 
     // Implicit enum -> uint store: the reproducing shape. Pre-fix this ICEs at
     // emit (E99999), so the store never appears and the SIMPLE CHECKs fail.

@@ -10,60 +10,61 @@
 // ASM-COLUMN: @dx.op.bufferStore.i32({{.*}} i32 1, i32 0, i32 1,
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 typealias RowMatrix = matrix<float, 2, 3, MatrixLayoutMode.RowMajor>;
 typealias ColumnMatrix = matrix<float, 2, 3, MatrixLayoutMode.ColumnMajor>;
 
 struct MixedMatrices
 {
-    RowMatrix row;
-    ColumnMatrix column;
+    var row : RowMatrix;
+    var column : ColumnMatrix;
 }
 
 struct MatrixArray
 {
-    MixedMatrices values[1];
+    var values : MixedMatrices[1];
 }
 
-void fillMatrices(out MixedMatrices value)
+func fillMatrices(value : out MixedMatrices)
 {
-    [ForceUnroll] for (int row = 0; row < 2; ++row)
-    [ForceUnroll] for (int column = 0; column < 3; ++column)
+    [ForceUnroll] for (var row : int = 0; row < 2; ++row)
+    [ForceUnroll] for (var column : int = 0; column < 3; ++column)
     {
         value.row[row][column] = row * 3 + column;
         value.column[row][column] = 6 + row * 3 + column;
     }
 }
 
-void incrementMatrices(inout MatrixArray value)
+func incrementMatrices(value : inout MatrixArray)
 {
-    [ForceUnroll] for (int row = 0; row < 2; ++row)
-    [ForceUnroll] for (int column = 0; column < 3; ++column)
+    [ForceUnroll] for (var row : int = 0; row < 2; ++row)
+    [ForceUnroll] for (var column : int = 0; column < 3; ++column)
     {
         value.values[0].row[row][column] += 10 * (row + 1) + column;
         value.values[0].column[row][column] += 20 * (row + 1) + column;
     }
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    MatrixArray matrices;
+    var matrices : MatrixArray;
     fillMatrices(matrices.values[0]);
-    [ForceUnroll] for (int row = 0; row < 2; ++row)
-    [ForceUnroll] for (int column = 0; column < 3; ++column)
+    [ForceUnroll] for (var row : int = 0; row < 2; ++row)
+    [ForceUnroll] for (var column : int = 0; column < 3; ++column)
     {
-        int index = row * 3 + column;
+        var index : int = row * 3 + column;
         outputBuffer[index] = int(matrices.values[0].row[row][column]);
         outputBuffer[6 + index] = int(matrices.values[0].column[row][column]);
     }
 
     incrementMatrices(matrices);
-    [ForceUnroll] for (int row = 0; row < 2; ++row)
-    [ForceUnroll] for (int column = 0; column < 3; ++column)
+    [ForceUnroll] for (var row : int = 0; row < 2; ++row)
+    [ForceUnroll] for (var column : int = 0; column < 3; ++column)
     {
-        int index = row * 3 + column;
+        var index : int = row * 3 + column;
         outputBuffer[12 + index] = int(matrices.values[0].row[row][column]);
         outputBuffer[18 + index] = int(matrices.values[0].column[row][column]);
     }

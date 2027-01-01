@@ -16,11 +16,11 @@
 // CHECK-DAG: OpTypeImage %float SubpassData 2 0 1 2 Unknown
 // CHECK-COUNT-2: OpImageRead
 
-[[vk::input_attachment_index(0)]] SubpassInput<float4> subpass;
-[[vk::input_attachment_index(1)]] SubpassInputMS<float4> subpassMS;
+[vk.input_attachment_index(0)] param subpass : SubpassInput<float4>;
+[vk.input_attachment_index(1)] param subpassMS : SubpassInputMS<float4>;
 
 [shader("fragment")]
-float4 main() : SV_Target
+entry_point main([SystemValue("Target")] result : out float4)
 {
-    return subpass.SubpassLoad() + subpassMS.SubpassLoad(0);
+    { result = subpass.SubpassLoad() + subpassMS.SubpassLoad(0); return; }
 }

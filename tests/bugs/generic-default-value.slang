@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 /* Tests purpose is to confirm that use of `= {}` initialization
 works with a generic */
@@ -12,15 +12,16 @@ struct Check<T>
     // Therefore, when we synthesize the contructor, we won't create a default value
     // for it.
     // __init(T v);
-    T v;
-};
+    var v : T;
+}
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = int(dispatchThreadID.x);
+    var index : int = int(dispatchThreadID.x);
 
-    Check<float> v = {0};
+    var v : Check<float> = Check<float>(0);
 
     outputBuffer[index] = index + int(v.v);
 }

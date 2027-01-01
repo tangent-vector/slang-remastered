@@ -5,49 +5,50 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 struct Vec2
 {
-    float x;
-    float y;
+    var x : float;
+    var y : float;
 }
 
 interface ITransform<T>
 {
-    T apply(T v);
-    float reduce(T v);
+    func apply(v : T) -> T;
+    func reduce(v : T) -> float;
 }
 
 struct ScaleTransform : ITransform<Vec2>
 {
-    Vec2 apply(Vec2 v) { return Vec2(v.x * 2.0, v.y * 2.0); }
-    float reduce(Vec2 v) { return v.x + v.y; }
+    func apply(v : Vec2) -> Vec2 { return Vec2(v.x * 2.0, v.y * 2.0); }
+    func reduce(v : Vec2) -> float { return v.x + v.y; }
 }
 
 struct NegateTransform : ITransform<Vec2>
 {
-    Vec2 apply(Vec2 v) { return Vec2(-v.x, -v.y); }
-    float reduce(Vec2 v) { return v.x * v.y; }
+    func apply(v : Vec2) -> Vec2 { return Vec2(-v.x, -v.y); }
+    func reduce(v : Vec2) -> float { return v.x * v.y; }
 }
 
-ITransform<Vec2> makeTransform(int id)
+func makeTransform(id : int) -> ITransform<Vec2>
 {
     if (id == 0) return ScaleTransform();
     else return NegateTransform();
 }
 
-float test(int id, float x, float y)
+func test(id : int, x : float, y : float) -> float
 {
     let t = makeTransform(id);
-    Vec2 v = Vec2(x, y);
+    var v : Vec2 = Vec2(x, y);
     let result = t.apply(v);
 //REPORT: generated dynamic dispatch code for this site. 2 possible types
     return t.reduce(result);
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // ScaleTransform: apply(3,4) = (6,8), reduce(6,8) = 6+8 = 14
     outputBuffer[0] = test(0, 3.0, 4.0); // CHECK: 14.0

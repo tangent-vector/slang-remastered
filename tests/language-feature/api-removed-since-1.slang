@@ -13,17 +13,17 @@ struct UserOfRemovedInterface : IRemoved
 //CHECK:                        ^^^^^^^^ IRemoved has been removed since language version '-1': This interface is removed
 {
 
-};
+}
 
 [RemovedSince(-1, "This struct is removed")]
 struct RemovedStruct
 {
 
     [RemovedSince(-1, "This field is removed")]
-    int removedField;
+    var removedField : int;
 
 
-    __init(int initialFieldValue)
+    init(initialFieldValue : int)
     {
         removedField = initialFieldValue;
 //CHECK:^^^^^^^^^^^^ use of removed declaration
@@ -31,7 +31,7 @@ struct RemovedStruct
     }
 
     [mutating]
-    void decrementRemovedField()
+    func decrementRemovedField()
     {
         --removedField;
 //CHECK:  ^^^^^^^^^^^^ use of removed declaration
@@ -44,12 +44,12 @@ extension RemovedStruct
 //CHECK:  ^^^^^^^^^^^^^ RemovedStruct has been removed since language version '-1': This struct is removed
 {
     [RemovedSince(-1, "This extension-provided member function is removed")]
-    void removedExtendedFunction()
+    func removedExtendedFunction()
     {
     }
 
     [mutating]
-    void incrementRemovedField()
+    func incrementRemovedField()
     {
         ++removedField;
 //CHECK:  ^^^^^^^^^^^^ use of removed declaration
@@ -58,12 +58,12 @@ extension RemovedStruct
 }
 
 [RemovedSince(-1, "This function overload is removed")]
-void someFunction(int a)
+func someFunction(a : int)
 {
 }
 
 // not removed
-void someFunction(double a)
+func someFunction(a : double)
 {
 }
 
@@ -74,10 +74,11 @@ typealias RemovedTypeDef = int;
 enum RemovedEnum
 {
     RemovedValue, // note: enum values cannot be decorated with attributes
-};
+}
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void main(uint3 threadId : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] threadId : uint3)
 {
     var v : RemovedTypeDef;
 //CHECK:    ^^^^^^^^^^^^^^ use of removed declaration

@@ -12,7 +12,7 @@
  ^^^^^^^^^^^^^^^^^^ cannot resolve derivative function
  ^^^^^^^^^^^^^^^^^^ cannot resolve the custom derivative function
 */
-float f(float x)
+func f(x : float) -> float
 {
     return x * x;
 }

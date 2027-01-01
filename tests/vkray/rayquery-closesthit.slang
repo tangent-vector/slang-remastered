@@ -4,20 +4,21 @@
 
 struct IntersectionPayload
 {
-    float3 triangleVerticeCommitted[3];
-    float3 triangleVerticeCandidate[3];
-};
+    var triangleVerticeCommitted : float3[3];
+    var triangleVerticeCandidate : float3[3];
+}
 
-RaytracingAccelerationStructure accelerationStructure;
+param accelerationStructure : RaytracingAccelerationStructure;
 
-void main(
-	BuiltInTriangleIntersectionAttributes 	attributes,
-	in out IntersectionPayload 				ioPayload)
+[shader("closesthit")]
+entry_point main(
+	attributes : BuiltInTriangleIntersectionAttributes,
+	ioPayload : inout IntersectionPayload)
 {
-	RayQuery<RAY_FLAG_NONE> rayQuery;
+	var rayQuery : RayQuery<RAY_FLAG_NONE>;
 
-	uint instanceInclusionMask = 0x00;
-	RayDesc rayDesc;
+	var instanceInclusionMask : uint = 0x00;
+	var rayDesc : RayDesc;
 	rayQuery.TraceRayInline(accelerationStructure, RAY_FLAG_NONE, instanceInclusionMask, rayDesc);
 
 	ioPayload.triangleVerticeCommitted = rayQuery.CandidateGetIntersectionTriangleVertexPositions();

@@ -3,7 +3,7 @@
 // Verify backend generic specialization stops with a diagnostic when a
 // recursive specialization chain exceeds the backend budget.
 
-int recurse<let x : int>()
+func recurse<let x : int>() -> int
 {
     return recurse<x + 1>();
 //CHECK:                 ^ generic specialization exceeded maximum depth
@@ -12,7 +12,7 @@ int recurse<let x : int>()
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     recurse<0>();
 }

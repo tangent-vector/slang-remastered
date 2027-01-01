@@ -1,19 +1,20 @@
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(8, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int idx = int(dispatchThreadID.x);
+    var idx : int = int(dispatchThreadID.x);
 
-    float2 v1 = float2(1, 1 << idx);
+    var v1 : float2 = float2(1, 1 << idx);
 
-    int r0 = WavePrefixSum(1 << idx);
-    float2 r1 = WavePrefixSum(v1);
+    var r0 : int = WavePrefixSum(1 << idx);
+    var r1 : float2 = WavePrefixSum(v1);
 
-    int r2 = int(r1.x) + int(r1.y) - idx;
+    var r2 : int = int(r1.x) + int(r1.y) - idx;
 
     outputBuffer[idx] = r0 + (r2 << 16);
 }

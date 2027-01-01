@@ -4,7 +4,7 @@
 implementing simple_module;
 
 [noinline]
-public int TestFunctionA(int x)
+public func TestFunctionA(x : int) -> int
 {
     return x + 100;
 }

@@ -23,13 +23,13 @@
 // CHECK-NEXT: FFFFFFFF
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int test(int val)
+func test(val : int) -> int
 {
-    int shared_var = 1;      // Used across fall-through - needs IRVar
-    int case0_only = 100;    // Only used in case 0 - can use IRParam
-    int case1_only = 200;    // Only used in case 1 - can use IRParam
+    var shared_var : int = 1;      // Used across fall-through - needs IRVar
+    var case0_only : int = 100;    // Only used in case 0 - can use IRParam
+    var case1_only : int = 200;    // Only used in case 1 - can use IRParam
 
     switch(val)
     {
@@ -49,9 +49,9 @@ int test(int val)
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     // Expected results:
     // tid=0: shared_var = 10+5 = 15, case1_only = 600, result = 615
     // tid=1: shared_var = 1+5 = 6, case1_only = 600, result = 606

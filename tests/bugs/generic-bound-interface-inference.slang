@@ -5,26 +5,25 @@
 
 interface IArrayAccessor<T>
 {
-    T getElement();
+    func getElement() -> T;
 }
 
 struct IntArray : IArrayAccessor<int>
 {
-    int getElement()
+    func getElement() -> int
     {
         return 42;
     }
 }
 
-__generic<U, InArray : IArrayAccessor<U>>
-U readElement(InArray array)
+func readElement<U, InArray : IArrayAccessor<U>>(array : InArray) -> U
 {
     return array.getElement();
 }
 
-void main()
+func main()
 {
-    IntArray array;
+    var array : IntArray;
     printf("%d\n", readElement(array));
     // CHECK: 42
 }

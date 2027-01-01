@@ -1,38 +1,39 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
+typealias dpfloat = DifferentialPair<float>;
 
 [ForwardDifferentiable]
-void g(float x, float y, inout float z)
+func g(x : float, y : float, z : inout float)
 {
-    float m = x + y;
-    float n = x - y;
+    var m : float = x + y;
+    var n : float = x - y;
     z += m * n + 2 * x * y;
 }
 
 [ForwardDifferentiable]
-void h(float x, float y, inout float z)
+func h(x : float, y : float, z : inout float)
 {
-    float m = x + y;
-    float n = x - y;
+    var m : float = x + y;
+    var n : float = x - y;
     z = z + m * n + 2 * x * y;
 }
 
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    float x = 2.0;
-    float y = 3.5;
-    float z = 1.0;
-    float dx = 1.0;
-    float dy = 0.5;
-    float dz = 2.5;
+    var x : float = 2.0;
+    var y : float = 3.5;
+    var z : float = 1.0;
+    var dx : float = 1.0;
+    var dy : float = 0.5;
+    var dz : float = 2.5;
 
-    dpfloat dpz = dpfloat(z, dz);
+    var dpz : dpfloat = dpfloat(z, dz);
 
     __fwd_diff(h)(dpfloat(x, dx), dpfloat(y, dy), dpz);
 

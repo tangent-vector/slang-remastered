@@ -10,7 +10,7 @@
 */
 interface ICOMBadGuid
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 // Correct 8-4-4-4-12 structure but with non-hex characters ('g', 'z').
@@ -21,7 +21,7 @@ interface ICOMBadGuid
 */
 interface ICOMBadHex
 {
-    float getValue();
+    func getValue() -> float;
 }
 
 // All valid hex characters but too few digits (28 instead of 32).
@@ -33,5 +33,5 @@ interface ICOMBadHex
 */
 interface ICOMTooShort
 {
-    float getValue();
+    func getValue() -> float;
 }

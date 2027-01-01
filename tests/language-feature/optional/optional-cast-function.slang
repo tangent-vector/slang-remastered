@@ -5,30 +5,29 @@
 
 interface IFoo
 {
-    int get();
+    func get() -> int;
 }
 
 struct FooImpl : IFoo
 {
-    int x;
-    int get() { return x; }
+    var x : int;
+    func get() -> int { return x; }
 }
 
 // Concrete -> interface coercion in function return position (the main issue #7406 case)
-Optional<IFoo> castToInterface(Optional<FooImpl> v)
+func castToInterface(v : Optional<FooImpl>) -> Optional<IFoo>
 {
     return v; // implicit coercion: Optional<FooImpl> -> Optional<IFoo>
 }
 
 // Generic version
-__generic<T : IFoo>
-Optional<IFoo> wrapGeneric(Optional<T> v)
+func wrapGeneric<T : IFoo>(v : Optional<T>) -> Optional<IFoo>
 {
     return v; // implicit coercion: Optional<T> -> Optional<IFoo>
 }
 
 // Numeric promotion in function return position
-Optional<float> promoteToFloat(Optional<int> v)
+func promoteToFloat(v : Optional<int>) -> Optional<float>
 {
     return v; // implicit coercion: Optional<int> -> Optional<float>
 }
@@ -36,6 +35,6 @@ Optional<float> promoteToFloat(Optional<int> v)
 // CHECK-NOT: error[
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
 }

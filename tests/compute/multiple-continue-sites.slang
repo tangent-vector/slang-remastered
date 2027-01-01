@@ -9,9 +9,9 @@
 // appears once in the region tree.
 //
 
-int test(int inVal)
+func test(inVal : int) -> int
 {
-	int ii = inVal;
+	var ii : int = inVal;
 	for(;!bool(ii & 0x20); ii += 0x10)
 	{
 		if(ii == 2)
@@ -27,13 +27,14 @@ int test(int inVal)
 }
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	uint tid = dispatchThreadID.x;
-	int inVal = outputBuffer[tid];
-	int outVal = test(inVal);
+	var tid : uint = dispatchThreadID.x;
+	var inVal : int = outputBuffer[tid];
+	var outVal : int = test(inVal);
 	outputBuffer[tid] = outVal;
 }

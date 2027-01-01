@@ -5,12 +5,12 @@
 
 struct ArrayOfElements<T : IArithmetic, let size : int>
 {
-    T elems[size];
+    var elems : T[size];
 
-    T sum()
+    func sum() -> T
     {
-        T total = T(0);
-        for (int i = 0; i < size; i++)
+        var total : T = T(0);
+        for (var i : int = 0; i < size; i++)
             total = total + elems[i];
         return total;
     }
@@ -20,12 +20,13 @@ typealias ArrayOfFive<T : IArithmetic> = ArrayOfElements<T, 5>;
 typealias ArrayOfThree<T : IArithmetic> = ArrayOfElements<T, 3>;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    ArrayOfFive<int> arr5;
+    var arr5 : ArrayOfFive<int>;
     arr5.elems[0] = 1;
     arr5.elems[1] = 2;
     arr5.elems[2] = 3;
@@ -34,7 +35,7 @@ void computeMain()
     // CHECK: 15
     outputBuffer[0] = arr5.sum();
 
-    ArrayOfThree<int> arr3;
+    var arr3 : ArrayOfThree<int>;
     arr3.elems[0] = 10;
     arr3.elems[1] = 20;
     arr3.elems[2] = 30;

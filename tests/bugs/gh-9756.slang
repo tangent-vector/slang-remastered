@@ -5,22 +5,22 @@
 
 struct Payload
 {
-    uint data;
-};
+    var data : uint;
+}
 
-RaytracingAccelerationStructure tlas;
+param tlas : RaytracingAccelerationStructure;
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0);
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMin = 0.0;
     ray.TMax = 1e30;
 
-    Payload payload;
-    HitObject hitObj = HitObject::TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
+    var payload : Payload;
+    var hitObj : HitObject = HitObject.TraceRay(tlas, 0, 0xFF, 0, 0, 0, ray, payload);
 
     // CHECK: OpCapability ShaderInvocationReorderEXT
     // CHECK: OpExtension "SPV_EXT_shader_invocation_reorder"

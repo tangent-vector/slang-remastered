@@ -7,37 +7,37 @@
 
 interface IAlpha
 {
-    int getAlpha();
+    func getAlpha() -> int;
 }
 
 interface IBeta
 {
-    int getBeta();
+    func getBeta() -> int;
 }
 
 interface IGamma
 {
-    int getGamma();
+    func getGamma() -> int;
 }
 
 // Three-way conjunction in a generic constraint.
-int sumAll<T : IAlpha & IBeta & IGamma>(T val)
+func sumAll<T : IAlpha & IBeta & IGamma>(val : T) -> int
 {
     return val.getAlpha() + val.getBeta() + val.getGamma();
 }
 
 // Two-way subset conjunctions — should also work when the type satisfies all three.
-int sumAB<T : IAlpha & IBeta>(T val)
+func sumAB<T : IAlpha & IBeta>(val : T) -> int
 {
     return val.getAlpha() + val.getBeta();
 }
 
-int sumBG<T : IBeta & IGamma>(T val)
+func sumBG<T : IBeta & IGamma>(val : T) -> int
 {
     return val.getBeta() + val.getGamma();
 }
 
-int sumAG<T : IAlpha & IGamma>(T val)
+func sumAG<T : IAlpha & IGamma>(val : T) -> int
 {
     return val.getAlpha() + val.getGamma();
 }
@@ -45,17 +45,17 @@ int sumAG<T : IAlpha & IGamma>(T val)
 // Three-way conjunction in an inheritance clause.
 struct Triple : IAlpha & IBeta & IGamma
 {
-    int a;
-    int b;
-    int c;
+    var a : int;
+    var b : int;
+    var c : int;
 
-    int getAlpha() { return a; }
-    int getBeta()  { return b; }
-    int getGamma() { return c; }
+    func getAlpha() -> int { return a; }
+    func getBeta() -> int  { return b; }
+    func getGamma() -> int { return c; }
 }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 // CHECK: 6
 // CHECK: 3
@@ -74,14 +74,15 @@ RWStructuredBuffer<int> outputBuffer;
 // CHECK: 11
 // CHECK: 10
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    Triple t;
+    var t : Triple;
     t.a = tid.x + 1;
     t.b = tid.x + 2;
     t.c = tid.x + 3;
-    int base = tid.x * 4;
+    var base : int = tid.x * 4;
     outputBuffer[base + 0] = sumAll(t);  // a+b+c
     outputBuffer[base + 1] = sumAB(t);   // a+b
     outputBuffer[base + 2] = sumBG(t);   // b+c

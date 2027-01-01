@@ -19,29 +19,30 @@
 [anyValueSize(16)]
 interface IShape
 {
-    int eval(int x);
+    func eval(x : int) -> int;
 }
 
 // Each Si evaluates to Si::eval(x) = x*(i+1) + i, so at x = 10 the outputs are
 // 10, 21, 32, 43, 54, 65, 76, 87 — i.e. CHECK line i corresponds to shapes[i].
-struct S0 : IShape { int eval(int x) { return x * 1 + 0; } }
-struct S1 : IShape { int eval(int x) { return x * 2 + 1; } }
-struct S2 : IShape { int eval(int x) { return x * 3 + 2; } }
-struct S3 : IShape { int eval(int x) { return x * 4 + 3; } }
-struct S4 : IShape { int eval(int x) { return x * 5 + 4; } }
-struct S5 : IShape { int eval(int x) { return x * 6 + 5; } }
-struct S6 : IShape { int eval(int x) { return x * 7 + 6; } }
-struct S7 : IShape { int eval(int x) { return x * 8 + 7; } }
+struct S0 : IShape { func eval(x : int) -> int { return x * 1 + 0; } }
+struct S1 : IShape { func eval(x : int) -> int { return x * 2 + 1; } }
+struct S2 : IShape { func eval(x : int) -> int { return x * 3 + 2; } }
+struct S3 : IShape { func eval(x : int) -> int { return x * 4 + 3; } }
+struct S4 : IShape { func eval(x : int) -> int { return x * 5 + 4; } }
+struct S5 : IShape { func eval(x : int) -> int { return x * 6 + 5; } }
+struct S6 : IShape { func eval(x : int) -> int { return x * 7 + 6; } }
+struct S7 : IShape { func eval(x : int) -> int { return x * 8 + 7; } }
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     // An array of existentials populated with N distinct concrete implementations:
     // this is what builds the N-member set / tagged-union types.
-    IShape shapes[8];
+    var shapes : IShape[8];
     shapes[0] = S0();
     shapes[1] = S1();
     shapes[2] = S2();
@@ -51,7 +52,7 @@ void computeMain()
     shapes[6] = S6();
     shapes[7] = S7();
 
-    for (int i = 0; i < 8; i++)
+    for (var i : int = 0; i < 8; i++)
         outputBuffer[i] = shapes[i].eval(10);
 
     // CHECK: 10

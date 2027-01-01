@@ -4,12 +4,12 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 [ForwardDifferentiable]
-T genericCalc<T : IDifferentiable & IFloat>(T val, T x)
+func genericCalc<T : IDifferentiable & IFloat>(val : T, x : T) -> T
 {
     return val * x * x + x;
 }
 
-void main()
+func main()
 {
     // genericCalc(val, x) = val*x^2 + x
     // d/dx genericCalc = 2*val*x + 1

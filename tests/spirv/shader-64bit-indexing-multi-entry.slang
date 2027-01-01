@@ -11,25 +11,25 @@
 // point — that per-entry-point scoping is exactly what the lift enforces. The negative is checked
 // in its own FileCheck pass so a lone CHECK-NOT scans the whole module without ordering hazards.
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [Shader64BitIndexing]
-int helper(int n)
+func helper(n : int) -> int
 {
     return n + 1;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMainA(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMainA([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int i = dispatchThreadID.x;
+    var i : int = dispatchThreadID.x;
     outputBuffer[i] = helper(outputBuffer[i]);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMainB(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMainB([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
 }

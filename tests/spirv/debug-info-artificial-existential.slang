@@ -11,26 +11,26 @@
 
 interface IFoo
 {
-    int method();
+    func method() -> int;
 }
 
 struct Impl : IFoo
 {
-    int method() { return 1; }
+    func method() -> int { return 1; }
 }
 
 struct Box
 {
-    Optional<IFoo> value;
+    var value : Optional<IFoo>;
 }
 
-RWStructuredBuffer<int> output;
+param output : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    Box box = {};
+    var box : Box = Box();
     if (let value = box.value)
         output[0] = value.method();
     else

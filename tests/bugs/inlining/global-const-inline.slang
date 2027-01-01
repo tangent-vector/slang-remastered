@@ -1,17 +1,18 @@
 //TEST:COMPARE_COMPUTE(targets=all):
 
-static const float3 CONSTANT = float3(16);
+@Compile let CONSTANT : float3 = float3(16);
 
-int test(int value)
+func test(value : int) -> int
 {
     return value*int(CONSTANT.x) + value;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let index = int(dispatchThreadID.x);
     let value = test(index);

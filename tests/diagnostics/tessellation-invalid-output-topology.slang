@@ -3,18 +3,18 @@
 
 struct Out
 {
-    float x;
-};
+    var x : float;
+}
 
 struct PatchConst
 {
-    float EdgeTessFactor[3] : SV_TessFactor;
-    float InsideTessFactor : SV_InsideTessFactor;
-};
+    [SystemValue("TessFactor")] var EdgeTessFactor : float[3];
+    [SystemValue("InsideTessFactor")] var InsideTessFactor : float;
+}
 
-PatchConst patchConst()
+func patchConst() -> PatchConst
 {
-    PatchConst o;
+    var o : PatchConst;
     o.EdgeTessFactor[0] = 1;
     o.EdgeTessFactor[1] = 1;
     o.EdgeTessFactor[2] = 1;
@@ -22,6 +22,7 @@ PatchConst patchConst()
     return o;
 }
 
+[shader("hull")]
 [domain("tri")]
 [partitioning("integer")]
 [outputtopology("triangle")]
@@ -31,11 +32,11 @@ PatchConst patchConst()
 */
 [outputcontrolpoints(3)]
 [patchconstantfunc("patchConst")]
-Out hullMain_triangle()
+entry_point hullMain_triangle(result : out Out)
 {
-    Out o;
+    var o : Out;
     o.x = 0;
-    return o;
+    { result = o; return; }
 }
 
 [shader("domain")]
@@ -45,11 +46,10 @@ Out hullMain_triangle()
  ^^^^^^^^^^^^^^ invalid output topology
  ^^^^^^^^^^^^^^ Invalid output topology 'triangle' for stage 'domain', must be one of: 'point', 'line', 'triangle_cw', 'triangle_ccw'
 */
-float4 domainMain_triangle(
-    PatchConst patchConstants,
-    OutputPatch<Out, 3> patch,
-    float3 bary : SV_DomainLocation)
-    : SV_Position
+entry_point domainMain_triangle(
+    patchConstants : PatchConst,
+    patch : OutputPatch<Out, 3>,
+    [SystemValue("DomainLocation")] bary : float3, [SystemValue("Position")] result : out float4)
 {
-    return float4(bary.x, bary.y, bary.z, patchConstants.InsideTessFactor);
+    { result = float4(bary.x, bary.y, bary.z, patchConstants.InsideTessFactor); return; }
 }

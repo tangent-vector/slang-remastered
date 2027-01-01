@@ -9,34 +9,34 @@
 // HLSL emission with NVAPI (NvRt* calls):
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
 
-RaytracingAccelerationStructure scene;
-RWStructuredBuffer<float> gOutput;
+param scene : RaytracingAccelerationStructure;
+param gOutput : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    RayDesc ray;
+    var ray : RayDesc;
     ray.Origin = float3(0.0, 0.0, 0.0);
     ray.TMin = 0.1;
     ray.Direction = float3(0.0, 0.0, 1.0);
     ray.TMax = 1000.0;
 
-    RayQuery<RAY_FLAG_NONE> q;
+    var q : RayQuery<RAY_FLAG_NONE>;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, ray);
 
-    float accum = 0.0;
+    var accum : float = 0.0;
     while (q.Proceed())
     {
         if (q.CandidateIsNonOpaqueSphereNV())
         {
-            float4 s = q.CandidateSphereObjectPositionAndRadiusNV();
+            var s : float4 = q.CandidateSphereObjectPositionAndRadiusNV();
             accum += s.x + s.w;
             q.CommitNonOpaqueTriangleHit();
         }
         else if (q.CandidateIsNonOpaqueLssNV())
         {
-            float2x4 lss = q.CandidateLssObjectPositionsAndRadiiNV();
+            var lss : float2x4 = q.CandidateLssObjectPositionsAndRadiiNV();
             accum += lss[0].x + lss[1].w;
             accum += q.CandidateLssHitParameterNV();
             q.CommitNonOpaqueTriangleHit();
@@ -46,12 +46,12 @@ void computeMain()
     // Committed-side accessors.
     if (q.CommittedIsSphereNV())
     {
-        float4 cs = q.CommittedSphereObjectPositionAndRadiusNV();
+        var cs : float4 = q.CommittedSphereObjectPositionAndRadiusNV();
         accum += cs.x + cs.w;
     }
     else if (q.CommittedIsLssNV())
     {
-        float2x4 clss = q.CommittedLssObjectPositionsAndRadiiNV();
+        var clss : float2x4 = q.CommittedLssObjectPositionsAndRadiiNV();
         accum += clss[0].x + clss[1].w;
         accum += q.CommittedLssHitParameterNV();
     }

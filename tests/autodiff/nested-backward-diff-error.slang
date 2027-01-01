@@ -10,13 +10,13 @@
 // See https://github.com/shader-slang/slang/issues/10745.
 
 [Differentiable]
-float fff(float x, float y)
+func fff(x : float, y : float) -> float
 {
     return x + y;
 }
 
 [Differentiable]
-float ggg(float x, float y)
+func ggg(x : float, y : float) -> float
 {
     var xp1 = diffPair(x, 1.0);
     var yp1 = diffPair(y, 1.0);
@@ -27,10 +27,10 @@ float ggg(float x, float y)
 }
 
 [shader("fragment")]
-float4 fs_main(float4 in: SV_Position) : SV_TARGET
+entry_point fs_main([SystemValue("Position")] in : float4, [SystemValue("TARGET")] result : out float4)
 {
     var xp2 = diffPair(in.x, 1.0);
     var yp2 = diffPair(in.y, 1.0);
     bwd_diff(ggg)(xp2, yp2, 1.0);
-    return float4(xp2.d, yp2.d, 0, 0);
+    { result = float4(xp2.d, yp2.d, 0, 0); return; }
 }

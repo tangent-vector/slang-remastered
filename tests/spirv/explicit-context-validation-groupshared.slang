@@ -11,18 +11,19 @@
 // CHECK-DAG: %[[OUTPUT_BUFFER_LOC:(.*)]] = OpAccessChain{{.*}} %outputBuffer
 // CHECK: OpStore %[[OUTPUT_BUFFER_LOC]] %[[GROUP_SHARED_VAL]]
 
-groupshared uint val;
-RWStructuredBuffer<uint> outputBuffer;
+@Group var val : uint;
+param outputBuffer : RWStructuredBuffer<uint>;
 
-void nestedCall(uint index)
+func nestedCall(index : uint)
 {
     val += 1;
     GroupMemoryBarrierWithGroupSync();
     outputBuffer[index] = val;
 }
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     val = 0;
     GroupMemoryBarrierWithGroupSync();

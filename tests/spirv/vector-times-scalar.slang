@@ -3,17 +3,18 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -stage compute -entry computeMain
 
 //TEST_INPUT:set output = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<float> output;
+param output : RWStructuredBuffer<float>;
 
 // Test that we are able to use the VectorTimesScalar opcode to simplify the resulting spirv.
 
 // CHECK: OpVectorTimesScalar
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain(int3 tid : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : int3)
 {
-    float3 v = tid + 2.0;
-    float3 v1 = v * 0.5;
+    var v : float3 = tid + 2.0;
+    var v1 : float3 = v * 0.5;
     // BUFFER: 1.0
     output[0] = v1.x;
 }

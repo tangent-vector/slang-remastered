@@ -1,15 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-typedef DifferentialPair<float> dpfloat;
-typedef float.Differential dfloat;
+typealias dpfloat = DifferentialPair<float>;
+typealias dfloat = float.Differential;
 
 [BackwardDifferentiable]
-float test_if_only(float y)
+func test_if_only(y : float) -> float
 {
-    float o = y + 1.0f;
+    var o : float = y + 1.0f;
     if (y > 0.5)
     {
         o = y * 2.0f;
@@ -19,9 +19,9 @@ float test_if_only(float y)
 }
 
 [BackwardDifferentiable]
-float test_nested_ifelse(float y)
+func test_nested_ifelse(y : float) -> float
 {
-    float o = 0.f;
+    var o : float = 0.0f;
     if (y > 0.5)
     {
         o = y * 2.0f;
@@ -41,39 +41,40 @@ float test_nested_ifelse(float y)
     return o;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_nested_ifelse)(dpa, 1.0f);
         outputBuffer[0] = dpa.d; // Expect: 2.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.4, 0.0);
+        var dpa : dpfloat = dpfloat(0.4, 0.0);
 
         __bwd_diff(test_nested_ifelse)(dpa, 1.0f);
         outputBuffer[1] = dpa.d; // Expect: 3.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.2, 0.0);
+        var dpa : dpfloat = dpfloat(0.2, 0.0);
 
         __bwd_diff(test_nested_ifelse)(dpa, 1.0f);
         outputBuffer[2] = dpa.d; // Expect: 4.0
     }
 
     {
-        dpfloat dpa = dpfloat(1.0, 0.0);
+        var dpa : dpfloat = dpfloat(1.0, 0.0);
 
         __bwd_diff(test_if_only)(dpa, 1.0f);
         outputBuffer[3] = dpa.d; // Expect: 2.0
     }
 
     {
-        dpfloat dpa = dpfloat(0.4, 0.0);
+        var dpa : dpfloat = dpfloat(0.4, 0.0);
 
         __bwd_diff(test_if_only)(dpa, 1.0f);
         outputBuffer[4] = dpa.d; // Expect: 1.0

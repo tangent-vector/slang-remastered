@@ -9,14 +9,14 @@ enum MyEnum {
     VALUE_A,
     VALUE_B,
     VALUE_C
-};
+}
 
-RWStructuredBuffer<MyEnum> out;
+param out : RWStructuredBuffer<MyEnum>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    MyEnum e = MyEnum.VALUE_A;
+    var e : MyEnum = MyEnum.VALUE_A;
     out[0] = e;
 }

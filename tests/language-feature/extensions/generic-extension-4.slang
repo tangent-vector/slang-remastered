@@ -3,52 +3,49 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):
 interface IValuableImpl
 {
-	int getValue();
+	func getValue() -> int;
 }
 
 interface IValuable
 {
 	associatedtype Impl : IValuableImpl;
-	Impl getImpl();
-};
+	func getImpl() -> Impl;
+}
 
-__generic <Int : __BuiltinIntegerType>
-extension Int : IValuableImpl
+extension<Int : __BuiltinIntegerType> Int : IValuableImpl
 {
-	int getValue()
+	func getValue() -> int
 	{
 		return 0;
 	}
-};
+}
 
-__generic <Float : __BuiltinFloatingPointType>
-extension Float : IValuableImpl
+extension<Float : __BuiltinFloatingPointType> Float : IValuableImpl
 {
-	int getValue()
+	func getValue() -> int
 	{
 		return 1;
 	}
-};
+}
 
-__generic <ValuableImpl : IValuableImpl>
-extension ValuableImpl : IValuable
+extension<ValuableImpl : IValuableImpl> ValuableImpl : IValuable
 {
 	typealias Impl = ValuableImpl;
-	ValuableImpl getImpl()
+	func getImpl() -> ValuableImpl
 	{
 		return this;
 	}
-};
+}
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-	uint i = 0;
-	float f = float(i) / float(10);
+	var i : uint = 0;
+	var f : float = float(i) / float(10);
 
 	// CHECK: 0
 	outputBuffer[0] = i.getImpl().getValue();

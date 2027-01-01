@@ -5,32 +5,33 @@
 interface IFoo
 {
     [mutating]
-    int bar(inout int y);
+    func bar(y : inout int) -> int;
 }
 
 struct Val : IFoo
 {
-    int x;
+    var x : int;
 
-    int bar(int y)
+    func bar(y : int) -> int
     {
         return x + y;
     }
 }
 
-int test<T:IFoo>(inout T f, inout int y)
+func test<T:IFoo>(f : inout T, y : inout int) -> int
 {
     return f.bar(y);
 }
 
 //TEST_INPUT:set result = out ubuffer(data=[0 0 0 0], stride=4)
 
-RWStructuredBuffer<int> result;
+param result : RWStructuredBuffer<int>;
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    Val v;
-    int y = 0;
+    var v : Val;
+    var y : int = 0;
     v.x = 1;
 
     // CHECK: 1

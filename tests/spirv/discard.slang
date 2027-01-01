@@ -2,7 +2,7 @@
 //TEST:SIMPLE(filecheck=SPV15): -target spirv -profile spirv_1_5
 //TEST:SIMPLE(filecheck=SPV14): -target spirv -profile spirv_1_4+spvDemoteToHelperInvocationEXT
 
-uniform int a;
+param a : int;
 
 // Test that we translate `discard` to OpDemoateToHelperInvocation
 // when targeting SPIRV 1.6, and to OpKill when targeting SPIRV 1.5.
@@ -14,9 +14,9 @@ uniform int a;
 //SPV14: OpDemoteToHelperInvocation
 
 [shader("fragment")]
-float4 frag() : SV_Target
+entry_point frag([SystemValue("Target")] result : out float4)
 {
     if (a == 0)
         discard;
-    return 0;
+    { result = 0; return; }
 }

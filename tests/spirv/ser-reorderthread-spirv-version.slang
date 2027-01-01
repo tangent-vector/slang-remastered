@@ -34,7 +34,7 @@
 // EXT15-NOT: OpExtension "SPV_KHR_physical_storage_buffer"
 
 [shader("raygeneration")]
-void main()
+entry_point main()
 {
     ReorderThread(1u, 1u);
 }

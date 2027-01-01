@@ -3,17 +3,17 @@
 //TEST:SIMPLE(filecheck=HEAP): -target spirv-asm -stage compute -entry computeMain
 
 //TEST_INPUT:ubuffer(data=[1.0 2.0 3.0 4.0], stride=4):name=gInput
-RWStructuredBuffer<float> gInput;
+param gInput : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=gOutput
-RWStructuredBuffer<float> gOutput;
+param gOutput : RWStructuredBuffer<float>;
 
 // A bindless handle bound to a real buffer. Reading it keeps the bindless resource heap live
 // (this is the bindless use the test exercises) while staying valid — reading an *unbound*
 // bindless descriptor is UB under Vulkan (shader-slang/slang#12797). A buffer handle is used
 // rather than a texture/sampler to avoid the lavapipe image-descriptor bug.
 //TEST_INPUT:ubuffer(data=[10.0 20.0 30.0 40.0], stride=4):name=bindless
-uniform RWStructuredBuffer<float>.Handle bindless;
+param bindless : RWStructuredBuffer<float>.Handle;
 
 //CHK:11.0
 //CHK-NEXT:22.0
@@ -22,10 +22,11 @@ uniform RWStructuredBuffer<float>.Handle bindless;
 //REFLECTION: "bindlessSpaceIndex": 1
 //HEAP: OpDecorate %__slang_resource_heap{{.*}}DescriptorSet 1
 
+[shader("compute")]
 [Shader("compute")]
 [NumThreads(2, 2, 1)]
-void computeMain(int3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    uint tid = dispatchThreadID.x;
+    var tid : uint = dispatchThreadID.x;
     gOutput[tid] = gInput[tid] + bindless[tid];
 }

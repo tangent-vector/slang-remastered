@@ -4,13 +4,14 @@
 // element, and a composite of 70000 constituents does not fit the 16-bit word count of a SPIR-V
 // instruction. The two-dimensional array checks that a zero row makes the whole array zero.
 
-static uint table[70000] = {};
-static uint2 grid[128][128] = {};
+@Strand var table : uint[70000] = uint[70000]();
+@Strand var grid : uint2[128][128] = uint2[128][128]();
 
-RWStructuredBuffer<uint> result;
+param result : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 tid: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     table[tid.x % 70000] = tid.y;
     grid[tid.x & 127][tid.y & 127] = tid.xy;

@@ -15,13 +15,14 @@
 // CHECK-NEXT: 392960
 // CHECK-NEXT: 16776960
 //TEST_INPUT:ubuffer(data=[0xFFFFFFFF 300 5 0 0x80000000 255 256 0xFFFFFF7F], stride=4):name=input
-StructuredBuffer<int32_t4> input;
+param input : StructuredBuffer<int32_t4>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
     outputBuffer[0] = pack_clamp_u8(input[0]);
     outputBuffer[1] = pack_clamp_u8(input[1]);

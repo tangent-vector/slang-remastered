@@ -6,14 +6,14 @@
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
 
 [__NoInline]
-void increment(RWStructuredBuffer<uint> buf)
+func increment(buf : RWStructuredBuffer<uint>)
 {
     buf[0] += 1u;   // line 11
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform output : RWStructuredBuffer<uint>)
 {
     output[0] = 0u;
     increment(output);   // line 19

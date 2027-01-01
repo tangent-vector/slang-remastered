@@ -2,15 +2,15 @@
 // Not supported in WGSL: Use of traditional atomics intrinsics (InterlockedXXX functions)
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 ], stride=4):out,name outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-groupshared uint gs_values[2];
+@Group var gs_values : uint[2];
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    int index = (int)dispatchThreadID.x;
+    var index : int = int(dispatchThreadID.x);
 
     // Initialize first
     if (index < 2)

@@ -5,19 +5,20 @@
 // for a `Conditional<T, true>`.
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-int show(Optional<int> value)
+func show(value : Optional<int>) -> int
 {
     return value.hasValue ? value.value : -1;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int seed = outputBuffer[0] + 1;
+    var seed : int = outputBuffer[0] + 1;
 
-    Optional<int> partial[3] = { Optional<int>(seed) };
+    var partial : Optional<int>[3] = Optional<int>[3](Optional<int>(seed));
     // CHECK: 1
     outputBuffer[0] = show(partial[0]);
     // CHECK-NEXT: -1
@@ -25,17 +26,17 @@ void computeMain()
     // CHECK-NEXT: -1
     outputBuffer[2] = show(partial[2]);
 
-    Optional<int> empty[2] = {};
+    var empty : Optional<int>[2] = Optional<int>[2]();
     // CHECK-NEXT: -1
     outputBuffer[3] = show(empty[1]);
 
-    DifferentialPair<float> pairs[2] = { diffPair(float(seed), 2.0) };
+    var pairs : DifferentialPair<float>[2] = DifferentialPair<float>[2](diffPair(float(seed), 2.0));
     // CHECK-NEXT: 3
     outputBuffer[4] = int(pairs[0].p + pairs[0].d);
     // CHECK-NEXT: 0
     outputBuffer[5] = int(pairs[1].p + pairs[1].d);
 
-    Conditional<float, true> conditionals[2] = { Conditional<float, true>(float(seed) + 4.0) };
+    var conditionals : Conditional<float, true>[2] = Conditional<float, true>[2](Conditional<float, true>(float(seed) + 4.0));
     // CHECK-NEXT: 5
     outputBuffer[6] = int(conditionals[0].get().value);
     // CHECK-NEXT: 0

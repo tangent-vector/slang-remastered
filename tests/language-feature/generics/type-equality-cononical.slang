@@ -5,78 +5,70 @@ interface MyInterface
 {
     associatedtype CompatibilityClass;
 
-    __generic <Other : MyInterface>
-    This f(Other other) where Other::CompatibilityClass == This::CompatibilityClass;
+    func f<Other : MyInterface>(other : Other) -> This where Other.CompatibilityClass == This.CompatibilityClass;
 
-    __generic <Other : MyInterface>
-    This g(Other other) where This::CompatibilityClass == Other::CompatibilityClass;
+    func g<Other : MyInterface>(other : Other) -> This where This.CompatibilityClass == Other.CompatibilityClass;
 
-    CompatibilityClass toCompat();
-};
+    func toCompat() -> CompatibilityClass;
+}
 
-struct MyCompatibilityClass {};
+struct MyCompatibilityClass {}
 
-__generic <T>
-struct MyStruct : MyInterface
+struct MyStruct<T> : MyInterface
 {
     typealias CompatibilityClass = MyCompatibilityClass;
 
-    __generic <Other : MyInterface>
-    This f(Other other) where CompatibilityClass == Other::CompatibilityClass
+    func f<Other : MyInterface>(other : Other) -> This where CompatibilityClass == Other.CompatibilityClass
     {
         return this;
     }
 
-    __generic <Other : MyInterface>
-    This g(Other other) where MyCompatibilityClass == Other::CompatibilityClass
+    func g<Other : MyInterface>(other : Other) -> This where MyCompatibilityClass == Other.CompatibilityClass
     {
         return this;
     }
     
-    CompatibilityClass toCompat()
+    func toCompat() -> CompatibilityClass
     {
         return MyCompatibilityClass();
     }
-};
+}
 
 struct TestInt : MyInterface
 {
     typealias CompatibilityClass = int;
-    int value;
+    var value : int;
 
-    __init(int v)
+    init(v : int)
     {
         value = v;
     }
 
-    __generic <Other : MyInterface>
-    This f(Other other) where CompatibilityClass == Other::CompatibilityClass
+    func f<Other : MyInterface>(other : Other) -> This where CompatibilityClass == Other.CompatibilityClass
     {
         return this;
     }
 
-    __generic <Other : MyInterface>
-    This g(Other other) where int == Other::CompatibilityClass
+    func g<Other : MyInterface>(other : Other) -> This where int == Other.CompatibilityClass
     {
         return this;
     }
 
-    int toCompat()
+    func toCompat() -> int
     {
         return value;
     }
 }
 
-__generic <T : MyInterface>
-void test(T t)
-    where int == T::CompatibilityClass
+func test<T : MyInterface>(t : T)
+    where int == T.CompatibilityClass
 {
     printf("Success x %d!", t.toCompat());
 }
 
-void main()
+func main()
 {
-    TestInt t = TestInt(12);
+    var t : TestInt = TestInt(12);
     test(t);
 }
 

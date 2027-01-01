@@ -9,7 +9,7 @@ import experimental.workgraph;
 [NodeDispatchGrid(1, 1, 1)]
 //CHECK_BCAST: E31128
 //CHECK_BCAST: must specify a '[numthreads]' attribute
-void broadcastingMain(RWBuffer<int> output)
+entry_point broadcastingMain(output : RWBuffer<int>)
 {
     output[0] = 0;
 }
@@ -18,7 +18,7 @@ void broadcastingMain(RWBuffer<int> output)
 [NodeLaunch("coalescing")]
 //CHECK_COAL: E31128
 //CHECK_COAL: must specify a '[numthreads]' attribute
-void coalescingMain(RWBuffer<int> output)
+entry_point coalescingMain(output : RWBuffer<int>)
 {
     output[0] = 0;
 }

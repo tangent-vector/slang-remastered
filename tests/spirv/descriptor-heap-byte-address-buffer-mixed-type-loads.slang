@@ -31,91 +31,91 @@
 //TEST:SIMPLE(filecheck=RW): -target spirv-asm -entry mainRW -stage compute -capability spvDescriptorHeapEXT -validate-with-downstream-compiler
 //TEST:SIMPLE(filecheck=MIXED): -target spirv-asm -entry mainMixedSig -stage compute -capability spvDescriptorHeapEXT -validate-with-downstream-compiler
 
-ByteAddressBuffer buf;
-RWByteAddressBuffer rwBuf;
-RWStructuredBuffer<float> outBuf;
+param buf : ByteAddressBuffer;
+param rwBuf : RWByteAddressBuffer;
+param outBuf : RWStructuredBuffer<float>;
 
-uint readWord(ByteAddressBuffer b, uint offset)
+func readWord(b : ByteAddressBuffer, offset : uint) -> uint
 {
     return b.Load(offset);
 }
 
-float2 readFloat2(ByteAddressBuffer b, uint offset)
+func readFloat2(b : ByteAddressBuffer, offset : uint) -> float2
 {
     return b.Load<float2>(offset);
 }
 
 [noinline]
-uint readWordNoInline(ByteAddressBuffer b, uint offset)
+func readWordNoInline(b : ByteAddressBuffer, offset : uint) -> uint
 {
     return b.Load(offset);
 }
 
 [noinline]
-void writeWord(RWByteAddressBuffer b, uint offset, uint value)
+func writeWord(b : RWByteAddressBuffer, offset : uint, value : uint)
 {
     b.Store(offset, value);
 }
 
-void readTexAndWord(Texture2D<float4> t, ByteAddressBuffer b)
+func readTexAndWord(t : Texture2D<float4>, b : ByteAddressBuffer)
 {
-    float w, h;
+    var w : float; var h : float;
     t.GetDimensions(w, h);
-    uint i = b.Load(0);
+    var i : uint = b.Load(0);
     outBuf[0] = w + h + float(i);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uint tid : SV_DispatchThreadID)
+entry_point main([SystemValue("DispatchThreadID")] tid : uint)
 {
-    ByteAddressBuffer heapBuf = ResourceDescriptorHeap[tid];
-    uint i = readWord(heapBuf, tid * 4);
-    float2 v = buf.Load<float2>(tid * 8);
+    var heapBuf : ByteAddressBuffer = ResourceDescriptorHeap[tid];
+    var i : uint = readWord(heapBuf, tid * 4);
+    var v : float2 = buf.Load<float2>(tid * 8);
     outBuf[0] = v.x + v.y + float(i);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainSwapped(uint tid : SV_DispatchThreadID)
+entry_point mainSwapped([SystemValue("DispatchThreadID")] tid : uint)
 {
     // Mirror of `main`: the heap-passed parameter loads the vector type while the global
     // buffer loads a scalar, so the parameter's legalized type must not leak into `buf`.
-    ByteAddressBuffer heapBuf = ResourceDescriptorHeap[tid];
-    float2 v = readFloat2(heapBuf, tid * 8);
-    uint i = buf.Load(tid * 4);
+    var heapBuf : ByteAddressBuffer = ResourceDescriptorHeap[tid];
+    var v : float2 = readFloat2(heapBuf, tid * 8);
+    var i : uint = buf.Load(tid * 4);
     outBuf[0] = v.x + v.y + float(i);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainHeapHelpers(uint3 tid : SV_DispatchThreadID)
+entry_point mainHeapHelpers([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // Two helpers, both fed directly from the descriptor heap, loading at
     // different element types. Neither ByteAddressBuffer parameter may survive
     // into byte-address-buffer legalization: each heap fetch specializes into
     // its callee and each load takes its own element-type view.
-    uint i = readWord(ResourceDescriptorHeap[tid.x], 0);
-    float2 v = readFloat2(ResourceDescriptorHeap[tid.y], 8);
+    var i : uint = readWord(ResourceDescriptorHeap[tid.x], 0);
+    var v : float2 = readFloat2(ResourceDescriptorHeap[tid.y], 8);
     outBuf[0] = v.x + v.y + float(i);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainNoInline(uint3 tid : SV_DispatchThreadID)
+entry_point mainNoInline([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // A [noinline] helper keeps its function shape; specialization must still
     // rewrite its signature so the heap fetch happens inside the callee. The
     // global load at another element type makes the entry discriminate: a
     // broken compiler reuses the helper's uint view for it.
-    uint i = readWordNoInline(ResourceDescriptorHeap[tid.x], 0);
-    float2 v = buf.Load<float2>(0);
+    var i : uint = readWordNoInline(ResourceDescriptorHeap[tid.x], 0);
+    var v : float2 = buf.Load<float2>(0);
     outBuf[0] = v.x + v.y + float(i);
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainRW(uint3 tid : SV_DispatchThreadID)
+entry_point mainRW([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // The store path and the writable kind: a heap-sourced RWByteAddressBuffer
     // stored through a [noinline] helper, next to a global RWByteAddressBuffer
@@ -129,7 +129,7 @@ void mainRW(uint3 tid : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void mainMixedSig(uint3 tid : SV_DispatchThreadID)
+entry_point mainMixedSig([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // The mixed-signature shape: a heap-fetched texture and a heap-fetched
     // byte-address buffer passed to one helper. On this direct SPIR-V path both
@@ -137,7 +137,7 @@ void mainMixedSig(uint3 tid : SV_DispatchThreadID)
     // both fetches must be specializable or neither parameter survives into
     // byte-address legalization.
     readTexAndWord(ResourceDescriptorHeap[tid.x], ResourceDescriptorHeap[tid.y]);
-    float2 v = buf.Load<float2>(0);
+    var v : float2 = buf.Load<float2>(0);
     outBuf[1] = v.x + v.y;
 }
 

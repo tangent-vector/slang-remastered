@@ -4,13 +4,13 @@
 
 struct Bottom
 {
-    float bigArray[1024];
+    var bigArray : float[1024];
 
-    float bottomGetValue(int index)
+    func bottomGetValue(index : int) -> float
     {
         gSharedVar = 10;
 
-        for (int i = 0; i < gUniformVar; ++i)
+        for (var i : int = 0; i < gUniformVar; ++i)
         {
             // RWStructuredBuffer is considered to not alias with anything else.
             // this write should not prevent deferring loading bigArray.
@@ -24,20 +24,20 @@ struct Bottom
 
 struct Root
 {
-    Bottom bottom1;
-    Bottom bottom2;
+    var bottom1 : Bottom;
+    var bottom2 : Bottom;
 }
 
-uniform Root* gRoot;
-uniform RWStructuredBuffer<int> gOther;
-uniform int gUniformVar;
-groupshared int gSharedVar;
+param gRoot : Root*;
+param gOther : RWStructuredBuffer<int>;
+param gUniformVar : int;
+@Group var gSharedVar : int;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void compute_main(uint3 tid: SV_DispatchThreadID)
+entry_point compute_main([SystemValue("DispatchThreadID")] tid : uint3)
 {
     // SPV: OpEntryPoint
     // SPV-NOT: OpLoad %Bottom_natural

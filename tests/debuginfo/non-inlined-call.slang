@@ -4,17 +4,17 @@
 //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute -O1
 
 [__NoInline]
-uint multiply(uint x, uint y) { return x * y; }
+func multiply(x : uint, y : uint) -> uint { return x * y; }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main(uniform RWStructuredBuffer<uint> inputA,
-          uniform RWStructuredBuffer<uint> inputB,
-          uniform RWStructuredBuffer<uint> output)
+entry_point main(@Uniform inputA : RWStructuredBuffer<uint>,
+          @Uniform inputB : RWStructuredBuffer<uint>,
+          @Uniform output : RWStructuredBuffer<uint>)
 {
-    uint a = inputA[0];
-    uint b = inputB[0];
-    uint result = multiply(a, b);   // line 17: call site
+    var a : uint = inputA[0];
+    var b : uint = inputB[0];
+    var result : uint = multiply(a, b);   // line 17: call site
     output[0] = result;
 }
 

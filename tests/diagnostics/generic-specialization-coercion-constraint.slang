@@ -10,16 +10,16 @@ struct S
 {
 }
 
-int convert<T>(T x) where int(T)
+func convert<T>(x : T) -> int where int(T)
 {
     return 0;
 }
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
-    S s;
+    var s : S;
     convert(s);
 /*CHECK: could not satisfy the generic constraint 'int(T)'
 */

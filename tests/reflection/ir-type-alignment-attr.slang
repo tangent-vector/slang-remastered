@@ -11,17 +11,17 @@
 
 struct S
 {
-    float a;
-    float data[4];
-    float4 b;
+    var a : float;
+    var data : float[4];
+    var b : float4;
 }
 
-ConstantBuffer<S> cb;
-RWStructuredBuffer<float> outp;
+param cb : ConstantBuffer<S>;
+param outp : RWStructuredBuffer<float>;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
-void main()
+entry_point main()
 {
     outp[0] = cb.a + cb.data[0] + cb.b.x;
 }

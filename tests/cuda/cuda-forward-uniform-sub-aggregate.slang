@@ -10,27 +10,27 @@
 
 struct Inner
 {
-    float v[4];
+    var v : float[4];
 }
 
 struct Big
 {
-    Inner a;
-    Inner b;
+    var a : Inner;
+    var b : Inner;
 }
 
 [noinline]
-float readInner(Inner x, uint i)
+func readInner(x : Inner, i : uint) -> float
 {
     return x.v[i];
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(
-    uint tid: SV_DispatchThreadID,
-    uniform Big big,
-    uniform RWStructuredBuffer<float> output)
+entry_point computeMain(
+    [SystemValue("DispatchThreadID")] tid : uint,
+    @Uniform big : Big,
+    @Uniform output : RWStructuredBuffer<float>)
 {
     // CHECK_RT: 11.0
     // CHECK_RT: 22.0

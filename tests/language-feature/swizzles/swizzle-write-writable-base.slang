@@ -6,33 +6,34 @@
 
 struct Holder
 {
-    float2x2 m;
-    Tuple<float, float> t;
+    var m : float2x2;
+    var t : Tuple<float, float>;
 
     [mutating]
-    void set()
+    func set()
     {
         m._m01 = 1;
         t._1 = 2;
     }
 }
 
-void setInOut(inout float2x2 m, inout Tuple<float, float> t)
+func setInOut(m : inout float2x2, t : inout Tuple<float, float>)
 {
     m._m10_m11 = float2(5, 6);
     t._0 = 7;
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=16):name=matrixBuffer
-RWStructuredBuffer<float2x2> matrixBuffer;
+param matrixBuffer : RWStructuredBuffer<float2x2>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Holder h = { float2x2(0), makeTuple(0.0, 0.0) };
+    var h : Holder = Holder(float2x2(0), makeTuple(0.0, 0.0));
     h.set();
 
     var g = Holder(float2x2(0), makeTuple(0.0, 0.0));

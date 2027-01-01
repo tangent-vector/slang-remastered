@@ -8,10 +8,10 @@
 
 struct Sphere
 {
-    float3 center;
-    float radius;
+    var center : float3;
+    var radius : float;
 
-    void setCenter(float3 value)
+    func setCenter(value : float3)
     {
         center = value;
 //diag: ^^^^^^ attempting to assign to a const variable or immutable member; use '[mutating]' attribute on the containing method to allow modification
@@ -19,11 +19,11 @@ struct Sphere
 //diag:        ^ left of '=' is not an l-value.
     }
 
-    void setRadius(float value)
+    func setRadius(value : float)
     {
         this.radius = value;
 //diag:      ^^^^^^ attempting to assign to a const variable or immutable member; use '[mutating]' attribute on the containing method to allow modification
 //diag:             ^ left of '=' is not an l-value
 //diag:             ^ left of '=' is not an l-value.
     }
-};
+}

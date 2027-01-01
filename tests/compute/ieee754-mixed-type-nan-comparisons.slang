@@ -4,19 +4,20 @@
 // Tests the type promotion logic across integer and floating-point categories
 // Also tests both operand orders since implementation bugs could affect operand handling
 
-static const float fNAN = 0.0f / 0.0f;
-static const float fONE = 1.0f;
-static const int iONE = 1;
-static const int iZERO = 0;
-static const uint uONE = 1u;
+@Compile let fNAN : float = 0.0f / 0.0f;
+@Compile let fONE : float = 1.0f;
+@Compile let iONE : int = 1;
+@Compile let iZERO : int = 0;
+@Compile let uONE : uint = 1u;
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<uint> outputBuffer;
+param outputBuffer : RWStructuredBuffer<uint>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint testIndex = 0;
+    var testIndex : uint = 0;
 
     // Test int compared with float NaN - all should follow IEEE 754
     // CHECK: 0

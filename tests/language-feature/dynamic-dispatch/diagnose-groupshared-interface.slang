@@ -13,29 +13,30 @@
 
 interface IValue
 {
-    float get();
+    func get() -> float;
 }
 
 struct ScalarValue : IValue
 {
-    float v;
-    float get() { return v; }
+    var v : float;
+    func get() -> float { return v; }
 }
 
 struct DoubleValue : IValue
 {
-    float v;
-    float get() { return v * 2.0; }
+    var v : float;
+    func get() -> float { return v * 2.0; }
 }
 
-groupshared IValue sharedVal;
+@Group var sharedVal : IValue;
 
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
 // SPV1: OpEntryPoint
 // HLSL1: groupshared
+[shader("compute")]
 [numthreads(64, 1, 1)]
-void scenario1(uint3 tid : SV_DispatchThreadID)
+entry_point scenario1([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x == 0)
         sharedVal = ScalarValue(42.0);
@@ -48,12 +49,13 @@ void scenario1(uint3 tid : SV_DispatchThreadID)
 // --- Scenario 2: Groupshared array of interface-typed values ---
 //TEST:SIMPLE(filecheck=SPV2):-target spirv-asm -stage compute -entry scenario2
 
-groupshared IValue sharedArray[4];
+@Group var sharedArray : IValue[4];
 
 // SPV2: OpEntryPoint
 // HLSL2: groupshared
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void scenario2(uint3 tid : SV_DispatchThreadID)
+entry_point scenario2([SystemValue("DispatchThreadID")] tid : uint3)
 {
     if (tid.x < 2)
         sharedArray[tid.x] = ScalarValue(float(tid.x));

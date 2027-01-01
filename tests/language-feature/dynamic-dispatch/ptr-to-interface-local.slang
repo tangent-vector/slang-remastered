@@ -7,24 +7,25 @@
 
 interface IFoo
 {
-    int getVal();
+    func getVal() -> int;
 }
 
 struct Alpha : IFoo
 {
-    int x;
-    int getVal() { return x + 1; }
+    var x : int;
+    func getVal() -> int { return x + 1; }
 }
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    Alpha a;
+    var a : Alpha;
     a.x = 9;
-    IFoo local = a;
+    var local : IFoo = a;
 
     // CHECK: error[E30019]
-    IFoo* p = &local;
+    var p : IFoo* = &local;
 }

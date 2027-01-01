@@ -5,10 +5,10 @@
 
 struct MyVec<T : __BuiltinFloatingPointType> : IDifferentiable
 {
-    typedef MyVec<T> Differential;
-    T x;
-    T y;
-};
+    typealias Differential = MyVec<T>;
+    var x : T;
+    var y : T;
+}
 
 // CHECK: some of the above errors may have been produced while synthesizing method '$__syn_dzero' of 'MyVec'
 // CHECK: some of the above errors may have been produced while synthesizing method '$__syn_dadd' of 'MyVec'

@@ -1,1 +1,1 @@
-int f() { return 1; }
+func f() -> int { return 1; }

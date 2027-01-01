@@ -7,22 +7,23 @@
 // every `N`. Each true answer sets one bit: 2, 8 and 64, for an expected total of 74.
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 
-bool isVectorAfterSpecialization<T>()
+func isVectorAfterSpecialization<T>() -> bool
 {
     return __isVector<T>();
 }
 
-bool isFloatVectorOfCount<let N : int>()
+func isFloatVectorOfCount<let N : int>() -> bool
 {
     return __isVector<vector<float, N>>();
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    int bits = 0;
+    var bits : int = 0;
     if (__isVector<float>())
         bits |= 1;
     if (__isVector<float3>())

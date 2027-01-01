@@ -4,36 +4,36 @@
 //TEST_INPUT:type_conformance A:IFoo=0
 //TEST_INPUT:type_conformance B:IFoo=1
 
-RWStructuredBuffer<int> outputBuffer;
+param outputBuffer : RWStructuredBuffer<int>;
 interface IFoo
 {
     associatedtype T : IFoo;
-    T getT();
-    void doSomething();
+    func getT() -> T;
+    func doSomething();
 }
 
-A createA() { return {}; }
-B createB() { return {}; }
-ParameterBlock<B> gB;
-void user()
+func createA() -> A { return A(); }
+func createB() -> B { return B(); }
+param gB : ParameterBlock<B>;
+func user()
 {
-    IFoo a = createDynamicObject<IFoo>(0, 0);
-    IFoo b = createDynamicObject<IFoo>(1, 0);
+    var a : IFoo = createDynamicObject<IFoo>(0, 0);
+    var b : IFoo = createDynamicObject<IFoo>(1, 0);
     test(a.getT(), b);
     test(a, gB.getT());
 }
-B test<T:IFoo>(T a, IFoo b)
+func test<T:IFoo>(a : T, b : IFoo) -> B
 {
     a.doSomething();
     b.doSomething();
-    return {};
+    return B();
 }
 struct B :IFoo
 {
-    A a;
+    var a : A;
     typealias T = A;
-    T getT() { return {};}
-    void doSomething()
+    func getT() -> T { return T();}
+    func doSomething()
     {
         outputBuffer[0] = 1;
     }
@@ -41,16 +41,17 @@ struct B :IFoo
 struct A : IFoo
 {
     typealias T = B;
-    T getT() { return {};}
-    void doSomething()
+    func getT() -> T { return T();}
+    func doSomething()
     {
         outputBuffer[0] = 1;
     }
 }
 
 
+[shader("compute")]
 [numthreads(4, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     user();
 }

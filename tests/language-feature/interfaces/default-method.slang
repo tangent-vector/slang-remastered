@@ -4,12 +4,12 @@
 
 interface IFoo
 {
-    int getVal();
-    int getGreaterVal()
+    func getVal() -> int;
+    func getGreaterVal() -> int
     {
         return getVal() + 1;
     }
-    static int getStaticVal()
+    static func getStaticVal() -> int
     {
         return 100;
     }
@@ -17,7 +17,7 @@ interface IFoo
 
 struct Impl : IFoo
 {
-    int getVal()
+    func getVal() -> int
     {
         return 42;
     }
@@ -25,18 +25,19 @@ struct Impl : IFoo
     // Using the default implementation for getGreaterVal.
 }
 
-int test<T:IFoo>(T v) { return v.getGreaterVal(); }
+func test<T:IFoo>(v : T) -> int { return v.getGreaterVal(); }
 
-int test2<T:IFoo>() { return T.getStaticVal();}
+func test2<T:IFoo>() -> int { return T.getStaticVal();}
 
 //TEST_INPUT: set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> resultBuffer;
+param resultBuffer : RWStructuredBuffer<int>;
 
+[shader("compute")]
 [numthreads(1,1,1)]
-void computeMain()
+entry_point computeMain()
 {
-    Impl impl = {};
-    int result = test(impl);
+    var impl : Impl = Impl();
+    var result : int = test(impl);
     resultBuffer[0] = result;
     // CHECK: 43
 

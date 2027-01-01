@@ -34,28 +34,29 @@
 // CHECK_OUTPUT-NEXT: 13.0
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+param outputBuffer : RWStructuredBuffer<float>;
 
-void writeOut(out float x, float value)
+func writeOut(x : out float, value : float)
 {
     x = value;
 }
 
-void addInOut(inout float x, float value)
+func addInOut(x : inout float, value : float)
 {
     x += value;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain()
+entry_point computeMain()
 {
-    float4x4 m = float4x4(0);
+    var m : float4x4 = float4x4(0);
 
     writeOut(m._41, 7.0);
     writeOut(m._41_32[0], 11.0);
     addInOut(m._41_32[1], 5.0);
 
-    float4 v = float4(0);
+    var v : float4 = float4(0);
     writeOut(v.yx[0], 13.0);
     addInOut(v.yx[1], 17.0);
 

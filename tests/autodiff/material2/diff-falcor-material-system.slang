@@ -16,23 +16,24 @@ import MxLayeredMaterialInstance;
 //TEST_INPUT: type_conformance MxLayeredMaterial:IMaterial = 2
 
 [BackwardDifferentiable]
-float3 evalBSDF(int type)
+func evalBSDF(type : int) -> float3
 {
-    float3 wi = normalize(float3(0.5, 0.2, 0.8));
-    float3 wo = normalize(float3(-0.1, -0.3, 0.9));
+    var wi : float3 = normalize(float3(0.5, 0.2, 0.8));
+    var wo : float3 = normalize(float3(-0.1, -0.3, 0.9));
 
-    IMaterial material = createMaterialClassConformance(type, float3(0.9f, 0.6f, 0.2f));
-    MaterialInstanceData miData;
+    var material : IMaterial = createMaterialClassConformance(type, float3(0.9f, 0.6f, 0.2f));
+    var miData : MaterialInstanceData;
     let mi = material.setupMaterialInstance(miData);
-    float3 f = mi.eval(miData, wi, wo);
+    var f : float3 = mi.eval(miData, wi, wo);
     return f;
 }
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
-void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     {
-        DifferentialPair<float3> dp_f = __fwd_diff(evalBSDF)(0);
+        var dp_f : DifferentialPair<float3> = __fwd_diff(evalBSDF)(0);
 
         outputBuffer[0] = dp_f.d[0];
         outputBuffer[1] = dp_f.d[1];
@@ -40,7 +41,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     }
 
     {
-        DifferentialPair<float3> dp_f = __fwd_diff(evalBSDF)(1);
+        var dp_f : DifferentialPair<float3> = __fwd_diff(evalBSDF)(1);
 
         outputBuffer[3] = dp_f.d[0];
         outputBuffer[4] = dp_f.d[1];
@@ -48,7 +49,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     }
 
     {
-        DifferentialPair<float3> dp_f = __fwd_diff(evalBSDF)(2);
+        var dp_f : DifferentialPair<float3> = __fwd_diff(evalBSDF)(2);
 
         outputBuffer[6] = dp_f.d[0];
         outputBuffer[7] = dp_f.d[1];

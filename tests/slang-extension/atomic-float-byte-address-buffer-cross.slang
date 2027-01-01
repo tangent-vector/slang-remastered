@@ -3,9 +3,9 @@
 //TEST:SIMPLE(filecheck=CHECK_SPV): -profile cs_6_5 -entry computeMain -target spirv-assembly
 // We can't do this test, because it relies on nvAPI
 
-RWByteAddressBuffer outputBuffer;
+param outputBuffer : RWByteAddressBuffer;
 
-RWStructuredBuffer<float> anotherBuffer;
+param anotherBuffer : RWStructuredBuffer<float>;
 
 // CHECK_SPV: OpAtomicFAddEXT
 // CHECK_SPV: OpAtomicFAddEXT
@@ -14,18 +14,19 @@ RWStructuredBuffer<float> anotherBuffer;
 // CHECK_HLSL: NvInterlockedAddFp32
 // CHECK_HLSL: NvInterlockedAddFp32
 
+[shader("compute")]
 [numthreads(16, 1, 1)]
-void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    uint tid = dispatchThreadID.x;
-    int idx = int((tid & 3) ^ (tid >> 2)); 
+    var tid : uint = dispatchThreadID.x;
+    var idx : int = int((tid & 3) ^ (tid >> 2)); 
 
-    const float delta = anotherBuffer[idx & 3];
+    let delta : float = anotherBuffer[idx & 3];
 
-    float previousValue = 0;
+    var previousValue : float = 0;
     outputBuffer.InterlockedAddF32((idx << 2), 1.0f, previousValue);
     
     // The sum of values in anotherBuffer should also be added
-    int anotherIdx = int(tid >> 2);
+    var anotherIdx : int = int(tid >> 2);
     outputBuffer.InterlockedAddF32(anotherIdx << 2, delta);
 }

@@ -1,8 +1,8 @@
 public struct ImportedCounter
 {
-    public int value;
+    public var value : int;
 
-    public int read()
+    public func read() -> int
     {
         return value;
     }

@@ -6,19 +6,19 @@
 
 interface IContext
 {
-    int getValue();
+    func getValue() -> int;
 }
 
 interface IConsumer<T> where T : IContext
 {
-    int consume(T context);
+    func consume(context : T) -> int;
 }
 
 interface ILayout
 {
     associatedtype Context : IContext;
-    Context getContext();
-    IConsumer<Context> getConsumer();
+    func getContext() -> Context;
+    func getConsumer() -> IConsumer<Context>;
     associatedtype Consumer : IConsumer<Context>;
 }
 
@@ -27,13 +27,13 @@ interface ILayout
 // `Context : IContext` and `IConsumer<Context>`.
 struct ContextImpl : IContext
 {
-    int value;
-    int getValue() { return value; }
+    var value : int;
+    func getValue() -> int { return value; }
 }
 
 struct ConsumerImpl : IConsumer<ContextImpl>
 {
-    int consume(ContextImpl context) { return context.getValue(); }
+    func consume(context : ContextImpl) -> int { return context.getValue(); }
 }
 
 struct LayoutImpl : ILayout
@@ -41,25 +41,25 @@ struct LayoutImpl : ILayout
     typealias Context = ContextImpl;
     typealias Consumer = ConsumerImpl;
 
-    ContextImpl context;
+    var context : ContextImpl;
 
-    ContextImpl getContext() { return context; }
+    func getContext() -> ContextImpl { return context; }
 
-    IConsumer<ContextImpl> getConsumer()
+    func getConsumer() -> IConsumer<ContextImpl>
     {
-        ConsumerImpl consumer;
+        var consumer : ConsumerImpl;
         return consumer;
     }
 }
 
-int useLayout<T : ILayout>(T layout)
+func useLayout<T : ILayout>(layout : T) -> int
 {
     return layout.getConsumer().consume(layout.getContext());
 }
 
-void main()
+func main()
 {
-    LayoutImpl layout;
+    var layout : LayoutImpl;
     layout.context.value = 42;
 
     // CHECK: 42
