@@ -30,6 +30,8 @@ It reads each form as the legacy form of the same meaning, so the rest of the le
 | `init(first : int, second : int)`                                             | `__init(int first, int second)`                                               |
 | `subscript(index : int) -> float`                                             | `__subscript(int index) -> float`                                             |
 | `include "part";`                                                             | `__include "part";`                                                           |
+| `public import helper;`                                                       | `__exported import helper;`                                                   |
+| A `.` between the parts of the name of an attribute, as in `[vk.binding(0)]`  | `::` between the parts, as in `[vk::binding(0)]`                              |
 | `func +(left : T, right : T) -> T`                                            | `T operator+(T left, T right)`                                                |
 | `prefix` and `postfix` before a function that defines a unary operator        | `__prefix` and `__postfix`                                                    |
 

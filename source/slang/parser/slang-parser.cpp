@@ -1364,8 +1364,18 @@ static Modifier* getModifierForAttribute(Parser* parser, UncheckedAttribute* att
     return attribute;
 }
 
+/// Does a token of type `tokenType` separate the parts of the name of an attribute?
+///
+/// The parts are separated by `::`, as in `[vk::binding(0)]`, or by `.`, which is the
+/// form of the remastered language, as in `[vk.binding(0)]`.
+///
+static bool isSeparatorOfAttributeNameParts(TokenType tokenType)
+{
+    return tokenType == TokenType::Scope || tokenType == TokenType::Dot;
+}
+
 //
-// '::'? identifier ('::' identifier)*
+// '::'? identifier (('::' | '.') identifier)*
 static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
 {
     const SourceLoc scopedIdSourceLoc = parser->tokenReader.peekLoc();
@@ -1382,7 +1392,7 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
     const Token firstIdentifier = parser->ReadToken(TokenType::Identifier);
     outOriginalLastToken = firstIdentifier;
     if (initialTokenType != TokenType::Scope &&
-        parser->tokenReader.peekTokenType() != TokenType::Scope)
+        !isSeparatorOfAttributeNameParts(parser->tokenReader.peekTokenType()))
     {
         return firstIdentifier;
     }
@@ -1395,9 +1405,9 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
     }
     scopedIdentifierBuilder.append(firstIdentifier.getLogicalSpelling());
 
-    while (parser->tokenReader.peekTokenType() == TokenType::Scope)
+    while (isSeparatorOfAttributeNameParts(parser->tokenReader.peekTokenType()))
     {
-        parser->ReadToken(TokenType::Scope);
+        parser->ReadToken();
         scopedIdentifierBuilder.append('_');
 
         const Token nextIdentifier(parser->ReadToken(TokenType::Identifier));
@@ -1816,8 +1826,37 @@ static void parseFileReferenceDeclBase(Parser* parser, FileReferenceDeclBase* de
     parser->ReadToken(TokenType::Semicolon);
 }
 
+/// Replace each `public` modifier among the pending modifiers of an `import` with an
+/// `__exported` modifier.
+///
+/// In the remastered language, `public import helper;` declares that a module exports
+/// the declarations of `helper`, which is what `__exported import helper;` declares.
+///
+static void replacePublicModifierOfImportWithExportedModifier(Parser* parser)
+{
+    // Every declaration is parsed with the list of the modifiers that were written
+    // before it, and that list is empty for a declaration without modifiers.
+    //
+    SLANG_ASSERT(parser->pendingModifiers);
+
+    for (Modifier** link = &parser->pendingModifiers->first; *link; link = &(*link)->next)
+    {
+        auto publicModifier = as<PublicModifier>(*link);
+        if (!publicModifier)
+            continue;
+
+        auto exportedModifier = parser->astBuilder->create<ExportedModifier>();
+        exportedModifier->keywordName = publicModifier->keywordName;
+        exportedModifier->loc = publicModifier->loc;
+        exportedModifier->next = publicModifier->next;
+        *link = exportedModifier;
+    }
+}
+
 static NodeBase* parseImportDecl(Parser* parser, void* /*userData*/)
 {
+    replacePublicModifierOfImportWithExportedModifier(parser);
+
     auto decl = parser->astBuilder->create<ImportDecl>();
     parseFileReferenceDeclBase(parser, decl);
 
