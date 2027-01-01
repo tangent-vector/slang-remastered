@@ -27,6 +27,11 @@ It reads each form as the legacy form of the same meaning, so the rest of the le
 | `[InterpolationMode("noperspective")]`                                        | The modifier keyword of that name                                             |
 | A passing mode after the colon of a parameter, as in `quotient : out int`     | The mode before the name; `ref` and `borrow` stand for `__ref` and `__borrow` |
 | A parameter of the form `name : Type` whose name is also a modifier keyword   | A parameter of that name                                                      |
+| `init(first : int, second : int)`                                             | `__init(int first, int second)`                                               |
+| `subscript(index : int) -> float`                                             | `__subscript(int index) -> float`                                             |
+| `include "part";`                                                             | `__include "part";`                                                           |
+| `func +(left : T, right : T) -> T`                                            | `T operator+(T left, T right)`                                                |
+| `prefix` and `postfix` before a function that defines a unary operator        | `__prefix` and `__postfix`                                                    |
 
 The parser applies none of the rules of the remastered language about where a form may be written.
 

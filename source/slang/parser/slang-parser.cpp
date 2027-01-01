@@ -1898,6 +1898,55 @@ static NodeBase* parseModuleDeclarationDecl(Parser* parser, void* /*userData*/)
     return decl;
 }
 
+/// Can a token of type `tokenType` name an operator function by itself?
+///
+/// A function of the remastered language that defines an operator is named by the token
+/// of the operator, as in `func +(left : T, right : T) -> T`. A C-style declaration can
+/// name the same operators after the `operator` keyword, and a few more forms besides.
+///
+static bool isOperatorTokenThatNamesFunc(TokenType tokenType)
+{
+    switch (tokenType)
+    {
+    case TokenType::OpAdd:
+    case TokenType::OpSub:
+    case TokenType::OpMul:
+    case TokenType::OpDiv:
+    case TokenType::OpMod:
+    case TokenType::OpNot:
+    case TokenType::OpBitNot:
+    case TokenType::OpLsh:
+    case TokenType::OpRsh:
+    case TokenType::OpEql:
+    case TokenType::OpNeq:
+    case TokenType::OpGreater:
+    case TokenType::OpLess:
+    case TokenType::OpGeq:
+    case TokenType::OpLeq:
+    case TokenType::OpAnd:
+    case TokenType::OpOr:
+    case TokenType::OpBitXor:
+    case TokenType::OpBitAnd:
+    case TokenType::OpBitOr:
+    case TokenType::OpInc:
+    case TokenType::OpDec:
+    case TokenType::OpAddAssign:
+    case TokenType::OpSubAssign:
+    case TokenType::OpMulAssign:
+    case TokenType::OpDivAssign:
+    case TokenType::OpModAssign:
+    case TokenType::OpShlAssign:
+    case TokenType::OpShrAssign:
+    case TokenType::OpOrAssign:
+    case TokenType::OpAndAssign:
+    case TokenType::OpXorAssign:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
 // Parse a declaration name, which may be an ordinary identifier or an
 // `operator <op>` name. When `outIsValidOperatorName` is non-null, it is set to
 // true only if an `operator` keyword was followed by a *valid* operator token
@@ -1913,63 +1962,37 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
         auto nameToken = parser->ReadToken();
         auto operatorSpelling = nameToken.getLogicalSpelling();
         bool isValidOperator = true;
-        switch (nameToken.getTypeTag())
+
+        // After the `operator` keyword, a name is one of the operator tokens that can
+        // name a function by itself, or one of the further forms below.
+        //
+        if (!isOperatorTokenThatNamesFunc(nameToken.getTypeTag()))
         {
-        case TokenType::OpAdd:
-        case TokenType::OpSub:
-        case TokenType::OpMul:
-        case TokenType::OpDiv:
-        case TokenType::OpMod:
-        case TokenType::OpNot:
-        case TokenType::OpBitNot:
-        case TokenType::OpLsh:
-        case TokenType::OpRsh:
-        case TokenType::OpEql:
-        case TokenType::OpNeq:
-        case TokenType::OpGreater:
-        case TokenType::OpLess:
-        case TokenType::OpGeq:
-        case TokenType::OpLeq:
-        case TokenType::OpAnd:
-        case TokenType::OpOr:
-        case TokenType::OpBitXor:
-        case TokenType::OpBitAnd:
-        case TokenType::OpBitOr:
-        case TokenType::OpInc:
-        case TokenType::OpDec:
-        case TokenType::OpAddAssign:
-        case TokenType::OpSubAssign:
-        case TokenType::OpMulAssign:
-        case TokenType::OpDivAssign:
-        case TokenType::OpModAssign:
-        case TokenType::OpShlAssign:
-        case TokenType::OpShrAssign:
-        case TokenType::OpOrAssign:
-        case TokenType::OpAndAssign:
-        case TokenType::OpXorAssign:
-
-        // Note(tfoley): A bit of a hack:
-        case TokenType::Comma:
-        case TokenType::OpAssign:
-            break;
-        case TokenType::LParent:
-            parser->ReadToken(TokenType::RParent);
-            operatorSpelling = toSlice("()");
-            break;
-
-        case TokenType::QuestionMark:
-            if (AdvanceIf(parser, TokenType::Colon))
+            switch (nameToken.getTypeTag())
             {
-                operatorSpelling = toSlice("?:");
+            // Note(tfoley): A bit of a hack:
+            case TokenType::Comma:
+            case TokenType::OpAssign:
+                break;
+            case TokenType::LParent:
+                parser->ReadToken(TokenType::RParent);
+                operatorSpelling = toSlice("()");
+                break;
+
+            case TokenType::QuestionMark:
+                if (AdvanceIf(parser, TokenType::Colon))
+                {
+                    operatorSpelling = toSlice("?:");
+                    break;
+                }
+                [[fallthrough]];
+            default:
+                parser->sink->diagnose(Diagnostics::InvalidOperator{
+                    .op = nameToken.getLogicalSpelling(),
+                    .location = nameToken.getLoc()});
+                isValidOperator = false;
                 break;
             }
-            [[fallthrough]];
-        default:
-            parser->sink->diagnose(Diagnostics::InvalidOperator{
-                .op = nameToken.getLogicalSpelling(),
-                .location = nameToken.getLoc()});
-            isValidOperator = false;
-            break;
         }
 
         if (outIsValidOperatorName)
@@ -5346,7 +5369,41 @@ static NodeBase* parseRequireCapabilityDecl(Parser* parser, void*)
     return decl;
 }
 
-static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
+/// The syntax of the parameters of a constructor or of a subscript.
+///
+/// The legacy keywords `__init` and `__subscript` take a list of C-style parameters, and
+/// the keywords `init` and `subscript` of the remastered language take a list of
+/// parameters of the form `name : Type`.
+///
+enum class ParamListSyntax
+{
+    /// A list that `parseParameterList()` reads.
+    Traditional,
+
+    /// A list that `parseModernParamList()` reads.
+    Modern,
+};
+
+/// Parse the parameter list of `decl`, which is written in the syntax `paramListSyntax`.
+static void parseParamListOfSyntax(
+    Parser* parser,
+    CallableDecl* decl,
+    ParamListSyntax paramListSyntax)
+{
+    switch (paramListSyntax)
+    {
+    case ParamListSyntax::Traditional:
+        parseParameterList(parser, decl);
+        break;
+    case ParamListSyntax::Modern:
+        parseModernParamList(parser, decl);
+        break;
+    }
+}
+
+/// Parse a constructor, after its keyword, whose parameters are written in the syntax
+/// `paramListSyntax`.
+static NodeBase* parseConstructorDeclWithParamList(Parser* parser, ParamListSyntax paramListSyntax)
 {
     ConstructorDecl* decl = parser->astBuilder->create<ConstructorDecl>();
 
@@ -5370,7 +5427,7 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
             // ordinary member lookup).
             decl->nameAndLoc.name = getName(parser, "$init");
 
-            parseParameterList(parser, decl);
+            parseParamListOfSyntax(parser, decl, paramListSyntax);
             auto funcScope = parser->currentScope;
             parser->PopScope();
             maybeParseGenericConstraints(parser, genericParent);
@@ -5389,6 +5446,18 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
             parser->PopScope();
             return decl;
         });
+}
+
+/// Parse a constructor that the `__init` keyword declares.
+static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
+{
+    return parseConstructorDeclWithParamList(parser, ParamListSyntax::Traditional);
+}
+
+/// Parse a constructor that the `init` keyword of the remastered language declares.
+static NodeBase* parseModernConstructorDecl(Parser* parser, void* /*userData*/)
+{
+    return parseConstructorDeclWithParamList(parser, ParamListSyntax::Modern);
 }
 
 /// Parse a deinitializer, `__deinit { ... }`, as a member function without parameters.
@@ -5524,7 +5593,9 @@ static void parseStorageDeclBody(Parser* parser, ContainerDecl* decl)
     }
 }
 
-static NodeBase* parseSubscriptDecl(Parser* parser, void* /*userData*/)
+/// Parse a subscript, after its keyword, whose parameters are written in the syntax
+/// `paramListSyntax`.
+static NodeBase* parseSubscriptDeclWithParamList(Parser* parser, ParamListSyntax paramListSyntax)
 {
     return parseOptGenericDecl(
         parser,
@@ -5536,7 +5607,7 @@ static NodeBase* parseSubscriptDecl(Parser* parser, void* /*userData*/)
 
             decl->nameAndLoc.name = getSubscriptOperatorName(parser->astBuilder);
 
-            parseParameterList(parser, decl);
+            parseParamListOfSyntax(parser, decl, paramListSyntax);
 
             if (AdvanceIf(parser, TokenType::RightArrow))
             {
@@ -5558,6 +5629,18 @@ static NodeBase* parseSubscriptDecl(Parser* parser, void* /*userData*/)
             parser->PopScope();
             return decl;
         });
+}
+
+/// Parse a subscript that the `__subscript` keyword declares.
+static NodeBase* parseSubscriptDecl(Parser* parser, void* /*userData*/)
+{
+    return parseSubscriptDeclWithParamList(parser, ParamListSyntax::Traditional);
+}
+
+/// Parse a subscript that the `subscript` keyword of the remastered language declares.
+static NodeBase* parseModernSubscriptDecl(Parser* parser, void* /*userData*/)
+{
+    return parseSubscriptDeclWithParamList(parser, ParamListSyntax::Modern);
 }
 
 /// Peek in the token stream and return `true` if it looks like a modern-style variable
@@ -5894,7 +5977,21 @@ static NodeBase* parseFuncDecl(Parser* parser, void* /*userData*/)
     FuncDecl* decl = parser->astBuilder->create<FuncDecl>();
 
     parser->FillPosition(decl);
-    decl->nameAndLoc = NameLoc(parser->ReadToken(TokenType::Identifier));
+
+    // A function of the remastered language that defines an operator is named by the
+    // token of the operator, as in `func +(left : T, right : T) -> T`. The checker
+    // treats a function with such a name as an operator, whatever syntax declared it.
+    //
+    if (isOperatorTokenThatNamesFunc(peekTokenType(parser)))
+    {
+        const Token operatorToken = parser->ReadToken();
+        decl->nameAndLoc =
+            NameLoc(getName(parser, operatorToken.getLogicalSpelling()), operatorToken.getLoc());
+    }
+    else
+    {
+        decl->nameAndLoc = NameLoc(parser->ReadToken(TokenType::Identifier));
+    }
 
     return parseOptGenericDecl(
         parser,
@@ -12277,8 +12374,10 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("extension", parseExtensionDecl),
     _makeParseDecl("__func_extension", parseFuncExtensionDecl),
     _makeParseDecl("__init", parseConstructorDecl),
+    _makeParseDecl("init", parseModernConstructorDecl),
     _makeParseDecl("__deinit", parseDeinitDecl),
     _makeParseDecl("__subscript", parseSubscriptDecl),
+    _makeParseDecl("subscript", parseModernSubscriptDecl),
     _makeParseDecl("property", parsePropertyDecl),
     _makeParseDecl("semantic", parseSemanticDecl),
     _makeParseDecl("interface", parseInterfaceDecl),
@@ -12287,6 +12386,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("__import", parseImportDecl),
     _makeParseDecl("import", parseImportDecl),
     _makeParseDecl("__include", parseIncludeDecl),
+    _makeParseDecl("include", parseIncludeDecl),
     _makeParseDecl("module", parseModuleDeclarationDecl),
     _makeParseDecl("implementing", parseImplementingDecl),
     _makeParseDecl("let", parseLetDecl),
@@ -12380,6 +12480,8 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     // Modifiers for unary operator declarations
     _makeParseModifier("__prefix", getSyntaxClass<PrefixModifier>()),
     _makeParseModifier("__postfix", getSyntaxClass<PostfixModifier>()),
+    _makeParseModifier("prefix", getSyntaxClass<PrefixModifier>()),
+    _makeParseModifier("postfix", getSyntaxClass<PostfixModifier>()),
 
     // Modifier to apply to `import` that should be re-exported
     _makeParseModifier("__exported", getSyntaxClass<ExportedModifier>()),
