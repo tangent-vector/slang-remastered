@@ -34,6 +34,14 @@ public struct Float {}
 public struct Array<T, let N : Int> {}
 
 //
+// The names that the legacy language gives to the types above
+//
+
+public typealias bool = Bool;
+public typealias int = Int;
+public typealias float = Float;
+
+//
 // The arithmetic operators
 //
 

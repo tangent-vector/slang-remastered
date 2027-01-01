@@ -35,6 +35,7 @@ A caller of `checkModule` creates a compile scope for each module that it checks
 A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts) defines one: the term says how far the objects of one check reach.
 
 The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `Float` and `Bool` and the operators on them.
+It also declares the aliases `int`, `float` and `bool` of those types, which are the names that the legacy language gives them, so that a source file can name the types in a way that both front ends accept.
 It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
 `checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the module, and makes the module import the result.
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
