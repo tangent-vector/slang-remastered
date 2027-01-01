@@ -1093,23 +1093,11 @@ void Checker::reportFirstGenericArgumentNotAccepted(
         judgment.judgmentOfFirstNotAccepted);
 }
 
-bool Checker::checkFitOfGenericArguments(
+bool Checker::checkThatCheckerTakesGenericArgumentsFor(
     const CheckContext& context,
     const DeclBinding* generic,
-    Index argumentCount,
     SourceRange range)
 {
-    // A count that the declaration does not take is a mistake of the program,
-    // whatever the checker supports, so we report it first.
-    //
-    const FitOfGenericArgumentCount fitOfCount =
-        getFitOfGenericArgumentCount(generic, argumentCount);
-    if (fitOfCount == FitOfGenericArgumentCount::WrongCount)
-    {
-        reportWrongCountOfGenericArguments(context, generic, argumentCount, range);
-        return false;
-    }
-
     switch (getObstacleToGenericArgumentsFor(generic))
     {
     case ObstacleToGenericArguments::HasPackParameter:
@@ -1128,8 +1116,29 @@ bool Checker::checkFitOfGenericArguments(
         return false;
 
     case ObstacleToGenericArguments::None:
-        break;
+        return true;
     }
+    SLANG_UNREACHABLE("an obstacle to generic arguments has no kind");
+}
+
+bool Checker::checkFitOfGenericArguments(
+    const CheckContext& context,
+    const DeclBinding* generic,
+    Index argumentCount,
+    SourceRange range)
+{
+    // A count that the declaration does not take is a mistake of the program, whatever
+    // the checker supports, so we report it first.
+    //
+    const FitOfGenericArgumentCount fitOfCount =
+        getFitOfGenericArgumentCount(generic, argumentCount);
+    if (fitOfCount == FitOfGenericArgumentCount::WrongCount)
+    {
+        reportWrongCountOfGenericArguments(context, generic, argumentCount, range);
+        return false;
+    }
+    if (!checkThatCheckerTakesGenericArgumentsFor(context, generic, range))
+        return false;
 
     if (fitOfCount == FitOfGenericArgumentCount::LeavesParameterToDefaultValue)
     {

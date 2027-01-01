@@ -291,23 +291,61 @@ generic %61	: Generic
 {
 block %62(
 		[nameHint("T")]
-		param %T15	: type_t):
-	return_val(Func(%T15, %T15))
+		param %T15	: type_t,
+		[nameHint("U")]
+		param %U3	: type_t):
+	return_val(Func(%T15, %T15, %U3))
 }
-[nameHint("descend")]
-generic %descend	: %61
+[nameHint("keepFirst")]
+generic %keepFirst	: %61
 {
 block %63(
 		[nameHint("T")]
-		param %T16	: type_t):
-	[nameHint("descend")]
-		func %descend1	: Func(%T16, %T16)
+		param %T16	: type_t,
+		[nameHint("U")]
+		param %U4	: type_t):
+	[nameHint("keepFirst")]
+		func %keepFirst1	: Func(%T16, %T16, %U4)
 	{
 block %64(
+			[nameHint("first")]
+			param %first	: %T16,
+			[nameHint("second")]
+			param %second	: %U4):
+		return_val(%first)
+}
+	return_val(%keepFirst1)
+}
+[nameHint("inferOtherArguments")]
+func %inferOtherArguments	: Func(Float, specialize(%Box, Int))
+{
+block %65(
+		[nameHint("box")]
+		param %box2	: specialize(%Box, Int)):
+	let  %66	: Float	= call specialize(%keepFirst, Float, specialize(%Box, Int))(2.5 : Float, %box2)
+	return_val(%66)
+}
+generic %67	: Generic
+{
+block %68(
+		[nameHint("T")]
+		param %T17	: type_t):
+	return_val(Func(%T17, %T17))
+}
+[nameHint("descend")]
+generic %descend	: %67
+{
+block %69(
+		[nameHint("T")]
+		param %T18	: type_t):
+	[nameHint("descend")]
+		func %descend1	: Func(%T18, %T18)
+	{
+block %70(
 			[nameHint("value")]
-			param %value4	: %T16):
-		let  %65	: %T16	= call specialize(%descend, %T16)(%value4)
-		return_val(%65)
+			param %value4	: %T18):
+		let  %71	: %T18	= call specialize(%descend, %T18)(%value4)
+		return_val(%71)
 }
 	return_val(%descend1)
 }

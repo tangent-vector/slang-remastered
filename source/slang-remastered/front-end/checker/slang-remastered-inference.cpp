@@ -12,9 +12,10 @@
 // type, and that of a value parameter is a compile-time value. The file serves two
 // uses:
 //
-// - A call can name a generic function without stating its generic arguments, as
+// - A call can name a generic function without stating all of its generic arguments, as
 //   `identity(1)` does for `func identity<T>(value: T) -> T`. The call then calls the
-//   function at the generic arguments that its arguments imply, which
+//   function at the generic arguments that its callee term states, and at those that
+//   its arguments imply for the other declared parameters, which
 //   `inferGenericArguments` finds.
 // - A generic extension applies to a type at the generic arguments that the type
 //   implies, as `extension<T> Box<T> : I {}` applies to `Box<Int>` at `Int`.
@@ -59,13 +60,17 @@
 //
 // ## The Arguments of a Call
 //
-// `inferGenericArguments` takes the reference to a generic function and the arguments
-// of a call, and gives a generic argument for each declared parameter of the function.
-// The code that resolves the call builds the reference to the function at those generic
-// arguments, and treats that reference as it treats a function whose generic arguments
-// the source text states: a function whose constraint does not hold for those generic
-// arguments is not applicable, and neither is one with a parameter whose type, at the
-// witnesses of the constraints, is not that of its argument.
+// `inferGenericArguments` takes the reference to a generic function, the generic
+// arguments that the callee term of a call states for the first declared parameters of
+// the function, and the arguments of the call, and gives a generic argument for each
+// declared parameter of the function. A declared parameter with a stated argument has
+// that argument, and the match treats it as a declared parameter to which an earlier
+// argument of the call has given a generic argument. The code that resolves the call
+// builds the reference to the function at those generic arguments, and treats that
+// reference as it treats a function whose generic arguments the source text states: a
+// function whose constraint does not hold for those generic arguments is not
+// applicable, and neither is one with a parameter whose type, at the witnesses of the
+// constraints, is not that of its argument.
 //
 // The checker handles no conversion between types yet, so a parameter takes an
 // argument only when the argument has exactly the type of the parameter. How the
@@ -333,6 +338,7 @@ OutcomeOfInference getOutcomeOfInference(const Inference& inference, bool hasMet
 OutcomeOfInference Checker::inferGenericArguments(
     const CheckContext& context,
     const Value* candidate,
+    ConstArrayView<const Value*> statedArguments,
     const List<PreparedTerm>& arguments,
     List<const Value*>& outInferredArguments)
 {
@@ -362,7 +368,18 @@ OutcomeOfInference Checker::inferGenericArguments(
         candidate,
         getDeclaredParamsOfGeneric(function->content)};
     const Index declaredParameterCount = inference.declaredParameters.getCount();
-    for (Index i = 0; i < declaredParameterCount; i++)
+
+    // A declared parameter whose generic argument the callee term states has that
+    // argument from the start. The match then requires what stands in the place of the
+    // parameter, in the type of an argument of the call, to be that argument, as it
+    // does for a declared parameter to which an earlier argument of the call has given
+    // a generic argument.
+    //
+    const Index statedArgumentCount = statedArguments.getCount();
+    SLANG_ASSERT(statedArgumentCount <= declaredParameterCount);
+    for (Index i = 0; i < statedArgumentCount; i++)
+        inference.inferredArguments.add(statedArguments[i]);
+    for (Index i = statedArgumentCount; i < declaredParameterCount; i++)
         inference.inferredArguments.add(nullptr);
 
     // First, we match each argument that has a type of its own with the declared type

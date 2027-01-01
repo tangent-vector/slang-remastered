@@ -117,6 +117,21 @@ func inferArguments(box : Box<Int>) -> Float
     return same.replaced(2.5).content;
 }
 
+// A call that states the generic arguments of the first generic parameters of a
+// function alone lowers in the same way: the callee is a `specialize` of the generic
+// at the stated generic arguments, and at those that the checker infers for the other
+// generic parameters.
+
+func keepFirst<T, U>(first : T, second : U) -> T
+{
+    return first;
+}
+
+func inferOtherArguments(box : Box<Int>) -> Float
+{
+    return keepFirst<Float>(2.5, box);
+}
+
 // A generic function that calls itself with its own parameter as the argument calls
 // itself at its own generic parameter: the callee is a `specialize` of the generic of
 // the function, and the generic argument is the parameter of that generic.

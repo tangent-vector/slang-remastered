@@ -66,6 +66,7 @@
 // | 31438 | Label on a statement of a kind that the jump cannot leave or continue |
 // | 31439 | Chain of requirements through conformances that is too long    |
 // | 31440 | Type that does not conform as a `where` clause requires        |
+// | 31442 | Generic argument whose value is not known at link time         |
 // | 38021 | Type argument that does not conform to the interface of a constraint |
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
@@ -2623,6 +2624,159 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g<let N: Int>(a: Int) -> Int { return N; } func f() -> Int { return g(1); }",
         "39999");
+}
+
+// The test `callsInferGenericArgumentsThatCalleeLeavesOut` checks a call whose callee
+// term states generic arguments for the first declared parameters of a generic function
+// only: the call infers the generic arguments of the other declared parameters from its
+// arguments.
+//
+SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
+{
+    // The stated arguments are those of the first declared parameters, in their order,
+    // and the arguments of the call imply the others. A stated argument can be the
+    // argument of a type parameter or of a value parameter, and a member term can state
+    // it as a name can.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct P {} func convert<To, From>(value: From, fallback: To) -> To "
+        "{ return fallback; } func f(p: P) -> Int { return convert<Int>(p, 3); }",
+        "(BlockStmt (Return (Call convert<Int, P> (Read p) 3)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct P {} func third<A, B, C>(a: A, b: B, c: C) -> C { return c; } "
+        "func f(p: P, x: Bool) -> Bool { return third<Int, P>(1, p, x); }",
+        "(BlockStmt (Return (Call third<Int, P, Bool> 1 (Read p) (Read x))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func fill<let N: Int, T>(value: T) -> Int { return N; } "
+        "func f(x: Float) -> Int { return fill<3>(x); }",
+        "(BlockStmt (Return (Call fill<3, Float> (Read x))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct B { func m<T, U>(a: T, b: U) -> U { return b; } } "
+        "func f(b: B) -> Int { return b.m<Bool>(true, 3); }",
+        "(BlockStmt (Return (Call B.m<Bool, Int> (Read b) true 3)))");
+
+    // A stated argument is the generic argument of its parameter, whatever the
+    // arguments of the call are: a literal takes the stated type, and an argument of
+    // another type makes the function not applicable.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func pick<T, U>(a: T, b: U) -> T { return a; } "
+        "func f(x: Bool) -> Float { return pick<Float>(1, x); }",
+        "(BlockStmt (Return (Call pick<Float, Bool> 1 (Read x))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func pick<T, U>(a: T, b: U) -> T { return a; } "
+        "func f(x: Bool) { let y = pick<Float>(x, x); }",
+        "39999");
+
+    // Inside a generic function, a call of the function at its own generic parameters
+    // is a call of its self reference, whether the callee term states all of them or
+    // the first of them.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func r<T, U>(a: T, b: U) -> Int { return r<T>(a, b) + r<T, U>(a, b); }",
+        "");
+
+    // The call tests the constraints of the function, once each declared parameter has
+    // its generic argument. A constraint on a parameter with a stated argument that
+    // does not hold makes the function not applicable.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} struct P {} func m<A : I, B>(a: A, b: B) {} "
+        "func f(s: S, p: P) { m<S>(s, p); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} struct P {} func m<A : I, B>(a: A, b: B) {} "
+        "func f(p: P) { m<P>(p, p); }",
+        "39999");
+
+    // A declared parameter without a stated argument that no argument of the call gives
+    // a generic argument makes the function not applicable, unless it states a default
+    // value, which the checker does not pass yet.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func only<T, U>(a: T) {} func f() { only<Int>(1); }",
+        "39999");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func d<T, U = Int>(a: T) {} func f() { d<Int>(1); }",
+        "a call that leaves a generic parameter to its default value"));
+
+    // A function that declares fewer parameters than the callee term states arguments
+    // is no candidate, and an argument that its parameter does not accept is reported
+    // as it is for a function that has all its generic arguments.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func pick<T, U>(a: T, b: U) {} func f() { pick<Int, Int, Int>(1, 2); }",
+        "30438");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func pick<T, U>(a: T, b: U) {} func f() { pick<3>(1, 2); }",
+        "30060");
+
+    // Only a call gives a partially specialized function its other generic arguments,
+    // and a function is no value yet.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func pick<T, U>(a: T, b: U) {} func f() { let g = pick<Int>; }",
+        "a function that is used as a value"));
+
+    // Several functions can be applicable. The checker compares them as the callee term
+    // names them: a function that has all its generic arguments is less general than a
+    // partially specialized one that takes an argument of any type in the same place,
+    // and a constraint makes a partially specialized function less general. Each check
+    // states result types that only the less general function fits.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct P {} func g<T>(a: T, b: P) -> Bool { return true; } "
+        "func g<T, U>(a: T, b: U) -> Int { return 1; } "
+        "func f(p: P) -> Bool { return g<Int>(1, p); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func g<T, U>(a: T, b: U) -> Int { return 1; } "
+        "func g<T, U : I>(a: T, b: U) -> Bool { return true; } "
+        "func f(s: S) -> Bool { return g<Int>(1, s); }",
+        "");
+
+    // Two partially specialized functions that take the same arguments are neither less
+    // general than the other. That holds as well when a parameter of one has a type
+    // through a constraint on a parameter with a stated argument: the type is what the
+    // stated argument makes it, which is `Int` here.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func h<T, U>(a: T, b: U) {} func h<A, B>(a: A, b: B) {} "
+        "func f() { h<Int>(1, true); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface IBox { associatedtype Element; } "
+        "struct IntBox : IBox { typealias Element = Int; } "
+        "func k<X : IBox, Y>(a: X, b: X.Element, c: Y) {} "
+        "func k<Q, Y>(a: Q, b: Int, c: Y) {} "
+        "func f(box: IntBox) { k<IntBox>(box, 2, true); }",
+        "39999");
+
+    // The checker cannot compare a partially specialized function that has a constraint
+    // on both a parameter with a stated argument and one without: the constraint holds
+    // for some generic arguments of the second and not for others.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface IPairs<T> {} struct PairOfInt : IPairs<Int> {} "
+        "func m<X, Y : IPairs<X>>(a: X, b: Y) {} func m<X, Y>(a: X, b: Y) {} "
+        "func f(p: PairOfInt) { m<Int>(1, p); }",
+        "a choice among several applicable functions"));
 }
 
 //

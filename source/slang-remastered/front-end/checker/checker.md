@@ -320,11 +320,14 @@ Each mistake in the source text gives one diagnostic: a term with an error has t
 A term can state generic arguments after a name or after the name of a member, as in `Box<Int>`, `id<Int>(1)` and `p.swap<Float>(1.5)`.
 Such a term names a generic declaration _at_ those arguments, and its value is the [`SpecializedValue`](../hir/hir.md#values) of the reference to the generic declaration and of the arguments.
 A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
-[A call](#calls) whose callee term names a generic function without generic arguments calls the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call.
+A term leaves a generic function _partially specialized_ when it states a generic argument for fewer declared parameters than the function has: for none of them, as a name alone does, or for the first of them, as `convert<Int>` does for `func convert<To, From>(value: From) -> To`.
+The stated arguments stand for the first declared parameters of the function, in their order.
+[A call](#calls) whose callee term leaves a function partially specialized calls the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call.
+The checker leaves only a function partially specialized: a term that names any other generic declaration states all of its generic arguments, and a call of a generic nominal type without its generic arguments is not supported yet.
 
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
 
-- The arguments are as many as the declared parameters.
+- The arguments are as many as the declared parameters, or fewer for a function, which they leave partially specialized.
 - The declaration has no pack parameter.
 - Each `where` clause of the declaration states a conformance proposition.
 
@@ -332,20 +335,20 @@ A declared parameter _accepts_ a generic argument that checks against the classi
 The checker reports the arguments that it does not take, an argument that its declared parameter does not accept, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                   | Report                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                       | That generic arguments need a generic declaration, with what the term names instead                         |
-| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
-| Arguments for a declaration with a pack parameter                                                                                                                      | Not supported                                                                                               |
-| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                           | Not supported                                                                                               |
-| Fewer arguments than declared parameters, when each parameter without an argument has a default value                                                                  | Not supported                                                                                               |
-| An argument that is no proper type, for a type parameter                                                                                                               | That a type is expected, with what the argument is instead                                                  |
-| An argument that is no expression, for a value parameter                                                                                                               | That a value is expected, with what the argument is instead                                                 |
-| An argument that is an expression of another type than its value parameter has                                                                                         | The type of the parameter and the type of the argument                                                      |
-| An argument for a value parameter whose value is known only later than at link time                                                                                    | That the value of a generic argument must be known at link time                                             |
-| An argument for a value parameter that is known at link time and is no compile-time value                                                                              | Not supported                                                                                               |
-| A type argument for which a constraint that a type parameter states after its name does not hold                                                                       | The type argument, its generic parameter, and the interface of the constraint                               |
-| Generic arguments for which the constraint of a `where` clause does not hold                                                                                           | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
+| Term                                                                                                                                                                                                           | Report                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                                                               | That generic arguments need a generic declaration, with what the term names instead                         |
+| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or, for a declaration that is no function, fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
+| Arguments for a declaration with a pack parameter                                                                                                                                                              | Not supported                                                                                               |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                                                                   | Not supported                                                                                               |
+| Fewer arguments than declared parameters for a declaration that is no function, when each parameter without an argument has a default value                                                                    | Not supported                                                                                               |
+| An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                                                  |
+| An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                                                 |
+| An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                                                      |
+| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of a generic argument must be known at link time                                             |
+| An argument for a value parameter that is known at link time and is no compile-time value                                                                                                                      | Not supported                                                                                               |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint                               |
+| Generic arguments for which the constraint of a `where` clause does not hold                                                                                                                                   | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
@@ -378,6 +381,8 @@ It reports an enum type that states generic arguments as not supported: such a t
 The fact is the error value in both cases.
 A reference to a value parameter in an expression is a `ValueExpr` of that type.
 The checker judges the arguments only for a declaration for which it takes generic arguments, so that the report about any other declaration is the only one.
+
+A function that the arguments leave partially specialized is a candidate of the term with the values of its stated arguments beside it, and the code that resolves a call tests its constraints once the call has inferred its other generic arguments.
 
 A declaration that states a constraint needs a witness for the constraint at each choice of generic arguments.
 The source text does not write that witness: `specializeGenericAtArguments` finds it, and the `SpecializedValue` holds it as the generic argument of the witness parameter.
@@ -876,11 +881,11 @@ A prefix operator and a postfix operator consider only the functions that carry 
 The description of how a call chooses its callee uses the following terms:
 
 - A _candidate_ is a reference to a function that the callee term names, with the generic arguments that the term gives the function.
-  A generic function that the term gives no generic arguments is a candidate as the term names it, without generic arguments.
+  A generic function that the term leaves [partially specialized](#generic-arguments) is a candidate as the term names it: the reference to its generic declaration, with the generic arguments that the term states.
 - The _callee of a candidate_ is the reference that the call calls when it chooses the candidate.
-  It is the candidate itself, except for a generic function that the term gives no generic arguments.
-  The callee of that candidate is the function at the generic arguments that the checker [infers](#inference-of-generic-arguments) from the arguments of the call, with the witness of each constraint of the function for those arguments.
-  The candidate has no callee when the checker infers none, or when a constraint of the function does not hold for them.
+  It is the candidate itself, except for a partially specialized function.
+  The callee of that candidate is the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call, with the witness of each constraint of the function for those arguments.
+  The candidate has no callee when the checker infers no generic argument for one of those parameters, or when a constraint of the function does not hold for the generic arguments.
 - A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
 - The _instance_ of a call is the value on which the callee works when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a nominal type declares without `static` is.
@@ -901,13 +906,17 @@ The number of applicable candidates decides what the call is:
 - With one, the call calls the callee of that candidate.
 - With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
-  The comparison takes each candidate as the callee term names it, so a generic type parameter of a generic function without generic arguments is a type of its own there, which is the same type as no other, and a generic value parameter of such a function is a compile-time value of its own.
+  The comparison takes each candidate as the callee term names it.
+  A generic parameter of a partially specialized function is the generic argument that the callee term states for it there.
+  A generic type parameter without a stated argument is a type of its own, which is the same type as no other, and a generic value parameter without one is a compile-time value of its own.
   `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
   A constraint makes a candidate less general in the same way: `f<T : I>(a: T)` is better than `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to an argument of the type `U`.
   The comparison is one of types alone, and the passing modes of the parameters take no part in it: neither of `f(a: Int)` and `f(a: inout Int)` is better than the other.
   A candidate whose function type has an error is neither better nor worse than another.
   Neither of two candidates is better when the checker cannot tell whether one of them would be applicable to the parameter types of the other, because of an error that a diagnostic has reported or of a statement of conformance that the checker does not read.
   A call that such a comparison leaves with several candidates is an error term, which the checker reports as not supported when the cause is such a statement.
+  The checker also cannot compare a partially specialized function that has a constraint which mentions both a generic parameter with a stated argument and one without, as `Y : IPairs<X>` does for `m<Int>` and `func m<X, Y : IPairs<X>>(a: X, b: Y)`.
+  Such a constraint holds for some generic arguments of the second parameter and not for others, so the function as the callee term names it has no witness for it, and the checker reports a call with several applicable candidates of which one is such a function as not supported.
   The specification states no rule for this choice yet, so the preference for a less general candidate is the checker's own.
 - With several candidates left, the call is a pending call, and what finishes it chooses among the callees of those candidates.
   A check against a type keeps the callees with that result type, and when exactly one is kept, the call calls it.
@@ -947,12 +956,14 @@ The struct `Array` of the core module declares no constructor for such a call, a
 
 ### Inference of generic arguments
 
-A call can name a generic function without stating its generic arguments, as `identity(1)` does for `func identity<T>(value: T) -> T`.
-The callee of such a candidate is the function at the generic arguments that the arguments of the call imply, which the checker _infers_.
-A call that chooses the candidate holds the reference to the function at those generic arguments, as a call that states them does.
+A call can name a generic function without stating all of its generic arguments: `identity(1)` states none for `func identity<T>(value: T) -> T`, and `convert<Int>(x)` states the first of two for `func convert<To, From>(value: From) -> To`.
+The callee of such a [partially specialized](#generic-arguments) candidate is the function at the generic arguments that the callee term states, and at those that the arguments of the call imply for the other declared parameters, which the checker _infers_.
+A call that chooses the candidate holds the reference to the function at those generic arguments, as a call that states all of them does.
 
 The checker infers from the arguments of the call alone, by the following rules:
 
+- A declared parameter whose generic argument the callee term states has that generic argument, and the arguments of the call give it no other.
+  The rules below treat it as a declared parameter to which an earlier argument with a type of its own has given that generic argument.
 - An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
   The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
@@ -980,7 +991,7 @@ An associated type through an abstract witness whose witness parameter belongs t
 A candidate that declares fewer parameters than the call states arguments, or that declares a further parameter whose argument a call cannot leave out, is not applicable at any generic arguments, and the checker infers nothing for it.
 For every other candidate, the checker reports the following calls as not supported, even when another candidate is applicable, because the language can prefer the candidate that the checker cannot judge:
 
-- A call with a candidate that has a pack parameter or a `where` clause whose proposition is no conformance, when the callee term does not state the generic arguments of that candidate
+- A call with a candidate that has a pack parameter or a `where` clause whose proposition is no conformance, when the callee term states no generic arguments
 - A call whose arguments leave a declared parameter of a candidate without a generic argument, when each such declared parameter states a default value
 
 An argument with an error says nothing about a declared parameter.

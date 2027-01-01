@@ -45,12 +45,14 @@
 //
 // - A candidate is *applicable* when each argument that the call states can be passed
 //   to a parameter of the candidate, and the call can leave out the argument of every
-//   other parameter of the candidate, which a parameter with a default value allows.
-//   A generic function whose generic arguments the callee term does not state is
-//   applicable at the generic arguments that `inferGenericArguments` infers from the
-//   arguments of the call, when it is applicable at those and each of its constraints
-//   holds for them. The callee of such a candidate states a witness for each
-//   constraint, which `specializeGenericAtArguments` finds.
+//   other parameter of the candidate, which a parameter with a default value allows. A
+//   generic function that the callee term leaves partially specialized, because the
+//   term states a generic argument for fewer declared parameters than the function has,
+//   is applicable at the generic arguments that the term states and that
+//   `inferGenericArguments` infers for the other declared parameters from the arguments
+//   of the call, when it is applicable at those and each of its constraints holds for
+//   them. The callee of such a candidate states a witness for each constraint, which
+//   `specializeGenericAtArguments` finds.
 // - When exactly one candidate is applicable, the call calls it.
 // - Among several applicable candidates, one is *better* than another when it is less
 //   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
@@ -923,23 +925,31 @@ PreparedTerm Checker::applyGenericArguments(
     return makeErrorTerm(term);
 }
 
-/// Get the overload set that `term` names: the functions of `overloadSet` that take the
-/// number of the generic arguments of `clause`, whose declared parameters accept those
-/// arguments, and whose constraints hold for them, each at those arguments. Each
-/// argument is prepared once, and checked against the classifier of the declared
-/// parameter that takes it once for each function.
+/// Get the overload set that `term` names: the generic functions of `overloadSet` that
+/// declare a parameter for each of the generic arguments of `clause`, and whose
+/// declared parameters accept those arguments. Each argument is prepared once, and
+/// checked against the classifier of the declared parameter that takes it once for each
+/// function.
+///
+/// A function that declares as many parameters as the clause states arguments is in the
+/// set at those arguments, when its constraints hold for them. A function that declares
+/// more parameters is in the set partially specialized, as the documentation of
+/// `PreparedTerm::statedGenericArgumentsOfCandidates` defines that: a call infers its
+/// other generic arguments, and the code that resolves the call tests its constraints.
 ///
 /// Returns an error term, after a report, in the following cases:
 ///
-/// - No function of the set takes the number of the arguments.
-/// - The checker does not take the arguments for a function of the set that takes
-///   their number.
-/// - Each function that takes the number of the arguments has a declared parameter
-///   that does not accept its argument. The report is about the first such function.
+/// - No function of the set is generic, or each generic function of the set declares
+///   fewer parameters than the clause states arguments.
+/// - The checker does not take generic arguments for a function of the set that
+///   declares a parameter for each of the arguments.
+/// - Each function that declares a parameter for each of the arguments has a declared
+///   parameter that does not accept its argument. The report is about the first such
+///   function.
 /// - The checker does not support an argument yet that the language lets a declared
 ///   parameter of a function accept.
-/// - Each function whose declared parameters accept the arguments has a constraint
-///   that does not hold for them.
+/// - Each function whose declared parameters accept the arguments declares no more
+///   parameters than those, and has a constraint that does not hold for the arguments.
 /// - The checker cannot tell whether a constraint of a function holds, because a
 ///   statement of conformance that it does not read yet could say that it does.
 ///
@@ -957,8 +967,17 @@ PreparedTerm Checker::specializeOverloadSet(
     const PreparedTerm& overloadSet,
     const CSTGenericArgumentsClause* clause)
 {
+    // The grammar lets a term state one generic arguments clause, so the overload set
+    // states no generic arguments yet, and each of its generic functions is the
+    // reference to a generic declaration.
+    //
+    SLANG_ASSERT(overloadSet.statedGenericArgumentsOfCandidates.getCount() == 0);
+
     // The generic arguments choose among the functions before a call does: a function
-    // stays a candidate when it is generic and takes the number of the arguments.
+    // stays a candidate when it is generic and declares a parameter for each of the
+    // arguments. The arguments stand for the first declared parameters of the function,
+    // in their order, and a call infers the generic arguments of the parameters that
+    // the function declares after those.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const Index argumentCount = clause->arguments.getCount();
@@ -968,21 +987,30 @@ PreparedTerm Checker::specializeOverloadSet(
     {
         if (getContentOfPath(candidate)->contentClass != DeclContentClass::Generic)
             continue;
+
+        // Only a pack parameter lets a function take more arguments than it declares
+        // parameters, and `getFitOfGenericArgumentCount` then says that the count fits.
+        //
         const DeclBinding* generic = getBindingOfPath(candidate);
-        const FitOfGenericArgumentCount fitOfCount =
-            getFitOfGenericArgumentCount(generic, argumentCount);
-        if (fitOfCount == FitOfGenericArgumentCount::WrongCount)
+        const Index declaredParameterCount =
+            getDeclaredParamsOfGeneric(generic->content).getCount();
+        const bool doesFunctionTakeArgumentCount =
+            argumentCount <= declaredParameterCount ||
+            getFitOfGenericArgumentCount(generic, argumentCount) !=
+                FitOfGenericArgumentCount::WrongCount;
+        if (!doesFunctionTakeArgumentCount)
         {
             if (!firstGenericOfWrongCount)
                 firstGenericOfWrongCount = generic;
             continue;
         }
 
-        // A function that takes the number of the arguments can be the one that the
-        // language chooses. When the checker does not take the arguments for it, we
-        // therefore refuse the term, even when another function of the set takes them.
+        // A function that declares a parameter for each of the arguments can be the one
+        // that the language chooses. When the checker takes no generic arguments for
+        // it, we therefore refuse the term, even when the checker takes them for
+        // another function of the set.
         //
-        if (!checkFitOfGenericArguments(context, generic, argumentCount, range))
+        if (!checkThatCheckerTakesGenericArgumentsFor(context, generic, range))
             return makeErrorTerm(term);
         candidatesThatFit.add(candidate);
     }
@@ -1062,8 +1090,15 @@ PreparedTerm Checker::specializeOverloadSet(
         return makeErrorTerm(term);
     }
 
-    // A function whose constraint does not hold for the arguments is no candidate of
-    // the term. A function of which we cannot tell whether its constraints hold could
+    // A function that declares more parameters than the term states arguments stays
+    // partially specialized: the term names its generic declaration, with the values of
+    // the arguments beside it. Its constraints can mention a declared parameter that
+    // has no generic argument yet, so the code that resolves a call tests them, once it
+    // has inferred the other generic arguments.
+    //
+    // The arguments are all the generic arguments of any other function. Such a
+    // function is no candidate of the term when one of its constraints does not hold
+    // for them. A function of which we cannot tell whether its constraints hold could
     // be the one that the language chooses, so we refuse the term. An error that keeps
     // us from telling has been reported, and the term then gets no report of its own.
     //
@@ -1072,15 +1107,26 @@ PreparedTerm Checker::specializeOverloadSet(
     UnmetConstraint firstUnmetConstraint;
     for (Index i = 0; i < candidatesThatAcceptArguments.getCount(); i++)
     {
+        const Value* candidate = candidatesThatAcceptArguments[i];
         const List<const Value*>& values = judgmentsOfCandidatesThatAccept[i].values;
+        const Index declaredParameterCount =
+            getDeclaredParamsOfGeneric(getBindingOfPath(candidate)->content).getCount();
+        if (values.getCount() < declaredParameterCount)
+        {
+            specialized.candidates.add(candidate);
+            specialized.statedGenericArgumentsOfCandidates.add(values);
+            continue;
+        }
+
         const SpecializationOfGeneric specialization = specializeGenericAtArguments(
             context,
-            candidatesThatAcceptArguments[i],
+            candidate,
             makeConstArrayView(values.getBuffer(), values.getCount()));
         switch (specialization.kind)
         {
         case SpecializationOfGeneric::Kind::Specialized:
             specialized.candidates.add(specialization.reference);
+            specialized.statedGenericArgumentsOfCandidates.add(List<const Value*>());
             break;
 
         case SpecializationOfGeneric::Kind::LacksWitness:
@@ -1926,6 +1972,7 @@ PreparedTerm Checker::prepareCallTerm(
             term,
             callee.name,
             callee.candidates,
+            callee.statedGenericArgumentsOfCandidates,
             arguments,
             callee.instance,
             tryTerm);
@@ -1960,13 +2007,15 @@ PreparedTerm Checker::prepareCallTerm(
                     constructors.add(getReferenceToMember(context, callee.value, member));
             }
             // A constructor creates the instance that it works on, so the call gives
-            // it none.
+            // it none. The callee term names a type, and states no generic arguments
+            // for a constructor.
             //
             return resolveCall(
                 context,
                 term,
                 typeContent->binding->name,
                 constructors,
+                List<List<const Value*>>(),
                 arguments,
                 nullptr,
                 tryTerm);
@@ -2206,9 +2255,17 @@ PreparedTerm Checker::prepareOperatorTerm(
         return makeErrorTerm(term);
     }
     // An operator works on its operands alone, so the call gives its function no
-    // instance.
+    // instance, and an operator token states no generic arguments.
     //
-    return resolveCall(context, term, name, candidates, arguments, nullptr, tryTerm);
+    return resolveCall(
+        context,
+        term,
+        name,
+        candidates,
+        List<List<const Value*>>(),
+        arguments,
+        nullptr,
+        tryTerm);
 }
 
 /// Append to `builder` the default types of `arguments`, between parentheses, for a
@@ -2424,11 +2481,13 @@ bool Checker::canPass(
     }
 }
 
-/// Resolve the call `term`: choose its callee among `candidates`, the candidates of
-/// the call, which are functions with the name `name`, for the arguments `arguments`.
-/// `instance` computes the instance on which a candidate is called when it takes one,
-/// and is null when the call gives no instance. `tryTerm` is the `try` term whose
-/// operand the call is, or null.
+/// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
+/// call, which are functions with the name `name`, for the arguments `arguments`.
+/// `statedGenericArgumentsOfCandidates` holds the generic arguments that the callee
+/// term states for the candidates that it leaves partially specialized, as a prepared
+/// term of the kind `OverloadSet` holds them. `instance` computes the instance on which
+/// a candidate is called when it takes one, and is null when the call gives no
+/// instance. `tryTerm` is the `try` term whose operand the call is, or null.
 ///
 /// Returns one of the following:
 ///
@@ -2450,6 +2509,7 @@ PreparedTerm Checker::resolveCall(
     const CSTTerm* term,
     UnownedStringSlice name,
     const List<const Value*>& candidates,
+    const List<List<const Value*>>& statedGenericArgumentsOfCandidates,
     const List<PreparedTerm>& arguments,
     BodyNode* instance,
     const CSTTryTerm* tryTerm)
@@ -2459,11 +2519,23 @@ PreparedTerm Checker::resolveCall(
     // its arguments, and does not help to choose: `buildCall` passes it to the
     // candidate that the call chooses.
     //
+    const bool doesCalleeStateGenericArguments = statedGenericArgumentsOfCandidates.getCount() != 0;
+    SLANG_ASSERT(
+        !doesCalleeStateGenericArguments ||
+        statedGenericArgumentsOfCandidates.getCount() == candidates.getCount());
     List<ApplicableCandidate> applicableCandidates;
     bool isAnyCandidateBlockedByError = false;
     const char* unsupportedConstruct = nullptr;
-    for (const Value* candidate : candidates)
+    for (Index i = 0; i < candidates.getCount(); i++)
     {
+        CandidateOfCall candidate;
+        candidate.reference = candidates[i];
+        if (doesCalleeStateGenericArguments)
+        {
+            const List<const Value*>& statedArguments = statedGenericArgumentsOfCandidates[i];
+            candidate.statedGenericArguments =
+                makeConstArrayView(statedArguments.getBuffer(), statedArguments.getCount());
+        }
         const JudgmentOfCandidate judgment = judgeCandidate(context, candidate, arguments);
         switch (judgment.kind)
         {
@@ -2585,13 +2657,13 @@ PreparedTerm Checker::resolveCall(
 ///
 JudgmentOfCandidate Checker::judgeCandidate(
     const CheckContext& context,
-    const Value* candidate,
+    const CandidateOfCall& candidate,
     const List<PreparedTerm>& arguments)
 {
     // A candidate is a function or a constructor. A subscript can share its name with
     // other subscripts too, but it has no name by which a call could find it.
     //
-    const DeclBinding* function = getBindingOfPath(candidate);
+    const DeclBinding* function = getBindingOfPath(candidate.reference);
     const DeclContent* callable = getLeafContent(function);
     const bool isFunction = callable->contentClass == DeclContentClass::Func ||
                             callable->contentClass == DeclContentClass::Constructor;
@@ -2599,11 +2671,11 @@ JudgmentOfCandidate Checker::judgeCandidate(
 
     // A candidate is applicable when it declares a parameter for each argument of the
     // call, the call can leave out the argument of each parameter that the candidate
-    // declares after those, and each argument can be passed to its parameter. A
-    // generic function whose generic arguments the callee term does not state is
-    // applicable only when, in addition, each of its constraints holds for the
-    // generic arguments that the arguments of the call imply for its declared
-    // parameters.
+    // declares after those, and each argument can be passed to its parameter. A generic
+    // function that the callee term leaves partially specialized is applicable only
+    // when, in addition, each of its constraints holds for the generic arguments of its
+    // declared parameters: those that the callee term states, and those that the
+    // arguments of the call imply for the others.
     //
     JudgmentOfCandidate judgment;
     judgment.kind = JudgmentOfCandidate::Kind::NotApplicable;
@@ -2614,16 +2686,23 @@ JudgmentOfCandidate Checker::judgeCandidate(
         return judgment;
 
     // The types of the parameters of a generic function depend on its generic
-    // arguments. The callee of a generic function whose generic arguments the callee
-    // term does not state is the function at the generic arguments that the arguments
-    // of the call imply for its declared parameters, when they imply some, and at the
-    // witness of each of its constraints for those generic arguments.
+    // arguments. The callee of a generic function that the callee term leaves partially
+    // specialized is the function at the generic arguments that the callee term states,
+    // at those that the arguments of the call imply for its other declared parameters,
+    // when they imply some, and at the witness of each of its constraints for those
+    // generic arguments.
     //
-    const Value* callee = candidate;
-    if (getContentOfPath(candidate)->contentClass == DeclContentClass::Generic)
+    const Value* callee = candidate.reference;
+    if (getContentOfPath(candidate.reference)->contentClass == DeclContentClass::Generic)
     {
         List<const Value*> inferredArguments;
-        switch (inferGenericArguments(context, candidate, arguments, inferredArguments))
+        const OutcomeOfInference outcomeOfInference = inferGenericArguments(
+            context,
+            candidate.reference,
+            candidate.statedGenericArguments,
+            arguments,
+            inferredArguments);
+        switch (outcomeOfInference)
         {
         case OutcomeOfInference::Inferred:
             break;
@@ -2651,7 +2730,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
 
         const SpecializationOfGeneric specialization = specializeGenericAtArguments(
             context,
-            candidate,
+            candidate.reference,
             makeConstArrayView(inferredArguments.getBuffer(), inferredArguments.getCount()));
         switch (specialization.kind)
         {
@@ -2690,6 +2769,48 @@ JudgmentOfCandidate Checker::judgeCandidate(
     return judgment;
 }
 
+/// Get the reference to the function of `candidate`, a candidate of a call, as the
+/// callee term of the call names it: the function at the generic arguments that the
+/// callee term states, in which each declared parameter without a stated argument is
+/// its own generic argument.
+///
+/// The result is of the kind `Specialized`, with the reference of the candidate itself,
+/// for a function that the callee term does not leave partially specialized, and for
+/// one for which it states no generic argument: the reference to a generic declaration
+/// is the reference to the function at its own generic parameters. For a partially
+/// specialized function with stated arguments, the result is what
+/// `specializeGenericAtArguments` gives for those generic arguments. A constraint of
+/// the function that mentions only declared parameters without a stated argument has
+/// its own witness parameter as its witness there.
+///
+SpecializationOfGeneric Checker::specializeCandidateAsNamed(
+    const CheckContext& context,
+    const CandidateOfCall& candidate)
+{
+    const Index statedArgumentCount = candidate.statedGenericArguments.getCount();
+    if (statedArgumentCount == 0)
+    {
+        SpecializationOfGeneric specialization;
+        specialization.kind = SpecializationOfGeneric::Kind::Specialized;
+        specialization.reference = candidate.reference;
+        return specialization;
+    }
+
+    const DeclContent* genericContent = getContentOfPath(candidate.reference);
+    SLANG_ASSERT(genericContent->contentClass == DeclContentClass::Generic);
+    const ConstArrayView<const DeclBinding*> declaredParameters =
+        getDeclaredParamsOfGeneric(genericContent);
+    List<const Value*> declaredArguments;
+    for (const Value* statedArgument : candidate.statedGenericArguments)
+        declaredArguments.add(statedArgument);
+    for (Index i = statedArgumentCount; i < declaredParameters.getCount(); i++)
+        declaredArguments.add(m_values.getDirectDeclRef(declaredParameters[i]));
+    return specializeGenericAtArguments(
+        context,
+        candidate.reference,
+        makeConstArrayView(declaredArguments.getBuffer(), declaredArguments.getCount()));
+}
+
 /// Judge whether `candidate` would be applicable to a call whose arguments have the
 /// types of the first `parameterCount` parameters of `other`.
 ///
@@ -2697,22 +2818,60 @@ JudgmentOfCandidate Checker::judgeCandidate(
 /// arguments that are both applicable to that call, and the function type of neither
 /// may have an error.
 ///
-/// The types of the parameters of `other` are those of the reference `other`. A
-/// generic parameter whose generic argument the reference states is that argument
-/// there. A generic parameter of a generic function whose generic arguments the
-/// reference does not state is a type of its own there, or for a value parameter a
-/// compile-time value of its own, which is the same as no other.
+/// The types of the parameters of `other` are those of the function as the callee term
+/// names it, which `specializeCandidateAsNamed` gives. A generic parameter whose
+/// generic argument the callee term states is that argument there. A generic parameter
+/// of a partially specialized function whose generic argument the callee term does not
+/// state is a type of its own there, or for a value parameter a compile-time value of
+/// its own, which is the same as no other.
 ///
-/// The judgment is of the kind `BlockedByError` or `NotSupported` only when the
-/// checker cannot tell whether a constraint of `candidate` holds for the generic
-/// arguments that those types imply.
+/// The judgment is of the kind `BlockedByError` or `NotSupported` only in two cases:
+/// the checker cannot tell whether a constraint of `candidate` holds for the generic
+/// arguments that those types imply, or `specializeCandidateAsNamed` gives no reference
+/// for `other`.
 ///
 JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const CheckContext& context,
-    const Value* candidate,
-    const Value* other,
+    const CandidateOfCall& candidate,
+    const CandidateOfCall& other,
     Index parameterCount)
 {
+    // The parameter types of `other` are those of its reference as the callee term
+    // names it. Without that reference, we cannot tell which of the two candidates is
+    // better.
+    //
+    JudgmentOfCandidate judgmentWithoutTypes;
+    const SpecializationOfGeneric otherAsNamed = specializeCandidateAsNamed(context, other);
+    switch (otherAsNamed.kind)
+    {
+    case SpecializationOfGeneric::Kind::Specialized:
+        break;
+
+    // `other` is applicable to the call, so each of its constraints holds at the
+    // generic arguments of the call. A constraint without a witness here therefore
+    // mentions both a declared parameter whose generic argument the callee term states
+    // and one that stands for itself: it holds for some generic arguments of the second
+    // and not for others, and the parameter types of `other` at its witness are types
+    // that no reference can state.
+    //
+    case SpecializationOfGeneric::Kind::LacksWitness:
+        judgmentWithoutTypes.kind = JudgmentOfCandidate::Kind::NotSupported;
+        judgmentWithoutTypes.unsupportedConstruct =
+            "a choice among several applicable functions of which one has a constraint "
+            "that mentions both a generic parameter whose argument the call states and "
+            "one whose argument the call infers";
+        return judgmentWithoutTypes;
+
+    case SpecializationOfGeneric::Kind::BlockedByError:
+        judgmentWithoutTypes.kind = JudgmentOfCandidate::Kind::BlockedByError;
+        return judgmentWithoutTypes;
+
+    case SpecializationOfGeneric::Kind::NotSupported:
+        judgmentWithoutTypes.kind = JudgmentOfCandidate::Kind::NotSupported;
+        judgmentWithoutTypes.unsupportedConstruct = otherAsNamed.unsupportedConstruct;
+        return judgmentWithoutTypes;
+    }
+
     // We describe an argument of the type of each parameter as a prepared term, so
     // that the question is whether `candidate` is applicable to those terms. Each
     // term is a place that allows every access, which a parameter of any passing mode
@@ -2720,8 +2879,8 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // it. The terms stand for no term of the source text and have no expression:
     // `judgeCandidate` reads their kind, their type and their accesses alone.
     //
-    const DeclBinding* function = getBindingOfPath(other);
-    const Value* funcType = getTypeOfReference(context, other);
+    const DeclBinding* function = getBindingOfPath(other.reference);
+    const Value* funcType = getTypeOfReference(context, otherAsNamed.reference);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
     SLANG_ASSERT(params.getCount() >= parameterCount);
 
@@ -2739,11 +2898,12 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // is applicable to these arguments:
     //
     // - No argument and no parameter type has an error.
-    // - `candidate` is applicable to the call, so it is a function whose generic
-    //   arguments the checker infers, and each of its declared parameters stands in
-    //   the type of one of its first `parameterCount` parameters. Each argument here
-    //   has a type of its own, so a match of every argument gives every declared
-    //   parameter a generic argument, and none is left to a default value.
+    // - `candidate` is applicable to the call, so when the checker infers generic
+    //   arguments for it, each of its declared parameters has a generic argument that
+    //   the callee term states, or stands in the type of one of its first
+    //   `parameterCount` parameters. Each argument here has a type of its own, so a
+    //   match of every argument gives every declared parameter of the second kind a
+    //   generic argument, and none is left to a default value.
     // - Whether a constraint of `candidate` holds for those generic arguments can
     //   stay open: a nominal type among them can have a base with an error, and a
     //   statement of conformance that the checker does not read can be about one of
@@ -2772,8 +2932,8 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
 ///
 bool Checker::isBetterCandidate(
     const CheckContext& context,
-    const Value* first,
-    const Value* second,
+    const CandidateOfCall& first,
+    const CandidateOfCall& second,
     Index argumentCount,
     ObstacleToComparison& ioObstacle)
 {
@@ -2784,9 +2944,9 @@ bool Checker::isBetterCandidate(
     // could form a cycle, in which each is better than the next and the last is
     // better than the first, and every one of them would be dropped.
     //
-    if (doesTypeHaveError(getTypeOfReference(context, first)))
+    if (doesTypeHaveError(getTypeOfReference(context, first.reference)))
         return false;
-    if (doesTypeHaveError(getTypeOfReference(context, second)))
+    if (doesTypeHaveError(getTypeOfReference(context, second.reference)))
         return false;
 
     const JudgmentOfCandidate judgmentOfSecond =

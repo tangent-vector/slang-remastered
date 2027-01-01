@@ -406,13 +406,31 @@ struct PreparedTerm
     ///
     /// - For an overload set, the functions that the term names, each with the generic
     ///   arguments that the term gives it. The reference to a generic function that
-    ///   the term gives no generic arguments is the reference to its generic
+    ///   the term leaves partially specialized is the reference to its generic
     ///   declaration, whose content `getContentOfPath` gives as a generic content.
     /// - For a pending call, the callees of the applicable candidates that no other
     ///   applicable candidate is better than. Each holds the generic arguments at
     ///   which the call would call the function, stated or inferred.
     ///
     List<const Value*> candidates;
+
+    /// The generic arguments that a term of the kind `OverloadSet` states for the
+    /// functions that it leaves partially specialized.
+    ///
+    /// A term leaves a generic function *partially specialized* when it states a
+    /// generic argument for fewer declared parameters than the function has: for none
+    /// of them, as a name alone does, or for the first of them, as `f<Int>` does for
+    /// `func f<T, U>(a: T, b: U)`. A call whose callee is the term infers the generic
+    /// arguments of the other declared parameters from its arguments.
+    ///
+    /// The list is empty for a term that states no generic arguments. For any other
+    /// term, it holds one entry for each function of `candidates`, in their order. The
+    /// entry of a partially specialized function holds the values of the stated
+    /// arguments, in the order of the declared parameters that take them. The value of
+    /// an argument depends on the classifier of the parameter that takes it, so each
+    /// function has values of its own. The entry of any other function is empty.
+    ///
+    List<List<const Value*>> statedGenericArgumentsOfCandidates;
 
     /// The arguments of a term of the kind `PendingCall`.
     ///
@@ -827,26 +845,43 @@ struct SpecializationOfGeneric
     const char* unsupportedConstruct = nullptr;
 };
 
+/// A *candidate* of a call: a function that the call can choose, as the callee term of
+/// the call names it.
+///
+struct CandidateOfCall
+{
+    /// The reference to the function with the generic arguments that the callee term
+    /// gives it. For a function that the callee term leaves partially specialized, as
+    /// the documentation of `PreparedTerm::statedGenericArgumentsOfCandidates` defines
+    /// that, it is the reference to the generic declaration of the function.
+    ///
+    const Value* reference = nullptr;
+
+    /// The generic arguments that the callee term states for the first declared
+    /// parameters of a function that it leaves partially specialized, in the order of
+    /// those parameters. The view is empty for a partially specialized function for
+    /// which the callee term states none, and for any other function.
+    ///
+    ConstArrayView<const Value*> statedGenericArguments;
+};
+
 /// A candidate of a call that is applicable to the arguments of the call, with its
 /// callee.
 ///
-/// The two differ for a generic function whose generic arguments the callee term does
-/// not state, and each has a use of its own. The call is built with the callee, which
+/// The two differ for a generic function that the callee term leaves partially
+/// specialized, and each has a use of its own. The call is built with the callee, which
 /// holds the inferred generic arguments. Two candidates are compared for which is
 /// better by the candidates themselves, because the parameters of the callee of
 /// `f<T>(a: T)` no longer show that the function takes an argument of any type.
 ///
 struct ApplicableCandidate
 {
-    /// The candidate: the reference to the function with the generic arguments that
-    /// the callee term of the call gives the function.
-    ///
-    const Value* candidate = nullptr;
+    CandidateOfCall candidate;
 
     /// The callee of the candidate, which is the reference that the call calls when it
-    /// chooses the candidate: `candidate` itself, or, for a generic function that the
-    /// callee term gives no generic arguments, the function at the generic arguments
-    /// that the checker infers.
+    /// chooses the candidate: the reference of the candidate itself, or, for a function
+    /// that the callee term leaves partially specialized, the function at the generic
+    /// arguments that the callee term states and that the checker infers.
     ///
     const Value* callee = nullptr;
 };
@@ -2101,14 +2136,25 @@ private:
     ///
     bool isArrayType(const Value* type);
 
+    /// Check that the checker takes generic arguments for the declaration of `generic`,
+    /// which must be a generic declaration, and report at `range`, as not supported, a
+    /// declaration that `getObstacleToGenericArgumentsFor` gives an obstacle for.
+    ///
+    /// Returns whether the checker takes generic arguments for the declaration.
+    ///
+    bool checkThatCheckerTakesGenericArgumentsFor(
+        const CheckContext& context,
+        const DeclBinding* generic,
+        SourceRange range);
+
     /// Check that the checker takes `argumentCount` generic arguments for the
-    /// declaration of `generic`, which must be a generic declaration, and report at
-    /// `range` what keeps it from taking them.
+    /// declaration of `generic`, which must be a generic declaration, as the whole of
+    /// its generic arguments, and report at `range` what keeps it from taking them.
     ///
     /// The function tests the count first, and reports a count that the declaration
-    /// does not take whatever else holds. It then reports, as not supported, a
-    /// declaration that `getObstacleToGenericArgumentsFor` gives an obstacle for, and
-    /// then arguments that leave a parameter to its default value.
+    /// does not take whatever else holds. It then reports what
+    /// `checkThatCheckerTakesGenericArgumentsFor` reports, and then arguments that
+    /// leave a parameter to its default value.
     ///
     /// Returns whether the checker takes the arguments.
     ///
@@ -2306,22 +2352,26 @@ private:
         const CSTTerm* term,
         UnownedStringSlice name,
         const List<const Value*>& candidates,
+        const List<List<const Value*>>& statedGenericArgumentsOfCandidates,
         const List<PreparedTerm>& arguments,
         BodyNode* instance,
         const CSTTryTerm* tryTerm);
     JudgmentOfCandidate judgeCandidate(
         const CheckContext& context,
-        const Value* candidate,
+        const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments);
+    SpecializationOfGeneric specializeCandidateAsNamed(
+        const CheckContext& context,
+        const CandidateOfCall& candidate);
     JudgmentOfCandidate judgeCandidateAtParameterTypesOf(
         const CheckContext& context,
-        const Value* candidate,
-        const Value* other,
+        const CandidateOfCall& candidate,
+        const CandidateOfCall& other,
         Index parameterCount);
     bool isBetterCandidate(
         const CheckContext& context,
-        const Value* first,
-        const Value* second,
+        const CandidateOfCall& first,
+        const CandidateOfCall& second,
         Index argumentCount,
         ObstacleToComparison& ioObstacle);
     void appendCalleesOfBestCandidates(
@@ -2367,7 +2417,10 @@ private:
     /// Infer the generic arguments that `arguments`, the arguments of a call, give
     /// the declared parameters of `candidate`, the reference to a generic function
     /// without its generic arguments. The function must declare a parameter for each
-    /// argument.
+    /// argument. `statedArguments` holds the generic arguments that the callee term of
+    /// the call states for the first declared parameters of the function, in their
+    /// order: each must be one that its parameter accepts, and the inference gives
+    /// those parameters no other generic argument.
     ///
     /// When the result is `Inferred`, the function adds to `outInferredArguments` one
     /// generic argument for each declared parameter of the function, in the order of
@@ -2383,6 +2436,7 @@ private:
     OutcomeOfInference inferGenericArguments(
         const CheckContext& context,
         const Value* candidate,
+        ConstArrayView<const Value*> statedArguments,
         const List<PreparedTerm>& arguments,
         List<const Value*>& outInferredArguments);
 
